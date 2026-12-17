@@ -16,7 +16,7 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin, CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
@@ -63,14 +63,26 @@ const CURVE_SELL_POP_MS = 3_000;
 
 type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "decimals" | "presale_id" | "launch_id">;
 
-const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => indexedPoolCoin(coin.coinType))
+/**
+ * Whether a coin's trades may take Home's ticker. The ticker is a glance at what is happening on
+ * Blast, so only coins launched here take it: a catalog coin from elsewhere (SUI, stablecoins,
+ * wrapped BTC and ETH, ecosystem and community coins) trades all day, tells a Blast trader nothing
+ * and would crowd out the Blast trades that do. Blast's V1 coins are catalog rows too, and stay in.
+ * The coin keeps its row's pop on Trending and its trades everywhere else; only this ticker skips it.
+ */
+export function homeTickerCoin(coinType: string): boolean {
+  return coreCoin(coinType) === undefined || blastV1Coin(coinType) !== undefined;
+}
+
+/** The indexed markets Home listens to for its ticker alone: Blast's V1 coins, wherever the tab is. */
+const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin.coinType) && indexedPoolCoin(coin.coinType))
   .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
   .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
     coin_type: coinType, symbol, name, decimals, icon_url: logoUrl, presale_id: null, launch_id: null,
   }));
 const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
 
-/** The latest real trade on the board or in an indexed market. */
+/** The latest real trade in a Blast coin: on the board, in a Home list, or in a V1 market. */
 export type HomeTickerTrade = Readonly<{
   id: string;
   position?: string;
@@ -447,7 +459,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (!own && (tickerTrade || trader || tradeVenue)) setTrade((current) => {
+    if (!own && homeTickerCoin(row.coin_type) && (tickerTrade || trader || tradeVenue)) setTrade((current) => {
       const matching = current !== null && sameHomeTrade(current, { id, side, coin: row });
       const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
       return latestHomeTickerTrade(current, observed);

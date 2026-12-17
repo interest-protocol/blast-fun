@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publicErrorCopy, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic } from "./errors.ts";
+import { publicErrorCopy, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic, withoutDiagnostic } from "./errors.ts";
 
 test("provider messages and arbitrary codes never reach public copy", () => {
   const response = new Response(null, { status: 503, headers: { "x-request-id": "support-123" } });
@@ -36,6 +36,8 @@ test("a diagnostic message splits into its sentence and the code line it keeps v
     detail: "Code: service_unavailable. Reference: ref-1.",
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
+  // Signing preflight codes are kebab-case; a toast drops them like any other code.
+  assert.equal(withoutDiagnostic("Nothing was signed. Try again shortly. Code: fresh-read-unavailable."), "Nothing was signed. Try again shortly.");
 });
 
 test("the wallet and bridge failure codes the screens show are kept, not flattened to request_failed", () => {

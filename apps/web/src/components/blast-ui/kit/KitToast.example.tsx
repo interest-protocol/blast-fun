@@ -81,6 +81,33 @@ const examples: KitExample[] = [
     height: 300,
     render: () => <LiveToast content={{ tone: "err", text: "Buy failed" }} offset={70} />,
   },
+  {
+    // A Home quick sell stopped before signing: two lines of recovery copy beside a Dismiss of the usual size; the code stays out of the toast.
+    id: "toast-failed-long-desktop",
+    title: "Failed toast, long, desktop",
+    frame: "desktop",
+    height: 300,
+    render: () => (
+      <LiveToast
+        content={{ tone: "err", text: "Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly. Code: fresh-read-unavailable." }}
+        lg={false}
+        offset={70}
+      />
+    ),
+  },
+  {
+    id: "toast-failed-long-phone",
+    title: "Failed toast, long, phone",
+    frame: "phone",
+    height: 844,
+    render: () => (
+      <LiveToast
+        content={{ tone: "err", text: "Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly. Code: fresh-read-unavailable." }}
+        lg
+        phoneOffset={140}
+      />
+    ),
+  },
 ];
 
 export default examples;
