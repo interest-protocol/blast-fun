@@ -202,14 +202,14 @@ function leadAction(pickApp: boolean, wallets: LinkWallets, signer: UnlinkSigner
 }
 
 /** Only the main wallet unlinks: this session signed in with another one, so the sheet says which sign-in can. */
-export function MainWalletOnlySheet({ blast, main, onClose }: UnlinkNeedsMain & Readonly<{ onClose(): void }>) {
+export function MainWalletOnlySheet({ address, blast, main, name, onClose }: UnlinkNeedsMain & Readonly<{ address: string; name: string; onClose(): void }>) {
   const titleId = useId();
   const leadId = useId();
   const close = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
   return (
     <Sheet describedBy={leadId} hasCta initialFocus={() => close.current} labelledBy={titleId} onClosed={onClose} onRequestClose={() => setOpen(false)} open={open}>
-      <SheetHeading id={titleId} leadId={leadId} title="Use your main wallet" lead={mainWalletLead(blast, main)} />
+      <SheetHeading id={titleId} leadId={leadId} title="Use your main wallet" lead={mainWalletLead(blast, main, `${name} ${shortWallet(address)}`)} />
       <SheetCta>
         <Button onClick={() => setOpen(false)} ref={close} size="lg" variant="secondary">Close</Button>
       </SheetCta>
@@ -217,8 +217,8 @@ export function MainWalletOnlySheet({ blast, main, onClose }: UnlinkNeedsMain & 
   );
 }
 
-function mainWalletLead(blast: boolean, main: string | null): string {
-  if (blast) return "Only your main wallet, your Blast wallet, can unlink wallets. Sign in with X or Google to unlink this one.";
-  if (main) return `Only your main wallet ${shortWallet(main)} can unlink wallets. Sign in with it to unlink this one.`;
-  return "Only your account’s main wallet can unlink wallets. Sign in with it to unlink this one.";
+function mainWalletLead(blast: boolean, main: string | null, wallet: string): string {
+  if (blast) return `Only your Blast wallet can unlink ${wallet}. Sign in with X or Google, then unlink it.`;
+  if (main) return `Only your main wallet ${shortWallet(main)} can unlink ${wallet}. Sign in with it, then unlink it.`;
+  return `Only your account’s main wallet can unlink ${wallet}. Sign in with it, then unlink it.`;
 }

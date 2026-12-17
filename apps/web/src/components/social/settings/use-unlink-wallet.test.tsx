@@ -436,7 +436,7 @@ test("only a session on the main wallet signs: another session is sent to it; an
   const withBlast = { ...account, wallets: [blast, wallet] };
   assert.deepEqual(unlinkNeedsMain({ ...withBlast, main_wallet: blast.address, signing_wallet: null }), { main: blast.address, blast: true });
   assert.deepEqual(unlinkNeedsMain({ ...account, main_wallet: wallet.address, signing_wallet: null }), { main: wallet.address, blast: false });
-  assert.deepEqual(unlinkNeedsMain({ ...account, main_wallet: null, signing_wallet: null }), { main: null, blast: false });
+  assert.equal(unlinkNeedsMain({ ...account, main_wallet: null, signing_wallet: null }), null, "no main wallet: the unlinked wallet signs");
   assert.equal(unlinkNeedsMain({ ...withBlast, main_wallet: blast.address, signing_wallet: blast.address }), null);
   assert.equal(unlinkNeedsMain(account), null, "a server without the rule names no signing wallet");
 });

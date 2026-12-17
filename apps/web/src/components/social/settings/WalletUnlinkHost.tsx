@@ -53,7 +53,7 @@ export function WalletUnlinkHost() {
 
   if (!unlink.target) return null;
   const { needsMain, signer } = unlink.target;
-  if (needsMain) return <MainWalletOnlySheet {...needsMain} onClose={unlink.close} />;
+  if (needsMain) return <MainWalletOnlySheet {...needsMain} address={unlink.target.address} name={unlink.target.name} onClose={unlink.close} />;
   const known = signer.app && Array.isArray(wallets) ? matchLinkedWallet(wallets, signer.app) : undefined;
   return <UnlinkWalletSheet {...unlink.target} known={known} onClose={unlink.close} onConfirm={unlink.confirm} onRetry={retry} wallets={wallets} />;
 }

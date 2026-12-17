@@ -931,6 +931,13 @@ test("an account without a Blast wallet signs an unlink with the wallet it signs
     assert.equal((await meRead(onOther))?.main_wallet, main);
 
     await refusal(await routes.challenge.POST(challengeRequest({ address: lost, purpose: "unlink", signer: "session" }, onOther), testClient()), 400, "invalid_request");
+    // A proof from a wallet that stopped being main before the unlink ran unlinks nothing (the lock rechecks a race).
+    const stale = await sessionUnlinkProof(routes, onMain, lost, mainSigner);
+    await admin.query("UPDATE social_accounts SET sui_address = $2 WHERE account_id = $1", [KAI.id, other]);
+    await refusal(await routes.unlink.DELETE(unlinkRequest({
+      account_id: KAI.id, address: lost, confirm_account_deletion: false, signer: "session", ...stale.proof,
+    }, onMain), testClient()), 400, "invalid_request");
+    await admin.query("UPDATE social_accounts SET sui_address = $2 WHERE account_id = $1", [KAI.id, main]);
     const { issued, proof } = await sessionUnlinkProof(routes, onMain, lost, mainSigner);
     assert.equal(issued.address, main);
     const body = { account_id: KAI.id, address: lost, confirm_account_deletion: false, signer: "session", ...proof };

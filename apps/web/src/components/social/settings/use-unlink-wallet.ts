@@ -191,9 +191,12 @@ export function unlinkSigner(account: SocialMeAccount, wallet: SocialAccountWall
   };
 }
 
-/** Whether only another sign-in can unlink for `account`: null when this session signs, or the server predates the rule. */
+/**
+ * Whether only another sign-in can unlink for `account`: null when this session signs, when the server predates the
+ * rule, or when the account has no main wallet (then the wallet being unlinked signs, as before).
+ */
 export function unlinkNeedsMain(account: SocialMeAccount): UnlinkNeedsMain | null {
-  if (account.signing_wallet !== null) return null;
+  if (account.signing_wallet !== null || !account.main_wallet) return null;
   const main = account.main_wallet ? account.wallets.find((row) => row.address === account.main_wallet) : undefined;
   return { main: main?.address ?? null, blast: main?.kind === "embedded" };
 }

@@ -15,7 +15,8 @@ export function mainWallet(wallets: readonly ListedWallet[], accountAddress: str
 /**
  * The wallet that signs this session's account changes (an unlink with signer `session`). Only the main wallet
  * signs (Jose, 2026-12-17): the Blast wallet for an X or Google (Privy) sign-in, or a wallet session's own wallet
- * when that wallet is the main one. Null when this session did not sign in with the main wallet.
+ * when that wallet is the main one. Null when this session did not sign in with the main wallet. A Privy sign-in is
+ * trusted with the account's one Blast wallet; were it not the DID that holds it, its signature simply fails.
  */
 export function signingWallet(caller: SocialCaller, wallets: readonly ListedWallet[], accountAddress: string | null): string | null {
   const main = mainWallet(wallets, accountAddress);

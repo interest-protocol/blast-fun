@@ -33,7 +33,8 @@ export async function unlinkSigner(
 
 /**
  * Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. The route has
- * already checked the signature over an `unlink_wallet` challenge: that wallet's own, or the session's signing wallet's.
+ * already checked the signature over an `unlink_wallet` challenge: that wallet's own, or the session's signing wallet's
+ * (`sessionSigner`), which must still be this session's signing wallet under the account lock.
  */
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,
@@ -41,11 +42,16 @@ export async function unlinkLinkedWallet(
   caller: SocialCaller,
   address: string,
   confirmAccountDeletion: boolean,
+  sessionSigner?: string,
 ): Promise<SocialWalletUnlinked> {
   const social = transaction.forModule("social");
   const account = await lockActiveWalletAccount(social, accountId, caller);
   const { rows: wallets } = await social.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
   if (!linkedIn(wallets, address)) throw new SocialRouteError("wallet_unlink_changed");
+  // The main wallet may have changed since the proof was issued.
+  if (sessionSigner && signingWallet(caller, wallets, account.sui_address) !== sessionSigner) {
+    throw new SocialRouteError("wallet_unlink_changed");
+  }
 
   const backup = wallets.find((wallet) => wallet.address !== address);
   // The account closes only when this wallet is its last way in: no other wallet and no Privy (X, Google) sign-in.
