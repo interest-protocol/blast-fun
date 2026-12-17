@@ -10,6 +10,8 @@ import { tabMarketStream, type MarketStreamState } from "#web/components/launchp
 import { finishHomeStart } from "#web/lib/live-stream/home-start.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { laneMotion } from "./lane-motion.ts";
+import { tickerHintWatch } from "./ticker-hints.ts";
+import { offerTickerHints } from "./use-ticker-hint.ts";
 import { extendTrail, laneHealth, laneStat, resumedTrail, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
 
 export type { Arrival, StreamHealth } from "./app-home-live";
@@ -71,6 +73,7 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     const previousTrails = recentTrails.get(client);
     const trails = new Map<string, Trail>();
     const collect = laneMotion();
+    const watchHints = tickerHintWatch();
     let since = Date.now();
     let generation = new AbortController();
     let pending: Arrival[] = [];
@@ -137,6 +140,9 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
           for (const event of collect(lane, before, view, live ? since : null, now)) {
             pending.push({ ...event, signal: generation.signal });
           }
+          // The same committed deltas feed the live pill's market events (a bonding mark, a buy rush...).
+          const hints = watchHints(lane, before, view, live ? since : null, now);
+          if (hints.length) offerTickerHints(hints);
           // Each streamed market cap extends its coin's line (at most one point per step).
           for (const coin of view.coins.values()) {
             const stat = laneStat(coin.s);

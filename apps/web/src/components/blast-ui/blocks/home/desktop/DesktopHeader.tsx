@@ -17,6 +17,8 @@ import type { SellReturn as Result } from "@blast/core/modules/social/contracts/
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
+import { hintSentence, type TickerHintView } from "../ticker-hint.ts";
+import { TickerHintLine } from "../TickerHintLine.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -70,6 +72,8 @@ export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; href
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
   buy: DesktopBuy | null;
+  /** A market event on its timer (a coin bonding, a big launch, a buy rush): it holds the pill over the buy until it runs out. */
+  hint?: TickerHintView | null;
   /**
    * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
    * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
@@ -110,6 +114,7 @@ export type DesktopHeaderProps = Readonly<{
  */
 export function DesktopHeader({
   buy,
+  hint = null,
   account,
   lead,
   money,
@@ -121,9 +126,10 @@ export function DesktopHeader({
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
-  const ticker = useFocusedBuy(buy, names);
+  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
+  const shown = ticker.current;
   return (
     <header className={clsx("bar", styles.bar)}>
       <div className={clsx("gut wrap-s", styles.in)}>
@@ -134,7 +140,7 @@ export function DesktopHeader({
           */}
         <div className={styles.live} ref={live}>
           <span aria-hidden="true" className={styles.liveLine} />
-          {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
+          {shown ? <LivePill onBlur={ticker.onBlur} onFocus={ticker.onFocus} shown={shown} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
           <ProfileAnchor value={profile}>
@@ -318,6 +324,32 @@ function describeTrade(buy: DesktopBuy) {
     ? `sold ${buy.coin.name} for ${buy.amount}`
     : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
   return { action, details };
+}
+
+/** The pill for what is on show: a market event or a buy. */
+function LivePill({ shown, onBlur, onFocus }: Readonly<{ shown: DesktopBuy | TickerHintView; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
+  return "kind" in shown ? <HintPill hint={shown} onBlur={onBlur} onFocus={onFocus} /> : <BuyPill buy={shown} onBlur={onBlur} onFocus={onFocus} />;
+}
+
+/** A market event in the pill: the same link, flash, roll and timer bar as a buy, with the event's line. */
+function HintPill({ hint, onBlur, onFocus }: Readonly<{ hint: TickerHintView; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
+  const count = useArrivals(hint.id);
+  const half = count % 2 ? "a" : "b";
+  return (
+    <Link
+      aria-label={`${hintSentence(hint)}. Open ${hint.coin.symbol}`}
+      className={clsx(kitSlots.ticker, styles.ticker)}
+      data-home-live-trade=""
+      data-fx={count ? `${hint.gold ? "gold" : "up"}-${half}` : ""}
+      href={hint.coin.href}
+      onBlur={onBlur}
+      onFocus={onFocus}
+    >
+      {/* A new key remounts the line, so its slide replays on every event. */}
+      <TickerHintLine hint={hint} key={hint.id} place="desktop" roll={count ? half : null} />
+      <BuyLifetime expiresAt={hint.expiresAt} />
+    </Link>
+  );
 }
 
 function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {

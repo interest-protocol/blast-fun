@@ -1,0 +1,58 @@
+/*
+ * A market event on Home's live pill. The ball sits where a trader's face sits on a trade (24px), so a
+ * hint and a trade line up in the same pill. Colours keep the meaning they have elsewhere on Home:
+ * bonding is the Bonding lane's pink, bonded the Graduated lane's gold, a launch the New lane's blue,
+ * the flame the HOT tag's pink, and money or buys flowing in is green.
+ */
+[data-blast-ui] .line {
+  --hint: var(--up);
+  --hint-soft: var(--up-soft);
+  --hint-figure: var(--up);
+}
+
+[data-blast-ui] .line[data-hint="bonding"] { --hint: var(--c-lane-mid); --hint-soft: var(--pink-soft); --hint-figure: var(--c-lane-mid); }
+[data-blast-ui] .line[data-hint="bonded"] { --hint: var(--c-lane-done); --hint-soft: var(--warn-soft); --hint-figure: var(--c-lane-done); }
+[data-blast-ui] .line[data-hint="launch"] { --hint: var(--c-lane-new); --hint-soft: var(--info-soft); }
+[data-blast-ui] .line[data-hint="volume"] { --hint: var(--c-pink-text, var(--pink-text)); --hint-soft: var(--pink-soft); }
+
+[data-blast-ui] .ball {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  color: var(--hint);
+  background: var(--hint-soft);
+}
+
+[data-blast-ui] .glyph {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+[data-blast-ui] .track {
+  stroke: var(--pink-line);
+}
+
+[data-blast-ui] .flame {
+  display: inline-grid;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+[data-blast-ui] .flame > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Over the pill's own `.tk b` ink: the figure carries the event's colour. */
+[data-blast-ui] .line b.figure {
+  color: var(--hint-figure);
+}
+
+[data-blast-ui] .symbol {
+  white-space: normal;
+  word-break: break-all;
+  text-wrap: balance;
+}

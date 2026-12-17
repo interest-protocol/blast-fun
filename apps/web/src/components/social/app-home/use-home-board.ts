@@ -36,6 +36,7 @@ import { appHomeQuery } from "./app-home-client";
 import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, memoizeFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
+import { homeTickerCoin } from "./ticker-coin.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
@@ -61,22 +62,10 @@ const TRADE_POP_MS = 1_120;
 // Leave time for the shared, staggered tape read (up to 1.8 s before the request starts).
 const CURVE_SELL_POP_MS = 3_000;
 
+export { homeTickerCoin } from "./ticker-coin.ts";
+
 type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "decimals" | "presale_id" | "launch_id">;
 
-/** Catalog coins small enough that a trade in one is news: community coins, and Blast's own V1 coins. */
-const TICKER_CATEGORIES: ReadonlySet<string> = new Set(["Community", "Legacy"]);
-
-/**
- * Whether a coin's trades may take Home's ticker. The big coins everybody knows (SUI, stablecoins,
- * wrapped BTC and ETH, liquid-staked SUI, real assets and the Sui ecosystem's majors such as DEEP,
- * WAL and CETUS) trade all day, tell a trader nothing and would crowd out the trades that do, so
- * they stay off it. Blast launches, Blast's V1 coins and community coins (ONE, LOFI, FAITH...) take it.
- * Only this ticker skips them: they keep their row's pop on Trending and their trades everywhere else.
- */
-export function homeTickerCoin(coinType: string): boolean {
-  const coin = coreCoin(coinType);
-  return coin === undefined || TICKER_CATEGORIES.has(coin.category) || ("verifiedCommunity" in coin && coin.verifiedCommunity === true);
-}
 
 /** The indexed markets Home listens to for its ticker alone, wherever the tab is. */
 const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin.coinType) && indexedPoolCoin(coin.coinType))
