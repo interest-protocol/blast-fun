@@ -6,7 +6,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { approveOwnerAction, reviewReason } from "#web/components/agent/agent-sign-flow.ts";
 import { checkOwnerAction, fragmentBytes, readChain, readiness, suiText, typeName, type CheckedAction } from "#web/components/agent/owner-action.ts";
-import { AgentSignView, type AgentSignStep } from "#web/components/blast-ui/blocks/agent/AgentSignView.tsx";
+import { AgentSignView, type AgentSignAction, type AgentSignStep } from "#web/components/blast-ui/blocks/agent/AgentSignView.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -131,7 +131,12 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
   };
 
   async function approve() {
-    if (!main || ready?.kind !== "ready" || outcome?.phase === "signing") return;
+    if (outcome?.phase === "signing") return;
+    if (!main || ready?.kind !== "ready") {
+      // Things changed while an error showed: back to the review and its reason.
+      setOutcome(null);
+      return;
+    }
     setOutcome({ phase: "signing" });
     const next = await approveOwnerAction({
       bytes,
@@ -153,22 +158,34 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
     }
   }
 
-  const step: AgentSignStep = gate.sessionPending ? { phase: "session" }
-    : !gate.signedIn ? { phase: "signed-out" }
-    : outcome ?? { phase: "review", reason, ...(readFailed || (privyWallet && ai.isError) ? { retry } : {}) };
-  const { action } = checked;
+  const canRetry = readFailed || (privyWallet && ai.isError);
   return <>
     <AgentSignView
-      action={action.kind === "withdraw"
-        ? { op: "withdraw", amountText: suiText(action.amount) }
-        : { op: "revoke", venue: typeName(action.venueType), quote: typeName(action.quoteType) }}
+      action={actionView(checked)}
       sender={checked.sender}
       gasText={suiText(checked.gasBudget)}
-      step={step}
+      step={stepOf(gate, outcome, reason, canRetry ? retry : undefined)}
       signInHref={gate.signInHref}
       onSignIn={gate.openSignIn}
       onApprove={() => void approve()}
     />
     {privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null}
   </>;
+}
+
+function stepOf(
+  gate: Readonly<{ sessionPending: boolean; signedIn: boolean }>,
+  outcome: AgentSignStep | null,
+  reason: string | null,
+  retry: (() => void) | undefined,
+): AgentSignStep {
+  if (gate.sessionPending) return { phase: "session" };
+  if (!gate.signedIn) return { phase: "signed-out" };
+  return outcome ?? { phase: "review", reason, ...(retry ? { retry } : {}) };
+}
+
+function actionView({ action }: CheckedAction): AgentSignAction {
+  return action.kind === "withdraw"
+    ? { op: "withdraw", amountText: suiText(action.amount) }
+    : { op: "revoke", venue: typeName(action.venueType), quote: typeName(action.quoteType) };
 }
