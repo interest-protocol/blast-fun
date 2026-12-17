@@ -1,3 +1,4 @@
+import { coinTypeSchema } from "@blast/core/modules/presale/contracts/primitives.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -18,7 +19,6 @@ export type SocialPnlDependencies = Readonly<{
   now?: () => number;
 }>;
 
-const COIN_TYPE = /^0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/;
 
 /** `replay=1w|1m|all` for the portfolio or `replay=coin&coin=<type>`, across every linked wallet. */
 function replayRequest(params: URLSearchParams, selected: string | null): { range: PnlReplayRange } | { coin: string } {
@@ -27,7 +27,7 @@ function replayRequest(params: URLSearchParams, selected: string | null): { rang
   const coin = params.get("coin");
   const single = params.getAll("replay").length === 1 && !selected && !params.has("period") && !params.has("card");
   if (single && range && !params.has("coin")) return { range };
-  if (single && replay === "coin" && coin !== null && params.getAll("coin").length === 1 && COIN_TYPE.test(coin)) return { coin };
+  if (single && replay === "coin" && coin !== null && params.getAll("coin").length === 1 && coinTypeSchema.safeParse(coin).success) return { coin };
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: replay === "coin" ? "coin" : "replay" } });
 }
 
