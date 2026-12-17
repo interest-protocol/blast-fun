@@ -394,6 +394,18 @@ function Refresh({ read }: Readonly<{ read: CreatorEarningsRead }>) {
   );
 }
 
+function EarningsHeader({ read, embedded }: Readonly<{ read: CreatorEarningsRead; embedded: boolean }>) {
+  return (
+    <div className={styles.header}>
+      {embedded ? <span /> : <h3>Creator earnings</h3>}
+      <span className="sr-only" role="status">
+        {read.refreshing ? "Updating…" : ""}
+      </span>
+      <Refresh read={read} />
+    </div>
+  );
+}
+
 export function CreatorEarnings({
   read,
   claims,
@@ -403,13 +415,7 @@ export function CreatorEarnings({
   const embedded = useHasClaimsTally();
   return (
     <section aria-label="Creator earnings" className={embedded ? styles.embedded : styles.section}>
-      <div className={styles.header}>
-        {embedded ? <span /> : <h3>Creator earnings</h3>}
-        <span className="sr-only" role="status">
-          {read.refreshing ? "Updating…" : ""}
-        </span>
-        <Refresh read={read} />
-      </div>
+      <EarningsHeader embedded={embedded} read={read} />
       {read.status === "loading" ? <CreatorEarningsSkeleton /> : null}
       {read.status === "ready" && read.refreshFailed ? (
         <p className={styles.note} role="alert">

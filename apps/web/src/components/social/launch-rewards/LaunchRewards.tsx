@@ -121,8 +121,15 @@ function Ledger({
  */
 type LaunchClaiming = Readonly<{ claims: Claims; wallet: string }> | null;
 
+type LedgerShare = Readonly<{ meme: Share; quote: Share }>;
+
+/** Nothing left to claim from a ledger. Kept outside components: the React Compiler can't read bigint literals. */
+function settled(share: LedgerShare): boolean {
+  return share.meme.outstanding === 0n && share.quote.outstanding === 0n;
+}
+
 function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: Readonly<{ meme: Share; quote: Share }>, vault: boolean, units: Units): ReactNode {
-  if (claiming === null || row.entitledBy !== "curve_fee_cap" || (share.meme.outstanding === 0n && share.quote.outstanding === 0n)) return null;
+  if (claiming === null || row.entitledBy !== "curve_fee_cap" || settled(share)) return null;
   const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? units.memeSymbol }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
   const ledger = vault ? "migration vault" : "bonding curve";
   return <LedgerClaim claims={claiming.claims} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}`} />;
@@ -130,7 +137,7 @@ function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: R
 
 /** What can be claimed from a ledger now: its unclaimed amounts, or that nothing is left. */
 function Unclaimed({ share, row, hidden }: Readonly<{ share: Readonly<{ meme: Share; quote: Share }>; row: Units; hidden: boolean }>) {
-  if (share.meme.outstanding === 0n && share.quote.outstanding === 0n) return <span className={styles.localState}>All claimed</span>;
+  if (settled(share)) return <span className={styles.localState}>All claimed</span>;
   return <Pair meme={share.meme.outstanding} quote={share.quote.outstanding} row={row} hidden={hidden} />;
 }
 
@@ -181,14 +188,19 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
 /** How many of a launch's ledgers the reader can claim from here right now. */
 function claimableLedgers(claiming: LaunchClaiming, row: WalletLaunchReward): number {
   if (claiming === null || row.entitledBy !== "curve_fee_cap") return 0;
-  return [row.curve, ...(row.vault ? [row.vault] : [])].filter((share) => share.meme.outstanding > 0n || share.quote.outstanding > 0n).length;
+  return [row.curve, ...(row.vault ? [row.vault] : [])].filter((share) => !settled(share)).length;
+}
+
+/** A payout's sides that arrived with known units; a zero side, or one whose units are unknown, is left out rather than shown as a dash. */
+function paidSides(payout: HolderPayout, units: Units) {
+  return ([[payout.memeAmount, units.memeDecimals, units.memeSymbol], [payout.quoteAmount, units.quoteDecimals, units.quoteSymbol]] as const)
+    .filter(([atoms, decimals]) => atoms > 0n && decimals !== null);
 }
 
 /** One holder payout as a single line: the coin and round, then what arrived (a side that is zero is left out). */
 function Payout({ payout, hidden, wallet }: Readonly<{ payout: HolderPayout; hidden: boolean; wallet: string | null }>) {
   const units = unitsOf(payout);
-  // A side with no amount, or whose units are unknown, is left out rather than shown as a dash.
-  const sides = ([[payout.memeAmount, units.memeDecimals, units.memeSymbol], [payout.quoteAmount, units.quoteDecimals, units.quoteSymbol]] as const).filter(([atoms, decimals]) => atoms > 0n && decimals !== null);
+  const sides = paidSides(payout, units);
   return (
     <div className={own.payout}>
       <Link className={styles.name} href={coinPagePath(payout.coin)}>

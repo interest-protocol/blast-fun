@@ -3,7 +3,7 @@
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -67,6 +67,16 @@ function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   return <li tabIndex={-1}><div className={styles.person}>{identity}</div></li>;
 }
 
+/** The section and its title; empty, it is the same framed empty state as Payments beside it, so the two boxes match. */
+function InviteesSection({ empty, children }: Readonly<{ empty: boolean; children: ReactNode }>) {
+  return (
+    <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
+      <h2 className={styles.heading} id="invitees-title">People you invited</h2>
+      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : children}
+    </section>
+  );
+}
+
 export function InviteesList({ callsign, getAccessToken }: Readonly<{
   callsign: string;
   getAccessToken: () => Promise<string | null>;
@@ -113,12 +123,9 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
     }
   }
 
-  const empty = people.length === 0 && list.isSuccess;
   return (
-    <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
-      <h2 className={styles.heading} id="invitees-title">People you invited</h2>
-      {/* Empty, it is the same framed empty state as Payments beside it, so the two boxes match. */}
-      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : <div className={clsx("card", styles.people)}>
+    <InviteesSection empty={people.length === 0 && list.isSuccess}>
+      <div className={clsx("card", styles.people)}>
         {list.isPending ? <PendingPanel label="Loading people you invited" /> : null}
         {people.length > 0 ? (
           <ul aria-label="People you invited" className={styles.list} ref={rows} role="list">
@@ -152,7 +159,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
             </Button>
           </div>
         ) : null}
-      </div>}
-    </section>
+      </div>
+    </InviteesSection>
   );
 }
