@@ -8,8 +8,7 @@ import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { PostAuthor, PostCoin, PostHeadKind, PostView, RailCall, RailTalk } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { postsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import type { PostAuthor, PostCoin, PostHeadKind, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
 import { presaleHref } from "../../feed-ui/shell-bridge-model";
 import { ago, decimal, multiple, px } from "../../post/post-format";
@@ -205,59 +204,11 @@ export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<st
   return rows;
 }
 
-const TALK_ROWS = 4;
-const CALL_ROWS = 3;
+const TRADED_ROWS = 4;
 
-/** The rail's "Talked about": coins two or more posts on screen are about, the most talked about first (at most four). */
-export function railTalk(posts: readonly HomePost[]): readonly RailTalk[] {
-  const byCoin = new Map<string, { coin: PostCoin; posts: number; trades: number; first: number }>();
-  posts.forEach((post, index) => {
-    const coin = post.view.coin;
-    if (!post.presaleId || !coin) return;
-    const seen = byCoin.get(post.presaleId);
-    if (seen) {
-      seen.posts += 1;
-      if (post.trade) seen.trades += 1;
-    } else byCoin.set(post.presaleId, { coin, posts: 1, trades: post.trade ? 1 : 0, first: index });
-  });
-  return [...byCoin.entries()]
-    .filter(([, each]) => each.posts >= 2)
-    .sort(([, a], [, b]) => b.posts - a.posts || a.first - b.first)
-    .slice(0, TALK_ROWS)
-    .map(([key, { coin, posts: count, trades }]) => ({
-      key,
-      symbol: coin.symbol,
-      logo: coin.logo,
-      toneKey: coin.toneKey,
-      href: coin.href,
-      posts: count,
-      trades,
-      marketCap: coin.marketCap,
-      change: coin.change,
-      ...(coin.standout ? { standout: coin.standout } : {}),
-      label: [coin.symbol, postsWords(count, trades), coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text ?? null].filter(Boolean).join(", "),
-    }));
-}
-
-/** The rail's "Calls": calls on screen that went up, furthest first (at most three). A press opens the post. */
-export function railCalls(posts: readonly HomePost[]): readonly RailCall[] {
-  return posts
-    .filter((post) => post.callMultiple !== null && post.callMultiple > 1 && post.view.coin)
-    .sort((a, b) => b.callMultiple! - a.callMultiple!)
-    .slice(0, CALL_ROWS)
-    .map(({ view, callMultiple: times, callFrom }) => {
-      const symbol = view.coin!.symbol;
-      const shown = multiple(times!);
-      const avatar = view.author.kind === "person" ? view.author.avatar : view.author.logo;
-      return {
-        id: view.id,
-        who: view.author.name,
-        avatar,
-        toneKey: view.author.toneKey,
-        symbol,
-        from: callFrom,
-        multiple: shown,
-        label: callFrom ? `${view.author.name} called ${symbol} at ${callFrom}, now ${shown}` : `${view.author.name} called ${symbol}, now ${shown}`,
-      };
-    });
+/** The rail's "Most traded": the coins with the most trades in the board's window, most first (at most four). */
+export function mostTraded<T extends Readonly<{ row: Readonly<{ activity: Readonly<{ events: number }> }> }>>(coins: Iterable<T>): readonly T[] {
+  return [...coins].filter(({ row }) => row.activity.events > 0)
+    .sort((a, b) => b.row.activity.events - a.row.activity.events)
+    .slice(0, TRADED_ROWS);
 }

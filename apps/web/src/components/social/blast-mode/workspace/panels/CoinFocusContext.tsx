@@ -178,7 +178,7 @@ function ContextBody({ asset, reads, visible, activity, coin, coinPending = fals
   if (curveLaunch !== null && tab !== "info" && tab !== "portfolio") return <CurveList launchId={curveLaunch} tab={tab} asset={asset} coin={coin} visible={visible} />;
   if (tab === "trades") return activity;
   if (tab === "holders") return <HolderPositions asset={asset} coin={coin} visible={visible} withThesis={withThesis} />;
-  if (tab === "posts") return <CoinPosts asset={asset} reads={reads} visible={visible} noun="Theses" emptyTitle="No theses yet" />;
+  if (tab === "posts") return <CoinPosts asset={asset} reads={reads} visible={visible} />;
   return <CoinInformation asset={asset} coin={coin} pending={coinPending} />;
 }
 

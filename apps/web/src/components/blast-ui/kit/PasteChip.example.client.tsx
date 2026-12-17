@@ -28,7 +28,7 @@ export function SearchPasteExample() {
     <FieldBox element="div" size="md">
       <SearchIcon />
       <FieldBoxInput aria-label="Search coins" autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)}
-        placeholder="Search coins, people and posts" ref={input} spellCheck={false} value={query} />
+        placeholder="Search coins, people and theses" ref={input} spellCheck={false} value={query} />
       <PasteChip size="xs" target={input} value={query} />
     </FieldBox>
   );

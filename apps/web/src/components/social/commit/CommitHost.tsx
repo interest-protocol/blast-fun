@@ -484,7 +484,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
     try { onConfirmed?.(receipt); } catch { /* The toast still confirms this contribution. */ }
     try {
       toast("Contribution confirmed", {
-        sub: `${receipt.amount} ${receipt.currency} to the ${receipt.symbol} presale${through ? ` · through ${through}’s post` : ""}`,
+        sub: `${receipt.amount} ${receipt.currency} to the ${receipt.symbol} presale${through ? ` · through ${through}’s thesis` : ""}`,
         href: receipt.href ?? undefined,
       });
       feel.play({ kind: "land" });

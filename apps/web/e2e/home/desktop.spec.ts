@@ -316,7 +316,7 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await home.row("MOON").waitFor();
   const page = home.page;
   const search = page.getByRole("dialog", { name: "Search", exact: true });
-  const field = search.getByRole("combobox", { name: "Search coins, people and posts" });
+  const field = search.getByRole("combobox", { name: "Search coins, people and theses" });
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
@@ -910,8 +910,8 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
     json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
   }));
   await row("MOON").waitFor();
-  await page.getByRole("tab", { name: "Posts" }).click();
-  const posts = page.getByRole("tabpanel", { name: "Posts" }).locator(".hp");
+  await page.getByRole("tab", { name: "Theses" }).click();
+  const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
   await posts.nth(1).waitFor();
   const firstInList = await posts.nth(0).boundingBox();
   const secondInList = await posts.nth(1).boundingBox();

@@ -202,7 +202,7 @@ export function CommitDialog({
                 {through ? (
                   <div className={styles.via}>
                     {through.avatar}
-                    <span>Through <b>{through.name}</b>’s post</span>
+                    <span>Through <b>{through.name}</b>’s thesis</span>
                   </div>
                 ) : null}
               </>

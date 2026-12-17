@@ -1,14 +1,13 @@
 "use client";
 
-import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
-import { PositionWell } from "../../coin/ThesisPost.tsx";
+import { PositionWell } from "../../coin/PositionWell.tsx";
 import standout from "../Standout.module.css";
-import type { PostCoin, PostView } from "./post.ts";
+import type { PostCoin } from "./post.ts";
 import { curveColor, tileTint, wellWords } from "./post-parts.ts";
 import { PostArt } from "./PostArt.tsx";
 import styles from "./PostRow.module.css";
@@ -16,34 +15,13 @@ import styles from "./PostRow.module.css";
 export type PostFrame = "desktop" | "phone";
 
 /**
- * The post's press target: the headline first (green a buy, red a sell), then the words, three
- * lines until the post is open. Both frames show both.
- */
-export function PostBody({ post, frame, onToggle }: Readonly<{ post: PostView; frame: PostFrame; onToggle: () => void }>) {
-  if (!post.head && !post.text) return null;
-  return (
-    <BoardAction surface={frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.body} aria-expanded={post.open} onClick={onToggle}>
-      {post.head ? (
-        <span className={clsx(styles.head, "num")} data-k={post.headKind}>
-          {post.head}
-          {post.multiple ? <span className={styles.multiple}>{post.multiple}</span> : null}
-        </span>
-      ) : null}
-      {post.text ? <span className={styles.text}>{post.text}</span> : null}
-    </BoardAction>
-  );
-}
-
-/**
  * The coin well, one for every frame and every row: the coin on the left, its market cap (or
  * price) and the day's change in fixed columns on the right, so the figures of every row line up
  * even when one is missing; the curve under them while it fills. The whole well opens the coin.
- * On a phone it also spans the avatar column, so the figures stay beside the coin on a small phone.
  */
 export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: PostFrame }>) {
   return (
-    <div className={clsx(styles.wellSlot, frame === "phone" && styles.wide)}>
-      <PositionWell compact href={coin.href} label={wellWords(coin)}
+    <PositionWell compact href={coin.href} label={wellWords(coin)}
         foot={coin.curve === null ? null : <Curve percent={coin.curve} />}
         position={{
           mark: <WellMark coin={coin} frame={frame} />,
@@ -54,7 +32,6 @@ export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: Post
             { label: "24h", value: coin.change ? <WellChange change={coin.change} coin={coin} /> : null },
           ],
         }} />
-    </div>
   );
 }
 
@@ -113,19 +90,3 @@ export function Evidence({ up, down, children }: Readonly<{ up: string; down: st
   );
 }
 
-/**
- * The row's last line: what the trades say on the left, then reply, rocket and share beside the
- * one-tap buy on the right, its edge on the well's. On a narrow row the actions wrap under the trades
- * and stay on the right, so the buy never moves.
- */
-export function PostFooter({ lead, actions, buy }: Readonly<{ lead?: ReactNode; actions: ReactNode; buy: ReactNode }>) {
-  return (
-    <div className={styles.tail}>
-      {lead}
-      <div className={styles.footer}>
-        <div className={styles.actions}>{actions}</div>
-        {buy}
-      </div>
-    </div>
-  );
-}

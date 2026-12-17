@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -21,6 +23,8 @@ import { blastModeCovering, onUncover } from "./blast-mode/live/mode-cover";
 import { isFeedDelayed } from "./feed-format";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "./feed-query";
 import styles from "./FeedList.module.css";
+import thesis from "#web/components/blast-ui/blocks/coin/ThesisPost.module.css";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { FeedSkeleton, PostSkeleton } from "./FeedSkeleton.tsx";
 import { PostCard } from "./post/PostCard";
 
@@ -53,7 +57,7 @@ type RowContext = Readonly<{ now: number; total: number }>;
  */
 const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   List: ({ children, style, ref, "data-testid": testId }) => (
-    <ol className={styles.list} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
+    <ol className={clsx(styles.list, thesis.list, fadeCard.surface)} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
       {children}
     </ol>
   ),
@@ -233,7 +237,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
   return <>
       {isFeedDelayed(asOf) ? (
         <p className={styles.delayed} role="status">
-          <strong>Activity is delayed.</strong> Recent posts may be missing for a moment; everything shown here stays accurate.
+          <strong>Activity is delayed.</strong> Recent theses may be missing for a moment; everything shown here stays accurate.
         </p>
       ) : null}
       {!loaded && status === "loading" ? (
@@ -241,13 +245,13 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       ) : null}
       {loaded && items.length === 0 ? (
         empty ?? (
-          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No posts yet">Explore presales to find conversations.</EmptyState>
+          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No theses yet">Explore presales to find conversations.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (
         <VirtualRows firstPageRows={firstPageRows} items={items} now={now} />
       ) : (
-        <ol className={styles.list}>
+        <ol className={clsx(styles.list, thesis.list, fadeCard.surface)}>
           {items.map((item) => (
             <li data-post={item.entry_id} key={item.entry_id}>
               <PostCard item={item} nowMs={now} />
@@ -263,12 +267,12 @@ function FeedEnd({ status, loaded, more, count, loadMore, sentinel, error }: Rea
 }>) {
   return (
       <div className={styles.more}>
-        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more posts"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
-        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading posts…</p> : null}
+        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
+        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
         {status === "error" ? (
           <>
             <p role="alert">
-              {diagnosticMessage(loaded ? "Couldn’t load more posts. What’s shown above is unchanged." : "Couldn’t load posts. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
+              {diagnosticMessage(loaded ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
             </p>
             <Button onClick={loadMore}>Try again</Button>
           </>

@@ -148,12 +148,20 @@ function removedStates(previous, current) {
   return issues;
 }
 
+const EXAMPLE = /\.example(?:\.client)?\.tsx$/;
+
+// A component removed from the catalog takes its examples with it; while it exists they stay.
+function exampleIssues(file, previous, current, after, read) {
+  if (!after && !read(file.replace(EXAMPLE, '.tsx'))) return [];
+  return removedStates(previous, current);
+}
+
 export function storyIssues(file, before, after, read) {
   if (before === after || !file.startsWith(root) || !file.endsWith('.tsx') || /\.(test|spec)\.|\/example-/.test(file)) return [];
   const previous = parse(file, before);
   const current = parse(file, after);
   const issues = [];
-  if (/\.example(?:\.client)?\.tsx$/.test(file)) return removedStates(previous, current);
+  if (EXAMPLE.test(file)) return exampleIssues(file, previous, current, after, read);
   const controls = components(current);
   const names = [...controls.keys()];
   if (!names.length) return [];

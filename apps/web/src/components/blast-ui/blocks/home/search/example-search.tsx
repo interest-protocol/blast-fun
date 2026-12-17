@@ -8,7 +8,8 @@ import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
 import { BOARD_HOT } from "./example-hot.ts";
 import type { HotCoinCard } from "./HotCoins.tsx";
-import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelGroup, type SearchTopic } from "./SearchPanel.tsx";
+import { SearchPanel, searchOptionId, type SearchPanelGroup } from "./SearchPanel.tsx";
+import { SEARCH_TOPICS, type SearchTopic } from "./search-topics.ts";
 
 const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "neutral", value: string, change: string) => ({
   key: `c:${symbol}`, href: `#${symbol}`, face: { kind: "coin", symbol, tone } as const, name, sub: symbol,
@@ -30,7 +31,7 @@ export const BOARD_GROUPS: readonly SearchPanelGroup[] = [
   { id: "recent", title: "Recent", rows: [SNOW, AUG] },
   { id: "coins", title: "Trending", rows: [SNOW, coin("Stone Cut", "STONE", "cyan", "$48.2K", "+12.4%"), AUG, coin("Paper Moon", "MOON", "neutral", "$9.4K", "−2.6%")] },
   { id: "people", title: "People", rows: [person("Stonecutter", "Bought $STONE", "cyan"), person("Kai", "Called $AUG 3.2×", "warn"), person("Juno", "Called $SNOW 4.3×", "neutral")] },
-  { id: "posts", title: "Posts", rows: [
+  { id: "posts", title: "Theses", rows: [
     post("Stonecutter", "Bought 12M $STONE", "2m", { kind: "person", name: "Stonecutter", tone: "cyan" }),
     post("Stone Cut", "The curve is 92% filled", "12m", { kind: "coin", symbol: "STONE", tone: "cyan" }),
     post("Kai", "Called August", "18m", { kind: "person", name: "Kai", tone: "warn" }),
@@ -43,7 +44,7 @@ const [, TRENDING, PEOPLE, POSTS] = BOARD_GROUPS;
 export const BOARD_TYPED: readonly SearchPanelGroup[] = [
   { id: "coins", title: "Coins", rows: [{ ...TRENDING!.rows[1]!, verifiedCommunity: true }] },
   { id: "people", title: "People", rows: [PEOPLE!.rows[0]!] },
-  { id: "posts", title: "Posts", rows: POSTS!.rows.slice(0, 2) },
+  { id: "posts", title: "Theses", rows: POSTS!.rows.slice(0, 2) },
 ];
 
 const KEYS = Object.fromEntries(SEARCH_TOPICS.map((topic, n) => [topic, `Alt ${n + 1}`])) as Record<SearchTopic, string>;

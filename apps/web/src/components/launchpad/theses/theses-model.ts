@@ -54,7 +54,7 @@ export function afterMore(state: ThesesState, answer: ThesesAnswer): ThesesState
     ? answer.theses
     : null;
   if (page === null) {
-    return { ...state, loadingMore: false, moreError: "More posts couldn’t load. Try again." };
+    return { ...state, loadingMore: false, moreError: "More theses couldn’t load. Try again." };
   }
   const next = page.state === "empty" ? { items: [], nextCursor: null } : page.data;
   return {

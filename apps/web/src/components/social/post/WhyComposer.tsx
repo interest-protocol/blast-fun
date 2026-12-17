@@ -71,7 +71,7 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   if (!open) {
     return (
       <ButtonBase className={clsx(actionClasses.smallQuiet, styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener}>
-        Add why
+        Add thesis
       </ButtonBase>
     );
   }

@@ -12,7 +12,7 @@ const { PostsSection } = await import("./PostsSection");
 const { HomeSections } = await import("./HomeSections");
 const { parseHomeSections } = await import("./home-sections");
 
-test("Posts shares table controls, pages beyond the server seed, keeps links and retries a failed next page", async t => {
+test("Theses shares table controls, pages beyond the server seed, keeps links and retries a failed next page", async t => {
   const client = new QueryClient();
   const container = document.createElement("div");
   document.body.append(container);
@@ -42,7 +42,7 @@ test("Posts shares table controls, pages beyond the server seed, keeps links and
   });
   await act(async () => root.render(<QueryProvider client={client}><PostsSection initial={initial} nowMs={FIXTURE_NOW} /></QueryProvider>));
   assert.equal(requests.length, 0, "server seed avoids a duplicate read");
-  assert.equal(container.querySelectorAll('ol[aria-label="Posts"] li').length, 5);
+  assert.equal(container.querySelectorAll('ol[aria-label="Theses"] li').length, 5);
   const authors = container.querySelectorAll(".postAuthor");
   assert.ok(authors[0].querySelector(".mk"), "presale announcements use the coin image as their author image");
   assert.ok(authors[1].querySelector(".wav"), "unnamed wallets retain their identity image");
@@ -54,7 +54,7 @@ test("Posts shares table controls, pages beyond the server seed, keeps links and
   for (let page = 2; page <= 4; page++) await click('[aria-label="Next page"]');
   assert.equal(requests.length, 0);
   await click('[aria-label="Next page"]');
-  assert.match(container.textContent ?? "", /Posts couldn’t load/);
+  assert.match(container.textContent ?? "", /Theses couldn’t load/);
   assert.equal(container.querySelector('[aria-current="page"]')?.textContent, "4", "failed reads preserve the page");
   fail = false;
   hold = true;
@@ -66,14 +66,14 @@ test("Posts shares table controls, pages beyond the server seed, keeps links and
   await click('[aria-label="Next page"]');
   await click('[aria-label="Next page"]');
   assert.match(requests.at(-1) ?? "", /cursor=cursor-1/);
-  assert.match(container.querySelector('ol[aria-label="Posts"]')?.textContent ?? "", /Last post/);
-  assert.equal(container.querySelectorAll('ol[aria-label="Posts"] li').length, 1);
+  assert.match(container.querySelector('ol[aria-label="Theses"]')?.textContent ?? "", /Last post/);
+  assert.equal(container.querySelectorAll('ol[aria-label="Theses"] li').length, 1);
   assert.equal(container.querySelector('[aria-label="Next page"]')?.hasAttribute("disabled"), true);
   await click('[aria-label="Previous page"]');
-  assert.equal(container.querySelectorAll('ol[aria-label="Posts"] li').length, 5);
+  assert.equal(container.querySelectorAll('ol[aria-label="Theses"] li').length, 5);
 });
 
-test("hidden Posts never mounts or reads; Customize Home can restore it in its saved position", async t => {
+test("hidden Theses never mounts or reads; Customize Home can restore it in its saved position", async t => {
   const client = new QueryClient();
   const originalFetch = globalThis.fetch;
   let requests = 0;
@@ -93,5 +93,5 @@ test("hidden Posts never mounts or reads; Customize Home can restore it in its s
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
   assert.equal(requests, 1);
   assert.ok(container.querySelector('[data-section="posts"]'));
-  assert.match(container.textContent ?? "", /No posts yet/);
+  assert.match(container.textContent ?? "", /No theses yet/);
 });

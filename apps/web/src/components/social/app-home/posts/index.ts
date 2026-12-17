@@ -16,5 +16,5 @@ export type { HomePostsProps } from "./HomePosts";
 // A saved Posts tab still renders on the server. Other tabs skip the feed
 // and composer code until Posts is opened.
 export const HomePosts = dynamic(() => import("./HomePosts").then(module => module.HomePosts), {
-  loading: () => createElement(SkeletonRows, { count: 4, label: "Loading posts" }),
+  loading: () => createElement(SkeletonRows, { count: 4, label: "Loading theses" }),
 });

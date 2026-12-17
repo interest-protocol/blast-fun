@@ -32,7 +32,7 @@ test("root workspace producer enters its real host and the discovery adapters wi
     assert.ok(container.querySelector('[data-workspace-host]'));
     const views = ["Coins", "Presales", "Bonding", "Feed", "Traders", "Activity", "Portfolio"] as const;
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tablist"][aria-label="What to discover"] [role="tab"]')];
-    assert.deepEqual(tabs.map(tab => tab.textContent), ["Coins", "Presales", "Bonding", "Posts"]);
+    assert.deepEqual(tabs.map(tab => tab.textContent), ["Coins", "Presales", "Bonding", "Theses"]);
     const more = () => container.querySelector<HTMLButtonElement>('[aria-label^="More views:"]')!;
     const moreItems = () => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     await act(async () => more().click());

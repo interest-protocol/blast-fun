@@ -154,7 +154,7 @@ export function postRow(post: PostView, nowMs: number): SearchPanelRow {
     : lead.kind === "presale"
       ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
-  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Post by ${who}: ${title}, ${when}` };
+  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Thesis by ${who}: ${title}, ${when}` };
 }
 
 /** Posts whose author, line, coin or why holds the term. */
@@ -190,7 +190,7 @@ export function panelGroups({ term, topic, recents, coins, people, posts, hot = 
   const showCoins = (all || topic === "coins") && hot.length === 0;
   if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
-  if (all || topic === "posts") groups.push({ id: "posts", title: "Posts", rows: posts.slice(0, all ? 3 : limit) });
+  if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
 
