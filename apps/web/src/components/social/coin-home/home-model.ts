@@ -5,7 +5,6 @@ import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeTrendingWindow } from "@blast/core/web/contracts/home.ts";
-import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { numberDecimal, readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
@@ -630,7 +629,7 @@ export function participantLabel(participant: HomeParticipant): string {
   return parts.join(", ");
 }
 
-export { explorerTxUrl, shortAddress, qm };
+export { shortAddress, qm };
 
 /** Flatten the newest indexed events, rather than presenting per-person aggregates as transactions. */
 export function recentEvents(rows: readonly HomeParticipant[]) {

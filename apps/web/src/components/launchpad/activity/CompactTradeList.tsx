@@ -27,6 +27,7 @@ import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
+import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "./SmallTradeSwitch";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -40,10 +41,11 @@ export type TransactionExplorer = Readonly<{ environment: string; explorer: Read
 export type TradeExplorer = TransactionExplorer | SocialExplorer | null;
 
 export function Transaction({ digest, explorer, iconOnly }: Readonly<{ digest: string; explorer: TradeExplorer; iconOnly?: boolean }>) {
+  const { explorer: choice } = useDevicePrefs();
   // The builder compares `environment` with "non-production" only; any other value is held to https.
   const url = typeof explorer === "string"
     ? socialTransactionUrl(explorer, digest)
-    : explorer && explorerTransactionUrl(explorer as Parameters<typeof explorerTransactionUrl>[0], digest);
+    : explorer && explorerTransactionUrl(explorer as Parameters<typeof explorerTransactionUrl>[0], digest, choice);
   const short = `${digest.slice(0, 6)}…${digest.slice(-4)}`;
   if (!url && iconOnly) return null;
   if (!url) {

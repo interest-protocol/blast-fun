@@ -42,7 +42,7 @@ export const COPY = {
   },
   privacyNote: "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.",
   holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
-  explorer: { title: "Explorer" },
+  explorer: { title: "Explorer", sub: "Where transaction and wallet links open" },
   transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },
   confirmTrades: { title: "Confirm Blast mode trades", sub: "Review before every buy and sell" },
   theme: { title: "Theme" },

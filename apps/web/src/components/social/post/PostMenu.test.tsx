@@ -22,7 +22,8 @@ const { createRoot } = await import("react-dom/client");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PostMenu } = await import("./PostMenu");
 
-const TX = "https://suiscan.xyz/mainnet/tx/9xQ";
+const DIGEST = "9xQ".padEnd(44, "1");
+const TX = `https://suiscan.xyz/mainnet/tx/${DIGEST}`;
 
 async function mount(t: TestContext, phone = false, profilePath?: string): Promise<void> {
   media.phone = phone;
@@ -35,7 +36,7 @@ async function mount(t: TestContext, phone = false, profilePath?: string): Promi
   await act(async () =>
     root.render(
       <PathnameContext value="/feed">
-        <PostMenu profilePath={profilePath} items={["copy-link", "transaction", "report-why"]} postId="p-1" txUrl={TX} whyId="w-1" />
+        <PostMenu profilePath={profilePath} items={["copy-link", "transaction", "report-why"]} postId="p-1" txDigest={DIGEST} whyId="w-1" />
       </PathnameContext>,
     ),
   );
@@ -83,7 +84,7 @@ test("§3.7: the More menu opens below the dots, right-aligned, out of the card,
   const rows = [...popup.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   assert.deepEqual(
     rows.map((row) => row.textContent),
-    ["Copy link to post", "View transaction on Suiscan", "Report post"],
+    ["Copy link to post", "View transaction", "Report post"],
   );
   assert.equal(document.activeElement, rows[0]);
   const tx = rows[1]!;

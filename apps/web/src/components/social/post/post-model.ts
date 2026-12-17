@@ -7,7 +7,7 @@ import { whyNowLine, type CoinMoves } from "./coin-moves-model";
 import {
   decimal,
   durationWords,
-  explorerTxUrl,
+  transactionDigest,
   multiple,
   pct1,
   px,
@@ -84,8 +84,8 @@ export type PostView = Readonly<{
   header: PostHeader;
   /** The meta word before the time: "Presale" on a presale's own post. */
   occurredAtMs: number;
-  /** The transaction on the explorer; null when the item has no digest. */
-  txUrl: string | null;
+  /** The transaction the item records, linked on the viewer's explorer; null when the item has no digest. */
+  txDigest: string | null;
   body: PostBody;
   why: string | null;
   /** The why's id, for the controls that act on it (delete, report); null without one. */
@@ -411,7 +411,7 @@ export function postView(item: FeedItem, viewerCallsign: string | null, moves: C
     whyNow: item.kind === "trade_buy" && presale ? whyNowLine(presale.presale_id, moves) : null,
     header,
     occurredAtMs: item.occurred_at_ms,
-    txUrl: explorerTxUrl(item.digest),
+    txDigest: transactionDigest(item.digest),
     body,
     why: item.why?.text ?? null,
     whyId: item.why?.why_id ?? null,
@@ -489,7 +489,7 @@ export type PostMenuItemKind = "copy-link" | "transaction" | "report-why" | "del
 
 /**
  * The More menu's items (§3.7), in the design's order: "Copy link to post",
- * then "View transaction on <explorer>" when the post has a transaction, then
+ * then "View transaction" (on the viewer's explorer) when the post has a transaction, then
  * the one destructive item a post with a why offers — "Report post" on
  * someone else's post (the design's own condition, `why && !own`) or "Delete
  * this why" on one's own (T-022, an OA-13 addition: the design draws no
@@ -500,7 +500,7 @@ export type PostMenuItemKind = "copy-link" | "transaction" | "report-why" | "del
  */
 export function postMenuItems(post: PostView): readonly PostMenuItemKind[] {
   const items: PostMenuItemKind[] = ["copy-link"];
-  if (post.txUrl) items.push("transaction");
+  if (post.txDigest) items.push("transaction");
   if (post.whyId) items.push(ownPost(post) ? "delete-why" : "report-why");
   return items;
 }

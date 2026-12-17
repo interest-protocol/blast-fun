@@ -25,7 +25,7 @@ function tradedFixtureToast(toast: ReturnType<typeof useToast>, outcome: TradeOu
     },
     { in: inCoin, out: outCoin },
   );
-  toast(title, { ...(sub ? { sub } : {}), href: "https://suiscan.xyz/mainnet/tx/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", link: "View on Suiscan" });
+  toast(title, { ...(sub ? { sub } : {}), href: "https://suiscan.xyz/mainnet/tx/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" });
 }
 
 /**

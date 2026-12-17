@@ -26,6 +26,8 @@ import {
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { EXPLORER_NAMES, explorerObjectUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
@@ -82,7 +84,8 @@ function nextChange(schedule: PublicVesting, nowMs: number): number | null {
 
 function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
   const wallet = useVestingWallet(),
-    toast = useToast();
+    toast = useToast(),
+    { explorer } = useDevicePrefs();
   const owner = vestingAccountKey(wallet.viewer, wallet.wallet);
   const currentOwner = useRef(owner);
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
@@ -206,7 +209,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
             : attempt.action === "cancel"
               ? "Vesting canceled"
               : "Schedule closed",
-          { href: `https://suiscan.xyz/mainnet/tx/${result.digest}` },
+          { href: explorerTransactionUrl(explorer, result.digest) ?? undefined },
         );
         await Promise.all([read.refetch(), eligibility.refetch()]);
       },
@@ -238,6 +241,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     setAttempt,
     actionTrigger,
     confirm,
+    explorer,
   };
   return { ...view, initial };
 }
@@ -268,6 +272,7 @@ function LiveAmount({ view, part, label, compact }: Readonly<{
 export function VestingDetail(props: Readonly<{ initial: Detail }>) {
   const view = useDetailView(props);
   const { schedule, symbol, wallet } = view;
+  const scheduleUrl = explorerObjectUrl(view.explorer, schedule.schedule_id);
   return (
     <div className={clsx(styles.page, detailStyles.page)}>
       <header className={detailStyles.header}>
@@ -294,8 +299,8 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           </div>
         </div>
         <div className={detailStyles.headerActions}>
-          <KitButtonLink size="lg" variant="text" href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
-            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on Suiscan</span></KitButtonLink>
+          {scheduleUrl ? <KitButtonLink size="lg" variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
+            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on explorer</span></KitButtonLink> : null}
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
           {view.submitted && view.attempt && !view.reviewOpen ? (
             <Button
@@ -683,6 +688,18 @@ function reviewTitle(attempt: VestingAttempt | null): string {
   return "Claim vested coins";
 }
 
+/** The submitted attempt's status line, with its transaction on the viewer's explorer when the digest is known. */
+function PendingConfirmation({ explorer, digest }: Readonly<{ explorer: DetailView["explorer"]; digest: string | null | undefined }>) {
+  const txUrl = digest ? explorerTransactionUrl(explorer, digest) : null;
+  return (
+    <p role="status">
+      Confirmation is pending. Check the original transaction before
+      preparing another.
+      {txUrl ? <>{" "}<a href={txUrl} target="_blank" rel="noreferrer">View transaction ↗</a></> : null}
+    </p>
+  );
+}
+
 function ActionReview({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, amounts, wallet, attempt, setAttempt, error, cancelled } = view;
   const close = () => {
@@ -736,19 +753,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
               ? "Closes the empty schedule. No tokens are transferred."
               : "You may receive more if tokens unlock before confirmation."}
         </p>
-        {view.submitted ? (
-          <p role="status">
-            Confirmation is pending. Check the original transaction before
-            preparing another.{" "}
-            <a
-              href={`https://suiscan.xyz/mainnet/tx/${attempt?.digest}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View transaction ↗
-            </a>
-          </p>
-        ) : null}
+        {view.submitted ? <PendingConfirmation explorer={view.explorer} digest={attempt?.digest} /> : null}
         <ReviewOutcome error={error} cancelled={cancelled} />
       </div>
       <ReviewAction view={view} />

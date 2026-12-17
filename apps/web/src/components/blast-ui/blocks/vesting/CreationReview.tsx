@@ -8,6 +8,7 @@ import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-u
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { isContinuousLinear, formatVestingAmount, type CreateVesting, type VestingAttempt } from "@blast/core/modules/vesting/model.ts";
 import { linearReleaseSummary } from "#web/lib/vesting/creation-model.ts";
 import { reviewVestingAmount } from "#web/lib/vesting/creation-display.ts";
@@ -77,6 +78,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
   review: CreationReviewState; wallet: { busy: boolean; phase: string }; pending?: boolean;
   error: string | null; cancelled?: string | null; create(): Promise<void>;
 }>) {
+  const txUrl = useExplorerUrl("tx", review?.attempt.digest);
   return (
     <>
       {review ? <ReviewBody review={review} /> : null}
@@ -87,7 +89,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
             <small>{review.attempt.sponsor_reservation_id ? "Paid by Blast" : "Paid from your wallet"}</small>
           </span>
         </div> : null}
-        {pending && review ? <p role="status">Submitted. Awaiting confirmation. <a href={`https://suiscan.xyz/mainnet/tx/${review.attempt.digest}`} target="_blank" rel="noreferrer">View original transaction</a></p> : null}
+        {pending && review ? <p role="status">Submitted. Awaiting confirmation.{txUrl ? <> <a href={txUrl} target="_blank" rel="noreferrer">View original transaction</a></> : null}</p> : null}
         {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
         {!pending && <LockSummary review={review} />}
         <KitButton variant="primary" block size="lg" disabled={wallet.busy} onClick={() => void create()} type="button">

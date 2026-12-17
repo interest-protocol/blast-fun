@@ -101,6 +101,14 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/**
+ * This device's preferences now, for code that runs on an event rather than
+ * in render (a confirmed transaction's link). Render reads `useDevicePrefs`.
+ */
+export function currentDevicePrefs(): DevicePrefs {
+  return prefs.get();
+}
+
 /** This device's preferences (the defaults while hydrating). */
 export function useDevicePrefs(): DevicePrefs {
   return useSyncExternalStore(subscribe, prefs.get, () => DEFAULT_DEVICE_PREFS);

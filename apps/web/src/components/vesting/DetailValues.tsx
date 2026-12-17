@@ -59,12 +59,15 @@ export function Identifier({
   value,
   label,
   href,
+  explorer = "the explorer",
   isWallet = false,
   compact = false,
 }: Readonly<{
   value: string;
   label: string;
   href?: string;
+  /** The name of the explorer `href` opens (the viewer's choice in Settings). */
+  explorer?: string;
   isWallet?: boolean;
   compact?: boolean;
 }>) {
@@ -91,8 +94,8 @@ export function Identifier({
           target="_blank"
           rel="noopener noreferrer"
           size="touch"
-          aria-label={`View ${label} on Suiscan (opens in new tab)`}
-          title={`View ${label} on Suiscan`}
+          aria-label={`View ${label} on ${explorer} (opens in new tab)`}
+          title={`View ${label} on ${explorer}`}
         >
           <ExternalIcon />
         </IconButtonLink>

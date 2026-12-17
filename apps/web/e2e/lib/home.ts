@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { after, before, type TestContext } from "node:test";
 
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_LANE_EVENT, homeLaneFrameSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
@@ -489,7 +490,7 @@ export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignR
   await toast.locator("[data-coin-mark]").waitFor();
   const link = toast.getByRole("link", { name: "View transaction in explorer" });
   const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
-  const expected = explorer === "suivision" ? `https://suivision.xyz/txblock/${digest}` : `https://suiscan.xyz/mainnet/tx/${digest}`;
+  const expected = explorerTransactionUrl(explorer, digest);
   assert.equal(await link.getAttribute("href"), expected);
   assert.equal(await link.getAttribute("target"), "_blank");
   await link.click({ trial: true, timeout: 2500 });

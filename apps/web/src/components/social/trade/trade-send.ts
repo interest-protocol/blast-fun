@@ -3,7 +3,7 @@ import { TradeFill } from "#web/components/blast-ui/CoinAmount.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
@@ -118,7 +118,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
   try { deps.toast(words.title, {
     ...(fill ? { titleContent: createElement(TradeFill, { verb: "Traded", first: fill.first, second: fill.second }) } : {}),
     ...(words.sub === null ? {} : { sub: words.sub }),
-    ...(href ? { href, link: `View on ${EXPLORER_NAMES[deps.explorer]}` } : {}),
+    ...(href ? { href } : {}),
   }); } catch { /* The submitted transaction remains successful or pending. */ }
   return words.title;
 }

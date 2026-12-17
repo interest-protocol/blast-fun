@@ -1,4 +1,4 @@
-import { EXPLORER_NAMES, explorerAccountUrl } from "@blast/core/lib/explorer.ts";
+import { EXPLORER_NAMES, explorerAccountUrl, explorerUrl, type ExplorerPage } from "@blast/core/lib/explorer.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 
@@ -9,4 +9,10 @@ export function useWalletExplorer(address: string | null): Readonly<{ url: strin
   const url = explorerAccountUrl(explorer, address);
   const name = EXPLORER_NAMES[explorer];
   return url ? { url, name, label: `View wallet ${shortAddress(address)} on ${name}` } : null;
+}
+
+/** A transaction, account, object or coin page on the explorer the viewer chose in Settings; null for no or a malformed value. */
+export function useExplorerUrl(page: ExplorerPage, value: string | null | undefined): string | null {
+  const { explorer } = useDevicePrefs();
+  return value ? explorerUrl(explorer, page, value) : null;
 }

@@ -373,7 +373,7 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>
-        <Text title={COPY.explorer.title} />
+        <Text sub={COPY.explorer.sub} title={COPY.explorer.title} />
         {busy ? (
           <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
         ) : (

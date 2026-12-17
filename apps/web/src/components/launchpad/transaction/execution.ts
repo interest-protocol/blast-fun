@@ -11,6 +11,7 @@ import { normalizeSuiAddress, parseStructTag, toBase64 } from "@mysten/sui/utils
 
 import type { FreshReview, ReconciliationOutcome } from "./action-machine.ts";
 import { explorerTransactionUrl } from "./explorer.ts";
+import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import type { CompletionExpectation } from "./preflight.ts";
 import type { LaunchpadSigner } from "./signer.ts";
 import { reportWalletSigningFailure } from "./signing-diagnostics.ts";
@@ -210,7 +211,7 @@ export async function reconcileTransaction({
   if (!transaction?.effects || transaction.checkpoint === null || transaction.effects.transactionDigest !== digest) {
     return pending;
   }
-  const explorerUrl = explorerTransactionUrl(deployment, digest);
+  const explorerUrl = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer);
   const status = transaction.effects.status;
   if (!status.success) {
     return {

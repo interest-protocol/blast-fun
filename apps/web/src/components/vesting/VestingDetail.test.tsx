@@ -186,7 +186,7 @@ async function mountDetail(
     action: "claim",
     request_id: "fixture",
     state: "submitted",
-    digest: "fixture",
+    digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W",
     gas_budget: "1",
     transaction_bytes: "not-signable",
     expires_at_ms: Date.now() + 60000,
@@ -701,7 +701,7 @@ test("cliff dates and confirmed gas information remain visible", async (t) => {
   const wallet = (globalThis as unknown as { vestingTestWallet: { fee?: string } }).vestingTestWallet;
   await act(async () => {
     wallet.fee = "sponsored";
-    client.setQueryData(["vesting", schedule.schedule_id], { now_ms: 1794868800000, schedule, events: [{ event_id: "created", kind: "created", timestamp_ms: schedule.terms.start_ms, digest: "test-digest", payload: {} }] });
+    client.setQueryData(["vesting", schedule.schedule_id], { now_ms: 1794868800000, schedule, events: [{ event_id: "created", kind: "created", timestamp_ms: schedule.terms.start_ms, digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W", payload: {} }] });
     render();
   });
   assert.match(host.textContent!, /Gas covered by Blast/);
