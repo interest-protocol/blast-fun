@@ -471,7 +471,17 @@ test("whoever can claim the caps, or holds the claimed metadata cap, edits the l
   assert.equal((await harness({ draft, recipient: { kind: "address", address: SESSION_WALLET }, wallets: [SESSION_WALLET] }).links("session")).status, 200);
   assert.equal((await harness({ draft, recipient: null, capOwner: EMBEDDED, wallets: [EMBEDDED] }).links()).status, 200);
 
-  // Anyone else: another account's commitment, another address, a cap held elsewhere or not at all.
+  // The X account a coin's fees were assigned to, verified by its linked X ID.
+  const xAssignment = { launchId: LAUNCH_ID, commitment: OWN, subject: X_RECIPIENT };
+  assert.equal((await harness({ draft, stored: null, xAssignment, linkedXSubject: async () => X_RECIPIENT }).links()).status, 200);
+
+  // Anyone else: another account's commitment, another address, a cap held elsewhere or not at all,
+  // another X ID, or a wallet-only session for the assigned X user.
+  const otherX = harness({ draft, stored: null, xAssignment, linkedXSubject: async () => "18934567890123456788" });
+  const walletX = harness({ draft, stored: null, xAssignment, linkedXSubject: async () => X_RECIPIENT });
+  await assertError(await otherX.editLinks({ launch_id: LAUNCH_ID, site: "evil.example" }), "not_creator_recipient");
+  await assertError(await walletX.editLinks({ launch_id: LAUNCH_ID, site: "evil.example" }, "session"), "not_creator_recipient");
+  assert.deepEqual([otherX.draft(), walletX.draft()], [draft, draft]);
   for (const options of [
     { draft, recipient: { kind: "account", accountCommitment: OTHER } },
     { draft, recipient: { kind: "address", address: SESSION_WALLET }, wallets: [EMBEDDED] },

@@ -94,9 +94,11 @@ export type CreatorCapsClaim = Readonly<z.infer<typeof creatorCapsClaimSchema>>;
  * (`{ launch_id, …fields }`, each field as `PUT /api/social/sales/{id}/metadata` takes it: a string
  * sets it, blank or null clears it, absent leaves it): signed in with an account, `private, no-store`.
  * The editor is whoever can claim the launch's creator caps, or holds the claimed metadata cap: the
- * address creator's account, the account creator (its own commitment or its verified X assignment),
- * or the account holding the claimed `CreatorMetadataCap`. Never Blast's Post Quantum worker, which
- * only publishes the coin. Neither route touches the chain's name, symbol or logo.
+ * account linking the address creator, the account creator (its own commitment or its verified X
+ * assignment), or the account linking the wallet that holds the claimed `CreatorMetadataCap`. Any of
+ * the account's linked wallets counts, not only the Blast wallet a claim pays to. Never Blast's Post
+ * Quantum worker, which only publishes the coin. Neither route touches the chain's name, symbol or
+ * logo. The read never writes; the first write for a verified X assignment records its publication.
  *
  * Refusals: `400 invalid_request`, `403 not_creator_recipient`, `404 not_found` (no such launch, or no
  * Blast publication to hold its links), `409 claim_unavailable`, `422 invalid_link`,
