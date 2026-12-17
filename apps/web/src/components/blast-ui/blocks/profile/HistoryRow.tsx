@@ -4,7 +4,7 @@ import { activityTime } from "./activity-time.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { atomsGrouped, shortAddress } from "@blast/core/web/format.ts";
+import { atomsValue, qty, shortAddress } from "@blast/core/web/format.ts";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { ExternalIcon } from "../../Icons.tsx";
 import { Tile } from "../../kit/Tile.tsx";
@@ -18,16 +18,23 @@ const SIDES = {
   transfer_in: ["Received", "up"], transfer_out: ["Sent", "down"], reward_paid: ["Reward", "up"],
 } as const;
 
+/** A short amount for a row (the CSV keeps every digit): `1,414.17`, `5.72M`; dust reads <0.01, never 0. */
+function amountOf(atoms: string, decimals: number | null | undefined) {
+  const units = atomsValue(atoms, decimals);
+  if (units === null) return atoms + " atoms";
+  return units > 0 && units < 0.01 ? "<0.01" : qty(units);
+}
+
 function tokensOf(event: HistoryEvent) {
   if (!event.coin_atoms || event.coin_atoms === "0") return null;
-  return (event.decimals === null ? event.coin_atoms + " atoms" : atomsGrouped(event.coin_atoms, event.decimals)) + "\u00a0" + event.symbol;
+  return amountOf(event.coin_atoms, event.decimals) + "\u00a0" + event.symbol;
 }
 
 /** The payment beside the coin: a reward's quote coin or a presale refund. */
 function paymentOf(event: HistoryEvent) {
   const quote = event.kind === "reward_paid" ? event.quote_atoms : event.refund_atoms;
   if (!quote || quote === "0") return null;
-  const amount = event.quote_decimals == null ? quote + " atoms" : atomsGrouped(quote, event.quote_decimals);
+  const amount = amountOf(quote, event.quote_decimals);
   const unit = (event.quote_type && coreCoin(event.quote_type)?.symbol) || event.quote_symbol || event.quote_type?.split("::").at(-1);
   return (event.kind === "presale_claim" ? "Refund " : "") + amount + "\u00a0" + unit;
 }
