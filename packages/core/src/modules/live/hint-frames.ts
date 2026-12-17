@@ -45,8 +45,33 @@ const activityCueHint = z.object({
 
 type Present<T> = { [K in keyof T]?: NonNullable<T[K]> };
 
+const usdSchema = z.string().max(48).regex(/^(?:0|[1-9][0-9]{0,28})(?:\.[0-9]{1,18})?$/);
+
+/**
+ * A native curve trade blast-infra saw executed, before its checkpoint committed (`activity_provisional`).
+ * Its `activity_id` is the committed trade's, so the committed hint and any read of the row repeat it.
+ * `usd`, when present, is the relay's estimate from the latest committed price of the quote coin.
+ */
+const provisionalTradeHint = z.object({
+  type: z.literal("activity_provisional"),
+  activity_id: z.string().max(128).regex(EVENT_CURSOR),
+  kind: z.enum(["trade_buy", "trade_sell"]),
+  coin_type: z.string().max(320).regex(COIN_TYPE),
+  actor: z.string().regex(SUI_OBJECT_ID_PATTERN).nullish().catch(undefined),
+  quote_atoms: atoms,
+  quote_type: z.string().max(160).regex(COIN_TYPE),
+  usd: usdSchema.nullish().catch(undefined),
+  timestamp_ms: z.number().int().positive().nullish().catch(undefined),
+});
+
+export type ProvisionalTradeHint = Readonly<{
+  type: "activity_provisional"; activity_id: string; kind: "trade_buy" | "trade_sell"; coin_type: string;
+  quote_atoms: string; quote_type: string; venue: "blast_curve"; actor?: string; usd?: string; timestamp_ms?: number;
+}>;
+
 export type Hint =
   | Readonly<{ type: "activity"; activity_id: string } & Present<z.infer<typeof activityCueHint>>>
+  | ProvisionalTradeHint
   | Readonly<{ type: "presale_lifecycle"; presale_id: string; state: LifecycleState }>
   /** A coin's identity (name, symbol, description, icon) changed: blast-infra's `metadata` state message. */
   | Readonly<{ type: "metadata"; coin: string; cursor: string }>;
@@ -62,8 +87,17 @@ function present<T extends Record<string, string | number | null | undefined>>(f
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value)) as Present<T>;
 }
 
+/** A provisional trade's hint, or null when the frame is not a well-formed one. */
+function provisionalHintOf(frame: Readonly<Record<string, unknown>>): ProvisionalTradeHint | null {
+  const provisional = provisionalTradeHint.safeParse(frame);
+  if (!provisional.success || provisional.data.quote_atoms === "0") return null;
+  const { actor, usd, timestamp_ms, ...trade } = provisional.data;
+  return { ...trade, venue: "blast_curve", ...present({ actor, usd, timestamp_ms }) };
+}
+
 /** The hint `frame` becomes in a browser, or null when it carries none. */
 export function hintOf(frame: Readonly<Record<string, unknown>>): Hint | null {
+  if (frame.type === "activity_provisional") return provisionalHintOf(frame);
   const parsed = hintSchema.safeParse(frame);
   if (!parsed.success) return null;
   if (parsed.data.type === "activity" && EVENT_CURSOR.test(parsed.data.activity_id)) {
@@ -83,4 +117,45 @@ export function hintOf(frame: Readonly<Record<string, unknown>>): Hint | null {
     }
   }
   return parsed.data;
+}
+
+const USD_SCALE = 10n ** 18n;
+/** A committed trade older than this no longer prices a provisional one. */
+export const PROVISIONAL_USD_RATE_MAX_AGE_MS = 10 * 60_000;
+
+/** `usd` as an integer of 18 fractional digits. */
+function scaledUsd(usd: string): bigint {
+  const [whole, fraction = ""] = usd.split(".");
+  return BigInt(whole) * USD_SCALE + BigInt(fraction.padEnd(18, "0"));
+}
+
+/** An integer of 18 fractional digits as a decimal string, without trailing zeros. */
+function usdText(scaled: bigint): string {
+  const whole = scaled / USD_SCALE;
+  const fraction = (scaled % USD_SCALE).toString().padStart(18, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+/**
+ * The dollar rate of each quote coin, taken from the latest committed trade hint that priced it, so a
+ * provisional trade (which has no price yet) shows dollars at once. The estimate is that trade's dollars
+ * per atom times this trade's atoms, rounded down: a cue only, replaced by the committed figure.
+ */
+export class QuoteUsdRates {
+  readonly #rates = new Map<string, Readonly<{ usd: bigint; atoms: bigint; atMs: number }>>();
+
+  /** Records a committed trade hint's rate. */
+  observe(hint: Hint, nowMs: number): void {
+    if (hint.type !== "activity" || (hint.kind !== "trade_buy" && hint.kind !== "trade_sell")) return;
+    if (!hint.usd || !hint.quote_atoms || !hint.quote_type || hint.quote_atoms === "0") return;
+    this.#rates.set(hint.quote_type, { usd: scaledUsd(hint.usd), atoms: BigInt(hint.quote_atoms), atMs: nowMs });
+  }
+
+  /** A provisional trade with its estimated `usd`, or as it is when no fresh rate prices its quote coin. */
+  price(hint: ProvisionalTradeHint, nowMs: number): ProvisionalTradeHint {
+    const rate = this.#rates.get(hint.quote_type);
+    if (!rate || nowMs - rate.atMs > PROVISIONAL_USD_RATE_MAX_AGE_MS) return hint;
+    const usd = usdText(rate.usd * BigInt(hint.quote_atoms) / rate.atoms);
+    return usdSchema.safeParse(usd).success ? { ...hint, usd } : hint;
+  }
 }
