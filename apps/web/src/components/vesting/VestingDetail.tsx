@@ -688,9 +688,20 @@ function reviewTitle(attempt: VestingAttempt | null): string {
   return "Claim vested coins";
 }
 
+/** The submitted attempt's status line, with its transaction on the viewer's explorer when the digest is known. */
+function PendingConfirmation({ explorer, digest }: Readonly<{ explorer: DetailView["explorer"]; digest: string | null | undefined }>) {
+  const txUrl = digest ? explorerTransactionUrl(explorer, digest) : null;
+  return (
+    <p role="status">
+      Confirmation is pending. Check the original transaction before
+      preparing another.
+      {txUrl ? <>{" "}<a href={txUrl} target="_blank" rel="noreferrer">View transaction ↗</a></> : null}
+    </p>
+  );
+}
+
 function ActionReview({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, amounts, wallet, attempt, setAttempt, error, cancelled } = view;
-  const txUrl = attempt?.digest ? explorerTransactionUrl(view.explorer, attempt.digest) : null;
   const close = () => {
     if (wallet.busy || view.checking) return;
     view.setReviewOpen(false);
@@ -742,15 +753,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
               ? "Closes the empty schedule. No tokens are transferred."
               : "You may receive more if tokens unlock before confirmation."}
         </p>
-        {view.submitted ? (
-          <p role="status">
-            Confirmation is pending. Check the original transaction before
-            preparing another.{txUrl ? <>{" "}
-            <a href={txUrl} target="_blank" rel="noreferrer">
-              View transaction ↗
-            </a></> : null}
-          </p>
-        ) : null}
+        {view.submitted ? <PendingConfirmation explorer={view.explorer} digest={attempt?.digest} /> : null}
         <ReviewOutcome error={error} cancelled={cancelled} />
       </div>
       <ReviewAction view={view} />
