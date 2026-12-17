@@ -13,6 +13,20 @@
   flex: 0 0 auto;
 }
 
+/* The amount and its pay coin's logo stay on one line. */
+.marked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: 0 0 auto;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
 :global([data-blast-ui]) .button.button[data-unavailable="true"] {
   color: var(--muted);
   background: var(--chip);

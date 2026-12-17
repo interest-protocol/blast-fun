@@ -8,7 +8,7 @@ import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
-import { BOLT_PATH, type PayCoin } from "./icons-coin.tsx";
+import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
@@ -48,6 +48,8 @@ export type QuickBuyProps = Readonly<{
   tip?: QuickBuyTip;
   /** Keep the tooltip clear of a quote directly above the action. */
   belowQuote?: boolean;
+  /** Show the pay coin as its logo after the amount ("Buy 0.01" then the SUI mark) instead of its symbol. */
+  coinMark?: boolean;
   onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -63,7 +65,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, verb = "buy", tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, verb = "buy", tip, belowQuote, coinMark, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
@@ -80,7 +82,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       type="button"
     >
       {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} verb={verb} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} form={form} verb={verb} />
+        <QuickBuyContent amount={amount} coin={coin} coinMark={coinMark} form={form} verb={verb} />
         <Spinner />
       </>}
     </ActionButton>
@@ -111,12 +113,12 @@ function CardAmount({ amount, coin, busy, verb }: Pick<QuickBuyProps, "amount" |
   </span></LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, form, verb }: Pick<QuickBuyProps, "amount" | "coin" | "form" | "verb">) {
+function QuickBuyContent({ amount, coin, coinMark, form, verb }: Pick<QuickBuyProps, "amount" | "coin" | "coinMark" | "form" | "verb">) {
   const surface = form === "phone-post" ? "phone" : form;
 
   return (
     <span className={styles.in} data-form={surface} data-row={surface === "phone" || undefined}>
-      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} verb={verb} />}
+      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} mark={coinMark} verb={verb} />}
     </span>
   );
 }
@@ -132,8 +134,20 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
 }
 
 /** Keep the exact preset and currency visible on the action. */
-function AmountContent({ form, amount, coin, verb }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; verb: QuickBuyProps["verb"] }>) {
+function AmountContent({ form, amount, coin, mark, verb }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; mark?: boolean; verb: QuickBuyProps["verb"] }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
+  if (mark && pay && amount && verb === "buy") {
+    return (
+      <>
+        {form === "desktop" ? <Bolt /> : null}
+        <span className={styles.marked}>
+          Buy {amount}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local static coin mark at a fixed size */}
+          <img alt={pay} className={styles.mark} height={14} src={PAY_COIN_ICON[pay]} width={14} />
+        </span>
+      </>
+    );
+  }
   const say = (word: string) => amount ? `${word} ${amount}${pay ? ` ${pay}` : ""}` : word;
   return (
     <>

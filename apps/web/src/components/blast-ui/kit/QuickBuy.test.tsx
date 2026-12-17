@@ -87,3 +87,10 @@ test("the visible phone Buy amount matches the preset exactly", () => {
     assert.ok(html.includes(`>Buy ${amount} SUI</span>`));
   }
 });
+
+test("a thesis Buy shows the pay coin's logo after the amount, and still says the whole buy", () => {
+  const html = renderToStaticMarkup(<QuickBuy coinMark amount="0.01" coin="SUI" form="desktop" label="Quick buy 0.01 SUI of Cat" />);
+  assert.match(html, /aria-label="Quick buy 0\.01 SUI of Cat"/);
+  assert.match(html, />Buy 0\.01<img alt="SUI"[^>]*src="[^"]+"/);
+  assert.doesNotMatch(html, /0\.01 SUI</);
+});
