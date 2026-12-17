@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -156,5 +156,16 @@ test("average buy counts the dollars and tokens of filled purchases only", () =>
   assert.equal(parseHoldersAverageBuy(new URLSearchParams("avg_buy=1")), true);
   for (const bad of ["avg_buy=0", "avg_buy=1&avg_buy=1"]) {
     assert.throws(() => parseHoldersAverageBuy(new URLSearchParams(bad)), invalid("avg_buy"));
+  }
+});
+
+test("holder ranks are opt-in and bounded without revealing account identifiers", () => {
+  assert.equal(parseAfterRank(new URLSearchParams()), undefined);
+  for (const n of [0, 50, 999]) {
+    const url = new URL(socialHomeHoldersPath(COIN, 50, { afterRank: n }), "https://example.test");
+    assert.equal(parseAfterRank(url.searchParams), n);
+  }
+  for (const raw of ["", "-1", "01", "1.5", "1000", "1&after_rank=2"]) {
+    assert.throws(() => parseAfterRank(new URLSearchParams("after_rank=" + raw)));
   }
 });
