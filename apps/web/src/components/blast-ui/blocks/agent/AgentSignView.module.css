@@ -34,3 +34,9 @@
   color: var(--muted);
   font-size: 0.8125rem;
 }
+
+.error {
+  margin: 0;
+  color: var(--down);
+  font-size: 0.8125rem;
+}

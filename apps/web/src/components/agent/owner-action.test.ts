@@ -13,6 +13,7 @@ import {
   readChain,
   readiness,
   suiText,
+  typeName,
   type CheckedAction,
 } from "./owner-action.ts";
 
@@ -23,6 +24,7 @@ const vault = normalizeSuiAddress("0x" + "4".repeat(64));
 
 type Build = Readonly<{
   call?: "withdraw" | "revoke_strategy" | "set_strategy";
+  types?: readonly string[];
   amount?: bigint;
   gasOwner?: string;
   budget?: bigint;
@@ -56,7 +58,7 @@ async function build(options: Build = {}) {
   if (call === "withdraw") {
     tx.moveCall({ target: `${target}::vault::withdraw`, arguments: [shared, tx.pure.u64(options.amount ?? 1_500_000_000n)] });
   } else {
-    tx.moveCall({ target: `${target}::vault::${call}`, typeArguments: ["0x5::blast::Blast", "0x2::sui::SUI"], arguments: [shared] });
+    tx.moveCall({ target: `${target}::vault::${call}`, typeArguments: [...(options.types ?? ["0x5::blast::Blast", "0x2::sui::SUI"])], arguments: [shared] });
   }
   if (options.extra) tx.transferObjects([tx.gas], main);
   return tx.build();
@@ -66,6 +68,7 @@ test("reads the bytes from the fragment, URL-encoded or not", async () => {
   const bytes = await build();
   const encoded = encodeURIComponent(toBase64(bytes));
   assert.deepEqual(fragmentBytes(`#tx=${encoded}`), bytes);
+  assert.deepEqual(fragmentBytes(`#tx=${toBase64(bytes)}`), bytes);
   assert.equal(fragmentBytes("#nope=1"), null);
   assert.equal(fragmentBytes(""), null);
 });
@@ -92,6 +95,8 @@ test("refuses anything else", async () => {
     { maxEpoch: 902 },
     { amount: 0n },
     { extra: true },
+    { call: "revoke_strategy", types: ["u64", "bool"] },
+    { call: "revoke_strategy", types: ["vector<u8>", "0x2::sui::SUI"] },
   ] satisfies Build[]) {
     assert.equal(checkOwnerAction(await build(options)), null, JSON.stringify(options, (_, v) => typeof v === "bigint" ? String(v) : v));
   }
@@ -135,7 +140,7 @@ function client(aliases: readonly string[] | null, vaultOwner = ai, epoch = "900
 async function ready(chain: ReturnType<typeof client>, signer = main) {
   const checked = checkOwnerAction(await build()) as CheckedAction;
   // @ts-expect-error: a stub with only the two reads the page makes.
-  return readiness(checked, await readChain(chain, checked), signer);
+  return readiness(checked, await readChain(chain, checked), signer, ai);
 }
 
 test("Main signs only when it is in the AI wallet's alias set, for the AI wallet's vault, in the build epoch", async () => {
@@ -145,6 +150,16 @@ test("Main signs only when it is in the AI wallet's alias set, for the AI wallet
   assert.deepEqual(await ready(client([ai, main]), ai), { kind: "alias" });
   assert.deepEqual(await ready(client([ai, main], main)), { kind: "vault" });
   assert.deepEqual(await ready(client([ai, main], ai, "901")), { kind: "stale" });
+  const checked = checkOwnerAction(await build()) as CheckedAction;
+  // @ts-expect-error: a stub with only the two reads the page makes.
+  const view = await readChain(client([ai, main]), checked);
+  assert.deepEqual(readiness(checked, view, main, main), { kind: "account" });
+  assert.deepEqual(readiness(checked, view, main, null), { kind: "account" });
+});
+
+test("types read as module and name", () => {
+  assert.equal(typeName("0x5::blast::Blast"), "blast::Blast");
+  assert.equal(typeName("0x5::m::Venue<0x2::sui::SUI>"), "m::Venue");
 });
 
 test("SUI amounts are exact", () => {

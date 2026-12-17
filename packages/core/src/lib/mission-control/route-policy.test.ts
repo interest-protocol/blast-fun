@@ -158,3 +158,10 @@ test("the PnL leaderboard follows the social surface flag", () => {
     assert.equal(decideMissionControlRoute("/leaderboard", experience, false), "not-found");
   }
 });
+
+test("the agent's signing page follows the social surface flag", () => {
+  for (const experience of [false, true]) {
+    assert.equal(decideMissionControlRoute("/agent/sign", experience, true), "allow");
+    assert.equal(decideMissionControlRoute("/agent/sign", experience, false), "not-found");
+  }
+});

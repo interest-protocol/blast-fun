@@ -37,7 +37,8 @@ export type CheckedAction = Readonly<{
 
 /** The transaction bytes in `#tx=<encoded base64>`; null when absent or malformed. */
 export function fragmentBytes(hash: string): Uint8Array | null {
-  const value = new URLSearchParams(hash.replace(/^#/, "")).get("tx");
+  // URLSearchParams reads an unencoded "+" as a space; base64 has no spaces.
+  const value = new URLSearchParams(hash.replace(/^#/, "")).get("tx")?.replaceAll(" ", "+");
   if (!value || value.length > 4096) return null;
   try {
     return fromBase64(value);
@@ -119,7 +120,12 @@ export function checkOwnerAction(bytes: Uint8Array, policy = OWNER_ACTION_POLICY
   if (call.function === "revoke_strategy") {
     const [venueType, quoteType] = call.typeArguments;
     if (call.typeArguments.length !== 2 || call.arguments.length !== 1 || data.inputs.length !== 1 || !venueType || !quoteType) return null;
-    return { ...base, action: { kind: "revoke", vault, venueType: normalizeStructTag(venueType), quoteType: normalizeStructTag(quoteType) } };
+    try {
+      return { ...base, action: { kind: "revoke", vault, venueType: normalizeStructTag(venueType), quoteType: normalizeStructTag(quoteType) } };
+    } catch {
+      // A primitive or vector type argument is no venue or coin.
+      return null;
+    }
   }
   return null;
 }
@@ -129,7 +135,12 @@ const AddressAliases = bcs.struct("AddressAliases", {
   aliases: bcs.struct("VecSet<address>", { contents: bcs.vector(bcs.Address) }),
 });
 
-/** The object holding an address's alias set, derived under Sui's AddressAliasState (0xa). */
+/**
+ * The object holding an address's alias set, derived under Sui's
+ * AddressAliasState (0xa). The SDK's `getAddressAliases` reads the same
+ * object; reading it here lets one `getObjects` also check the vault, and
+ * does not depend on the SDK release that added it.
+ */
 export function aliasSetId(address: string): string {
   return deriveObjectID(
     normalizeSuiAddress("0xa"),
@@ -166,8 +177,11 @@ export async function readChain(client: ClientWithCoreApi, checked: CheckedActio
   } else if (set instanceof Error && !("reason" in set && set.reason === "notFound")) {
     throw set;
   }
+  if (!vault || (vault instanceof Error && !("reason" in vault && vault.reason === "notFound"))) {
+    throw vault ?? new Error("No vault read");
+  }
   let vaultOwner: string | null = null;
-  if (vault && !(vault instanceof Error) && vault.content && vault.owner.$kind === "Shared" &&
+  if (!(vault instanceof Error) && vault.content && vault.owner.$kind === "Shared" &&
       normalizeStructTag(vault.type) === normalizeStructTag(`${policy.package}::vault::Vault`)) {
     // Vault starts with `id: UID, owner: address`; the rest is not needed here.
     vaultOwner = normalizeSuiAddress(vaultFields.parse(vault.content.slice(0, 64)).owner);
@@ -177,14 +191,15 @@ export async function readChain(client: ClientWithCoreApi, checked: CheckedActio
 
 export type Readiness =
   | Readonly<{ kind: "ready" }>
-  | Readonly<{ kind: "stale" | "vault" | "alias" }>;
+  | Readonly<{ kind: "account" | "stale" | "vault" | "alias" }>;
 
 /**
- * Whether `signer` (the signed-in Main) may sign now: the bytes were built
- * in this epoch (their gas reservation lives only in it), the vault is the
+ * Whether `signer` (the signed-in Main) may sign now: the sender is the
+ * signed-in account's own AI wallet, the bytes were built in this epoch (their gas reservation lives only in it), the vault is the
  * sender's, and `signer` is in the sender's alias set.
  */
-export function readiness(checked: CheckedAction, chain: ChainView, signer: string): Readiness {
+export function readiness(checked: CheckedAction, chain: ChainView, signer: string, aiWallet: string | null): Readiness {
+  if (!aiWallet || normalizeSuiAddress(aiWallet) !== checked.sender) return { kind: "account" };
   if (chain.epoch !== checked.minEpoch) return { kind: "stale" };
   if (chain.vaultOwner !== checked.sender) return { kind: "vault" };
   const me = normalizeSuiAddress(signer);
@@ -200,7 +215,8 @@ export function suiText(mist: bigint): string {
   return fraction ? `${whole.toLocaleString("en-US")}.${fraction}` : whole.toLocaleString("en-US");
 }
 
-/** The last segment of a Move type, e.g. `0x…::blast::Blast` reads "Blast". */
+/** A Move type as `module::Name`, without its address or type parameters: `0x…::blast::Blast<…>` reads "blast::Blast". */
 export function typeName(type: string): string {
-  return type.split("::").at(-1) ?? type;
+  const [, module, name] = type.replace(/<.*$/s, "").split("::");
+  return module && name ? `${module}::${name}` : type;
 }
