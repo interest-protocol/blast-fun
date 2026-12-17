@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { Sheet, SheetClose, SheetCta } from "../../Sheet.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { Tile } from "../../kit/Tile.tsx";
@@ -8,6 +9,26 @@ import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx"
 import styles from "./PositionSheet.module.css";
 
 const SIGN = { up: "+", down: "−", flat: "" } as const;
+
+type Realized = Readonly<{ text: string; tone: "up" | "down" | null }>;
+
+/** The facts behind the figure: only those known, each with its label. */
+function positionFacts(coin: DesktopPortfolioCoin, realized?: Realized | null) {
+  const facts: { key: string; label: string; value: ReactNode }[] = [];
+  if (coin.amount) facts.push({ key: "hold", label: "You hold", value: coin.amount });
+  if (coin.cost) facts.push({ key: "cost", label: "Cost", value: coin.cost });
+  if (realized) facts.push({ key: "realized", label: "Realized", value: <span data-tone={realized.tone ?? undefined}>{realized.text}</span> });
+  return facts;
+}
+
+/** Your gain in its colour, or why there is none. */
+function PositionGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+  const { gain } = coin;
+  if (gain) return <span className={styles.gain} data-tone={gain.dir === "flat" ? undefined : gain.dir}>
+    {SIGN[gain.dir]}{gain.amount} <span className={styles.pct}>{gain.pct}</span>
+  </span>;
+  return coin.gainMissing?.note ? <span className={styles.missing}>{coin.gainMissing.note}</span> : null;
+}
 
 /**
  * One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of text). First
@@ -20,18 +41,14 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
   onClose: () => void;
   onClosed?: () => void;
   /** What you took off the table on this coin so far ("+$0.15"), when known. */
-  realized?: Readonly<{ text: string; tone: "up" | "down" | null }> | null;
+  realized?: Realized | null;
   /** The PnL card for this coin's trade, when one can be made. */
   share?: ReactNode;
   /** The quick Sell, as on the row. */
   sell?: ReactNode;
 }>) {
   const heading = useId();
-  const { gain } = coin;
-  const facts: { key: string; label: string; value: ReactNode }[] = [];
-  if (coin.amount) facts.push({ key: "hold", label: "You hold", value: coin.amount });
-  if (coin.cost) facts.push({ key: "cost", label: "Cost", value: coin.cost });
-  if (realized) facts.push({ key: "realized", label: "Realized", value: <span data-tone={realized.tone ?? undefined}>{realized.text}</span> });
+  const facts = positionFacts(coin, realized);
   return (
     <Sheet hasCta labelledBy={heading} onClosed={onClosed} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
@@ -44,12 +61,8 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
       </div>
       <div className={styles.hero}>
         <span className={styles.label}>Value</span>
-        <span className={styles.value}>{coin.value || "—"}</span>
-        {gain ? (
-          <span className={styles.gain} data-tone={gain.dir === "flat" ? undefined : gain.dir}>
-            {SIGN[gain.dir]}{gain.amount} <span className={styles.pct}>{gain.pct}</span>
-          </span>
-        ) : coin.gainMissing?.note ? <span className={styles.missing}>{coin.gainMissing.note}</span> : null}
+        <span className={styles.value}>{coin.value || NO_VALUE}</span>
+        <PositionGain coin={coin} />
       </div>
       {facts.length ? <dl className={styles.facts}>
         {facts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}

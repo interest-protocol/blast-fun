@@ -22,6 +22,16 @@ function split(coins: readonly Position[]) {
   return { big, small };
 }
 
+/** The page's rows under their column labels. */
+function PositionRows({ page, action, onOpen }: Readonly<{ page: readonly Position[]; action?: (coin: DesktopPortfolioCoin) => ReactNode; onOpen?: (coin: Position) => void }>) {
+  if (!page.length) return null;
+  const open = (coin: Position) => onOpen && (() => onOpen(coin));
+  return <>
+    <ProfilePositionHead action={!!action} />
+    {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} onOpen={open(coin)} />)}
+  </>;
+}
+
 /** The list itself: the rows this page shows, then its own end. */
 export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, onHideSmallBalancesChange }: Readonly<{
   coins: readonly Position[];
@@ -54,9 +64,8 @@ export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, 
           setShown(PAGE);
         }} />
       </FieldBox>
-      {page.length ? <ProfilePositionHead action={!!action} /> : null}
       {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
-      {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} onOpen={onOpen ? () => onOpen(coin) : undefined} />)}
+      <PositionRows action={action} onOpen={onOpen} page={page} />
       {visible.length > shown || showSmall ? (
         <ProfileListEnd>
           {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
