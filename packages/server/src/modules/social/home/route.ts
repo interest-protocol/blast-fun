@@ -1,3 +1,4 @@
+import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
@@ -209,12 +210,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
       const stage = options.newMinCap === undefined ? "new" : "app_new_filtered";
-      const [fresh, graduating, all] = await Promise.all([
+      const [fresh, graduating, all, sales] = await Promise.all([
         discoverBase(db, window, stage, ctxRead, readAt),
         discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
+        // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`liveSaleRows`).
+        // Optional: a failed read leaves the curves' lanes as they were.
+        optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt), undefined),
       ]);
-      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all }, options);
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all, ...(sales && { sales }) }, options);
     };
     // Keep old keys for ordinary readers and the publisher. Normalize thresholds before caching.
     const key = JSON.stringify([window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : []),
