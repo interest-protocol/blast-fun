@@ -16,6 +16,15 @@
 .replay[data-playing] .mark { animation: land var(--t3) var(--ease-std) both; }
 @keyframes land { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
+/* The landing: the figure gives one small press as it settles on the exact amount. */
+.landed { font-variant-numeric: tabular-nums; transform-box: fill-box; transform-origin: center; animation: settle var(--t4) var(--ease-std); }
+@keyframes settle { 40% { transform: scale(1.06); } }
+.spark { opacity: 0; animation: spark 0.8s var(--ease-std) forwards; }
+@keyframes spark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(4px) scale(0.4); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(1); }
+}
+
 .controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
 .scrubber {
   appearance: none; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer;
@@ -36,6 +45,7 @@
 .speed:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .replay[data-playing] .halo, .replay[data-playing] .mark { animation: none; }
+  .replay[data-playing] .halo, .replay[data-playing] .mark, .landed, .spark { animation: none; }
+  .spark { display: none; }
   .line { transition: none; }
 }

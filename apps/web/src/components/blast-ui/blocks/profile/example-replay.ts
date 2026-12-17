@@ -52,5 +52,5 @@ export const portfolioReplay: PnlReplay = {
     { at: END - 1.4 * 24 * HOUR, side: "buy", symbol: "ONE" },
   ],
   total: "12.40", returnText: signedPct(12.4 / 40 * 100),
-  facts: [["Realized", pnlFigure("4.10").text], ["Unrealized", pnlFigure("8.30").text], ["Trades", "11"]],
+  facts: [["Realized", pnlFigure("4.10").text], ["Unrealized", pnlFigure("8.30").text], ["Best · $JOEY", pnlFigure("9.20").text]],
 };
