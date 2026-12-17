@@ -192,8 +192,8 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
 function CoinSellBurnTag({ view }: Readonly<{ view: View }>) {
   const burn = sellBurn(view.fresh);
   if (!burn?.active) return null;
-  const pending = view.inputs?.pendingBurnTotal ?? (view.fresh ? view.fresh.pendingBurn : null);
-  const burned = pending === null || pending === undefined || view.memeDecimals === null ? null : compactTradeValue({ n: pending, scale: view.memeDecimals }, view.identity.symbol);
+  const pending = view.inputs?.pendingBurnTotal ?? view.fresh?.pendingBurn ?? null;
+  const burned = pending === null || view.memeDecimals === null ? null : compactTradeValue({ n: pending, scale: view.memeDecimals }, view.identity.symbol);
   return <SellBurnTag rate={burn.rate} symbol={view.identity.symbol} burned={burned} />;
 }
 
@@ -481,7 +481,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
   const burn = sellBurn(fresh);
-  const burned = burnedAtoms(initialSupply, liveSupplyAtoms(view.economics?.inputs));
+  // Only against the launch's own supply: the 1B fallback above is for display, not for a difference.
+  const burned = burnedAtoms(fresh?.atomicSupply ?? null, liveSupplyAtoms(view.economics?.inputs));
   const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
@@ -494,7 +495,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       </Fact>}
       {burn && <Fact label="Sell burn">{burn.active ? `${burn.rate} of each sell` : `${burn.rate} until graduation`}</Fact>}
       {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
-      {migration && migration.disposedMeme > ZERO && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
+      {migration && migration.disposedMeme > ZERO && migration.disposedMeme !== burned && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
         {amount(migration.disposedMeme)}
       </Fact>}
       {migration && <Fact label="After graduation">{amount(migration.totalSupplyAfter)}</Fact>}
