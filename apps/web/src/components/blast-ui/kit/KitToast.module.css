@@ -64,28 +64,50 @@
   color: var(--muted);
 }
 
-/* Equal insets around Dismiss. Let longer recovery copy wrap without a fixed text height. */
+/*
+ * A failure can run to two lines or more. Dismiss keeps every toast pill's size, centred on the
+ * block instead of stretched into a slab beside it; the words and glyph start on the pill's
+ * centre line, so a one-line failure reads level with it and stays the 48px (56px on touch)
+ * of every other toast.
+ */
 [data-blast-ui] .error:global(.k-toast) {
-  min-height: 2.75rem;
-  padding-block: 0.25rem;
+  --act-h: 2.25rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-block: 0.375rem;
+}
+
+[data-blast-ui] .error:global(.k-toast):has(:global(.k-toast-act)) {
+  padding-inline-end: 0.375rem;
+}
+
+[data-blast-ui] .error:global(.k-toast) > svg {
+  margin-block-start: calc((var(--act-h) - 1.125rem) / 2);
+}
+
+[data-blast-ui] .error:global(.k-toast) > :global(.k-toast-text) {
+  flex: 1 1 auto;
+  padding-block: calc((var(--act-h) - 1.25rem) / 2);
 }
 
 [data-blast-ui] .error:global(.k-toast) :global(.k-toast-act) {
-  height: auto;
-  min-height: 2.25rem;
-  align-self: stretch;
+  height: var(--act-h);
+  align-self: center;
   justify-content: center;
+  margin-inline-start: 0;
 }
 
 @media (max-width: 760px), (pointer: coarse) {
-  [data-blast-ui] .error:global(.k-toast) :global(.k-toast-act) {
-    min-height: max(44px, 2.75rem);
+  [data-blast-ui] .error:global(.k-toast) {
+    --act-h: max(44px, 2.75rem);
   }
 }
 
+/* Words break only where a single word cannot fit, never mid-word by default. */
 .wrapped {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
 }
 
 /*

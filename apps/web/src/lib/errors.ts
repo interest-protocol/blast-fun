@@ -125,7 +125,7 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
-const DIAGNOSTIC = / Code: [\w/]+\.(?: Reference: [\w-]+\.)?/g;
+const DIAGNOSTIC = / Code: [\w/-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
 export function withoutDiagnostic(message: string): string {

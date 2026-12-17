@@ -670,6 +670,8 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | `toast-bought-desktop` | Bought toast, desktop | desktop |
 | `toast-remind-phone` | Reminder toast, phone | phone |
 | `toast-failed` | Failed toast | both |
+| `toast-failed-long-desktop` | Failed toast, long, desktop | desktop |
+| `toast-failed-long-phone` | Failed toast, long, phone | phone |
 
 ### KitTooltip
 
