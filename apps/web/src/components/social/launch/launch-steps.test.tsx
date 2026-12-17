@@ -37,7 +37,7 @@ const RULES: LaunchRules = {
 
 function ready(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 6_248, graduation_target: 9_060, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
+  return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -97,7 +97,7 @@ test("Curve offers every admitted coin with its venues, lets the creator choose 
   const smallTarget = ready();
   const smallWords = text(renderToStaticMarkup(<CurveStep form={form({ ...smallTarget, draft: { ...smallTarget.draft, graduation_target: 10 } })} />));
   assert.ok(smallWords.includes("Graduates at"));
-  assert.ok(smallWords.includes("Curve 78.76%, pool 18.74%"));
+  assert.ok(smallWords.includes("Curve 81.94%, pool 15.56%"));
   // No control picks a share of the raise, and no opening round is offered.
   assert.doesNotMatch(words, /Opening round/);
   assert.doesNotMatch(html, /aria-label="[^"]*SUI share"/);
@@ -186,7 +186,7 @@ test("Curve stays open and the rest fold into rows that show their values; a sho
   assert.deepEqual(rowsOf(html), [
     "pool folded: Pool · Bluefin, 1% fee",
     "trading folded: Curve trading fees · You get 35%",
-    "split folded: Token split · Curve 78.76%, pool 18.74%",
+    "split folded: Token split · Curve 81.94%, pool 15.56%",
     "raise folded: Raise split · Pool 98.5%, Blast 1.5%",
     "fees folded: Pool fees · You 50%, holders 50%",
   ]);

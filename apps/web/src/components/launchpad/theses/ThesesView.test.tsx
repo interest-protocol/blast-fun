@@ -32,12 +32,13 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   const words = text(html);
   assert.equal(html.match(/<article/g)?.length, 3);
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
-  assert.match(words, /Author 00000000…00a1 , 1 Oct ’26 Creator update/);
+  assert.match(words, /0x4242…4242 , 1 Oct ’26 Creator update/, "an unnamed author with a disclosed wallet shows that wallet");
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
-  assert.match(words, /0x4242…4242 Disclosed wallet Holding Held Checked 1 Oct ’26/);
-  assert.match(words, /0xa3a3…a3a3 Disclosed wallet Holding Not held Checked 1 Oct ’26/);
+  assert.match(words, /Creator wallet, holding the launch allocation\. Disclosed wallet Holding Held Checked 1 Oct ’26/, "the well does not repeat the author's wallet");
+  assert.match(words, /Small holder\. Disclosed wallet Holding Not held Checked 1 Oct ’26/);
   assert.match(words, /Author’s disclosure: Small holder\./);
-  assert.match(words, /Author 00000000…00c3 , 1 Oct ’26 Neutral/);
+  assert.match(words, /Anonymous , 1 Oct ’26 Neutral/, "no wallet known: plain words, nothing to tap");
+  assert.doesNotMatch(words, /00000000…00/, "the internal author ID never shows");
   assert.doesNotMatch(words, /own claim|Blast does not review or endorse/i);
   assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
@@ -45,6 +46,20 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   assert.match(html, /<span class="body">/, "the body keeps its line breaks as text");
   assert.match(words, /Show more theses/);
   assert.doesNotMatch(words, /Source Network Sui mainnet/);
+});
+
+test("the author opens their profile, or copies their wallet in one tap, with no box in between", () => {
+  const wallet = `0x${"ab".repeat(32)}`;
+  const html = render(stateOf([
+    { ...DUPLICATE, author: { type: "account", callsign: "quasar", displayName: "Quasar", avatarUrl: null, verified: true } },
+    { ...REVISED, author: { type: "address", address: wallet } },
+    { ...UPDATE, author: null, disclosure: { text: null, walletAddress: null, verification: "not_requested", observedCheckpoint: null, observedAt: null } },
+  ]));
+  assert.equal(html.match(/href="\/@quasar"/g)?.length, 2, "the name and the picture open the profile");
+  assert.match(html, /<a title="@quasar" href="\/@quasar">Quasar<\/a>/);
+  assert.match(html, /<button aria-label="0xabab…abab\. Copy wallet address"/, "a wallet is one copy button");
+  for (const name of html.match(/<span class="name">.*?<\/span><(?:span|\/h3)/g) ?? []) assert.doesNotMatch(name, /data-inspect-value|aria-haspopup/, "nothing opens a box");
+  assert.match(text(html), /Anonymous , 1 Oct ’26/);
 });
 
 test("text and links stay inert: markup is shown as text and only https links are links", () => {

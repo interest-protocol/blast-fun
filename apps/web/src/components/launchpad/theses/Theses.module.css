@@ -271,3 +271,7 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* The author: a profile picture opens the profile, like the name. */
+.authorAvatar { display: block; border-radius: 62.4375rem; }
+.authorAvatar:active { opacity: .6; }

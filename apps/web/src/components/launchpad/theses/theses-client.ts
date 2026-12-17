@@ -23,6 +23,8 @@ export function thesesUrl(launchId: string, cursor: string | null = null, limit?
   const params = new URLSearchParams({ launchId });
   if (cursor !== null) params.set("cursor", cursor);
   if (limit !== undefined) params.set("limit", String(limit));
+  // Each post names its author: a public profile to open, else the wallet to copy.
+  params.set("authors", "1");
   return `${LIST}?${params}`;
 }
 

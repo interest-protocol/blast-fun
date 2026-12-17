@@ -39,6 +39,8 @@
 }
 
 .name a { color: inherit; text-decoration: none; }
+/* A wallet name is short and never clips; its copy button's 44px touch area reaches past the line. */
+.name:has(> button) { overflow: visible; }
 
 .time {
   flex: 0 0 auto;

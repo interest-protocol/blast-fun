@@ -79,20 +79,20 @@ test("the default split is the largest curve share whose pool opens at the curve
   const curve = Math.round(available / (1 + ratio));
   const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
   assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
-  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 6, "the price climbs 6x, $5K to about $30K");
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve, $1.3K to about $19K");
 });
 
-test("each raise coin opens at $5,000 of market cap at its live price, never past four places", () => {
+test("each raise coin opens at $1,300 of market cap at its live price, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
     cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
   };
   const cases = [
-    [CREATE_SUI_QUOTE_TYPE, 0.566, { virtual_quote: 6_966, graduation_target: 10_100 }],
-    [CREATE_QUOTE_TYPE, 1, { virtual_quote: 3_938, graduation_target: 5_710 }],
-    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0697, graduation_target: 0.101 }],
-    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 1_641, graduation_target: 2_380 }],
+    [CREATE_SUI_QUOTE_TYPE, 0.566, { virtual_quote: 1_881, graduation_target: 5_330 }],
+    [CREATE_QUOTE_TYPE, 1, { virtual_quote: 1_066, graduation_target: 3_020 }],
+    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0188, graduation_target: 0.0533 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 444.7, graduation_target: 1_260 }],
   ] as const;
   for (const [quote, usd, expected] of cases) {
     const amounts = launchDefaultAmounts(quote, usd);
@@ -104,7 +104,7 @@ test("each raise coin opens at $5,000 of market cap at its live price, never pas
     assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
     const figures = launchFigures(draft, rules)!;
     assert.ok(Math.abs(figures.opening * usd / LAUNCH_DEFAULT_START_MARKET_CAP_USD - 1) < 0.01, `${quote}: opens at $${figures.opening * usd}`);
-    assert.ok(figures.terminal / figures.opening > 5.9 && figures.terminal / figures.opening < 6.1, `${quote}: climbs ${figures.terminal / figures.opening}x`);
+    assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
   }
   assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });

@@ -20,11 +20,11 @@ const PROVENANCE = {
   lagMs: 500,
 } as const;
 
-type Call = Readonly<{ launchId: string; limit: string | null; cursor: string | null }>;
+type Call = Readonly<{ launchId: string; limit: string | null; cursor: string | null; authors?: true }>;
 
 function source(answer: RoutedRead<ThesisPage> | Error, calls: Call[] = []): ThesisListSource {
   return async (launchId, request) => {
-    calls.push({ launchId, limit: request.limit, cursor: request.cursor });
+    calls.push({ launchId, limit: request.limit, cursor: request.cursor, ...(request.authors ? { authors: true as const } : {}) });
     if (answer instanceof Error) throw answer;
     return answer;
   };
@@ -46,6 +46,7 @@ test("a malformed list request is refused before any read and never cached", asy
     `?launchId=${FIXTURE_LAUNCH_ALPHA}&launchId=${FIXTURE_LAUNCH_BETA}`,
     `?launchId=${FIXTURE_LAUNCH_ALPHA}&sort=hot`,
     `?launchId=${FIXTURE_LAUNCH_ALPHA}&limit=1&limit=2`,
+    `?launchId=${FIXTURE_LAUNCH_ALPHA}&authors=true`,
   ]) {
     const response = await list(query, source(ALPHA_PAGE, calls));
     assert.equal(response.status, 400, query);
@@ -128,6 +129,29 @@ test("a served post that breaks the public contract makes the section Unavailabl
   }
   assert.throws(() => parseThesisListResponse({ theses: [] }, FIXTURE_LAUNCH_ALPHA));
   assert.throws(() => parseThesisListResponse(served({}), FIXTURE_LAUNCH_BETA), "an answer for another launch");
+});
+
+test("a list asked for authors names each post's profile or wallet, and the browser keeps only a safe answer", async () => {
+  const [post] = FIXTURE_ALPHA_THESES.theses;
+  const wallet = `0x${"ab".repeat(32)}`;
+  const account = { type: "account", callsign: "quasar", displayName: "Quasar", avatarUrl: "https://pbs.twimg.com/a.png", verified: true } as const;
+  const named = (author: unknown) => ({ ...ALPHA_PAGE, data: { ...ALPHA_PAGE.data, theses: [{ ...post, author }] } }) as RoutedRead<ThesisPage>;
+  const calls: Call[] = [];
+  const response = await list(`?launchId=${FIXTURE_LAUNCH_ALPHA}&authors=1`, source(named(account), calls));
+  assert.deepEqual(calls, [{ launchId: FIXTURE_LAUNCH_ALPHA, limit: null, cursor: null, authors: true }]);
+  const body = await response.json();
+  assert.deepEqual(parseThesisListResponse(body, FIXTURE_LAUNCH_ALPHA), body);
+
+  const parsed = async (author: unknown) => {
+    const answer = parseThesisListResponse(await (await list(`?launchId=${FIXTURE_LAUNCH_ALPHA}&authors=1`, source(named(author)))).json(), FIXTURE_LAUNCH_ALPHA).theses;
+    return answer.state === "available" ? answer.data.items[0]!.author : answer;
+  };
+  assert.deepEqual(await parsed({ type: "address", address: wallet }), { type: "address", address: wallet });
+  assert.equal(await parsed(null), null);
+  assert.deepEqual(await parsed({ ...account, avatarUrl: "javascript:alert(1)" }), { ...account, avatarUrl: null }, "an unsafe avatar is dropped");
+  for (const author of [{ ...account, callsign: "Bad Name" }, { type: "address", address: "0x1" }, { type: "address", address: wallet, callsign: "quasar" }, { type: "robot" }]) {
+    assert.deepEqual(await parsed(author), { state: "unavailable", reason: "contract-violation" }, JSON.stringify(author));
+  }
 });
 
 /** Chain-join dependencies that record every database touch and answer none. */
