@@ -43,8 +43,8 @@ const INPUT: PostInput = {
 const privy: PostCredential = { kind: "privy", accessToken: "privy-token" };
 
 test("a launch's theses are read privately, page by page; refusals and outages are told apart", async () => {
-  assert.equal(thesesUrl(FIXTURE_LAUNCH_ALPHA), `/api/launchpad/theses?launchId=${FIXTURE_LAUNCH_ALPHA}`);
-  assert.equal(thesesUrl(FIXTURE_LAUNCH_ALPHA, "a+b/c"), `/api/launchpad/theses?launchId=${FIXTURE_LAUNCH_ALPHA}&cursor=a%2Bb%2Fc`);
+  assert.equal(thesesUrl(FIXTURE_LAUNCH_ALPHA), `/api/launchpad/theses?launchId=${FIXTURE_LAUNCH_ALPHA}&authors=1`);
+  assert.equal(thesesUrl(FIXTURE_LAUNCH_ALPHA, "a+b/c"), `/api/launchpad/theses?launchId=${FIXTURE_LAUNCH_ALPHA}&cursor=a%2Bb%2Fc&authors=1`);
   const served = { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "available", data: { items: FIXTURE_ALPHA_THESES.theses, nextCursor: null }, provenance: PROVENANCE } };
   const { calls, fetcher } = recorder([
     Response.json(served),

@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { bxAgo } from "@blast/core/lib/format.ts";
+import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
+import { bxAgo, personName, shortAddress } from "@blast/core/lib/format.ts";
+import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -11,14 +14,59 @@ import { stanceTone } from "#web/components/blast-ui/blocks/coin/thesis-stance.t
 import { ThesisList, ThesisPost, ThesisTag, type ThesisPosition } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 
 import type { ThesisListPage } from "@blast/core/modules/launchpad-social/list-contract.ts";
-import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-social/post-contract.ts";
 
 import { DataState } from "../primitives/DataState";
 import { evidenceLink, KIND_LABELS, postFacts, STANCE_LABELS, type ThesesState } from "./theses-model";
 import styles from "./Theses.module.css";
 
-function shortId(id: string): string {
-  return `${id.slice(0, 8)}…${id.slice(-4)}`;
+/**
+ * An author known only by wallet: the short address reads as the name (same weight, same edge) and one
+ * tap copies the whole of it, the glyph turning to a check. On a phone the hit area grows to 44px out
+ * of flow, so the row is as tall as a named author's.
+ */
+function AuthorWallet({ address }: Readonly<{ address: string }>) {
+  const { copied, copy } = useCopy(async () => {
+    await navigator.clipboard.writeText(address);
+    return true;
+  }, "Couldn’t copy the address.");
+  const short = shortAddress(address);
+  return (
+    <>
+      <ButtonBase aria-label={copied ? "Copied" : `${short}. Copy wallet address`} className={styles.authorWallet} data-copied={copied || undefined}
+        onClick={() => void copy()} title={copied ? "Copied" : address}>
+        {short}<CopyGlyph copied={copied} />
+      </ButtonBase>
+      <CopyStatus copied={copied} />
+    </>
+  );
+}
+
+/**
+ * Who wrote it, in one tap: a public profile opens; a wallet copies at once (no box in between); a
+ * writer Blast knows no wallet for is plain words. The author's own disclosed wallet stands in when
+ * the list did not name one.
+ */
+function authorOf(post: PublicPost): Readonly<{ avatar: ReactNode; author: ReactNode; verified: boolean; wallet?: string }> {
+  const named: ThesisAuthor | null = post.author ?? (post.disclosure.walletAddress ? { type: "address", address: post.disclosure.walletAddress } : null);
+  if (named?.type === "account") {
+    const name = personName({ display_name: named.displayName, callsign: named.callsign }, "@");
+    const path = profilePagePath(named.callsign);
+    return {
+      avatar: <Link aria-hidden="true" className={styles.authorAvatar} href={path} tabIndex={-1}><AvatarBall decorative name={name} src={named.avatarUrl} toneKey={named.callsign} /></Link>,
+      author: <Link href={path} title={`@${named.callsign}`}>{name}</Link>,
+      verified: named.verified,
+    };
+  }
+  if (named?.type === "address") {
+    return {
+      avatar: <AvatarBall decorative name={named.address.slice(2)} tone={buyerTone(named.address)} />,
+      author: <AuthorWallet address={named.address} />,
+      verified: false,
+      wallet: named.address,
+    };
+  }
+  return { avatar: <AvatarBall decorative name="?" tone={buyerTone(post.authorIdentityId)} />, author: "Anonymous", verified: false };
 }
 
 /**
@@ -31,16 +79,14 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
   const links = post.evidenceLinks.map(evidenceLink).filter((link) => link !== null);
   const creator = post.authorLabels.includes("creator");
   const { disclosure } = post;
+  const { avatar, author, verified, wallet } = authorOf(post);
   return (
     <li>
       <ThesisPost
         focusable
-        avatar={<AvatarBall name={post.authorIdentityId} tone={buyerTone(post.authorIdentityId)} decorative />}
-        author={
-          <InspectValue value={post.authorIdentityId} label="Author identity">
-            <span><span className="sr-only">Author </span>{shortId(post.authorIdentityId)}</span>
-          </InspectValue>
-        }
+        avatar={avatar}
+        author={author}
+        verified={verified}
         tags={<>
           {post.kind !== "community_thesis" && <ThesisTag>{KIND_LABELS[post.kind]}</ThesisTag>}
           {post.stance ? <ThesisTag tone={stanceTone(post.stance)}>{STANCE_LABELS[post.stance]}</ThesisTag> : null}
@@ -49,7 +95,7 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
         time={<DateStamp at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />}
         body={post.body}
         extra={<PostExtras links={links} disclosure={disclosure.text} />}
-        position={positionOf(post, symbol)}
+        position={positionOf(post, symbol, wallet)}
         aside={post.createdAt !== post.postedAt ? <>Revised <DateStamp at={post.createdAt} label="revision time" /></> : undefined}
       />
     </li>
@@ -83,7 +129,7 @@ function PostExtras({ links, disclosure }: Readonly<{ links: readonly NonNullabl
  * disclosed wallet and whether it held the coin when Blast looked. No
  * profit, score or summary: Blast states only what it checked.
  */
-function positionOf(post: PublicPost, symbol: string | null): ThesisPosition | null {
+function positionOf(post: PublicPost, symbol: string | null, authorWallet?: string): ThesisPosition | null {
   const facts = new Map(postFacts(post, symbol).map((fact) => [fact.term, fact]));
   const creator = facts.get("Creator");
   const wallet = facts.get("Disclosed wallet");
@@ -91,9 +137,11 @@ function positionOf(post: PublicPost, symbol: string | null): ThesisPosition | n
   if (!wallet && !holding) return null;
   const checked = holding?.checkedAt;
   const held = holding ? holdingWord(checked !== undefined, post.disclosure.verification) : null;
+  // The author's own line already shows and copies this wallet: the well says only that they disclosed it.
+  const named = wallet?.full !== undefined && wallet.full === authorWallet;
   return {
-    title: wallet?.full ? <CopyAddress value={wallet.full} copyLabel="Copy disclosed wallet" inline /> : creator ? "Creator wallet" : "Wallet not disclosed",
-    sub: wallet ? "Disclosed wallet" : undefined,
+    title: named ? "Disclosed wallet" : wallet?.full ? <CopyAddress value={wallet.full} copyLabel="Copy disclosed wallet" inline /> : creator ? "Creator wallet" : "Wallet not disclosed",
+    sub: wallet && !named ? "Disclosed wallet" : undefined,
     stats: [
       held ? { label: "Holding", value: held } : null,
       checked ? { label: "Checked", value: <DateStamp at={checked} label="verification time" /> } : null,
