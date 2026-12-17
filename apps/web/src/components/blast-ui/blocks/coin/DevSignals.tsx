@@ -14,6 +14,10 @@ export function DevSignals({ events }: Readonly<{ events: DevEvents }>) {
   const { explorer } = useDevicePrefs();
   const first = events[0];
   if (!first) return null;
+  // One vesting and nothing else: the chip opens Blast's schedule page directly, no list to pick from.
+  if (events.length === 1 && first.kind === "vest" && first.schedule_id) {
+    return <Link className={styles.toggle} href={"/vesting/" + first.schedule_id} prefetch={false}>{labels.vest}</Link>;
+  }
   return <KitPopover>
     <KitPopoverTrigger className={styles.toggle}>
       {labels[first.kind]}{events.length > 1 && events.length < 100 ? " +" + (events.length - 1) : ""}

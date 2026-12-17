@@ -1112,6 +1112,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-dev-vested` | Dev vested | both |
+| `coin-dev-vested-single` | Dev vested once (opens the schedule) | both |
 | `coin-dev-transferred` | Dev transferred | both |
 
 ### FeeDestinations

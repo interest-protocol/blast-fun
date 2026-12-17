@@ -9,6 +9,7 @@
 }
 .toggle {
   pointer-events: auto;
+  text-decoration: none;
   font-weight: 700;
   padding-inline: .75rem;
   background: var(--raised);
