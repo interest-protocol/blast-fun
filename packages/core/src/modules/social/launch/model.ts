@@ -5,7 +5,6 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
-import { launchPriceSource, type LaunchDiscount } from "./quote-price.ts";
 import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.ts";
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -113,14 +112,24 @@ export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
 const BPS = 10_000;
 
 /**
- * The default curve's shape, pump's: virtual quote to raise target is
- * 30 : 85 SOL there, 6 : 17 here, so the price climbs ((V + T) / V)^2 = 14.7x
- * from the first trade to graduation. Blast's curve has no virtual tokens; the
- * unsold curve tokens burned at graduation play their part.
+ * The default curve's shape: virtual quote to raise target is 20 : 29, so the
+ * price climbs ((V + T) / V)^2 = 6x from the first trade to graduation (Jose,
+ * 2026-12-17: open at $5K, graduate near $30K). Blast's curve has no virtual
+ * tokens; the unsold curve tokens burned at graduation play their part.
  */
-export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
+export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 20, raise: 29 });
+/** The default curve's share of the supply (`blankLaunchDraft`). */
+const LAUNCH_DEFAULT_CURVE_BPS = 7_876;
+/**
+ * A launch on the defaults opens at $5,000 of market cap in every quote coin
+ * (Jose, 2026-12-17). The curve opens at V / curve tokens per token, so its
+ * market cap is V / curve share: V is $5,000 x 78.76% and the raise is 29/20
+ * of that, about $5,700. Graduation lands near 6x, about $30,000.
+ */
+export const LAUNCH_DEFAULT_START_MARKET_CAP_USD = 5_000;
 /** The target before rounding and the 500-SUI minimum. */
-export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
+export const LAUNCH_DEFAULT_RAISE_USD =
+  (LAUNCH_DEFAULT_START_MARKET_CAP_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
 
 /**
  * Places a launch amount shows and rounds to in this quote: 4 for hashiBTC
@@ -133,15 +142,14 @@ const significant = (value: number, digits: number): number => Number(value.toPr
 
 /**
  * The default starting liquidity and raise target in a quote worth `quoteUsd`
- * dollars. Keep a third significant digit on pool quotes so rounding does
- * not erase a 5% discount. Starting liquidity keeps 4 significant figures. Null without a price.
+ * dollars, at its live price, so every quote coin opens near the same market
+ * cap. The target keeps 3 significant figures, so rounding moves the opening
+ * market cap by under 1%. Starting liquidity keeps 4. Null without a price.
  */
-export function launchDefaultAmounts(quoteType: string, quoteUsd: number, discountPct: LaunchDiscount = 0): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
+export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
   if (!(quoteUsd > 0)) return null;
   const places = launchAmountDecimals(quoteType);
-  const pool = launchPriceSource(quoteType) === "pool";
-  const targetUsd = pool ? LAUNCH_DEFAULT_RAISE_USD * (100 - discountPct) / 100 : LAUNCH_DEFAULT_RAISE_USD;
-  return launchAmountsForTarget(quoteType, Number(significant(targetUsd / quoteUsd, pool ? 3 : 2).toFixed(places)));
+  return launchAmountsForTarget(quoteType, Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 3).toFixed(places)));
 }
 
 /**
@@ -176,8 +184,8 @@ export function blankLaunchDraft(quoteType: string): LaunchDraft {
     quote_type: quoteType,
     virtual_quote: 0,
     graduation_target: 0,
-    curve_bps: 8_194,
-    pool_bps: 1_556,
+    curve_bps: LAUNCH_DEFAULT_CURVE_BPS,
+    pool_bps: 1_874,
     recipients: [],
     venue: "bluefin",
     pool_fee: 10_000,

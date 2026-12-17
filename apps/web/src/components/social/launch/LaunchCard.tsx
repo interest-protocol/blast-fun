@@ -38,6 +38,7 @@ import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
+import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
@@ -161,6 +162,7 @@ export function LaunchCard({
   const { draft } = state;
   const unit = quoteLabel(draft.quote_type);
   const figures = launchFigures(draft, rules);
+  const usd = useQuoteUsd(draft.quote_type);
   useEffect(() => {
     const viewport = window.visualViewport;
     viewport?.addEventListener("resize", keepFocusedFieldVisible);
@@ -181,8 +183,8 @@ export function LaunchCard({
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={submit}>
       <LaunchOverview
-        opening={figures ? valuation(figures.opening, unit) : "—"}
-        graduation={figures ? valuation(figures.terminal, unit) : "—"}
+        opening={figures ? valuation(figures.opening, unit, usd) : "—"}
+        graduation={figures ? valuation(figures.terminal, unit, usd) : "—"}
         required={requiredBalance(payment, true)}
       />
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />

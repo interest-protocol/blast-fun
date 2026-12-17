@@ -1,5 +1,6 @@
 import { balanceLabel } from "#web/components/blast-ui/blocks/launch/launch-balance.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
+import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { compact } from "./launch-format";
 import { LaunchUnit as Unit } from "./LaunchUnit.tsx";
 
@@ -7,8 +8,14 @@ type Amounts = Readonly<{ buy: bigint; quote: { decimals: number; symbol: string
 type RequiredCosts = Amounts & Readonly<{ valid: boolean; minimum: boolean; own: bigint; required: bigint; separate: boolean }>;
 type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCosts | null }>;
 
-export function valuation(value: number, symbol: string) {
-  return <>{compact(value)} <Unit symbol={symbol} /></>;
+/**
+ * A market cap: in dollars once the raise coin's rate is known (`$5K`), so every pair reads the same way, with
+ * the coin amount behind a hover. Without a rate, the coin amount itself.
+ */
+export function valuation(value: number, symbol: string, usdRate?: string | null) {
+  const rate = Number(usdRate);
+  if (!(rate > 0)) return <>{compact(value)} <Unit symbol={symbol} /></>;
+  return <span title={`${compact(value)} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }
 
 export function requiredBalance(payment: Payment, compact = false) {

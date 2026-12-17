@@ -9,12 +9,12 @@ type Props = { loading: true } | {
   required: ReactNode;
 };
 
-/** Launch valuations and required funds. The form supplies formatted amounts and their units. */
+/** Launch market caps and required funds. The form supplies formatted amounts and their units. */
 export function LaunchOverview(props: Readonly<Props>) {
   const values = props.loading ? null : [props.opening, props.graduation, props.required];
   return (
     <dl className={styles.summary} aria-label={props.loading ? undefined : "Launch overview"}>
-      {["Opening FDV", "Graduation FDV", "Required"].map((label, index) => (
+      {["Opening MCap", "Graduation MCap", "Required"].map((label, index) => (
         <div key={label}>
           <dt>{props.loading ? <SkeletonText>{label}</SkeletonText> : label}</dt>
           <dd>{values ? values[index] : <SkeletonText>000.00</SkeletonText>}</dd>

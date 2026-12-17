@@ -6,6 +6,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchCard } from "./LaunchCard";
+import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
@@ -102,7 +103,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Opening FDV 327.07 SUI", "Graduation FDV 4.8K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Opening MCap 340.27 SUI", "Graduation MCap 5K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
@@ -128,8 +129,13 @@ test("one trading pair selector reflects the current coin across both valuations
   assert.doesNotMatch(html, /placeholder="Search coins"/);
   const wal = card(ready({ draft: { ...ready().draft, quote_type: WAL } }));
   assert.match(wal, /aria-label="Trading pair, WAL"/);
-  assert.match(text(wal), /Opening FDV [\d.]+ WAL Graduation FDV [\d.K]+ WAL Required/);
+  assert.match(text(wal), /Opening MCap [\d.]+ WAL Graduation MCap [\d.K]+ WAL Required/);
   assert.match(wal, /Your first buy in WAL/);
+});
+
+test("with the raise coin's rate, market caps read in dollars and keep the coin amount on hover", () => {
+  assert.equal(renderToStaticMarkup(<>{valuation(16_760_000 / 0.7876, "MANIFEST", "0.000235")}</>), '<span title="21.3M MANIFEST">$5K</span>');
+  assert.match(renderToStaticMarkup(<>{valuation(6_102, "SUI", null)}</>), /^6\.1K .*SUI/, "no rate, the coin amount");
 });
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {

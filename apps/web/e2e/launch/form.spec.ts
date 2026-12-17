@@ -123,7 +123,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
     await page.route(url => url.pathname === "/api/social/prices" && url.searchParams.get("window") === "7d", route => {
       const coin = new URL(route.request().url()).searchParams.get("coin")!;
-      const spot = coin.endsWith("::LOFI") ? "0.5" : coin.endsWith("::MANIFEST") ? "1.2" : "2";
+      const spot = coin.endsWith("::LOFI") ? "0.5" : coin.endsWith("::MANIFEST") ? "1.2" : "8";
       const now = Date.now();
       const points = Array.from({ length: 169 }, (_, i) => [now - (168 - i) * 3_600_000, i < 158 ? "1" : spot]);
       return route.fulfill({ json: {
@@ -137,15 +137,16 @@ for (const frame of ["phone", "desktop"] as const) {
     const note = page.getByText(/500 SUI minimum applies/);
     await page.getByText(/Pyth price for SUI/).waitFor();
     await choosePair(page, "LOFI");
-    await page.getByText(/5% buffer for price swings/).waitFor();
-    assert.equal((await target.inputValue()).replaceAll(",", ""), "2850");
+    // Sized from the live price, so each pair opens at $5,000 of market cap.
+    await page.getByText(/live LOFI price/).waitFor();
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "11400");
     await choosePair(page, "MANIFEST");
-    await page.getByText(/30% buffer for price swings/).waitFor();
-    assert.equal((await target.inputValue()).replaceAll(",", ""), "1750");
-    assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "617.6");
+    await page.getByText(/live MANIFEST price/).waitFor();
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "4760");
+    assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "3283");
     await choosePair(page, "ONE");
     await note.waitFor();
-    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 900 discounted suggestion.
+    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 714 suggested at $8.
     assert.equal((await target.inputValue()).replaceAll(",", ""), "1600");
     await target.fill("2100");
     await note.waitFor({ state: "hidden" });

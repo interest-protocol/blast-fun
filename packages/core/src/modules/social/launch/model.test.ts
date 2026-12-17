@@ -11,6 +11,7 @@ import {
   blankLaunchDraft,
   launchMaxAmount,
   LAUNCH_CURVE_SHAPE,
+  LAUNCH_DEFAULT_START_MARKET_CAP_USD,
   launchDefaultAmounts,
   launchFigures,
   launchArguments,
@@ -78,20 +79,20 @@ test("the default split is the largest curve share whose pool opens at the curve
   const curve = Math.round(available / (1 + ratio));
   const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
   assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
-  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve");
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 6, "the price climbs 6x, $5K to about $30K");
 });
 
-test("each raise coin defaults to $3,000 at its price, never past four places", () => {
+test("each raise coin opens at $5,000 of market cap at its live price, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
     cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
   };
   const cases = [
-    [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
-    [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
-    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
-    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
+    [CREATE_SUI_QUOTE_TYPE, 0.566, { virtual_quote: 6_966, graduation_target: 10_100 }],
+    [CREATE_QUOTE_TYPE, 1, { virtual_quote: 3_938, graduation_target: 5_710 }],
+    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0697, graduation_target: 0.101 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 1_641, graduation_target: 2_380 }],
   ] as const;
   for (const [quote, usd, expected] of cases) {
     const amounts = launchDefaultAmounts(quote, usd);
@@ -102,7 +103,8 @@ test("each raise coin defaults to $3,000 at its price, never past four places", 
     const { curve, dex } = valuations(draft, rules);
     assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
     const figures = launchFigures(draft, rules)!;
-    assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
+    assert.ok(Math.abs(figures.opening * usd / LAUNCH_DEFAULT_START_MARKET_CAP_USD - 1) < 0.01, `${quote}: opens at $${figures.opening * usd}`);
+    assert.ok(figures.terminal / figures.opening > 5.9 && figures.terminal / figures.opening < 6.1, `${quote}: climbs ${figures.terminal / figures.opening}x`);
   }
   assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });
@@ -281,7 +283,7 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
   const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
   assert.equal(launchMaxAmount(blub.quote_type), 10_000_000_000_000);
 
-  // The $3,000 default at BLUB's price fits, which is the bug this fixes.
+  // The default at BLUB's price fits, which is the bug this fixes.
   const amounts = launchDefaultAmounts(blub.quote_type, 0.00000000265);
   assert.ok(amounts, "no default amounts for a coin worth a billionth of a cent");
   assert.ok(amounts.graduation_target <= launchMaxAmount(blub.quote_type));

@@ -6,7 +6,6 @@ import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { LaunchDiscount } from "@blast/core/modules/social/launch/quote-price.ts";
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchMaxAmount, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
@@ -69,7 +68,7 @@ export type LaunchState = Readonly<{
    * typed figures as its suggestion. Cleared by a coin switch, a typed amount,
    * a draft arriving, a reset and a restore — everything except filling them.
    */
-  suggestedQuote: Readonly<{ type: string; discountPct: LaunchDiscount; atMinimum: boolean }> | null;
+  suggestedQuote: Readonly<{ type: string; atMinimum: boolean }> | null;
   /** Latest admitted server response, including fields hidden by newer local edits. */
   stored: LaunchDraftResponse | null;
   /** Local content is not yet confirmed saved. */
@@ -133,7 +132,7 @@ export type LaunchState = Readonly<{
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The $3,000 default clears it while SUI is under $6. */
+/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The default raise (about $5,700) clears it while SUI is under $11. */
 const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
@@ -358,7 +357,7 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
  * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so
  * viewing the page stores nothing; a draft already saved or edited saves them.
  */
-export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, discountPct: LaunchDiscount = 0): void {
+export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
   const { amountsFor, unpricedQuote, draft, phase, publishing } = state;
   // A coin holding the "no price" line is still open to one: a read that failed, or a history that has since
   // filled out, fills the fields and retires the line.
@@ -367,9 +366,9 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, di
     launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: null });
     return;
   }
-  const suggested = launchDefaultAmounts(quoteType, Number(quoteUsd), discountPct);
-  // The page must never suggest a number its own validation rejects. $3,000 is under the 500-SUI floor
-  // once SUI passes $6, and the creator would then see an error on a figure the page typed for them. The
+  const suggested = launchDefaultAmounts(quoteType, Number(quoteUsd));
+  // The page must never suggest a number its own validation rejects. The default raise is under the
+  // 500-SUI floor once SUI passes about $11, and the creator would then see an error on a figure the page typed for them. The
   // floor wins, through the same curve formula, so the pair stays a pair.
   const floor = raiseFloorOf(state);
   const atMinimum = suggested !== null && floor !== null && suggested.graduation_target <= floor;
@@ -379,7 +378,7 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, di
     if (quoteUsd !== null) launchStore.set({ amountsFor: null, unpricedQuote: quoteType, suggestedQuote: null });
     return;
   }
-  launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: { type: quoteType, discountPct, atMinimum }, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+  launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: { type: quoteType, atMinimum }, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /**

@@ -72,9 +72,9 @@ function LaunchAmounts({ state }: Readonly<{ state: LaunchState }>) {
   const pending = sui.pending || quote.pending;
   useEffect(() => {
     if (!waiting || pending) return;
-    if (quote.rate !== null) fillLaunchAmounts(type, quote.rate, quote.discountPct);
+    if (quote.rate !== null) fillLaunchAmounts(type, quote.rate);
     else if (launchStore.get().amountsFor === type) launchStore.set({ amountsFor: null, unpricedQuote: type });
-  }, [type, waiting, pending, quote.rate, quote.discountPct]);
+  }, [type, waiting, pending, quote.rate]);
   return null;
 }
 

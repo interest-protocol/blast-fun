@@ -19,7 +19,7 @@ export function launchAmountsNote({ state }: Form, unit: string) {
   switch (launchPriceSource(state.draft.quote_type)) {
     case "pool": return suggestion.atMinimum
       ? "The 500 SUI minimum applies."
-      : `Higher of spot and the 3-day median, with a ${suggestion.discountPct}% buffer for price swings.`;
+      : `Based on the live ${unit} price.`;
     case "par": return `Based on $1 per ${unit}.`;
     case "pyth": return `Based on the Pyth price for ${unit}.`;
   }
