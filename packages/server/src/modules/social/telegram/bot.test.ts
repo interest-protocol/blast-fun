@@ -545,6 +545,27 @@ test("expired buttons explain how to recover without loading a wallet or running
   assert.deepEqual(messages, []);
 });
 
+test("button age counts from the bot's last edit, but the link check keeps the send date", async () => {
+  const { options, state } = fixture();
+  const linked = { ...link, linkedAtMs: Date.now() - 3_600_000 };
+  state.active = linked;
+  const taps: string[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    botId: config.clientId,
+    async manual(input) { taps.push(input.text); return null; },
+  });
+  const now = Math.floor(Date.now() / 1000);
+  // A live message posted 20 minutes ago and edited 10 seconds ago answers.
+  await handle(tap(301, { date: now - 1200, edit_date: now - 10 }));
+  assert.deepEqual(taps, ["launches"]);
+  // Its last edit is over 5 minutes old: expired like any old button.
+  await handle(tap(302, { date: now - 1200, edit_date: now - 301 }));
+  // An edit never makes a message from before the current link usable.
+  await handle(tap(303, { date: Math.floor(linked.linkedAtMs / 1000) - 1, edit_date: now - 10 }));
+  assert.deepEqual(taps, ["launches"]);
+});
+
 test("a later private disconnect revokes a slow request before followups or drafts can disclose", async () => {
   const { options, state, claimed, messages } = fixture();
   state.active = link;

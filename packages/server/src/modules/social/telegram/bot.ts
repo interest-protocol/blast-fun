@@ -42,6 +42,10 @@ type Input = {
   text: string;
   messageId?: number;
   date: number;
+  // When this bot last drew the tapped buttons: the send date, or the last
+  // edit of that message. Button age counts from here, so a message the bot
+  // keeps editing (a live dashboard) keeps working buttons.
+  drawnAt?: number;
   queryId?: string;
 };
 
@@ -88,6 +92,7 @@ function parseInput(update: unknown, options: HandlerOptions): Input | null {
     text: query.data,
     messageId: origin.message_id,
     date: origin.date,
+    drawnAt: Math.max(origin.date, origin.edit_date ?? 0),
     queryId: query.id,
   };
 }
@@ -167,7 +172,7 @@ async function manualReply(options: HandlerOptions, input: Input): Promise<BotRe
   if (!messageId) {
     return null;
   }
-  const age = Date.now() - date * 1000;
+  const age = Date.now() - (input.drawnAt ?? date) * 1000;
   if (age < -30_000 || age > (queryId ? 300_000 : 120_000)) {
     return null;
   }
@@ -231,7 +236,7 @@ async function replyFor(options: HandlerOptions, input: Input): Promise<BotReply
 }
 
 function expiredButton(input: Input) {
-  return Date.now() - input.date * 1000 >= 300_000;
+  return Date.now() - (input.drawnAt ?? input.date) * 1000 >= 300_000;
 }
 
 function admission(input: Input | null): Admission | null {
