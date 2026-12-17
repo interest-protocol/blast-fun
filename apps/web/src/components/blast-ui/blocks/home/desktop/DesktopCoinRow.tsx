@@ -129,7 +129,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
-          {coin.hot ? <HotTag form="desktop" /> : null}
+          {coin.hot ? <HotTag form="desktop" href={coin.href} tip /> : null}
           <RowLinks coin={coin} />
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}

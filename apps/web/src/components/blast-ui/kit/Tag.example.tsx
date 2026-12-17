@@ -59,7 +59,7 @@ const examples: KitExample[] = [
             <span className="lr2-l1">
               <b><span>RAD</span></b>
               <CopyAddress name="Radial" />
-              <HotTag form="desktop" />
+              <HotTag form="desktop" href="#rad" tip />
             </span>
             <SecondLine age="2h" digits="126" sub="₄" />
           </span>

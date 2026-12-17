@@ -161,7 +161,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       )}
       {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
-      {coin.hot ? <HotTag form="card" /> : null}
+      {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
       <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>

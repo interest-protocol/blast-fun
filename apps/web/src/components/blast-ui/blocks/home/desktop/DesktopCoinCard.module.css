@@ -66,8 +66,10 @@
 
 [data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
 
-/* HOT moves to the top left; the quick buy owns the top right. */
-[data-blast-ui] .art.art > :global(.gc-hot) { inset: .5rem auto auto .5rem; }
+/* HOT moves to the top left; the quick buy owns the top right. As the hover tip's link it keeps its
+   corner (the trigger rule's `position: relative` would drop it into the picture's flow) and its
+   pink, which the kit's link hover would turn to ink. Pink stays literal: the glass is dark in both themes. */
+[data-blast-ui] .art.art > :global(.gc-hot) { position: absolute; z-index: 2; inset: .5rem auto auto .5rem; color: #FF80B8; }
 
 /* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */
 .info {
