@@ -128,7 +128,7 @@
 }
 
 /* HOT is the hover tip's link; the kit's link hover would turn its pink words to ink. */
-[data-blast-ui] .line :global(a.lr2-hot) { color: var(--c-pink-text); }
+[data-blast-ui] .line :global(a.lr2-hot) { color: var(--pink-text); }
 
 .actions { display: flex; justify-content: space-evenly; }
 [data-blast-ui] .actions > button { display: none; }
