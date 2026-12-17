@@ -18,6 +18,44 @@ class BotError extends Error {
 
 class MediaRejected extends BotError {}
 
+/** Why Telegram refused an edit: the message is unchanged, missing, or the user blocked the bot. */
+class EditRejected extends BotError {
+  readonly reason: "unchanged" | "gone" | "blocked";
+
+  constructor(reason: "unchanged" | "gone" | "blocked") {
+    super("telegram_edit_rejected");
+    this.reason = reason;
+  }
+}
+
+function description(body: string | null): string {
+  try {
+    const details = z.object({ description: z.string() }).safeParse(JSON.parse(body ?? "null"));
+    return details.success ? details.data.description.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Maps Telegram's refusal of an edit to a result, or null for any other error (bad text, bad
+ * buttons, chat not found), which stays a thrown `BotError` so a caller error is never read as
+ * "send a new message".
+ */
+function editRefusal(status: number, body: string | null): EditRejected | null {
+  if (status === 403) return new EditRejected("blocked");
+  if (status !== 400) return null;
+  const text = description(body);
+  if (text.includes("message is not modified")) return new EditRejected("unchanged");
+  if (
+    text.includes("message to edit not found") ||
+    text.includes("message can't be edited") ||
+    text.includes("message_id_invalid")
+  )
+    return new EditRejected("gone");
+  return null;
+}
+
 class PollUnavailable extends BotError {
   readonly retryAfterMs: number;
 
@@ -89,6 +127,22 @@ function animationForm(fields: Record<string, unknown>, caption: string, animati
   return form;
 }
 
+function inlineKeyboard(keyboard?: BotReply["buttons"]) {
+  const rows = keyboard && buttons.parse(keyboard);
+  const inline = rows?.map((row) => row.map((key) => ({ text: key.text, callback_data: key.data })));
+  return inline && { inline_keyboard: inline };
+}
+
+function privateMessage(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {
+  return {
+    chat_id: telegramId,
+    text,
+    protect_content: true,
+    link_preview_options: { is_disabled: true },
+    reply_markup: inlineKeyboard(keyboard),
+  };
+}
+
 const commands = [
   ["start", "Open Blast"],
   ["balance", "Check your SUI balance"],
@@ -124,6 +178,7 @@ export function telegramTransport(
       | "getWebhookInfo"
       | "getUpdates"
       | "sendMessage"
+      | "editMessageText"
       | "sendAnimation"
       | "sendMessageDraft"
       | "answerCallbackQuery"
@@ -147,6 +202,8 @@ export function telegramTransport(
       if (!response.ok) {
         if (method === "sendAnimation" && (response.status === 400 || response.status === 403))
           throw new MediaRejected("telegram_media_rejected");
+        const refusal = method === "editMessageText" && editRefusal(response.status, body);
+        if (refusal) throw refusal;
         handleFailedResponse(response.status, body);
       }
       const result = z
@@ -236,17 +293,50 @@ export function telegramTransport(
       });
     },
     async send(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {
-      const rows = keyboard && buttons.parse(keyboard);
-      const inlineKeyboard = rows?.map((row) =>
-        row.map((key) => ({ text: key.text, callback_data: key.data })),
-      );
-      await call("sendMessage", {
-        chat_id: telegramId,
-        text,
-        protect_content: true,
-        link_preview_options: { is_disabled: true },
-        reply_markup: inlineKeyboard && { inline_keyboard: inlineKeyboard },
-      });
+      await call("sendMessage", privateMessage(telegramId, text, keyboard));
+    },
+    /**
+     * Sends like `send` and returns the new message's id for later `edit`s, or undefined when
+     * Telegram's answer carries none (the message was still delivered: never resend on undefined).
+     * Never retried: a timeout may already have delivered it.
+     */
+    async sendTracked(
+      telegramId: string,
+      text: string,
+      keyboard?: BotReply["buttons"],
+    ): Promise<number | undefined> {
+      const sent = z
+        .object({ message_id: id })
+        .safeParse(await call("sendMessage", privateMessage(telegramId, text, keyboard)));
+      return sent.success ? sent.data.message_id : undefined;
+    },
+    /**
+     * Replaces the text and buttons of a message this bot sent (omitted buttons are removed).
+     * "gone": Telegram no longer has an editable message (deleted or not ours), so send a new one.
+     * "blocked": the user blocked the bot or left, so stop refreshing. A timeout, rate limit or
+     * outage throws, and retrying the same edit is safe; any other refusal (bad text or buttons)
+     * throws `BotError("telegram_unavailable")` and is not fixed by a retry or a new message.
+     * "edited" does not prove the user still sees it: they can clear the chat on their side.
+     */
+    async edit(
+      telegramId: string,
+      messageId: number,
+      text: string,
+      keyboard?: BotReply["buttons"],
+    ): Promise<"edited" | "unchanged" | "gone" | "blocked"> {
+      try {
+        await call("editMessageText", {
+          chat_id: telegramId,
+          message_id: id.parse(messageId),
+          text,
+          link_preview_options: { is_disabled: true },
+          reply_markup: inlineKeyboard(keyboard),
+        });
+        return "edited";
+      } catch (error) {
+        if (error instanceof EditRejected) return error.reason;
+        throw error;
+      }
     },
     async poll(handle: TelegramHandler, cleanup?: () => Promise<void>, concurrency = 20) {
       const queue = createTelegramQueue(

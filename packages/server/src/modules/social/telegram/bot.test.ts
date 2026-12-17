@@ -655,3 +655,53 @@ test("the transport prioritizes a valid disconnect in the same page before any q
   assert.deepEqual([...claimed], [2, 1]);
   assert.deepEqual(grants, [null]);
 });
+
+test("sendTracked returns the message id and edit replaces text and buttons of that message", async () => {
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const replies: Response[] = [
+    Response.json({ ok: true, result: { message_id: 55 } }),
+    Response.json({ ok: true, result: { message_id: 55 } }),
+    Response.json({ ok: false, description: "Bad Request: message is not modified: specified new message content and reply markup are exactly the same" }, { status: 400 }),
+    Response.json({ ok: false, description: "Bad Request: message to edit not found" }, { status: 400 }),
+    Response.json({ ok: true, result: {} }),
+  ];
+  const bot = telegramTransport("token", new AbortController().signal, async (url, init) => {
+    calls.push({ method: String(url).split("/").at(-1)!, body: JSON.parse(String(init?.body)) });
+    return replies.shift()!;
+  });
+  assert.equal(await bot.sendTracked("42", "hi", [[{ text: "Stop", data: "ls:1" }]]), 55);
+  assert.equal(await bot.edit("42", 55, "hi again", [[{ text: "Stop", data: "ls:1" }]]), "edited");
+  assert.equal(await bot.edit("42", 55, "hi again"), "unchanged");
+  assert.equal(await bot.edit("42", 55, "hi again"), "gone");
+  assert.equal(await bot.sendTracked("42", "no id"), undefined);
+  assert.deepEqual(calls[1], {
+    method: "editMessageText",
+    body: {
+      chat_id: "42",
+      message_id: 55,
+      text: "hi again",
+      link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: [[{ text: "Stop", callback_data: "ls:1" }]] },
+    },
+  });
+  assert.equal(calls[2].body.reply_markup, undefined);
+});
+
+test("edit reports blocked users and throws on outages and caller errors", async () => {
+  const blocked = telegramTransport("token", new AbortController().signal, async () =>
+    Response.json({ ok: false, description: "Forbidden: bot was blocked by the user" }, { status: 403 }),
+  );
+  assert.equal(await blocked.edit("42", 55, "x"), "blocked");
+  for (const [status, body] of [
+    [429, JSON.stringify({ ok: false, description: "Too Many Requests", parameters: { retry_after: 3 } })],
+    [500, "{}"],
+    [400, JSON.stringify({ ok: false, description: "Bad Request: message text is empty" })],
+    [400, "not json"],
+  ] as const) {
+    const bot = telegramTransport("token", new AbortController().signal, async () => new Response(body, { status }));
+    await assert.rejects(bot.edit("42", 55, "x"), { name: "BotError" });
+  }
+  await assert.rejects(
+    telegramTransport("token", new AbortController().signal, async () => Response.json({})).edit("42", 0, "x"),
+  );
+});
