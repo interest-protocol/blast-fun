@@ -327,7 +327,7 @@ test("real event links, amounts and exact whale boundary survive projection, unt
   assert.doesNotMatch(message(project([bad], new Map()), now).text, /evil|Market cap|Avg price|Got|suivision/);
 });
 
-test("nine active scenes, stable rare variants, no fill misidentified as a whale", async () => {
+test("ten active scenes, stable rare variants, no fill misidentified as a whale", async () => {
   const { readFile } = await import("node:fs/promises");
   const { scene } = await import("./animation.ts");
   const scenes = new Set<string>();
@@ -340,6 +340,7 @@ test("nine active scenes, stable rare variants, no fill misidentified as a whale
   const [buyPost] = project([buy(0, 0)], new Map());
   record(buyPost);
   record({ ...buyPost, kind: "launch" });
+  record(project([burnSale()], new Map())[0]);
   for (const level of [6000, 9000, 10000]) record(project([buy(0, level)], new Map())[0]);
   assert.equal(scene(project([{ ...buy(0, 0), event: "OpeningRoundDelivered" }], new Map())[0]), undefined);
   for (let n = 0; n < 300; n++) {
@@ -347,7 +348,7 @@ test("nine active scenes, stable rare variants, no fill misidentified as a whale
     record(post);
     record({ ...post, kind: "graduated", trade: undefined });
   }
-  assert.deepEqual([...scenes].sort(), ["boost", "buy", "dance", "gold", "graduated", "launch", "stretch", "target", "whale"]);
+  assert.deepEqual([...scenes].sort(), ["boost", "burn", "buy", "dance", "gold", "graduated", "launch", "stretch", "target", "whale"]);
   for (const name of scenes) {
     const file = await readFile(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
     assert.equal(file.toString("ascii", 4, 8), "ftyp");
@@ -412,7 +413,7 @@ test("only sales that burned coins post, framed as a burn and never as a sale", 
   const states = new Map<string, State>();
   const [post] = project([burnSale()], states);
   assert.equal(post.kind, "burn");
-  assert.deepEqual(post.burn, { atoms: "1500000000000000", decimals: 9, cap: "48000" });
+  assert.deepEqual(post.burn, { atoms: "1500000000000000", decimals: 9 });
   assert.equal(priority(post), 1);
   assert.deepEqual(choose([post, { ...post, source: "9:9:9:9" }], now, []), [post]);
   const { text, disable_notification } = message([post], now);
@@ -428,15 +429,12 @@ test("only sales that burned coins post, framed as a burn and never as a sale", 
   assert.equal(current(post, { peak: 0, progress: 5500, graduated: true })?.kind, "burn");
 });
 
-test("a burn renders as a looping flame card", async () => {
+test("a burn is announced with its own packaged clip and panel", async () => {
   const [post] = project([burnSale()], new Map());
-  const { burnFrame, burnFrames } = await import("./burn-card.ts");
-  assert.deepEqual([...burnFrame(post, 0).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
-  assert.notDeepEqual(burnFrame(post, 0), burnFrame(post, 7));
-  assert.deepEqual(burnFrame(post, 0), burnFrame(post, 48));
-  assert.ok(burnFrames(post).length > burnFrame(post, 0).length * 40);
-  assert.throws(() => burnFrame({ ...post, burn: undefined }, 0));
-  assert.throws(() => burnFrame({ ...post, symbol: "<script/>", launch: "bad" }, 0));
   const { scene } = await import("./animation.ts");
-  assert.equal(scene(post), undefined);
+  const { overlay } = await import("./overlay.ts");
+  assert.equal(scene(post), "burn");
+  const bigger = { ...post, burn: { atoms: "2500000000000000", decimals: 9 } };
+  assert.deepEqual([...overlay(post, "burn").subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  assert.notDeepEqual(overlay(post, "burn"), overlay(bigger, "burn"));
 });

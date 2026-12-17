@@ -17,6 +17,7 @@ export function scene(post: Post) {
     case "level": return post.level === 10000 ? "target" : post.level === 9000 ? "stretch" : "boost";
     case "trade":
       return tradeScene(post);
+    case "burn": return "burn";
   }
 }
 
@@ -56,12 +57,6 @@ export async function animation(post: Post, host?: string) {
     const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
     const small = logo && await import("sharp").then(({ default: sharp }) => sharp(logo).resize(144).png().toBuffer());
     return { animation: await encode(null, lockFrames(post, small)) };
-  }
-  if (post.kind === "burn") {
-    const { burnFrames } = await import("./burn-card.ts");
-    const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
-    const small = logo && await import("sharp").then(({ default: sharp }) => sharp(logo).resize(144).png().toBuffer());
-    return { animation: await encode(null, burnFrames(post, small)) };
   }
   const name = scene(post);
   if (!name) return;
