@@ -12,6 +12,7 @@ import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
 import { parseTradeAmount } from "../amount.ts";
@@ -221,7 +222,7 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
       unit={form.swapping ? <PayUnit coin={pay} /> : payUnit}
       usdEach={form.swapping || market.quoteUsd === null ? null : side === "buy" ? market.quoteUsd : market.quotePerToken * market.quoteUsd}
       payWith={payChoice.picker} />,
-    receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={form.swapping ? null : limitReceive(market, form.limitDraft)} decimals={get.decimals} unit={receiveUnit} />,
+    receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={form.swapping ? null : limitReceive(market, form.limitDraft)} later={form.swapping && form.amount !== ""} decimals={get.decimals} unit={receiveUnit} />,
     limit,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
     sentence: orderSentence(mode, side, form, get.symbol, market.quoteSymbol),
@@ -286,9 +287,11 @@ function dollarLine(typed: string, each: number | null): string | null {
   return dollars < 0.01 ? "< $0.01" : `≈ ${usdText(dollars.toFixed(2))}`;
 }
 
-function OrderReceive({ target, receive, decimals, unit }: Readonly<{ target: number | null; receive: bigint | null; decimals: number; unit: ReactNode }>) {
+/** `later`: paying in another coin, the amount is known only once the swap lands, so the box shows a dash, never 0. */
+function OrderReceive({ target, receive, later, decimals, unit }: Readonly<{ target: number | null; receive: bigint | null; later: boolean; decimals: number; unit: ReactNode }>) {
+  const empty = later ? NO_VALUE : "0";
   return <TradePanel kind="receive" label={`You get at ${target === null ? "your target" : capText(target)}`} balance={null}
-    value={receive === null ? "0" : `≈ ${compactFigure(String(receive), decimals)}`} muted={receive === null} coin={unit} />;
+    value={receive === null ? empty : `≈ ${compactFigure(String(receive), decimals)}`} muted={receive === null} coin={unit} />;
 }
 
 function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, setState: (update: (state: LimitState) => LimitState) => void): LimitTicket {
