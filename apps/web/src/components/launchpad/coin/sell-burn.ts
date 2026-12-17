@@ -2,6 +2,7 @@
 // and the supply inputs the coin page already reads. No new read.
 
 import { bpsPercent } from "@blast/core/lib/bps.ts";
+import type { MarketInputs } from "@blast/core/modules/launchpad-contract/v1.ts";
 import type { LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 
 /**
@@ -19,11 +20,34 @@ export function sellBurn(launch: Pick<LaunchState, "sellBurnBps" | "lifecycle"> 
   return { bps: sellBurnBps, rate: bpsPercent(sellBurnBps), active: lifecycle === "Live" || lifecycle === "OpeningRound" };
 }
 
-/** Meme atoms out of the live supply: the initial supply less what circulates. Null without both. */
-export function burnedAtoms(initialSupply: bigint | null, liveSupply: bigint | null): bigint | null {
-  if (initialSupply === null || liveSupply === null) return null;
-  const burned = initialSupply - liveSupply;
+type SupplyInputs = Pick<MarketInputs, "currencySupply" | "balance0x0">;
+
+/**
+ * Meme atoms already gone: burned from the currency, or held by `0x0`. The curve's pending sell
+ * burn is not counted; it is destroyed at migration (see `graduationBurnAtoms`). Null without both.
+ */
+export function burnedAtoms(initialSupply: bigint | null, inputs: SupplyInputs | null | undefined): bigint | null {
+  if (initialSupply === null || !inputs) return null;
+  const burned = initialSupply - inputs.currencySupply + inputs.balance0x0;
   return burned > 0n ? burned : 0n;
+}
+
+type CurveInputs = Pick<MarketInputs, "memeReserve" | "virtualQuote" | "quoteReserve" | "graduationTarget" | "pendingBurnTotal">;
+
+/**
+ * What migration will burn (or send to `0x0`): the pending sell burn so far plus the curve reserve
+ * left at the graduation target, rounded up as `deriveLaunchEconomics` rounds `terminalCurveMeme`.
+ * The reserve is projected from the curve now along buys alone, so it is an estimate: each later
+ * sell adds its burn. Null without the curve's reserves.
+ */
+export function graduationBurnAtoms(inputs: CurveInputs | null | undefined): bigint | null {
+  if (!inputs) return null;
+  const { memeReserve, virtualQuote, quoteReserve, graduationTarget, pendingBurnTotal } = inputs;
+  if (memeReserve === null || virtualQuote === null || quoteReserve === null || graduationTarget === null) return null;
+  const terminal = virtualQuote + graduationTarget;
+  if (terminal <= 0n) return null;
+  const product = memeReserve * (virtualQuote + quoteReserve);
+  return pendingBurnTotal + (product + terminal - 1n) / terminal;
 }
 
 /** `part` as a share of `whole`, cut toward zero; a nonzero share under 0.01% never reads as 0%. */

@@ -5,15 +5,15 @@ import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopo
 import { TagButton } from "../../kit/Tag.tsx";
 import styles from "./SellBurnTag.module.css";
 
-/** What the sell burn note says: the rule, then what it has burned so far when the page knows. */
+/** What the sell burn note says: the rule, then what sells have set aside to burn when the page knows. */
 export function sellBurnNote({ rate, symbol, burned }: Readonly<{ rate: string; symbol: string; burned: string | null }>): string {
-  const rule = `Curve sells burn ${rate} of the $${symbol} sold, after fees, until graduation.`;
-  return burned === null ? rule : `${rule} ${burned} burned so far.`;
+  const rule = `Curve sells burn ${rate} of the $${symbol} sold, after fees.`;
+  return burned === null ? rule : `${rule} ${burned} set aside so far, burned at graduation.`;
 }
 
 /**
  * A curve coin's sell burn beside its ticker: a neutral tag with an outline flame (the pink HOT
- * pill means trading fast, not this), whose press opens the rule and the amount burned so far.
+ * pill means trading fast, not this), whose press opens the rule and what sells have set aside.
  * `burned` is that amount with its ticker, or null while the supply is unknown. On phones the
  * tag keeps the flame and the rate, so a long coin name keeps its room; the words stay for
  * assistive tech.

@@ -1158,7 +1158,7 @@ The market cap stays in USD.
 
 [blocks/coin/SellBurnTag.tsx](blocks/coin/SellBurnTag.tsx) · examples [blocks/coin/SellBurnTag.example.tsx](blocks/coin/SellBurnTag.example.tsx) · `/dev/ui#blocks/coin/SellBurnTag`
 
-A curve coin's sell burn beside its ticker: a neutral tag with an outline flame (the pink HOT pill means trading fast, not this), whose press opens the rule and the amount burned so far.
+A curve coin's sell burn beside its ticker: a neutral tag with an outline flame (the pink HOT pill means trading fast, not this), whose press opens the rule and what sells have set aside.
 
 | Example | Title | Frame |
 | --- | --- | --- |

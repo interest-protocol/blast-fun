@@ -82,7 +82,7 @@ import { formatChange, priceDirection } from "#web/components/presale-pages/sale
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { BondSummary } from "#web/components/blast-ui/blocks/coin/BondSummary.tsx";
 import { SellBurnTag } from "#web/components/blast-ui/blocks/coin/SellBurnTag.tsx";
-import { burnedAtoms, sellBurn, supplyShare } from "#web/components/launchpad/coin/sell-burn.ts";
+import { burnedAtoms, graduationBurnAtoms, sellBurn, supplyShare } from "#web/components/launchpad/coin/sell-burn.ts";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -482,17 +482,23 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
   const burn = sellBurn(fresh);
   // Only against the launch's own supply: the 1B fallback above is for display, not for a difference.
-  const burned = burnedAtoms(fresh?.atomicSupply ?? null, liveSupplyAtoms(view.economics?.inputs));
+  const ownSupply = fresh?.atomicSupply ?? null;
+  const burned = burnedAtoms(ownSupply, view.economics?.inputs);
+  // A curve with no trade yet has no indexed reserve; the launch object the page read has it.
+  const reserves = view.inputs?.memeReserve != null ? view.inputs : fresh && {
+    memeReserve: fresh.memeReserve, virtualQuote: fresh.virtualQuote, quoteReserve: fresh.realQuoteReserve,
+    graduationTarget: fresh.graduationTarget, pendingBurnTotal: fresh.pendingBurn,
+  };
+  const toBurn = graduated ? null : graduationBurnAtoms(reserves);
   const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
+  const share = (n: bigint) => <span className={styles.burnedFigure}>{amount(n)}{ownSupply !== null && <span className={styles.burnedShare}>{supplyShare(n, ownSupply)}</span>}</span>;
   return <Card title="Tokenomics">
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
-      {burned !== null && (burned > ZERO || burn) && <Fact label="Total burned">
-        <span className={styles.burnedFigure}>{amount(burned)}<span className={styles.burnedShare}>{supplyShare(burned, initialSupply)}</span></span>
-      </Fact>}
+      {burned !== null && burned > ZERO && <Fact label="Total burned">{share(burned)}</Fact>}
       {burn && <Fact label="Sell burn">{burn.active ? `${burn.rate} of each sell` : `${burn.rate} until graduation`}</Fact>}
       {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
       {migration && migration.disposedMeme > ZERO && migration.disposedMeme !== burned && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
@@ -505,6 +511,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       portions={portions.map(({ key, label, bps, tone }) => ({ key, label, tone, bps: Number(bps), value: bpsPercent(bps) }))} />
     {!graduated && economics && <dl className={styles.facts}>
       <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
+      {toBurn !== null && toBurn > ZERO && <Fact label="Projected burn at graduation">{share(toBurn)}</Fact>}
     </dl>}
   </Card>;
 }
