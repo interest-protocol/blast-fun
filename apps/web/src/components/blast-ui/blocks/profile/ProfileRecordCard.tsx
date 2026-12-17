@@ -197,7 +197,6 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   const { selected, empty, lifetimeOnly } = recordAvailability(pnl, period);
   if (own && empty) return claimRow;
   const record = recordState(pnl, hidden, period);
-  const { total, waiting } = record;
   const note = lifetimeOnly ? "Select All to see lifetime PnL." : recordNote(record, selected?.retry ?? retry);
   const share = canAct ? cardAction(record, ownerCallsign) : null;
   return (
@@ -208,12 +207,22 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       claim={claimRow}
       label={recordLabel(own, period)}
       scope={scopeTip(own)}
-      note={hidden ? null : note}
-      status={hidden || waiting ? null : unavailableStatus(record, selected)}
-      flag={hidden || waiting ? null : excludedFlag(record)}
       second={breakdown(record, Boolean(selected))}
-      tone={waiting || record.excluded.length ? null : total.tone}
-      details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}
+      {...recordFacts(record, { hidden, note, selected, owner: own ? ownerCallsign : undefined })}
     />
   );
+}
+
+/** What surrounds the figures: its colour, the left-out coins, why a range has none, and the per-coin results. */
+function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, owner }: Readonly<{
+  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; owner?: string;
+}>) {
+  const quiet = hidden || record.waiting;
+  return {
+    note: hidden ? null : note,
+    status: quiet ? null : unavailableStatus(record, selected),
+    flag: quiet ? null : excludedFlag(record),
+    tone: record.waiting || record.excluded.length ? null : record.total.tone,
+    details: hidden ? null : results(record.value, owner),
+  };
 }

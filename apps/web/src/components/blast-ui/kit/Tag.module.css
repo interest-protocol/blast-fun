@@ -3,7 +3,7 @@
 [data-blast-ui] .button:focus-visible { outline: 0; box-shadow: var(--focus); }
 [data-blast-ui] .caution { color: var(--warn); background: var(--warn-soft); box-shadow: none; }
 /* On the dark artwork cards the amber stays the dark theme's in both themes. */
-[data-blast-ui] :global(.k-on-art) .caution { color: var(--on-art-warn); background: color-mix(in srgb, var(--on-art-warn) 14%, transparent); }
+[data-blast-ui] :global(.k-on-art) .caution { color: var(--on-art-warn); background: var(--on-art-warn-tint-14); }
 @media (pointer: coarse) {
   [data-blast-ui] .button::after { content: ""; position: absolute; inset: -0.6875rem -0.25rem; }
 }

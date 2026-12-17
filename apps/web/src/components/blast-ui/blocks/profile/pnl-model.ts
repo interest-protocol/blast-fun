@@ -36,7 +36,8 @@ function addCents(values: readonly string[]): string {
 export function pricedTotals(value: SocialPnl): Readonly<{ totals: PnlFigures; excluded: readonly string[] }> | null {
   if (value.totals.total_usd !== null || !value.history_complete || value.wallet_sync.status !== "ready") return null;
   const known = value.assets.filter(asset => asset.total_usd !== null && asset.realized_usd !== null && asset.unrealized_usd !== null);
-  const excluded = [...new Set(value.assets.filter(asset => !known.includes(asset)).map(asset => asset.symbol))];
+  const counted = new Set(known);
+  const excluded = [...new Set(value.assets.filter(asset => !counted.has(asset)).map(asset => asset.symbol))];
   if (known.length === 0 || excluded.length === 0) return null;
   return {
     totals: {
