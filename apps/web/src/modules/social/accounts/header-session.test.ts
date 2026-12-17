@@ -71,7 +71,8 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.viewerLoading, false);
   assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
   assert.deepEqual(f.calls, [`privy:${did}`]);
-  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [] } });
+  // The seed carries the additive fields the page asks for: no Blast wallet here, so none signs.
+  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], signing_wallet: null } });
   assert.doesNotMatch(JSON.stringify(result?.session), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
 });
 
@@ -151,6 +152,15 @@ test("only one well-formed Privy token up to 8192 characters reaches the verifie
   await read("privy-token=a.b.c; privy-token=a.b.c");
   await read("privy-token=a.b.");
   assert.deepEqual(calls, [`Bearer ${limit}`]);
+});
+
+test("the header read asks for the additive account fields, so the seed carries the unlink's signing wallet", async () => {
+  const asked: (string | null)[] = [];
+  await readHeaderSession(new Request(origin, { headers: { cookie: "privy-token=a.b.c" } }), async (request) => {
+    asked.push(request.headers.get("x-blast-me-sign-in-field"));
+    return new Response(null, { status: 401 });
+  }, true);
+  assert.deepEqual(asked, ["1"]);
 });
 
 test("provider/database failures, throttling and missing accounts stay unresolved", async () => {
