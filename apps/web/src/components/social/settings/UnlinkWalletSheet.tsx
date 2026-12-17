@@ -95,8 +95,8 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       return;
     }
     setError(failure);
-    // The known app may no longer hold the address: offer every wallet.
-    if (!choice) setPicking(true);
+    // The known app may no longer hold the address: offer every wallet. The Blast wallet keeps its button to retry.
+    if (!choice && !signer.blast) setPicking(true);
   }
 
   return (

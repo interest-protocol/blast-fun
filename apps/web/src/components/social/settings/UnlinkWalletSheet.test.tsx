@@ -182,3 +182,18 @@ test("an X or Google sign-in confirms with its Blast wallet: no app to find, the
   await act(async () => button("Unlink wallet")?.click());
   assert.equal(picked, undefined, "nothing to pick");
 });
+
+test("a Blast wallet that could not sign keeps its button to try again, never a wallet search", async (t) => {
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    signer: { address: SIGNED_IN, blast: true, app: null, name: "Blast wallet", via: "session" },
+    onConfirm: async () => "Your Blast wallet couldn't sign here. Sign in again, then try again. Nothing was unlinked.",
+  });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.match(dialog()?.querySelector('[role="alert"]')?.textContent ?? "", /couldn't sign here/);
+  assert.equal(button("Unlink wallet")?.disabled, false);
+  assert.equal(document.querySelector('[aria-label="Finding Sui wallets"]'), null);
+});
