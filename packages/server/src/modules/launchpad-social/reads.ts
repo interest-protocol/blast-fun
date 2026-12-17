@@ -1,5 +1,5 @@
 import type { LaunchIdentity } from "@blast/core/modules/launchpad-social/launch-identity.ts";
-import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 
@@ -295,6 +295,7 @@ export async function listLaunchTheses(
   request: PageRequest,
   dependencies?: ChainJoinDependencies,
   limits: SocialLimits = SOCIAL_LIMITS,
+  options: Readonly<{ authors?: boolean }> = {},
 ): Promise<RoutedRead<ThesisPage>> {
   if (!parseLaunchId(launchId))
     throw new CursorError("launch_id must be a canonical object id");
@@ -320,9 +321,13 @@ export async function listLaunchTheses(
     );
     const rows = result.rows.slice(0, limit);
     const last = rows.at(-1);
+    const authors = options.authors ? await readThesisAuthors(social, rows.map((row) => row.record_id as string)) : null;
     return {
       launchId,
-      theses: rows.map((row) => publicPost(postFromRow(row))),
+      theses: rows.map((row) => {
+        const post = publicPost(postFromRow(row));
+        return authors ? { ...post, author: authors.get(post.id) ?? null } : post;
+      }),
       nextCursor:
         result.rows.length > limit && last
           ? encodeCursor(
@@ -333,6 +338,41 @@ export async function listLaunchTheses(
           : null,
     };
   });
+}
+
+/**
+ * $1 record IDs: each record's author as the trades name a wallet. The wallet is the one that wrote
+ * it (a proven wallet, else the signer the record keeps, else the author's own disclosed wallet); a
+ * public account that shares and solely owns it names it, otherwise the wallet stands alone.
+ */
+const THESIS_AUTHORS_SQL = `SELECT t.record_id, w.wallet, i.callsign, i.display_name, i.avatar_url, i.verified
+  FROM mission_control_launchpad_theses t
+  JOIN mission_control_launchpad_social_authors a ON a.author_identity_id = t.author_identity_id
+  CROSS JOIN LATERAL (SELECT COALESCE(a.author_wallet, t.signer_wallet, t.disclosure_wallet) AS wallet) w
+  LEFT JOIN LATERAL (
+    SELECT o.account_id FROM social_wallet_owners o
+    JOIN social_accounts acc ON acc.account_id = o.account_id
+    WHERE o.address = w.wallet AND acc.privacy = 'public' AND acc.sharing_since IS NOT NULL
+    OFFSET 0
+  ) owner ON TRUE
+  LEFT JOIN social_account_identities i ON i.account_id = owner.account_id
+  WHERE t.record_id = ANY($1::uuid[])`;
+
+async function readThesisAuthors(database: ReadableDatabase, recordIds: readonly string[]): Promise<ReadonlyMap<string, ThesisAuthor | null>> {
+  if (recordIds.length === 0) return new Map();
+  const result = await database.read<{
+    record_id: string;
+    wallet: string | null;
+    callsign: string | null;
+    display_name: string | null;
+    avatar_url: string | null;
+    verified: boolean | null;
+  }>(THESIS_AUTHORS_SQL, [recordIds]);
+  return new Map(result.rows.map((row): [string, ThesisAuthor | null] => [row.record_id,
+    row.callsign
+      ? { type: "account", callsign: row.callsign, displayName: row.display_name, avatarUrl: row.avatar_url, verified: row.verified === true }
+      : row.wallet ? { type: "address", address: row.wallet } : null,
+  ]));
 }
 
 export type SearchHit = Readonly<{

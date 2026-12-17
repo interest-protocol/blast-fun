@@ -1,0 +1,1 @@
+ALTER TABLE mission_control_launchpad_theses DROP COLUMN signer_wallet;
