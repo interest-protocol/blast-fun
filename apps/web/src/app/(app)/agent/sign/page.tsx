@@ -1,4 +1,4 @@
-import { AgentSign } from "#web/components/agent/AgentSign.tsx";
+import { AgentSign } from "./AgentSign.tsx";
 
 export const metadata = { title: "Approve an agent action · Blast", robots: { index: false } };
 
