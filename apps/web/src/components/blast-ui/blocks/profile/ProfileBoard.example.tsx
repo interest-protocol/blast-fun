@@ -1,5 +1,5 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionRow, ProfileListEnd, ProfileListNote } from "./ProfileBoard.tsx";
+import { ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionHead, ProfilePositionRow, ProfileListEnd, ProfileListNote } from "./ProfileBoard.tsx";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { EyeIcon } from "../../Icons.tsx";
@@ -18,7 +18,7 @@ const holding = <ProfilePositionRow coin={{ key: "kite", symbol: "KITE", name: "
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
-  { id: "profile-board-owner", title: "Owner with a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}>{gain}<ProfileSections tabs="Portfolio" filter="Active wallet" /><div className="k-card list">{holding}<ProfileListEnd>One position</ProfileListEnd></div></ProfileBoard> },
+  { id: "profile-board-owner", title: "Owner with a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}>{gain}<ProfileSections tabs="Portfolio" filter="Active wallet" /><div className="k-card list"><ProfilePositionHead />{holding}<ProfileListEnd>One position</ProfileListEnd></div></ProfileBoard> },
   { id: "profile-board-cover", title: "Owner with a custom cover", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner} coverUrl={EXAMPLE_AVATAR}>{gain}</ProfileBoard> },
   { id: "profile-board-visitor", title: "Public visitor", frame: "both", height: 620, render: () => <ProfileBoard label="Kai" identity={<ProfileIdentity avatar={avatar} handle="kai" name="Kai" actions={share} />}><ProfileRecord label="Trading PnL" amount="−$18.40" tone="down" /><ProfileListNote>No other coins.</ProfileListNote></ProfileBoard> },
   { id: "profile-board-private", title: "Private visitor with a long name", frame: "both", height: 520, render: () => <ProfileBoard label="Private profile" identity={<ProfileIdentity avatar={avatar} handle="verylonghandle1234" name="The longest name in this trading group" actions={share} />}><ProfileListNote>This account is private</ProfileListNote></ProfileBoard> },

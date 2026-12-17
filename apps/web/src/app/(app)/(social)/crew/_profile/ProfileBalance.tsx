@@ -19,6 +19,8 @@ import { portfolioTrend, trendCaption } from "#web/components/social/profile/por
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { portfolioQuery, walletIdentityQuery } from "#web/components/social/queries.ts";
 import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
+import { balanceFigures } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
+import { ActiveWalletCard, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
@@ -32,8 +34,7 @@ function label(summary: PortfolioSummary, hidden: boolean) {
   return <><span>{amount ? "Portfolio value" : "Portfolio"}</span>{amount}</>;
 }
 
-function Allocation({ summary, active = false }: Readonly<{ summary: PortfolioSummary; active?: boolean }>) {
-  const run = useShellActions();
+function Allocation({ summary }: Readonly<{ summary: PortfolioSummary }>) {
   const pieces = summary.breakdown ? heroFigures({ ...summary.breakdown, total: summary.total_usd }, false, true) : [];
   const today = todayChange(summary.today, false);
   return <>
@@ -45,7 +46,7 @@ function Allocation({ summary, active = false }: Readonly<{ summary: PortfolioSu
       {(["sui", "usdc"] as const).map(key => {
         const coin = summary.wallet![key];
         const text = <>{coin.units.toLocaleString("en-US", { maximumFractionDigits: 9 })} {key.toUpperCase()} {coin.usd !== null ? <b>{figureText(coin.usd, false, true)}</b> : null}</>;
-        return active ? <KitButton key={key} size="sm" variant="text" onClick={() => run("openCoin", key)}>{text}</KitButton> : <span key={key}>{text}</span>;
+        return <span key={key}>{text}</span>;
       })}
     </div> : null}
   </>;
@@ -126,10 +127,14 @@ function useWalletComparison(address?: string) {
   return { active, linked, wallets, scope, selection, setPicked, source, separate, sessions, ready, error: dual && otherRead.isError ? otherRead : null };
 }
 
-function WalletDetails({ summary, address }: Readonly<{ summary: PortfolioSummary; address?: string }>) {
+function WalletDetails({ summary, address, hidden }: Readonly<{ summary: PortfolioSummary; address?: string; hidden: boolean }>) {
   const { active, linked, wallets, scope, selection, setPicked, source, separate, sessions, ready, error } = useWalletComparison(address);
-  if (!ready) return <Allocation summary={summary} active />;
+  const amounts = <div className={styles.profilePair}>
+    <KitButton size="sm" variant="text" onClick={() => setShellPref("amountsHidden", !hidden)}>{hidden ? "Show amounts" : "Hide amounts"}</KitButton>
+  </div>;
+  if (!ready || hidden) return amounts;
   return <>
+    {amounts}
     {error ? <ClaimsLoadError title="Other wallet unavailable" message={publicErrorMessage(error.error)} retry={() => void error.refetch()} /> : null}
     {wallets.length > 1 ? <div className={styles.profilePair}>
       <b>Compare balances · View only</b>
@@ -139,24 +144,42 @@ function WalletDetails({ summary, address }: Readonly<{ summary: PortfolioSummar
         {separate ? <option value="both">Both signed-in wallets</option> : null}
       </SelectField>
     </div> : null}
-    {selection !== active ? <WalletComparison key={selection} {...source} active={selection === "both" ? summary : undefined} /> : <Allocation summary={summary} active />}
+    {selection !== active ? <WalletComparison key={selection} {...source} active={selection === "both" ? summary : undefined} /> : null}
     <Suspense fallback={<PendingPanel label="Reading value history" />}><ValueHistory key={scope} scope={scope} token={sessions.activeToken} /></Suspense>
   </>;
 }
 
-export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary: PortfolioSummary; hidden: boolean; address?: string }>) {
-  const [open, setOpen] = useState(false);
+/** SUI and USDC first (what you can spend), then what the rest is worth. */
+function walletHoldings(summary: PortfolioSummary | null, hidden: boolean): WalletHolding[] {
+  if (!summary) return [];
+  const coins: WalletHolding[] = summary.wallet ? (["sui", "usdc"] as const).map(key => {
+    const coin = summary.wallet![key];
+    const symbol = key.toUpperCase();
+    return { key, label: symbol, amount: hidden ? undefined : `${coin.units.toLocaleString("en-US", { maximumFractionDigits: 4 })}\u00a0${symbol}`, value: coin.usd === null ? null : figureText(coin.usd, hidden, true) };
+  }) : [];
+  const parts = summary.known_breakdown ?? summary.breakdown;
+  const pieces = parts ? heroFigures({ ...parts, total: summary.total_usd }, hidden, true) : [];
+  return [...coins, ...pieces.map(piece => ({ key: piece.key, label: piece.label, value: piece.value }))];
+}
+
+/**
+ * The owner's active wallet, first on the Portfolio tab: its value, the address, Deposit and
+ * Withdraw, then what it holds. Comparing wallets, value history and Hide amounts fold away.
+ */
+export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary: PortfolioSummary | null; hidden: boolean; address: string }>) {
   const run = useShellActions();
-  return <details className={styles.breakdown} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{label(summary, hidden)}</summary>
-    {open ? <>
-      <div className={styles.profilePair}>
-        <b>Active wallet</b>
-        <KitButton size="sm" variant="text" onClick={() => setShellPref("amountsHidden", !hidden)}>{hidden ? "Show amounts" : "Hide amounts"}</KitButton>
-        <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openWithdraw")}>Withdraw</KitButton>
-        <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openDeposit")}>Deposit</KitButton>
-      </div>
-      {!hidden ? <WalletDetails summary={summary} address={address} /> : null}
-    </> : null}
-  </details>;
+  const figures = summary ? balanceFigures({ status: "ready", summary }, hidden) : null;
+  const today = summary && !hidden ? todayChange(summary.today, false, true) : null;
+  return <ActiveWalletCard
+    address={address}
+    value={figures?.total ?? null}
+    approx={!!figures?.hasUnpricedAssets}
+    today={today}
+    holdings={walletHoldings(summary, hidden)}
+    actions={<>
+      <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openWithdraw")}>Withdraw</KitButton>
+      <KitButton className={toolbar.action} size="sm" onClick={() => run("openDeposit")}>Deposit</KitButton>
+    </>}
+    details={summary ? <WalletDetails summary={summary} address={address} hidden={hidden} /> : null}
+  />;
 }

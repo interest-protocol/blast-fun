@@ -169,6 +169,7 @@ import blocksLeaderboardTradeCard from "#web/components/blast-ui/blocks/leaderbo
 import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/art.example.tsx";
 import blocksLeaderboardEffects from "#web/components/blast-ui/blocks/leaderboard/effects.example.tsx";
 import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard/trades.example.tsx";
+import blocksProfileActiveWalletCard from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.example.tsx";
 import blocksProfileAssetResults from "#web/components/blast-ui/blocks/profile/AssetResults.example.tsx";
 import blocksProfileClaimsLoadError from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.example.tsx";
 import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/ClaimsSection.example.tsx";
@@ -178,6 +179,7 @@ import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/
 import blocksProfilePnlReplayCard from "#web/components/blast-ui/blocks/profile/PnlReplayCard.example.tsx";
 import blocksProfilePositionCards from "#web/components/blast-ui/blocks/profile/PositionCards.example.tsx";
 import blocksProfilePositionList from "#web/components/blast-ui/blocks/profile/PositionList.example.tsx";
+import blocksProfilePositionSheet from "#web/components/blast-ui/blocks/profile/PositionSheet.example.tsx";
 import blocksProfilePresaleRows from "#web/components/blast-ui/blocks/profile/PresaleRows.example.tsx";
 import blocksProfileProfileBoard from "#web/components/blast-ui/blocks/profile/ProfileBoard.example.tsx";
 import blocksProfileProfileCover from "#web/components/blast-ui/blocks/profile/ProfileCover.example.tsx";
@@ -373,6 +375,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLeaderboardArt, { component: "art", path: "src/components/blast-ui/blocks/leaderboard/art.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardEffects, { component: "effects", path: "src/components/blast-ui/blocks/leaderboard/effects.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTrades, { component: "trades", path: "src/components/blast-ui/blocks/leaderboard/trades.tsx", layer: 3 }),
+  ...withSource(blocksProfileActiveWalletCard, { component: "ActiveWalletCard", path: "src/components/blast-ui/blocks/profile/ActiveWalletCard.tsx", layer: 3 }),
   ...withSource(blocksProfileAssetResults, { component: "AssetResults", path: "src/components/blast-ui/blocks/profile/AssetResults.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsLoadError, { component: "ClaimsLoadError", path: "src/components/blast-ui/blocks/profile/ClaimsLoadError.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsSection, { component: "ClaimsSection", path: "src/components/blast-ui/blocks/profile/ClaimsSection.tsx", layer: 3 }),
@@ -382,6 +385,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfilePnlReplayCard, { component: "PnlReplayCard", path: "src/components/blast-ui/blocks/profile/PnlReplayCard.tsx", layer: 3 }),
   ...withSource(blocksProfilePositionCards, { component: "PositionCards", path: "src/components/blast-ui/blocks/profile/PositionCards.tsx", layer: 3 }),
   ...withSource(blocksProfilePositionList, { component: "PositionList", path: "src/components/blast-ui/blocks/profile/PositionList.tsx", layer: 3 }),
+  ...withSource(blocksProfilePositionSheet, { component: "PositionSheet", path: "src/components/blast-ui/blocks/profile/PositionSheet.tsx", layer: 3 }),
   ...withSource(blocksProfilePresaleRows, { component: "PresaleRows", path: "src/components/blast-ui/blocks/profile/PresaleRows.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileBoard, { component: "ProfileBoard", path: "src/components/blast-ui/blocks/profile/ProfileBoard.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileCover, { component: "ProfileCover", path: "src/components/blast-ui/blocks/profile/ProfileCover.tsx", layer: 3 }),

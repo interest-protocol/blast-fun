@@ -7,6 +7,7 @@ import { BoltIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { HistoryIcon } from "../../kit/icons-overlay.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
+import { BoardAction } from "../../kit/BoardAction.tsx";
 import { profilePath, type currentProfileTool } from "../../nav.ts";
 import { GearIcon, MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
@@ -17,6 +18,7 @@ import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import styles from "./ProfileBoard.module.css";
 
 /** The shell can cover a focused control that the browser still considers in view. */
@@ -223,7 +225,7 @@ const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "
  * keeps what you paid, which is the figure the gain is measured from. Two elements, so CSS drops
  * one rather than the page building a different string per width.
  */
-function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null }>) {
+function RowName({ coin, holding, onOpen }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null; onOpen?: () => void }>) {
   const paid = coin.value && coin.cost ? `Cost ${coin.cost}` : null;
   const body = (
     <>
@@ -236,23 +238,27 @@ function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holdi
       ) : null}
     </>
   );
+  // An owner's row opens the position; the sheet carries the coin page's link.
+  if (onOpen) return <BoardAction aria-haspopup="dialog" className={clsx(styles.rowMain, styles.rowOpen)} onClick={onOpen} surface="positionRow">{body}</BoardAction>;
   return coin.href
     ? <Link className={styles.rowMain} href={coin.href} prefetch={false}>{body}</Link>
     : <span className={styles.rowMain}>{body}</span>;
 }
 
 /** A priced position can still have an unknown cost basis. */
-function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+function RowGain({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; opens: boolean }>) {
   const { gain } = coin;
   const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
   const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
   if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
-  return coin.gainMissing?.text ? <span className={styles.none}>{coin.gainMissing.text}</span> : null;
+  // A row that opens keeps the gain's line, so every value sits at one height; the sheet says why.
+  const missing = coin.gainMissing?.text ?? (opens && coin.gainMissing?.note ? NO_VALUE : null);
+  return missing ? <span className={styles.none}>{missing}</span> : null;
 }
 
-function PositionValue({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+function PositionValue({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; opens: boolean }>) {
   const note = coin.gainMissing?.note;
-  if (!note) return <b>{coin.value}</b>;
+  if (!note || opens) return <b>{coin.value}</b>;
   return <KitPopover>
     <KitPopoverTrigger aria-label={coin.value + ". Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{coin.value}</KitPopoverTrigger>
     <KitPopoverNote>{note}</KitPopoverNote>
@@ -264,23 +270,34 @@ function PositionValue({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
  * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
  * price stream rather than waiting for a read.
  */
-export function ProfilePositionRow({ coin, action, holding }: Readonly<{
+export function ProfilePositionRow({ coin, action, holding, onOpen }: Readonly<{
   coin: DesktopPortfolioCoin;
+  /** Opens the position's sheet: the whole row presses, except its action. */
+  onOpen?: () => void;
   /** Sell (yours), or the shared ⚡ buy on someone else's. */
   action?: ReactNode;
   /** How much you hold ("1.2M"); the phone drops it and keeps what you paid. */
   holding?: string | null;
 }>) {
   return (
-    <div className={styles.row} data-slot="profile-position">
+    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-slot="profile-position">
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-      <RowName coin={coin} holding={holding} />
+      <RowName coin={coin} holding={holding} onOpen={onOpen} />
       <span className={styles.fig}>
-        {coin.value ? <><PositionValue coin={coin} /><RowGain coin={coin} /></> : null}
+        {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>
   );
+}
+
+/** The list's column labels, over the same columns as its rows, so each figure says what it is once. */
+export function ProfilePositionHead({ action = false }: Readonly<{ action?: boolean }>) {
+  return <div aria-hidden="true" className={styles.head}>
+    <span className={styles.headCoin}>Coin</span>
+    <span className={styles.headFig}>Value · PnL</span>
+    {action ? <span className={styles.rowAct} /> : null}
+  </div>;
 }
 
 /** The list's own end: "Show more", or the small balances the board folds away. */

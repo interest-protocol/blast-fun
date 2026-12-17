@@ -34,6 +34,9 @@
   max-block-size: 2rem !important;
 }
 
+.control.inline.title { color: var(--ink); }
+/* A title is the short form already: it never trades its last digits for an ellipsis. */
+.control.inline.title > span:last-of-type > span { overflow: visible; }
 .control.inline > span:last-of-type { min-inline-size: 0; }
 .control.inline > span:last-of-type > span { overflow: hidden; text-overflow: ellipsis; }
 .control.inline:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }

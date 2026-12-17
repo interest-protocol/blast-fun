@@ -18,7 +18,7 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, className, inline, tabIndex, stopPropagation }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, inline, title, tabIndex, stopPropagation }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
@@ -26,6 +26,8 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
   className?: string;
   /** A padded, transparent address with a 32px mouse or 44px touch target. */
   inline?: boolean;
+  /** With `inline`: the address is what its card is about, so it reads in ink at the size around it. */
+  title?: boolean;
   tabIndex?: number;
   stopPropagation?: boolean;
 }>) {
@@ -39,7 +41,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
 
   return (
     <CopyButton
-      className={clsx(styles.control, inline && styles.inline, className)}
+      className={clsx(styles.control, inline && styles.inline, inline && title && styles.title, className)}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       tabIndex={tabIndex}

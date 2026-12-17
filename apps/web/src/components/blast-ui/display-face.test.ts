@@ -117,6 +117,8 @@ const REDESIGN_FIGURES = [
   'components/social/blast-mode/workspace/panels/CoinTrade.module.css :global([data-workspace-section="trade"]) .amountField input',
   'components/social/blast-mode/workspace/panels/CoinTrade.module.css :global([data-workspace-section="trade"]) .currency',
   'components/social/blast-mode/workspace/panels/FocusPanel.module.css .priceMetrics .priceMetric dd :global(.num)',
+  'components/blast-ui/blocks/profile/ActiveWalletCard.module.css .value',
+  'components/blast-ui/blocks/profile/PositionSheet.module.css .value',
 ];
 
 function assertRoleFont(body: string, role: (typeof ROLES)[number][2], selector: string) {

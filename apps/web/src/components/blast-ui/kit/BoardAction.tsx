@@ -31,6 +31,8 @@ const surfaces = {
   balance: "mp press num",
   hotCoin: styles.card,
   firstBuy: styles.firstBuyButton,
+  /** A profile position row: the name presses, and its hit area covers the row. */
+  positionRow: styles.positionRow,
 } as const;
 
 export function BoardAction({ surface, className, ...props }: Omit<ComponentPropsWithRef<"button">, "style"> & {

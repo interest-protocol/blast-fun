@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "./ProfileBoard.tsx";
+import { ProfileListEnd, ProfileListNote, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 
 export type Position = DesktopPortfolioCoin & { usd: number | null; small: boolean };
@@ -22,10 +22,22 @@ function split(coins: readonly Position[]) {
   return { big, small };
 }
 
+/** The page's rows under their column labels. */
+function PositionRows({ page, action, onOpen }: Readonly<{ page: readonly Position[]; action?: (coin: DesktopPortfolioCoin) => ReactNode; onOpen?: (coin: Position) => void }>) {
+  if (!page.length) return null;
+  const open = (coin: Position) => onOpen && (() => onOpen(coin));
+  return <>
+    <ProfilePositionHead action={!!action} />
+    {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} onOpen={open(coin)} />)}
+  </>;
+}
+
 /** The list itself: the rows this page shows, then its own end. */
-export function PositionList({ coins, action, empty, hideSmallBalances, onHideSmallBalancesChange }: Readonly<{
+export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, onHideSmallBalancesChange }: Readonly<{
   coins: readonly Position[];
   action?: (coin: DesktopPortfolioCoin) => ReactNode;
+  /** Opens a position's sheet from its row (yours). */
+  onOpen?: (coin: Position) => void;
   empty: ReactNode;
   hideSmallBalances: boolean;
   onHideSmallBalancesChange: (hidden: boolean) => void;
@@ -53,7 +65,7 @@ export function PositionList({ coins, action, empty, hideSmallBalances, onHideSm
         }} />
       </FieldBox>
       {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
-      {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />)}
+      <PositionRows action={action} onOpen={onOpen} page={page} />
       {visible.length > shown || showSmall ? (
         <ProfileListEnd>
           {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}

@@ -54,3 +54,6 @@
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .firstBuyButton:hover { text-decoration: underline; text-underline-offset: 0.125rem; }
 }
+
+/* A profile position row's opener: no face of its own, the row's text inside it. */
+[data-blast-ui] .positionRow { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
