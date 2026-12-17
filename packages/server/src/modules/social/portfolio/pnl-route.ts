@@ -6,6 +6,8 @@ import { profileCallsignParameter } from "@blast/server/modules/social/profiles/
 import { readPublicPortfolioOwner } from "@blast/server/modules/social/portfolio/public-route.ts";
 import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { readPeriodPnl } from "./pnl-period.ts";
+import { readPnlReplay } from "./pnl-replay.ts";
+import { PNL_REPLAY_RANGES, type PnlReplayRange } from "@blast/core/modules/social/contracts/pnl.ts";
 import { readLifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 export type SocialPnlDependencies = Readonly<{
@@ -16,6 +18,19 @@ export type SocialPnlDependencies = Readonly<{
   now?: () => number;
 }>;
 
+const COIN_TYPE = /^0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/;
+
+/** `replay=1w|1m|all` for the portfolio or `replay=coin&coin=<type>`, across every linked wallet. */
+function replayRequest(params: URLSearchParams, selected: string | null): { range: PnlReplayRange } | { coin: string } {
+  const replay = params.get("replay");
+  const range = PNL_REPLAY_RANGES.find(value => value === replay);
+  const coin = params.get("coin");
+  const single = params.getAll("replay").length === 1 && !selected && !params.has("period") && !params.has("card");
+  if (single && range && !params.has("coin")) return { range };
+  if (single && replay === "coin" && coin !== null && params.getAll("coin").length === 1 && COIN_TYPE.test(coin)) return { coin };
+  throw new SocialRouteError("invalid_parameter", { extra: { parameter: replay === "coin" ? "coin" : "replay" } });
+}
+
 export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }: SocialPnlDependencies) {
   const read = async (accountId: string) => readLifetimePnl(database(), await wallets.wallets(accountId), now());
   return Object.freeze({
@@ -25,6 +40,9 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
         if (!context.account) throw new TypeError("The kit loads the required account.");
         const params = new URL(context.request.url).searchParams;
         const scope = await portfolioWallets(wallets, context.account.account_id, params);
+        if (params.has("replay")) {
+          return context.json(await readPnlReplay(database(), scope.wallets.map(wallet => wallet.address), now(), replayRequest(params, scope.selected)));
+        }
         if (params.has("period")) {
           const period = params.get("period");
           if (scope.selected || params.has("card") || params.getAll("period").length !== 1 || (period !== "1w" && period !== "1m")) {
