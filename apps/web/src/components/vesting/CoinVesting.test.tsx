@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
-import { row, now } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
+import { row, now, single, unlock } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { JSDOM } from "jsdom";
 
 test("the holder shortcut discloses partial tags and never treats unclaimed funds as locked", () => {
@@ -57,4 +57,24 @@ test("Explore identifies a developer self-lock once and preserves the named wall
   assert.ok(controls[0]!.getAttribute("aria-label")!.includes(self.beneficiary));
   assert.equal(doc.textContent!.match(/DEV/g)?.length, 1);
   assert.equal(doc.querySelector("article a")?.getAttribute("href"), "/vesting/" + self.schedule_id);
+});
+
+test("one-time cards show the exact unlock, a single self address, and the public QR", () => {
+  const draw = (schedule: typeof row, at: bigint) => JSDOM.fragment(renderToStaticMarkup(
+    <VestingCard schedule={schedule} now={at} symbol="NOVA" />,
+  ));
+  const locked = draw(single, now);
+  assert.match(locked.textContent!, /One-time release/);
+  assert.match(locked.textContent!, /100% unlocks on 1 Dec 2027/);
+  assert.match(locked.textContent!, /12:00 UTC/);
+  assert.match(locked.textContent!, /Creator & recipient/);
+  assert.doesNotMatch(locked.textContent!, /→|Next|Ready/);
+  assert.equal(locked.querySelector("polyline"), null);
+  assert.ok(locked.querySelector('svg[aria-label="Public vesting link"] path'));
+  const ready = draw({ ...single, beneficiary: row.beneficiary }, unlock);
+  assert.match(ready.textContent!, /100% unlocked on/);
+  assert.match(ready.textContent!, /Creator → Recipient/);
+  const canceled = draw({ ...single, status: "canceled", refunded: single.total }, now);
+  assert.doesNotMatch(canceled.textContent!, /100% unlock/);
+  assert.match(canceled.textContent!, /Refund/);
 });

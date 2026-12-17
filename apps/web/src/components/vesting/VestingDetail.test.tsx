@@ -687,6 +687,20 @@ test("canceled schedules distinguish the refunded balance from planned dates", a
   assert.ok(claim?.disabled);
 });
 
+test("a canceled single release keeps its planned date with the refund, without a projection", async (t) => {
+  const { host } = await mountDetail(t, {
+    schedule: {
+      ...baseSchedule, status: "canceled", released: "0", refunded: baseSchedule.total,
+      terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "1827662400000", cumulative_amount: baseSchedule.total }] },
+    },
+    now: 1797451200000,
+  });
+  assert.match(host.textContent!, /Refunded/);
+  assert.match(host.textContent!, /Planned unlock/);
+  assert.ok(host.querySelector('time[datetime="2027-12-01T12:00:00.000Z"]'));
+  assert.doesNotMatch(host.textContent!, /Release schedule|View all|original projection|All tokens unlock/);
+});
+
 test("missing release data omits optional figures and chart while explaining the disabled claim", async (t) => {
   const { host } = await mountDetail(t, {
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },
@@ -735,4 +749,32 @@ test("expanded releases reuse preview rows and paginate without duplicating date
   assert.equal(list.querySelector("time")!.dateTime, first);
   await click("Show fewer releases");
   assert.equal(host.querySelector('dl[aria-label="Upcoming releases"]')!.children.length, 3);
+});
+
+test("one self-lock shows the full unlock once, keeps exact values and offers no empty release list", async (t) => {
+  const total = "10672914546573066";
+  const schedule: Detail["schedule"] = {
+    ...baseSchedule, creator: beneficiary, refund_recipient: null, total, coin_symbol: "QSUI",
+    coin_type: otherWallet + "::qsui::QSUI", created_timestamp_ms: "1797313383673",
+    terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "1827662400000", cumulative_amount: total }] },
+  };
+  const { host } = await mountDetail(t, { schedule, now: 1797451200000 });
+  assert.match(host.textContent!, /One-time release/);
+  assert.match(host.textContent!, /1 Dec 2027 · 12:00 UTC/);
+  assert.match(host.textContent!, /100%/);
+  assert.doesNotMatch(host.textContent!, /Release schedule|View all|Next unlock|First release|Final release/);
+  assert.equal(host.querySelector('progress, [aria-label^="Cumulative"]'), null);
+  assert.equal(host.querySelector('[aria-label="Inspect full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
+  assert.ok(host.querySelector('button[aria-label*="Copy creator and recipient address"]'));
+  assert.ok([...host.querySelectorAll("button")].find(b => b.textContent === "Claim vested coins")?.disabled);
+  await openContractDetails(host);
+  assert.equal(host.querySelector('[aria-label^="Inspect full coin type"]')?.getAttribute("aria-label"), "Inspect full coin type: " + schedule.coin_type);
+  assert.equal([...host.querySelectorAll("dt")].filter(dt => dt.textContent === "Creator & recipient").length, 1);
+});
+
+test("a longer schedule with one payment left keeps its chart and history", async (t) => {
+  const { host } = await mountDetail(t, { now: 1792276800000 + 11 * 2592000000 });
+  assert.match(host.textContent!, /Release schedule/);
+  assert.match(host.textContent!, /View all releases/);
+  assert.doesNotMatch(host.textContent!, /One-time release/);
 });

@@ -128,3 +128,13 @@ test("a claim's fresh read shows its payout, even half a minute after the page's
   });
   assert.equal(page.claimable(), "2TOKEN");
 });
+
+test("a single release becomes claimable in full at the scheduled instant", async (t) => {
+  const page = await mount(t, schedule({ kind: "checkpoints", checkpoints: [
+    { timestamp_ms: String(NOW + SECOND), cumulative_amount: "40" },
+  ] }, "40"));
+  await page.pass(SECOND - 1);
+  assert.equal(page.claimable(), "0TOKEN");
+  await page.pass(1);
+  assert.equal(page.claimable(), "40TOKEN");
+});

@@ -41,3 +41,9 @@ export const draft: CreationInput = {
   refund: "",
   capRecipient: "",
 };
+
+export const unlock = 1827662400000n;
+export const single: DirectoryRow = {
+  ...row, beneficiary: row.creator!, total: "10672914546573066", coin_decimals: 9, released: "0",
+  terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: String(unlock), cumulative_amount: "10672914546573066" }] },
+};

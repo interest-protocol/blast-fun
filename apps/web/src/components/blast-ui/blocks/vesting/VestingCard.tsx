@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { vestingPath, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
+import { oneTimeRelease, unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, lockState, timeline, duration, upcoming, timing } from "#web/lib/vesting/directory.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -96,8 +97,7 @@ export function VestingCard(props: Props) {
   return <VestingArtwork {...props} logo={logo} />;
 }
 
-function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?: React.Ref<SVGSVGElement>; logo: Logo }) {
-  const url = SITE_ORIGIN + vestingPath(s.schedule_id);
+function cardDetails({ schedule: s, now, symbol }: Props) {
   const amount = (n: string | bigint | undefined) => n === undefined ? "—" : compactVestingAmount(n, s.coin_decimals);
   const a = directoryAmounts(s, now);
   const state = lockState(s);
@@ -113,13 +113,46 @@ function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?:
   const ticker = symbol.length <= 16 ? "$" + symbol : "Sui token";
   const sender = s.creator ? shortAddress(s.creator, 6, 4) : "Unknown";
   const recipient = shortAddress(s.beneficiary, 6, 4);
+  const sameWallet = s.creator === s.beneficiary;
+  const parties = sameWallet ? "Creator & recipient " + recipient : sender + " → " + recipient;
+  const unlock = oneTimeRelease(s);
+  const single = unlock !== null && !canceled ? unlockDate(unlock) : null;
+  const unlockText = single ? (next ? "100% unlocks on " : "100% unlocked on ") + single.day : "";
+  return { amount, state, tint, stats, stamp, term, next, when, total, ticker, sender, recipient, sameWallet, parties, single, unlockText };
+}
+
+type CardDetails = ReturnType<typeof cardDetails>;
+
+function OneTimeArtwork({ details, now }: { details: CardDetails; now: bigint }) {
+  const { ticker, total, unlockText, single, sameWallet, recipient, parties, stamp } = details;
+  if (!single) return null;
+  const snapshot = unlockDate(now);
+  return <>
+      <text x="146" y="183" fontSize={Math.min(36, 490 / ticker.length)} fontWeight="800">
+        {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">One-time release</tspan>
+      </text>
+      <text x="32" y="371" fontSize={Math.min(158, 1110 / total.length)} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{total}</text>
+      <text x="44" y="449" fontSize={Math.min(42, 1050 / unlockText.length)} fontWeight="800" letterSpacing="-.025em">
+        {unlockText}<tspan dx="20" fontSize={Math.min(32, 255 / single.clock.length)} fill={ink.label} fontWeight="700">{single.clock}</tspan>
+      </text>
+      <text x="44" y="551" fill={ink.subtle} fontSize="28">{sameWallet ? "Creator & recipient" : "Creator → Recipient"}</text>
+      <text x="44" y="607" fontSize={sameWallet ? 42 : 31} fontWeight="800">{sameWallet ? recipient : parties}</text>
+      <text x="916" y="607" textAnchor="end" fontSize="23" fill={ink.subtle}>As of {snapshot.day} · {stamp.slice(11)} UTC</text>
+  </>;
+}
+
+function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?: React.Ref<SVGSVGElement>; logo: Logo }) {
+  const url = SITE_ORIGIN + vestingPath(s.schedule_id);
+  const details = cardDetails({ schedule: s, now, symbol });
+  const { amount, state, tint, stats, stamp, term, next, when, total, ticker, sender, recipient, sameWallet, parties, single, unlockText } = details;
   return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
     viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700"
-    role="img" aria-label={["Blast vesting", total, ticker, state, sender, recipient, ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
+    role="img" aria-label={["Blast vesting", total, ticker, state, parties, ...(single ? ["One-time release", unlockText, single.clock] : []), ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
     <image href={field} width="1200" height="675" />
     <text x="1156" y="82" textAnchor="end" fill={tint} fontSize="36" fontWeight="800">{state}</text>
-    <ReleaseCurve schedule={s} now={now} />
+    {!single && <ReleaseCurve schedule={s} now={now} />}
     <CardCoin logo={logo} type={s.coin_type} symbol={symbol} />
+    {single ? <OneTimeArtwork details={details} now={now} /> : <>
     <text x="146" y="183" fontSize={Math.min(36, 420 / ticker.length)} fontWeight="800">
       {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">Vesting{term && ticker.length <= 10 ? " · " + duration(term.total) : ""}</tspan>
     </text>
@@ -133,9 +166,10 @@ function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?:
       {next && when !== "Streaming" ? "Next +" + amount(next.amount) + " " + when : when}
     </text>
     <text x="44" y="634" fontSize="32" fontWeight="800">
-      {sender}<tspan dx="22" fill={ink.pink}>→</tspan><tspan dx="22">{recipient}</tspan>
+      {sameWallet ? parties : <>{sender}<tspan dx="22" fill={ink.pink}>→</tspan><tspan dx="22">{recipient}</tspan></>}
     </text>
     <text x="922" y="633" textAnchor="end" fontSize="23" fill={ink.subtle}>{stamp} UTC</text>
+    </>}
     {url.length <= 213 && <g transform="translate(961 418)">
       <rect x="-7" y="-7" width="209" height="209" rx="22" fill={ink.white} />
       <QrCode value={url} label="Public vesting link" size={195} />
@@ -179,7 +213,7 @@ export function VestingShare(props: Props) {
     }
   }
   return <>
-    <KitButton size="lg" data-compact-action aria-label="Share" icon={<ShareIcon className={styles.icon} />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share</span></KitButton>
+    <KitButton size="lg" icon={<ShareIcon className={styles.icon} />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share vesting</span></KitButton>
     <KitSheet open={open} onOpenChange={setOpen}>
       <Popup className={styles.popup}>
       <Heading title="Share vesting" />

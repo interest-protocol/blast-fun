@@ -49,7 +49,9 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { duration, timeline } from "#web/lib/vesting/directory.ts";
-import { scheduleBounds, scheduleCadence, singleLinearRelease } from "#web/lib/vesting/schedule-display.ts";
+import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { OneTimeRelease } from "#web/components/blast-ui/blocks/vesting/OneTimeRelease.tsx";
 import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
@@ -220,6 +222,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     amounts,
     symbol,
     bounds,
+    unlock: oneTimeRelease(schedule),
     now,
     next,
     wallet,
@@ -285,8 +288,8 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           <div>
             <h1>{schedule.coin_name ?? symbol} vesting</h1>
             <p>
-              {scheduleCadence(schedule)}
-              {schedule.terms.kind === "linear" && !isContinuousSchedule(schedule) && !singleLinearRelease(schedule.terms, schedule.total)
+              {view.unlock !== null ? symbol : scheduleCadence(schedule)}
+              {schedule.terms.kind === "linear" && !isContinuousSchedule(schedule) && view.unlock === null
                 ? ` · ${schedule.terms.periods} steps`
                 : null}
             </p>
@@ -294,7 +297,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
         </div>
         <div className={detailStyles.headerActions}>
           <KitButtonLink size="lg" variant="text" href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
-            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />} data-compact-action aria-label="Verify schedule on Suiscan"><span>Verify</span></KitButtonLink>
+            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on Suiscan</span></KitButtonLink>
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
           {view.submitted && view.attempt && !view.reviewOpen ? (
             <Button
@@ -375,7 +378,21 @@ function Breakdown({ view }: Readonly<{ view: DetailView }>) {
 
 function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   const phone = usePhoneLayout();
-  const { schedule, amounts } = view;
+  const { schedule, amounts, unlock } = view;
+  if (unlock !== null && schedule.status !== "canceled") {
+    return (
+      <section className={detailStyles.overview}>
+        <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
+          <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
+          <div className={clsx("card", styles.panel, detailStyles.claimPane)}>
+            <VestingActions phone={false} view={view} />
+          </div>
+        </div>
+        <ScheduleManagement view={view} />
+        <ScheduleDetails view={view} />
+      </section>
+    );
+  }
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
@@ -432,10 +449,11 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
               <h2>Refunded</h2>
               <strong><DisplayAmount view={view} value={schedule.refunded} label="refunded amount" /></strong>
               <p>Accrued tokens went to the recipient. The rest went to the refund wallet.</p>
-              {view.bounds && <p>The chart shows the original projection. No more releases are due.</p>}
+              {unlock !== null && <p>Planned unlock <ExactDate value={unlock} clock /></p>}
+              {view.bounds && <p>{unlock === null && "The chart shows the original projection. "}No more releases are due.</p>}
             </div>
           )}
-          {view.bounds ? (
+          {view.bounds && unlock === null ? (
             <div className={clsx("card", styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
               <ScheduleProgress view={view} />
@@ -446,7 +464,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           <ScheduleDetails view={view} />
         </div>
       </div>
-      {view.bounds ? (
+      {view.bounds && unlock === null ? (
         <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
           <DetailChart schedule={schedule} now={view.now} />
         </div>
@@ -564,7 +582,8 @@ function claimExplanation(view: DetailView): ReactNode {
   if (amounts.releasable === BigInt(0)) return noClaimMessage(view);
   return walletClaimMessage(view);
 }
-function noClaimMessage({ amounts, next }: DetailView): ReactNode {
+function noClaimMessage({ amounts, next, unlock }: DetailView): ReactNode {
+  if (unlock !== null && next) return null;
   if (!next)
     return "All funds have been claimed. No further releases are scheduled.";
   const reason =
@@ -591,6 +610,12 @@ function walletClaimMessage({ wallet, schedule }: DetailView): ReactNode {
 
 function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, wallet } = view;
+  if (schedule.creator === schedule.beneficiary) {
+    return <div className={detailStyles.self}>
+      <span>Creator &amp; recipient{wallet.wallet === schedule.beneficiary && " · You"}</span>
+      <CopyAddress inline value={schedule.beneficiary} copyLabel="Copy creator and recipient address" />
+    </div>;
+  }
   const party = (address: string, from: boolean) => (
     <div>
       <span>{from ? "Creator" : "Recipient"}{address === wallet.wallet && <b> · You</b>}</span>
@@ -680,7 +705,7 @@ function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
             <dd>Sui Mainnet · All times UTC</dd>
           </div>
           <div>
-            <dt>Recipient</dt>
+            <dt>{schedule.creator === schedule.beneficiary ? "Creator & recipient" : "Recipient"}</dt>
             <dd><Identifier compact value={schedule.beneficiary} label="beneficiary address" href={`https://suiscan.xyz/mainnet/account/${schedule.beneficiary}`} /></dd>
           </div>
           <div>
