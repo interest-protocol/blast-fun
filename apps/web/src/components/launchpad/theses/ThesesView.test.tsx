@@ -42,7 +42,7 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
   assert.match(html, /<a href="https:\/\/example\.com\/alpha-plan" rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">example\.com\/alpha-plan<\/a>/);
-  assert.match(html, /<p class="body">/, "the body keeps its line breaks as text");
+  assert.match(html, /<span class="body">/, "the body keeps its line breaks as text");
   assert.match(words, /Show more theses/);
   assert.doesNotMatch(words, /Source Network Sui mainnet/);
 });
@@ -75,10 +75,10 @@ test("loading, empty, stale and unavailable theses say so in words; a failed pag
   const staleWords = text(render(stale));
   assert.match(staleWords, /Delayed Thesis may be out of date/);
   assert.match(staleWords, /Graduation looks near for Alpha\./);
-  const failedPage = { ...stateOf([DUPLICATE], "next"), moreError: "More posts couldn’t load. Try again." };
-  assert.match(text(render(failedPage)), /Graduation looks near for Alpha\. .*More posts couldn’t load/);
+  const failedPage = { ...stateOf([DUPLICATE], "next"), moreError: "More theses couldn’t load. Try again." };
+  assert.match(text(render(failedPage)), /Graduation looks near for Alpha\. .*More theses couldn’t load/);
   const loadingMore = render({ ...stateOf([DUPLICATE], "next"), loadingMore: true });
-  assert.match(loadingMore, /aria-label="Loading more thesis"/);
+  assert.match(loadingMore, /aria-label="Loading more theses"/);
 });
 
 function form(overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) {

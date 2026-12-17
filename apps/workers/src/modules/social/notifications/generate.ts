@@ -22,12 +22,12 @@ import {
  * by `(account_id, source_key)` with `ON CONFLICT DO NOTHING`, so a repeated
  * pass, a restart or a replay never duplicates a notification.
  *
- * V2 launches bonding curves and no presales (Jose, 2026-12-11), so every
- * event here is a curve coin's. The presale steps this file used to run
- * (`fill`, `funded`, `claim`, `soon`, `unlock`, and `call_up` over a sale's
- * claim price) are gone with the product that produced them; the rows they
- * wrote stay in the table until retention clears them and the reads leave
- * them out.
+ * Curve coins produce `follow` and `graduated` (Jose, 2026-12-11). A
+ * presale tells its backers whether it succeeded or failed (Jose,
+ * 2026-12-17): `funded` and `claim`. The other presale steps (`fill`,
+ * `soon`, `unlock`, and `call_up` over a sale's claim price) stay off; the
+ * rows they wrote stay in the table until retention clears them and the
+ * reads leave them out.
  *
  * Steps and cursors (`social_worker_state`):
  *
@@ -40,6 +40,10 @@ import {
  *   pool, by that pool's `created_checkpoint` falling inside the step's
  *   range. `graduated` to everyone who bought the coin on its curve. A coin
  *   that is only a tracked pool never had a curve, so it is never announced.
+ * - `notify-lifecycle`: new `chain_read_v1.presale_lifecycle` rows, on the
+ *   presale pipeline. `funded` to the sale's backers when it reaches its
+ *   target; `claim` to backers who have not claimed when it migrates (their
+ *   tokens) or is cancelled (their refund, `data.refund`).
  * - `notify-retention`: deletes notifications whose event is older than the
  *   retention, in batches, at most every ten minutes (no chain read).
  *
@@ -112,6 +116,7 @@ const BATCH_END = `
   OFFSET $7::int - 1 LIMIT 1`;
 
 const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, actor_account_id, entry_id, occurred_at_ms, data)`;
+const PRESALE_INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, presale_id, actor_account_id, entry_id, occurred_at_ms, data)`;
 const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
 
 /**
@@ -216,6 +221,55 @@ async function activityStep(
   return { notifications_written: written(follows) };
 }
 
+/**
+ * A sale's backers: each account owning a wallet with a commitment, its
+ * commitment summed across its wallets. `unclaimedOnly` leaves out wallets
+ * that already claimed.
+ */
+function backers(presale: string, unclaimedOnly = false): string {
+  return `(SELECT o.account_id, sum(pp.commitment) AS commitment
+      FROM chain_read_v1.presale_positions pp
+      CROSS JOIN LATERAL (SELECT ow.account_id FROM social_wallet_owners ow WHERE ow.address = pp.wallet OFFSET 0) AS o
+      WHERE pp.presale_id = ${presale} AND pp.commitment > 0${unclaimedOnly ? " AND pp.claim_digest IS NULL" : ""}
+      GROUP BY o.account_id)`;
+}
+
+/** `{c: atoms}`: what the backer committed, for the row's words. */
+const MINE = "jsonb_build_object('c', r.commitment::text)";
+
+/** A backed sale reached its target, inside (`$1`, `$2`]. The `funded` switch also mutes graduations. */
+const FUNDED_INSERT = `${PRESALE_INSERT}
+  SELECT r.account_id, 'funded', 'funded:' || l.presale_id, l.presale_id, NULL, 'l:' || l.presale_id || ':funded', l.timestamp_ms, ${MINE}
+  FROM chain_read_v1.presale_lifecycle l
+  CROSS JOIN LATERAL ${backers("l.presale_id")} AS r
+  LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
+  WHERE l.state = 'funded' AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint AND COALESCE(pref.funded, true)
+  ${DEDUPE}`;
+
+/** A backed sale migrated (tokens to claim) or was cancelled (a refund to claim), inside (`$1`, `$2`]. */
+const CLAIM_INSERT = `${PRESALE_INSERT}
+  SELECT r.account_id, 'claim', 'claim:' || l.presale_id, l.presale_id, NULL, 'l:' || l.presale_id || ':' || l.state, l.timestamp_ms,
+    jsonb_build_object('refund', l.state = 'cancelled') || ${MINE}
+  FROM chain_read_v1.presale_lifecycle l
+  CROSS JOIN LATERAL ${backers("l.presale_id", true)} AS r
+  LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
+  WHERE l.state IN ('migrated', 'cancelled') AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint
+    AND COALESCE(pref.claims_open, true)
+  ${DEDUPE}`;
+
+/** The sale lifecycle rows inside (`cursor.c`, the presale watermark's checkpoint]. */
+async function lifecycleStep(tx: ModuleTransaction<"social">, name: string, bounds: SocialWorkerBounds): Promise<SocialWorkerStepReport> {
+  const cursor = await readStepCursor<{ c: number }>(tx, name);
+  if (cursor === null || cursor.c >= bounds.checkpoint) {
+    if (cursor === null) await writeStepCursor(tx, name, { c: bounds.checkpoint });
+    return {};
+  }
+  const funded = await tx.write("social_notifications", FUNDED_INSERT, [cursor.c, bounds.checkpoint]);
+  const claims = await tx.write("social_notifications", CLAIM_INSERT, [cursor.c, bounds.checkpoint]);
+  await writeStepCursor(tx, name, { c: bounds.checkpoint });
+  return { notifications_written: written(funded) + written(claims) };
+}
+
 /** The graduations whose pool appeared inside (`cursor.c`, the watermark's checkpoint]. */
 async function graduationStep(tx: ModuleTransaction<"social">, name: string, bounds: SocialWorkerBounds): Promise<SocialWorkerStepReport> {
   const cursor = await readStepCursor<{ c: number }>(tx, name);
@@ -228,7 +282,7 @@ async function graduationStep(tx: ModuleTransaction<"social">, name: string, bou
   return { notifications_written: written(graduations) };
 }
 
-/** The three notification steps, in pass order. */
+/** The four notification steps, in pass order. */
 export function notificationSteps(config: NotificationStepsConfig): readonly SocialWorkerStep[] {
   let lastRetentionMs = Number.NEGATIVE_INFINITY;
   return Object.freeze([
@@ -238,6 +292,9 @@ export function notificationSteps(config: NotificationStepsConfig): readonly Soc
     // market watermark instead of inheriting a presale checkpoint.
     { name: "notify-curve-buys", pipeline: "market", run: (tx, bounds) => activityStep(tx, "notify-curve-buys", bounds!, config) },
     { name: "notify-graduations", pipeline: "market", run: (tx, bounds) => graduationStep(tx, "notify-graduations", bounds!) },
+    // Sale lifecycles are the presale pipeline's. A first pass starts at its
+    // watermark, so sales that ended before this step ran are not announced.
+    { name: "notify-lifecycle", pipeline: "presale", run: (tx, bounds) => lifecycleStep(tx, "notify-lifecycle", bounds!) },
     {
       name: "notify-retention",
       pipeline: null,
@@ -257,5 +314,7 @@ export const NOTIFICATION_STATEMENTS = Object.freeze({
   batchEnd: BATCH_END,
   follow: FOLLOW_INSERT,
   graduated: GRADUATED_INSERT,
+  funded: FUNDED_INSERT,
+  claim: CLAIM_INSERT,
   retention: RETENTION_DELETE,
 });

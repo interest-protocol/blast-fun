@@ -81,7 +81,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.match(html, /<b>Confirm Blast mode trades<\/b><span>Review before every buy and sell<\/span>/);
   assert.match(html, /<b>Public portfolio<\/b><span>Only you can see it<\/span>/);
   assert.match(html, /<b>Private account<\/b><span>Your blasts and claims appear to followers<\/span>/);
-  assert.match(html, /<p class="note">Onchain data is public\. A private account can still appear by wallet address in big-move posts, without your name\.<\/p>/);
+  assert.match(html, /<p class="note">Onchain data is public\. A private account can still appear by wallet address in theses about big moves, without your name\.<\/p>/);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
   assert.match(html, /<select aria-label="Explorer"[^>]*><option value="devxplorer">DevXplorer<\/option><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><option value="tide">tide<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.

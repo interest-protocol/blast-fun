@@ -1,127 +1,162 @@
+"use client";
+
 import clsx from "clsx";
-import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
+import { BoardAction } from "../../kit/BoardAction.tsx";
+import { VerifiedMark } from "../../kit/Tag.tsx";
 import { RocketIcon } from "../home/posts/post-icons.tsx";
+import { PositionWell, type ThesisPosition } from "./PositionWell.tsx";
+import fadeCard from "../../FadeCard.module.css";
 import styles from "./ThesisPost.module.css";
 
-export type ThesisStat = Readonly<{
-  label: string;
-  /** Null keeps the column, empty, so the other figures stay in their columns. */
-  value: ReactNode | null;
-  /** Green or red only for a gain or a loss; anything else stays ink. */
-  tone?: "up" | "down" | "flat";
+export type { ThesisPosition, ThesisStat } from "./PositionWell.tsx";
+
+/** What the author did, in a few words: a buy green, a sell red, anything else ink. */
+export type ThesisAction = Readonly<{
+  text: ReactNode;
+  tone?: "up" | "down" | "";
+  /** A short figure after the words ("3.2×" since the thesis). */
+  badge?: ReactNode;
+  /** The badge's colour: green a gain, red a loss, ink when unknown. */
+  badgeTone?: "up" | "down";
 }>;
 
-export type ThesisPosition = Readonly<{
-  /** The well's left side: what backs the thesis (a holding, a disclosed wallet). */
-  title: ReactNode;
-  sub?: ReactNode;
-  mark?: ReactNode;
-  /** At most three figures, right-aligned in columns of one width so rows line up. */
-  stats: readonly ThesisStat[];
+/** Opens the thesis in place (Home): the action and words become the row's press target. */
+export type ThesisOpen = Readonly<{
+  open: boolean;
+  onOpen: () => void;
+  /** Home's two frames press with their own board surfaces. */
+  frame: "desktop" | "phone";
 }>;
 
 /**
- * One thesis in a coin's feed: who and when, the author's words, then the
- * position well that backs them, and the rockets. Rows are flat and divided
- * by a hairline, so a list reads top to bottom like Home's posts. Text is
- * text: line breaks kept, never markup or links.
+ * The one thesis, everywhere it appears: Home, a coin, a profile, its own page. Read in order:
+ * who and when; what they did and what they say; the coin or position that backs it, in a well
+ * whose figures sit in fixed columns so every thesis lines up; then the evidence, the actions and
+ * the buy on the last line. Rows are flat and part on a hairline inside `ThesisList`; on its own a
+ * thesis is the kit's card. Text is text: line breaks kept, never markup or links.
  */
 export function ThesisPost({
-  avatar,
-  author,
-  time,
-  tags,
-  body,
-  extra,
-  position,
-  rockets,
-  aside,
-  focusable,
+  avatar, author, verified, time, tags, end,
+  action, body, press, extra, position, well,
+  lead, actions, buy, rockets, aside, after,
+  focusable, fresh, rowId, coin,
 }: Readonly<{
   avatar: ReactNode;
   author: ReactNode;
+  verified?: boolean;
   time?: ReactNode;
   /** Short badges after the name (stance, creator); each is a word, never colour alone. */
   tags?: ReactNode;
-  body: string;
-  /** Secondary facts between the words and the well (evidence, a disclosure). */
+  /** The header's right side (Follow, the menu). */
+  end?: ReactNode;
+  action?: ThesisAction | null;
+  /** The author's words; optional, as a trade can stand without them. */
+  body?: string | null;
+  press?: ThesisOpen;
+  /** Secondary facts between the words and the well (evidence, a composer). */
   extra?: ReactNode;
   position?: ThesisPosition | null;
-  /** The post's rockets; null or undefined leaves the footer's left side empty. */
+  /** A ready well (Home's live coin well) in place of `position`. */
+  well?: ReactNode;
+  /** The last line's left side: what the trades say, or who came through. */
+  lead?: ReactNode;
+  /** Reply, rocket and share. */
+  actions?: ReactNode;
+  /** The one-tap buy or the call to action, its edge on the well's. */
+  buy?: ReactNode;
+  /** A read-only rocket count, when the list has no rocket control; none at zero, as on Home. */
   rockets?: number | null;
-  /** The footer's right side. */
+  /** Small words on the last line's right (a revision time). */
   aside?: ReactNode;
-  /** Lets a list move focus to the post after paging. */
+  /** Under the thesis (its replies). */
+  after?: ReactNode;
+  /** Lets a list move focus to the thesis after paging. */
   focusable?: boolean;
+  /** Arrived with the new-theses pill: fades in once. */
+  fresh?: boolean;
+  /** The list's row key, for scroll restoring and opening from the rail. */
+  rowId?: string;
+  /** The coin's ticker, for tests and analytics. */
+  coin?: string;
 }>) {
   const heading = useId();
-  const footer = rockets != null || aside;
   return (
-    <article className={styles.post} aria-labelledby={heading} tabIndex={focusable ? -1 : undefined}>
-      <div className={styles.avatar}>{avatar}</div>
-      <div className={styles.main}>
-        <h3 className={styles.head} id={heading}>
-          <span className={styles.author}>{author}</span>
-          {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
-          {tags}
-        </h3>
-        <p className={styles.body}>{body}</p>
+    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x")}
+      data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
+      <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
+      <div className={clsx("hp-main", styles.main)}>
+        <ThesisHead author={author} end={end} heading={heading} tags={tags} time={time} verified={verified} />
+        <ThesisWords action={action} body={body} press={press} />
         {extra}
-        {position ? <PositionWell position={position} /> : null}
-        {footer ? (
-          <footer className={styles.footer}>
-            {rockets != null ? (
-              <span className={styles.rockets}>
-                <RocketIcon className={styles.icon} />
-                <span className="num">{rockets}</span>
-                <span className="sr-only">{rockets === 1 ? " rocket" : " rockets"}</span>
-              </span>
-            ) : <span />}
-            {aside ? <span className={styles.aside}>{aside}</span> : null}
-          </footer>
-        ) : null}
+        {well || position ? <div className={styles.wellSlot}>{well ?? (position ? <PositionWell position={position} /> : null)}</div> : null}
+        <ThesisTail actions={actions} aside={aside} buy={buy} lead={lead} rockets={rockets} />
+        {after}
       </div>
     </article>
   );
 }
 
-/**
- * The nested well: what the position or coin is on the left, up to three figures in columns of one
- * width on the right, so the figures of every row line up. `href` makes the whole well the coin's
- * link (its `label` speaks the figures); `foot` spans the well under them (a curve bar). `compact`
- * narrows the figure columns for a post feed, where a phone keeps the figures beside the coin.
- */
-export function PositionWell({ position, href, label, foot, compact }: Readonly<{
-  position: ThesisPosition;
-  href?: string;
-  label?: string;
-  foot?: ReactNode;
-  compact?: boolean;
+/** Who and when: the name, the check, the time; then the tags and the header's right side. */
+function ThesisHead({ author, verified, time, tags, end, heading }: Readonly<{
+  author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; heading: string;
 }>) {
-  const className = clsx(styles.well, compact && styles.compact);
-  const body = (
+  return (
+    <div className={styles.top}>
+      <h3 className={styles.who} id={heading}>
+        <span className={styles.name}>{author}</span>
+        {verified ? <VerifiedMark size="s" tip /> : null}
+        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
+      </h3>
+      {tags}
+      {end ? <span className={styles.end}>{end}</span> : null}
+    </div>
+  );
+}
+
+/** The last line: the evidence (or a read-only rocket count) left; the actions and the buy right. */
+function ThesisTail({ lead, rockets, actions, aside, buy }: Readonly<{
+  lead?: ReactNode; rockets?: number | null; actions?: ReactNode; aside?: ReactNode; buy?: ReactNode;
+}>) {
+  const left = lead ?? (!rockets ? null : (
+    <span className={styles.rockets}>
+      <RocketIcon className={styles.icon} />
+      <span className="num">{rockets}</span>
+      <span className="sr-only">{rockets === 1 ? " rocket" : " rockets"}</span>
+    </span>
+  ));
+  const right = actions || buy || aside ? (
+    <div className={styles.footer}>
+      {actions ? <div className={styles.actions}>{actions}</div> : null}
+      {aside ? <span className={styles.aside}>{aside}</span> : null}
+      {buy}
+    </div>
+  ) : null;
+  if (!left && !right) return null;
+  return <div className={styles.tail}>{left}{right}</div>;
+}
+
+/** What they did, then what they say: three lines in a feed until the thesis is open. */
+function ThesisWords({ action, body, press }: Readonly<{ action?: ThesisAction | null; body?: string | null; press?: ThesisOpen }>) {
+  if (!action && !body) return null;
+  const words = (
     <>
-      <span className={styles.row} data-stats={Math.min(position.stats.length, 3)}>
-        <span className={styles.lead}>
-          {position.mark ? <span className={styles.mark}>{position.mark}</span> : null}
-          <span className={styles.leadText}>
-            <b>{position.title}</b>
-            {position.sub ? <small>{position.sub}</small> : null}
-          </span>
+      {action ? (
+        <span className={clsx(styles.action, "num")} data-k={action.tone ?? ""}>
+          {action.text}
+          {action.badge ? <span className={styles.badge} data-k={action.badgeTone}>{action.badge}</span> : null}
         </span>
-        {position.stats.slice(0, 3).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
-          <span key={stat.label} className={styles.stat}>
-            <small>{stat.label}</small>
-            <b className={clsx("num", stat.tone && stat.tone !== "flat" && styles[stat.tone])}>{stat.value}</b>
-          </span>
-        ))}
-      </span>
-      {foot}
+      ) : null}
+      {body ? <span className={clsx(styles.body, press && styles.clamp)}>{body}</span> : null}
     </>
   );
-  return href ? <Link aria-label={label} className={clsx(className, styles.link)} href={href}>{body}</Link> : <div className={className}>{body}</div>;
+  if (!press) return <div className={styles.words}>{words}</div>;
+  return (
+    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.open} onClick={press.onOpen}>
+      {words}
+    </BoardAction>
+  );
 }
 
 /** A small word badge beside the author (`Bullish`, `Creator`). `tone` tints the word, never alone. */
@@ -129,7 +164,7 @@ export function ThesisTag({ tone, children }: Readonly<{ tone?: "up" | "down"; c
   return <span className={clsx(styles.tag, tone && styles[tone])}>{children}</span>;
 }
 
-/** The feed: one `ThesisPost` per item, parted by hairlines, in a container the well's narrow layout answers to. */
+/** Theses in a list: one matte surface, rows parted by hairlines, as on Home. */
 export function ThesisList({ label, children }: Readonly<{ label?: string; children: ReactNode }>) {
-  return <ol className={styles.list} aria-label={label}>{children}</ol>;
+  return <ol className={clsx("hp-list", styles.list, fadeCard.surface)} aria-label={label}>{children}</ol>;
 }

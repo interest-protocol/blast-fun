@@ -1,3 +1,4 @@
+import type { ThesisAction } from "../../coin/ThesisPost.tsx";
 import { bondingPaint } from "#web/components/blast-ui/artwork-colors.ts";
 
 import type { TileTone } from "../../../kit/Tile.tsx";
@@ -26,4 +27,12 @@ export function wellWords(coin: PostCoin): string {
 export function curveColor(percent: number): string {
   if (percent >= 90) return "var(--bonding-gold)";
   return bondingPaint(percent, "post");
+}
+
+/** What the author did, as the thesis's action line; null when the thesis is words alone. */
+export function thesisAction(post: Pick<PostView, "head" | "headKind" | "multiple">): ThesisAction | null {
+  if (!post.head) return null;
+  const gain = post.multiple === null ? null : Number.parseFloat(post.multiple);
+  const badgeTone = gain === null || Number.isNaN(gain) ? undefined : gain >= 1 ? "up" : "down";
+  return { text: post.head, tone: post.headKind === "up" || post.headKind === "down" ? post.headKind : "", badge: post.multiple, badgeTone };
 }

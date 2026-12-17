@@ -5,5 +5,5 @@ export const PRIMARY_DATA_VIEWS: readonly DataView[] = ["Coins", "Presales", "Bo
 
 /** The name a Data view shows; the saved key stays the same (the Feed view reads as Posts). */
 export function dataViewLabel(view: DataView): string {
-  return view === "Feed" ? "Posts" : view;
+  return view === "Feed" ? "Theses" : view;
 }

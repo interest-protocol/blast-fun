@@ -5,7 +5,7 @@ import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { groupTrades, homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { groupTrades, homePost, mostTraded, newestAt, shownItems, sortPosts, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -64,8 +64,6 @@ test("the coin shows Home's live figures, pink standouts and quick buy when Home
   assert.equal(onHome.coin?.marketCap, "$48.2K");
   assert.equal(onHome.coin?.tick, 7);
   assert.deepEqual(onHome.coin?.standout, { marketCap: true });
-  const talk = railTalk([post(feedItem({ entry_id: "a:1:1:0:0" }), onLive), post(feedItem({ entry_id: "a:2:1:0:0" }), onLive)]);
-  assert.deepEqual(talk[0]?.standout, { marketCap: true });
   assert.deepEqual(onHome.quickBuy, { label: "Quick buy 2 SUI of Stone", busy: true });
   const off = post(feedItem({ presale: migrated("0.0064", "0.002") })).view;
   assert.equal(off.coin?.marketCap, null);
@@ -98,22 +96,11 @@ test("Top sorts by rockets, keeping the feed's order among equals; Latest keeps 
   assert.equal(sortPosts(posts, "latest"), posts);
 });
 
-test("the rail: coins two or more posts are about, and calls that went up, furthest first", () => {
-  const other = fixturePresale({ presale_id: `0x${"cd".repeat(32)}`, symbol: "AUG" });
-  const posts = [
-    post(feedItem({ entry_id: "a:1:1:0:0" })),
-    post(feedItem({ entry_id: "a:2:1:0:0" })),
-    post(feedItem({ entry_id: "a:3:1:0:0", presale: other })),
-    post(feedItem({ entry_id: "a:4:1:0:0", call: true, presale: { ...migrated("0.006", "0.002"), presale_id: other.presale_id, symbol: "AUG" } })),
-    post(feedItem({ entry_id: "a:5:1:0:0", call: true, presale: migrated("0.0086", "0.002") })),
-    post(feedItem({ entry_id: "a:6:1:0:0", call: true, presale: migrated("0.001", "0.002") })),
-  ];
-  const talk = railTalk(posts);
-  assert.deepEqual(talk.map((row) => [row.symbol, row.posts]), [[SALE.symbol, 4], ["AUG", 2]]);
-  assert.match(talk[0]!.label, new RegExp(`^${SALE.symbol}, 4 posts`));
-  const calls = railCalls(posts);
-  assert.deepEqual(calls.map((row) => [row.id, row.multiple, row.from]), [["a:5:1:0:0", "4.3×", "$0.002"], ["a:4:1:0:0", "3.0×", "$0.002"]]);
-  assert.equal(calls[0]!.label, `Mira Chen called ${SALE.symbol} at $0.002, now 4.3×`);
+test("the rail: the most traded coins on Launches, most trades first, at most four, none without a trade", () => {
+  const coin = (symbol: string, events: number) => ({ row: { symbol, activity: { events } } });
+  const rows = [coin("A", 3), coin("B", 0), coin("C", 40), coin("D", 7), coin("E", 1), coin("F", 12)];
+  assert.deepEqual(mostTraded(rows).map(({ row }) => row.symbol), ["C", "F", "D", "A"]);
+  assert.deepEqual(mostTraded([coin("B", 0)]), []);
 });
 
 test("pins show only while pinnable, and new posts count from the newest unpinned row", () => {
@@ -144,6 +131,4 @@ test("only consecutive automatic trades of the same sale fold, in the chosen ord
   assert.deepEqual(open.map((row) => row.id), ids.slice(0, -1));
   assert.deepEqual(open[0]?.moreTrades, { count: 1, buys: 1, open: true });
   assert.equal(open[1], rows[1]?.view);
-  assert.equal(railTalk(rows)[0]?.trades, 7);
-  assert.match(railTalk(rows)[0]!.label, /3 posts · 7 trades/);
 });

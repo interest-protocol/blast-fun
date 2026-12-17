@@ -48,7 +48,8 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
-import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
+import { short } from "@blast/core/lib/format.ts";
+import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -551,29 +552,38 @@ function RaisedTween({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }
 }
 
 /**
- * "Since launch": the presale price, the price now, the multiple, and the
- * coin's line since it started trading (160×40, R3-20's
- * `GET /api/social/prices?window=launch`), coloured by the multiple as the
- * gate's is. The line's place stays empty without a price history.
+ * "Since launch": the backers' entry market cap, the market cap now, the
+ * multiple, and where it trades. Market caps, not per-token prices (Jose,
+ * 2026-12-17: a price like $0.00056 cannot be read at a glance), both in
+ * dollars so the two compare directly. A figure that cannot be valued is
+ * left out with its label.
  */
 function SinceLaunch({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
-  // The presale price in the sale's coin (`qp`); the coin's price now in dollars, as the gate draws it (`px(s.now)`).
-  const entry = qp(quoteOf(sale), { usd: sale.presale_price_usd, quote: sale.presale_price_quote });
-  if (sale.phase !== "trading" || entry === null || sale.price_usd === null) return null;
+  if (sale.phase !== "trading") return null;
+  const entry = dollarMcap(detail, sale.presale_price_usd);
+  const now = dollarMcap(detail, sale.price_usd);
+  if (entry === null && now === null) return null;
   const multipleValue = n(sale.multiple);
   // Laid out as a curve coin's Launch history: a heading over one hairline, then label and value rows.
   return (
     <section aria-label="Since launch" className={coinStyles.launchHistory}>
       <h3 className={coinStyles.splitTitle}>Since launch</h3>
       <dl className={coinStyles.facts}>
-        <Fact label="Presale price">{entry}</Fact>
-        <Fact label="Price now">{px(n(sale.price_usd))}</Fact>
+        {entry === null ? null : <Fact label="Backers’ entry MCap">{entry}</Fact>}
+        {now === null ? null : <Fact label="MCap now">{now}</Fact>}
         {sale.multiple != null && <Fact label="Since the presale"><span className={cx(multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</span></Fact>}
         <Fact label="Trading on"><DexIdentity size={18} venue={sale.venue} /></Fact>
       </dl>
     </section>
   );
+}
+
+/** A dollar price times the coin's total supply, compact ("$1.2M"); null without either. */
+function dollarMcap(detail: SocialPresaleDetail, priceUsd: string | null): string | null {
+  const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
+  const price = priceUsd === null ? NaN : Number(priceUsd);
+  return supply === null || !(price > 0) ? null : short(price * supply);
 }
 
 const WINDOWS: readonly (readonly [PresaleMomentumWindow, string])[] = [["5m", "5M"], ["1h", "1H"], ["4h", "4H"], ["1d", "1D"]];

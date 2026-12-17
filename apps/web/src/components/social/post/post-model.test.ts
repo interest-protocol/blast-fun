@@ -7,7 +7,7 @@ import { feedItem, fixturePresale, FIXTURE_ADDRESS, FIXTURE_NOW } from "../../..
 import { TRADE_STORY_MOVES, TRADE_STORY_SALES, tradeStoryItems } from "../../../../test/fixtures/social/home/trade-story.ts";
 import { coinMovesOf, whyNowLine } from "./coin-moves-model.ts";
 import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
-import { canAddWhy, facepile, phoneThroughLine, postMenuItems, postView, whyPrompt } from "./post-model.ts";
+import { canAddWhy, facepile, postMenuItems, postView, whyPrompt } from "./post-model.ts";
 
 /** UI-03 (FEATURE-MAP §0.2, §3): the design's formats and every post variant's words, without a DOM. */
 
@@ -192,7 +192,7 @@ test("§3.5 facepile: followed backers first, six faces at most, and the others'
   assert.deepEqual(news("milestone_participants", { milestone_value: "10", backers: list })?.backers, { presaleId: feedItem().presale!.presale_id, list, participants: 1012 });
 });
 
-test("T-021: Add why shows on the viewer's own named item inside 24 h with no why, and nowhere else", () => {
+test("T-021: Add thesis shows on the viewer's own named item inside 24 h with no why, and nowhere else", () => {
   const own = feedItem({ why: null });
   assert.equal(canAddWhy(own, "mirachen", FIXTURE_NOW), true);
   assert.equal(canAddWhy(own, "kaimoreno", FIXTURE_NOW), false, "someone else's item");
@@ -203,7 +203,7 @@ test("T-021: Add why shows on the viewer's own named item inside 24 h with no wh
   assert.equal(canAddWhy({ ...own, kind: "presale_funded", actor: null }, "mirachen", FIXTURE_NOW), false, "a presale's own post");
   assert.equal(canAddWhy({ ...own, kind: "presale_claim" }, "mirachen", FIXTURE_NOW), true, "a claim");
   assert.equal(whyPrompt("presale_commit"), "Why are you in?");
-  assert.equal(whyPrompt("presale_claim"), "Your why");
+  assert.equal(whyPrompt("presale_claim"), "Your thesis");
 });
 
 test("§3.7 and T-022: the More menu lists the link, the transaction, and one destructive item on a post with a why", () => {
@@ -224,18 +224,10 @@ test("§3.7 and T-022: the More menu lists the link, the transaction, and one de
   assert.equal(postView(feedItem({ why: null }), "mirachen")?.whyId, null);
 });
 
-test("OA-24: the phone's social-proof line, \"through this post\" or \"through you\"", () => {
-  assert.equal(phoneThroughLine(view()!), "6 blasted too through this post · $3.2K");
-  assert.equal(phoneThroughLine(view({}, "mirachen")!), "6 blasted too through you · $3.2K");
-  assert.equal(phoneThroughLine(view({ through: { people: 1200, volume_usd: "48200.00" } })!), "1,200 blasted too through this post · $48.2K");
-  assert.equal(phoneThroughLine(view({ through: { people: 0, volume_usd: "0.00" } })!), null);
-});
-
-// Fails if the through line prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
+// Fails if the through total prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
 test("a through total under a dollar reads in cents, and one that served as nothing is left out", () => {
-  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.40" } })!), "2 blasted too through this post · $0.40");
+  assert.deepEqual(view({ through: { people: 2, volume_usd: "0.40" } })?.through, { people: 2, volume: "$0.40" });
   assert.deepEqual(view({ through: { people: 2, volume_usd: "0.00" } })?.through, { people: 2, volume: null });
-  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.00" } })!), "2 blasted too through this post");
 });
 
 // Fails if a claim worth under a dollar reads "worth $0 now".
@@ -382,11 +374,10 @@ test("R3-83: your own trade has no call to action; a trade of a sale that does n
   assert.deepEqual(postView(pending, null)?.cta, { kind: "view", label: "View presale", presaleId: LUCA_BUY!.presale!.presale_id });
 });
 
-test("R3-83: people who bought through a trade post read `bought too`, on phones too; commits keep `blasted too`", () => {
+test("R3-83: people who bought through a trade thesis read `bought too`; commits keep `blasted too`", () => {
   const through = postView({ ...ANA_BUY!, through: { people: 2, volume_usd: "640.00" } }, null);
   assert.deepEqual(through?.through, { people: 2, volume: "$640" });
   assert.equal(through?.throughWord, "bought too");
-  assert.equal(phoneThroughLine(through!), "2 bought too through this post · $640");
   assert.equal(postView(feedItem(), null)?.throughWord, "blasted too");
 });
 

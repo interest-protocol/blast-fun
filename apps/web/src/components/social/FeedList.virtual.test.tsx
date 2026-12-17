@@ -107,7 +107,7 @@ test("the server (and so hydration) draws the plain list: no inline style for th
   markup.innerHTML = html;
   const section = [...markup.content.children].find((node) => node.matches('section.feed[aria-label="Home feed"]'));
   assert.equal(section?.getAttribute("aria-busy"), "false");
-  assert.ok(section?.querySelector(':scope > ol.list > li[data-post="a:5000:1:0:0"]:first-child > article'));
+  assert.ok(section?.querySelector(':scope > ol.list > li[data-post="a:5000:1:0:0"]:first-child > div > article'));
 });
 
 test("in the browser the same rows are the virtual list's, in order", async () => {
@@ -170,7 +170,7 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
   try {
     assert.equal(virtual(empty.container), null);
     assert.equal(empty.container.querySelector("ol"), null);
-    assert.match(empty.container.textContent, /No posts yet/);
+    assert.match(empty.container.textContent, /No theses yet/);
     assert.equal(empty.container.querySelector('a[href="/presale"]')?.textContent, "Browse presales");
   } finally {
     await empty.unmount();
@@ -179,7 +179,7 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
   const failed = await mount(null);
   try {
     assert.equal(virtual(failed.container), null);
-    assert.match(failed.container.textContent, /Couldn’t load posts\./);
+    assert.match(failed.container.textContent, /Couldn’t load theses\./);
     assert.ok([...failed.container.querySelectorAll("button")].some((button) => button.textContent === "Try again"));
   } finally {
     await failed.unmount();

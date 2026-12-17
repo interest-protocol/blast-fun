@@ -2,7 +2,7 @@
  * Sample posts for the Posts tab examples: the boards' own posts, word for word (Main.dc.html's
  * twelve desktop posts and rail, Mobile.dc.html's eighteen phone posts). Examples only.
  */
-import type { CurveSignal, PostCoin, PostView, RailCall, RailTalk } from "./post.ts";
+import type { PostCoin, PostView, RailCoin } from "./post.ts";
 
 type Coin = Omit<PostCoin, "href" | "logo" | "toneKey" | "price" | "before" | "tick">;
 
@@ -121,24 +121,17 @@ export const PHONE_POSTS: readonly PostView[] = [
     rockets: { count: 2, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of Lotus" }, open: false, label: "Juno" },
 ];
 
-/** The desktop rail's "Talked about": coins with more than one post, most posts first. */
-export const BOARD_TALK: readonly RailTalk[] = [
-  { key: "SNOW", symbol: "SNOW", logo: null, toneKey: "SNOW", href: "#snow", posts: 3, marketCap: "$52.1K", change: {"text": "+8.1%", "dir": "up"}, label: "SNOW, 3 posts, market cap $52.1K, +8.1%" },
-  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", posts: 2, marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, standout: { change: true }, label: "STONE, 2 posts, market cap $48.2K, +12.4%" },
-  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", posts: 2, marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, standout: { marketCap: true }, label: "AUG, 2 posts, market cap $148K, +3.8%" },
-  { key: "VELA", symbol: "VELA", logo: null, toneKey: "VELA", href: "#vela", posts: 2, marketCap: "$94K", change: {"text": "+6.3%", "dir": "up"}, label: "VELA, 2 posts, market cap $94K, +6.3%" },
-];
-
-/** The desktop rail's "Calls": the calls that went furthest. */
-export const BOARD_CALLS: readonly RailCall[] = [
-  { id: "d4", who: "Juno", avatar: null, toneKey: "Juno", tone: "neutral", symbol: "SNOW", from: "$12.1K", multiple: "4.3×", label: "Juno called SNOW at $12.1K, now 4.3×" },
-  { id: "d3", who: "Kai", avatar: null, toneKey: "Kai", tone: "warn", symbol: "AUG", from: "$46K", multiple: "3.2×", label: "Kai called AUG at $46K, now 3.2×" },
-  { id: "d8", who: "Sol", avatar: null, toneKey: "Sol", tone: "violet", symbol: "VELA", from: "$31K", multiple: "3.0×", label: "Sol called VELA at $31K, now 3.0×" },
+/** The desktop rail's "Most traded": the coins on Launches with the most trades in the window. */
+export const BOARD_TRADED: readonly RailCoin[] = [
+  { key: "SNOW", symbol: "SNOW", logo: null, toneKey: "SNOW", href: "#snow", trades: 412, window: "24h", marketCap: "$52.1K", change: {"text": "+8.1%", "dir": "up"}, label: "SNOW, 412 trades in 24h, market cap $52.1K, +8.1%" },
+  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", trades: 268, window: "24h", marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, standout: { change: true }, label: "STONE, 268 trades in 24h, market cap $48.2K, +12.4%" },
+  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", trades: 139, window: "24h", marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, standout: { marketCap: true }, label: "AUG, 139 trades in 24h, market cap $148K, +3.8%" },
+  { key: "JOEY", symbol: "JOEY", logo: null, toneKey: "JOEY", href: "#joey", trades: 1, window: "24h", marketCap: "$8.9K", change: {"text": "−6.2%", "dir": "down"}, label: "JOEY, 1 trade in 24h, market cap $8.9K, −6.2%" },
 ];
 
 /*
  * A feed as dev.blast.fun serves it: trades without words (some in runs), a call, a team update,
- * a coin with only a price and one with no change yet, and market signals between the posts.
+ * a coin with only a price and one with no change yet.
  */
 const FEED_COINS = {
   QSUI: coin({ symbol: "QSUI", name: "Quantum Sui", marketCap: "$13.6K", change: { text: "+24.1%", dir: "up" }, spark: [0, 6, 4, 25], curve: 43 }),
@@ -173,14 +166,3 @@ export const FEED_POSTS: readonly PostView[] = [
     open: false, label: "Mira bought $18.9 of $WAL" },
 ];
 
-const signal = (id: string, reason: string, time: string, c: PostCoin, extra: Partial<CurveSignal>): CurveSignal => ({
-  id, reason, time, coin: c, quickBuy: buy(c.name), shared: false, buyers: 0, sellers: 0,
-  volume: { text: null, label: "" }, holders: null, ...extra,
-});
-
-export const FEED_SIGNALS: readonly CurveSignal[] = [
-  signal("s1", "More buyers than sellers", "Last trade 47m", FEED_COINS.QSUI,
-    { buyers: 27, sellers: 17, volume: { text: "$2.3K", label: "$2.3K in 24 hour volume" }, holders: 418 }),
-  signal("s2", "More sellers than buyers", "Last trade 12m", FEED_COINS.JOEY,
-    { buyers: 4, sellers: 11, volume: { text: "$640", label: "$640 in 24 hour volume" }, net: { text: "−$212", tone: "down", say: "Net sold $212" }, holders: 96 }),
-];

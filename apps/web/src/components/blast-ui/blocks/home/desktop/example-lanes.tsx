@@ -37,7 +37,7 @@ export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy, sel
   return (
     <LaneFrame>
       {coins.map((coin) => (
-        <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={quickBuy}
+        <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={coin.presale && quickBuy ? { ...quickBuy, signs: false } : quickBuy}
           quickSell={selling === coin.key ? { held: true, busy: true, onSell: () => undefined, slippagePct: 1, out: "SUI" } : undefined}
           onQuickBuy={(picked) => {
             setBuying(picked.key);

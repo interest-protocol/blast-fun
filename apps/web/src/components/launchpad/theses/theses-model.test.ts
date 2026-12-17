@@ -69,7 +69,7 @@ test("pages load newest first; a failed refresh keeps the shown theses Stale and
   const failedPage = afterMore({ ...ready, loadingMore: true }, null);
   assert.ok(failedPage.section.status === "ready");
   assert.equal(failedPage.section.value.items.length, 2);
-  assert.match(failedPage.moreError ?? "", /More posts couldn’t load/);
+  assert.match(failedPage.moreError ?? "", /More theses couldn’t load/);
 
   const stale = afterRead(ready, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "unavailable", reason: "social-unavailable" } });
   assert.ok(stale.section.status === "stale");

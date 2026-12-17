@@ -8,7 +8,7 @@ import { Seg, SegTabs } from "./Seg.tsx";
 const homeLists = [
   { value: "launches", label: "Launches", hotkey: "Q" },
   { value: "trending", label: "Trending", hotkey: "W" },
-  { value: "posts", label: "Posts", hotkey: "R" },
+  { value: "posts", label: "Theses", hotkey: "R" },
 ] as const;
 
 const timeframes = [

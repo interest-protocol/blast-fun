@@ -97,13 +97,13 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             aria-autocomplete="list"
             aria-controls={listId}
             aria-expanded={listId ? open : undefined}
-            aria-label="Search coins, people and posts"
+            aria-label="Search coins, people and theses"
             autoComplete="off"
             enterKeyHint="go"
             id={inputId}
             onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
             onKeyDown={onKeyDown}
-            placeholder="Search coins, people and posts"
+            placeholder="Search coins, people and theses"
             ref={input}
             role={listId ? "combobox" : undefined}
             spellCheck={false}

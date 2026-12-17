@@ -1,7 +1,7 @@
 /* The feed (FEATURE-MAP §2.1 `.feed`): a column of post cards, gap 13. Tokens from the canonical UI (tokens.md). */
 .feed { display: flex; flex-direction: column; gap: 0.8125rem; min-width: 0; }
 
-.list { display: flex; flex-direction: column; gap: 0.8125rem; margin: 0; padding: 0; list-style: none; }
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .list > li { min-width: 0; }
 /*
  * In the browser the list is virtual (react-virtuoso, OA-28): two wrappers it

@@ -105,7 +105,6 @@ test("AC-11: only approved workspace adapters render posts; modules outside the 
   const renderers = [
     "components/social/post/PostCard.tsx",
     "components/social/post/PostPage.tsx",
-    "components/social/post/CallCard.tsx",
     "components/social/FeedList.tsx",
   ];
   for (const path of files(MODE, (each) => isCode(each) && !isTest(each))) {

@@ -107,7 +107,7 @@ export function quickBuyPress(input: Readonly<{
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const quickBuys = useQuickBuys();
   // Keep the session's sort when the phone and desktop Posts panels swap.
-  const [postsSort, setPostsSort] = useState<PostsSort>("signals");
+  const [postsSort, setPostsSort] = useState<PostsSort>("latest");
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
   const [preset, setPreset] = usePresetPrefs();
   const quick: QuickBuy = preset;

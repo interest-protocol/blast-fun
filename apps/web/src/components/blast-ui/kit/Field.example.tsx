@@ -58,7 +58,7 @@ const examples: KitExample[] = [
             <SearchIcon />
             <FieldBoxInput
               aria-keyshortcuts="/"
-              aria-label="Search coins, people and posts"
+              aria-label="Search coins, people and theses"
               autoComplete="off"
               placeholder="Search coins, people"
               spellCheck={false}

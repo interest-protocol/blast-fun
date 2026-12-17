@@ -215,7 +215,7 @@ export function reactionErrorMessage(result: SocialCallFailure): string {
       case "account_required":
         return diagnosticMessage("Finish creating your Blast account to react.", result);
       case "not_found":
-        return diagnosticMessage("This post is no longer available.", result);
+        return diagnosticMessage("This thesis is no longer available.", result);
       case "rate_limited":
         return diagnosticMessage("Too many reactions in a short time. Try again shortly.", result);
       default:

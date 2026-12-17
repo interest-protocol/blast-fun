@@ -106,7 +106,7 @@ test("an owner's server HTML uses the profile skeleton until hydration resolves 
 test("a private account shows its identity and the private note: no record and no sections", () => {
   const html = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...KAI, private: true }} />);
   assert.match(text(html), /This account is privateTheir actions don&#x27;t appear on Blast\./);
-  assert.doesNotMatch(text(html), /PnL|Positions|Posts/);
+  assert.doesNotMatch(text(html), /PnL|Positions|Theses/);
 });
 
 const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
@@ -127,7 +127,7 @@ test("a missing scoped record leaves positions and verified claims available unt
   const screen = (pnl: ProfileScreenData["pnl"], claimable: string | null) =>
     at(<ProfileScreen data={{ ...OWN, pnl, period, claimable }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   const missing = screen({ status: "none" }, null);
-  assert.match(text(missing), /TradesPortfolioPresalesPosts/);
+  assert.match(text(missing), /TradesPortfolioPresalesTheses/);
   assert.doesNotMatch(missing, /Trading record|Trading PnL period|PnL card|Try again|Presale claims|\$0\.00/);
   const claims = screen({ status: "none" }, "32.00");
   assert.match(text(claims), /Presale claims \$32\.00Claim/);
@@ -173,7 +173,7 @@ test("one's own profile: Edit and Share, account navigation, the record and the 
   assert.match(html, /href="#claims"/);
   assert.match(html, /href="#vesting"/);
   assert.match(text(html), /PnL · All time/);
-  assert.match(text(html), /TradesPortfolioPresalesPosts/);
+  assert.match(text(html), /TradesPortfolioPresalesTheses/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
   assert.doesNotMatch(other, /href="#vesting"|href="#settings"|href="#invites"|href="#claims"/);

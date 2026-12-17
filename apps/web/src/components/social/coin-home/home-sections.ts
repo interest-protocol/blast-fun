@@ -18,7 +18,7 @@ export type HomeSectionKey = (typeof HOME_SECTIONS)[number];
 export const HOME_SECTION_TITLES: Readonly<Record<HomeSectionKey, string>> = {
   coins: "Coins",
   traders: "PnL leaderboard",
-  posts: "Posts",
+  posts: "Theses",
 };
 
 export const HOME_SECTIONS_COOKIE = "blast.home";
