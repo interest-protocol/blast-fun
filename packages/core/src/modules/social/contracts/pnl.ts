@@ -95,8 +95,9 @@ const knownUsdSchema = z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/);
 
 /**
  * Requested with `estimate=1`. The interval's PnL over the coins Blast can value, so a total shows
- * even when one coin has no price. `excluded` names the coins left out; empty means it equals
- * `total_usd`. Null when no coin can be valued or the wallet history is still loading.
+ * even when one coin has no price. `excluded` names the coins left out ("a coin" when unnamed);
+ * empty means it equals `total_usd`. Null when no coin can be valued, the wallet history is still
+ * loading, or the wallet holds more coins than one read can mark.
  */
 export const periodPnlEstimateSchema = z.strictObject({
   total_usd: knownUsdSchema,

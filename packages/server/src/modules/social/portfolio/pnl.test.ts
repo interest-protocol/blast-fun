@@ -364,3 +364,22 @@ test("a period with one unpriced coin still estimates the total of the coins Bla
   assert.equal(gone.total_usd, null);
   assert.equal(gone.estimate, null);
 });
+
+test("the estimate's closing marks are not starved by unknown days", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => `0x${(i + 16).toString(16).padStart(64, "0")}`);
+  const assets = many.map((id, i) => ({ presale_id: id, coin_type: `${id}::c::C${i}`, symbol: `C${i}`, icon_url: null, decimals: 0 }));
+  // Each coin bought before the month; one transfer mid-month makes every later day unknown.
+  const rows = many.map(id => row("trade_buy", "1", "1", { asset_id: id, presale_id: id, timestamp_ms: String(NOW - 31 * 86_400_000) }));
+  rows.push(row("pnl_transfer_in", "1", null, { asset_id: many[0]!, presale_id: many[0]!, timestamp_ms: String(NOW - 20 * 86_400_000) }));
+  const held: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: assets.map((a, i) => ({
+    coin_type: a.coin_type, symbol: a.symbol, name: null, icon_url: null, decimals: 0, presale_id: a.presale_id,
+    balance: i === 0 ? "2" : "1", price: { usd_price: "3", as_of_ms: NOW }, priceUnavailable: false })) };
+  const start = String(NOW - 30 * 86_400_000);
+  const marks = { read: async () => ({ rows: assets.flatMap(a => [{ coin: a.coin_type, cut: start, price: "2" }, { coin: a.coin_type, cut: String(NOW), price: "3" }]) }) } as unknown as ReadableDatabase;
+  // With an observation the closing mark is the last sample, read after every day's.
+  const observation = { checkpoint: "9", as_of_ms: NOW };
+  const month = await periodResult(marks, { rows, truncated: false, observation }, held, assets, NOW, "1m");
+  assert.equal(month.total_usd, null);
+  // 39 coins went from 2 to 3; C0 moved in by transfer and is named.
+  assert.deepEqual(month.estimate, { total_usd: "39.00", realized_usd: "0.00", unrealized_change_usd: "39.00", excluded: ["C0"] });
+});
