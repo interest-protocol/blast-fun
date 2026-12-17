@@ -17,6 +17,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
 import { useReleaseClock } from "#web/components/vesting/use-directory.ts";
+import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
 
 const filters = [
   { value: "receiving", label: "Receiving" },
@@ -41,6 +42,7 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
   const body = read.data?.wallet === wallet && !read.isError ? read.data : null;
   const rows = body ? scheduleRows(body, filter) : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
+  const identities = useVestingNames(filter === "receiving" ? [] : rows);
   return <>
     <PageHeader title="My vestings" actions={<>
       <KitButtonLink href="/vesting?view=explore" size="sm" variant="text">Explore</KitButtonLink>
@@ -51,7 +53,7 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
     {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
       !body ? <PendingPanel label="Loading vestings" /> :
       !rows.length ? <EmptyState title={empty[filter]} /> :
-      <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={filter === "receiving"} />}
+      <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={filter === "receiving"} {...(filter === "receiving" ? {} : identities)} />}
     {body?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
   </>;
 }

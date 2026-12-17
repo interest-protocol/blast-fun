@@ -9,6 +9,7 @@ import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { ScheduleIcon } from "../../kit/icons.tsx";
 import { RiskBadge } from "../vesting/VestingList.tsx";
 import styles from "./VestingRecord.module.css";
+import rowStyles from "./VestingRecordRow.module.css";
 
 function Asset({ row }: Readonly<{ row: DirectoryRow }>) {
   const symbol = coinDisplayAlias(row.coin_type)?.symbol ?? row.coin_symbol ?? "Coin";
@@ -50,9 +51,18 @@ type RecordProps = Readonly<{
   wallet: string;
   receiving: boolean;
   hidden?: boolean;
+  /** The screen's public names (Blast account, then SuiNS) for an address on a schedule. */
+  name?: (row: DirectoryRow, address: string) => string | undefined;
+  /** Reports the rows in view, so names are read only for what shows. */
+  observe?: (node: HTMLElement | null) => void | (() => void);
 }>;
 
-export function VestingRecord({ rows, now, wallet, receiving, hidden }: RecordProps) {
+/** Who receives a schedule, in the words a person knows them by: You, their account or SuiNS name, else the short address. */
+function beneficiaryLabel(row: DirectoryRow, wallet: string, name: RecordProps["name"]) {
+  return row.beneficiary === wallet ? "You" : name?.(row, row.beneficiary) ?? shortAddress(row.beneficiary, 4, 3);
+}
+
+export function VestingRecord({ rows, now, wallet, receiving, hidden, name, observe }: RecordProps) {
   const ready = receiving && !hidden ? rows.filter(row => payable(row, wallet, now)) : [];
   return <div className={styles.record}>
     {ready.length > 0 && <section>
@@ -71,8 +81,9 @@ export function VestingRecord({ rows, now, wallet, receiving, hidden }: RecordPr
       <h2>Schedules</h2>
       {rows.map(row => {
         const locked = directoryAmounts(row, now)?.unvested;
-        return <IntentLink className={styles.schedule} key={row.schedule_id} href={vestingPath(row.schedule_id)}>
-          <div><Asset row={row} /><RiskBadge row={row} />{!receiving && <small>{row.beneficiary === wallet ? "Beneficiary" : "To " + shortAddress(row.beneficiary)}</small>}</div>
+        return <IntentLink ref={observe} data-stat={observe ? row.schedule_id : undefined} className={styles.schedule + " " + rowStyles.row} key={row.schedule_id} href={vestingPath(row.schedule_id)}>
+          <div><span className={rowStyles.head}><Asset row={row} /><RiskBadge row={row} /></span></div>
+          {!receiving && <span className={rowStyles.beneficiary}>Beneficiary<b title={row.beneficiary}>{beneficiaryLabel(row, wallet, name)}</b></span>}
           <span className={styles.total}>Total<b>{hidden ? HIDDEN_AMOUNT : compactVestingAmount(row.total, row.coin_decimals)}</b></span>
           {locked !== undefined && row.status === "active" ? <span>Locked<b>{hidden ? HIDDEN_AMOUNT : compactVestingAmount(locked, row.coin_decimals)}</b></span> : <span>Paid<b>{hidden ? HIDDEN_AMOUNT : compactVestingAmount(row.released, row.coin_decimals)}</b></span>}
           <ScheduleIcon name="open" />

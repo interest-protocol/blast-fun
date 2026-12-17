@@ -2449,8 +2449,8 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `profile-vesting-ready` | Available and upcoming | both |
 | `profile-vesting-hidden` | Hidden balances | both |
-| `profile-vesting-created` | Created schedules | both |
-| `profile-vesting-history` | Past schedules | both |
+| `profile-vesting-created` | Created schedules: you, an account, a SuiNS name, a wallet | both |
+| `profile-vesting-history` | Past schedules: paid out and cancelled | both |
 
 ### identity-actions
 
@@ -2462,6 +2462,20 @@ Open an existing public detail without connecting a wallet.
 | `profile-icon-share` | Share action | both |
 | `profile-icon-settings` | Settings action | both |
 | `profile-icon-invites` | Invites action | both |
+
+### CoinFacts
+
+[blocks/vesting/CoinFacts.tsx](blocks/vesting/CoinFacts.tsx) · examples [blocks/vesting/CoinFacts.example.tsx](blocks/vesting/CoinFacts.example.tsx) · `/dev/ui#blocks/vesting/CoinFacts`
+
+The chosen coin's facts in one row of equal boxes, always open: the exact balance to lock from, its decimals, and its address (a tap copies the full type).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-coin-facts` | Exact balance, decimals and address | both |
+| `vesting-coin-facts-long` | Nine decimals, a long balance | both |
+| `vesting-coin-facts-loading` | Balance loading | both |
+| `vesting-coin-facts-hidden` | Balance hidden | both |
+| `vesting-coin-facts-failed` | No metadata, balance failed | both |
 
 ### CoinVesting
 
@@ -2501,6 +2515,17 @@ Open an existing public detail without connecting a wallet.
 | `vesting-single-locked` | One-time release | both |
 | `vesting-single-ready` | Unlocked | both |
 | `vesting-single-claimed` | Fully claimed | both |
+
+### PermanentNotice
+
+[blocks/vesting/PermanentNotice.tsx](blocks/vesting/PermanentNotice.tsx) · examples [blocks/vesting/PermanentNotice.example.tsx](blocks/vesting/PermanentNotice.example.tsx) · `/dev/ui#blocks/vesting/PermanentNotice`
+
+A choice that can never be undone after creation (who receives the coins, a schedule nobody can stop).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-permanent-recipient` | Permanent recipient | both |
+| `vesting-permanent-irrevocable` | Irrevocable schedule | both |
 
 ### ReviewDisclosure
 
@@ -2607,3 +2632,4 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-wallet-address-field` | Beneficiary | both |
+| `vesting-wallet-address-permanent` | Recipient: your wallet, permanent | both |

@@ -565,7 +565,8 @@ function PickerCoin({
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
-  const typed = purpose === "vesting" || !coreCoin(coin.coinType);
+  // Vesting rows read like Swap's: core coins by name, every other coin with its address to tell twins apart.
+  const typed = !coreCoin(coin.coinType);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -590,7 +591,7 @@ function PickerCoin({
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}
         </CoinIdentity>
-        {purpose !== "vesting" && coreCoin(coin.coinType) ? (
+        {coreCoin(coin.coinType) ? (
           <span>{coreCoin(coin.coinType)!.category}</span>
         ) : null}
         {purpose !== "vesting" &&
@@ -659,12 +660,12 @@ function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
 }
 
 function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
-  // While the read is out both lines hold their space; only a failed read says so.
-  if (!known && pending) return <><b className="num"><SkeletonText>0.00</SkeletonText></b><span><SkeletonText>Balance</SkeletonText></span></>;
+  // The wallet amount, as Swap's rows show it; the exact figure is spoken. While the read is out it holds its space.
+  if (!known && pending) return <b className="num"><SkeletonText>0.00</SkeletonText></b>;
   if (!known) return <span>Balance unavailable</span>;
-  if (hidden) return <><b className="num">{HIDDEN_AMOUNT}</b><span>Balance hidden</span></>;
+  if (hidden) return <b className="num"><span aria-hidden="true">{HIDDEN_AMOUNT}</span><span className="sr-only">Balance hidden</span></b>;
   const exact = formatVestingAmount(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals);
-  return <><b className="num">{compactAmount.format(coin.amount)}</b><span role="group" aria-label={`Exact balance: ${exact} ${coin.symbol}`}>Balance</span></>;
+  return <b className="num" role="group" aria-label={`Exact balance: ${exact} ${coin.symbol}`}>{compactAmount.format(coin.amount)}</b>;
 }
 
 function usePickerHoldings(
