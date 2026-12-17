@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -193,7 +194,7 @@ function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordSt
 
 function results(value: SocialPnl | null, owner?: string, waiting = false) {
   // While the lifetime record loads, its "PnL by coin" row holds its place.
-  if (waiting) return <details aria-hidden="true" className={styles.results} inert><summary><SkeletonText>PnL by coin</SkeletonText></summary></details>;
+  if (waiting) return <div aria-hidden="true" className={clsx(styles.results, styles.resultsWait)}><SkeletonText>PnL by coin</SkeletonText></div>;
   return value?.wallet_sync.status === "ready" && value.assets.length ?
     <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
 }
