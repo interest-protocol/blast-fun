@@ -1208,9 +1208,10 @@
 }
 
 @media (max-width: 760px) {
+  /* The side padding holds the panels' .5rem bleed, so the clipping card never cuts it off. */
   .page[data-coin-page] .card:has(> .activityPanel) {
-    margin-inline: -.5rem;
-    padding: 0 0 1rem;
+    margin-inline: -1rem;
+    padding: 0 .5rem 1rem;
     background: transparent;
     border-radius: 0;
     box-shadow: none;
@@ -1218,9 +1219,6 @@
   .page[data-coin-page] .activityPanel {
     max-block-size: min(30rem, 61dvh);
     margin-block-start: .25rem;
-    /* The flush card clips here, so a bleed would hide the panel's focus ring and scrollbar. */
-    margin-inline: 0;
-    padding-inline: 0;
   }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
     min-block-size: 3.25rem;
