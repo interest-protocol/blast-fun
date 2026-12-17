@@ -64,7 +64,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { BurnIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCurveRecovery } from "./use-curve-recovery.ts";
@@ -503,8 +503,13 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
 type AmountView = (n: bigint) => ReactNode;
 
 /** An amount, then its share of the launch's supply in a quieter voice. */
+/** A burn row's value, led by the flame so every burn figure reads as one family. */
+function Burned({ children }: Readonly<{ children: ReactNode }>) {
+  return <span className={styles.burnedFigure}><BurnIcon className={styles.burnedIcon} />{children}</span>;
+}
+
 function SupplyShare({ n, supply, amount }: Readonly<{ n: bigint; supply: bigint | null; amount: AmountView }>) {
-  return <span className={styles.burnedFigure}>{amount(n)}{supply !== null && <span className={styles.burnedShare}>{supplyShare(n, supply)}</span>}</span>;
+  return <Burned>{amount(n)}{supply !== null && <span className={styles.burnedShare}>{supplyShare(n, supply)}</span>}</Burned>;
 }
 
 type Migration = NonNullable<NonNullable<View["curve"]>["launch"]["migration"]>;
@@ -517,7 +522,7 @@ function GraduationFacts({ migration, curveMeme, initialSupply, burned, amount }
   return <>
     {curveMeme !== null && <Fact label="Sold on the curve">{amount(curveMeme - disposedMeme)}</Fact>}
     {disposedMeme > ZERO && disposedMeme !== burned && <Fact label={totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
-      {amount(disposedMeme)}
+      <Burned>{amount(disposedMeme)}</Burned>
     </Fact>}
     <Fact label="After graduation">{amount(totalSupplyAfter)}</Fact>
   </>;
@@ -528,7 +533,7 @@ function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: Amo
   const { burned, sell, supply } = burns;
   return <>
     {burned !== null && burned > ZERO && <Fact label="Total burned"><SupplyShare n={burned} supply={supply} amount={amount} /></Fact>}
-    {sell && <Fact label="Sell burn">{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Fact>}
+    {sell && <Fact label="Sell burn"><Burned>{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Burned></Fact>}
   </>;
 }
 
