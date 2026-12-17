@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { HomeChartTradesPage } from "@blast/core/web/contracts/coin-market.ts";
 import { useDevicePrefs } from "../../device-prefs.ts";
@@ -22,11 +23,13 @@ export function DevSignals({ events }: Readonly<{ events: DevEvents }>) {
         {events.length >= 100 && <span>Last 30 days · Up to 100 per type</span>}
         {events.map(event => {
           const time = new Date(event.timestamp_ms).toISOString();
-          const href = event.kind === "vest" && event.schedule_id
-            ? "/vesting/" + event.schedule_id : explorerTransactionUrl(explorer, event.digest);
-          return <a key={event.schedule_id ?? event.digest} href={href ?? undefined} target="_blank" rel="noopener noreferrer">
-            <strong>{labels[event.kind]} ↗</strong>
-            <time dateTime={time}>{time.slice(0, 16).replace("T", " ")} UTC</time>
+          const when = <time dateTime={time}>{time.slice(0, 16).replace("T", " ")} UTC</time>;
+          // A vesting opens Blast's own schedule page; only a plain transfer leaves for the explorer.
+          if (event.kind === "vest" && event.schedule_id) return <Link key={event.schedule_id} href={"/vesting/" + event.schedule_id} prefetch={false}>
+            <strong>{labels.vest}</strong>{when}
+          </Link>;
+          return <a key={event.digest} href={explorerTransactionUrl(explorer, event.digest) ?? undefined} target="_blank" rel="noopener noreferrer">
+            <strong>{labels[event.kind]} ↗</strong>{when}
           </a>;
         })}
       </div>

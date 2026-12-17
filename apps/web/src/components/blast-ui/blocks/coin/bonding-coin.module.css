@@ -1667,6 +1667,7 @@
 /* Total burned: the amount, then its share of the initial supply in a quieter voice. */
 .burnedFigure { display: inline-flex; align-items: baseline; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
 .burnedShare { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.burnedIcon { inline-size: 1em; block-size: 1em; flex: none; align-self: center; margin-inline-end: -.125rem; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
 .legend { display: grid; gap: 0; margin: 0; min-width: 0; }
 .legend > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9375rem; }
