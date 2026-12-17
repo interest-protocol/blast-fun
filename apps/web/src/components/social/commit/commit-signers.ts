@@ -34,6 +34,14 @@ export function walletCommitSigner(address: string): CommitSigner {
   };
 }
 
+/** A wallet session's personal-message signature (an order service's sign-in), from the same wallet kit. */
+export async function walletSignPersonalMessage(address: string, message: Uint8Array): Promise<string> {
+  const { socialDAppKit, suiSigningAccount } = await loadWalletKit();
+  const kit = socialDAppKit();
+  const account = await suiSigningAccount(address);
+  return (await kit.signPersonalMessage({ account, message })).signature;
+}
+
 /** The digest-bearing bytes of a base64 transaction, for a caller that holds only the string. */
 export function bytesOf(base64: string): Uint8Array {
   return fromBase64(base64);

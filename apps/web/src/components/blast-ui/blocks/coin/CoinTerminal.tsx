@@ -1,7 +1,7 @@
 "use client";
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
@@ -9,7 +9,7 @@ import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
 import { CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
-import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, type TradeSideRequest } from "./coin-trade-visibility.ts";
+import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./bonding-coin.module.css";
@@ -90,6 +90,12 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
     setRequest(null);
     setOpen(true);
   }, []);
+  // "Set a limit" or "Start DCA" on the orders card opens the docked ticket; the rail takes the mode itself.
+  useEffect(() => onTradeModeRequest(({ side }) => {
+    if (!docked) return;
+    setRequest({ side });
+    setOpen(true);
+  }), [docked]);
   const visible = !docked || open;
   const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
     event.currentTarget.focus({ preventScroll: true });

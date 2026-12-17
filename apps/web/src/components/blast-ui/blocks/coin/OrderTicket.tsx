@@ -1,0 +1,155 @@
+"use client";
+
+import type { MouseEvent, ReactNode } from "react";
+
+import { FieldBox, FieldBoxInput, FieldGroup, Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+
+import styles from "./order-ticket.module.css";
+
+export type CapMove = Readonly<{ text: string; direction: "up" | "down" }> | null;
+export type OrderChoice = Readonly<{ value: string; label: string; "aria-label"?: string }>;
+
+/** A typed market cap in dollars, with its move from now beside its label. */
+export type CapField = Readonly<{ value: string; onChange: (text: string) => void; move: CapMove }>;
+
+export type LimitTicket = Readonly<{
+  /** "Buy when MC falls to". */
+  label: string;
+  /** "$13.7K". */
+  now: string;
+  target: CapField;
+  presets: readonly OrderChoice[];
+  preset?: string;
+  onPreset: (value: string) => void;
+  /** Sell only: the optional stop loss in the same order. */
+  stop: (CapField & Readonly<{ on: boolean; onToggle: (on: boolean) => void }>) | null;
+  expiries: readonly OrderChoice[];
+  expiry: string;
+  onExpiry: (value: string) => void;
+}>;
+
+export type DcaTicket = Readonly<{
+  /** "Buys" or "Sells". */
+  countLabel: string;
+  counts: readonly OrderChoice[];
+  count: string;
+  onCount: (value: string) => void;
+  intervals: readonly OrderChoice[];
+  interval: string;
+  onInterval: (value: string) => void;
+  /** "Skip buys above an MC". */
+  limitLabel: string;
+  limit: CapField & Readonly<{ on: boolean; onToggle: (on: boolean) => void }>;
+}>;
+
+export type OrderTicketAction = Readonly<{
+  /** "Place limit buy", "Start DCA". */
+  verb: string;
+  /** Signed out: the action is Sign in. */
+  signIn: Readonly<{ href: string; onClick: (event: MouseEvent) => void }> | null;
+  pending: boolean;
+  signing: boolean;
+  /** The one reason the order cannot go, beside the action. */
+  problem: string | null;
+  ready: boolean;
+  onPress: () => void;
+}>;
+
+/**
+ * Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in
+ * market cap with quick picks, then one sentence that says what happens and the action. On a phone
+ * the trade sheet passes `dock` so the action sits on the sheet's edge, as the market ticket's does.
+ */
+export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure, action, note, dock }: Readonly<{
+  id: string;
+  /** The market ticket's amount panel, shared so both read the same. */
+  amount: ReactNode;
+  /** Limit only: what the order gets at its trigger, in the market ticket's receive panel. */
+  receive?: ReactNode;
+  limit: LimitTicket | null;
+  dca: DcaTicket | null;
+  sentence: string;
+  failure: string | null;
+  action: OrderTicketAction;
+  note: string;
+  /** Wraps the action, e.g. in the phone sheet's dock. */
+  dock?: (action: ReactNode) => ReactNode;
+}>) {
+  const button = <OrderButton id={id} action={action} />;
+  return <div className={styles.ticket} data-order-mode={limit ? "limit" : "dca"}>
+    {amount}
+    {limit && <LimitFields id={id} limit={limit} receive={receive} />}
+    {dca && <DcaFields id={id} dca={dca} />}
+    <p className={styles.sentence}>{sentence}</p>
+    {failure && <p role="alert" className={styles.failure}>{failure}</p>}
+    {dock ? dock(button) : button}
+    <p className={styles.note}>{note}</p>
+  </div>;
+}
+
+function OrderButton({ id, action }: Readonly<{ id: string; action: OrderTicketAction }>) {
+  if (action.signIn) return <KitButtonLink href={action.signIn.href} onClick={action.signIn.onClick} prefetch={false} variant="primary" size="xl">Sign in</KitButtonLink>;
+  const why = `${id}-order-why`;
+  return <div className={styles.action}>
+    <KitButton variant="primary" size="xl" wrap data-trade="" aria-describedby={action.problem ? why : undefined}
+      disabled={!action.ready || action.pending} loading={action.signing} loadingLabel="Opening your wallet…" onClick={action.onPress}>
+      {action.verb}
+    </KitButton>
+    {action.problem && <p id={why} className={styles.note}>{action.problem}</p>}
+  </div>;
+}
+
+function Move({ move }: Readonly<{ move: CapMove }>) {
+  return move && <b data-direction={move.direction}> {move.text}</b>;
+}
+
+function CapInput({ id, field, label }: Readonly<{ id: string; field: CapField; label?: string }>) {
+  return <FieldBox num end surface="toolbar">
+    <span>$</span>
+    <FieldBoxInput id={id} aria-label={label} inputMode="decimal" autoComplete="off" placeholder="0" value={field.value} {...decimalFieldProps(field.onChange)} />
+  </FieldBox>;
+}
+
+function LimitFields({ id, limit, receive }: Readonly<{ id: string; limit: LimitTicket; receive: ReactNode }>) {
+  const { stop } = limit;
+  return <>
+    <FieldGroup label={limit.label} htmlFor={`${id}-order-target`} className={styles.group}>
+      <span className={styles.now}>Now {limit.now}<Move move={limit.target.move} /></span>
+      <CapInput id={`${id}-order-target`} field={limit.target} />
+      <Presets surface="toolbar" aria-label="Target market cap" options={limit.presets} value={limit.preset} onPick={limit.onPreset} />
+    </FieldGroup>
+    {receive}
+    {stop && <div className={styles.toggle}>
+      <span id={`${id}-order-stop-label`}>Stop loss</span>
+      <Switch aria-labelledby={`${id}-order-stop-label`} checked={stop.on} onCheckedChange={stop.onToggle} />
+      {stop.on && <FieldGroup label={<>Or sell if MC falls to<Move move={stop.move} /></>} htmlFor={`${id}-order-stop`} className={styles.wide}>
+        <CapInput id={`${id}-order-stop`} field={stop} />
+      </FieldGroup>}
+    </div>}
+    <FieldGroup label="Expires in" labelId={`${id}-order-expiry`} className={styles.group}>
+      <Presets surface="toolbar" aria-labelledby={`${id}-order-expiry`} options={limit.expiries} value={limit.expiry} onPick={limit.onExpiry} />
+    </FieldGroup>
+  </>;
+}
+
+function DcaFields({ id, dca }: Readonly<{ id: string; dca: DcaTicket }>) {
+  const { limit } = dca;
+  return <>
+    <FieldGroup label={dca.countLabel} labelId={`${id}-order-count`} className={styles.group}>
+      <Presets surface="toolbar" num aria-labelledby={`${id}-order-count`} options={dca.counts} value={dca.count} onPick={dca.onCount} />
+    </FieldGroup>
+    <FieldGroup label="Every" labelId={`${id}-order-every`} className={styles.group}>
+      <Presets surface="toolbar" aria-labelledby={`${id}-order-every`} options={dca.intervals} value={dca.interval} onPick={dca.onInterval} />
+    </FieldGroup>
+    <div className={styles.toggle}>
+      <span id={`${id}-order-limit-label`}>{dca.limitLabel}</span>
+      <Switch aria-labelledby={`${id}-order-limit-label`} checked={limit.on} onCheckedChange={limit.onToggle} />
+      {limit.on && <FieldGroup label={<>Market cap<Move move={limit.move} /></>} htmlFor={`${id}-order-limit`} className={styles.wide}>
+        <CapInput id={`${id}-order-limit`} field={limit} />
+      </FieldGroup>}
+    </div>
+  </>;
+}

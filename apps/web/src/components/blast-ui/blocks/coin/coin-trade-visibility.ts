@@ -22,3 +22,30 @@ export function useTradeSideRequest(select: ((side: TradeSideRequest["side"]) =>
     select(request.side);
   }, [applied, request, select]);
 }
+
+/**
+ * A press outside the ticket that opens it on an order type ("Set a limit" on the orders card). The
+ * ticket may mount later (the phone sheet opens first), so the latest request waits until taken.
+ */
+export type TradeModeRequest = Readonly<{ mode: "limit" | "dca"; side: "buy" | "sell" }>;
+
+let pendingMode: TradeModeRequest | null = null;
+const modeListeners = new Set<(request: TradeModeRequest) => void>();
+
+export function requestTradeMode(request: TradeModeRequest): void {
+  pendingMode = request;
+  for (const listener of modeListeners) listener(request);
+}
+
+/** Calls `listener` on each request; returns the unsubscribe, for an effect's cleanup. */
+export function onTradeModeRequest(listener: (request: TradeModeRequest) => void): () => void {
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
+}
+
+/** The request no ticket has taken yet, cleared as it is read. */
+export function takeTradeModeRequest(): TradeModeRequest | null {
+  const request = pendingMode;
+  pendingMode = null;
+  return request;
+}

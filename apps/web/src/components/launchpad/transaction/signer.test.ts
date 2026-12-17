@@ -48,7 +48,8 @@ async function assertSignsExactBytes(signer: LaunchpadSigner) {
 test("Privy and direct wallets expose the same signer contract and sign the exact bytes", async () => {
   const embedded = privy();
   const direct = wallet().signer;
-  assert.deepEqual(Object.keys(embedded).sort(), Object.keys(direct).sort());
+  // An embedded key also signs messages (an order service's sign-in); a direct wallet does when its state can.
+  assert.deepEqual(Object.keys(embedded).sort(), ["address", "chain", "kind", "label", "signPersonalMessage", "signTransaction"]);
   assert.deepEqual(Object.keys(direct).sort(), ["address", "chain", "kind", "label", "signTransaction"]);
   assert.equal(embedded.kind, "privy");
   assert.equal(direct.kind, "wallet");

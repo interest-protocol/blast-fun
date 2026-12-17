@@ -14,7 +14,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
-import { walletCommitSigner } from "#web/components/social/commit/commit-signers.ts";
+import { walletCommitSigner, walletSignPersonalMessage } from "#web/components/social/commit/commit-signers.ts";
 
 import { currentPrivySigner } from "../transaction/bridge-signers";
 import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
@@ -142,6 +142,7 @@ function canonicalSigner(
             );
           return signed;
         },
+        signPersonalMessage: (message) => walletSignPersonalMessage(direct.address, message),
       };
     }
   }

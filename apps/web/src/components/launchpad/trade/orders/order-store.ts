@@ -1,0 +1,50 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+import type { LaunchpadSigner } from "../../transaction/signer.ts";
+
+/**
+ * The coin page's live market cap lives with the chart's supply and currency,
+ * and the trade ticket sits in another subtree (the rail or the phone sheet).
+ * The page publishes each coin's figures here and the ticket reads them, so
+ * both show one cap. The ticket publishes its signer the same way, so the
+ * orders card beside the position can sign a cancel without its own wallet.
+ */
+export type MarketFigures = Readonly<{ cap: number; quotePerToken: number; quoteUsd: number | null }>;
+
+type State = Readonly<{ markets: ReadonlyMap<string, MarketFigures>; signer: LaunchpadSigner | null }>;
+
+let state: State = { markets: new Map(), signer: null };
+const listeners = new Set<() => void>();
+
+function set(next: State) {
+  state = next;
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function publishMarket(coinType: string, figures: MarketFigures | null): void {
+  const current = state.markets.get(coinType);
+  if (figures === null ? current === undefined : current && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd) return;
+  const markets = new Map(state.markets);
+  if (figures === null) markets.delete(coinType);
+  else markets.set(coinType, figures);
+  set({ ...state, markets });
+}
+
+export function publishSigner(signer: LaunchpadSigner | null): void {
+  if (state.signer !== signer) set({ ...state, signer });
+}
+
+export function useMarketFigures(coinType: string | null | undefined): MarketFigures | null {
+  return useSyncExternalStore(subscribe, () => (coinType ? state.markets.get(coinType) ?? null : null), () => null);
+}
+
+export function useOrderSigner(): LaunchpadSigner | null {
+  return useSyncExternalStore(subscribe, () => state.signer, () => null);
+}

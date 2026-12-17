@@ -11,15 +11,36 @@ import styles from "./bonding-coin.module.css";
 // its placement changes between the phone market and the desktop execution rail.
 const PositionHost = createContext<HTMLElement | null | undefined>(undefined);
 const PlacePosition = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+// Open limit and DCA orders sit right under the position, wherever the position is placed.
+const OrdersHost = createContext<HTMLElement | null | undefined>(undefined);
+const PlaceOrders = createContext<((node: HTMLDivElement | null) => void) | null>(null);
 
 export function CoinPositionProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [host, place] = useState<HTMLDivElement | null>(null);
-  return <PlacePosition value={place}><PositionHost value={host}>{children}</PositionHost></PlacePosition>;
+  const [ordersHost, placeOrders] = useState<HTMLDivElement | null>(null);
+  return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}>
+    {children}
+  </OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }
 
 export function CoinPositionSlot() {
   const place = useContext(PlacePosition);
-  return place && <div ref={place} className={styles.positionSlot} />;
+  const placeOrders = useContext(PlaceOrders);
+  return place && <>
+    <div ref={place} className={styles.positionSlot} />
+    <div ref={placeOrders} className={styles.positionSlot} />
+  </>;
+}
+
+/** Places the coin's orders card under the position. Pages without a position slot show none. */
+export function CoinOrdersPlacement({ children }: Readonly<{ children: ReactNode }>) {
+  const host = useContext(OrdersHost);
+  return host ? createPortal(children, host) : null;
+}
+
+/** Whether this page has a place for the orders card: the ticket offers orders only where they can be seen. */
+export function useHasOrdersPlace(): boolean {
+  return useContext(OrdersHost) !== undefined;
 }
 
 export function CoinPosition({ line, label, balance, children }: Readonly<{ line: HolderLine; balance: string | null; label: string; children: ReactNode }>) {
