@@ -75,6 +75,7 @@
     "klinecharts": "10.1.1",
     "lightweight-charts": "5.2.1",
     "lru-cache": "11.5.3",
+    "mediabunny": "1.66.8",
     "motion": "^14.0.0",
     "next": "16.4.6",
     "pg": "^8.23.1",

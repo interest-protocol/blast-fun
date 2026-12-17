@@ -5,7 +5,7 @@ import type { PnlReplay as ReplayRead } from "@blast/core/web/contracts/pnl.ts";
 import { pnlCardPng, type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { cardReplay, replayScope } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
 import { exportableReplay, replayPng } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
-import { replayVideo, replayVideoType, videoExtension } from "#web/components/blast-ui/blocks/profile/replay-video.tsx";
+import { canRecordReplay, replayVideo } from "#web/components/blast-ui/blocks/profile/replay-video.tsx";
 import { PnlReplayArt } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
 import type { PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
@@ -65,22 +65,22 @@ function ReplayStage({ staged, filename, onImage, onFail }: Readonly<{ staged: S
 }
 
 /**
- * The replay as a video for Download and Share: recorded once the card is staged, so it is ready (about six seconds
- * later) before a press needs it. null while recording, and for good when this browser can't record or it failed.
+ * The replay as an MP4 for Download and Share, made once the card is staged so it is ready (a second or two later)
+ * before a press needs it. null while it is made, and for good when this browser can't encode video or it failed.
  */
 function useReplayVideo(staged: Staged | null, key: string, filename: string) {
   const [made, setMade] = useState<{ key: string; video: CardImage | null } | null>(null);
   useEffect(() => {
     if (!staged) return;
-    const type = replayVideoType();
-    if (!type) return;
     const controller = new AbortController();
-    const done = produce(() => replayVideo(staged.replay, staged.fonts, controller.signal), filename.replace(/\.png$/, "." + videoExtension(type)), key,
-      video => setMade({ key, video }), () => setMade({ key, video: null }), type.split(";")[0]);
+    const make = async () => {
+      if (!await canRecordReplay()) throw new Error("This browser can’t make video.");
+      return replayVideo(staged.replay, staged.fonts, controller.signal);
+    };
+    const done = produce(make, filename.replace(/\.png$/, ".mp4"), key, video => setMade({ key, video }), () => setMade({ key, video: null }), "video/mp4");
     return () => { controller.abort(); done(); };
   }, [staged, key, filename]);
-  if (made?.key === key) return { video: made.video, recording: false };
-  return { video: null, recording: Boolean(staged) && replayVideoType() !== null };
+  return made?.key === key ? { video: made.video, recording: false } : { video: null, recording: Boolean(staged) };
 }
 
 /** The PNG Download and Share use: the replay's last frame when there is a replay, else the still card. */
