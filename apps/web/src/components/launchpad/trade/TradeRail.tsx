@@ -25,7 +25,7 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
-import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
+import type { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
@@ -364,8 +364,6 @@ export function TradeRail<Input extends TradeInput>({
   const payment = paymentNotes(paymentReady, paymentNote);
   const orders = useOrderTabs(asset, coin, session.setDirection);
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
-  const signers = useLaunchpadSigners();
-  const [detail, setDetail] = useState(false);
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
   const action = <TradeAction
     state={state}
@@ -386,7 +384,7 @@ export function TradeRail<Input extends TradeInput>({
     <CoinTradeCard id={id} side={direction} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
       data-coin-trade={venue ?? "blast_curve"} data-trade-dock={docked || undefined}>
       <OrderSwitch orders={orders} id={id} side={direction} balances={session.balances} phone={phone}
-        payUnit={<AmountUnit coin={units.pay} />} receiveUnit={<AmountUnit coin={units.receive} />}>
+        payUnit={<FixedCoin coin={units.pay} />} receiveUnit={<FixedCoin coin={units.receive} />}>
       <RouteStatus
         venue={venue}
         problem={problem}
@@ -399,38 +397,61 @@ export function TradeRail<Input extends TradeInput>({
         className={swapStyles.tradeBody}
       >
         <TradePair>
-          <TradePanel kind="pay" label={amount.buying ? "You pay" : "You sell"} labelFor={`${id}-amount`} value={state.input.amount}
-            balance={<AmountHelp id={`${id}-help`} amount={amount} asset={amountAsset} />}
-            amount={<TextField
-              id={`${id}-amount`}
-              value={state.input.amount}
-              placeholder="0"
-              inputMode="decimal"
-              autoComplete="off"
-              disabled={!amount.editable || !ready}
-              aria-invalid={Boolean(amount.error) || amount.over}
-              aria-describedby={`${id}-help`}
-              {...decimalFieldProps((next) => controller.edit({ ...state.input, amount: next }))}
-            />}
-            coin={paymentControl ?? <FixedCoin coin={units.pay} />}
-            usd={usd.pay}
-            presets={<TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />} />
+          <CurvePay id={id} amount={amount} amountAsset={amountAsset} state={state} controller={controller} ready={ready}
+            coin={paymentControl ?? <FixedCoin coin={units.pay} />} usd={usd.pay} />
           <TradeReceive id={id} asset={asset} unit={units.receive} received={received} buying={amount.buying} balances={session.balances} pending={session.balancesPending === true} usd={usd.receive} />
         </TradePair>
         {payment.notice}
         <HeldNotice hold={!phone}>{paymentHeld}</HeldNotice>
-        <CoinQuote id={`${id}-quote`} facts={curveFacts(shownEstimate, asset, direction, rate ?? price ?? null, state.input.slippageBps, signers, venue)}
-          feeLabel={venue ? "Pool fee" : "Curve fee"} open={detail} onOpenChange={setDetail}
-          extra={curveExtras(shownEstimate, bonded, asset, payment.details)}
-          slippageControl={<SlippageChoices bps={Number(state.input.slippageBps)} disabled={!amount.editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />}>
+        <CurveCosts id={id} estimate={shownEstimate} asset={asset} direction={direction} rate={rate ?? price ?? null} state={state}
+          controller={controller} editable={amount.editable} venue={venue} bonded={bonded} note={payment.details}>
           <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={docked}>
             {action}
           </TradeFooter>
-        </CoinQuote>
+        </CurveCosts>
       </div>
       </OrderSwitch>
     </CoinTradeCard>
   );
+}
+
+/** What you pay or sell: the typed amount, its balance, its coin and presets. */
+function CurvePay<Input extends TradeInput>({ id, amount, amountAsset, state, controller, ready, coin, usd }: Readonly<{
+  id: string; amount: ReturnType<typeof amountView>; amountAsset: Asset | null; state: ActionState<Input>; controller: ActionController<Input>;
+  ready: boolean; coin: ReactNode; usd: string | null;
+}>) {
+  return <TradePanel kind="pay" label={amount.buying ? "You pay" : "You sell"} labelFor={`${id}-amount`} value={state.input.amount}
+    balance={<AmountHelp id={`${id}-help`} amount={amount} asset={amountAsset} />}
+    amount={<TextField
+      id={`${id}-amount`}
+      value={state.input.amount}
+      placeholder="0"
+      inputMode="decimal"
+      autoComplete="off"
+      disabled={!amount.editable || !ready}
+      aria-invalid={Boolean(amount.error) || amount.over}
+      aria-describedby={`${id}-help`}
+      {...decimalFieldProps((next) => controller.edit({ ...state.input, amount: next }))}
+    />}
+    coin={coin}
+    usd={usd}
+    presets={<TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />} />;
+}
+
+/** The curve's three cost rows, Trade details with its own facts and max slippage, then the action. */
+function CurveCosts<Input extends TradeInput>({ id, estimate, asset, direction, rate, state, controller, editable, venue, bonded, note, children }: Readonly<{
+  id: string; estimate: IndicativeEstimate | null | undefined; asset: Asset | null; direction: TradeDirection; rate: string | null;
+  state: ActionState<Input>; controller: ActionController<Input>; editable: boolean; venue?: MigratorVenue;
+  bonded: string | null | undefined; note: ReactNode; children: ReactNode;
+}>) {
+  const signers = useLaunchpadSigners();
+  const [detail, setDetail] = useState(false);
+  return <CoinQuote id={`${id}-quote`} facts={curveFacts(estimate, asset, direction, rate, state.input.slippageBps, signers, venue)}
+    feeLabel={venue ? "Pool fee" : "Curve fee"} open={detail} onOpenChange={setDetail}
+    extra={curveExtras(estimate, bonded, asset, note)}
+    slippageControl={<SlippageChoices bps={Number(state.input.slippageBps)} disabled={!editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />}>
+    {children}
+  </CoinQuote>;
 }
 
 function canReviewTrade(ready: boolean, paymentReady: boolean, validAmount: boolean, tradeSettled: boolean, hasQuote: boolean) {
@@ -489,16 +510,6 @@ function RouteStatus({
         </EmptyState>
       ) : null}
     </>
-  );
-}
-
-/** A field's fixed coin, for the order ticket's units. */
-function AmountUnit({ coin }: Readonly<{ coin: UnitCoin | null }>) {
-  if (!coin) return null;
-  return (
-    <span className={swapStyles.amtUnit}>
-      <CoinIdentity coin={coin} compact showName={false} />
-    </span>
   );
 }
 

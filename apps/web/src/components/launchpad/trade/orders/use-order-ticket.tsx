@@ -1,15 +1,13 @@
 "use client";
 
-import clsx from "clsx";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import type { CapMove, DcaTicket, LimitTicket, OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import swapStyles from "#web/components/social/coins/coins.module.css";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -170,7 +168,8 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   const limit = mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null;
   return {
     id,
-    amount: <OrderAmount id={id} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} unit={payUnit} locked={signing} />,
+    amount: <OrderAmount id={id} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} unit={payUnit} locked={signing}
+      usdEach={market.quoteUsd === null ? null : side === "buy" ? market.quoteUsd : market.quotePerToken * market.quoteUsd} />,
     receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={limitReceive(market, form.limitDraft)} decimals={get.decimals} unit={receiveUnit} />,
     limit,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
@@ -191,37 +190,35 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   };
 }
 
-function OrderAmount({ id, label, form, decimals, symbol, unit, locked }: Readonly<{
+function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
   id: string; label: string; form: ReturnType<typeof useOrderForm>; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
+  /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
+  usdEach: number | null;
 }>) {
   const { amount, setAmount, balance, spendable } = form;
-  return <div className={swapStyles.swapPair}>
-    <FieldGroup variant="amount" className={clsx(swapStyles.amt, toolbar.field)}>
-      <div className={swapStyles.amtTop}>
-        <label htmlFor={`${id}-order-amount`}>{label}</label>
-        <span>{balance === null ? null : `Balance ${compactFigure(String(balance), decimals) ?? "0"}\u00a0${symbol}`}</span>
-      </div>
-      <div className={swapStyles.amtRow}>
-        <AmountFit value={amount}>
-          <TextField id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
-            disabled={locked} {...decimalFieldProps(setAmount)} />
-        </AmountFit>
-        {unit}
-      </div>
-      <Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
-        onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />
-    </FieldGroup>
-  </div>;
+  return <TradePair>
+    <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
+      balance={balance === null ? null : <TradeBalance figure={compactFigure(String(balance), decimals) ?? "0"} unit={symbol} />}
+      amount={<TextField id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+        disabled={locked} {...decimalFieldProps(setAmount)} />}
+      coin={unit}
+      usd={dollarLine(amount, usdEach)}
+      presets={<Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
+        onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />
+  </TradePair>;
+}
+
+/** "≈ $12.00" for a typed amount, as the market ticket shows it; nothing for no amount or no price. */
+function dollarLine(typed: string, each: number | null): string | null {
+  const value = Number(typed.replaceAll(",", ""));
+  if (each === null || !(value > 0)) return null;
+  const dollars = value * each;
+  return dollars < 0.01 ? "< $0.01" : `≈ ${usdText(dollars.toFixed(2))}`;
 }
 
 function OrderReceive({ target, receive, decimals, unit }: Readonly<{ target: number | null; receive: bigint | null; decimals: number; unit: ReactNode }>) {
-  return <div className={clsx(swapStyles.amt, swapStyles.amtOut)} aria-live="polite">
-    <div className={swapStyles.amtTop}><span className={swapStyles.lbl}>You get at {target === null ? "your target" : capText(target)}</span></div>
-    <div className={swapStyles.amtRow}>
-      <b className={clsx(swapStyles.amtVal, "num", receive === null && swapStyles.zero)}>{receive === null ? "0" : `≈ ${compactFigure(String(receive), decimals)}`}</b>
-      {unit}
-    </div>
-  </div>;
+  return <TradePanel kind="receive" label={`You get at ${target === null ? "your target" : capText(target)}`} balance={null}
+    value={receive === null ? "0" : `≈ ${compactFigure(String(receive), decimals)}`} muted={receive === null} coin={unit} />;
 }
 
 function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, setState: (update: (state: LimitState) => LimitState) => void): LimitTicket {

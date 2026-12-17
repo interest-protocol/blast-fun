@@ -4,7 +4,7 @@
 .now {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline-end: var(--blast-space-3);
   font-size: .75rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -35,3 +35,8 @@
 .failure { color: var(--down); }
 /* Storybook only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }
+/*
+ * Words line up with the market ticket's cost rows (CoinQuote's inset), so switching Market and
+ * Limit keeps one left edge; the fields and choices keep the card's full width.
+ */
+.group > :global(.k-flabel), .toggle, .sentence, .note, .failure { padding-inline: var(--blast-space-3); }

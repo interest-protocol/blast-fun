@@ -5,7 +5,7 @@ import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
@@ -51,7 +51,6 @@ import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-order
 import { useMarketFigures, type OrderQuote } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
-import { CoinIdentity } from "./CoinIdentity.tsx";
 import { useSwapWalletFunding, WalletFundingSwitch } from "./WalletFundingSwitch";
 
 /** What the sheet asks its host to trade: the quote the button showed, pinned (R3-31). */
@@ -689,19 +688,7 @@ export function SwapForm(props: SwapFormProps) {
     return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin}
       walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <div className={styles.tradeBody} ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
-        <TradePair>
-          <TradePanel kind="pay" label={payLabel} labelFor={`${id}-amount`} value={field.typed}
-            balance={<TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} {...balanceParts(panels.inBalance, inCoin.symbol)} />}
-            amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
-            coin={<CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />}
-            usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
-            presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESET_OPTIONS} value={selectedSellPreset(field, inCoin) ?? undefined}
-              disabled={locked || !balanceKnown} onPick={pickPreset} />} />
-          <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
-            balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
-            coin={<CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />}
-            usd={panels.outUsd === null || panels.outUsd === NO_VALUE ? null : panels.outUsd} />
-        </TradePair>
+        <CoinPagePair controls={controls} payLabel={payLabel} onPreset={pickPreset} />
         {footer}
       </div>
     </InlineOrders>;
@@ -713,6 +700,26 @@ export function SwapForm(props: SwapFormProps) {
       {footer}
     </div>
   );
+}
+
+/** A coin page's pay box and receive read-out, in the shared trade card's panels. */
+function CoinPagePair({ controls, payLabel, onPreset }: Readonly<{
+  controls: ReturnType<typeof useSwapFormControls>; payLabel: string; onPreset: (value: string) => void;
+}>) {
+  const { inCoin, outCoin, field, onField, onPick, id, locked, inputRef, panels, balanceKnown, balancePending, inBalanceShown, outReading } = controls;
+  return <TradePair>
+    <TradePanel kind="pay" label={payLabel} labelFor={`${id}-amount`} value={field.typed}
+      balance={<TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} {...balanceParts(panels.inBalance, inCoin.symbol)} />}
+      amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
+      coin={<CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />}
+      usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
+      presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESET_OPTIONS} value={selectedSellPreset(field, inCoin) ?? undefined}
+        disabled={locked || !balanceKnown} onPick={onPreset} />} />
+    <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
+      balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
+      coin={<CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />}
+      usd={panels.outUsd === null || panels.outUsd === NO_VALUE ? null : panels.outUsd} />
+  </TradePair>;
 }
 
 const PRESET_OPTIONS = SELL_PRESETS.map(([value, label]) => ({ value, label }));
@@ -761,15 +768,19 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   const card = (body: ReactNode) => <CoinTradeCard id={id} side={direction} sideLocked={locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
     className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
   if (!quote || orders.mode === "market" || !orders.market) return card(children);
-  const held = (type: string) => walletCoins?.find((entry) => sameCoin(entry.coinType, type))?.atoms ?? 0n;
   const quoteCoin = walletCoins?.find((entry) => sameCoin(entry.coinType, quote.coinType)) ?? null;
   return card(
     <div id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
       <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
-        balances={walletCoins ? { quote: held(quote.coinType), meme: held(coin.coinType) } : null}
+        balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
         payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
     </div>,
   );
+}
+
+/** The wallet's atoms of one coin; a coin it does not hold is zero. */
+function heldAtoms(walletCoins: readonly WalletCoinView[], type: string): bigint {
+  return walletCoins.find((entry) => sameCoin(entry.coinType, type))?.atoms ?? 0n;
 }
 
 function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
@@ -778,9 +789,7 @@ function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
 
 /** The coin beside an order amount: the traded coin, or SUI (null). */
 function OrderUnit({ coin, quote }: Readonly<{ coin: WalletCoinView | null; quote: OrderQuote }>) {
-  return <span className={styles.amtUnit}>
-    <CoinIdentity coin={coin ?? { key: quote.coinType, coinType: quote.coinType, iconUrl: null, round: true, symbol: quote.symbol, name: quote.symbol }} compact showName={false} />
-  </span>;
+  return <TradeCoin coin={coin ?? { key: quote.coinType, coinType: quote.coinType, iconUrl: null, round: true, symbol: quote.symbol }} />;
 }
 
 /** A row's value, or a same-size placeholder while it is not known yet. */
