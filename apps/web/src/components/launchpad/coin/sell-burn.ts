@@ -50,6 +50,40 @@ export function graduationBurnAtoms(inputs: CurveInputs | null | undefined): big
   return pendingBurnTotal + (product + terminal - 1n) / terminal;
 }
 
+/** The launch object's own reserves, for a curve blast-infra has not indexed a trade on yet. */
+function launchReserves(launch: LaunchState | null): CurveInputs | null {
+  return launch && {
+    memeReserve: launch.memeReserve, virtualQuote: launch.virtualQuote, quoteReserve: launch.realQuoteReserve,
+    graduationTarget: launch.graduationTarget, pendingBurnTotal: launch.pendingBurn,
+  };
+}
+
+export type BurnFigures = Readonly<{
+  sell: SellBurn | null;
+  /** The launch's own supply; null without the launch object (no 1B guess for a difference). */
+  supply: bigint | null;
+  burned: bigint | null;
+  /** What graduation is projected to burn; null once graduated or without reserves. */
+  toBurn: bigint | null;
+}>;
+
+/** Everything the Tokenomics card says about burning, from the launch object and the market inputs. */
+export function burnFigures(
+  launch: LaunchState | null,
+  supplyInputs: SupplyInputs | null | undefined,
+  curveInputs: CurveInputs | null | undefined,
+  graduated: boolean,
+): BurnFigures {
+  const supply = launch?.atomicSupply ?? null;
+  const reserves = curveInputs?.memeReserve != null ? curveInputs : launchReserves(launch);
+  return {
+    sell: sellBurn(launch),
+    supply,
+    burned: burnedAtoms(supply, supplyInputs),
+    toBurn: graduated ? null : graduationBurnAtoms(reserves),
+  };
+}
+
 /** `part` as a share of `whole`, cut toward zero; a nonzero share under 0.01% never reads as 0%. */
 export function supplyShare(part: bigint, whole: bigint): string {
   if (part <= 0n || whole <= 0n) return "0%";

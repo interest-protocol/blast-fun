@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { burnedAtoms, graduationBurnAtoms, sellBurn, supplyShare } from "./sell-burn.ts";
+import type { LaunchState } from "@interest-protocol/blast-sdk/launchpad";
+
+import { burnedAtoms, burnFigures, graduationBurnAtoms, sellBurn, supplyShare } from "./sell-burn.ts";
 
 test("a sell burn reads as set and stops once the curve takes no more sells", () => {
   assert.equal(sellBurn(null), null);
@@ -27,4 +29,13 @@ test("a share of supply never rounds a real burn to zero", () => {
   assert.equal(supplyShare(250n, 1_000n), "25%");
   assert.equal(supplyShare(1n, 1_000_000n), "<0.01%");
   assert.equal(supplyShare(0n, 1_000n), "0%");
+});
+
+test("before the first indexed trade the projection reads the launch object, and none once graduated", () => {
+  const launch = { sellBurnBps: 500n, lifecycle: "Live", atomicSupply: 1_000n, memeReserve: 800n, virtualQuote: 100n, realQuoteReserve: 0n, graduationTarget: 300n, pendingBurn: 0n } as LaunchState;
+  const unindexed = { memeReserve: null, virtualQuote: 100n, quoteReserve: 0n, graduationTarget: 300n, pendingBurnTotal: 0n };
+  const live = burnFigures(launch, { currencySupply: 1_000n, balance0x0: 0n }, unindexed, false);
+  assert.deepEqual({ rate: live.sell?.rate, supply: live.supply, burned: live.burned, toBurn: live.toBurn }, { rate: "5%", supply: 1_000n, burned: 0n, toBurn: 200n });
+  assert.equal(burnFigures(launch, null, unindexed, true).toBurn, null);
+  assert.equal(burnFigures(null, { currencySupply: 900n, balance0x0: 0n }, null, false).burned, null);
 });
