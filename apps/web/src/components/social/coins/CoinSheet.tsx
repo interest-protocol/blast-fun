@@ -350,6 +350,8 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
+  // A coin page's ticket chooses its own max slippage; the wallet sheet keeps the draft's.
+  const [chosenSlippage, setChosenSlippage] = useState<number | null>(null);
   const savePurchaseDraft = useCallback((draft: CommitDraft) => {
     setPurchaseDrafts(current => ({ ...current, [trade.pair.out]: draft }));
   }, [trade.pair.out]);
@@ -550,7 +552,8 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           trading={props.trading}
           walletFee={sheetWalletFee(props.wallet)}
           draftSurface={props.walletDraftSurface}
-          slippageBps={props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
+          slippageBps={chosenSlippage ?? props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
+          onSlippage={props.inline ? setChosenSlippage : undefined}
           walletCoins={props.inline ? [...coins, ...picked, ...extraCoins] : undefined}
         />
         <SwapCompetitionNotice competitions={promotions.competitions} coinTypes={[inCoin.coinType, outCoin.coinType]} onNavigate={props.onClose} />

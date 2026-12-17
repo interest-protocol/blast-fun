@@ -1118,6 +1118,8 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-curve-sell` | Selling: the coin is fixed | both |
 | `trade-card-quote-coin` | Curve quoted in another coin | both |
 | `trade-card-signed-out` | Signed out | both |
+| `trade-card-over` | Over the balance: the balance line turns red | both |
+| `trade-card-docked` | Phone sheet: the action docks | phone |
 | `trade-card-reading` | Reading balances | both |
 
 ### DevSignals
