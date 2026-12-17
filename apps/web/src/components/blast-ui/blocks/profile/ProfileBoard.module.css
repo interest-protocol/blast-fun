@@ -202,8 +202,6 @@
 .rowOpen:focus-visible::after { outline: 0.125rem solid var(--focus-color); outline-offset: -0.125rem; }
 .row[data-opens] .rowAct { position: relative; z-index: 1; }
 .row[data-opens]:active { background: var(--track); }
-/* Values line up row to row: the figure column keeps one width. */
-.row[data-opens] .fig { min-width: 6.5rem; }
 
 /* Column labels: the rows' own geometry, so the right edge of the label is the right edge of the figures. */
 .head { display: flex; align-items: center; gap: 0.75rem; min-height: 2rem; padding: 0 0.75rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
