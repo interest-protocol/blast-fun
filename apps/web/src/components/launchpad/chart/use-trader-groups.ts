@@ -2,12 +2,18 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
 import { traderLevels, type TraderMarket } from "./trader-groups.ts";
 
 // A paused group comes back with the next display, even after a reload.
+/**
+ * A layer the viewer never chose starts on at desktop widths and off on a phone, where the
+ * candles are the hero (Jose, 2026-12-17); the Traders menu turns it on and remembers that.
+ */
 export function useTraderSwitch(key: "smart-money" | "top-traders" | "large-trades" | "trader-marks", restore = false) {
   const saved = useChartPreference(key);
+  const phone = usePhoneLayout();
   const [picked, set] = useState<"on" | "off" | "paused">();
   const choice = picked ?? (restore ? "on" : saved);
   function save(value: "on" | "off" | "paused") {
@@ -15,7 +21,7 @@ export function useTraderSwitch(key: "smart-money" | "top-traders" | "large-trad
     saveChartPreference(key, value);
   }
   return {
-    on: choice === "on" || (!choice && key !== "large-trades"),
+    on: choice === "on" || (!choice && !phone && key !== "large-trades"),
     paused: choice === "paused",
     pause: () => save("paused"),
     toggle: (value: boolean) => save(value ? "on" : "off"),
