@@ -860,6 +860,7 @@ export const homeHoldersPageSchema = z
     ]),
     price_as_of_ms: homeIntegerSchema.min(0).nullable(),
     holders: z.array(homePositionHolderSchema).max(100),
+    next_rank: homeIntegerSchema.min(1).max(999).nullable().optional(),
     insights: coinInsightsSchema.nullable().optional(),
     as_of: socialAsOfSchema,
   })
