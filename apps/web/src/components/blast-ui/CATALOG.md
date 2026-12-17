@@ -1004,6 +1004,7 @@ Reserve the market and execution columns without a quote, account or action.
 | --- | --- | --- |
 | `coin-held` | Open gain | both |
 | `coin-loss` | Open loss | both |
+| `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
 
 ### CoinQuote
@@ -1123,6 +1124,38 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
+
+### OrderTicket
+
+[blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`
+
+Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in market cap with quick picks, then one sentence that says what happens and the action.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `order-limit-buy` | Limit buy at a market cap | both |
+| `order-limit-sell` | Limit sell with a stop loss | both |
+| `order-dca` | DCA buy | both |
+| `order-signed-out` | Signed out | both |
+| `order-problem` | Under the $5 minimum | both |
+| `order-signing` | Waiting for the wallet | both |
+| `order-failure` | Declined in the wallet | both |
+| `order-docked` | Phone sheet, action docked | phone |
+
+### OrdersCard
+
+[blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
+
+The coin's open limit and DCA orders, under the position: each row reads type and time left, then trigger and amount, then Cancel.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `orders-loading` | Reading orders | both |
+| `orders-empty` | No open orders | both |
+| `orders-empty-unsigned` | No DCA, limit orders not read yet | both |
+| `orders-open` | Three open orders | both |
+| `orders-cancel` | Confirming a cancel | both |
+| `orders-error` | Orders could not load | both |
 
 ### PoolFeeSkeleton
 

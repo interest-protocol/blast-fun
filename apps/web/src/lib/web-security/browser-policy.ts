@@ -1,5 +1,6 @@
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { CETUS_ROUTER_ORIGIN } from "@blast/core/modules/social/trades/cetus-origin.ts";
+import { AFTERMATH_ORIGIN } from "#web/components/launchpad/trade/orders/aftermath-origin.ts";
 
 const PRIVY_AUTH_ORIGIN = "https://auth.privy.io";
 const PRIVY_API_ORIGIN = "https://api.privy.io";
@@ -123,6 +124,8 @@ export function createContentSecurityPolicy(input: {
         SUI_MAINNET_GRPC_URL,
         // The swap estimate asks Cetus's aggregator from the browser (`trade-estimate.ts`), presale on or off.
         CETUS_ROUTER_ORIGIN,
+        // Limit and DCA orders are placed, listed and cancelled with Aftermath's order service from the browser.
+        AFTERMATH_ORIGIN,
         WALLETCONNECT_EXPLORER_ORIGIN,
         ...PRIVY_CONNECT_SOURCES,
         TURNSTILE_ORIGIN,

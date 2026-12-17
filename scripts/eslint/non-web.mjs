@@ -202,6 +202,7 @@ export default defineConfig([
       // NEXT_PUBLIC_* reads stay literal so Next inlines them in browser bundles.
       "apps/web/src/lib/site.ts",
       "apps/web/src/components/analytics/activity-enabled.ts",
+      "apps/web/src/components/launchpad/trade/orders/order-fee.ts",
       // Core defaults that web and the workers still pass through as `environment = process.env`.
       "packages/core/src/lib/redis.ts",
       "packages/core/src/lib/web-security/gate-cookie.ts",

@@ -1,0 +1,60 @@
+/* Your orders: the position card's surface and heading, one row per open order. */
+.card {
+  composes: surface from "../../FadeCard.module.css";
+  display: grid;
+  min-inline-size: 0;
+  gap: .75rem;
+  padding: 1rem 1.5rem;
+  border-radius: var(--rd-f);
+  font-variant-numeric: tabular-nums;
+}
+.card h2 {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 550;
+  color: var(--muted);
+}
+.count { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
+.skeleton { block-size: 3.5rem; border-radius: var(--rd-s); }
+
+.rows { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+/* Type and time left, trigger and amount, then Cancel: three columns, so rows line up whatever they hold. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  align-items: center;
+  gap: .25rem .75rem;
+}
+.what, .terms { display: grid; gap: .125rem; min-inline-size: 0; }
+.what strong { font-size: .875rem; font-weight: 600; }
+.what strong[data-side="buy"] { color: var(--up); }
+.what strong[data-side="sell"] { color: var(--down); }
+.what span, .terms span { font-size: .75rem; color: var(--muted); }
+.terms strong { font-size: .875rem; font-weight: 600; color: var(--ink); }
+.progress { grid-column: 1 / -1; }
+.confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+.confirm > span:first-child { flex: 1 1 12rem; font-size: .8125rem; color: var(--ink-2); }
+.note { margin: 0; font-size: .8125rem; color: var(--muted); }
+
+.empty { display: grid; gap: .75rem; }
+.empty dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.empty dt { font-size: .75rem; color: var(--muted); }
+.empty dd { margin: .125rem 0 0; font-size: 1.25rem; font-weight: 650; }
+.empty p { margin: 0; font-size: .8125rem; color: var(--muted); }
+.actions { display: flex; gap: .5rem; }
+.actions > * { flex: 1 1 0; }
+
+@media (max-width: 760px) {
+  .card { margin: 0 .5rem; padding: 1rem; background: var(--card); box-shadow: none; border-radius: var(--rd-l); }
+  .row :global(.k-btn) { min-block-size: 44px; }
+}

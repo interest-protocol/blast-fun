@@ -71,6 +71,7 @@ import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
+import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
@@ -277,6 +278,15 @@ function marketReturns(market: ReturnsMarket, stats: LiveCoinStats | null, day: 
   };
 }
 
+/** Open Limit and DCA orders under the position, fed the live cap. */
+function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof useCoinOrdersLink>[0], "quoteUsd" | "quotePerToken"> & Readonly<{
+  currency: ReturnType<typeof useCoinPriceCurrency>;
+  price: Parameters<ReturnType<typeof poolPrices>["price"]>[0] | null | undefined;
+}>) {
+  const quotePerToken = price != null && props.units ? poolPrices(props.units.memeDecimals, props.units.quoteDecimals).price(price) : null;
+  return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
+}
+
 function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; coinType?: string | null;
@@ -290,7 +300,10 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
-    cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} units={units} />}
+    cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<>
+      <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
+      <CoinOrdersLink coinType={coinType} capUsd={capUsd} units={units} currency={currency} price={price} />
+    </>}
     activity={activity} showCurrency={showCurrency} />;
 }
 

@@ -32,9 +32,9 @@ export type LaunchpadSigner = Readonly<{
    */
   accessToken?: () => Promise<string | null>;
   /**
-   * Direct wallets only: signs a personal message (a Wallet Proof challenge
-   * for a launchpad write), never a transaction, and returns its serialized
-   * signature. Privy authors write with their session instead.
+   * Signs a personal message, never a transaction, and returns its serialized
+   * signature: a Wallet Proof challenge for a direct wallet's launchpad write, or
+   * an order service's sign-in. Privy authors write with their session instead.
    */
   signPersonalMessage?: (message: Uint8Array) => Promise<string>;
   /**
@@ -72,6 +72,8 @@ export function privySigner({
     address: signer.toSuiAddress(),
     chain: `sui:${network}`,
     signTransaction: (bytes) => signer.signTransaction(bytes),
+    // Order services (Aftermath limit and DCA) take a wallet's signed message as its sign-in.
+    signPersonalMessage: async (message) => (await signer.signPersonalMessage(message)).signature,
     ...(accessToken ? { accessToken } : {}),
   };
 }

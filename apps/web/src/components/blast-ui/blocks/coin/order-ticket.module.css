@@ -1,0 +1,36 @@
+/* The Limit and DCA tickets: the market ticket's amount panel, then their own fields, then one sentence and the action. */
+.group { position: relative; display: grid; gap: .5rem; }
+/* The cap now sits on the label's line, right-aligned, so the field never moves when it changes. */
+.now {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  font-size: .75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.now b, .toggle b { font-weight: 600; }
+.now b[data-direction="up"], .toggle b[data-direction="up"] { color: var(--up); }
+.now b[data-direction="down"], .toggle b[data-direction="down"] { color: var(--down); }
+.toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem .75rem;
+  min-block-size: 44px;
+  font-size: .875rem;
+  color: var(--ink-2);
+}
+.wide { grid-column: 1 / -1; }
+.sentence {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.ticket { --trade-gap: 1rem; display: flex; flex-direction: column; gap: var(--trade-gap); min-inline-size: 0; }
+.action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.note, .failure { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.failure { color: var(--down); }
+/* Storybook only: the phone sheet's dock, a sticky band on the card. */
+.dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }

@@ -3,6 +3,9 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
+import { useOrderTabs } from "./orders/OrderModeTabs.tsx";
+import { useOrderTicket } from "./orders/use-order-ticket.tsx";
+import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -282,6 +285,20 @@ function balanceDisplay(balance: bigint | null, decimals: number | null) {
 }
 
 /** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
+type OrderPanelProps = Omit<Parameters<typeof useOrderTicket>[0], "mode" | "market"> & Readonly<{ phone: boolean }>;
+
+/** Limit or DCA in place of the market ticket (`children`), keyed by mode and side so each starts fresh. */
+function OrderSwitch({ orders, children, ...panel }: OrderPanelProps & Readonly<{ orders: ReturnType<typeof useOrderTabs>; children: ReactNode }>) {
+  if (orders.mode === "market" || !orders.market) return children;
+  return <div id={`${panel.id}-panel-${panel.side}`} role="tabpanel" aria-labelledby={`${panel.id}-tab-${panel.side}`}>
+    <OrderPanel key={`${orders.mode}:${panel.side}`} {...panel} mode={orders.mode} market={orders.market} />
+  </div>;
+}
+
+function OrderPanel({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & Readonly<{ phone: boolean }>) {
+  return <OrderTicket {...useOrderTicket(props)} dock={(action) => <TradeFooter docked={phone}>{action}</TradeFooter>} />;
+}
+
 function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: Asset | null, traded: ReturnType<typeof tradedCoin>) {
   if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded };
   return { pay: traded, receive: asset && quoteCoin(asset.quote) };
@@ -355,6 +372,7 @@ export function TradeRail<Input extends TradeInput>({
   const canReview = canReviewTrade(ready, paymentReady, amount.valid, unresolved === null, hasQuote);
   usePublishBondPreview(shownEstimate?.bond, canReview, state.phase);
   const payment = paymentNotes(paymentReady, paymentNote);
+  const orders = useOrderTabs(asset, coin, session.setDirection);
   const action = <TradeAction
     state={state}
     controller={controller}
@@ -374,6 +392,9 @@ export function TradeRail<Input extends TradeInput>({
   return (
     <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-trade-dock={docked || undefined}>
       <TradeDirectionTabs prefix={id} direction={direction} setDirection={session.setDirection} />
+      {orders.tabs}
+      <OrderSwitch orders={orders} id={id} side={direction} balances={session.balances} phone={phone}
+        payUnit={<AmountUnit coin={units.pay} />} receiveUnit={<AmountUnit coin={units.receive} />}>
       <RouteStatus
         venue={venue}
         problem={problem}
@@ -414,6 +435,7 @@ export function TradeRail<Input extends TradeInput>({
           {action}
         </TradeFooter>
       </div>
+      </OrderSwitch>
     </div>
   );
 }

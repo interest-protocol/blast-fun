@@ -138,7 +138,7 @@ test("the launchpad dApp Kit keeps its own storage key", () => {
   assert.throws(() => createLaunchpadDAppKit("unknownnet"), /No Sui fullnode is configured for unknownnet/);
 });
 
-test("a direct wallet signs a Wallet Proof's personal message with its connected account; Privy authors use their session", async () => {
+test("a direct wallet signs a Wallet Proof's personal message with its connected account; a Privy key signs messages with its own key", async () => {
   const { state } = directWallet("mainnet");
   const signed: Array<{ message: string; account: string }> = [];
   const wallet = await connectDirectWalletSigner({
@@ -153,8 +153,10 @@ test("a direct wallet signs a Wallet Proof's personal message with its connected
   assert.deepEqual(signed, [{ message: "Blast wallet proof: not a transaction", account: walletKey.toSuiAddress() }]);
   assert.equal(signature, (await walletKey.signPersonalMessage(message)).signature);
   assert.equal((await connectDirectWalletSigner(state)).signPersonalMessage, undefined, "a wallet state without message signing offers none");
+  // Privy authors still write with their session (the kind decides); the key signs only an order service's sign-in.
   const embedded = await connectPrivySigner(privy("mainnet", { authenticated: true, user: embeddedUser }).state);
-  assert.equal(embedded.signPersonalMessage, undefined);
+  const fromPrivy = await embedded.signPersonalMessage?.(message);
+  assert.equal(fromPrivy, (await privyKey.signPersonalMessage(message)).signature);
 });
 
 test("an ambiguous Privy account never signs or provisions another wallet", async () => {
