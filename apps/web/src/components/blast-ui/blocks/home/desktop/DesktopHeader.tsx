@@ -86,6 +86,8 @@ export type DesktopHeaderProps = Readonly<{
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
+    /** The viewer's profile: the identity row at the top of the menu links there. */
+    profileHref?: string | null;
     /** The reader's own picture; the person glyph stands in without one. */
     avatar?: string | null;
     avatarCard?: AccountFaceCard;
@@ -229,7 +231,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         </DisclosureButton>}
       />
       <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={clsx(kitSlots.accountMenu, styles.panel)} id={id} onKeyDown={preventMenuTypeahead}>
-        <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
+        <AccountIdentity href={account.profileHref} id={id + "-viewer"} viewer={account.viewer} />
         {children(() => change(false))}
         {account.menu.map((item) => (
           <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} onNavigate={profileSectionNavigate(item.href)} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>

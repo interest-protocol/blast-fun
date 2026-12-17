@@ -65,13 +65,13 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
         <Menu.Backdrop className={clsx("m-pm-scrim", scrimStyles.menuScrim)} />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
-            {!onSignIn && <AccountIdentity id={identityId} viewer={viewer} />}
+            {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
             {onSignIn ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
                 <PersonGlyph size={20} />
                 <span className="t">Sign in</span>
               </Menu.Item>
-            ) : profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+            ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             <MenuLink href="/vesting" icon={<LockIcon />} label="Vesting" />
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
