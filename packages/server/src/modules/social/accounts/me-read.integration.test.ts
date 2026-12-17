@@ -6,7 +6,7 @@ import type { Pool } from "pg";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { PostgresSocialAccounts, PRIVY_SIGN_IN } from "./repository.ts";
+import { ACCOUNT_ADDRESS, PostgresSocialAccounts, PRIVY_SIGN_IN } from "./repository.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
@@ -63,11 +63,17 @@ async function member(db: Pool, n: number): Promise<string> {
   return did;
 }
 
-/** The old two-step read plus the sign-in flag, read on the unobserved admin pool so statement counts stay the old ones. */
+/** The old two-step read plus the sign-in flag and the account's own address, read on the unobserved admin pool so statement counts stay the old ones. */
 async function withSignIn(admin: Pool, account: Awaited<ReturnType<PostgresSocialAccounts["resolve"]>>, accounts: PostgresSocialAccounts) {
   if (!account) return null;
   const { rows } = await admin.query<{ privy: boolean }>(PRIVY_SIGN_IN, [account.account_id]);
-  return { ...account, wallets: await accounts.wallets(account.account_id), x_or_google_sign_in: rows[0]?.privy === true };
+  const { rows: [owner] } = await admin.query<{ sui_address: string | null }>(ACCOUNT_ADDRESS, [account.account_id]);
+  return {
+    ...account,
+    wallets: await accounts.wallets(account.account_id),
+    x_or_google_sign_in: rows[0]?.privy === true,
+    account_address: owner?.sui_address ?? null,
+  };
 }
 
 async function oldPrivy(accounts: PostgresSocialAccounts, admin: Pool, did: string) {
