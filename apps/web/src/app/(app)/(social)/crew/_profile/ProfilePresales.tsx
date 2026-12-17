@@ -45,7 +45,7 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   // A wallet that is no longer linked falls back to the active one.
   const shown = view === "all" || others.includes(view) ? view : "active";
   return <>
-    {multiple ? <div className={styles.profilePair}>
+    {multiple ? <div className={styles.toolRow}>
       <SelectField aria-label="Backed presales by wallet" value={shown} onChange={event => setView(event.target.value)}>
         <option value="active">Active wallet{active ? " · " + shortAddress(active) : ""}</option>
         {others.map(address => <option key={address} value={address}>{shortAddress(address)} · View only</option>)}
@@ -84,7 +84,7 @@ export default function ProfilePresales({ preview, callsign, nowMs, own }: Reado
   useListContent("profile:presales:" + callsign, view, setView, { restoreOnMount: true });
   if (!own) return <RecordList preview={preview} callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
-    <div className={styles.profilePair}>
+    <div className={styles.toolRow}>
       <Seg className={toolbar.control} aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />
     </div>
     {view === "created" ? <Created /> : null}
