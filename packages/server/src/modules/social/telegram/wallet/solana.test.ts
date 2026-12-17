@@ -113,6 +113,7 @@ test("refuses a Solana wallet that anyone else could control or that doesn't mat
     ["other external id", (s) => (s.wallet = { external_id: externalId(accountId) })],
     ["sui chain", (s) => (s.wallet = { chain_type: "sui" })],
     ["key mismatch", (s) => (s.wallet = { public_key: "ab".repeat(32) })],
+    ["unreadable key", (s) => (s.wallet = { public_key: Buffer.from(key).toString("base64") })],
     ["bad address", (s) => (s.wallet = { address: "0x" + "12".repeat(32) })],
     ["archived", (s) => (s.wallet = { archived_at: 1 })],
     ["shared owner", (s) => (s.quorum = { user_ids: [did, "did:privy:other"] })],
@@ -128,6 +129,13 @@ test("refuses a Solana wallet that anyone else could control or that doesn't mat
     change(state);
     await assert.rejects(provider.resolveSolana(identity, did, mainAddress), name);
   }
+  const base58 = fixture();
+  base58.state.wallet = { public_key: address };
+  assert.equal((await base58.provider.resolveSolana(identity, did, mainAddress))?.address, address);
+  const absent = fixture();
+  absent.state.wallet = { public_key: undefined };
+  assert.equal((await absent.provider.resolveSolana(identity, did, mainAddress))?.address, address);
+
   const { provider } = fixture();
   await assert.rejects(provider.resolveSolana(externalId(accountId), did, mainAddress), "Sui id");
   await assert.rejects(provider.createSolana(identity, "not-a-did", mainAddress), "did");

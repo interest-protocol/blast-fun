@@ -369,11 +369,13 @@ export function createProvider({
     if (!wallet || wallet.external_id !== externalId || wallet.parent_wallet_id != null) {
       return invalid();
     }
-    if (wallet.public_key !== undefined) {
+    // When Privy names the key, it must be this address's key, in a format we
+    // can read. Anything else is refused, never skipped.
+    if (wallet.public_key !== undefined && wallet.public_key !== wallet.address) {
       const key = /^(?:0x)?(?:00)?[a-fA-F0-9]{64}$/.test(wallet.public_key)
         ? Buffer.from(wallet.public_key.replace(/^0x/, "").slice(-64), "hex")
         : null;
-      if (key && !Buffer.from(fromBase58(wallet.address)).equals(key)) return invalid();
+      if (!key || !Buffer.from(fromBase58(wallet.address)).equals(key)) return invalid();
     }
     const [{ entries }] = await Promise.all([linked(did, main), verifyOwner(wallet.owner_id, did)]);
     const listed = entries.flatMap((entry) => {
