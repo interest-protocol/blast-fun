@@ -690,6 +690,7 @@ function reviewTitle(attempt: VestingAttempt | null): string {
 
 function ActionReview({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, amounts, wallet, attempt, setAttempt, error, cancelled } = view;
+  const txUrl = attempt?.digest ? explorerTransactionUrl(view.explorer, attempt.digest) : null;
   const close = () => {
     if (wallet.busy || view.checking) return;
     view.setReviewOpen(false);
@@ -744,14 +745,10 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
         {view.submitted ? (
           <p role="status">
             Confirmation is pending. Check the original transaction before
-            preparing another.{" "}
-            <a
-              href={attempt?.digest ? explorerTransactionUrl(view.explorer, attempt.digest) ?? undefined : undefined}
-              target="_blank"
-              rel="noreferrer"
-            >
+            preparing another.{txUrl ? <>{" "}
+            <a href={txUrl} target="_blank" rel="noreferrer">
               View transaction ↗
-            </a>
+            </a></> : null}
           </p>
         ) : null}
         <ReviewOutcome error={error} cancelled={cancelled} />

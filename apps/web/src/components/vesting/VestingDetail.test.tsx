@@ -186,7 +186,7 @@ async function mountDetail(
     action: "claim",
     request_id: "fixture",
     state: "submitted",
-    digest: "fixture",
+    digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W",
     gas_budget: "1",
     transaction_bytes: "not-signable",
     expires_at_ms: Date.now() + 60000,
