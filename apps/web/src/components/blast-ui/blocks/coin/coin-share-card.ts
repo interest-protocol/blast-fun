@@ -92,7 +92,18 @@ export function bondLabel(percent: number) {
 }
 
 function burnText(bps: number) {
-  return `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}% of every sell burned`;
+  return `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}% sell burn`;
+}
+
+/** The top-right tags, matte chips like the coin page's: the stage (a tinted dot) and the sell burn (a flame). */
+export const CHIP = { right: 1156, y: 41, height: 52, pad: 22, mark: 24, gap: 12, size: 26 } as const;
+
+function chips(stage: string, burn: string | null) {
+  const width = (text: string) => Math.round(CHIP.pad * 2 + CHIP.mark + CHIP.gap + textWidth(text, CHIP.size) * 1.04);
+  const stageWidth = width(stage);
+  const stageX = CHIP.right - stageWidth;
+  const burnWidth = burn ? width(burn) : 0;
+  return { stage: { x: stageX, width: stageWidth }, burn: burn ? { x: stageX - CHIP.gap - burnWidth, width: burnWidth } : null };
 }
 
 function barPaint(stage: CoinShareModel["stage"], percent: number | null) {
@@ -133,7 +144,7 @@ export function cardText(model: CoinShareModel, note: string) {
     progress?.figure ? progress.title + " " + progress.figure : "", progress?.left ?? "", progress?.right ?? "", burn ?? "", note]
     .filter(Boolean).join(", ");
   return {
-    stage, ticker, name, cap, burn, progress, lines, label,
+    stage, ticker, name, cap, burn, progress, lines, label, chips: chips(stage.label, burn),
     tickerSize: Math.min(44, 560 / (ticker.length + (model.quote ? model.quote.length + 3 : 0))),
     nameSize: Math.min(28, 900 / Math.max(1, name.length)),
     capSize: Math.min(128, 1300 / cap.length),

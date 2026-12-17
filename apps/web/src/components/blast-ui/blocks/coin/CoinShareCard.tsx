@@ -14,7 +14,7 @@ import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { ShareIcon } from "../profile/identity-actions.tsx";
 import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
-import { BAR, CARD_NOTE_LIMIT, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
+import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
 import styles from "./CoinShareCard.module.css";
 
 const field = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
@@ -36,14 +36,29 @@ function Progress({ progress: p }: Readonly<{ progress: CardProgress }>) {
   </g>;
 }
 
+/** The sell-burn flame's outline, on a 24-unit square. */
+const FLAME = "M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z";
+
+function Chip({ x, width, text, children }: Readonly<{ x: number; width: number; text: string; children: React.ReactNode }>) {
+  return <g transform={`translate(${x} ${CHIP.y})`}>
+    <rect width={width} height={CHIP.height} rx={CHIP.height / 2} fill={ink.tile} stroke={ink.white} strokeOpacity=".1" strokeWidth="2" />
+    <g transform={`translate(${CHIP.pad} ${(CHIP.height - CHIP.mark) / 2})`}>{children}</g>
+    <text x={CHIP.pad + CHIP.mark + CHIP.gap} y={CHIP.height / 2 + CHIP.size * .36} fontSize={CHIP.size} fontWeight="800">{text}</text>
+  </g>;
+}
+
 /** The card: Blast's lockup and helmet field, the coin, its market cap, its curve and burn, a line of text and a QR to the coin. */
 function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShareModel; note: string; logo: CardLogo; art?: React.Ref<SVGSVGElement> }>) {
   const t = cardText(model, note);
   return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
     viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700" role="img" aria-label={t.label}>
     <image href={field} width="1200" height="675" />
-    <text x="1156" y="82" textAnchor="end" fill={t.stage.tint} fontSize="36" fontWeight="800">{t.stage.label}</text>
-    {t.burn && <text x="1156" y="128" textAnchor="end" fill={c.flame} fontSize="26" fontWeight="800">{t.burn}</text>}
+    <Chip x={t.chips.stage.x} width={t.chips.stage.width} text={t.stage.label}>
+      <circle cx={CHIP.mark / 2} cy={CHIP.mark / 2} r="8" fill={t.stage.tint} />
+    </Chip>
+    {t.burn && t.chips.burn && <Chip x={t.chips.burn.x} width={t.chips.burn.width} text={t.burn}>
+      <path d={FLAME} fill={c.flame} />
+    </Chip>}
     <CardCoin logo={logo} type={model.coinType} symbol={model.symbol} />
     <text x="146" y={t.name ? 165 : 183} fontSize={t.tickerSize} fontWeight="800">
       {t.ticker}{model.quote && <tspan fill={ink.subtle}> / {model.quote}</tspan>}
