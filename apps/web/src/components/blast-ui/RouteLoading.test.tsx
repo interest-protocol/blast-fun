@@ -49,6 +49,8 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.ok(own.querySelector('article[aria-busy="true"][inert]'));
   assert.deepEqual(labels(own, "button:not([role=tab])"), [
     "View as public", "Share", "Profile actions", "Edit", "Share", "Copy profile link",
+    // The record card keeps its controls while it loads, so nothing shifts when the figures arrive.
+    "What this PnL counts", "1W", "1M", "All", "PnL card",
   ]);
   const phone = 'nav[aria-label="Profile navigation"]';
   assert.deepEqual(labels(own, phone + " a"), ["Profile", "Rewards", "Settings"]);

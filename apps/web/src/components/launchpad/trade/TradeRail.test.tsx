@@ -39,14 +39,14 @@ function render(state = editing, options: { reading?: boolean; problem?: string;
 test("the coin trade rail uses quote marks, exact balances and shared controls without initializing wallets", () => {
   const { html, text, bridges } = render();
   assert.match(text, /Buy Sell/);
-  assert.match(text, /Balance: 20 TSUI/);
-  assert.match(html, /<button [^>]*aria-label="Inspect full balance: 20 TEST_SUI"[^>]*>20\sTSUI<\/button>/);
-  assert.equal([...html.matchAll(/<span class="identity">/g)].length, 2, "the pay coin and the coin bought each show their mark");
+  assert.match(text, /You pay Balance 20 TSUI/);
+  assert.match(html, /<button [^>]*aria-label="Inspect full balance: 20 TEST_SUI"[^>]*>20<\/button><\/span>\u00a0<span class="ticker">TSUI<\/span>/);
+  assert.equal([...html.matchAll(/data-trade-coin=""/g)].length, 2, "the pay coin and the coin bought each show their mark");
   assert.match(text, /TSUI/);
   assert.doesNotMatch(text, /TEST_SUI|\bSUI\b|\bUSDC\b/);
   assert.match(html, /aria-label="Trade direction"/);
-  assert.match(text, /Slippage tolerance 1% 0\.5% 1% 2%/);
-  assert.match(html, /<[^>]*?(?=[^>]*aria-label="Slippage tolerance")(?=[^>]*role="radiogroup")/);
+  assert.match(text, /Max slippage 0\.5% 1% 2%/);
+  assert.match(html, /<[^>]*?(?=[^>]*aria-label="Max slippage")(?=[^>]*role="radiogroup")/);
   assert.match(text, /Buy TOAD/);
   assert.equal(bridges, 0);
 });
@@ -77,13 +77,13 @@ test("the payment selector shares the amount field and replaces the static unit"
 
 test("routed payment balance never falls back to the curve's own quote balance", () => {
   const loading = render(editing, { payBalance: { status: "loading" } });
-  assert.match(loading.html, /Reading your wallet/);
+  assert.match(loading.html, /aria-label="Checking balance"/);
   assert.match(loading.html, /<button[^>]*disabled=""[^>]*>Max<\/button>/);
-  assert.doesNotMatch(loading.text, /Balance: 20 TSUI/);
+  assert.doesNotMatch(loading.text, /Balance 20 TSUI/);
   const unavailable = render(editing, { payBalance: { status: "unavailable", retry() {} } });
   assert.match(unavailable.text, /Retry balance/);
-  assert.doesNotMatch(unavailable.text, /Balance: 20 TSUI/);
-  assert.match(render(editing, { payBalance: { status: "ready", atoms: 0n } }).text, /Balance: 0 TSUI/);
+  assert.doesNotMatch(unavailable.text, /Balance 20 TSUI/);
+  assert.match(render(editing, { payBalance: { status: "ready", atoms: 0n } }).text, /Balance 0 TSUI/);
 });
 
 test("loading and failed reads show their recovery states and disable review", () => {
@@ -98,10 +98,9 @@ test("loading and failed reads show their recovery states and disable review", (
   assert.match(failed.html, /<button[^>]*disabled=""[^>]*><span class="actionLabel">Buy TOAD<\/span>/);
 });
 
-test("a subscript-zero pool price retains its quote coin mark", () => {
-  const { html, text } = render(editing, { price: "1 TOAD = 0.0₉246 TEST_SUI" });
-  assert.match(text, /1 TOAD = 0\.0₉246/);
-  assert.match(html, /aria-label="TEST_SUI"/);
+test("a subscript-zero pool price keeps its digits and names the quote as the card does", () => {
+  const { text } = render(editing, { price: "1 TOAD = 0.0₉246 TEST_SUI" });
+  assert.match(text, /Exchange rate 1 TOAD = 0\.0₉246 TSUI/);
   assert.doesNotMatch(text, /TEST_SUI|\$/);
 });
 
@@ -130,7 +129,8 @@ test("quote marks preserve meme symbols that contain the quote symbol", () => {
   assert.match(rendered.text, /Check the updated trade/);
   assert.doesNotMatch(rendered.text, /Your quote balance|20 SUICAT/);
   assert.match(rendered.text, /\bSUI\b/);
-  assert.match(rendered.html, /class="mk-sui"[^]*?<b>SUI<\/b>/);
+  const chips = [...rendered.html.matchAll(/data-trade-coin=""[^]*?class="[^"]*ticker[^"]*">([^<]+)</g)].map((match) => match[1]);
+  assert.deepEqual(chips, ["SUI", "SUICAT"], "the pay chip names the quote, the receive chip keeps the whole meme symbol");
 });
 
 
@@ -155,7 +155,7 @@ test("a curve receipt stays compact, leaves an empty amount ready to type, and a
   assert.match(field, /value=""/);
   assert.doesNotMatch(field, /disabled/, "the next amount can be typed straight away");
   assert.match(html, /<button[^>]*disabled=""[^>]*><span class="actionLabel">Buy TOAD<\/span>/, "nothing to buy until an amount is typed");
-  assert.doesNotMatch(text, /Transaction details are still loading|Network|Blast deployment/);
+  assert.doesNotMatch(text, /Transaction details are still loading|Blast deployment/);
   const blocked: ActionState<CurveTradeInput> = { ...editing, phase: "blocked", block: { stage: "preview", code: "ineligible", message: "The price moved.", details: [] } };
   assert.match(render(blocked).text, /The price moved\. Refresh quote/);
 });
@@ -186,37 +186,32 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
 test("both fields show their coin as a mark beside its ticker, on Buy and on Sell", () => {
   const pictured = { ...asset, coinType: "0x2::toad::TOAD", iconUrl: "https://cdn.example/toad.png" };
   const fields = (html: string) => [html.slice(0, html.indexOf('class="amt amtOut')), html.slice(html.indexOf('class="amt amtOut'))];
-  const identity = /<span class="identity">.*?<\/b>/;
+  const chip = /data-trade-coin=""[^]*?class="[^"]*ticker[^"]*">[^<]+</;
   const [, gets] = fields(render(editing, { asset: pictured }).html);
-  assert.match(gets.match(identity)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png".*<b>TOAD<\/b>/);
+  assert.match(gets.match(chip)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png"[^]*>TOAD</);
   const [sells, receives] = fields(render(editing, { asset: pictured, direction: "sell" }).html);
-  assert.match(sells.match(identity)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png".*<b>TOAD<\/b>/);
-  assert.match(receives.match(identity)?.[0] ?? "", /data-coin-mark.*<b>TSUI<\/b>/);
+  assert.match(sells.match(chip)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png"[^]*>TOAD</);
+  assert.match(receives.match(chip)?.[0] ?? "", /data-coin-mark[^]*>TSUI</);
   const [unpictured] = fields(render(editing, { asset: { ...asset, coinType: "0x2::toad::TOAD" }, direction: "sell" }).html);
-  assert.match(unpictured.match(identity)?.[0] ?? "", /data-generated.*<b>TOAD<\/b>/);
-  assert.equal([...render(editing, { asset: pictured }).html.matchAll(/data-coin-size="22"/g)].length, 2, "fixed and picked coins share the picker's 22px mark");
+  assert.match(unpictured.match(chip)?.[0] ?? "", /data-generated[^]*>TOAD</);
 });
 
 test("before the route read lands, the page's own coin names the field and the action", () => {
   const coin = { coinType: "0x2::toad::TOAD", symbol: "TOAD", iconUrl: "https://cdn.example/toad.png" };
   const { html } = render(editing, { asset: null, coin, reading: true });
   const gets = html.slice(html.indexOf('class="amt amtOut'));
-  assert.match(gets, /<span class="amtUnit"><span class="identity">.*?src="https:\/\/cdn\.example\/toad\.png".*?<b>TOAD<\/b>/);
+  assert.match(gets, /data-trade-coin=""[^]*?src="https:\/\/cdn\.example\/toad\.png"[^]*?>TOAD</);
   assert.match(html, /<span class="actionLabel">Buy TOAD<\/span>/);
   const sells = render(editing, { asset: null, coin, reading: true, direction: "sell" }).html;
-  assert.match(sells.slice(0, sells.indexOf('class="amt amtOut')), /<span class="amtUnit"><span class="identity">.*?<b>TOAD<\/b>/);
+  assert.match(sells.slice(0, sells.indexOf('class="amt amtOut')), /data-trade-coin=""[^]*?>TOAD</);
 });
 
-test("on desktop Buy keeps the curve sell note's line, blank, so switching sides never moves the button", () => {
-  // The note names the quote as the rail shows it everywhere else (TSUI), never its raw symbol.
-  const note = (html: string) => html.match(/<p[^>]*>Curve sells receive TSUI only\.<\/p>/)?.[0];
-  const held = note(render(editing).html);
-  const shown = note(render(editing, { direction: "sell" }).html);
-  assert.ok(shown && !/aria-hidden/.test(shown), "Sell reads the note");
-  assert.ok(held && /aria-hidden="true"/.test(held) && /class="[^"]*\bheld\b/.test(held), "Buy holds the same sentence, hidden, so its slot is exactly as tall");
-  assert.ok(shown && !/\bheld\b/.test(shown), "Sell's note is visible");
-  assert.match(render(editing, { direction: "sell" }).text, /Receive TSUI/, "the receive label names the quote as the rail does");
-  assert.match(render(editing, { asset: null, reading: true }).html, /<p aria-hidden="true" class="[^"]*\bheld\b[^"]*">\u00a0<\/p>/, "before the route read the slot is held");
+test("Buy and Sell draw the same rows, so switching sides never moves the button", () => {
+  const rows = (html: string) => [...html.matchAll(/<(?:dt|button)[^>]*>([^<]*)</g)].length;
+  const buy = render(editing);
+  const sell = render(editing, { direction: "sell" });
+  assert.equal(rows(buy.html), rows(sell.html));
+  assert.match(sell.text, /You get Balance 20 TSUI .* TSUI Minimum received/, "a curve sell receives the quote, named as the card names it");
 });
 
 test("on desktop Sell holds the Buy side's payment notice, unseen and unreachable, so the button stays put", () => {

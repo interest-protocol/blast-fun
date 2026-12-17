@@ -195,3 +195,7 @@
 /* Keep both directions aligned without leaving a blank status block above the action. */
 .rail:not([data-trade-dock]) .feedback:empty { min-block-size: 0; }
 .rail:not([data-trade-dock]) .curveActions:has(.feedback:empty) { gap: 0; }
+
+/* In the shared card the action's line sits on the rows' inset, as on every coin. */
+[data-trade-card] .feedback { padding-inline-start: .875rem; }
+[data-trade-card] .feedback .note { font-size: .8125rem; line-height: 1.4; }

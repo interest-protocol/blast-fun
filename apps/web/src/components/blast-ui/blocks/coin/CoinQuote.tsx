@@ -33,14 +33,25 @@ function InspectFact({ label, value }: Readonly<{ label: string; value: string |
   </Fact>;
 }
 
-/** Keep the three costs in the same place while the action requests a fresh price. */
-export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false, children }: Readonly<{
+/** A fact only some trades have (a curve's "Bonded after buy", "Burned"), listed under Trade details. */
+export type QuoteExtra = Readonly<{ label: string; value: ReactNode }>;
+
+/**
+ * Keep the three costs in the same place while the action requests a fresh price. Every coin page
+ * shows the same three rows; what only some trades have goes under Trade details.
+ */
+export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false, feeLabel = "Blast fee", extra = [], slippageControl, children }: Readonly<{
   id: string;
   facts: QuoteFacts;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   notice?: ReactNode;
   alert?: boolean;
+  /** "Blast fee" for a routed trade; a curve names its own fee ("Curve fee"). */
+  feeLabel?: string;
+  extra?: readonly QuoteExtra[];
+  /** Under Trade details: the choices that set Max slippage. */
+  slippageControl?: ReactNode;
   children: ReactNode;
 }>) {
   const { minimum, blastFee, network, rate, impact, slippage, route } = facts;
@@ -51,7 +62,7 @@ export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false
           <span className={styles.minimum}>{minimum.text}</span>
         </InspectValue>}
       </Fact>
-      <Fact label="Blast fee">{blastFee}</Fact>
+      <Fact label={feeLabel}>{blastFee}</Fact>
       <Fact label="Network fee">{network}</Fact>
     </dl>
     <div className={styles.details}>
@@ -66,9 +77,11 @@ export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false
         <dl className={styles.facts}>
           <InspectFact label="Exchange rate" value={rate} />
           <Fact label="Price impact" tone={impact?.tone}>{impact?.value}</Fact>
-          <Fact label="Max slippage">{slippage}</Fact>
+          {slippageControl ? null : <Fact label="Max slippage">{slippage}</Fact>}
           <InspectFact label="Route" value={route} />
+          {extra.map(({ label, value }) => <Fact key={label} label={label}>{value}</Fact>)}
         </dl>
+        {slippageControl ? <div className={styles.settings}><span aria-hidden="true">Max slippage</span>{slippageControl}</div> : null}
       </Collapse>
     </div>
     {children}

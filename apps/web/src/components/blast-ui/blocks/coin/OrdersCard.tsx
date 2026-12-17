@@ -3,40 +3,43 @@
 import { useState } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 
 import styles from "./orders-card.module.css";
 
-/** One open order, as the card shows it: what it is, when it acts, how much, and what a cancel returns. */
+/**
+ * One open order. The row reads what it does and its size; how it stands sits
+ * under that; everything else opens with a tap.
+ */
 export type OrderRowView = Readonly<{
   id: string;
   side: "buy" | "sell";
-  /** "Limit buy", "DCA sell". */
+  /** The coloured verb: "Buy", "Sell", "DCA buy". */
+  verb: string;
+  /** What it waits for, after the verb: "at $10.3K MC", "2 of 5 done". */
   title: string;
-  /** "6d left", "2 of 5 · next 34m". */
+  /** How it stands, one short line: "−25% · 6d left", "Every hour · next in 34m". */
   status: string;
-  /** "At $10.3K MC", "Every 1 hour". */
-  trigger: string;
-  /** "Stop $9.6K", only on a sell with a stop loss. */
-  stop?: string | null;
   /** "10 SUI". */
   amount: string;
-  /** DCA only: the share of its buys done, 0–100. */
-  progress?: number | null;
-  /** What goes back to the wallet on cancel: "6 SUI". */
+  /** Under the amount, when there is one: "6 SUI left". */
+  amountNote?: string | null;
+  /** Behind the tap, label and value: "Expires", "Dec 24". */
+  facts: readonly Readonly<{ label: string; value: string }>[];
+  /** What a cancel returns: "6 SUI". */
   refund: string;
+  /** For screen readers and the cancel question: "limit buy", "DCA buy". */
+  name: string;
 }>;
 
 export type OrderMode = "limit" | "dca";
 
 /**
- * The coin's open limit and DCA orders, under the position: each row reads
- * type and time left, then trigger and amount, then Cancel. A cancel confirms
- * in the row and says what comes back. No orders: two counts at zero and the
- * two ways to start one.
+ * The coin's open limit and DCA orders, under the position. Each row is one
+ * line of what it does (verb, trigger, size) over one line of how it stands;
+ * a tap opens its facts and Cancel, which confirms and says what comes back.
  */
-export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, onNew, error = null, initialConfirming = null }: Readonly<{
+export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, onNew, error = null, initialOpen = null, initialConfirming = false }: Readonly<{
   /** Null while the first read is out. */
   rows: readonly OrderRowView[] | null;
   /** Limit orders need the wallet's one free signature before they can be read. */
@@ -45,12 +48,10 @@ export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, o
   onCancel: (id: string) => Promise<void>;
   onNew: (mode: OrderMode) => void;
   error?: string | null;
-  /** Catalog only: open one row's cancel confirmation. */
-  initialConfirming?: string | null;
+  /** Catalog only: the row open at first, and whether its cancel is confirming. */
+  initialOpen?: string | null;
+  initialConfirming?: boolean;
 }>) {
-  const [confirming, setConfirming] = useState<string | null>(initialConfirming);
-  const [cancelling, setCancelling] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const count = rows?.length ?? 0;
   const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}</h2>;
   if (rows === null) {
@@ -59,53 +60,56 @@ export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, o
       <SkeletonRegion label="Loading your orders"><SkeletonBox className={styles.skeleton} /></SkeletonRegion>
     </section>;
   }
-  const cancel = async (id: string) => {
-    setCancelling(id);
-    setFailed(null);
-    try {
-      await onCancel(id);
-      setConfirming(null);
-    } catch {
-      setFailed(id);
-    }
-    setCancelling(null);
-  };
   return <section data-coin-surface="" className={styles.card} aria-label="Your orders">
     {heading}
     {count === 0 ? <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} /> : <ul className={styles.rows}>
-      {rows.map((row) => <li key={row.id} className={styles.row} data-confirming={confirming === row.id || undefined}>
-        <span className={styles.what}>
-          <strong data-side={row.side}>{row.title}</strong>
-          <span>{row.status}</span>
-        </span>
-        <span className={styles.terms}>
-          <strong>{row.amount}</strong>
-          <span>{row.trigger}{row.stop ? ` · ${row.stop}` : ""}</span>
-        </span>
-        {confirming === row.id ? null : <KitButton size="sm" variant="line" onClick={() => setConfirming(row.id)} aria-label={`Cancel ${row.title.toLowerCase()}`}>Cancel</KitButton>}
-        {row.progress == null ? null : <ProgressBar small pct={row.progress} className={styles.progress} label={`${row.title} progress`} />}
-        {confirming === row.id && <span className={styles.confirm} role="group" aria-label={`Cancel ${row.title.toLowerCase()}?`}>
-          <span>{failed === row.id ? "The cancel did not go through. Try again." : `Cancel ${row.title.toLowerCase()}? ${row.refund} goes back to your wallet.`}</span>
-          <KitButton size="sm" variant="text" onClick={() => setConfirming(null)} disabled={cancelling === row.id}>Keep</KitButton>
-          <KitButton size="sm" variant="line" danger status={cancelling === row.id ? "busy" : "idle"} onClick={() => void cancel(row.id)}>Cancel order</KitButton>
-        </span>}
+      {rows.map((row) => <li key={row.id}>
+        <OrderRow row={row} onCancel={onCancel} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
       </li>)}
     </ul>}
-    {limitHidden && count > 0 && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show</KitButton></p>}
+    {limitHidden && count > 0 && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></p>}
     {error && <p className={styles.note} role="alert">{error}</p>}
   </section>;
 }
 
+function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly<{
+  row: OrderRowView; onCancel: (id: string) => Promise<void>; open: boolean; confirming: boolean;
+}>) {
+  const [confirming, setConfirming] = useState(startConfirming);
+  const [cancelling, setCancelling] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cancel = async () => {
+    setCancelling(true);
+    setFailed(false);
+    try {
+      await onCancel(row.id);
+      setConfirming(false);
+    } catch {
+      setFailed(true);
+    }
+    setCancelling(false);
+  };
+  return <details className={styles.row} open={open || undefined}>
+    <summary aria-label={`${row.name}, ${row.title}, ${row.amount}. ${row.status}`}>
+      <span className={styles.lead}><b data-side={row.side}>{row.verb}</b> {row.title}</span>
+      <span className={styles.amount}>{row.amount}</span>
+      <span className={styles.status}>{row.status}</span>
+      <span className={styles.amountNote}>{row.amountNote}</span>
+    </summary>
+    <div className={styles.more}>
+      <dl>{row.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+      {confirming ? <div className={styles.confirm} role="group" aria-label={`Cancel this ${row.name}?`}>
+        <p>{failed ? "The cancel did not go through. Try again." : `${row.refund} goes back to your wallet.`}</p>
+        <KitButton size="lg" variant="text" onClick={() => setConfirming(false)} disabled={cancelling}>Keep</KitButton>
+        <KitButton size="lg" variant="line" danger status={cancelling ? "busy" : "idle"} onClick={() => void cancel()}>Cancel order</KitButton>
+      </div> : <KitButton size="lg" variant="line" block onClick={() => setConfirming(true)}>Cancel {row.name}</KitButton>}
+    </div>
+  </details>;
+}
+
 function Empty({ onNew, limitHidden, onShowLimit }: Readonly<{ onNew: (mode: OrderMode) => void; limitHidden: boolean; onShowLimit?: () => void }>) {
-  return <div className={styles.empty}>
-    <dl>
-      <div><dt>Limit orders</dt><dd>{limitHidden ? <KitButton size="xs" variant="text" onClick={onShowLimit} aria-label="Show limit orders, one free signature">Show</KitButton> : 0}</dd></div>
-      <div><dt>DCA</dt><dd>0</dd></div>
-    </dl>
-    <p>Buy or sell at a market cap you choose, or spread a trade over time. Orders fill even with Blast closed.</p>
-    <span className={styles.actions}>
-      <KitButton size="sm" variant="line" onClick={() => onNew("limit")}>Set a limit</KitButton>
-      <KitButton size="sm" variant="line" onClick={() => onNew("dca")}>Start DCA</KitButton>
-    </span>
-  </div>;
+  return <p className={styles.empty}>
+    {limitHidden ? <>No DCA orders. Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></>
+      : <>No open orders. <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton></>}
+  </p>;
 }

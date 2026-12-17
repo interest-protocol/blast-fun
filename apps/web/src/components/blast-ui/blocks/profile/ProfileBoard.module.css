@@ -130,6 +130,8 @@
 .big { margin-top: 0.125rem; font-family: var(--display); font-size: 2.5rem; font-weight: 700; line-height: 2.75rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; }
 .big[data-tone="up"] { color: var(--on-art-up); }
 .big[data-tone="down"] { color: var(--on-art-down); }
+/* The return reads with the headline, one step down: same colour, never split from its sign. */
+.change { display: inline-block; margin-left: 0.5rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
 .second { margin-top: 0.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
 /* The row may wrap between the two figures, never inside one: a split amount is unreadable. */
 .second > span { display: inline-block; max-width: 100%; }

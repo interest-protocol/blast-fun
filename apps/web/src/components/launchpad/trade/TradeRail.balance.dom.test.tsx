@@ -74,13 +74,13 @@ async function field(
   const submit = live(container.querySelectorAll("button[data-trade]"))[0] as HTMLButtonElement | undefined;
   const help = live(container.querySelectorAll("[id$='-help']"))[0] ?? null;
   return {
-    tradeFacts: live(container.querySelectorAll('dl[aria-label="Estimated trade"] > div')).map(row => row.textContent),
+    tradeFacts: live(container.querySelectorAll('dl[aria-label="Trade costs"] > div')).map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
     disabled: submit?.disabled ?? null,
     help: help?.textContent ?? null,
-    /* The exact class, not "has some class": the CSS-module stub hands back any name asked for, so
-       `className !== ""` passed when the mark was switched to the one the stylesheet forbids. */
-    helpClass: help?.className ?? null,
+    /* The tone attribute, not a class: the CSS-module stub hands back any name asked for, so a class
+       check passed when the mark was switched to the one the stylesheet forbids. */
+    helpTone: help?.getAttribute("data-tone") ?? null,
     /* The live region above the button, where the reason goes. */
     said: live(container.querySelectorAll("div.feedback[aria-live]"))[0]?.textContent ?? null,
     cleanup: () => { root.unmount(); container.remove(); window.matchMedia = realMatchMedia; },
@@ -100,8 +100,8 @@ test("over the balance warns in words and never kills the button", async () => {
   assert.match(over.said ?? "", /Not enough TOAD for this amount\./, "the live region did not say which coin is short");
   /* The balance stays on screen and reddens. A first version wrote prose into this line and
      silently removed the balance, its exact-value inspector and the context for Max. */
-  assert.match(over.help ?? "", /Balance:/, "the over state replaced the balance line");
-  assert.equal(over.helpClass, "over", "the balance line did not take the colour-only class");
+  assert.match(over.help ?? "", /^Balance /, "the over state replaced the balance line");
+  assert.equal(over.helpTone, "down", "the balance line did not take the colour-only tone");
   over.cleanup();
 
   /* Just over, not absurd: an amount past what a u64 of atoms holds takes the overflow refusal
@@ -121,7 +121,7 @@ test("under the balance is left entirely alone", async () => {
     assert.equal(under.invalid, "false", `${direction} under the balance was marked invalid`);
     assert.equal(under.disabled, false, `${direction} under the balance was blocked`);
     assert.equal(under.said, "", `${direction} under the balance said something`);
-    assert.equal(under.helpClass, "", `${direction} under the balance reddened the balance line`);
+    assert.equal(under.helpTone, null, `${direction} under the balance reddened the balance line`);
     under.cleanup();
   }
 });
@@ -173,19 +173,18 @@ test("a routed buy is measured against the coin being paid, not the curve quote"
 test("phone Sell keeps minimum and fee rows in place without inventing a quote", async () => {
   const empty = await field("sell", "", { phone: true });
   empty.cleanup();
-  assert.deepEqual(empty.tradeFacts, ["Minimum received—", "Trade fee—"]);
+  assert.deepEqual(empty.tradeFacts, ["Minimum received—", "Curve fee—", "Network feePaid by Blast"]);
   assert.equal(empty.disabled, true);
 
   const priced = await field("sell", "1", { phone: true });
   priced.cleanup();
-  assert.deepEqual(priced.tradeFacts, ["Minimum received1", "Trade feeNone"]);
+  assert.deepEqual(priced.tradeFacts.slice(0, 2), ["Minimum received1", "Curve fee—"]);
   assert.equal(priced.disabled, false);
 });
 
 test("the phone sell sheet says it too, through the same slot", async () => {
   /*
-   * Phone Sell is the compact layout, where the rail swaps its help line for `SellQuote` and the
-   * action docks. The reason has to survive that: the feedback slot is shared, so there is nothing
+   * Phone Sell is the layout where the action docks. The reason has to survive that: the feedback slot is shared, so there is nothing
    * extra to write -- this test exists to prove the shared slot really does render there, because
    * the alternative (a branch in `sellEntryHint`) is unreachable. That hint only renders when the
    * button is disabled, and being over the balance deliberately no longer disables it.

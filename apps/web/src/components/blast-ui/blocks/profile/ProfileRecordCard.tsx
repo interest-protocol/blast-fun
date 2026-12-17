@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -81,14 +82,34 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
 }
 
-function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCallsign: string) {
+/** The share button's own shape, filled as a skeleton, so the range switch never slides while a range loads. */
+function cardActionPlaceholder() {
+  return <KitButton aria-hidden="true" aria-haspopup="dialog" className={toolbar.action} disabled size="sm" tabIndex={-1} variant="line">
+    <SkeletonText>PnL card</SkeletonText>
+  </KitButton>;
+}
+
+/** A period's return on what it put in; null without capital. */
+function sliceReturn(slice: PeriodPnl | null) {
+  return slice && slice.total_usd !== null && slice.capital_usd !== null && slice.capital_usd !== "0.00"
+    ? tradeReturn(BigInt(slice.total_usd.replace(".", "")), BigInt(slice.capital_usd.replace(".", ""))) : null;
+}
+
+/** The return beside the headline: only for an exact total, never for an approximate one. */
+function returnText({ value, slice, approximate, waiting }: ReturnType<typeof recordState>, hidden: boolean) {
+  if (hidden || waiting || approximate) return null;
+  return slice ? sliceReturn(slice) : value ? portfolioReturn(value) : null;
+}
+
+function cardAction({ value, slice, waiting }: ReturnType<typeof recordState>, ownerCallsign: string) {
+  if (waiting) return cardActionPlaceholder();
   const snapshot = value && canShare(value) ? { callsign: ownerCallsign, figures: value.totals, returnText: portfolioReturn(value) }
-    : slice && slice.total_usd !== null && slice.capital_usd !== null && slice.capital_usd !== "0.00" ? {
+    : slice && slice.total_usd !== null && sliceReturn(slice) !== null ? {
       callsign: ownerCallsign,
       days: slice.period === "1w" ? 7 as const : 30 as const,
       figures: { total_usd: slice.total_usd, realized_usd: slice.realized_usd, unrealized_usd: slice.unrealized_change_usd },
       values: slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
-      returnText: tradeReturn(BigInt(slice.total_usd.replace(".", "")), BigInt(slice.capital_usd.replace(".", ""))),
+      returnText: sliceReturn(slice)!,
     } : null;
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
 }
@@ -153,19 +174,27 @@ function periodControls(period: Period | undefined, share: ReturnType<typeof car
   </div>;
 }
 
-function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordState>, ranged: boolean) {
-  if (waiting) return <SkeletonText>Realized · Unrealized</SkeletonText>;
-  const booked = realized.text !== NO_VALUE;
-  const open = unrealized.text !== NO_VALUE;
-  if (!booked && !open) return null;
-  return <>
-    {booked ? <span>Realized <b>{realized.text}</b></span> : null}
-    {booked && open ? " · " : null}
-    {open ? <span>{ranged ? "Change in unrealized" : "Unrealized"} <b>{unrealized.text}</b></span> : null}
-  </>;
+/**
+ * What you hold now, then what was booked and what is still open. While loading, each part is a
+ * skeleton of its own shape, so the line wraps where the figures will and nothing below moves.
+ */
+function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordState>, ranged: boolean, worth?: string | null) {
+  const unrealizedLabel = ranged ? "Change in unrealized" : "Unrealized";
+  const parts = waiting
+    ? [worth !== undefined ? "Portfolio $000.00" : null, "Realized −$00.00", unrealizedLabel + " +$00.00"].filter(part => part !== null)
+      .map(part => <span key={part}><SkeletonText>{part}</SkeletonText></span>)
+    : [
+      worth ? <span key="worth">Portfolio <b>{worth}</b></span> : null,
+      realized.text !== NO_VALUE ? <span key="realized">Realized <b>{realized.text}</b></span> : null,
+      unrealized.text !== NO_VALUE ? <span key="unrealized">{unrealizedLabel} <b>{unrealized.text}</b></span> : null,
+    ].filter(part => part !== null);
+  if (parts.length === 0) return null;
+  return parts.flatMap((part, i) => i === 0 ? [part] : [" · ", part]);
 }
 
-function results(value: SocialPnl | null, owner?: string) {
+function results(value: SocialPnl | null, owner?: string, waiting = false) {
+  // While the lifetime record loads, its "PnL by coin" row holds its place.
+  if (waiting) return <div aria-hidden="true" className={clsx(styles.results, styles.resultsWait)}><SkeletonText>PnL by coin</SkeletonText></div>;
   return value?.wallet_sync.status === "ready" && value.assets.length ?
     <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
 }
@@ -180,7 +209,7 @@ function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
   };
 }
 
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry, worth }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: Period;
@@ -192,6 +221,11 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   claimable: string | null;
   subcent?: number;
   retry?: () => void;
+  /**
+   * The owner's portfolio value now, as the header shows it ("$3.75"); null while unknown. Left out
+   * for a visitor: what someone holds stays theirs, even when their PnL is public.
+   */
+  worth?: string | null;
 }>) {
   const canAct = own && !hidden;
   const claim = claimText(canAct ? claimable : null, subcent);
@@ -211,9 +245,10 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       action={share}
       range={periodControls(own ? period : undefined, share)}
       amount={headline(record, hidden)}
+      change={returnText(record, hidden)}
       claim={claimRow}
       label={recordLabel(own, period)}
-      second={breakdown(record, Boolean(selected))}
+      second={breakdown(record, Boolean(selected), own ? worth : undefined)}
       {...recordFacts(record, { hidden, note, selected, own, owner: own ? ownerCallsign : undefined })}
     />
   );
@@ -225,12 +260,12 @@ function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, sel
 }>) {
   const quiet = hidden || record.waiting;
   return {
-    // What the figure counts is said once there is a figure to explain.
-    scope: record.waiting ? null : scopeTip(own),
+    // Drawn while loading too: the label row keeps its width when the figure arrives.
+    scope: scopeTip(own),
     note: hidden ? null : note,
     status: quiet ? null : unavailableStatus(record, selected),
     flag: quiet ? null : excludedFlag(record),
     tone: record.waiting ? null : record.total.tone,
-    details: hidden ? null : results(record.value, owner),
+    details: hidden ? null : results(record.value, owner, record.waiting && !selected),
   };
 }

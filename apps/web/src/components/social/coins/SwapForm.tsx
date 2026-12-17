@@ -2,7 +2,10 @@
 import type { TradeSettlement } from "../trade/trade-kit.ts";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
@@ -23,7 +26,7 @@ import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { SocialTradeQuote, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
@@ -38,11 +41,16 @@ import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, SELL_PRESETS, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
+import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
+import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { useMarketFigures, type OrderQuote } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
+import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 import { useSwapWalletFunding, WalletFundingSwitch } from "./WalletFundingSwitch";
 
 /** What the sheet asks its host to trade: the quote the button showed, pinned (R3-31). */
@@ -409,6 +417,10 @@ export function useSwapFormControls({
   focusAmount?: boolean;
   draftSurface?: string;
   slippageBps?: number;
+  /** A coin page's ticket sets its own max slippage. */
+  onSlippage?: (bps: number) => void;
+  /** The wallet's coins, for Limit and DCA: they pay in the pool's quote coin whatever coin Market pays with. */
+  walletCoins?: readonly WalletCoinView[];
 }>, itemized = false) {
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -623,9 +635,12 @@ function quietNotice({ warning, review, quoteError, cost, retryBalance }: SwapCo
   return !warning && !review && !quoteError && !retryBalance && (!cost || cost === ENTER_AMOUNT_LINE || cost === BALANCE_CHECK_LINE);
 }
 
-function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending }: Readonly<{
+function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending, onSlippage }: Readonly<{
   controls: SwapControls; itemized: boolean; walletFee: SwapWalletFee; slippageBps?: number; sessionPending?: boolean;
+  /** A coin page's ticket sets its own max slippage, under Trade details. */
+  onSlippage?: (bps: number) => void;
 }>) {
+  const phone = usePhoneLayout();
   const { inCoin, outCoin, field, detail, onDetail, id, successful, pending, quote, summary, rows, rateState, hasQuote,
     cost, warning, review, cta, verb, quoteError, cancelled, press, waiting, balancePending, retryBalance, walletSwitch } = controls;
   const describedBy = swapDescription({ id, balancePending, warning, review, quoteError, cost });
@@ -640,8 +655,9 @@ function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending
   </>;
   if (itemized) {
     return <CoinQuote id={quoteId} facts={coinQuoteFacts({ inCoin, outCoin, quote, walletFee, slippageBps })}
-      open={detail} onOpenChange={onDetail} notice={notice} alert={!quiet}>
-      {action}
+      open={detail} onOpenChange={onDetail} notice={notice} alert={!quiet}
+      slippageControl={onSlippage ? <SlippageChoices bps={quote?.slippage_bps ?? slippageBps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS} disabled={controls.locked} onChange={onSlippage} /> : undefined}>
+      <TradeDock docked={phone}>{action}</TradeDock>
     </CoinQuote>;
   }
   return <>
@@ -664,17 +680,117 @@ export function SwapForm(props: SwapFormProps) {
     onField(exactMaxAmount(inCoin));
   };
 
+  const presets = <AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />;
+  const footer = <SwapFooter controls={controls} itemized={direction !== null} walletFee={props.walletFee}
+    slippageBps={props.slippageBps} sessionPending={props.trading.sessionPending} onSlippage={props.onSlippage} />;
+  if (direction !== null) {
+    // A coin page's ticket: the same card as every other coin page (CoinTradeCard), side, then order type.
+    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin}
+      walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
+      <div className={styles.tradeBody} ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
+        <CoinPagePair controls={controls} payLabel={payLabel} onPreset={pickPreset} />
+        {footer}
+      </div>
+    </InlineOrders>;
+  }
   return (
-    <div className={styles.tradeBody} ref={scope} data-inline-direction={direction ?? undefined}>
-      {direction && <Seg aria-label="Trade direction" size="lg" disabled={locked}
-        items={[{ value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }]} value={direction}
-        onValueChange={next => { if (next !== direction) flip(); }} />}
-      <SwapPair directional={direction !== null} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
-        presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
-      <SwapFooter controls={controls} itemized={direction !== null} walletFee={props.walletFee}
-        slippageBps={props.slippageBps} sessionPending={props.trading.sessionPending} />
+    <div className={styles.tradeBody} ref={scope}>
+      <SwapPair directional={false} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
+        presets={presets} />
+      {footer}
     </div>
   );
+}
+
+/** A coin page's pay box and receive read-out, in the shared trade card's panels. */
+function CoinPagePair({ controls, payLabel, onPreset }: Readonly<{
+  controls: ReturnType<typeof useSwapFormControls>; payLabel: string; onPreset: (value: string) => void;
+}>) {
+  const { inCoin, outCoin, field, onField, onPick, id, locked, inputRef, panels, balanceKnown, balancePending, inBalanceShown, outReading } = controls;
+  return <TradePair>
+    <TradePanel kind="pay" label={payLabel} labelFor={`${id}-amount`} value={field.typed}
+      balance={<TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} {...balanceParts(panels.inBalance, inCoin.symbol)} />}
+      amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
+      coin={<CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />}
+      usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
+      presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESET_OPTIONS} value={selectedSellPreset(field, inCoin) ?? undefined}
+        disabled={locked || !balanceKnown} onPick={onPreset} />} />
+    <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
+      balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
+      coin={<CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />}
+      usd={panels.outUsd === null || panels.outUsd === NO_VALUE ? null : panels.outUsd} />
+  </TradePair>;
+}
+
+const PRESET_OPTIONS = SELL_PRESETS.map(([value, label]) => ({ value, label }));
+
+/** A panel balance ("6,396.63\u00a0JOEY") as the card's figure and unit; null keeps the slot empty. */
+function balanceParts(text: string | null, symbol: string) {
+  if (text === null) return {};
+  text = text.replace(/^Balance\s+/, "");
+  const unit = text.endsWith(`\u00a0${symbol}`) ? symbol : null;
+  return { figure: unit ? text.slice(0, -symbol.length - 1) : text, unit };
+}
+
+/** The pay amount: the native field, its whole-balance mode named to screen readers. */
+function AmountInput({ id, field, inCoin, inputRef, locked, onField }: Readonly<{
+  id: string; field: TradeAmount; inCoin: WalletCoinView; inputRef: RefObject<HTMLInputElement | null>; locked: boolean; onField: (next: TradeAmount) => void;
+}>) {
+  return <TextField
+    aria-describedby={`${id}-in-usd${(field.mode === "all") ? ` ${id}-mode` : ""}`}
+    autoComplete="off"
+    data-coin-focus=""
+    data-mode={(field.mode === "all") ? "whole" : "typed"}
+    disabled={locked}
+    id={`${id}-amount`}
+    inputMode="decimal"
+    {...decimalFieldProps((text) => onField(typedAmount(text, inCoin.decimals)))}
+    placeholder="0"
+    ref={inputRef}
+    value={field.typed}
+  />;
+}
+
+/**
+ * Market · Limit · DCA on a coin page's inline trade, as on a curve's rail: the tabs show once the
+ * page publishes the coin's live cap. Limit and DCA replace the market ticket (`children`) and trade
+ * against the pool's quote coin (owner rule 2026-12-17), whatever coin Market pays with.
+ */
+function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children }: Readonly<{
+  id: string; direction: "buy" | "sell"; flip: () => void; locked: boolean; coin: WalletCoinView;
+  /** Null while the wallet's balances are read. */
+  walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
+}>) {
+  const quote = useMarketFigures(coin.coinType)?.quote ?? null;
+  const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
+  const orders = useOrderTabs(asset, null, (side) => { if (side !== direction) flip(); });
+  const phone = usePhoneLayout();
+  const card = (body: ReactNode) => <CoinTradeCard id={id} side={direction} sideLocked={locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
+    className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
+  if (!quote || orders.mode === "market" || !orders.market) return card(children);
+  const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
+  return card(
+    <div id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
+      <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
+        balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
+        payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
+    </div>,
+  );
+}
+
+const heldAtoms = (coins: readonly WalletCoinView[], coinType: string): bigint => walletCoinOf(coins, coinType)?.atoms ?? 0n;
+
+function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {
+  return coins?.find((entry) => sameCoin(entry.coinType, coinType)) ?? null;
+}
+
+function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
+  return <OrderTicket {...useOrderTicket(props)} />;
+}
+
+/** The coin beside an order amount: the traded coin, or SUI (null). */
+function OrderUnit({ coin, quote }: Readonly<{ coin: WalletCoinView | null; quote: OrderQuote }>) {
+  return <TradeCoin coin={coin ?? { key: quote.coinType, coinType: quote.coinType, iconUrl: null, round: true, symbol: quote.symbol }} />;
 }
 
 /** A row's value, or a same-size placeholder while it is not known yet. */

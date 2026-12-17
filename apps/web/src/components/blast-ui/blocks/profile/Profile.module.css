@@ -32,7 +32,7 @@
 .pnlCardCanvas { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--rd-l); background: var(--track); overflow: hidden; }
 .pnlCardPreview { display: block; width: 100%; height: auto; border-radius: var(--rd-l); }
 .pnlCardSkeleton { align-self: stretch; justify-self: stretch; width: 100%; height: 100%; border-radius: var(--rd-l); }
-.pnlCardActions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.5rem; }
+.pnlCardActions { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .pnlCardLabel { overflow-wrap: anywhere; }
 
 /* ---------- private ---------- */
@@ -270,6 +270,8 @@ label.epAv { cursor: pointer; }
 
 .results { margin-top: .5rem; }
 .results > summary { min-height: 2.75rem; padding: 0; }
+/* The row's place while the record loads: same height and type, nothing to open yet. */
+.resultsWait { display: flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; font-weight: 600; }
 .results .profilePair { padding: .5rem 0; color: var(--muted); font-size: .8125rem; }
 .assetRow {
   display: grid;
