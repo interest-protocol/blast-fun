@@ -9,7 +9,7 @@ import type { SocialRewardsPage } from "@blast/core/web/contracts/rewards.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -134,7 +134,7 @@ export function usePayoutToasts(latest: readonly RewardPayoutView[] | null, hidd
     for (const payout of [...fresh].reverse()) {
       const { title, sub } = payoutToast(payout);
       const href = explorerTransactionUrl(explorer, payout.digest) ?? undefined;
-      toast(title, { sub, href, link: href ? `View on ${EXPLORER_NAMES[explorer]}` : undefined });
+      toast(title, { sub, href });
     }
     const cursor = Math.max(newest, seen[account] ?? 0);
     if (seen[account] !== cursor) writeSeen({ ...seen, [account]: cursor });

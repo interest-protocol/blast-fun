@@ -28,6 +28,8 @@ import {
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { EXPLORER_NAMES, explorerAccountUrl, explorerObjectUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
@@ -84,7 +86,8 @@ function nextChange(schedule: PublicVesting, nowMs: number): number | null {
 
 function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
   const wallet = useVestingWallet(),
-    toast = useToast();
+    toast = useToast(),
+    { explorer } = useDevicePrefs();
   const owner = vestingAccountKey(wallet.viewer, wallet.wallet);
   const currentOwner = useRef(owner);
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
@@ -208,7 +211,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
             : attempt.action === "cancel"
               ? "Vesting canceled"
               : "Schedule closed",
-          { href: `https://suiscan.xyz/mainnet/tx/${result.digest}` },
+          { href: explorerTransactionUrl(explorer, result.digest) ?? undefined },
         );
         await Promise.all([read.refetch(), eligibility.refetch()]);
       },
@@ -240,6 +243,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     setAttempt,
     actionTrigger,
     confirm,
+    explorer,
   };
   return { ...view, initial };
 }
@@ -270,6 +274,7 @@ function LiveAmount({ view, part, label, compact }: Readonly<{
 export function VestingDetail(props: Readonly<{ initial: Detail }>) {
   const view = useDetailView(props);
   const { schedule, symbol, wallet } = view;
+  const scheduleUrl = explorerObjectUrl(view.explorer, schedule.schedule_id);
   return (
     <div className={clsx(styles.page, detailStyles.page)}>
       <header className={detailStyles.header}>
@@ -296,8 +301,8 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           </div>
         </div>
         <div className={detailStyles.headerActions}>
-          <KitButtonLink size="lg" variant="text" href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
-            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on Suiscan</span></KitButtonLink>
+          {scheduleUrl ? <KitButtonLink size="lg" variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
+            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on explorer</span></KitButtonLink> : null}
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
           {view.submitted && view.attempt && !view.reviewOpen ? (
             <Button
@@ -548,15 +553,18 @@ function Activity({ view }: Readonly<{ view: DetailView }>) {
       {read.data.events.length === 100 ? (
         <p>Showing the 100 most recent events.</p>
       ) : null}
-      {read.data.events.map((event) => (
-        <div className={detailStyles.event} key={event.event_id}>
-          <div>
-            <b>{names[event.kind] ?? event.kind}</b>
-            <ExactDate value={event.timestamp_ms} clock />
+      {read.data.events.map((event) => {
+        const href = explorerTransactionUrl(view.explorer, event.digest);
+        return (
+          <div className={detailStyles.event} key={event.event_id}>
+            <div>
+              <b>{names[event.kind] ?? event.kind}</b>
+              <ExactDate value={event.timestamp_ms} clock />
+            </div>
+            {href ? <TransactionLink href={href} /> : null}
           </div>
-          <TransactionLink href={`https://suiscan.xyz/mainnet/tx/${event.digest}`} />
-        </div>
-      ))}
+        );
+      })}
     </>
   );
   return read.data.events.length === 1 ? events : (
@@ -706,7 +714,7 @@ function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
           </div>
           <div>
             <dt>{schedule.creator === schedule.beneficiary ? "Creator & recipient" : "Recipient"}</dt>
-            <dd><Identifier compact value={schedule.beneficiary} label="beneficiary address" href={`https://suiscan.xyz/mainnet/account/${schedule.beneficiary}`} /></dd>
+            <dd><Identifier compact value={schedule.beneficiary} label="beneficiary address" href={explorerAccountUrl(view.explorer, schedule.beneficiary) ?? undefined} explorer={EXPLORER_NAMES[view.explorer]} /></dd>
           </div>
           <div>
             <dt>Schedule ID</dt>
@@ -715,7 +723,8 @@ function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
                 compact
                 value={schedule.schedule_id}
                 label="schedule ID"
-                href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
+                href={explorerObjectUrl(view.explorer, schedule.schedule_id) ?? undefined}
+                explorer={EXPLORER_NAMES[view.explorer]}
               />
             </dd>
           </div>
@@ -827,7 +836,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
             Confirmation is pending. Check the original transaction before
             preparing another.{" "}
             <a
-              href={`https://suiscan.xyz/mainnet/tx/${attempt?.digest}`}
+              href={attempt?.digest ? explorerTransactionUrl(view.explorer, attempt.digest) ?? undefined : undefined}
               target="_blank"
               rel="noreferrer"
             >

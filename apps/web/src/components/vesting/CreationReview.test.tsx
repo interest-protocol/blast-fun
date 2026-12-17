@@ -11,7 +11,7 @@ const review: CreationReviewState = {
   coin, sender: A,
   intent: { action: "create", coinType: coin.coinType, total: "124968397112711982", beneficiary: A, refundRecipient: A, cancelCapRecipient: `0x${"b".repeat(64)}`,
     schedule: { kind: "linear", start_ms: String(Date.parse("2026-10-17T22:30:00Z")), period_ms: "2592000000", periods: "12", cliff_ms: "0" } },
-  attempt: { request_id: "fixture", action: "create", state: "submitted", digest: "fixture", transaction_bytes: "not-signable", schedule_id: null, gas_budget: "7388640", expires_at_ms: 9999999999999, sponsor_reservation_id: "fixture" },
+  attempt: { request_id: "fixture", action: "create", state: "submitted", digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W", transaction_bytes: "not-signable", schedule_id: null, gas_budget: "7388640", expires_at_ms: 9999999999999, sponsor_reservation_id: "fixture" },
 };
 function render(value = review) {
   return renderToStaticMarkup(<ReviewContent review={value} wallet={{ busy: false, phase: "idle" }} create={async () => {}} error={null} />);
@@ -100,6 +100,6 @@ test("pending creation retains the original transaction and offers status checks
   const html = renderToStaticMarkup(<ReviewContent review={review} pending wallet={{ busy: false, phase: "idle" }} create={async () => {}} error={null} />);
   assert.match(html, /Check transaction status/);
   assert.match(html, /Submitted. Awaiting confirmation/);
-  assert.match(html, /https:\/\/suiscan.xyz\/mainnet\/tx\/fixture/);
+  assert.match(html, /https:\/\/suiscan.xyz\/mainnet\/tx\/BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W/);
   assert.doesNotMatch(html, /Create vesting in wallet/);
 });

@@ -23,6 +23,7 @@ import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { withCoinSigner } from "#web/components/launchpad/trade/with-coin-signer.tsx";
 import { useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { explorerTransactionUrl } from "#web/components/launchpad/transaction/explorer.ts";
+import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
@@ -329,7 +330,8 @@ function ScheduledSplit({ pending, updatedAt, owner, locked, submit }: Readonly<
 function FeeUpdateStatus({ wallet, busy, message, receipt, deployment, checkAgain }: Pick<FeeUpdate,
   "wallet" | "busy" | "message" | "receipt" | "deployment" | "checkAgain"
 >) {
-  const explorer = receipt ? explorerTransactionUrl(deployment, receipt.digest) : null;
+  const { explorer: choice } = useDevicePrefs();
+  const explorer = receipt ? explorerTransactionUrl(deployment, receipt.digest, choice) : null;
   return <>
     {wallet?.problem && <p className={styles.note} role="status"><DiagnosticText message={wallet.problem} /> <KitButton size="lg" onClick={wallet.retry}>Retry wallet</KitButton></p>}
     {busy && <LoadingIndicator label={busy} />}

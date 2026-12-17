@@ -15,7 +15,7 @@ import {
   podiumPaint,
 } from "#web/components/blast-ui/artwork-colors";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Helmet } from "./art";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { money, type Player } from "./scores";
@@ -272,6 +272,7 @@ function ExportActions({
   const [failed, fail] = useState(false);
   const result = money(t.profitUsd);
   const gain = Number(t.profitUsd) > 0;
+  const txUrl = useExplorerUrl("tx", t.digest);
   const grant = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     const permission = new AbortController();
@@ -333,9 +334,7 @@ function ExportActions({
                     Number(t.returnPct).toFixed(2) +
                     "%)"
                   : ""),
-              url:
-                explorerTransactionUrl("suivision", t.digest) ??
-                "https://www.blast.fun/",
+              url: txUrl ?? "https://www.blast.fun/",
             });
             window.open(
               "https://x.com/intent/post?" + params,

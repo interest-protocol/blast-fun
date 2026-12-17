@@ -9,7 +9,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { claimButtonText, claimRefusalDescription, type ClaimPath, type ClaimTarget, type ClaimView } from "./claims.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -147,13 +147,12 @@ export function useToastedClaims(
           tone: "error",
           sub: view.digest ? "Check your transaction on Sui before claiming again." : claimRefusalDescription(view.code),
           href,
-          link: `View on ${EXPLORER_NAMES[explorer]}`,
           action: retry ? { label: "Retry", onClick: retry } : undefined,
         });
       }
       if (view.state !== "done") return;
       const href = explorerTransactionUrl(explorer, view.digest) ?? undefined;
-      showResult(target.done.title, { sub: target.done.sub, href, link: href === undefined ? undefined : `View on ${EXPLORER_NAMES[explorer]}` });
+      showResult(target.done.title, { sub: target.done.sub, href });
     },
     [explorer, onSettled, toast, toastRefusals, mobileTargetId],
   );

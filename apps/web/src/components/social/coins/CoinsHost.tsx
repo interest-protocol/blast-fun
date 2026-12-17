@@ -16,7 +16,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -352,7 +352,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (!signal?.aborted) setOpen(false);
     toast(`Sent ${coinAmt(ask.coin, ask.amount)}`, {
       sub: `To ${shortAddress(ask.recipient)}`,
-      ...(href ? { href, link: `View on ${EXPLORER_NAMES[explorer]}` } : {}),
+      ...(href ? { href } : {}),
     });
     balances.changed();
     void load(signal);

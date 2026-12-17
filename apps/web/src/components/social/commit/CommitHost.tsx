@@ -12,7 +12,7 @@ import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useFeelSound } from "#web/components/blast-feel/index.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -485,7 +485,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
     try {
       toast("Contribution confirmed", {
         sub: `${receipt.amount} ${receipt.currency} to the ${receipt.symbol} presale${through ? ` · through ${through}’s post` : ""}`,
-        href: receipt.href ?? undefined, link: `View on ${EXPLORER_NAMES[explorer]}`,
+        href: receipt.href ?? undefined,
       });
       feel.play({ kind: "land" });
     } catch { /* The confirmed transaction remains successful. */ }
@@ -527,7 +527,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
       onPhase: from.onPhase,
     });
     if (result.status === "pending") {
-      try { toast("Contribution pending", { sub: result.message, href: explorerTransactionUrl(explorer, result.digest) ?? undefined, link: `View on ${EXPLORER_NAMES[explorer]}` }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
+      try { toast("Contribution pending", { sub: result.message, href: explorerTransactionUrl(explorer, result.digest) ?? undefined }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
       void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId: target.presaleId })).catch(() => {});
       return { ok: true, digest: result.digest, pending: result.message };
     }

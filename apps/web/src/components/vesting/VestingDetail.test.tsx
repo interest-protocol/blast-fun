@@ -720,12 +720,12 @@ test("real activity, cliff dates and confirmed gas information remain visible", 
   const wallet = (globalThis as unknown as { vestingTestWallet: { fee?: string } }).vestingTestWallet;
   await act(async () => {
     wallet.fee = "sponsored";
-    client.setQueryData(["vesting", schedule.schedule_id], { now_ms: 1794868800000, schedule, events: [{ event_id: "created", kind: "created", timestamp_ms: schedule.terms.start_ms, digest: "test-digest", payload: {} }] });
+    client.setQueryData(["vesting", schedule.schedule_id], { now_ms: 1794868800000, schedule, events: [{ event_id: "created", kind: "created", timestamp_ms: schedule.terms.start_ms, digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W", payload: {} }] });
     render();
   });
   assert.match(host.textContent!, /Gas covered by Blast/);
   assert.match(host.textContent!, /Vesting created/);
-  assert.ok(host.querySelector('a[href="https://suiscan.xyz/mainnet/tx/test-digest"]'));
+  assert.ok(host.querySelector('a[href="https://suiscan.xyz/mainnet/tx/BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W"]'));
 });
 
 test("expanded releases reuse preview rows and paginate without duplicating dates", async (t) => {

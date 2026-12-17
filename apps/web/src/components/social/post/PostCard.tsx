@@ -6,6 +6,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -223,7 +224,8 @@ function Time({ post, nowMs }: Readonly<{ post: PostView; nowMs: number }>) {
   const title = hydrated ? fullDate(post.occurredAtMs) : `${fullDate(post.occurredAtMs, "UTC")} UTC`;
   const text = ago(post.occurredAtMs, nowMs);
   const dateTime = new Date(post.occurredAtMs).toISOString();
-  if (!post.txUrl) {
+  const txUrl = useExplorerUrl("tx", post.txDigest);
+  if (!txUrl) {
     return (
       <time dateTime={dateTime} title={title}>
         {text}
@@ -231,7 +233,7 @@ function Time({ post, nowMs }: Readonly<{ post: PostView; nowMs: number }>) {
     );
   }
   return (
-    <a href={post.txUrl} rel="noopener noreferrer" target="_blank" title={title}>
+    <a href={txUrl} rel="noopener noreferrer" target="_blank" title={title}>
       <time dateTime={dateTime}>{text}</time>
       <span className={styles.srOnly}> (transaction on the explorer, opens in a new tab)</span>
     </a>
@@ -365,7 +367,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
               profilePath={post.header.kind === "account" ? post.header.path : undefined}
               onWhyDeleted={() => why.set(null)}
               postId={post.postId}
-              txUrl={post.txUrl}
+              txDigest={post.txDigest}
               whyId={post.whyId}
             />
           </span>

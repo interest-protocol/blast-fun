@@ -8,9 +8,9 @@ import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { CloseIcon, CopyIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { DotsIcon, ExternalIcon } from "../feed-ui/FeedIcons";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { EXPLORER_NAME } from "./post-format";
 import styles from "./PostMenu.module.css";
 import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhy, deleteWhyFailureMessage, reportWhy, reportWhyFailureMessage } from "./why-client";
 import type { PostMenuItemKind } from "./post-model";
@@ -21,8 +21,8 @@ const signedOut = async () => null;
 /**
  * A post's More menu (FEATURE-MAP §3.7) on base-ui's `Menu` (`BlastMenu`,
  * OA-28 M2b): "Copy link to post" (the post's permalink, `/p/<post id>`;
- * toast "Link copied"), "View transaction on Suiscan" (the explorer setting
- * comes later; Suiscan is the default) when the post has a transaction, and
+ * toast "Link copied"), "View transaction" (on the explorer chosen in
+ * Settings) when the post has a transaction, and
  * the destructive item a post with a why offers — "Report post" on someone
  * else's (`--down`, the close icon, toast "Thanks. The Blast team will
  * review it."), or "Delete this why" on one's own (T-022, an OA-13 addition
@@ -33,10 +33,10 @@ const signedOut = async () => null;
  * page's `[data-blast-ui]` root (base-ui's portal): a card's container query
  * would otherwise become the containing block of a fixed menu.
  */
-export function PostMenu({ postId, txUrl, items, whyId, onWhyDeleted, profilePath }: Readonly<{
+export function PostMenu({ postId, txDigest, items, whyId, onWhyDeleted, profilePath }: Readonly<{
   postId: string;
   profilePath?: string;
-  txUrl: string | null;
+  txDigest: string | null;
   /** The items this post offers, in the design's order (`postMenuItems`). */
   items: readonly PostMenuItemKind[];
   /** The why the destructive item acts on; null when the post has none. */
@@ -48,6 +48,7 @@ export function PostMenu({ postId, txUrl, items, whyId, onWhyDeleted, profilePat
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const busy = useRef(false);
+  const txUrl = useExplorerUrl("tx", txDigest);
 
   async function copyLink() {
     const link = `${window.location.origin}/p/${postId}`;
@@ -99,7 +100,7 @@ export function PostMenu({ postId, txUrl, items, whyId, onWhyDeleted, profilePat
             target="_blank"
           >
             <ExternalIcon />
-            View transaction on {EXPLORER_NAME}
+            View transaction
           </BlastMenuLinkItem>
         ) : null;
       // A visitor's report opens sign-in instead (§0.3); the link is its fallback.

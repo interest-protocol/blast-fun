@@ -10,7 +10,7 @@ import {
 import Decimal from "decimal.js";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Tile } from "#web/components/blast-ui/kit/Tile";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton";
 import {
@@ -174,7 +174,7 @@ function TradeRow({
     };
   }, [t.coin, checkpoint]);
   const positive = Number(t.profitUsd) > 0;
-  const url = explorerTransactionUrl("suivision", t.digest);
+  const url = useExplorerUrl("tx", t.digest);
   const sold = new Date(t.timestampMs);
   const coin = coinPagePath(t.coin);
   const date = sold.toLocaleDateString("en-US", {

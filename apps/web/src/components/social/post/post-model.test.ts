@@ -6,7 +6,7 @@ import type { FeedItem, FeedItemBacker } from "@blast/core/modules/social/contra
 import { feedItem, fixturePresale, FIXTURE_ADDRESS, FIXTURE_NOW } from "../../../../test/fixtures/social/feed-fixtures.ts";
 import { TRADE_STORY_MOVES, TRADE_STORY_SALES, tradeStoryItems } from "../../../../test/fixtures/social/home/trade-story.ts";
 import { coinMovesOf, whyNowLine } from "./coin-moves-model.ts";
-import { ago, count, durationWords, explorerAccountUrl, explorerTxUrl, fullDate, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
+import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
 import { canAddWhy, facepile, phoneThroughLine, postMenuItems, postView, whyPrompt } from "./post-model.ts";
 
 /** UI-03 (FEATURE-MAP §0.2, §3): the design's formats and every post variant's words, without a DOM. */
@@ -49,13 +49,11 @@ test("§0.2 relative time: now under 45 s, then minutes, hours and days, rounded
   assert.equal(durationWords(30_000), "1 minute");
 });
 
-test("§20: the explorer is Suiscan (mainnet); wallets get the prototype's gradient hue", () => {
+test("§20: a post keeps only a real digest for its explorer link; wallets get the prototype's gradient hue", () => {
   const digest = "8Fq".padEnd(44, "1");
-  assert.equal(explorerTxUrl(digest), `https://suiscan.xyz/mainnet/tx/${digest}`);
-  assert.equal(explorerTxUrl("not a digest"), null);
-  assert.equal(explorerTxUrl(null), null);
-  assert.equal(explorerAccountUrl(FIXTURE_ADDRESS), `https://suiscan.xyz/mainnet/account/${FIXTURE_ADDRESS}`);
-  assert.equal(explorerAccountUrl("0xabc"), null);
+  assert.equal(transactionDigest(digest), digest);
+  assert.equal(transactionDigest("not a digest"), null);
+  assert.equal(transactionDigest(null), null);
   // The prototype: sum of the short address's char codes mod 360.
   assert.equal(walletHue("0x1a2b…9f0e"), [..."0x1a2b…9f0e"].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360);
 });
@@ -74,7 +72,7 @@ test("§3.8 commit (named): name, verified, @handle, BLAST $2,000 [MRDN], the wh
   assert.equal(post.context, null);
   assert.equal(post.followCallsign, "mirachen");
   assert.equal(post.postId, "a-5000-1-0-0");
-  assert.equal(post.txUrl, `https://suiscan.xyz/mainnet/tx/${"8Fq".padEnd(44, "1")}`);
+  assert.equal(post.txDigest, "8Fq".padEnd(44, "1"));
   // Whole dollars on posts (the payload's two-place USD is rounded for display).
   assert.equal((view({ amounts: { ...feedItem().amounts!, usd: "2000.49" } })?.body as { amount: string }).amount, "$2,000");
   // Without USD, USDC reads at $1 (owner, 2026-11-14) and another quote in its coin; nobody through the post: no "blasted too".

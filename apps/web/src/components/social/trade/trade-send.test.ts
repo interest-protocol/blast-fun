@@ -145,7 +145,6 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     sub: "KSTL → USDC · Cetus",
     href: `https://suiscan.xyz/mainnet/tx/${built(quote, "blast", bytes).digest}`,
-    link: "View on Suiscan",
   });
   assert.deepEqual(h.played, ["sell"]);
   assert.equal(h.moved(), 1, "the balances read again");
