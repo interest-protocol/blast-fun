@@ -377,6 +377,15 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 | `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
 | `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
 
+### card-coin
+
+[card-coin.tsx](card-coin.tsx) · examples [card-coin.example.tsx](card-coin.example.tsx) · `/dev/ui#card-coin`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-coin-initial` | Coin with no logo | both |
+| `card-coin-sui` | Brand coin | both |
+
 ### header-extras
 
 [header-extras.tsx](header-extras.tsx) · examples [header-extras.example.tsx](header-extras.example.tsx) · `/dev/ui#header-extras`
