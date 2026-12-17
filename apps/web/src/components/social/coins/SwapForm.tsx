@@ -43,6 +43,12 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
+import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
+import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { useMarketFigures, type OrderQuote } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
+import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
+import { CoinIdentity } from "./CoinIdentity.tsx";
 import { useSwapWalletFunding, WalletFundingSwitch } from "./WalletFundingSwitch";
 
 /** What the sheet asks its host to trade: the quote the button showed, pinned (R3-31). */
@@ -409,6 +415,8 @@ export function useSwapFormControls({
   focusAmount?: boolean;
   draftSurface?: string;
   slippageBps?: number;
+  /** The wallet's coins, for Limit and DCA: they pay in the pool's quote coin whatever coin Market pays with. */
+  walletCoins?: readonly WalletCoinView[];
 }>, itemized = false) {
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -669,12 +677,50 @@ export function SwapForm(props: SwapFormProps) {
       {direction && <Seg aria-label="Trade direction" size="lg" disabled={locked}
         items={[{ value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }]} value={direction}
         onValueChange={next => { if (next !== direction) flip(); }} />}
+      <InlineOrders id={id} direction={direction} flip={flip} coin={direction === "sell" ? inCoin : outCoin}
+        walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <SwapPair directional={direction !== null} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
       <SwapFooter controls={controls} itemized={direction !== null} walletFee={props.walletFee}
         slippageBps={props.slippageBps} sessionPending={props.trading.sessionPending} />
+      </InlineOrders>
     </div>
   );
+}
+
+/**
+ * Market · Limit · DCA on a coin page's inline trade, as on a curve's rail: the tabs show once the
+ * page publishes the coin's live cap. Limit and DCA replace the market ticket (`children`) and trade
+ * against the pool's quote coin (owner rule 2026-12-17), whatever coin Market pays with.
+ */
+function InlineOrders({ id, direction, flip, coin, walletCoins, children }: Readonly<{
+  id: string; direction: "buy" | "sell" | null; flip: () => void; coin: WalletCoinView;
+  /** Null while the wallet's balances are read. */
+  walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
+}>) {
+  const quote = useMarketFigures(coin.coinType)?.quote ?? null;
+  const asset = direction && quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
+  const orders = useOrderTabs(asset, null, (side) => { if (side !== direction) flip(); });
+  if (!direction || !quote || orders.mode === "market" || !orders.market) return <>{orders.tabs}{children}</>;
+  const held = (type: string) => walletCoins?.find((entry) => sameCoin(entry.coinType, type))?.atoms ?? 0n;
+  const quoteCoin = walletCoins?.find((entry) => sameCoin(entry.coinType, quote.coinType)) ?? null;
+  return <>
+    {orders.tabs}
+    <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
+      balances={walletCoins ? { quote: held(quote.coinType), meme: held(coin.coinType) } : null}
+      payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
+  </>;
+}
+
+function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
+  return <OrderTicket {...useOrderTicket(props)} />;
+}
+
+/** The coin beside an order amount: the traded coin, or SUI (null). */
+function OrderUnit({ coin, quote }: Readonly<{ coin: WalletCoinView | null; quote: OrderQuote }>) {
+  return <span className={styles.amtUnit}>
+    <CoinIdentity coin={coin ?? { key: quote.coinType, coinType: quote.coinType, iconUrl: null, round: true, symbol: quote.symbol, name: quote.symbol }} compact showName={false} />
+  </span>;
 }
 
 /** A row's value, or a same-size placeholder while it is not known yet. */

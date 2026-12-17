@@ -1212,7 +1212,7 @@ Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), th
 
 [blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
 
-The coin's open limit and DCA orders, under the position: each row reads type and time left, then trigger and amount, then Cancel.
+The coin's open limit and DCA orders, under the position.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1220,6 +1220,7 @@ The coin's open limit and DCA orders, under the position: each row reads type an
 | `orders-empty` | No open orders | both |
 | `orders-empty-unsigned` | No DCA, limit orders not read yet | both |
 | `orders-open` | Three open orders | both |
+| `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
 

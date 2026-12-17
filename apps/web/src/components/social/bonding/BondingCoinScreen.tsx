@@ -300,9 +300,9 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null, quoteType }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
-  changeBps?: number | null; coinType?: string | null;
+  changeBps?: number | null; coinType?: string | null; quoteType?: string | null;
 }>) {
   const price = read?.price;
   const last = useLastPrice(price);
@@ -315,7 +315,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<>
       <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
-      <CoinOrdersLink coinType={coinType} capUsd={capUsd} units={units} currency={currency} price={price} />
+      <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} />
     </>}
     activity={activity} showCurrency={showCurrency} />;
 }
@@ -827,7 +827,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           share={share} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
-          activity={recent} />}
+          quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -1333,7 +1333,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={{ coinType: major ? null : coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
+                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
