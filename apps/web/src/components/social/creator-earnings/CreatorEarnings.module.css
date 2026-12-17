@@ -395,3 +395,4 @@
     opacity: .7;
   }
 }
+.embedded .disclosure { margin-inline-start: -0.625rem; align-self: flex-start; }
