@@ -13,8 +13,10 @@
     },
     "explorer": {
       "enum": [
+        "devxplorer",
         "suiscan",
-        "suivision"
+        "suivision",
+        "tide"
       ]
     },
     "sound": {

@@ -127,7 +127,7 @@
               "string",
               "null"
             ],
-            "pattern": "^https://(suiscan\\.xyz/mainnet/tx|suivision\\.xyz/txblock)/[1-9A-HJ-NP-Za-km-z]{32,44}$"
+            "pattern": "^https://((suiscan\\.xyz/mainnet/tx|suivision\\.xyz/txblock|tide\\.ad/tx)/[1-9A-HJ-NP-Za-km-z]{32,44}|devxplorer\\.io/\\?search=[1-9A-HJ-NP-Za-km-z]{32,44}&network=mainnet)$"
           }
         },
         "required": [
@@ -164,8 +164,10 @@
     },
     "explorer": {
       "enum": [
+        "devxplorer",
         "suiscan",
-        "suivision"
+        "suivision",
+        "tide"
       ]
     }
   },

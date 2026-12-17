@@ -36,7 +36,7 @@ import { SOCIAL_PRIVACY } from "./me.ts";
  * - `notifications` (OA-11) sets any of the eight switches; the others keep
  *   their value. An account that never changed one has them all on.
  */
-export const SOCIAL_EXPLORERS = ["suiscan", "suivision"] as const;
+export const SOCIAL_EXPLORERS = ["devxplorer", "suiscan", "suivision", "tide"] as const;
 export type SocialExplorer = (typeof SOCIAL_EXPLORERS)[number];
 /** The design's default (FEATURE-MAP §20). */
 export const DEFAULT_SOCIAL_EXPLORER: SocialExplorer = "suiscan";

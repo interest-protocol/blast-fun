@@ -21,7 +21,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
-import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
+import type { NotificationPreferenceKey, SocialExplorer, SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import styles from "./SettingsView.module.css";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -160,6 +160,13 @@ function HoldCoinControl({ value, coins, onChange }: Readonly<{ value: string | 
   );
 }
 
+/**
+ * The explorers this page offers. The account API also accepts DevXplorer
+ * and tide, which the new Settings page (on `dev`) offers; an account that
+ * chose one there still sees its choice here.
+ */
+const LISTED_EXPLORERS: readonly SocialExplorer[] = ["suiscan", "suivision"];
+
 /** Explorer: the shared select of the supported explorers. */
 function ExplorerControl({ value, onChange }: Readonly<{ value: SocialExplorer; onChange(explorer: SocialExplorer): void }>) {
   return (
@@ -167,12 +174,12 @@ function ExplorerControl({ value, onChange }: Readonly<{ value: SocialExplorer; 
       aria-label="Explorer"
       className={styles.explorer}
       onChange={(event) => {
-        const next = SOCIAL_EXPLORERS.find((explorer) => explorer === event.currentTarget.value);
+        const next = LISTED_EXPLORERS.find((explorer) => explorer === event.currentTarget.value);
         if (next && next !== value) onChange(next);
       }}
       value={value}
     >
-      {SOCIAL_EXPLORERS.map((explorer) => <option key={explorer} value={explorer}>{EXPLORER_NAMES[explorer]}</option>)}
+      {(LISTED_EXPLORERS.includes(value) ? LISTED_EXPLORERS : [...LISTED_EXPLORERS, value]).map((explorer) => <option key={explorer} value={explorer}>{EXPLORER_NAMES[explorer]}</option>)}
     </SelectField>
   );
 }
