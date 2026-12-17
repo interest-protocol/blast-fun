@@ -32,8 +32,7 @@ export function postMeta(post: Pick<PostView, "author" | "ago" | "open">): strin
 export function PostBody({ post, frame, onToggle }: Readonly<{ post: PostView; frame: PostFrame; onToggle: () => void }>) {
   if (!post.head && !post.text) return null;
   return (
-    <BoardAction surface={frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.body} aria-expanded={post.open}
-      aria-label={frame === "desktop" ? post.label : undefined} onClick={onToggle}>
+    <BoardAction surface={frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.body} aria-expanded={post.open} onClick={onToggle}>
       {post.head ? (
         <span className={clsx(styles.head, "num")} data-k={post.headKind}>
           {post.head}
@@ -49,14 +48,18 @@ export function PostBody({ post, frame, onToggle }: Readonly<{ post: PostView; f
  * The coin well, one for every frame and every row: the coin on the left, its market cap (or
  * price) and the day's change in fixed columns on the right, so the figures of every row line up
  * even when one is missing; the curve under them while it fills. The whole well opens the coin.
+ * On a phone it also spans the avatar column, so the figures stay beside the coin on a small phone.
  */
 export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: PostFrame }>) {
   const figure = coin.marketCap ?? coin.price;
   const mark = frame === "desktop"
     ? <PostArt logo={coin.logo} small symbol={coin.symbol} />
     : <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={tileTint(coin.tone)} toneKey={coin.toneKey} />;
+  // Spoken in the order it is seen: the ticker, the name, the figures, the curve.
+  const label = coin.curve === null ? coinWords(coin, "phone", true) : `${coinWords(coin, "phone", true)}, curve ${Math.floor(coin.curve)}% filled`;
   return (
-    <PositionWell compact href={coin.href} label={coin.curve === null ? coinWords(coin, frame) : `${coinWords(coin, frame)}, curve ${Math.floor(coin.curve)}% filled`}
+    <div className={clsx(styles.wellSlot, frame === "phone" && styles.wide)}>
+    <PositionWell compact href={coin.href} label={label}
       foot={coin.curve === null ? null : <Curve percent={coin.curve} />}
       position={{
         mark,
@@ -80,6 +83,7 @@ export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: Post
           },
         ],
       }} />
+    </div>
   );
 }
 

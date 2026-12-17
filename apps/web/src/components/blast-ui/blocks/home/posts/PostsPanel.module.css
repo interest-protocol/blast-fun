@@ -29,10 +29,11 @@
   background: none;
   box-shadow: inset 0 -1px 0 var(--hair);
 }
-[data-blast-ui] .feedList :global(.hp):last-child { box-shadow: none; }
+[data-blast-ui] .feedList :global(.hp):first-child { border-start-start-radius: var(--rd-l); border-start-end-radius: var(--rd-l); }
+[data-blast-ui] .feedList :global(.hp):last-child { border-end-start-radius: var(--rd-l); border-end-end-radius: var(--rd-l); box-shadow: none; }
 [data-blast-ui] .feedList :global(.hp):has(:global(.hp-open):active) { transform: none; background: var(--chip); }
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .feedList :global(.hp):hover { box-shadow: inset 0 -1px 0 var(--hair); }
+  [data-blast-ui] .feedList :global(.hp):hover { background: var(--raised); box-shadow: inset 0 -1px 0 var(--hair); }
   [data-blast-ui] .feedList :global(.hp):last-child:hover { box-shadow: none; }
 }
 

@@ -5,10 +5,16 @@
  * one nested surface.
  */
 
-[data-blast-ui] .main:global(.hp-main) {
-  container-type: inline-size;
-  gap: 0.5rem;
-}
+[data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
+
+/*
+ * The well's figures answer to the well's own width. The query container is this slot, not the
+ * row: a container contains layout, which would shrink the row-wide press target to one column.
+ */
+.wellSlot { container-type: inline-size; min-width: 0; }
+
+/* On a phone the well spans the avatar column (2.5rem and its .75rem gap), so MC and 24h stay beside the coin at 320. */
+.wellSlot.wide { margin-inline-start: calc(-2.5rem - 0.75rem); }
 
 /* The headline and words sit 4px under the name, not a full gap. */
 [data-blast-ui] .main > .body:global(.hp-open) {
@@ -87,7 +93,7 @@
   height: 0.25rem;
   overflow: hidden;
   border-radius: var(--rd-f);
-  background: var(--track);
+  background: var(--hair-2);
 }
 
 .fill {
@@ -181,7 +187,7 @@
   height: 1.125rem;
 }
 
-[data-blast-ui] .footer :global(.hp-qb.k-qbuy) { margin: 0; }
+[data-blast-ui] .footer.footer :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
 /* The kit slides a row's buy in from 4px on hover; here it is always shown, so it rests on the well's edge. */
 [data-blast-ui] .footer :global(.k-qbuy):not(:active) { transform: none; }
 
@@ -210,4 +216,9 @@
 }
 
 .reason { color: var(--ink); font-weight: 650; }
+
+/* On a phone the time sits under the reason, so the head clears the mark before the full-width well. */
+@media (max-width: 760px) {
+  .signalHead { flex-direction: column; }
+}
 .when { color: var(--muted); font-size: 0.8125rem; }

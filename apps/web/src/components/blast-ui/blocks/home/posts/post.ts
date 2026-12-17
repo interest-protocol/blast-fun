@@ -132,10 +132,11 @@ export function replyWords(count: number, form: "desktop" | "phone" = "desktop")
  * The coin link's spoken name. Desktop: "STONE, market cap $48.2K, +12.4% in 24 hours"; phone:
  * "Stone Cut, STONE, market cap $48.2K, +12.4%". A coin without a market cap says its price.
  */
-export function coinWords(coin: PostCoin, form: "desktop" | "phone"): string {
+export function coinWords(coin: PostCoin, form: "desktop" | "phone", tickerFirst = false): string {
   const figure = coin.marketCap ? `market cap ${coin.marketCap}` : coin.price ? `price ${coin.price}` : null;
-  const change = coin.change ? (form === "desktop" ? `${coin.change.text} in 24 hours` : coin.change.text) : null;
-  return [form === "phone" ? coin.name : null, coin.symbol, figure, change].filter(Boolean).join(", ");
+  const change = coin.change ? (form === "desktop" || tickerFirst ? `${coin.change.text} in 24 hours` : coin.change.text) : null;
+  const names = tickerFirst ? [coin.symbol, coin.name] : [form === "phone" ? coin.name : null, coin.symbol];
+  return [...names, figure, change].filter(Boolean).join(", ");
 }
 
 /** "1 reply", "6 replies". */

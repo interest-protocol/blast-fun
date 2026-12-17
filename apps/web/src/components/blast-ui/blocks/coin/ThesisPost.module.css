@@ -87,7 +87,7 @@
   margin-block-start: .25rem;
   padding: .75rem;
   border-radius: var(--rd-l);
-  background: var(--raised);
+  background: var(--track);
   color: inherit;
 }
 
@@ -109,6 +109,8 @@
 
 .compact .lead { gap: .5rem; }
 
+.mark { display: flex; flex: 0 0 auto; }
+
 /* The whole well opens the coin; it sits over a row-wide press target. */
 .link {
   position: relative;
@@ -123,10 +125,10 @@
   outline-offset: .125rem;
 }
 
-.link:active { background: var(--chip); }
+.link:active { background: var(--hair); }
 
 @media (hover: hover) and (pointer: fine) {
-  .link:hover { background: var(--chip); }
+  .link:hover { background: var(--hair); }
 }
 
 .lead {
@@ -205,8 +207,13 @@
   .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
 }
 
-/* A compact well keeps two figures beside the coin down to 17rem, then stacks them in two fixed columns. */
-@container (max-width: 17rem) {
+/* On the narrowest compact wells the ticker and name stand in for the logo, so the figures keep their columns beside them. */
+@container (max-width: 18rem) {
+  .compact .mark { display: none; }
+}
+
+/* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */
+@container (max-width: 16rem) {
   .compact > .row {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, var(--t-stat)) minmax(0, 1fr);

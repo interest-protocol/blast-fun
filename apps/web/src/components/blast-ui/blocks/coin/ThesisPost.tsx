@@ -105,7 +105,7 @@ export function PositionWell({ position, href, label, foot, compact }: Readonly<
     <>
       <span className={styles.row} data-stats={Math.min(position.stats.length, 3)}>
         <span className={styles.lead}>
-          {position.mark}
+          {position.mark ? <span className={styles.mark}>{position.mark}</span> : null}
           <span className={styles.leadText}>
             <b>{position.title}</b>
             {position.sub ? <small>{position.sub}</small> : null}
