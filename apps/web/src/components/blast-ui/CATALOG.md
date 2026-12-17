@@ -898,6 +898,34 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 ## Layer 3: blocks
 
+### AgentSignView
+
+[blocks/agent/AgentSignView.tsx](blocks/agent/AgentSignView.tsx) · examples [blocks/agent/AgentSignView.example.tsx](blocks/agent/AgentSignView.example.tsx) · `/dev/ui#blocks/agent/AgentSignView`
+
+The Blast agent's vault action for the owner's Main wallet to sign: what moves, from which AI wallet, at what gas, and one primary action whose reason line names what blocks it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `agent-sign-signed-out` | Signed out | both |
+| `agent-sign-session` | Session starting | both |
+| `agent-sign-wallet` | Waiting for wallet | both |
+| `agent-sign-checking` | Checking Sui | both |
+| `agent-sign-read-failed` | Read failed | both |
+| `agent-sign-ai-failed` | AI wallet read failed | both |
+| `agent-sign-no-ai` | No AI wallet | both |
+| `agent-sign-privy` | Wallet session | both |
+| `agent-sign-account` | Another account | both |
+| `agent-sign-stale` | Expired | both |
+| `agent-sign-vault` | Not the AI wallet’s vault | both |
+| `agent-sign-alias` | Main not linked | both |
+| `agent-sign-ready` | Ready | both |
+| `agent-sign-revoke` | Revoke | both |
+| `agent-sign-signing` | Signing | both |
+| `agent-sign-error` | Wallet declined | both |
+| `agent-sign-success` | Successful | both |
+| `agent-sign-failure` | Failed on Sui | both |
+| `agent-sign-unknown` | Not shown yet | both |
+
 ### AllocationDonut
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`

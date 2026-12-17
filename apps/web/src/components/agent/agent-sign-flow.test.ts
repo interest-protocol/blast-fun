@@ -18,6 +18,8 @@ test("the review names the first thing that blocks the press", () => {
   assert.equal(reviewReason(base), null);
   assert.equal(reviewReason({ ...base, readFailed: true, aiFailed: true }), R.read);
   assert.equal(reviewReason({ ...base, aiFailed: true }), R.aiRead);
+  assert.equal(reviewReason({ ...base, aiFailed: true, privyWallet: false }), R.privy);
+  assert.equal(reviewReason({ ...base, aiFailed: true, main: null }), R.noWallet);
   assert.equal(reviewReason({ ...base, main: null, walletPending: true }), R.wallet);
   assert.equal(reviewReason({ ...base, main: null }), R.noWallet);
   assert.equal(reviewReason({ ...base, privyWallet: false }), R.privy);
@@ -60,19 +62,20 @@ function deps(wallet: { address: string | null; signer: string } | null, aiWalle
 test("the press re-reads and refuses before signing when anything changed", async () => {
   const other = normalizeSuiAddress("0x" + "3".repeat(64));
   const cases = [
-    [deps({ address: other, signer: "privy" }, ai), R.alias],
-    [deps({ address: main, signer: "privy" }, ai, { ...view, epoch: 901n }), R.stale],
-    [deps({ address: main, signer: "privy" }, null), R.account],
-    [deps({ address: main, signer: "external" }, ai), "Your wallet changed. Nothing was sent."],
-    [deps(null, ai), "Your wallet changed. Nothing was sent."],
+    // A fresh read that no longer allows the press hands back to the review.
+    [deps({ address: other, signer: "privy" }, ai), null],
+    [deps({ address: main, signer: "privy" }, ai, { ...view, epoch: 901n }), null],
+    [deps({ address: main, signer: "privy" }, null), null],
+    [deps({ address: main, signer: "external" }, ai), { phase: "error", message: "Your wallet changed. Nothing was sent." }],
+    [deps(null, ai), { phase: "error", message: "Your wallet changed. Nothing was sent." }],
   ] as const;
-  for (const [run, message] of cases) {
+  for (const [run, result] of cases) {
     // @ts-expect-error: the stub wallet carries only the fields the press reads.
-    assert.deepEqual(await approveOwnerAction(run.deps), { phase: "error", message });
+    assert.deepEqual(await approveOwnerAction(run.deps), result);
     assert.equal(run.asked(), false);
   }
   const reads = deps({ address: main, signer: "privy" }, ai);
   // @ts-expect-error: the stub wallet carries only the fields the press reads.
-  assert.deepEqual(await approveOwnerAction(reads.deps), { phase: "error", message: "Your wallet changed. Nothing was sent." });
+  assert.deepEqual(await approveOwnerAction(reads.deps), { phase: "error", message: "Your Blast wallet is not ready. Reload and try again." });
   assert.equal(reads.asked(), true);
 });

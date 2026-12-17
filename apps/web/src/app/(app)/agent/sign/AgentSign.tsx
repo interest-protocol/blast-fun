@@ -8,6 +8,7 @@ import { approveOwnerAction, reviewReason } from "#web/components/agent/agent-si
 import { checkOwnerAction, fragmentBytes, readChain, readiness, suiText, typeName, type CheckedAction } from "#web/components/agent/owner-action.ts";
 import { AgentSignView, type AgentSignStep } from "#web/components/blast-ui/blocks/agent/AgentSignView.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
@@ -100,8 +101,16 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
       return status.aiWallet?.address ?? null;
     },
   };
+  const privyWallet = wallet.wallet?.signer === "privy";
   const chain = useQuery({ ...chainQuery, staleTime: 15_000 }, queries);
-  const ai = useQuery({ ...aiQuery, enabled: signedIn, staleTime: 60_000, retry: 1 }, queries);
+  // Only a Blast wallet has the account token the AI wallet read needs.
+  const ai = useQuery({ ...aiQuery, enabled: signedIn && privyWallet, staleTime: 60_000, retry: 1 }, queries);
+  const explorer = useExplorerUrl("tx", checked.digest);
+  const done = useRef(false);
+  // The kept link is spent once sent; dropped when the page goes, so the receipt stays meanwhile.
+  useEffect(() => () => {
+    if (done.current) store(null);
+  }, []);
 
   const main = wallet.wallet?.address ? normalizeSuiAddress(wallet.wallet.address) : null;
   const ready = chain.data && main && ai.data ? readiness(checked, chain.data, main, ai.data) : null;
@@ -111,7 +120,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
     aiFailed: ai.isError,
     main,
     walletPending: wallet.isPending,
-    privyWallet: wallet.wallet?.signer === "privy",
+    privyWallet,
     aiWallet: ai.data,
     ready,
   });
@@ -136,13 +145,17 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
       signer: (fresh) => blastWalletSigner(fresh, (at) => privy.current?.signer(at) ?? null),
       client: createMainnetClient,
     });
-    if (next.phase === "done") store(null);
-    setOutcome(next);
+    if (next?.phase === "done") {
+      done.current = true;
+      setOutcome({ ...next, explorer });
+    } else {
+      setOutcome(next);
+    }
   }
 
   const step: AgentSignStep = gate.sessionPending ? { phase: "session" }
     : !gate.signedIn ? { phase: "signed-out" }
-    : outcome ?? { phase: "review", reason, ...(readFailed || ai.isError ? { retry } : {}) };
+    : outcome ?? { phase: "review", reason, ...(readFailed || (privyWallet && ai.isError) ? { retry } : {}) };
   const { action } = checked;
   return <>
     <AgentSignView

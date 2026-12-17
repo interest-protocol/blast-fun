@@ -53,81 +53,92 @@ function u64(bytes: Uint8Array): bigint {
   return value;
 }
 
+type TxData = ReturnType<Transaction["getData"]>;
+type Policy = Readonly<{ package: string; chain: string; maxGasBudget: bigint; maxGasPrice: bigint }>;
+type MoveCall = Extract<TxData["commands"][number], { $kind: "MoveCall" }>["MoveCall"];
+
+/** The transaction data, only when the bytes are its canonical encoding. */
+function canonicalData(bytes: Uint8Array): TxData | null {
+  try {
+    const data = Transaction.from(bytes).getData();
+    const again = TransactionDataBuilder.restore(data).build();
+    return again.length === bytes.length && again.every((byte, i) => byte === bytes[i]) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The sender and gas budget when the sender pays its own gas within the limits. */
+function checkGas(data: TxData, policy: Policy): Readonly<{ sender: string; budget: bigint }> | null {
+  const sender = data.sender ? normalizeSuiAddress(data.sender) : null;
+  const gas = data.gasData;
+  const budget = gas.budget === null ? 0n : BigInt(gas.budget);
+  const price = gas.price === null ? 0n : BigInt(gas.price);
+  if (!sender || !gas.owner || normalizeSuiAddress(gas.owner) !== sender) return null;
+  const inBounds = budget > 0n && budget <= policy.maxGasBudget && price > 0n && price <= policy.maxGasPrice;
+  return inBounds ? { sender, budget } : null;
+}
+
+/** The epoch window: this chain, no timestamps, at most two epochs. */
+function checkEpochs(data: TxData, policy: Policy): Readonly<{ minEpoch: bigint; maxEpoch: bigint }> | null {
+  const valid = data.expiration?.$kind === "ValidDuring" ? data.expiration.ValidDuring : null;
+  if (!valid || valid.chain !== policy.chain || valid.minTimestamp !== null || valid.maxTimestamp !== null) return null;
+  if (valid.minEpoch === null || valid.maxEpoch === null) return null;
+  const minEpoch = BigInt(valid.minEpoch);
+  const maxEpoch = BigInt(valid.maxEpoch);
+  return maxEpoch >= minEpoch && maxEpoch <= minEpoch + 1n ? { minEpoch, maxEpoch } : null;
+}
+
+/** The one vault call, with the vault as mutable shared input 0 and first argument. */
+function vaultCall(data: TxData, policy: Policy): Readonly<{ call: MoveCall; vault: string }> | null {
+  const [command, ...rest] = data.commands;
+  const call = command?.$kind === "MoveCall" ? command.MoveCall : null;
+  if (rest.length || !call || normalizeSuiAddress(call.package) !== policy.package || call.module !== "vault") return null;
+  const input = data.inputs[0];
+  const shared = input?.$kind === "Object" && input.Object.$kind === "SharedObject" ? input.Object.SharedObject : null;
+  const first = call.arguments[0];
+  if (!shared?.mutable || first?.$kind !== "Input" || first.Input !== 0) return null;
+  return { call, vault: normalizeSuiAddress(shared.objectId) };
+}
+
+function withdrawAction(data: TxData, call: MoveCall, vault: string): OwnerAction | null {
+  const second = call.arguments[1];
+  const amountInput = data.inputs[1];
+  const raw = amountInput?.$kind === "Pure" ? fromBase64(amountInput.Pure.bytes) : null;
+  const shaped = call.typeArguments.length === 0 && call.arguments.length === 2 && data.inputs.length === 2;
+  if (!shaped || second?.$kind !== "Input" || second.Input !== 1 || raw?.length !== 8) return null;
+  const amount = u64(raw);
+  return amount > 0n ? { kind: "withdraw", vault, amount } : null;
+}
+
+function revokeAction(data: TxData, call: MoveCall, vault: string): OwnerAction | null {
+  const [venueType, quoteType] = call.typeArguments;
+  if (call.typeArguments.length !== 2 || call.arguments.length !== 1 || data.inputs.length !== 1 || !venueType || !quoteType) return null;
+  try {
+    return { kind: "revoke", vault, venueType: normalizeStructTag(venueType), quoteType: normalizeStructTag(quoteType) };
+  } catch {
+    // A primitive or vector type argument is no venue or coin.
+    return null;
+  }
+}
+
 /**
  * The action these bytes carry, or null unless they are exactly one vault
  * withdrawal or strategy revoke of the pinned package, sent and paid for by
  * one address, within the gas limits, on mainnet.
  */
-export function checkOwnerAction(bytes: Uint8Array, policy = OWNER_ACTION_POLICY): CheckedAction | null {
-  let data: ReturnType<Transaction["getData"]>;
-  try {
-    data = Transaction.from(bytes).getData();
-    const again = TransactionDataBuilder.restore(data).build();
-    if (again.length !== bytes.length || again.some((byte, i) => byte !== bytes[i])) return null;
-  } catch {
-    return null;
-  }
-  const sender = data.sender ? normalizeSuiAddress(data.sender) : null;
-  const gas = data.gasData;
-  const budget = gas.budget === null ? 0n : BigInt(gas.budget);
-  const price = gas.price === null ? 0n : BigInt(gas.price);
-  if (
-    !sender ||
-    !gas.owner ||
-    normalizeSuiAddress(gas.owner) !== sender ||
-    budget <= 0n ||
-    budget > policy.maxGasBudget ||
-    price <= 0n ||
-    price > policy.maxGasPrice
-  ) {
-    return null;
-  }
-  const valid = data.expiration?.$kind === "ValidDuring" ? data.expiration.ValidDuring : null;
-  if (!valid || valid.chain !== policy.chain || valid.minTimestamp !== null || valid.maxTimestamp !== null || valid.minEpoch === null || valid.maxEpoch === null) {
-    return null;
-  }
-  const minEpoch = BigInt(valid.minEpoch);
-  const maxEpoch = BigInt(valid.maxEpoch);
-  if (maxEpoch < minEpoch || maxEpoch > minEpoch + 1n) return null;
-
-  const [command, ...rest] = data.commands;
-  const call = command?.$kind === "MoveCall" ? command.MoveCall : null;
-  if (rest.length || !call || normalizeSuiAddress(call.package) !== policy.package || call.module !== "vault") return null;
-  const vaultInput = data.inputs[0];
-  const shared = vaultInput?.$kind === "Object" && vaultInput.Object.$kind === "SharedObject" ? vaultInput.Object.SharedObject : null;
-  const first = call.arguments[0];
-  if (!shared || !shared.mutable || first?.$kind !== "Input" || first.Input !== 0) return null;
-  const vault = normalizeSuiAddress(shared.objectId);
-  const base = { sender, digest: TransactionDataBuilder.getDigestFromBytes(bytes), minEpoch, maxEpoch, gasBudget: budget };
-
-  if (call.function === "withdraw") {
-    const second = call.arguments[1];
-    const amountInput = data.inputs[1];
-    const raw = amountInput?.$kind === "Pure" ? fromBase64(amountInput.Pure.bytes) : null;
-    if (
-      call.typeArguments.length !== 0 ||
-      call.arguments.length !== 2 ||
-      data.inputs.length !== 2 ||
-      second?.$kind !== "Input" ||
-      second.Input !== 1 ||
-      raw?.length !== 8
-    ) {
-      return null;
-    }
-    const amount = u64(raw);
-    return amount > 0n ? { ...base, action: { kind: "withdraw", vault, amount } } : null;
-  }
-  if (call.function === "revoke_strategy") {
-    const [venueType, quoteType] = call.typeArguments;
-    if (call.typeArguments.length !== 2 || call.arguments.length !== 1 || data.inputs.length !== 1 || !venueType || !quoteType) return null;
-    try {
-      return { ...base, action: { kind: "revoke", vault, venueType: normalizeStructTag(venueType), quoteType: normalizeStructTag(quoteType) } };
-    } catch {
-      // A primitive or vector type argument is no venue or coin.
-      return null;
-    }
-  }
-  return null;
+export function checkOwnerAction(bytes: Uint8Array, policy: Policy = OWNER_ACTION_POLICY): CheckedAction | null {
+  const data = canonicalData(bytes);
+  const gas = data ? checkGas(data, policy) : null;
+  const epochs = data ? checkEpochs(data, policy) : null;
+  const target = data ? vaultCall(data, policy) : null;
+  if (!data || !gas || !epochs || !target) return null;
+  const { call, vault } = target;
+  const action = call.function === "withdraw" ? withdrawAction(data, call, vault)
+    : call.function === "revoke_strategy" ? revokeAction(data, call, vault)
+    : null;
+  if (!action) return null;
+  return { action, sender: gas.sender, digest: TransactionDataBuilder.getDigestFromBytes(bytes), ...epochs, gasBudget: gas.budget };
 }
 
 const AddressAliases = bcs.struct("AddressAliases", {
@@ -160,7 +171,7 @@ export type ChainView = Readonly<{
 const vaultFields = bcs.struct("VaultHead", { id: bcs.Address, owner: bcs.Address });
 
 /** Reads the epoch, the sender's alias set and the vault in one pass. */
-export async function readChain(client: ClientWithCoreApi, checked: CheckedAction, policy = OWNER_ACTION_POLICY): Promise<ChainView> {
+export async function readChain(client: ClientWithCoreApi, checked: CheckedAction, policy: Policy = OWNER_ACTION_POLICY): Promise<ChainView> {
   const setId = aliasSetId(checked.sender);
   const [{ systemState }, { objects }] = await Promise.all([
     client.core.getCurrentSystemState(),

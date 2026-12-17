@@ -71,6 +71,7 @@ import kitTransactionDelayDialog from "#web/components/blast-ui/kit/TransactionD
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
+import blocksAgentAgentSignView from "#web/components/blast-ui/blocks/agent/AgentSignView.example.tsx";
 import blocksCoinAllocationDonut from "#web/components/blast-ui/blocks/coin/AllocationDonut.example.tsx";
 import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSummary.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
@@ -263,6 +264,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
+  ...withSource(blocksAgentAgentSignView, { component: "AgentSignView", path: "src/components/blast-ui/blocks/agent/AgentSignView.tsx", layer: 3 }),
   ...withSource(blocksCoinAllocationDonut, { component: "AllocationDonut", path: "src/components/blast-ui/blocks/coin/AllocationDonut.tsx", layer: 3 }),
   ...withSource(blocksCoinBondSummary, { component: "BondSummary", path: "src/components/blast-ui/blocks/coin/BondSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),

@@ -19,7 +19,7 @@ export type AgentSignStep =
   | Readonly<{ phase: "signed-out" | "session" | "signing" }>
   | Readonly<{ phase: "review"; reason: string | null; retry?: () => void }>
   | Readonly<{ phase: "error"; message: string }>
-  | Readonly<{ phase: "done"; executed: "success" | "failure" | "unknown"; explorer: string }>;
+  | Readonly<{ phase: "done"; executed: "success" | "failure" | "unknown"; explorer: string | null }>;
 
 const DONE_TITLE = {
   success: "Successful",
@@ -69,7 +69,7 @@ function AgentSignDone({ step }: Readonly<{ step: Extract<AgentSignStep, { phase
   return <EmptyState
     title={DONE_TITLE[step.executed]}
     role={step.executed === "success" ? undefined : "alert"}
-    action={<KitButtonLink href={step.explorer} target="_blank" rel="noreferrer">View transaction</KitButtonLink>}
+    action={step.explorer ? <KitButtonLink href={step.explorer} target="_blank" rel="noreferrer">View transaction</KitButtonLink> : undefined}
   />;
 }
 
