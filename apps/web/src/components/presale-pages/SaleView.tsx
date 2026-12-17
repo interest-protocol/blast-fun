@@ -1395,7 +1395,9 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   const about = <SaleAbout name={sale.name} tagline={metadata?.tagline?.trim()} />;
   const tabs = saleDetailTabs(props, about);
   const fallback = tabs[0]!.value;
-  const preferred = selected ?? (!historyLink && hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : fallback);
+  // An activity link still lands on the sale's record; otherwise a pending allocation, then Supply.
+  const linked = historyLink ? "history" : hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : fallback;
+  const preferred = selected ?? linked;
   const active = tabs.some(tab => tab.value === preferred) ? preferred : fallback;
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover, false)}

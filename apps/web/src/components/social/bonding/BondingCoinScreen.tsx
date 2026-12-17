@@ -1179,7 +1179,8 @@ function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ mark
   if (!about && !tabs.length) return null;
   return <div className={styles.details}>
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
-      {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} /> : tabs[0]?.panel}
+      {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
+        : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
       {about}
     </section>
   </div>;
