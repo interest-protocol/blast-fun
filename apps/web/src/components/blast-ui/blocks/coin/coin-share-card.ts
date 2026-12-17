@@ -123,12 +123,12 @@ export type CardProgress = NonNullable<ReturnType<typeof progressText>>;
 /** Everything the artwork writes, laid out: the component only draws it. */
 export function cardText(model: CoinShareModel, note: string) {
   const stage = STAGE[model.stage];
-  const ticker = model.symbol.length <= 16 ? "$" + model.symbol : model.symbol.slice(0, 15) + "…";
+  const ticker = model.symbol.length <= 16 ? "$" + model.symbol : "$" + model.symbol.slice(0, 14) + "…";
   const name = model.name && model.name !== model.symbol ? model.name : "";
   const cap = model.cap ?? "—";
   const burn = model.sellBurnBps ? burnText(model.sellBurnBps) : null;
   const progress = progressText(model);
-  const lines = wrapNote(note, NOTE_WIDTH, NOTE_SIZE).map(text => ({ text, squeeze: textWidth(text, NOTE_SIZE) > NOTE_WIDTH }));
+  const lines = wrapNote(note, NOTE_WIDTH, NOTE_SIZE).map((text, i) => ({ id: i ? "second" : "first", text, squeeze: textWidth(text, NOTE_SIZE) > NOTE_WIDTH }));
   const label = ["Blast", ticker, model.quote ? "paired with " + model.quote : "", stage.label, "Market cap " + cap,
     progress?.figure ? progress.title + " " + progress.figure : "", progress?.left ?? "", progress?.right ?? "", burn ?? "", note]
     .filter(Boolean).join(", ");

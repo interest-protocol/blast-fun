@@ -751,7 +751,9 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
   const returns = useCoinReturns(view.identity.coinType, changeBps, chart, stats, priceRead, units);
-  const rate = useCoinPriceCurrency()?.rate;
+  const currency = useCoinPriceCurrency();
+  // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
+  const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -763,7 +765,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           </>}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
-          share={shareModel(page, view, details, price?.price, rate)} />}
+          share={share} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           activity={recent} />}

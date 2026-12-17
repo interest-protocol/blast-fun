@@ -1,5 +1,5 @@
 import { exactAtoms, exactDecimal, exactText, multiplyExact, numShortExact, type Exact } from "@blast/core/lib/exact-amount.ts";
-import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
+import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
@@ -22,7 +22,7 @@ export type CoinShareInput = Readonly<{
   opening: bigint | null;
   terminal: bigint | null;
   economics: MarketEconomics | null | undefined;
-  /** The latest pool price, in quote atoms per token atom. */
+  /** The latest price the page shows, in quote atoms per token atom; null when it shows none. */
   price: string | null | undefined;
   /** USD per whole quote coin, when the quote has a rate. */
   rate: string | null | undefined;
@@ -54,7 +54,8 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
   if (!coinType || !page.confirmed) return null;
   const rate = exactDecimal(input.rate) ?? null;
   const inputs = economics?.inputs;
-  const now = fdvInQuote(input.price ?? economics?.price ?? null, inputs?.currencySupply, inputs?.quoteDecimals);
+  // The coins in circulation, as the page headline counts them: burns and coins at 0x0 are out.
+  const now = fdvInQuote(input.price ?? null, liveSupplyAtoms(inputs), inputs?.quoteDecimals);
   const atoms = (value: bigint | null) => value === null || quoteDecimals === null ? null : exactAtoms(value, quoteDecimals);
   return {
     coinType,

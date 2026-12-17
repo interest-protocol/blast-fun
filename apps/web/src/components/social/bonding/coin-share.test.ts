@@ -7,19 +7,20 @@ import { coinShareModel, type CoinShareInput } from "./coin-share.ts";
 import { CARD_NOTE_LIMIT, shortNote, wrapNote } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 const page = (sellBurnBps: bigint) => ({ confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
-const economics = { price: "0.000002", inputs: { currencySupply: 1_000_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
+const economics = { price: "0.000002", inputs: { currencySupply: 1_200_000_000_000_000_000n, pendingBurnTotal: 150_000_000_000_000_000n, balance0x0: 50_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
 
 const input = (over: Partial<CoinShareInput> = {}): CoinShareInput => ({
   page: page(200n), coinType: "0xabc::qsui::QSUI", symbol: "QSUI", name: "Quantum SUI", iconUrl: null,
-  quoteSymbol: "ONE", quoteDecimals: 9, lifecycle: "trading", progress: 41, economics, price: null,
+  quoteSymbol: "ONE", quoteDecimals: 9, lifecycle: "trading", progress: 41, economics, price: "0.000002",
   opening: 180_000n * 10n ** 9n, terminal: 2_900_000n * 10n ** 9n, rate: null, description: null, ...over,
 });
 
-test("caps read in dollars with a quote rate, in the quote coin without one", () => {
+test("the cap counts circulating coins, in dollars with a quote rate and in the quote coin without one", () => {
   const quoted = coinShareModel(input())!;
   assert.deepEqual([quoted.cap, quoted.start, quoted.end, quoted.quote], ["2K\u00a0ONE", "180K\u00a0ONE", "2.9M\u00a0ONE", "ONE"]);
   const usd = coinShareModel(input({ rate: "2", quoteSymbol: "SUI" }))!;
   assert.deepEqual([usd.cap, usd.start, usd.end, usd.quote], ["$4K", "$360K", "$5.8M", null]);
+  assert.equal(coinShareModel(input({ price: null }))!.cap, null);
 });
 
 test("the sell burn shows only while the coin trades on its curve", () => {

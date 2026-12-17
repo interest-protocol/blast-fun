@@ -52,7 +52,7 @@ function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShar
     <text x="44" y="262" fontSize="30" fill={ink.subtle}>Market cap</text>
     <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>
     {t.progress && <Progress progress={t.progress} />}
-    {t.lines.map((line, i) => <text key={line.text} x="44" y={600 + i * 40} fontSize="30" fill={ink.ink}
+    {t.lines.map((line, i) => <text key={line.id} x="44" y={600 + i * 40} fontSize="30" fill={ink.ink}
       textLength={line.squeeze ? NOTE_WIDTH : undefined} lengthAdjust={line.squeeze ? "spacingAndGlyphs" : undefined}>{line.text}</text>)}
     {model.url.length <= 213 && <g transform="translate(961 418)">
       <rect x="-7" y="-7" width="209" height="209" rx="22" fill={ink.white} />
@@ -96,11 +96,18 @@ function useCardFile(art: React.RefObject<SVGSVGElement | null>, key: string | n
   return made?.key === key ? made : null;
 }
 
+/** The PNG and link for the system share sheet, or null where this browser cannot share them. */
+function sharePayload(made: MadeCard | null, card: CoinShareModel): ShareData | null {
+  if (!made?.file || typeof navigator === "undefined" || typeof navigator.canShare !== "function") return null;
+  const data = { files: [made.file], title: `$${card.symbol} on Blast`, url: card.url };
+  return navigator.canShare(data) ? data : null;
+}
+
 async function shareOrCopy(made: MadeCard | null, card: CoinShareModel): Promise<string> {
-  const file = made?.file;
+  const payload = sharePayload(made, card);
   try {
-    if (file && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: `$${card.symbol} on Blast`, url: card.url });
+    if (payload) {
+      await navigator.share(payload);
       return "";
     }
     await navigator.clipboard.writeText(card.url);
@@ -130,6 +137,7 @@ export function CoinShare({ model, triggerClassName }: Readonly<{ model: CoinSha
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const [shown, setShown] = useState<CoinShareModel | null>(null);
+  const [opened, setOpened] = useState(0);
   const [note, setNote] = useState(model.note);
   const [feedback, setFeedback] = useState("");
   const card = shown ?? model;
@@ -137,10 +145,11 @@ export function CoinShare({ model, triggerClassName }: Readonly<{ model: CoinSha
   const ref = useRef<SVGSVGElement>(null);
   const noteId = useId();
   const name = cardFileName(card.symbol);
-  const made = useCardFile(ref, shown && !logo.pending ? JSON.stringify([shown, note, logo.png ? 1 : 0]) : null, name);
+  const made = useCardFile(ref, shown && !logo.pending ? JSON.stringify([opened, shown, note, logo.png ? 1 : 0]) : null, name);
   const preparing = shown !== null && !made;
   const failed = made !== null && !made.file;
   function openCard() {
+    setOpened(opened + 1);
     setShown(model);
     setNote(model.note);
     setFeedback("");
@@ -161,7 +170,7 @@ export function CoinShare({ model, triggerClassName }: Readonly<{ model: CoinSha
         </label>
         <div className={styles.actions}>
           <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
-            onClick={() => void shareOrCopy(made, card).then(setFeedback)}>Share</KitButton>
+            onClick={() => void shareOrCopy(made, card).then(setFeedback)}>{preparing || sharePayload(made, card) ? "Share" : "Copy link"}</KitButton>
           <KitButton size="lg" icon={<ScheduleIcon name="ready" />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
             onClick={() => setFeedback(download(made, name))}>Download</KitButton>
         </div>

@@ -12,28 +12,29 @@ export async function cardCanvas(node: SVGSVGElement): Promise<HTMLCanvasElement
   return canvas;
 }
 
+function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
+  return new Promise<File>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(new File([b], name, { type: "image/png" })) : reject(Error("PNG unavailable")))),
+  );
+}
+
 /** The artwork as a PNG file. */
 export async function cardFile(node: SVGSVGElement, name: string): Promise<File> {
-  const canvas = await cardCanvas(node);
-  const png = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable")))),
-  );
-  return new File([png], name, { type: "image/png" });
+  return canvasFile(await cardCanvas(node), name);
 }
 
 /** Render the vector artwork at social sharing width, preserving its aspect ratio. */
 export async function saveCard(node: SVGSVGElement, name: string, signal?: AbortSignal, share = false) {
+  const canvas = await cardCanvas(node);
+  if (signal?.aborted) return;
   if (share) {
-    const file = await cardFile(node, name);
+    const files = [await canvasFile(canvas, name)];
     if (signal?.aborted) return;
-    const files = [file];
     if (navigator.canShare?.({ files })) {
       await navigator.share({ files });
       return;
     }
   }
-  const canvas = await cardCanvas(node);
-  if (signal?.aborted) return;
   const a = document.createElement("a");
   a.download = name;
   a.href = canvas.toDataURL();
