@@ -260,7 +260,6 @@ export function postMutation(
         input: { ...input, kind },
         holderProof,
         launch,
-        signerWallet: actor.walletAddress,
       });
       if (input.revisionOf !== null)
         await removeSearchDocument(social, input.revisionOf);

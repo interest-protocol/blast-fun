@@ -348,7 +348,7 @@ export async function listLaunchTheses(
 const THESIS_AUTHORS_SQL = `SELECT t.record_id, w.wallet, i.callsign, i.display_name, i.avatar_url, i.verified
   FROM mission_control_launchpad_theses t
   JOIN mission_control_launchpad_social_authors a ON a.author_identity_id = t.author_identity_id
-  CROSS JOIN LATERAL (SELECT COALESCE(a.author_wallet, t.signer_wallet, t.disclosure_wallet) AS wallet) w
+  CROSS JOIN LATERAL (SELECT COALESCE(a.author_wallet, t.disclosure_wallet) AS wallet) w
   LEFT JOIN LATERAL (
     SELECT o.account_id FROM social_wallet_owners o
     JOIN social_accounts acc ON acc.account_id = o.account_id

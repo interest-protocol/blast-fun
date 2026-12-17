@@ -238,8 +238,6 @@ export type NewPost = Readonly<{
   input: PostInput;
   holderProof: HolderProof;
   launch: CanonicalLaunch;
-  /** The wallet that signed the write: the proven wallet, or the Privy user's embedded wallet. */
-  signerWallet: string | null;
 }>;
 
 /**
@@ -262,14 +260,13 @@ export async function insertPost(
     `INSERT INTO mission_control_launchpad_theses AS t (
        record_id, thesis_id, revision_of, launch_id, kind, stance, author_identity_id, body, evidence_links,
        disclosure_text, disclosure_wallet, verification, observed_checkpoint, observed_at, network,
-       deployment_fingerprint, launch_checkpoint, thesis_created_at, signer_wallet
+       deployment_fingerprint, launch_checkpoint, thesis_created_at
      ) VALUES (
        $1,
        COALESCE((SELECT r.thesis_id FROM mission_control_launchpad_theses r WHERE r.record_id = $2), $1),
        $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
        TIMESTAMPTZ 'epoch' + $13::bigint * INTERVAL '1 millisecond', $14, $15, $16,
-       COALESCE((SELECT r.thesis_created_at FROM mission_control_launchpad_theses r WHERE r.record_id = $2), NOW()),
-       $17
+       COALESCE((SELECT r.thesis_created_at FROM mission_control_launchpad_theses r WHERE r.record_id = $2), NOW())
      )
      RETURNING ${POST_COLUMNS}`,
     [
@@ -289,7 +286,6 @@ export async function insertPost(
       launch.network,
       launch.deployment,
       launch.checkpoint,
-      post.signerWallet,
     ],
   );
   return postFromRow(result.rows[0]);

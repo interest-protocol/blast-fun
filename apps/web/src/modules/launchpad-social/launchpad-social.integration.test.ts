@@ -800,7 +800,7 @@ test("a list asked for authors names a sharing public profile by the wallet that
     };
     const named = await list(`?launchId=${LAUNCH_A}&authors=1`);
     assert.deepEqual(named.get(proven.id)?.author, { type: "account", callsign: "slusher", displayName: "Slusher", avatarUrl: null, verified: false });
-    assert.deepEqual(named.get(privy.id)?.author, { type: "address", address: SYNTHETIC_SUI_ADDRESS }, "the Privy signer's embedded wallet");
+    assert.equal(named.get(privy.id)?.author, null, "pin before 0209: no signer kept, nothing disclosed");
     assert.equal((await list(`?launchId=${LAUNCH_A}`)).get(proven.id)?.author, undefined, "no authors unless asked");
 
     // A private account never names the wallet.
