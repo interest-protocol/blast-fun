@@ -136,7 +136,19 @@
           "type": "boolean"
         },
         "signing_wallet": {
-          "description": "The wallet that signs this session's account changes, such as an unlink with signer session: the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in. Null when there is none. Absent from older servers.",
+          "description": "The wallet that signs this session's account changes, such as an unlink with signer session: the main wallet, when this session signed in with it (an X or Google sign-in signs with the Blast wallet). Null otherwise. Absent from older servers.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "main_wallet": {
+          "description": "The account's main wallet, the only one that signs account changes such as an unlink: its Blast wallet, or for an account without one the wallet it signs in with. Null when there is none. Absent from older servers.",
           "oneOf": [
             {
               "type": "null"

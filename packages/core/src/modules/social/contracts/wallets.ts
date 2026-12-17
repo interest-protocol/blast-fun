@@ -39,10 +39,11 @@ import { walletChallengeMessageSchema, walletChallengeSignatureSchema, walletTim
  * Unlinking (`DELETE /api/social/me/wallets`) takes a fresh signature over a
  * challenge issued with `purpose: "unlink"` (action `unlink_wallet`), one
  * time and expiring after 5 minutes. With `signer: "session"` the signing
- * wallet (`me`'s `signing_wallet`) signs: the wallet this session signed in
- * with, or the account's Blast wallet for an X or Google sign-in. It has
- * already proven it belongs to the account, so a wallet the trader no longer
- * holds can still be unlinked. Without `signer` the wallet being removed signs.
+ * wallet (`me`'s `signing_wallet`) signs: the account's main wallet, when this
+ * session signed in with it (the Blast wallet for an X or Google sign-in). It
+ * has already proven it belongs to the account, so a wallet the trader no
+ * longer holds can still be unlinked; a session on another wallet cannot sign.
+ * Without `signer` the wallet being removed signs (older pages).
  */
 export const SOCIAL_WALLET_CHALLENGE_ROUTE = "POST /api/social/me/wallets/challenge";
 export const SOCIAL_WALLET_CHALLENGE_PATH = "/api/social/me/wallets/challenge";

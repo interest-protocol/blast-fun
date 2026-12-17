@@ -53,8 +53,11 @@ export const socialMeAccountSchema = z.object({
   x_or_google_sign_in: z.boolean().optional().register(meResponseSchemaMetadata, {
     description: "The account can sign in with X or Google (Privy), so unlinking its last wallet keeps it. Absent from older servers.",
   }),
+  main_wallet: z.xor([z.null(), socialAddressSchema]).optional().register(meResponseSchemaMetadata, {
+    description: "The account's main wallet, the only one that signs account changes such as an unlink: its Blast wallet, or for an account without one the wallet it signs in with. Null when there is none. Absent from older servers.",
+  }),
   signing_wallet: z.xor([z.null(), socialAddressSchema]).optional().register(meResponseSchemaMetadata, {
-    description: "The wallet that signs this session's account changes, such as an unlink with signer session: the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in. Null when there is none. Absent from older servers.",
+    description: "The wallet that signs this session's account changes, such as an unlink with signer session: the main wallet, when this session signed in with it (an X or Google sign-in signs with the Blast wallet). Null otherwise. Absent from older servers.",
   }),
 }).register(meResponseSchemaMetadata, { id: "account" });
 
@@ -85,7 +88,7 @@ export type PrivyAccountReadProof = Readonly<z.infer<typeof privyAccountReadProo
 export const SOCIAL_ME_ROUTE = "GET /api/social/me";
 export const SOCIAL_ME_PATH = "/api/social/me";
 /**
- * Says this client tolerates additive `me` fields (today `x_or_google_sign_in`, `signing_wallet` and each wallet's `app`). Tabs from
+ * Says this client tolerates additive `me` fields (today `x_or_google_sign_in`, `main_wallet`, `signing_wallet` and each wallet's `app`). Tabs from
  * before the tolerant schema parse `me` strictly and never send it, so the server adds those fields only for a client
  * that can read them (as `PRESALE_COMMIT_FIELDS_HEADER` does).
  */
