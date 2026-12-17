@@ -25,12 +25,14 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useSettingsRecord } from "#web/components/social/settings/use-settings-record.ts";
 import { useSettingsSaver } from "#web/components/social/settings/use-settings-saver.ts";
+import { AssetResults } from "#web/components/blast-ui/blocks/profile/AssetResults.tsx";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
-const ValueHistory = lazy(() => import("./ValueHistory"));
 const TrendPlot = lazy(() => import("#web/components/social/profile/TrendPlot.tsx"));
 
 function label(summary: PortfolioSummary, hidden: boolean) {
@@ -38,23 +40,6 @@ function label(summary: PortfolioSummary, hidden: boolean) {
   return <><span>{amount ? "Portfolio value" : "Portfolio"}</span>{amount}</>;
 }
 
-function Allocation({ summary }: Readonly<{ summary: PortfolioSummary }>) {
-  const pieces = summary.breakdown ? heroFigures({ ...summary.breakdown, total: summary.total_usd }, false, true) : [];
-  const today = todayChange(summary.today, false);
-  return <>
-    {today ? <div className={styles.profilePair}>24h <b>{today.text}</b></div> : null}
-    {pieces.length ? <div className={styles.profilePair}>
-      {pieces.map(piece => <span key={piece.key}>{piece.label} <b>{piece.value}</b></span>)}
-    </div> : null}
-    {summary.wallet ? <div className={styles.profilePair}>
-      {(["sui", "usdc"] as const).map(key => {
-        const coin = summary.wallet![key];
-        const text = <>{coin.units.toLocaleString("en-US", { maximumFractionDigits: 9 })} {key.toUpperCase()} {coin.usd !== null ? <b>{figureText(coin.usd, false, true)}</b> : null}</>;
-        return <span key={key}>{text}</span>;
-      })}
-    </div> : null}
-  </>;
-}
 
 export function PublicBalance({ summary, snapshot }: Readonly<{ summary: PortfolioSummary; snapshot: SocialPortfolio }>) {
   const trend = portfolioTrend(snapshot);
@@ -69,89 +54,6 @@ export function PublicBalance({ summary, snapshot }: Readonly<{ summary: Portfol
   </section>;
 }
 
-function combined(a: PortfolioSummary, b: PortfolioSummary) {
-  if (a.total_usd === null || b.total_usd === null) return null;
-  return <div className={styles.profilePair}>
-    <b>Both wallets · Total</b>
-    {figureText(a.total_usd + b.total_usd, false, true)}
-  </div>;
-}
-
-function WalletComparison({ selected, scope, token, active }: Readonly<{
-  selected: string;
-  scope: string;
-  token: AccessTokenSource;
-  active?: PortfolioSummary;
-}>) {
-  const preferences = usePositionPreferences();
-  const read = useQuery({
-    ...portfolioQuery(token, scope, false, selected === "all" ? undefined : selected),
-    refetchInterval: query => query.state.data?.wallet_sync?.status === "syncing" && !query.state.error ? 15_000 : false,
-  }, useAppQueryClient());
-  const data = read.data;
-  const { summary, coins } = useMarkedHoldings(!read.isError && data?.wallet_sync?.status === "ready" && data.coins ? data : null);
-  if (read.isPending || data?.wallet_sync?.status === "syncing" && !read.isError) return <PendingPanel label="Reading balances" />;
-  if (!summary) return <ClaimsLoadError title="Balances unavailable" message={publicErrorMessage(read.error)} retry={() => void read.refetch()} />;
-  return <section aria-label="Wallet comparison">
-    {active ? <>{combined(active, summary)}<div className={styles.profilePair}>Active wallet</div><Allocation summary={active} /></> : null}
-    <div className={styles.profilePair}>{selected !== "all" ? shortAddress(selected) : null}{label(summary, false)}</div>
-    <Allocation summary={summary} />
-    <PositionList {...preferences} coins={coins} empty={<div className={styles.profilePair}>No other coins in this selection.</div>} />
-  </section>;
-}
-
-function compareSelection(picked: string, linked: string[], active: string, separate: string | null) {
-  if (picked === "all" && linked.length > 1) return picked;
-  if (separate && (picked === "both" || picked === separate)) return picked;
-  return linked.includes(picked) ? picked : active;
-}
-
-function comparisonSource(sessions: ReturnType<typeof useAccountWallets>, scope: string, selection: string, separate: string | null) {
-  if (separate && (selection === separate || selection === "both")) {
-    return { selected: separate, token: sessions.otherToken, scope: sessions.otherScope };
-  }
-  return { selected: selection, token: sessions.activeToken, scope };
-}
-
-function useWalletComparison(address?: string) {
-  const { account, status } = useSocialAccount();
-  const sessions = useAccountWallets();
-  const [picked, setPicked] = useState("");
-  const linked = account?.wallets.map(item => item.address).sort() ?? [];
-  const active = address && linked.includes(address) ? address : "";
-  const ready = Boolean(active && status === "ready");
-  const dual = ready && sessions.hasOther;
-  const otherRead = useQuery({ ...walletIdentityQuery(sessions.otherScope, sessions.otherToken), enabled: dual }, useAppQueryClient());
-  const other = dual && otherRead.isSuccess ? otherRead.data.address : null;
-  const separate = other && !linked.includes(other) ? other : null;
-  const wallets = separate ? [...linked, separate] : linked;
-  const scope = sessions.activeScope + ":" + linked.join(",");
-  const selection = compareSelection(picked, linked, active, separate);
-  const source = comparisonSource(sessions, scope, selection, separate);
-  return { active, linked, wallets, scope, selection, setPicked, source, separate, sessions, ready, error: dual && otherRead.isError ? otherRead : null };
-}
-
-function WalletDetails({ summary, address, hidden }: Readonly<{ summary: PortfolioSummary; address?: string; hidden: boolean }>) {
-  const { active, linked, wallets, scope, selection, setPicked, source, separate, sessions, ready, error } = useWalletComparison(address);
-  const amounts = <div className={styles.profilePair}>
-    <KitButton size="sm" variant="text" onClick={() => setShellPref("amountsHidden", !hidden)}>{hidden ? "Show amounts" : "Hide amounts"}</KitButton>
-  </div>;
-  if (!ready || hidden) return amounts;
-  return <>
-    {amounts}
-    {error ? <ClaimsLoadError title="Other wallet unavailable" message={publicErrorMessage(error.error)} retry={() => void error.refetch()} /> : null}
-    {wallets.length > 1 ? <div className={styles.profilePair}>
-      <b>Compare balances · View only</b>
-      <SelectField aria-label="Compare wallet balances" value={selection} onChange={event => setPicked(event.target.value)}>
-        {wallets.map(wallet => <option key={wallet} value={wallet}>{wallet === active ? "Active · " : ""}{shortAddress(wallet)}</option>)}
-        {linked.length > 1 ? <option value="all">All linked wallets</option> : null}
-        {separate ? <option value="both">Both signed-in wallets</option> : null}
-      </SelectField>
-    </div> : null}
-    {selection !== active ? <WalletComparison key={selection} {...source} active={selection === "both" ? summary : undefined} /> : null}
-    <Suspense fallback={<PendingPanel label="Reading value history" />}><ValueHistory key={scope} scope={scope} token={sessions.activeToken} /></Suspense>
-  </>;
-}
 
 /** SUI and USDC first (what you can spend), then what the rest is worth. */
 function walletHoldings(summary: PortfolioSummary | null, hidden: boolean): WalletHolding[] {
@@ -198,7 +100,17 @@ function usePortfolioVisibility(): PortfolioVisibility {
  * The owner's active wallet, first on the Portfolio tab: its value, the address, Deposit and
  * Withdraw, then what it holds. Comparing wallets, value history and Hide amounts fold away.
  */
-export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary: PortfolioSummary | null; hidden: boolean; address: string }>) {
+/** PnL by coin beside Withdraw and Deposit, once the lifetime record has coins. */
+function coinResults(pnl: Loadable<SocialPnl> | undefined, callsign: string | undefined, hidden: boolean) {
+  if (hidden || pnl?.status !== "ready") return null;
+  const value = pnl.value;
+  return value.wallet_sync.status === "ready" && value.assets.length
+    ? <AssetResults assets={value.assets} complete={value.history_complete} owner={callsign} /> : null;
+}
+
+export function ProfileBalance({ summary, hidden, address, pnl, callsign }: Readonly<{
+  summary: PortfolioSummary | null; hidden: boolean; address: string; pnl?: Loadable<SocialPnl>; callsign?: string;
+}>) {
   const run = useShellActions();
   const figures = summary ? balanceFigures({ status: "ready", summary }, hidden) : null;
   const today = summary && !hidden ? todayChange(summary.today, false, true) : null;
@@ -213,7 +125,9 @@ export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary:
     actions={<>
       <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openWithdraw")}>Withdraw</KitButton>
       <KitButton className={toolbar.action} size="sm" onClick={() => run("openDeposit")}>Deposit</KitButton>
+      {coinResults(pnl, callsign, hidden)}
     </>}
-    details={summary ? <WalletDetails summary={summary} address={address} hidden={hidden} /> : null}
+    hidden={hidden}
+    onHide={() => setShellPref("amountsHidden", !hidden)}
   />;
 }

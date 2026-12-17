@@ -74,7 +74,7 @@ export function ProfileTabs({ trades, preview, callsign, holdings, nowMs, own, l
   );
 }
 
-function HoldingsList({ holdings }: Readonly<{ holdings: ProfileHoldings }>) {
+export function HoldingsList({ holdings }: Readonly<{ holdings: ProfileHoldings }>) {
   return holdings.kind === "own" ? <OwnPositions portfolio={holdings.portfolio} pnl={holdings.pnl} callsign={holdings.callsign} />
     : <PublicPositions retry={holdings.retry} hidden={holdings.hidden} name={holdings.name} portfolio={holdings.portfolio} />;
 }
@@ -90,10 +90,15 @@ function SectionContent({ trades, preview, callsign, holdings, loading, tab, now
     <Presales preview={preview} key={callsign} callsign={callsign} nowMs={nowMs} own={own} />
   </Suspense>;
   if (tab === "positions" && holdings) return <HoldingsList holdings={holdings} />;
+  return <ProfileTheses callsign={callsign} nowMs={nowMs} own={own} />;
+}
+
+/** The account's theses: a visitor's tab, the owner's Theses page. */
+export function ProfileTheses({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs: number; own: boolean }>) {
   return (
     <OwnProfileActivity value={own}>
       <FeedList
-        empty={<EmptyState icon={<HelmetMark />} title="No theses yet">Public theses from this trader will appear here.</EmptyState>}
+        empty={<EmptyState icon={<HelmetMark />} title="No theses yet">{own ? "Theses you post on a coin appear here." : "Public theses from this trader will appear here."}</EmptyState>}
         endpoint={socialProfileItemsPath(callsign)}
         heading={`@${callsign}'s posts`}
         initial={null}

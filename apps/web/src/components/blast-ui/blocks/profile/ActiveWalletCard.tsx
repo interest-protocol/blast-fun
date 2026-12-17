@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { WalletIcon } from "../../Icons.tsx";
+import { useId, type ReactNode } from "react";
+import { EyeIcon, EyeOffIcon, WalletIcon } from "../../Icons.tsx";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import styles from "./ActiveWalletCard.module.css";
 
@@ -58,9 +58,9 @@ function Holdings({ holdings }: Readonly<{ holdings: readonly WalletHolding[] }>
 /**
  * The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 2026-12-17: the
  * active wallet should never feel like an afterthought). First its value, second which wallet it
- * is and how to fund it, third what it holds. Comparing wallets and the value history fold away.
+ * is and how to fund it, third what it holds. Nothing folds away: the eye hides amounts in place.
  */
-export function ActiveWalletCard({ address, value, approx = false, today, holdings, actions, details, visibility }: Readonly<{
+export function ActiveWalletCard({ address, value, approx = false, today, holdings, actions, hidden = false, onHide, visibility }: Readonly<{
   address: string;
   /** The wallet's value ("$3.82"), or null while unknown. */
   value: string | null;
@@ -71,13 +71,13 @@ export function ActiveWalletCard({ address, value, approx = false, today, holdin
   holdings: readonly WalletHolding[];
   /** Deposit and Withdraw. */
   actions?: ReactNode;
-  /** Comparing wallets, value history and Hide amounts, folded under the card. */
-  details?: ReactNode;
+  /** Amounts are hidden on this device. */
+  hidden?: boolean;
+  /** The eye beside the value: hide or show amounts everywhere. */
+  onHide?: () => void;
   /** The owner's show-or-hide switch for visitors. */
   visibility?: PortfolioVisibility;
 }>) {
-  const [open, setOpen] = useState(false);
-  const detailsId = useId();
   return (
     <section aria-label="Active wallet" className={styles.card}>
       <div className={styles.who}>
@@ -92,14 +92,11 @@ export function ActiveWalletCard({ address, value, approx = false, today, holdin
       {actions ? <div className={styles.actions}>{actions}</div> : null}
       <div className={styles.worth}>
         <span className={styles.value} data-empty={value === null || undefined}>{value === null ? null : <>{approx ? "≈" : null}{value}</>}</span>
+        {onHide ? <KitButton aria-label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} className={styles.eye} icon={hidden ? <EyeOffIcon /> : <EyeIcon />} onClick={onHide} size="sm" variant="text" /> : null}
         {today ? <span className={styles.today}><span className={styles.todayLabel}>24h</span> <span data-tone={today.tone ?? undefined}>{today.text}</span></span> : null}
       </div>
       <Holdings holdings={holdings} />
-      {details || visibility ? <div className={styles.foot}>
-        {details ? <DisclosureButton aria-controls={open ? detailsId : undefined} aria-expanded={open} className={styles.more} onClick={() => setOpen(!open)} size="sm" variant="ghost">Wallet details</DisclosureButton> : <span />}
-        {visibility ? <VisibilitySwitch visibility={visibility} /> : null}
-      </div> : null}
-      {details && open ? <div className={styles.details} id={detailsId}>{details}</div> : null}
+      {visibility ? <div className={styles.foot}><VisibilitySwitch visibility={visibility} /></div> : null}
     </section>
   );
 }

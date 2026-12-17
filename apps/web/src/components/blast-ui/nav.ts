@@ -144,7 +144,7 @@ export function shortcutFor(
 
 export function currentProfileTool() {
   const section = window.location.hash;
-  return section === "#history" || section === "#settings" || section === "#invites" || section === "#claims" || section === "#vesting" ? section : null;
+  return section === "#history" || section === "#presales" || section === "#theses" || section === "#settings" || section === "#invites" || section === "#claims" || section === "#vesting" ? section : null;
 }
 
 /**

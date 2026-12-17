@@ -53,14 +53,15 @@ test("profile loading preserves the destination's own and other-account headers 
     "What this PnL counts", "1W", "1M", "All", "PnL card",
   ]);
   const phone = 'nav[aria-label="Profile navigation"]';
-  assert.deepEqual(labels(own, phone + " a"), ["Profile", "Rewards", "Settings"]);
+  assert.deepEqual(labels(own, phone + " a"), ["Profile", "Activity", "Rewards", "Settings"]);
   assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
-  assert.equal(own.querySelector("#phone-history")?.getAttribute("href"), "#history");
+  assert.equal(own.querySelector("#phone-activity")?.getAttribute("href"), "#history");
   assert.equal(other.querySelector(phone), null);
-  assert.deepEqual(labels(own, '[role="tab"]'), ["Trades", "Portfolio", "Presales", "Theses"]);
-  assert.deepEqual(labels(own, '[role="tab"][aria-selected="true"]'), ["Portfolio"]);
+  // The owner's profile is the portfolio: no section tabs nested under the profile menu.
+  assert.deepEqual(labels(own, '[role="tab"]'), []);
+  assert.match(own.textContent ?? "", /Reading portfolio…/);
   const menu = 'nav[aria-label="Account"]';
-  assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Claims", "Vesting", "Invites", "Settings"]);
+  assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);
   assert.deepEqual(labels(own, menu + ' [aria-current="page"]'), ["Profile"]);
   assert.deepEqual(labels(own, 'a[href*="follow"]'), ["000 followers", "000 following"]);
   assert.equal(other.querySelector(menu), null);

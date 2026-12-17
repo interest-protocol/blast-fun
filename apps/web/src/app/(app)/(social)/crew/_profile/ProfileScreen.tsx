@@ -13,11 +13,10 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DotsIcon, EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { HistoryIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
@@ -35,7 +34,8 @@ import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
+import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { HoldingsList, ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
 
@@ -77,7 +77,6 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   return (
     <>
       {own ? <div className={styles.phoneActions}>
-        <KitButtonLink className={toolbar.action} id="phone-history" href="#history" onClick={openProfileTool} size="sm" variant="text" icon={<HistoryIcon />}>History</KitButtonLink>
         <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="text">Share</KitButton>
         <KitPopover open={open} onOpenChange={setOpen}>
           <KitPopoverTrigger className={clsx(styles.more, toolbar.action)} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
@@ -183,7 +182,7 @@ export function ProfileScreen({
   return (
     <ProfileBoard phoneMenu={own ? <ProfilePhoneMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null} busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       {!loading && !tool && !closed ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
-      {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
+      {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={profile.callsign} address={data.ownerPortfolio?.address} /> : null}
       {closed ? (
         <PrivateNote />
       ) : (
@@ -207,7 +206,8 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
   <PnlCardDialog value={props => <CardSheet {...props} />}>
     <div hidden={concealed} className={styles.overview}>
       {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
-      <ProfileTabs
+      {/* The owner's profile is their portfolio: History, Presales and Theses are pages in the profile menu, not tabs inside it. */}
+      {own && !data.preview ? <OwnPortfolio holdings={loading ? null : holdingsFor(profile, data, pnl)} /> : <ProfileTabs
         callsign={profile.callsign}
         trades={recordAllowed ? { pnl, shared: !profile.private && profile.portfolio_public, hidden } : undefined}
         preview={data.preview}
@@ -215,10 +215,15 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
         loading={loading}
         nowMs={nowMs}
         own={own}
-      />
+      />}
     </div>
   </PnlCardDialog>
   );
+}
+
+/** The owner's portfolio, in place of the visitor's section tabs; its row holds while the session restores. */
+function OwnPortfolio({ holdings }: Readonly<{ holdings: ProfileHoldings | null }>) {
+  return holdings ? <HoldingsList holdings={holdings} /> : <ProfileListNote>Reading portfolio…</ProfileListNote>;
 }
 
 /**

@@ -10,7 +10,7 @@ export function useProfileTool(own: boolean) {
     if (section) {
       opener.current = {
         id: window.history.state?.profileReturn ?? "profile-link-" + section.slice(1),
-        phone: section === "#history" ? "phone-history"
+        phone: section === "#history" || section === "#presales" || section === "#theses" ? "phone-activity"
           : section === "#settings" ? "phone-settings" : "phone-rewards",
       };
     } else if (opener.current) {

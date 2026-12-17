@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
-import { BoltIcon, UserIcon } from "../../Icons.tsx";
+import { BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { HistoryIcon } from "../../kit/icons-overlay.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
@@ -35,6 +35,8 @@ function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
 const destinations = [
   ["Profile", null, UserIcon],
   ["History", "#history", HistoryIcon],
+  ["Presales", "#presales", PieIcon],
+  ["Theses", "#theses", DocIcon],
   ["Claims", "#claims", BoltIcon],
   ["Vesting", "#vesting", LockIcon],
   ["Invites", "#invites", MailIcon],
@@ -50,20 +52,34 @@ type MenuProps = Readonly<{
 
 /**
  * The grouped phone links keep the same deep links and browser history as the desktop menu.
- * Rewards holds what pays out (Claims, Vesting, Invites); Settings opens on its own, as the
- * account menus name it (Jose, 2026-12-17).
+ * Activity holds what the account did (History, Presales, Theses), Rewards what pays out (Claims,
+ * Vesting, Invites); Settings opens on its own, as the account menus name it (Jose, 2026-12-17:
+ * no tabs nested inside the profile).
  */
+const ACTIVITY = ["#history", "#presales", "#theses"] as const;
+const REWARDS = ["#claims", "#vesting", "#invites"] as const;
+const within = (group: readonly string[], current: MenuProps["current"]) => current !== null && group.includes(current);
+
+/** Which phone group the open page belongs to, and the page each group opens on. */
+function phoneGroup(current: MenuProps["current"]) {
+  if (within(ACTIVITY, current)) return { name: "Activity", hashes: ACTIVITY } as const;
+  if (within(REWARDS, current)) return { name: "Rewards", hashes: REWARDS } as const;
+  return current === "#settings" ? { name: "Settings", hashes: [] } as const : null;
+}
+
 export function ProfilePhoneMenu({ callsign, current, onOpen, warm }: MenuProps) {
-  const rewards = current === "#claims" || current === "#vesting" || current === "#invites";
-  const settings = current === "#settings";
-  const links = rewards ? destinations.filter(([, hash]) => hash === "#claims" || hash === "#vesting" || hash === "#invites") : [];
+  const group = phoneGroup(current);
+  const here = (name: string) => group?.name === name ? "location" : undefined;
+  const open = (name: string, first: string) => group?.name === name && current ? current : first;
+  const links = destinations.filter(([, hash]) => hash !== null && (group?.hashes as readonly string[] | undefined)?.includes(hash));
   return <div className={styles.phoneMenu}>
     <nav aria-label="Profile navigation">
-      <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={!settings && !rewards ? "location" : undefined}>Profile</KitButtonLink>
-      <KitButtonLink id="phone-rewards" size="sm" variant="text" href={rewards ? current : "#claims"} onClick={onOpen} aria-current={rewards ? "location" : undefined}>Rewards</KitButtonLink>
-      <KitButtonLink id="phone-settings" size="sm" variant="text" href="#settings" onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={settings ? "location" : undefined}>Settings</KitButtonLink>
+      <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={group ? undefined : "location"}>Profile</KitButtonLink>
+      <KitButtonLink id="phone-activity" size="sm" variant="text" href={open("Activity", "#history")} onClick={onOpen} aria-current={here("Activity")}>Activity</KitButtonLink>
+      <KitButtonLink id="phone-rewards" size="sm" variant="text" href={open("Rewards", "#claims")} onClick={onOpen} aria-current={here("Rewards")}>Rewards</KitButtonLink>
+      <KitButtonLink id="phone-settings" size="sm" variant="text" href="#settings" onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={here("Settings")}>Settings</KitButtonLink>
     </nav>
-    {links.length ? <nav aria-label="Rewards">
+    {links.length ? <nav aria-label={group?.name}>
       {links.map(([label, hash, Icon]) => <KitButtonLink key={label} id={"phone-" + label.toLowerCase()}
         size="sm" variant="text" href={hash ?? profilePath(callsign)} onClick={onOpen} icon={<Icon />}
         aria-current={current === hash ? "page" : undefined}>{label}</KitButtonLink>)}

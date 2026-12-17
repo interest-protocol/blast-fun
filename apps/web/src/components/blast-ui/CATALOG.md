@@ -2230,13 +2230,13 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 
 [blocks/profile/AssetResults.tsx](blocks/profile/AssetResults.tsx) · examples [blocks/profile/AssetResults.example.tsx](blocks/profile/AssetResults.example.tsx) · `/dev/ui#blocks/profile/AssetResults`
 
-Keep fully sold assets discoverable even when they no longer have a balance.
+"PnL by coin": a button that opens every coin's realized, unrealized and total PnL in one sheet, so the long list never pushes the profile down.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `asset-results-owner` | Filter open and closed trades | both |
-| `asset-results-public` | Public coin results | both |
-| `asset-results-no-price` | Unpriced position | both |
+| `asset-results-owner` | PnL by coin: owner, with coin cards | both |
+| `asset-results-public` | PnL by coin: a visitor | both |
+| `asset-results-no-price` | PnL by coin: unpriced position | both |
 
 ### ClaimsLoadError
 
@@ -2270,6 +2270,8 @@ Keep fully sold assets discoverable even when they no longer have a balance.
 ### HistoryRow
 
 [blocks/profile/HistoryRow.tsx](blocks/profile/HistoryRow.tsx) · examples [blocks/profile/HistoryRow.example.tsx](blocks/profile/HistoryRow.example.tsx) · `/dev/ui#blocks/profile/HistoryRow`
+
+One line of account history, shown rather than told: the coin's mark, what happened to it in a coloured word, how much and when, and the transaction one tap away.
 
 | Example | Title | Frame |
 | --- | --- | --- |
