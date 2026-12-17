@@ -1,17 +1,9 @@
-import { currentProfileTool, showProfileSection } from "../../blast-ui/nav.ts";
-import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
-
-function subscribe(change: () => void) {
-  window.addEventListener("hashchange", change);
-  window.addEventListener("popstate", change);
-  return () => {
-    window.removeEventListener("hashchange", change);
-    window.removeEventListener("popstate", change);
-  };
-}
+import { showProfileSection } from "../../blast-ui/nav.ts";
+import { useProfileSection } from "../../blast-ui/use-profile-section.ts";
+import { useEffect, useRef, type MouseEvent } from "react";
 
 export function useProfileTool(own: boolean) {
-  const section = useSyncExternalStore(subscribe, currentProfileTool, () => null);
+  const section = useProfileSection();
   const opener = useRef<{ id: string; phone: string } | null>(null);
   useEffect(() => {
     if (!own) return;
