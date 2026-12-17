@@ -18,9 +18,9 @@ function required({ minimum = false, separate = false, paid = false, large = fal
   }, true);
 }
 
-// Defaults at $0.566 per SUI: a $5K opening market cap and about 6x that at graduation.
-const sui = { opening: valuation(8_845, "SUI", "0.566"), graduation: valuation(53_090, "SUI", "0.566") };
-const unpriced = { opening: valuation(8_845, "SUI"), graduation: valuation(53_090, "SUI") };
+// Defaults at $0.566 per SUI: a $1.3K opening market cap and about 14.7x that at graduation.
+const sui = { opening: valuation(2_296, "SUI", "0.566"), graduation: valuation(33_740, "SUI", "0.566") };
+const unpriced = { opening: valuation(2_296, "SUI"), graduation: valuation(33_740, "SUI") };
 const usdc = { opening: valuation(123450, "USDC"), graduation: valuation(987650, "USDC") };
 const waiting = requiredBalance({ finish: false, restoring: true, costs: null }, true);
 
