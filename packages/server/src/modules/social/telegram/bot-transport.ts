@@ -18,6 +18,21 @@ class BotError extends Error {
 
 class MediaRejected extends BotError {}
 
+class EditRejected extends BotError {
+  readonly unchanged: boolean;
+
+  constructor(unchanged: boolean) {
+    super("telegram_edit_rejected");
+    this.unchanged = unchanged;
+  }
+}
+
+/** Telegram answers 400 with this description when an edit would not change the message. */
+function notModified(body: string | null): boolean {
+  const details = z.object({ description: z.string() }).safeParse(JSON.parse(body ?? "null"));
+  return details.success && details.data.description.includes("message is not modified");
+}
+
 class PollUnavailable extends BotError {
   readonly retryAfterMs: number;
 
@@ -89,6 +104,22 @@ function animationForm(fields: Record<string, unknown>, caption: string, animati
   return form;
 }
 
+function inlineKeyboard(keyboard?: BotReply["buttons"]) {
+  const rows = keyboard && buttons.parse(keyboard);
+  const inline = rows?.map((row) => row.map((key) => ({ text: key.text, callback_data: key.data })));
+  return inline && { inline_keyboard: inline };
+}
+
+function privateMessage(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {
+  return {
+    chat_id: telegramId,
+    text,
+    protect_content: true,
+    link_preview_options: { is_disabled: true },
+    reply_markup: inlineKeyboard(keyboard),
+  };
+}
+
 const commands = [
   ["start", "Open Blast"],
   ["balance", "Check your SUI balance"],
@@ -124,6 +155,7 @@ export function telegramTransport(
       | "getWebhookInfo"
       | "getUpdates"
       | "sendMessage"
+      | "editMessageText"
       | "sendAnimation"
       | "sendMessageDraft"
       | "answerCallbackQuery"
@@ -147,6 +179,8 @@ export function telegramTransport(
       if (!response.ok) {
         if (method === "sendAnimation" && (response.status === 400 || response.status === 403))
           throw new MediaRejected("telegram_media_rejected");
+        if (method === "editMessageText" && response.status === 400)
+          throw new EditRejected(notModified(body));
         handleFailedResponse(response.status, body);
       }
       const result = z
@@ -236,17 +270,46 @@ export function telegramTransport(
       });
     },
     async send(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {
-      const rows = keyboard && buttons.parse(keyboard);
-      const inlineKeyboard = rows?.map((row) =>
-        row.map((key) => ({ text: key.text, callback_data: key.data })),
-      );
-      await call("sendMessage", {
-        chat_id: telegramId,
-        text,
-        protect_content: true,
-        link_preview_options: { is_disabled: true },
-        reply_markup: inlineKeyboard && { inline_keyboard: inlineKeyboard },
-      });
+      await call("sendMessage", privateMessage(telegramId, text, keyboard));
+    },
+    /**
+     * Sends like `send` and returns the new message's id for later `edit`s, or undefined when
+     * Telegram's answer carries none. Never retried: a timeout may already have delivered it.
+     */
+    async sendTracked(
+      telegramId: string,
+      text: string,
+      keyboard?: BotReply["buttons"],
+    ): Promise<number | undefined> {
+      const sent = z
+        .object({ message_id: id })
+        .safeParse(await call("sendMessage", privateMessage(telegramId, text, keyboard)));
+      return sent.success ? sent.data.message_id : undefined;
+    },
+    /**
+     * Replaces the text and buttons of a message this bot sent. "gone" means Telegram refused the
+     * edit (deleted, too old or not ours): send a new message instead of retrying. A timeout or
+     * outage throws, and retrying the same edit is safe.
+     */
+    async edit(
+      telegramId: string,
+      messageId: number,
+      text: string,
+      keyboard?: BotReply["buttons"],
+    ): Promise<"edited" | "unchanged" | "gone"> {
+      try {
+        await call("editMessageText", {
+          chat_id: telegramId,
+          message_id: id.parse(messageId),
+          text,
+          link_preview_options: { is_disabled: true },
+          reply_markup: inlineKeyboard(keyboard),
+        });
+        return "edited";
+      } catch (error) {
+        if (error instanceof EditRejected) return error.unchanged ? "unchanged" : "gone";
+        throw error;
+      }
     },
     async poll(handle: TelegramHandler, cleanup?: () => Promise<void>, concurrency = 20) {
       const queue = createTelegramQueue(
