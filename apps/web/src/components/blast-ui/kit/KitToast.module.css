@@ -66,40 +66,39 @@
 
 /*
  * A failure can run to two lines or more. Dismiss keeps every toast pill's size, centred on the
- * block instead of stretched into a slab beside it; the words and glyph start on the pill's
- * centre line, so a one-line failure reads level with it and stays the 48px (56px on touch)
- * of every other toast.
+ * block instead of stretched into a slab beside it. The words and the glyph's 20px line box sit
+ * 14px down, so the first line is level with the pill and a one-line failure stays the 48px
+ * (56px on touch) of every other toast.
  */
 [data-blast-ui] .error:global(.k-toast) {
-  --act-h: 2.25rem;
+  --py: 0.75rem;
   align-items: flex-start;
   gap: 0.75rem;
-  padding-block: 0.375rem;
-}
-
-[data-blast-ui] .error:global(.k-toast):has(:global(.k-toast-act)) {
-  padding-inline-end: 0.375rem;
+  padding-block: 2px;
 }
 
 [data-blast-ui] .error:global(.k-toast) > svg {
-  margin-block-start: calc((var(--act-h) - 1.125rem) / 2);
+  height: 1.25rem;
+  margin-block: var(--py);
 }
 
 [data-blast-ui] .error:global(.k-toast) > :global(.k-toast-text) {
   flex: 1 1 auto;
-  padding-block: calc((var(--act-h) - 1.25rem) / 2);
+  padding-block: var(--py);
 }
 
 [data-blast-ui] .error:global(.k-toast) :global(.k-toast-act) {
-  height: var(--act-h);
   align-self: center;
   justify-content: center;
-  margin-inline-start: 0;
 }
 
 @media (max-width: 760px), (pointer: coarse) {
   [data-blast-ui] .error:global(.k-toast) {
-    --act-h: max(44px, 2.75rem);
+    --py: 1rem;
+  }
+
+  [data-blast-ui] .error:global(.k-toast) :global(.k-toast-act) {
+    height: 2.75rem;
   }
 }
 
