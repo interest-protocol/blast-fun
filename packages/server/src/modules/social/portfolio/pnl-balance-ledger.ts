@@ -1,6 +1,10 @@
 import type { CostBasisRow } from "./cost-basis.ts";
 
-export type PnlActivity = CostBasisRow & Readonly<{ checkpoint: string; timestamp_ms: string; tx_slot: string }>;
+export type PnlActivity = CostBasisRow & Readonly<{
+  checkpoint: string; timestamp_ms: string; tx_slot: string;
+  /** A trade the wallet itself signed on a Blast curve event (not a balance row, not a delivery). */
+  signed_curve_trade?: boolean;
+}>;
 export type PnlBalanceChange = Readonly<{
   asset_id: string;
   checkpoint: string; timestamp_ms: string;
@@ -61,7 +65,12 @@ function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint
   const outbound = sent - sold;
   const unprovedCustody = inbound < 0n || outbound < 0n || (inbound > 0n && outbound > 0n)
     || ((bought > 0n || sold > 0n) && (inbound > 0n || outbound > 0n));
-  if (ambiguous || unprovedCustody || rows.some((row) => row.accounting_complete === false)) {
+  // The indexer marks every movement of a transaction it cannot parse (a trade routed through
+  // another coin) as unproven custody. A wallet's change that equals, in each direction, exactly
+  // the curve trades it signed in that transaction is those trades and nothing else.
+  const signedExactly = rows.length > 0 && inbound === 0n && outbound === 0n
+    && rows.every((row) => row.signed_curve_trade === true);
+  if ((ambiguous && !signedExactly) || unprovedCustody || rows.some((row) => row.accounting_complete === false)) {
     result.push(...rows.map((row) => row.kind === "trade_sell" ? { ...row, pnl_cost_unknown: true } : row));
     result.push(custodyRow(movement, "pnl_unordered_balance", after));
     return;
