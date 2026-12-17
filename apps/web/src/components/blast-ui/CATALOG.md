@@ -1406,6 +1406,17 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 
+### TickerHintLine
+
+[blocks/home/TickerHintLine.tsx](blocks/home/TickerHintLine.tsx) · examples [blocks/home/TickerHintLine.example.tsx](blocks/home/TickerHintLine.example.tsx) · `/dev/ui#blocks/home/TickerHintLine`
+
+One market event on Home's live pill: its icon in the ball a trader's face takes on a trade, then the coin, then the phrase with its figure in the event's colour.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
+| `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
+
 ### BridgeView
 
 [blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
@@ -1527,6 +1538,8 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
 | `desktop-home-frame-preset` | Home frame, Quick Buy Settings open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
+| `desktop-header-hints` | Header, market events in the pill: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | desktop |
+| `desktop-header-hint-worst` | Worst case: a market event on the longest ticker | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-named` | Header, a Blast account: their callsign and picture, not a wallet address | desktop |
 | `desktop-header-named-no-picture` | Header, a Blast account with no picture, and the longest callsign | desktop |
@@ -1793,6 +1806,8 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-named` | Ticker, a Blast account (callsign and picture) | phone |
 | `phone-ticker-named-no-picture` | Ticker, a Blast account with no picture: their initial on their own tint | phone |
 | `phone-ticker-named-long` | Worst case: the longest callsign a Blast account can have | phone |
+| `phone-ticker-hints` | Ticker, market events: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | phone |
+| `phone-ticker-hint-worst` | Worst case: a market event on a 32-character ticker (wraps, never cut) | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
