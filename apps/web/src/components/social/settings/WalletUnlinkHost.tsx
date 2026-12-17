@@ -7,7 +7,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { viewerSession } from "../viewer-session";
 import { matchLinkedWallet } from "./link-wallet-flow";
-import { MainWalletOnlySheet, UnlinkWalletSheet } from "./UnlinkWalletSheet";
+import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
 import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { UNLINK_MESSAGES, useUnlinkWallet, type SignWithBlastWallet } from "./use-unlink-wallet";
 
@@ -52,8 +52,7 @@ export function WalletUnlinkHost() {
   });
 
   if (!unlink.target) return null;
-  const { needsMain, signer } = unlink.target;
-  if (needsMain) return <MainWalletOnlySheet {...needsMain} address={unlink.target.address} name={unlink.target.name} onClose={unlink.close} />;
+  const { signer } = unlink.target;
   const known = signer.app && Array.isArray(wallets) ? matchLinkedWallet(wallets, signer.app) : undefined;
   return <UnlinkWalletSheet {...unlink.target} known={known} onClose={unlink.close} onConfirm={unlink.confirm} onRetry={retry} wallets={wallets} />;
 }

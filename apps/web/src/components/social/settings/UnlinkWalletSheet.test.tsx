@@ -14,7 +14,7 @@ type Props = Parameters<typeof UnlinkWalletSheet>[0];
 
 const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" };
 
-type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "onConfirm" | "signer">>;
+type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "needsMain" | "onConfirm" | "signer">>;
 
 async function mount(t: TestContext, props: Shown) {
   const container = document.createElement("div");
@@ -199,20 +199,19 @@ test("a Blast wallet that could not sign keeps its button to try again, never a 
 });
 
 test("a session on another wallet cannot unlink: the sheet names the main wallet's sign-in and only closes", async (t) => {
-  const { MainWalletOnlySheet } = await import("./UnlinkWalletSheet");
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.appendChild(container);
-  const root = createRoot(container as unknown as Element);
-  t.after(async () => { await act(async () => root.unmount()); container.parentNode?.removeChild(container); });
-  const show = (props: Parameters<typeof MainWalletOnlySheet>[0]) => act(async () => root.render(<MainWalletOnlySheet {...props} />));
-
-  const lost = `0x${"5e".repeat(32)}`;
-  await show({ address: lost, blast: true, main: SIGNED_IN, name: "External wallet", onClose: () => undefined });
-  assert.match(dialog()?.textContent ?? "", /Only your Blast wallet can unlink External wallet 0x5e5e5e5e…5e5e5e5e\. Sign in with X or Google, then unlink it\./);
+  const { render } = await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    needsMain: { main: SIGNED_IN, blast: true },
+  });
+  assert.match(dialog()?.textContent ?? "", /Use your main wallet/);
+  assert.match(dialog()?.textContent ?? "", /Only your Blast wallet can unlink External wallet 0x88888888…88888888\. Sign in with X or Google, then unlink it\./);
   assert.equal(button("Unlink wallet"), undefined, "nothing to sign here");
+  assert.equal(dialog()?.querySelector('[role="status"]'), null, "no wallet search");
   assert.ok(button("Close"));
 
-  await show({ address: lost, blast: false, main: SIGNED_IN, name: "Slush", onClose: () => undefined });
-  assert.match(dialog()?.textContent ?? "", new RegExp(`Only your main wallet ${SIGNED_IN.slice(0, 10)}…${SIGNED_IN.slice(-8)} can unlink Slush 0x5e5e5e5e…5e5e5e5e\\.`));
+  await render({ app: "Slush", known: undefined, name: "Slush", wallets: null, needsMain: { main: SIGNED_IN, blast: false } });
+  assert.match(dialog()?.textContent ?? "", new RegExp(`Only your main wallet ${SIGNED_IN.slice(0, 10)}…${SIGNED_IN.slice(-8)} can unlink Slush 0x88888888…88888888\\.`));
 });
