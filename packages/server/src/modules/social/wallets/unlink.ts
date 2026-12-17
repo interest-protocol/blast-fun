@@ -1,9 +1,10 @@
 import type { ReadableDatabase, TransactionContext } from "@blast/core/modules/database/transaction.ts";
-import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
+import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinkSigner, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
+import { signingWallet } from "./signing-wallet.ts";
 import { lockActiveWalletAccount } from "./store.ts";
 
 type ListedWallet = { address: string; kind: string };
@@ -12,14 +13,25 @@ function linkedIn(wallets: readonly ListedWallet[], address: string): boolean {
   return wallets.some((wallet) => wallet.address === address && (SOCIAL_LINKED_WALLET_KINDS as readonly string[]).includes(wallet.kind));
 }
 
-/** Whether the account lists `address` as a wallet the trader linked (Slush or an outside wallet), the ones unlink removes. */
-export async function listsLinkedWallet(db: ReadableDatabase, accountId: string, address: string): Promise<boolean> {
-  return linkedIn((await db.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId])).rows, address);
+/**
+ * Whether the account lists `address` as a wallet the trader linked (Slush or an outside wallet), the ones unlink
+ * removes, and the wallet that signs the unlink: `address` itself, or the caller's signing wallet for signer
+ * `session` (null when the caller has none).
+ */
+export async function unlinkSigner(
+  db: ReadableDatabase,
+  accountId: string,
+  caller: SocialCaller,
+  address: string,
+  signer: SocialWalletUnlinkSigner | undefined,
+): Promise<{ listed: boolean; signer: string | null }> {
+  const { rows } = await db.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
+  return { listed: linkedIn(rows, address), signer: signer === "session" ? signingWallet(caller, rows) : address };
 }
 
 /**
  * Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. The route has
- * already checked that wallet's signature (`unlink_wallet` challenge).
+ * already checked the signature over an `unlink_wallet` challenge: that wallet's own, or the session's signing wallet's.
  */
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,

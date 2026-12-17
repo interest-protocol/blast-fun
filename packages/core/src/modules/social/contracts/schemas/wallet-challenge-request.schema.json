@@ -16,6 +16,13 @@
         "link",
         "unlink"
       ]
+    },
+    "signer": {
+      "description": "session: the caller's signing wallet signs the unlink (the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in); a caller without one is 400 invalid_request. Left out, the wallet being removed signs.",
+      "type": "string",
+      "enum": [
+        "session"
+      ]
     }
   },
   "required": [
