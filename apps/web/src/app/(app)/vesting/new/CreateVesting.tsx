@@ -121,6 +121,29 @@ function creationIssue(
   }
 }
 
+/** A linked coin outside the catalog takes precision and metadata from the chain, through the
+ * same resolver the picker uses. The URL only names the type. */
+function useLinkedCoin(initialCoin?: string) {
+  const catalog = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  const linked = useQuery({
+    queryKey: ["blast", "vesting-coin", initialCoin],
+    enabled: !catalog && !!initialCoin?.includes("::"),
+    queryFn: ({ signal }) => resolveVestingCoin(initialCoin!, signal),
+    staleTime: Infinity,
+    retry: 1,
+  });
+  return {
+    coin: catalog ?? linked.data ?? null,
+    linking: linked.isPending && linked.fetchStatus !== "idle",
+    failed: linked.isError,
+  };
+}
+
+/** The shown coin owns precision, even when a linked coin resolves after other fields were typed. */
+function withCoinPrecision(draft: CreationInput, coin: WalletCoinView | null): CreationInput {
+  return coin ? { ...draft, coinType: coin.coinType, decimals: coin.decimals } : draft;
+}
+
 function useCreationForm(initialCoin?: string) {
   const wallet = useVestingWallet();
   const hidden = useShellPrefs().amountsHidden;
@@ -129,11 +152,12 @@ function useCreationForm(initialCoin?: string) {
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
   const toast = useToast();
   const router = useRouter();
-  // Only accept a known type. Precision and metadata always come from the picker.
-  const selected = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
-  const initial = selected ? { ...INITIAL, coinType: selected.coinType, decimals: selected.decimals } : INITIAL;
-  const [draft, setDraft] = useVestingAccountState(owner, initial, true);
+  const link = useLinkedCoin(initialCoin);
+  const selected = link.coin;
+  const initial = withCoinPrecision(INITIAL, selected);
+  const [stored, setDraft] = useVestingAccountState(owner, initial, true);
   const [coin, setCoin] = useVestingAccountState<WalletCoinView | null>(owner, selected, true);
+  const draft = withCoinPrecision(stored, coin);
   const [review, setReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
   const [preparing, setPreparing] = useVestingAccountState(owner, false);
   const [pendingReview, setPendingReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
@@ -322,6 +346,8 @@ function useCreationForm(initialCoin?: string) {
     draft,
     update,
     coin,
+    linking: link.linking,
+    linkFailed: link.failed,
     chooseCoin,
     hidden,
     balance,
@@ -356,7 +382,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
       >
         <fieldset
           className={createStyles.fields}
-          disabled={form.preparing || form.wallet.busy || form.pending || form.checking}
+          disabled={form.preparing || form.wallet.busy || form.pending || form.checking || form.linking}
         >
           {form.walletNotice ? <p role="status">{form.walletNotice}</p> : null}
           <CoinAmountFields form={form} />
@@ -461,10 +487,11 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity showInitial coin={coin} /> : <span>Select coin</span>}
+        {coin ? <CoinIdentity showInitial coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
+      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin could not load. Select it to continue.</span> : null}
       <AmountField form={form} />
       {coin?.metadataAvailable === false ? (
         <p>

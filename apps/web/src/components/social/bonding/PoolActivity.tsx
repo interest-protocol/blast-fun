@@ -53,7 +53,7 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
     recentTraders: true, holders: <CoinHoldersTape coinType={coinType} source={{ symbol }} />,
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
-    vestings: <CoinVesting coinType={coinType} />,
+    vestings: <CoinVesting coinType={coinType} source={{ symbol }} />,
     top: typeof source === "string" ? <RankedTraders coinKey={source} /> : <IndexedPoolTraders {...source} />,
     posts: <HolderTheses coinType={coinType} />,
   };

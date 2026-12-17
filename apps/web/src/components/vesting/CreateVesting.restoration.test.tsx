@@ -17,7 +17,7 @@ const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { QueryClient } = await import("@tanstack/react-query");
 
-test("coin links preselect a known asset without setting an amount or trusting a ticker", async t => {
+test("coin links preselect any coin without setting an amount or trusting a ticker", async t => {
   const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -28,6 +28,11 @@ test("coin links preselect a known asset without setting an amount or trusting a
     await act(() => root.render(<QueryProvider client={client}><CreateVesting key={symbol} initialCoin={coin?.coinType ?? "DEEP"} /></QueryProvider>));
     assert.equal(container.querySelector("#vesting-coin")?.getAttribute("aria-label"), coin ? "Change coin, " + symbol : "Select coin");
   }
+  // A Blast coin is outside the catalog: its chain metadata, not the link, sets precision.
+  const joey = "0x" + "a".repeat(64) + "::joey::JOEY";
+  client.setQueryData(["blast", "vesting-coin", joey], { ...CORE_COINS[0], key: joey, coinType: joey, symbol: "JOEY", decimals: 6, metadataAvailable: true, atoms: 0n, amount: 0, iconUrl: null, round: false, price: null, value: null, presale: null });
+  await act(() => root.render(<QueryProvider client={client}><CreateVesting key={joey} initialCoin={joey} /></QueryProvider>));
+  assert.equal(container.querySelector("#vesting-coin")?.getAttribute("aria-label"), "Change coin, JOEY");
 });
 
 test("restoring a signed-in session never offers sign-in; helpers settle without example data", async t => {
