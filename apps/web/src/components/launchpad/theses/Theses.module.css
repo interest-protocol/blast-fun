@@ -51,8 +51,7 @@
 .status:empty { display: none; }
 
 .note,
-.hint,
-.meta {
+.hint {
   margin: 0;
   color: var(--lp-muted);
   font-size: 13px;
@@ -60,7 +59,6 @@
   overflow-wrap: anywhere;
 }
 
-.meta,
 .hint {
   font-size: 12px;
   line-height: 16px;
@@ -100,8 +98,7 @@
   font-weight: 600;
 }
 
-.author code,
-.meta code {
+.author code {
   font-family: var(--lp-font-mono);
   font-size: 12px;
 }
@@ -118,7 +115,8 @@
 
 .links a {
   display: inline-block;
-  max-inline-size: 100%;
+  /* The padding is pulled back by the negative margin, so the cap gives it back: at 100% a short link wrapped mid-word. */
+  max-inline-size: calc(100% + .5rem);
   padding: .25rem;
   margin-inline: -.25rem;
   border-radius: var(--rd-xs);

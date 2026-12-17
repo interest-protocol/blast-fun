@@ -34,9 +34,11 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
   assert.match(words, /0x4242…4242 , 1 Oct ’26 Creator update/, "an unnamed author with a disclosed wallet shows that wallet");
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
-  assert.match(words, /Creator wallet, holding the launch allocation\. Disclosed wallet Holding Held Checked 1 Oct ’26/, "the well does not repeat the author's wallet");
-  assert.match(words, /Small holder\. Disclosed wallet Holding Not held Checked 1 Oct ’26/);
-  assert.match(words, /Author’s disclosure: Small holder\./);
+  assert.match(words, /unchanged\. example\.com\/alpha-plan Disclosed wallet Holding Held Checked 1 Oct ’26/, "the well does not repeat the author's wallet");
+  assert.match(words, /Holding Not held Checked 1 Oct ’26/);
+  assert.doesNotMatch(words, /Author’s disclosure|Small holder|Creator wallet, holding/, "the well shows the disclosure; the author's own words about it never repeat it");
+  assert.match(html, /class="num [^"]*up[^"]*">Held</, "held reads green");
+  assert.match(html, /class="num [^"]*down[^"]*">Not held</, "not held reads red");
   assert.match(words, /Anonymous , 1 Oct ’26 Neutral/, "no wallet known: plain words, nothing to tap");
   assert.doesNotMatch(words, /00000000…00/, "the internal author ID never shows");
   assert.doesNotMatch(words, /own claim|Blast does not review or endorse/i);
