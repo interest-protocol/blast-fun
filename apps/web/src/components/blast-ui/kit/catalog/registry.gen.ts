@@ -61,6 +61,7 @@ import kitMoreButton from "#web/components/blast-ui/kit/MoreButton.example.tsx";
 import kitPasteChip from "#web/components/blast-ui/kit/PasteChip.example.tsx";
 import kitPrice from "#web/components/blast-ui/kit/Price.example.tsx";
 import kitQuickBuy from "#web/components/blast-ui/kit/QuickBuy.example.tsx";
+import kitRangeSlider from "#web/components/blast-ui/kit/RangeSlider.example.tsx";
 import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
 import kitSortButton from "#web/components/blast-ui/kit/SortButton.example.tsx";
 import kitSparkline from "#web/components/blast-ui/kit/Sparkline.example.tsx";
@@ -172,6 +173,7 @@ import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/
 import blocksProfileCreatorCaps from "#web/components/blast-ui/blocks/profile/CreatorCaps.example.tsx";
 import blocksProfileHistoryRow from "#web/components/blast-ui/blocks/profile/HistoryRow.example.tsx";
 import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/PnlCardButton.example.tsx";
+import blocksProfilePnlReplayCard from "#web/components/blast-ui/blocks/profile/PnlReplayCard.example.tsx";
 import blocksProfilePositionCards from "#web/components/blast-ui/blocks/profile/PositionCards.example.tsx";
 import blocksProfilePositionList from "#web/components/blast-ui/blocks/profile/PositionList.example.tsx";
 import blocksProfilePresaleRows from "#web/components/blast-ui/blocks/profile/PresaleRows.example.tsx";
@@ -261,6 +263,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitPasteChip, { component: "PasteChip", path: "src/components/blast-ui/kit/PasteChip.tsx", layer: 2 }),
   ...withSource(kitPrice, { component: "Price", path: "src/components/blast-ui/kit/Price.tsx", layer: 2 }),
   ...withSource(kitQuickBuy, { component: "QuickBuy", path: "src/components/blast-ui/kit/QuickBuy.tsx", layer: 2 }),
+  ...withSource(kitRangeSlider, { component: "RangeSlider", path: "src/components/blast-ui/kit/RangeSlider.tsx", layer: 2 }),
   ...withSource(kitSeg, { component: "Seg", path: "src/components/blast-ui/kit/Seg.tsx", layer: 2 }),
   ...withSource(kitSortButton, { component: "SortButton", path: "src/components/blast-ui/kit/SortButton.tsx", layer: 2 }),
   ...withSource(kitSparkline, { component: "Sparkline", path: "src/components/blast-ui/kit/Sparkline.tsx", layer: 2 }),
@@ -372,6 +375,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileCreatorCaps, { component: "CreatorCaps", path: "src/components/blast-ui/blocks/profile/CreatorCaps.tsx", layer: 3 }),
   ...withSource(blocksProfileHistoryRow, { component: "HistoryRow", path: "src/components/blast-ui/blocks/profile/HistoryRow.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlCardButton, { component: "PnlCardButton", path: "src/components/blast-ui/blocks/profile/PnlCardButton.tsx", layer: 3 }),
+  ...withSource(blocksProfilePnlReplayCard, { component: "PnlReplayCard", path: "src/components/blast-ui/blocks/profile/PnlReplayCard.tsx", layer: 3 }),
   ...withSource(blocksProfilePositionCards, { component: "PositionCards", path: "src/components/blast-ui/blocks/profile/PositionCards.tsx", layer: 3 }),
   ...withSource(blocksProfilePositionList, { component: "PositionList", path: "src/components/blast-ui/blocks/profile/PositionList.tsx", layer: 3 }),
   ...withSource(blocksProfilePresaleRows, { component: "PresaleRows", path: "src/components/blast-ui/blocks/profile/PresaleRows.tsx", layer: 3 }),

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { LOCKUP } from "./pnl-art.ts";
 import { width } from "./pnl-card.ts";
@@ -115,12 +116,13 @@ function Chart({ replay, frame, ids, burst }: Readonly<{ replay: PnlReplay; fram
     </g>
     {replay.marks.slice(0, frame.shown).map((mark, i) => <Mark key={mark.at + mark.side + i} index={i} kind={replay.kind} mark={mark} x={s.x(mark.at)} y={s.y(valueAt(replay.line, mark.at))} />)}
     <line x1={headX + 8} x2={TAG_X} y1={headY} y2={tagY} stroke={color} strokeOpacity=".55" strokeDasharray="3 4" />
-    <circle className={styles.halo} cx={headX} cy={headY} r="10" fill={color} />
+    <circle className={styles.halo} cx={headX} cy={headY} r="10" fill={color} fillOpacity=".3" />
     <circle cx={headX} cy={headY} r="5" fill={color} stroke={pnlPaint.canvas} strokeWidth="2" />
     {/* A gain that lands throws a short spray of sparks off the head; never on a loss, never in the PNG. */}
     {burst && frame.tone === "up" ? <g key={burst} transform={`translate(${headX} ${headY})`} aria-hidden="true">
-      {SPARKS.map((angle, i) => <path key={angle} className={styles.spark} style={{ "--a": angle + "deg", "--d": (22 + (i % 3) * 9) + "px" } as CSSProperties}
-        d="M0-7C1.2-1.2 1.2-1.2 7 0 1.2 1.2 1.2 1.2 0 7-1.2 1.2-1.2 1.2-7 0-1.2-1.2-1.2-1.2 0-7Z" fill={i % 2 ? pnlPaint.pink : pnlPaint.white} />)}
+      {SPARKS.map((angle, i) => <g key={angle} transform={`rotate(${angle})`}>
+        <path className={styles.spark} data-reach={i % 3} d="M0-7C1.2-1.2 1.2-1.2 7 0 1.2 1.2 1.2 1.2 0 7-1.2 1.2-1.2 1.2-7 0-1.2-1.2-1.2-1.2 0-7Z" fill={i % 2 ? pnlPaint.pink : pnlPaint.white} />
+      </g>)}
     </g> : null}
     <rect x={TAG_X} y={tagY - 11} width={tagW} height="22" rx="6" fill={color} />
     <text x={TAG_X + tagW / 2} y={tagY + 4.5} fontSize="12" fontWeight="800" textAnchor="middle" fill={pnlPaint.canvas}>{frame.tag}</text>
@@ -236,12 +238,14 @@ export function PnlReplayCard({ replay, autoPlay = true }: Readonly<{ replay: Pn
   const from = useRef<{ t: number; p: number } | null>(null);
   const scrubber = useId();
 
-  useEffect(() => {
-    if (reduced) { setPlaying(false); setProgress(1); }
-  }, [reduced]);
+  // Reduce Motion shows the last frame and never plays on its own; the scrubber still works.
+  const [touched, setTouched] = useState(false);
+  const still = reduced && !touched;
+  const shown = still ? 1 : progress;
+  const running = playing && !still;
 
   useEffect(() => {
-    if (!playing) return;
+    if (!running) return;
     let raf = 0;
     const tick = (t: number) => {
       from.current ??= { t, p: progress >= 1 ? 0 : progress };
@@ -254,24 +258,26 @@ export function PnlReplayCard({ replay, autoPlay = true }: Readonly<{ replay: Pn
     return () => { cancelAnimationFrame(raf); from.current = null; };
     // The loop restarts from the current progress whenever play or speed changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, speed]);
+  }, [running, speed]);
 
-  const ended = progress >= 1;
+  const ended = shown >= 1;
   const toggle = () => {
+    setTouched(true);
     if (ended) setProgress(0);
-    setPlaying(!playing || ended);
+    setPlaying(!running || ended);
   };
-  return <div className={styles.replay} data-playing={playing || undefined}>
-    <PnlReplayArt replay={replay} progress={progress} burst={progress >= 1 && !reduced ? burst : 0} />
+  return <div className={styles.replay} data-playing={running || undefined}>
+    <PnlReplayArt replay={replay} progress={shown} burst={ended && !reduced ? burst : 0} />
     <div className={styles.controls}>
-      <IconButton hit aria-label={playing ? "Pause replay" : ended ? "Replay from the start" : "Play replay"} onClick={toggle}>
-        {playing ? <PauseIcon /> : ended ? <ReplayIcon /> : <PlayIcon />}
+      <IconButton hit aria-label={running ? "Pause replay" : ended ? "Replay from the start" : "Play replay"} onClick={toggle}>
+        {running ? <PauseIcon /> : ended ? <ReplayIcon /> : <PlayIcon />}
       </IconButton>
       <label className="sr" htmlFor={scrubber}>Replay position</label>
-      <input id={scrubber} className={styles.scrubber} type="range" min="0" max="1000" step="1" value={Math.round(progress * 1000)}
-        style={{ "--p": progress } as React.CSSProperties}
-        onChange={event => { setPlaying(false); setProgress(Number(event.target.value) / 1000); }} />
-      <button type="button" className={styles.speed} aria-label={`Replay speed ${speed}×, change speed`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>{speed}×</button>
+      <RangeSlider id={scrubber} min={0} max={1000} step={1} value={Math.round(shown * 1000)}
+        onChange={event => { setTouched(true); setPlaying(false); setProgress(Number(event.target.value) / 1000); }} />
+      <IconButton hit size="lg" tone="muted" aria-label={`Replay speed ${speed}×, change speed`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>
+        <span className={styles.speed}>{speed}×</span>
+      </IconButton>
     </div>
   </div>;
 }

@@ -108,6 +108,32 @@ export const periodPnlEstimateSchema = z.strictObject({
 export const periodPnlWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema });
 export type PeriodPnlEstimate = z.infer<typeof periodPnlEstimateSchema>;
 
+/**
+ * Owner-only. `?replay=1w|1m|all` or `?replay=coin&coin=<type>`: what the PnL card replays. The
+ * portfolio line is trading PnL since the range opened; a coin's line is its USD market cap from the
+ * first buy to the last sale (or now). Display only: values are JSON numbers, never accounting, and the
+ * card ends on the exact PnL figures. A null value is a cut Blast could not price.
+ */
+export const PNL_REPLAY_RANGES = ["1w", "1m", "all"] as const;
+export type PnlReplayRange = typeof PNL_REPLAY_RANGES[number];
+export const pnlReplaySchema = z.strictObject({
+  replay: z.enum(["portfolio", "coin"]),
+  range: z.enum(PNL_REPLAY_RANGES).nullable(),
+  coin_type: z.string().nullable(),
+  start_ms: z.number().int().nonnegative(),
+  end_ms: z.number().int().nonnegative(),
+  points: z.array(z.strictObject({ at_ms: z.number().int().nonnegative(), value_usd: z.number().finite().nullable() })).max(200),
+  trades: z.array(z.strictObject({
+    at_ms: z.number().int().nonnegative(),
+    side: z.enum(["buy", "sell"]),
+    coin_type: z.string().nullable(),
+    symbol: z.string().nullable(),
+    icon_url: z.string().nullable(),
+    usd: z.number().finite().nonnegative().nullable(),
+  })).max(100),
+});
+export type PnlReplay = z.infer<typeof pnlReplaySchema>;
+
 export const SOCIAL_PNL_PATH = "/api/social/me/pnl";
 
 export function socialPublicPnlPath(callsign: string): string {

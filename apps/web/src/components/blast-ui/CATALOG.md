@@ -765,6 +765,16 @@ The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its 
 | `qbuy-alone` | Buy (Posts), USDC, no coin, in a table dock | both |
 | `qbuy-coin-mark` | Thesis Buy with the coin's logo | both |
 
+### RangeSlider
+
+[kit/RangeSlider.tsx](kit/RangeSlider.tsx) · examples [kit/RangeSlider.example.tsx](kit/RangeSlider.example.tsx) · `/dev/ui#kit/RangeSlider`
+
+A native range input with the kit's track: ink fill up to the thumb, 44px tall hit area, visible focus.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `range-slider-replay` | Replay position (40%) | both |
+
 ### Seg
 
 [kit/Seg.tsx](kit/Seg.tsx) · examples [kit/Seg.example.tsx](kit/Seg.example.tsx) · `/dev/ui#kit/Seg`
@@ -2233,6 +2243,19 @@ Keep the opener focused through the first code load.
 | --- | --- | --- |
 | `card-account` | Account card | both |
 | `card-coin` | Coin card | both |
+
+### PnlReplayCard
+
+[blocks/profile/PnlReplayCard.tsx](blocks/profile/PnlReplayCard.tsx) · examples [blocks/profile/PnlReplayCard.example.tsx](blocks/profile/PnlReplayCard.example.tsx) · `/dev/ui#blocks/profile/PnlReplayCard`
+
+The replay: the line draws from the first trade to now, each buy and sell lands as the head passes it, and the PnL follows the line until it settles on the exact figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `replay-trade-gain` | Trade replay, open in profit | both |
+| `replay-trade-loss` | Trade replay, closed at a loss | both |
+| `replay-portfolio-approx` | Portfolio replay, approximate total | both |
+| `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 
 ### PositionCards
 
