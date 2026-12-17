@@ -1,6 +1,6 @@
-import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
 
+import { BlastMenuLinkItem } from "../../BlastMenu.tsx";
 import { ChevronIcon } from "../../Icons.tsx";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { RouteLink } from "../../NavigationLink.tsx";
@@ -29,11 +29,11 @@ export function AccountIdentity({ viewer, id, href }: Readonly<{ viewer?: ShellV
   if (!href) return <div className={clsx(styles.identity, styles.static)} id={id}>{face}</div>;
   return (
     <div className={styles.identity} id={id}>
-      <Menu.LinkItem aria-label={"Your profile, " + (showName ? name + ", " + handle : handle)}
+      <BlastMenuLinkItem aria-label={"Your profile, " + (showName ? name + ", " + handle : handle)}
         className={styles.link} closeOnClick render={<RouteLink href={href} prefetch />}>
         {face}
         <ChevronIcon className={styles.chevron} />
-      </Menu.LinkItem>
+      </BlastMenuLinkItem>
     </div>
   );
 }

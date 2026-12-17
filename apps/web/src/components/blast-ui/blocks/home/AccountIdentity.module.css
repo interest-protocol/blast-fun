@@ -25,10 +25,10 @@
   transition: background-color .15s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .link:hover { background-color: rgba(var(--c-fg-rgb, 255, 255, 255), .07); }
+  .link:hover { background-color: var(--board-tint-7-5); }
   .link:hover .chevron { color: var(--ink); }
 }
-.link:active { background-color: rgba(var(--c-fg-rgb, 255, 255, 255), .1); }
+.link:active { background-color: var(--board-tint-10); }
 .link:focus-visible { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; }
 .chevron {
   flex: none;
