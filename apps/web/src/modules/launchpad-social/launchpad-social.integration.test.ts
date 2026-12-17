@@ -780,6 +780,35 @@ test("the list route serves stored posts, both credentials' and every disclosure
   });
 });
 
+test("a list asked for authors names a sharing public profile by the wallet that wrote, else that wallet", { skip }, async () => {
+  await withHarness(async (harness) => {
+    const privy = await created(await postWithPrivy(harness, postInput()));
+    const proven = await created((await postWithProof(harness, postInput({ stance: "bearish" }))).response);
+    // The Slush wallet belongs to a public account that shares its trades; the Privy wallet to no account.
+    const account = "00000000-0000-4000-8000-00000000a11c";
+    await harness.admin.query(
+      "INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, sharing_since) VALUES ($1, 'did:privy:slusher', 'slusher', 'Slusher', 'public', now())",
+      [account],
+    );
+    await harness.admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', now())", [SLUSH, account]);
+    const list = async (query: string) => {
+      const parsed = parseThesisListResponse(await (await handleThesisListRequest(
+        new Request(`${ORIGIN}/api/launchpad/theses${query}`), databaseThesisSource(await chainJoin(harness)),
+      )).json(), LAUNCH_A);
+      assert.ok(parsed.theses.state === "available");
+      return new Map(parsed.theses.data.items.map((post) => [post.id, post]));
+    };
+    const named = await list(`?launchId=${LAUNCH_A}&authors=1`);
+    assert.deepEqual(named.get(proven.id)?.author, { type: "account", callsign: "slusher", displayName: "Slusher", avatarUrl: null, verified: false });
+    assert.deepEqual(named.get(privy.id)?.author, { type: "address", address: SYNTHETIC_SUI_ADDRESS }, "the Privy signer's embedded wallet");
+    assert.equal((await list(`?launchId=${LAUNCH_A}`)).get(proven.id)?.author, undefined, "no authors unless asked");
+
+    // A private account never names the wallet.
+    await harness.admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [account]);
+    assert.deepEqual((await list(`?launchId=${LAUNCH_A}&authors=1`)).get(proven.id)?.author, { type: "address", address: SLUSH });
+  });
+});
+
 test("the largest valid list token reads from the newest post; forged values are 400 before any read", { skip }, async () => {
   await withHarness(async (harness) => {
     const older = await created(await postWithPrivy(harness, postInput({ body: "First" })));
