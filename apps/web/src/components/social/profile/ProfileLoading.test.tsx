@@ -18,16 +18,17 @@ test("a hard refresh keeps a skeleton until the viewer is resolved instead of fl
   assert.doesNotMatch(html, /<button[^>]*>Follow/);
 });
 
-test("the owner route skeleton reserves the counts and the sections without inventing an optional crew card", () => {
+test("the owner route skeleton reserves the counts and the portfolio without inventing an optional crew card", () => {
   const html = renderToStaticMarkup(<AppRouterContext value={router}><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><PathParamsContext value={{ callsign: "kai" }}><SocialViewerProvider signedIn callsign="kai"><ProfileLoading /></SocialViewerProvider></PathParamsContext></PresetPrefsProvider></AppRouterContext>);
   assert.match(html, /inert=""/);
   assert.doesNotMatch(html, /Display name/);
   assert.match(html, /followers/);
   assert.match(html, /following/);
   assert.doesNotMatch(html, /Season Zero.*Crew/);
-  assert.match(html, /Trades/);
-  assert.match(html, /Portfolio/);
-  assert.match(html, /Theses/);
+  // The owner's profile is the portfolio; its other pages are menu entries, not tabs.
+  assert.match(html, /Reading portfolio…/);
+  assert.match(html, /href="#theses"/);
+  assert.doesNotMatch(html, /role="tab"/);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
 const { document } = installTestDom();
@@ -75,7 +75,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   const actions = [...container.querySelectorAll("button")].map((button) => button.textContent);
   assert.ok(actions.includes("Edit"), `the owner's own actions: ${actions.join(", ")}`);
   assert.ok(actions.includes("Share"));
-  assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')!.textContent, "Portfolio");
+  assert.equal(container.querySelector('[role="tab"]'), null, "the owner's profile is the portfolio, with no nested tabs");
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
   await act(async () => {
     client.setQueryData(summary, { ...snapshot, coins: null });
@@ -92,7 +92,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /KSTL/);
   assert.doesNotMatch(container.textContent ?? "", /Reading your positions/);
   assert.match(container.textContent ?? "", /−\$170.00/);
-  assert.ok([...container.querySelectorAll("summary")].some(title => title.textContent === "PnL by coin"));
+  assert.ok([...container.querySelectorAll("button")].some(button => button.textContent === "PnL by coin"), "PnL by coin opens from the wallet card");
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
   async function visibility(privacy: "private" | "public", public_portfolio: boolean) {
     await act(async () => {
@@ -101,9 +101,12 @@ test("session restoration goes from the shared skeleton directly to owner contro
     });
   }
   await visibility("private", true);
-  assert.match(container.textContent ?? "", /Private account/);
+  assert.match(container.textContent ?? "", /Hidden from visitors: private account/);
+  const visitorsSwitch = () => container.querySelector('[role="switch"][aria-labelledby]')?.getAttribute("aria-checked");
   await visibility("public", false);
-  assert.match(container.textContent ?? "", /Portfolio hidden/);
+  assert.match(container.textContent ?? "", /Visitors see portfolio/);
+  assert.doesNotMatch(container.textContent ?? "", /Portfolio hidden/, "visibility is a switch on the Portfolio tab, not a status beside the counts");
+  assert.equal(visitorsSwitch(), "false");
   const action = (label: string) => [...container.querySelectorAll("button")].find(button => button.textContent === label);
   const preview = action("View as public");
   assert.ok(preview);
@@ -117,10 +120,11 @@ test("session restoration goes from the shared skeleton directly to owner contro
   await act(async () => exit.click());
   assert.equal(container.querySelector("#profile-link-profile")?.getAttribute("aria-current"), "page");
   await visibility("public", true);
-  assert.match(container.textContent ?? "", /Portfolio public/);
-  const presales = container.querySelector<HTMLButtonElement>("#profile-tab-presales");
-  assert.ok(presales);
+  assert.equal(visitorsSwitch(), "true");
+  const presales = container.querySelector<HTMLAnchorElement>("#profile-link-presales");
+  assert.ok(presales, "Presales is a page in the profile menu");
   await act(async () => { presales.click(); await import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"); });
+  await waitFor(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created"), "Presales page");
   const created = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created");
   assert.ok(created, "the owner can reach created presales from Profile");
   await act(async () => created.click());

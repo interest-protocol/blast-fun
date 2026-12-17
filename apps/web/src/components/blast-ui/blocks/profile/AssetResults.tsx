@@ -2,74 +2,102 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
+import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
+import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { Tile } from "../../kit/Tile.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { tradeReturn } from "./trade-result.ts";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
-import styles from "./Profile.module.css";
+import styles from "./AssetResults.module.css";
 
 const FILTERS = [{ value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
+type Asset = SocialPnl["assets"][number];
 
-function positionStatus(asset: SocialPnl["assets"][number]) {
+function positionStatus(asset: Asset) {
   // A tracked amount is capped at the current holding. A zero needs a reconciled
   // coin before it proves an exit, even if another coin has missing history.
   if (asset.tracked_balance !== "0") return "Open";
   return asset.unrealized_usd === "0.00" ? "Closed" : "";
 }
 
-function resultFigure(label: string, value: string | null) {
+/** One figure in its column: a dash keeps the column when it is unknown. */
+function Figure({ label, value, strong = false }: Readonly<{ label: string; value: string | null; strong?: boolean }>) {
   const { text, tone } = pnlFigure(value);
-  return text === NO_VALUE ? null : <span>{label} <b data-tone={tone ?? undefined}>{text}</b></span>;
+  const Tag = strong ? "b" : "span";
+  return <Tag aria-label={`${label} ${text}`} className={strong ? styles.total : styles.fig} data-tone={tone ?? undefined}>{text}</Tag>;
 }
 
-function AssetRow({ asset, owner }: Readonly<{ asset: SocialPnl["assets"][number]; owner?: string }>) {
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
-  const total = pnlFigure(asset.total_usd);
-  const realized = resultFigure("Realized", asset.realized_usd);
-  const unrealized = resultFigure("Unrealized", asset.unrealized_usd);
-  return <div className={styles.assetRow}>
-    <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}>
+/** The phone's second line: the two parts of the total, labelled. */
+function SplitPart({ label, value }: Readonly<{ label: string; value: string | null }>) {
+  const { text, tone } = pnlFigure(value);
+  return <>{label} <span data-tone={tone ?? undefined}>{text}</span></>;
+}
+
+function coinCard(asset: Asset, owner: string) {
+  return () => ({
+    callsign: owner, asset, figures: asset, period: "Since launch" as const,
+    returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,
+  });
+}
+
+/** Every figure on the row itself: no expander between the trader and the numbers (Jose, 2026-12-17). */
+function AssetRow({ asset, owner }: Readonly<{ asset: Asset; owner?: string }>) {
+  const card = owner && asset.basis_usd !== null && canCreatePnlCard(asset);
+  return <li className={styles.row}>
+    <Link className={styles.coin} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}>
       <Tile decorative loading="lazy" size="sm" symbol={asset.symbol} src={asset.icon_url} toneKey={asset.coin_type} />
-      <span><b>{asset.symbol}</b>{positionStatus(asset)}</span>
+      <span className={styles.name}><b>{asset.symbol}</b><small>{positionStatus(asset)}</small></span>
     </Link>
-    <b className={styles.assetTotal} data-tone={total.tone ?? undefined}>{total.text === NO_VALUE ? null : total.text}</b>
-    {realized || unrealized ? <>
-      <DisclosureButton iconOnly size="md" aria-label={"PnL details for " + asset.symbol}
-        aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />
-      <div id={id} hidden={!expanded} className={styles.assetBreakdown}>
-        {realized}
-        {unrealized}
-        {expanded && owner && asset.basis_usd !== null && canCreatePnlCard(asset) ? <PnlCardButton coin label={"Coin card for " + asset.symbol} snapshot={() => ({
-          callsign: owner, asset, figures: asset, period: "Since launch",
-          returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,
-        })} /> : null}
-      </div>
-    </> : null}
-  </div>;
+    <Figure label="Realized" value={asset.realized_usd} />
+    <Figure label="Unrealized" value={asset.unrealized_usd} />
+    <Figure label="PnL" value={asset.total_usd} strong />
+    <small aria-hidden="true" className={styles.split}><SplitPart label="Realized" value={asset.realized_usd} /> · <SplitPart label="Unrealized" value={asset.unrealized_usd} /></small>
+    <span className={styles.card}>{card ? <PnlCardButton coin text="Card" label={"Coin card for " + asset.symbol} snapshot={coinCard(asset, owner)} /> : null}</span>
+  </li>;
 }
 
-/** Keep fully sold assets discoverable even when they no longer have a balance. */
-export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
+function AssetList({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
-  const [open, setOpen] = useState(false);
   const rows = assets.filter(asset => filter === "all" || positionStatus(asset).toLowerCase() === filter);
-  return <details className={styles.results} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>PnL by coin</summary>
-    {open ? <>
-      <div className={styles.profilePair}>
-        <Seg className={toolbar.control} aria-label="PnL positions" items={FILTERS} size="lg" fit value={filter} onValueChange={setFilter} />
-        <span>Since launch</span>
-      </div>
-      {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}
-      {rows.map(asset => <AssetRow key={asset.coin_type} asset={asset} owner={complete ? owner : undefined} />)}
-    </> : null}
-  </details>;
+  const cards = complete ? owner : undefined;
+  return <>
+    <div className={styles.bar}>
+      <Seg className={toolbar.control} aria-label="PnL positions" items={FILTERS} fit value={filter} onValueChange={setFilter} />
+      <span>Since launch</span>
+    </div>
+    <div aria-hidden="true" className={styles.head} data-cards={cards ? "" : undefined}>
+      <span>Coin</span><span>Realized</span><span>Unrealized</span><span>PnL</span><span />
+    </div>
+    {rows.length ? <ul className={styles.list} data-cards={cards ? "" : undefined}>
+      {rows.map(asset => <AssetRow key={asset.coin_type} asset={asset} owner={cards} />)}
+    </ul> : <p className={styles.none}>{NO_VALUE} No {filter === "all" ? "" : filter + " "}positions.</p>}
+  </>;
+}
+
+/**
+ * "PnL by coin": a button that opens every coin's realized, unrealized and total PnL in one
+ * sheet, so the long list never pushes the profile down.
+ */
+export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
+  const [open, setOpen] = useState(false);
+  const phone = usePhoneLayout();
+  const Popup = phone ? KitSheetPopup : KitDialogPopup;
+  const Heading = phone ? KitSheetHeader : KitDialogHeader;
+  return <>
+    <KitButton className={toolbar.action} aria-haspopup="dialog" onClick={() => setOpen(true)} size="sm" variant="line">PnL by coin</KitButton>
+    {open ? <KitSheet open onOpenChange={next => { if (!next) setOpen(false); }}>
+      <Popup className={styles.popup} {...(phone ? {} : { wide: true })}>
+        <Heading title="PnL by coin" />
+        <AssetList assets={assets} complete={complete} owner={owner} />
+      </Popup>
+    </KitSheet> : null}
+  </>;
 }

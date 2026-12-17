@@ -266,6 +266,7 @@ function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, sel
     status: quiet ? null : unavailableStatus(record, selected),
     flag: quiet ? null : excludedFlag(record),
     tone: record.waiting ? null : record.total.tone,
-    details: hidden ? null : results(record.value, owner, record.waiting && !selected),
+    // The owner opens PnL by coin from the wallet card, beside Withdraw and Deposit.
+    details: hidden || own ? null : results(record.value, owner, record.waiting && !selected),
   };
 }

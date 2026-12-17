@@ -84,60 +84,55 @@ test("a syncing or stale public wallet cannot show empty or outdated holdings", 
   assert.match(stale.textContent!, /could not load/);
 });
 
-test("only the owner can make a lifetime coin card and a verified exit survives missing account history", async (t) => {
+/** PnL by coin opens in a sheet: every figure sits on the coin's own row, with no expander. */
+async function openResults(panel: HTMLElement) {
+  await act(async () => button(panel, /^PnL by coin$/)!.click());
+  return waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1), "PnL by coin sheet");
+}
+const coinRow = (sheet: HTMLElement, symbol: string) => [...sheet.querySelectorAll("li")].find(row => row.querySelector("b")?.textContent === symbol);
+
+async function closedResults(t: TestContext, complete: boolean, owner?: string) {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  async function results(complete: boolean, owner?: string) {
-    const panel = await mount(<AssetResults assets={PROFILE_PNL.assets} complete={complete} owner={owner} />, t);
-    await act(async () => { panel.querySelector("details")!.open = true; });
-    const closed = await waitFor(() => button(panel, /^Closed$/), "PnL filters");
-    await act(async () => closed.click());
-    return panel;
-  }
-  const own = await results(true, "kai");
-  assert.match(own.textContent!, /LUMN/);
+  const sheet = await openResults(await mount(<AssetResults assets={PROFILE_PNL.assets} complete={complete} owner={owner} />, t));
+  await act(async () => button(sheet, /^Closed$/)!.click());
+  return sheet;
+}
+
+test("the owner's closed coin shows its figures on the row and can make a coin card", async (t) => {
+  const own = await closedResults(t, true, "kai");
   assert.doesNotMatch(own.textContent!, /KSTL/);
-  const toggle = own.querySelector<HTMLButtonElement>('[aria-label="PnL details for LUMN"]')!;
-  const details = own.querySelector<HTMLElement>('[id="' + toggle.getAttribute("aria-controls") + '"]')!;
-  assert.equal(details.hidden, true);
-  assert.match(own.textContent!, /LUMNClosed−\$250.00/);
-  await act(async () => toggle.click());
-  assert.equal(details.hidden, false);
-  assert.match(details.textContent!, /Realized −\$250.00Unrealized \$0.00/);
-  assert.ok(details.querySelector('[aria-label="Coin card for LUMN"]'));
-  await act(async () => toggle.click());
-  assert.equal(details.hidden, true);
-  const other = await results(true);
-  assert.match(other.textContent!, /LUMN/);
-  await act(async () => other.querySelector<HTMLButtonElement>('[aria-label="PnL details for LUMN"]')!.click());
-  assert.doesNotMatch(other.textContent!, /Coin card/);
-  const partial = await results(false, "kai");
-  assert.match(partial.textContent!, /LUMNClosed/);
-  assert.doesNotMatch(partial.textContent!, /KSTL/);
-  await act(async () => partial.querySelector<HTMLButtonElement>('[aria-label="PnL details for LUMN"]')!.click());
-  assert.equal(partial.querySelector('[aria-label="Coin card for LUMN"]'), null);
+  const lumn = coinRow(own, "LUMN")!;
+  assert.ok(lumn, "the closed coin is listed");
+  assert.equal(lumn.querySelector('[aria-label="Realized −$250.00"]')?.textContent, "−$250.00");
+  assert.equal(lumn.querySelector('[aria-label="Unrealized $0.00"]')?.textContent, "$0.00");
+  assert.equal(lumn.querySelector("[aria-expanded]"), null, "no expander between the trader and the figures");
+  assert.ok(lumn.querySelector('[aria-label="Coin card for LUMN"]'));
 });
 
-test("coin results keep verified zeroes and omit unknown amounts", async (t) => {
+test("only the owner with complete history gets coin cards", async (t) => {
+  const visitor = await closedResults(t, true);
+  assert.equal(coinRow(visitor, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
+});
+
+test("a verified exit survives missing account history, without a coin card", async (t) => {
+  const partial = await closedResults(t, false, "kai");
+  assert.ok(coinRow(partial, "LUMN"));
+  assert.equal(coinRow(partial, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
+});
+
+test("coin results keep verified zeroes and show a dash for unknown amounts", async (t) => {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
   const uncertain = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
-  const panel = await mount(<AssetResults assets={[asset, uncertain]} complete={false} owner="kai" />, t);
-  await act(async () => { panel.querySelector("details")!.open = true; });
-  await waitFor(() => button(panel, /^All$/), "PnL filters");
-  assert.match(panel.textContent!, /LUMN/);
-  assert.equal(panel.querySelector('[aria-label="PnL details for LUMN"]'), null);
-  await act(async () => button(panel, /^Open$/)!.click());
-  assert.doesNotMatch(panel.textContent!, /LUMN/);
-  const toggle = panel.querySelector<HTMLButtonElement>('[aria-label="PnL details for KSTL"]')!;
-  await act(async () => toggle.click());
-  const details = panel.querySelector<HTMLElement>('[id="' + toggle.getAttribute("aria-controls") + '"]')!;
-  assert.equal(details.hidden, false);
-  assert.equal(details.textContent, "Realized $0.00");
-  assert.match(panel.textContent!, /KSTLOpenRealized \$0\.00/);
-  assert.doesNotMatch(panel.textContent!, /Unrealized|Total|Unknown|—|Coin card/);
-  await act(async () => button(panel, /^Closed$/)!.click());
-  assert.match(panel.textContent!, /No matching trades/);
-  assert.doesNotMatch(panel.textContent!, /LUMN|KSTL/);
+  const sheet = await openResults(await mount(<AssetResults assets={[asset, uncertain]} complete={false} owner="kai" />, t));
+  const kstl = coinRow(sheet, "KSTL")!;
+  assert.ok(kstl.querySelector('[aria-label="Realized $0.00"]'), "a verified zero stays a zero");
+  assert.ok(kstl.querySelector('[aria-label="Unrealized —"]'), "an unknown amount keeps its column with a dash");
+  assert.equal(sheet.querySelector('[aria-label^="Coin card"]'), null);
+  await act(async () => button(sheet, /^Open$/)!.click());
+  assert.equal(coinRow(sheet, "LUMN"), undefined);
+  await act(async () => button(sheet, /^Closed$/)!.click());
+  assert.match(sheet.textContent!, /No closed positions/);
 });

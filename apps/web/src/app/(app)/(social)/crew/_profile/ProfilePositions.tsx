@@ -37,7 +37,7 @@ export function OwnPositions(props: OwnerHoldings) {
   const { portfolio } = props;
   const summary = portfolio?.state?.status === "ready" ? portfolio.state.summary : null;
   return <>
-    {portfolio?.address ? <ProfileBalance summary={summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
+    {portfolio?.address ? <ProfileBalance summary={summary} address={portfolio.address} hidden={portfolio.hidden} pnl={props.pnl} callsign={props.callsign} /> : null}
     <WalletPositions {...props} />
   </>;
 }

@@ -1,5 +1,9 @@
 "use client";
 
+import { shortAddress } from "@blast/core/web/format.ts";
+import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
+import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
+
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
@@ -22,8 +26,9 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Saved" }] as const;
 
-function AllBackings({ nowMs }: Readonly<{ nowMs: number }>) {
-  const me = useMePresales(true, true);
+/** View-only backings: every linked wallet, or one that isn't active. */
+function OtherBackings({ nowMs, wallet }: Readonly<{ nowMs: number; wallet?: string }>) {
+  const me = useMePresales(true, true, wallet);
   const hidden = useAmountsHidden();
   if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
   if (me.status !== "ready") return <PendingPanel label="Reading backed presales" />;
@@ -34,15 +39,20 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   const { account } = useSocialAccount();
   const [view, setView] = useState("active");
   useListContent("profile:backings", view, setView, { restoreOnMount: true });
-  const multiple = (account?.wallets.length ?? 0) > 1;
+  const active = usePresaleClaims(useShellClaimPath()).wallet;
+  const others = account?.wallets.map(item => item.address).filter(address => address !== active) ?? [];
+  const multiple = others.length > 0;
+  // A wallet that is no longer linked falls back to the active one.
+  const shown = view === "all" || others.includes(view) ? view : "active";
   return <>
     {multiple ? <div className={styles.profilePair}>
-      <SelectField aria-label="Backed presales by wallet" value={view} onChange={event => setView(event.target.value)}>
-        <option value="active">Active wallet</option>
+      <SelectField aria-label="Backed presales by wallet" value={shown} onChange={event => setView(event.target.value)}>
+        <option value="active">Active wallet{active ? " · " + shortAddress(active) : ""}</option>
+        {others.map(address => <option key={address} value={address}>{shortAddress(address)} · View only</option>)}
         <option value="all">All wallets · View only</option>
       </SelectField>
     </div> : null}
-    {multiple && view === "all" ? <AllBackings nowMs={nowMs} /> : <BackedPresales now={nowMs} />}
+    {shown === "active" ? <BackedPresales now={nowMs} /> : <OtherBackings key={shown} nowMs={nowMs} wallet={shown === "all" ? undefined : shown} />}
   </>;
 }
 

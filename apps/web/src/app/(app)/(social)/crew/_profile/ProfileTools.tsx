@@ -10,6 +10,8 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
 const Vesting = lazy(() => import("./ProfileVesting.tsx"));
+const Presales = lazy(() => import("./ProfilePresales.tsx"));
+const Theses = lazy(() => import("./ProfileTabs.tsx").then(m => ({ default: m.ProfileTheses })));
 const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
 const Wallet = lazy(() => import("#web/components/social/settings/WalletCard.tsx").then(m => ({ default: m.SettingsWalletCard })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
@@ -31,7 +33,7 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
+export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number; callsign: string; address?: string }>) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -43,7 +45,9 @@ export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<Retur
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
       <ToolBoundary key={tool}>
         <Suspense fallback={<PendingPanel label={"Loading " + tool.slice(1)} />}>
-          {tool === "#history" ? <><PageHeader title="History" /><History nowMs={nowMs} /></> : null}
+          {tool === "#history" ? <History nowMs={nowMs} address={address} /> : null}
+          {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
+          {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}
           {tool === "#invites" ? <Invites embedded /> : null}
           {tool === "#vesting" ? <Vesting /> : null}
