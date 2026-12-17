@@ -154,7 +154,7 @@ export function postRow(post: PostView, nowMs: number): SearchPanelRow {
     : lead.kind === "presale"
       ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
-  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Post by ${who}: ${title}, ${when}` };
+  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Thesis by ${who}: ${title}, ${when}` };
 }
 
 /** Posts whose author, line, coin or why holds the term. */

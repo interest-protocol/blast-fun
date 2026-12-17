@@ -4,15 +4,16 @@ import styles from "./ThesisPost.example.module.css";
 
 const examples: KitExample[] = [
   {
-    id: "position-well",
-    title: "Wells: a holding, a coin link with a footer, compact figures",
+    id: "position-well-compact",
+    title: "Compact wells on a thesis: a call, a trade, a commit with no price yet",
     frame: "both",
     render: () => (
       <div className={styles.wells}>
-        <PositionWell position={{ title: "Holder #3", sub: "1.2% of supply", stats: [{ label: "Position", value: "$1,480" }, { label: "Profit", value: "+42.1%", tone: "up" }] }} />
-        <PositionWell compact href="#qsui" label="QSUI, market cap $13.6K, +24.1%" foot={<span>Bonding curve 43%</span>}
-          position={{ title: "$QSUI", sub: "Quantum Sui", stats: [{ label: "MC", value: "$13.6K" }, { label: "24h", value: "+24.1%", tone: "up" }] }} />
-        <PositionWell compact position={{ title: "$WAL", sub: "Walrus", stats: [{ label: "Price", value: "$0.4213" }, { label: "24h", value: null }] }} />
+        <PositionWell compact href="#kstl" label="$KSTL, Kestrel"
+          position={{ title: "$KSTL", sub: "Kestrel", stats: [{ label: "Now", value: "$0.0021" }, { label: "Since", value: "4.2×", tone: "up" }] }} />
+        <PositionWell compact href="#kstl" label="$KSTL, Kestrel"
+          position={{ title: "$KSTL", sub: "Kestrel", stats: [{ label: "At", value: "$0.0013" }, { label: "Since", value: "−8.4%", tone: "down" }] }} />
+        <PositionWell compact href="#mrdn" label="$MRDN, Meridian" position={{ title: "$MRDN", sub: "Meridian", stats: [] }} />
       </div>
     ),
   },

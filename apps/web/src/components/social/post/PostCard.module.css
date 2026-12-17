@@ -253,3 +253,4 @@ a.name:active { opacity: .6; } /* the gate's `.prow a.n` */
 .thesis .lead { width: 2.5rem; height: 2.5rem; }
 .thesis .thru { display: inline-flex; }
 .thesis .sub { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
+.skeleton { display: contents; }

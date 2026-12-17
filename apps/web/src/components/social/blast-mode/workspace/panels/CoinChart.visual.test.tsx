@@ -145,7 +145,7 @@ test("native charts distinguish no trades from unreadable prices", async () => {
   }
 });
 
-test("a trade with a call and no thesis text keeps its call badge and canonical post link", async () => {
+test("a trade with a call and no thesis text keeps its thesis badge and canonical thesis link", async () => {
   const { root } = mount();
   const page = chartTradesFixture("coin");
   const post = { ...chartPostsFixture("coin", "market").items[0]!, call: true, why: null };
@@ -158,18 +158,18 @@ test("a trade with a call and no thesis text keeps its call badge and canonical 
         <ChartVisual observations={[{ at: at - 60_000, value: "1", source: "curve" }, { at: at + 60_000, value: "2", source: "curve" }]} intervalMs={120_000} units="SUI" label="Price history" />
       </ChartTradesContext>,
     ));
-    const marker = document.querySelector<HTMLButtonElement>('[data-chart-trade-marker][aria-label*="Call available"]')!;
-    assert.ok(marker, "joined call-only posts remain visible on their trade");
-    assert.match(marker.textContent!, /C/);
+    const marker = document.querySelector<HTMLButtonElement>('[data-chart-trade-marker][aria-label*="Thesis available"]')!;
+    assert.ok(marker, "joined call-only theses remain visible on their trade");
+    assert.match(marker.textContent!, /T/);
     await act(async () => {
       marker.dispatchEvent(testEvent("pointerdown", { button: 0, pointerType: "mouse" }));
       marker.dispatchEvent(testEvent("pointerup", { button: 0, pointerType: "mouse" }));
       marker.dispatchEvent(testEvent("click", { button: 0, detail: 1 }));
     });
     const popup = document.querySelector('[aria-label="Chart trade details"]')!;
-    assert.ok(popup, "call details open");
-    assert.match(popup.textContent!, /Call/);
-    const link = [...popup.querySelectorAll("a")].find(node => node.textContent === "View post");
+    assert.ok(popup, "thesis details open");
+    assert.match(popup.textContent!, /Thesis/);
+    const link = [...popup.querySelectorAll("a")].find(node => node.textContent === "View thesis");
     assert.equal(link?.getAttribute("href"), `/p/${post.entry_id.replaceAll(":", "-")}`);
     assert.equal(document.querySelector('[aria-label="Inspect price history"]')!.textContent!.includes("Trades · 24h"), false, "coverage is outside the interactive plot");
   } finally {

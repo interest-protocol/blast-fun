@@ -8,7 +8,8 @@ import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
 import { BOARD_HOT } from "./example-hot.ts";
 import type { HotCoinCard } from "./HotCoins.tsx";
-import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelGroup, type SearchTopic } from "./SearchPanel.tsx";
+import { SearchPanel, searchOptionId, type SearchPanelGroup } from "./SearchPanel.tsx";
+import { SEARCH_TOPICS, type SearchTopic } from "./search-topics.ts";
 
 const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "neutral", value: string, change: string) => ({
   key: `c:${symbol}`, href: `#${symbol}`, face: { kind: "coin", symbol, tone } as const, name, sub: symbol,

@@ -62,8 +62,8 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   // Both screens mount only the open tab: the posts' pools join the socket Launches opened, with no new
   // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
   if (options.waitForLive !== false) await home.live();
-  await home.page.getByRole("tab", { name: "Posts", exact: true }).click();
-  const panel = home.page.getByRole("tabpanel", { name: "Posts" });
+  await home.page.getByRole("tab", { name: "Theses", exact: true }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Theses" });
   const first = home.page.locator("article[data-pid]").first();
   const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
   if (!shown) {
@@ -138,7 +138,7 @@ for (const frame of FRAMES) {
     await posts.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const pill = posts.page.locator(".np");
     await pill.waitFor({ timeout: 15_000 });
-    assert.match(await pill.innerText(), /2 new posts/);
+    assert.match(await pill.innerText(), /2 new theses/);
     await pill.click();
     await eventually(async () => (await posts.ids()).length === 5, "the new posts");
     assert.deepEqual((await posts.ids()).slice(0, 2), ["a:2000:1:0:0", "a:1999:1:0:0"]);
@@ -220,7 +220,7 @@ test("desktop: Top puts the most rocketed posts first, Latest puts them back", a
   const posts = await openPosts(t, "desktop", { waitForLive: false });
   assert.ok(posts, "Posts must be mounted");
   await eventually(async () => (await posts.ids()).length === 3, "three posts");
-  const sort = posts.page.getByRole("tablist", { name: "Sort posts" });
+  const sort = posts.page.getByRole("tablist", { name: "Sort theses" });
   await sort.getByRole("tab", { name: "Top" }).click();
   // The stub's rockets: MOON 3, AUG 4, SNOW 5.
   await eventually(async () => (await posts.ids())[0] === SNOW_POST, "SNOW first");
@@ -229,12 +229,12 @@ test("desktop: Top puts the most rocketed posts first, Latest puts them back", a
   await eventually(async () => (await posts.ids())[0] === MOON_POST, "MOON first again");
 });
 
-test("desktop: the rail aligns with the first post and lists two trades, with its market cap", async (t) => {
-  const posts = await openPosts(t, "desktop", { waitForLive: false }, (page) => ({ ...page, items: [...page.items, ...older(page.items.slice(0, 1), 950)] }));
+test("desktop: the rail aligns with the first thesis and lists the most traded coins, with their market cap", async (t) => {
+  const posts = await openPosts(t, "desktop", { waitForLive: false });
   assert.ok(posts, "Posts must be mounted");
-  const rail = posts.page.getByRole("complementary", { name: "Post highlights" });
-  await rail.getByRole("heading", { name: "Trade activity" }).waitFor();
-  const moon = rail.getByRole("link", { name: /^MOON, 2 trades/ });
+  const rail = posts.page.getByRole("complementary", { name: "Most traded coins" });
+  await rail.getByRole("heading", { name: "Most traded" }).waitFor();
+  const moon = rail.getByRole("link", { name: /, [\d,]+ trades?, / }).first();
   await moon.waitFor();
   const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
   assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));

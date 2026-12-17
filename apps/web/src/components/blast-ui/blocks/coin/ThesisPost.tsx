@@ -80,14 +80,50 @@ export function ThesisPost({
   coin?: string;
 }>) {
   const heading = useId();
-  const count = rockets == null ? null : (
+  return (
+    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x")}
+      data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
+      <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
+      <div className={clsx("hp-main", styles.main)}>
+        <ThesisHead author={author} end={end} heading={heading} tags={tags} time={time} verified={verified} />
+        <ThesisWords action={action} body={body} press={press} />
+        {extra}
+        {well || position ? <div className={styles.wellSlot}>{well ?? (position ? <PositionWell position={position} /> : null)}</div> : null}
+        <ThesisTail actions={actions} aside={aside} buy={buy} lead={lead} rockets={rockets} />
+        {after}
+      </div>
+    </article>
+  );
+}
+
+/** Who and when: the name, the check, the time; then the tags and the header's right side. */
+function ThesisHead({ author, verified, time, tags, end, heading }: Readonly<{
+  author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; heading: string;
+}>) {
+  return (
+    <div className={styles.top}>
+      <h3 className={styles.who} id={heading}>
+        <span className={styles.name}>{author}</span>
+        {verified ? <VerifiedMark size="s" tip /> : null}
+        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
+      </h3>
+      {tags}
+      {end ? <span className={styles.end}>{end}</span> : null}
+    </div>
+  );
+}
+
+/** The last line: the evidence (or a read-only rocket count) left; the actions and the buy right. */
+function ThesisTail({ lead, rockets, actions, aside, buy }: Readonly<{
+  lead?: ReactNode; rockets?: number | null; actions?: ReactNode; aside?: ReactNode; buy?: ReactNode;
+}>) {
+  const left = lead ?? (rockets == null ? null : (
     <span className={styles.rockets}>
       <RocketIcon className={styles.icon} />
       <span className="num">{rockets}</span>
       <span className="sr-only">{rockets === 1 ? " rocket" : " rockets"}</span>
     </span>
-  );
-  const left = lead ?? count;
+  ));
   const right = actions || buy || aside ? (
     <div className={styles.footer}>
       {actions ? <div className={styles.actions}>{actions}</div> : null}
@@ -95,28 +131,8 @@ export function ThesisPost({
       {buy}
     </div>
   ) : null;
-  return (
-    <article aria-labelledby={heading} className={clsx("hp hpp", styles.post, fresh && "k-new", press?.open && "hp-x")}
-      data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
-      <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
-      <div className={clsx("hp-main", styles.main)}>
-        <div className={styles.top}>
-          <h3 className={styles.who} id={heading}>
-            <span className={styles.name}>{author}</span>
-            {verified ? <VerifiedMark size="s" tip /> : null}
-            {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
-          </h3>
-          {tags}
-          {end ? <span className={styles.end}>{end}</span> : null}
-        </div>
-        <ThesisWords action={action} body={body} press={press} />
-        {extra}
-        {well || position ? <div className={styles.wellSlot}>{well ?? (position ? <PositionWell position={position} /> : null)}</div> : null}
-        {left || right ? <div className={styles.tail}>{left}{right}</div> : null}
-        {after}
-      </div>
-    </article>
-  );
+  if (!left && !right) return null;
+  return <div className={styles.tail}>{left}{right}</div>;
 }
 
 /** What they did, then what they say: three lines in a feed until the thesis is open. */

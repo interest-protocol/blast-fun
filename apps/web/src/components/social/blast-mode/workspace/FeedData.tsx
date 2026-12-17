@@ -153,7 +153,7 @@ function FeedResult({
     return read.isError ? (
       <LoadFailed onRetry={() => void read.refetch()} title="Theses could not load" />
     ) : (
-      <div role="status" aria-label="Loading posts" aria-busy="true">
+      <div role="status" aria-label="Loading theses" aria-busy="true">
         <SkeletonText>Post author, summary and asset</SkeletonText>
       </div>
     );
@@ -186,7 +186,7 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No posts yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New posts from the community appear here.</NothingHere>
+        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New theses from the community appear here.</NothingHere>
       )}
       <div className={styles.footer}>
         <Pager

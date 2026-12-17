@@ -7,6 +7,9 @@ const examples: KitExample[] = [
   // The rail beside the Theses tab: the most traded coins on Launches.
   { id: "posts-rail", title: "Most traded", frame: "desktop", height: 360,
     render: () => <div className={styles.rail}><RailExample traded={BOARD_TRADED} /></div> },
+  // A quiet board: one coin traded (was "Talked about only").
+  { id: "posts-rail-talk", title: "Most traded, quiet board (one coin)", frame: "desktop", height: 200,
+    render: () => <div className={styles.rail}><RailExample traded={BOARD_TRADED.slice(-1)} /></div> },
 ];
 
 export default examples;

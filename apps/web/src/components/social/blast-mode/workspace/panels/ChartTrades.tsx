@@ -172,7 +172,7 @@ function chartTradesReady(page: HomeThreadPage | null, filters: TradeFilters, ra
 
 function ChartPostStatus({ read }: Readonly<{ read: ReturnType<typeof useCoinRead<HomeDiscussionPage | null>> }>) {
   if (read.status === "pending") return <div role="status" aria-label="Loading chart calls and theses"><SkeletonText>Calls and theses</SkeletonText></div>;
-  if (read.status === "error") return <p role="alert" className={styles.note}>Calls and theses could not load. <Button variant="ghost" size="sm" onClick={read.retry}>Retry posts</Button></p>;
+  if (read.status === "error") return <p role="alert" className={styles.note}>Theses could not load. <Button variant="ghost" size="sm" onClick={read.retry}>Retry theses</Button></p>;
   if (!read.value) return <p role="status" className={styles.note}>Calls and theses unavailable for this market.</p>;
   return read.value.as_of.lag_ms > 60_000 ? <p role="status" className={styles.note}>Calls and theses may be delayed.</p> : null;
 }

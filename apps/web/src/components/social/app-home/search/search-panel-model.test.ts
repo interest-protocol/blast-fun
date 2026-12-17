@@ -91,12 +91,12 @@ test("a post row says who, what and when, and links the post", () => {
 
 const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
 
-test("groups: nothing typed shows Recent, Trending, People, Posts; a term drops Recent and names Coins", () => {
+test("groups: nothing typed shows Recent, Trending, People, Theses; a term drops Recent and names Coins", () => {
   const input = { recents: rows(5, "c"), coins: rows(9, "c"), people: rows(9, "p"), posts: rows(9, "q") };
   const idle = panelGroups({ term: "", topic: "all", ...input });
-  assert.deepEqual(idle.map((g) => [g.title, g.rows.length]), [["Recent", 3], ["Trending", 4], ["People", 3], ["Posts", 3]]);
+  assert.deepEqual(idle.map((g) => [g.title, g.rows.length]), [["Recent", 3], ["Trending", 4], ["People", 3], ["Theses", 3]]);
   const typed = panelGroups({ term: "s", topic: "all", ...input });
-  assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Posts", 3]]);
+  assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Theses", 3]]);
   const coinsOnly = panelGroups({ term: "s", topic: "coins", ...input });
   assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 8]]);
   const people = panelGroups({ term: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });

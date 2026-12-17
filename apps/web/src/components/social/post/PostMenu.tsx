@@ -86,7 +86,7 @@ export function PostMenu({ postId, txDigest, items, whyId, onWhyDeleted, profile
         return (
           <BlastMenuItem nativeButton className={styles.item} key={kind} onClick={() => void copyLink()} render={<button type="button" />}>
             <CopyIcon />
-            Copy link to post
+            Copy link to thesis
           </BlastMenuItem>
         );
       case "transaction":
@@ -108,7 +108,7 @@ export function PostMenu({ postId, txDigest, items, whyId, onWhyDeleted, profile
         return gate.signedIn ? (
           <BlastMenuItem nativeButton className={clsx(styles.item, styles.danger)} key={kind} onClick={() => void act(kind)} render={<button type="button" />}>
             <CloseIcon />
-            Report post
+            Report thesis
           </BlastMenuItem>
         ) : (
           <BlastMenuLinkItem
@@ -119,14 +119,14 @@ export function PostMenu({ postId, txDigest, items, whyId, onWhyDeleted, profile
             render={<Link data-gated="sign-in" href={gate.signInHref} prefetch={false} />}
           >
             <CloseIcon />
-            Report post
+            Report thesis
           </BlastMenuLinkItem>
         );
       case "delete-why":
         return (
           <BlastMenuItem nativeButton className={clsx(styles.item, styles.danger)} key={kind} onClick={() => void act(kind)} render={<button type="button" />}>
             <CloseIcon />
-            Delete this why
+            Delete this thesis
           </BlastMenuItem>
         );
     }

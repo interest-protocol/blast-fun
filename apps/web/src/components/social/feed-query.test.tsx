@@ -162,7 +162,7 @@ test("paging: one request per page however often the end comes near or Show more
     await settle();
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`], "one read of the next page, however often it was asked for");
     assert.equal(container.querySelector("section")?.getAttribute("aria-busy"), "true");
-    assert.ok(container.querySelector('[role="status"][aria-label="Loading more posts"]'));
+    assert.ok(container.querySelector('[role="status"][aria-label="Loading more theses"]'));
     await answer(/cursor=cursor-1/, json(PAGE_2));
     assert.deepEqual(shown(), ["a:5000:1:0:0", "a:4999:1:0:0", "a:4998:1:0:0"], "the rank moved: a:4999 is not shown twice");
     await nearEnd(container);
@@ -213,9 +213,9 @@ test("without the server's page the list reads it once; a failed read offers Try
   const { container, unmount } = await mount(list(null));
   try {
     assert.deepEqual(requests, [ENDPOINT], "one read of the first page");
-    assert.equal(container.querySelectorAll('article[aria-label="Loading post"]').length, 3);
+    assert.equal(container.querySelectorAll('[aria-label="Loading thesis"]').length, 3);
     await answer(/feed\?tab=for_you$/, json({ error: { code: "unavailable" } }, 503));
-    assert.match(container.textContent, /Couldn’t load posts\./);
+    assert.match(container.textContent, /Couldn’t load theses\./);
     await press(container, "Try again", 2);
     assert.deepEqual(requests, [ENDPOINT, ENDPOINT], "Try again reads once");
     await answer(/feed\?tab=for_you$/, json(feedPage({ next_cursor: null })));
@@ -231,7 +231,7 @@ test("a failed page keeps what is shown and says so until the reader tries again
   try {
     await nearEnd(container);
     await answer(/cursor=cursor-1/, json({}, 500));
-    assert.match(container.textContent, /Couldn’t load more posts\. What’s shown above is unchanged\./);
+    assert.match(container.textContent, /Couldn’t load more theses\. What’s shown above is unchanged\./);
     assert.deepEqual(shown(), ["a:5000:1:0:0", "a:4999:1:0:0"]);
     await press(container, "Try again");
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, `${ENDPOINT}&cursor=cursor-1`]);
@@ -246,7 +246,7 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   const endpoint = "/api/social/profiles/test/theses";
   const node = <FeedList endpoint={endpoint} heading="Thesis" initial={null} nowMs={FIXTURE_NOW} empty={<p>No thesis yet.</p>} />;
   const first = await mount(node);
-  assert.match(first.container.textContent!, /Loading posts/);
+  assert.match(first.container.textContent!, /Loading theses/);
   assert.doesNotMatch(first.container.textContent!, /No thesis yet/);
   await answer(/profiles\/test\/theses/, json(feedPage({ items: [], next_cursor: null })));
   assert.match(first.container.textContent!, /No thesis yet/);
@@ -256,7 +256,7 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   const second = await mount(node, true);
   try {
     assert.match(second.container.textContent!, /No thesis yet/);
-    assert.doesNotMatch(second.container.textContent!, /Loading posts/);
+    assert.doesNotMatch(second.container.textContent!, /Loading theses/);
     assert.deepEqual(requests, [endpoint], "stale data refreshes in the background");
     await answer(/profiles\/test\/theses/, json(feedPage({ items: [feedItem()], next_cursor: null })));
     assert.doesNotMatch(second.container.textContent!, /No thesis yet/);
@@ -270,15 +270,15 @@ test("a profile revisit remembers the selected tab and its answered empty result
   const node = <ProfileTabs callsign="tab-audit" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />;
   const first = await mount(node);
   // The board's sections: Positions first, and Posts is the feed-backed one.
-  await press(first.container, "Posts");
+  await press(first.container, "Theses");
   await act(async () => new Promise((resolve) => setTimeout(resolve, 140)));
   await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
-  assert.match(first.container.textContent!, /No posts yet/);
+  assert.match(first.container.textContent!, /No theses yet/);
   await first.unmount();
   const second = await mount(node, true);
   try {
-    assert.match(second.container.textContent!, /No posts yet/);
-    assert.equal(button(second.container, "Posts")?.getAttribute("aria-selected"), "true");
+    assert.match(second.container.textContent!, /No theses yet/);
+    assert.equal(button(second.container, "Theses")?.getAttribute("aria-selected"), "true");
     assert.deepEqual(requests, [], "the tab reuses its fresh answer");
   } finally {
     await second.unmount();

@@ -124,10 +124,10 @@ test("desktop: typing gives Coins, People and Posts for the term", async (t) => 
   if (!desk) return;
   await typeTerm(desk, "sto");
   await group(desk.panel, "People").waitFor();
-  assert.deepEqual(await desk.panel.locator(".sr-gh").allInnerTexts(), ["Coins", "People", "Posts"]);
+  assert.deepEqual(await desk.panel.locator(".sr-gh").allInnerTexts(), ["Coins", "People", "Theses"]);
   assert.match(await options(group(desk.panel, "Coins")).first().innerText(), /Stone Cut/);
   assert.match(await options(group(desk.panel, "People")).first().innerText(), /Stonecutter/);
-  assert.match(await options(group(desk.panel, "Posts")).first().innerText(), /Stonecutter/);
+  assert.match(await options(group(desk.panel, "Theses")).first().innerText(), /Stonecutter/);
   assert.equal(await desk.page.getByRole("listbox", { name: "Results" }).count(), 1);
   // The debounce: one read for the settled term, none for "s" or "st".
   assert.deepEqual(desk.asked.filter((q) => q !== ""), ["sto"]);
@@ -159,7 +159,7 @@ test("desktop: Alt+1..4 switch the panel's topics, not Home's tabs", async (t) =
 for (const [kind, term, title, target] of [
   ["a coin", "sto", "Coins", /\/coin\//],
   ["a person", "stonecut", "People", /\/@stonecutter$/],
-  ["a post", "kai", "Posts", /\/p\//],
+  ["a thesis", "kai", "Theses", /\/p\//],
 ] as const) {
   test(`desktop: arrow keys and Enter open ${kind}`, async (t) => {
     const desk = await openDesk(t);

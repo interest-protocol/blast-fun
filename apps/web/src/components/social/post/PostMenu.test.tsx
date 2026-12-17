@@ -71,12 +71,12 @@ async function settle(): Promise<void> {
   await frames();
 }
 
-test("§3.7: the More menu opens below the dots, right-aligned, out of the card, with Copy link, the transaction and Report post", async (t) => {
+test("§3.7: the More menu opens below the dots, right-aligned, out of the card, with Copy link, the transaction and Report thesis", async (t) => {
   await mount(t);
   await press(dots());
   const popup = menu()!;
   assert.ok(popup, "it opens");
-  assert.equal(popup.getAttribute("aria-label"), "Post");
+  assert.equal(popup.getAttribute("aria-label"), "Thesis");
   assert.equal(dots().getAttribute("aria-expanded"), "true");
   assert.ok(!document.querySelector("article")!.contains(popup), "portalled out of the card (its container query would hold a fixed menu)");
   assert.equal(popup.getAttribute("data-side"), "bottom");
@@ -84,7 +84,7 @@ test("§3.7: the More menu opens below the dots, right-aligned, out of the card,
   const rows = [...popup.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   assert.deepEqual(
     rows.map((row) => row.textContent),
-    ["Copy link to post", "View transaction", "Report post"],
+    ["Copy link to thesis", "View transaction", "Report thesis"],
   );
   assert.equal(document.activeElement, rows[0]);
   const tx = rows[1]!;

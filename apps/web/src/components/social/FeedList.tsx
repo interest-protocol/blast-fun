@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -21,6 +23,8 @@ import { blastModeCovering, onUncover } from "./blast-mode/live/mode-cover";
 import { isFeedDelayed } from "./feed-format";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "./feed-query";
 import styles from "./FeedList.module.css";
+import thesis from "#web/components/blast-ui/blocks/coin/ThesisPost.module.css";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { FeedSkeleton, PostSkeleton } from "./FeedSkeleton.tsx";
 import { PostCard } from "./post/PostCard";
 
@@ -53,7 +57,7 @@ type RowContext = Readonly<{ now: number; total: number }>;
  */
 const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   List: ({ children, style, ref, "data-testid": testId }) => (
-    <ol className={styles.list} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
+    <ol className={clsx(styles.list, thesis.list, fadeCard.surface)} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
       {children}
     </ol>
   ),
@@ -247,7 +251,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       {items.length === 0 ? null : hydrated ? (
         <VirtualRows firstPageRows={firstPageRows} items={items} now={now} />
       ) : (
-        <ol className={styles.list}>
+        <ol className={clsx(styles.list, thesis.list, fadeCard.surface)}>
           {items.map((item) => (
             <li data-post={item.entry_id} key={item.entry_id}>
               <PostCard item={item} nowMs={now} />

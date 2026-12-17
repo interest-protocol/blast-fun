@@ -55,7 +55,7 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
   assert.equal(own.querySelector("#phone-history")?.getAttribute("href"), "#history");
   assert.equal(other.querySelector(phone), null);
-  assert.deepEqual(labels(own, '[role="tab"]'), ["Trades", "Portfolio", "Presales", "Posts"]);
+  assert.deepEqual(labels(own, '[role="tab"]'), ["Trades", "Portfolio", "Presales", "Theses"]);
   assert.deepEqual(labels(own, '[role="tab"][aria-selected="true"]'), ["Portfolio"]);
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Claims", "Vesting", "Invites", "Settings"]);
@@ -97,11 +97,11 @@ test("the watchlist uses its row skeleton while loading and shows its empty stat
   assert.match(at("ready"), /No saved presales/);
 });
 
-test("post loading has the real back header and one post, with no fabricated balances", () => {
+test("thesis loading has the real back header and one thesis, with no fabricated balances", () => {
   const html = renderToStaticMarkup(<PostLoading />);
   assert.match(html, /aria-label="Back to Home"/);
-  assert.equal([...html.matchAll(/aria-label="Loading post"/g)].length, 1);
-  assert.doesNotMatch(html, /\$0|Nothing here|No posts/);
+  assert.equal([...html.matchAll(/aria-label="Loading thesis"/g)].length, 1);
+  assert.doesNotMatch(html, /\$0|Nothing here|No theses/);
 });
 
 test("Home's rail skeleton reserves only the trending list", () => {
@@ -112,12 +112,12 @@ test("Home's rail skeleton reserves only the trending list", () => {
   assert.doesNotMatch(html, /Live activity|Fastest filling|data-card=|Gainers/);
 });
 
-test("Home loading uses square presale marks and event copy; a financial post keeps its own variant", () => {
+test("thesis loading draws the thesis row itself: presale news in the feed, a trade on a thesis page", () => {
   const feed = renderToStaticMarkup(<FeedSkeleton />);
-  assert.equal([...feed.matchAll(/leadMark/g)].length, 3);
-  assert.match(feed, /headline/);
-  assert.doesNotMatch(feed, /actLine/);
-  assert.match(renderToStaticMarkup(<PostLoading />), /actLine/);
+  assert.equal([...feed.matchAll(/<article [^>]*class="hp hpp"/g)].length, 3);
+  assert.match(feed, /Presale update/);
+  assert.doesNotMatch(feed, /Bought amount/);
+  assert.match(renderToStaticMarkup(<PostLoading />), /Bought amount/);
 });
 
 test("cold visits and graduated sales reserve the coin layout without flashing fundraising controls", () => {

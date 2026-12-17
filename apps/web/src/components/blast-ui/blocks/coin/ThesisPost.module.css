@@ -139,9 +139,13 @@
  */
 .wellSlot { container-type: inline-size; min-width: 0; }
 
-/* On a phone the well spans the avatar column (2.5rem and its .75rem gap), so the figures stay beside the coin at 320. */
+/*
+ * On a phone the well and the last line span the avatar column (2.5rem and its .75rem gap), so the
+ * figures stay beside the coin at 320 and the buy keeps its place on the well's edge.
+ */
 @media (max-width: 760px) {
-  .wellSlot { margin-inline-start: calc(-2.5rem - 0.75rem); }
+  .wellSlot,
+  .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
@@ -245,11 +249,14 @@
   line-height: 1.25rem;
 }
 
+/* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
 .footer {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: flex-end;
+  gap: 0.25rem 0.5rem;
   margin-inline-start: auto;
 }
 
@@ -300,11 +307,11 @@
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
-[data-blast-ui] .list > li:last-child > :global(.hp),
-[data-blast-ui] .flat :global(.hp):last-child { box-shadow: none; }
+[data-blast-ui] :is(.list, .flat) > :last-child:global(.hp),
+[data-blast-ui] :is(.list, .flat) > :last-child :global(.hp) { box-shadow: none; }
 
 /* Inside the clipped surface the focus ring draws inward. */
-[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):focus-visible) { outline-offset: -2px; }
+[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):focus-visible) { outline-offset: -0.125rem; }
 
 [data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):active) { transform: none; background: var(--chip); }
 

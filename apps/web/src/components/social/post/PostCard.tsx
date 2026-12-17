@@ -136,15 +136,22 @@ function actionOf(body: PostBody): ThesisAction {
   return { text: amount ? `${verb} ${amount}` : verb, tone };
 }
 
+/** A call's price now and result, or the trade's price and the move since; none when nothing is known yet. */
+function wellStats(post: PostView): ThesisStat[] {
+  if (post.call) return [{ label: "Now", value: post.call.price }, { label: "Since", value: post.call.result, tone: post.call.up ? "up" : "down" }];
+  const body = post.body;
+  if (body.kind !== "action") return [];
+  const at = body.tail ? body.tail.replace(/^at\s+/, "") : null;
+  if (!at && !body.now) return [];
+  return [{ label: "At", value: at }, { label: "Since", value: body.now?.text ?? null, tone: body.now ? (body.now.up ? "up" : "down") : "flat" }];
+}
+
 /** The coin behind the thesis, in the one well: the trade's price and the move since, or a call's price now and result. */
 function wellOf(post: PostView): ReactNode {
   const body = post.body;
   const presale = post.call?.presale ?? (body.kind === "action" ? body.presale : null);
   if (!presale) return null;
-  const at = body.kind === "action" && body.tail ? body.tail.replace(/^at\s+/, "") : null;
-  const stats: ThesisStat[] = post.call
-    ? [{ label: "Now", value: post.call.price }, { label: "Since", value: post.call.result, tone: post.call.up ? "up" : "down" }]
-    : [{ label: "At", value: at }, { label: "Since", value: body.kind === "action" && body.now ? body.now.text : null, tone: body.kind === "action" && body.now ? (body.now.up ? "up" : "down") : "flat" }];
+  const stats = wellStats(post);
   return (
     <PositionWell compact href={presaleHref(presale.presale_id)} label={[`$${presale.symbol}`, presale.name].join(", ")}
       position={{

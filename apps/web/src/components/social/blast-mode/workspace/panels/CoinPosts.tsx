@@ -21,7 +21,7 @@ import { actorIdentity, type ActorIdentity } from "../actor-identity";
 import styles from "./CoinPanel.module.css";
 
 /** `noun` and `emptyTitle` name the list for the tab it sits under (the coin's Theses tab says theses, audit 25), in its empty and failed states. */
-export function CoinPosts({asset,reads,visible,noun="Theses",emptyTitle="No theses yet"}:Readonly<{asset:CoinAsset;reads:Pick<CoinReads, "posts">;visible:boolean;noun?:"Posts" | "Theses";emptyTitle?:string}>) {
+export function CoinPosts({asset,reads,visible}:Readonly<{asset:CoinAsset;reads:Pick<CoinReads, "posts">;visible:boolean}>) {
   const [cursor,setCursor]=useState<string|null>(null);
   const [selected,setSelected]=useState<{ presaleId: string | null; item: HomeDiscussionPage["items"][number]; nowMs: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -35,13 +35,13 @@ export function CoinPosts({asset,reads,visible,noun="Theses",emptyTitle="No thes
   if (offset !== pageOffset) setOffset(pageOffset);
   const item = selected?.presaleId === asset.presale_id ? selected.item : null;
   function list() {
-  if(!asset.presale_id || !reads.posts)return <PanelEmptyState title={`${noun} unavailable for this coin`} />;
-  if(read.status === "error")return <EmptyState role="alert" title={`${noun} could not load`} action={<Button variant="secondary" size="sm" type="button" onClick={read.retry}>{`Retry ${noun.toLowerCase()}`}</Button>} />;
-  if(!page)return read.status === "pending" ? <div role="status" aria-label="Loading coin theses"><SkeletonText>Post author and summary</SkeletonText></div> : <PanelEmptyState title={`${noun} unavailable for this coin`} />;
+  if(!asset.presale_id || !reads.posts)return <PanelEmptyState title="Theses unavailable for this coin" />;
+  if(read.status === "error")return <EmptyState role="alert" title="Theses could not load" action={<Button variant="secondary" size="sm" type="button" onClick={read.retry}>Retry theses</Button>} />;
+  if(!page)return read.status === "pending" ? <div role="status" aria-label="Loading coin theses"><SkeletonText>Thesis author and summary</SkeletonText></div> : <PanelEmptyState title="Theses unavailable for this coin" />;
   const nowMs=page.as_of.timestamp_ms+page.as_of.lag_ms;
   return <>
     {page.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && <p role="status" className={styles.note}>Theses may be delayed.</p>}
-    {page.items.length === 0 ? <PanelEmptyState title={emptyTitle} /> : <ol className={styles.posts} aria-label="Coin theses">{page.items.slice(pageOffset,pageOffset+3).map(item => <CoinPostRow key={item.entry_id} item={item} nowMs={nowMs} onSelect={() => setSelected({ presaleId: asset.presale_id, item, nowMs })} />)}</ol>}
+    {page.items.length === 0 ? <PanelEmptyState title="No theses yet" /> : <ol className={styles.posts} aria-label="Coin theses">{page.items.slice(pageOffset,pageOffset+3).map(item => <CoinPostRow key={item.entry_id} item={item} nowMs={nowMs} onSelect={() => setSelected({ presaleId: asset.presale_id, item, nowMs })} />)}</ol>}
     <PostPagination page={page} cursor={cursor} offset={pageOffset} setCursor={setCursor} setOffset={setOffset} />
   </>;
   }
@@ -51,12 +51,12 @@ export function CoinPosts({asset,reads,visible,noun="Theses",emptyTitle="No thes
       if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true });
     }}>
       <SheetClose onClick={()=>setSelected(null)}/><SheetHeading id={title} title="Thesis"/>
-      {item && (postView(item,null) ? <PostCard item={item} nowMs={selected!.nowMs} variant="detail"/> : <p>Activity from a newer post type.</p>)}
+      {item && (postView(item,null) ? <PostCard item={item} nowMs={selected!.nowMs} variant="detail"/> : <p>This thesis needs a newer version of Blast.</p>)}
     </Sheet>
   </>;
 }
 
-/** Blast's own posts carry no actor; they keep the Blast name and the same avatar treatment. */
+/** Blast's own theses carry no actor; they keep the Blast name and the same avatar treatment. */
 const BLAST_AUTHOR: ActorIdentity = { kind: "account", callsign: "Blast", name: "Blast", avatarUrl: null, verified: false };
 
 function CoinPostRow({ item, nowMs, onSelect }: Readonly<{
@@ -73,7 +73,7 @@ function CoinPostRow({ item, nowMs, onSelect }: Readonly<{
   return (
     <li>
       <ActorAvatar identity={identity} size={28} />
-      <Button variant="ghost" size="sm" type="button" aria-label={`Read post by ${author}: ${summary.slice(0, 140)}`} onClick={onSelect}>
+      <Button variant="ghost" size="sm" type="button" aria-label={`Read thesis by ${author}: ${summary.slice(0, 140)}`} onClick={onSelect}>
         <span className={styles.postMeta}>
           <strong className={identity.kind === "wallet" ? "mono" : undefined}>{author}</strong>
           {identity.kind === "account" && identity.verified ? <VerifiedBadge className={styles.verified} /> : null}
@@ -95,10 +95,10 @@ function PostPagination({ page, cursor, offset, setCursor, setOffset }: Readonly
 }>) {
   return (
     <div className={styles.postPages}>
-      {offset > 0 && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>setOffset(Math.max(0,offset-3))}>Previous posts</Button>}
-      {offset+3 < page.items.length && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>setOffset(offset+3)}>More posts</Button>}
-      {cursor && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>{setCursor(null);setOffset(0);}}>Latest posts</Button>}
-      {offset+3 >= page.items.length && page.next_cursor && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>{setCursor(page.next_cursor);setOffset(0);}}>Older posts</Button>}
+      {offset > 0 && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>setOffset(Math.max(0,offset-3))}>Previous theses</Button>}
+      {offset+3 < page.items.length && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>setOffset(offset+3)}>More theses</Button>}
+      {cursor && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>{setCursor(null);setOffset(0);}}>Latest theses</Button>}
+      {offset+3 >= page.items.length && page.next_cursor && <Button variant="ghost" size="sm" type="button" className={styles.pill} onClick={()=>{setCursor(page.next_cursor);setOffset(0);}}>Older theses</Button>}
     </div>
   );
 }

@@ -274,7 +274,7 @@ test("Feed restores opaque pages and the nearest surviving anchor while preservi
   try {
     await page.click("Next page");
     assert.match(
-      document.querySelector('[aria-label="Posts"]')?.innerHTML ?? "",
+      document.querySelector('[aria-label="Theses"]')?.innerHTML ?? "",
       /a:4000:1:0:0/,
     );
     assert.equal(
@@ -310,7 +310,7 @@ test("Feed restores opaque pages and the nearest surviving anchor while preservi
       /Showing the previous result/,
     );
     assert.equal(document.querySelectorAll("[data-workspace-post]").length, 1);
-    assert.ok(!document.body.textContent?.includes("No posts yet"));
+    assert.ok(!document.body.textContent?.includes("No theses yet"));
     failed = false;
     await page.click("Retry");
     assert.ok(!document.querySelector('[role="alert"]'));
@@ -334,8 +334,8 @@ test("Feed pending reads stop when Data closes, another view opens, or the docum
     );
   });
   try {
-    assert.ok(document.querySelector('[aria-label="Loading posts"]'));
-    assert.ok(!document.body.textContent?.includes("No posts yet"));
+    assert.ok(document.querySelector('[aria-label="Loading theses"]'));
+    assert.ok(!document.body.textContent?.includes("No theses yet"));
     const first = page.requests.at(-1)!;
     await act(async () => page.store.setDataCollapsed(true));
     assert.equal(first.signal?.aborted, true);
@@ -367,7 +367,7 @@ test("Feed pending reads stop when Data closes, another view opens, or the docum
       document.dispatchEvent(testEvent("visibilitychange")),
     );
     await page.settle();
-    assert.match(document.body.textContent ?? "", /No posts yet/);
+    assert.match(document.body.textContent ?? "", /No theses yet/);
   } finally {
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
@@ -385,11 +385,11 @@ test("a failed first Feed read offers retry without claiming empty and a success
       : Response.json(feedPage({ items: [], next_cursor: null })),
   );
   try {
-    assert.match(document.body.textContent ?? "", /Posts could not load/);
-    assert.ok(!document.body.textContent?.includes("No posts yet"));
+    assert.match(document.body.textContent ?? "", /Theses could not load/);
+    assert.ok(!document.body.textContent?.includes("No theses yet"));
     failed = false;
     await page.click("Retry");
-    assert.match(document.body.textContent ?? "", /No posts yet/);
+    assert.match(document.body.textContent ?? "", /No theses yet/);
     assert.ok(!document.querySelector('[role="alert"]'));
   } finally {
     await page.dispose();
