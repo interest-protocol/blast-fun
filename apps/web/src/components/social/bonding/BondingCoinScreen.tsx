@@ -81,6 +81,8 @@ import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketC
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { BondSummary } from "#web/components/blast-ui/blocks/coin/BondSummary.tsx";
+import { SellBurnTag } from "#web/components/blast-ui/blocks/coin/SellBurnTag.tsx";
+import { burnedAtoms, sellBurn, supplyShare } from "#web/components/launchpad/coin/sell-burn.ts";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -178,12 +180,21 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     symbol={identity.symbol}
     status={compact ? "" : statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
-    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
+    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
   >
     <CreatorByline page={page} />
   </CoinIdentityHeader>;
+}
+
+/** The sell burn beside the ticker while sells still burn: until graduation. */
+function CoinSellBurnTag({ view }: Readonly<{ view: View }>) {
+  const burn = sellBurn(view.fresh);
+  if (!burn?.active) return null;
+  const pending = view.inputs?.pendingBurnTotal ?? (view.fresh ? view.fresh.pendingBurn : null);
+  const burned = pending === null || pending === undefined || view.memeDecimals === null ? null : compactTradeValue({ n: pending, scale: view.memeDecimals }, view.identity.symbol);
+  return <SellBurnTag rate={burn.rate} symbol={view.identity.symbol} burned={burned} />;
 }
 
 function QuoteMark({ coinType, coinKey, symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string }>) {
@@ -469,6 +480,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
+  const burn = sellBurn(fresh);
+  const burned = burnedAtoms(initialSupply, liveSupplyAtoms(view.economics?.inputs));
   const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
@@ -476,6 +489,10 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
+      {burned !== null && (burned > ZERO || burn) && <Fact label="Total burned">
+        <span className={styles.burnedFigure}>{amount(burned)}<span className={styles.burnedShare}>{supplyShare(burned, initialSupply)}</span></span>
+      </Fact>}
+      {burn && <Fact label="Sell burn">{burn.active ? `${burn.rate} of each sell` : `${burn.rate} until graduation`}</Fact>}
       {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
       {migration && migration.disposedMeme > ZERO && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
         {amount(migration.disposedMeme)}
