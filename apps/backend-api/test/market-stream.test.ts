@@ -790,7 +790,11 @@ test("opted-in fleet counts market subscriptions and one engine socket per hints
   assert.equal(result.demand.infraHintSockets, plan.hints.replicas);
   // This fails if Home's lane reader is not charged: each replica then holds a second engine socket.
   const withLanes = validateBackendFleet(
-    { ...env, BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan), BLAST_HOME_LANES_STREAM_ENABLED: "true" },
+    {
+      ...env,
+      BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan),
+      BLAST_HOME_LANES_STREAM_ENABLED: "true",
+    },
     local,
   )!;
   assert.equal(withLanes.demand.infraHintSockets, 2 * plan.hints.replicas);
