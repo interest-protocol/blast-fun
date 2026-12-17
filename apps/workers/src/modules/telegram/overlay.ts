@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
-import { money } from "./context.ts";
+import { burned, money } from "./context.ts";
 import type { Post } from "./events.ts";
 import type { scene } from "./animation.ts";
 
@@ -9,7 +9,7 @@ const fonts = fileURLToPath(new URL("../../../../../packages/server/assets/missi
 const art: Record<Scene, [string, string]> = {
   launch: ["NEW LAUNCH", "#ffae52"], buy: ["BUY", "#54ffaa"],
   whale: ["WHALE BUY", "#59dfff"], gold: ["WHALE BUY", "#ffcc58"],
-  boost: ["BONDING", "#d9a1ff"], stretch: ["FINAL STRETCH", "#c5ff57"],
+  boost: ["BONDING", "#d9a1ff"], burn: ["BURNED", "#ff9340"], stretch: ["FINAL STRETCH", "#c5ff57"],
   target: ["TARGET HIT", "#ffd366"], graduated: ["GRADUATED", "#ffcf57"], dance: ["GRADUATED", "#ff87ed"],
 };
 
@@ -19,6 +19,7 @@ function fit(text: string, width: number, max: number) {
 }
 
 function numberLine(post: Post) {
+  if (post.kind === "burn") return post.burn ? burned(post.burn) : "";
   if (post.kind === "graduated") return "100%";
   if (post.kind === "level") return `${(post.progress ?? post.level!) / 100}%`;
   if (post.kind === "opening") return "LIVE";
@@ -27,6 +28,7 @@ function numberLine(post: Post) {
 }
 
 function caption(post: Post, name: Scene) {
+  if (name === "burn") return "GONE FOREVER";
   if (name === "dance") return "VICTORY DANCE";
   if (name === "graduated") return "MIGRATION CONFIRMED";
   if (name === "target") return "MIGRATION PENDING";

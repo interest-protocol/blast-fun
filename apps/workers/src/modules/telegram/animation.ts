@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { Post } from "./events.ts";
 
@@ -17,6 +18,7 @@ export function scene(post: Post) {
     case "level": return post.level === 10000 ? "target" : post.level === 9000 ? "stretch" : "boost";
     case "trade":
       return tradeScene(post);
+    case "burn": return "burn";
   }
 }
 
@@ -50,6 +52,9 @@ export function encode(file: string | null, panel: Buffer): Promise<Buffer> {
   });
 }
 
+// The Quantum Sui feed always carries its own mark, even if the launch store is unreachable.
+const qsuiMark = () => readFile(fileURLToPath(new URL("../../../../../packages/server/assets/telegram/qsui-logo.png", import.meta.url)));
+
 export async function animation(post: Post, host?: string, qsui = false) {
   if (post.kind === "vesting") {
     const { lockFrames } = await import("./lock-card.ts");
@@ -57,16 +62,11 @@ export async function animation(post: Post, host?: string, qsui = false) {
     const small = logo && await import("sharp").then(({ default: sharp }) => sharp(logo).resize(144).png().toBuffer());
     return { animation: await encode(null, lockFrames(post, small)) };
   }
-  if (post.kind === "burn") {
-    const { burnFrames } = await import("./burn-card.ts");
-    const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
-    const small = logo && await import("sharp").then(({ default: sharp }) => sharp(logo).resize(144).png().toBuffer());
-    return { animation: await encode(null, burnFrames(post, small, qsui)) };
-  }
   const name = scene(post);
   if (!name) return;
   const { overlay } = await import("./overlay.ts");
   const file = fileURLToPath(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
-  const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
+  const logo = qsui && post.kind === "burn" ? await qsuiMark() :
+    host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
   return { animation: await encode(file, overlay(post, name, logo, qsui)) };
 }
