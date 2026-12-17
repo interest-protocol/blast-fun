@@ -1407,6 +1407,16 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 
+### StageIcon
+
+[blocks/home/StageIcon.tsx](blocks/home/StageIcon.tsx) · examples [blocks/home/StageIcon.example.tsx](blocks/home/StageIcon.example.tsx) · `/dev/ui#blocks/home/StageIcon`
+
+The stage's looping mark, decoration beside the stage's name: hidden from assistive tech.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `stage-icons` | Stage marks looping: bomb (New), flame (Bonding), rocket (Graduated) | desktop |
+
 ### TickerHintLine
 
 [blocks/home/TickerHintLine.tsx](blocks/home/TickerHintLine.tsx) · examples [blocks/home/TickerHintLine.example.tsx](blocks/home/TickerHintLine.example.tsx) · `/dev/ui#blocks/home/TickerHintLine`

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { HomeChartTradesPage } from "@blast/core/web/contracts/coin-market.ts";
 import { useDevicePrefs } from "../../device-prefs.ts";
+import { ChevronIcon } from "../../Icons.tsx";
+import { LockIcon } from "../../kit/icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import styles from "./DevSignals.module.css";
 
@@ -16,7 +18,9 @@ export function DevSignals({ events }: Readonly<{ events: DevEvents }>) {
   if (!first) return null;
   // One vesting and nothing else: the chip opens Blast's schedule page directly, no list to pick from.
   if (events.length === 1 && first.kind === "vest" && first.schedule_id) {
-    return <Link className={styles.toggle} href={"/vesting/" + first.schedule_id} prefetch={false}>{labels.vest}</Link>;
+    return <Link className={styles.toggle} href={"/vesting/" + first.schedule_id} prefetch={false}>
+      <LockIcon className={styles.lock} />{labels.vest}<ChevronIcon className={styles.go} />
+    </Link>;
   }
   return <KitPopover>
     <KitPopoverTrigger className={styles.toggle}>
