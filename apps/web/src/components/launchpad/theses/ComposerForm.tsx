@@ -9,6 +9,8 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { CloseIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ThesisTag } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { stanceTone } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
 import { useId, useRef, useState } from "react";
 
 import type { PostKind, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
@@ -208,8 +210,8 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
       {pending !== null ? (
         <article className={styles.post} aria-label="Your post, posting" data-kind={draft.kind} data-pending="">
           <h3 className={styles.postHeading}>
-            <span className={styles.kind}>{KIND_LABELS[draft.kind]}</span>
-            {draft.stance ? <span className={styles.stance} data-stance={draft.stance}>{STANCE_LABELS[draft.stance]}</span> : null}
+            <ThesisTag>{KIND_LABELS[draft.kind]}</ThesisTag>
+            {draft.stance ? <ThesisTag tone={stanceTone(draft.stance)}>{STANCE_LABELS[draft.stance]}</ThesisTag> : null}
             <span className={styles.author}>Posting…</span>
           </h3>
           <p className={styles.body}>{draft.body}</p>

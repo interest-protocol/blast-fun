@@ -7,7 +7,8 @@ import { bxAgo } from "@blast/core/lib/format.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { useId } from "react";
+import { stanceTone } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
+import { ThesisList, ThesisPost, ThesisTag, type ThesisPosition } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 
 import type { ThesisListPage } from "@blast/core/modules/launchpad-social/list-contract.ts";
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
@@ -27,53 +28,82 @@ function shortId(id: string): string {
  */
 function Post({ post, symbol, observed }: Readonly<{ observed: number; post: PublicPost; symbol: string | null }>) {
   const published = Date.parse(post.postedAt);
-  const headingId = useId();
-  const facts = postFacts(post, symbol);
   const links = post.evidenceLinks.map(evidenceLink).filter((link) => link !== null);
+  const creator = post.authorLabels.includes("creator");
+  const { disclosure } = post;
   return (
     <li>
-      <article className={styles.post} aria-labelledby={headingId} data-kind={post.kind} tabIndex={-1}>
-        <h3 className={styles.postHeading} id={headingId}>
-          <AvatarBall name={post.authorIdentityId} tone={buyerTone(post.authorIdentityId)} size="sm" decorative />
+      <ThesisPost
+        focusable
+        avatar={<AvatarBall name={post.authorIdentityId} tone={buyerTone(post.authorIdentityId)} decorative />}
+        author={
           <InspectValue value={post.authorIdentityId} label="Author identity">
             <span className={styles.author}><span className="sr-only">Author </span>{shortId(post.authorIdentityId)}</span>
           </InspectValue>
-          {post.kind !== "community_thesis" && <span className={styles.kind}>{KIND_LABELS[post.kind]}</span>}
-          {post.stance ? <span className={styles.stance} data-stance={post.stance}>{STANCE_LABELS[post.stance]}</span> : null}
-          <DateStamp className={styles.meta} at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />
-        </h3>
-        <p className={styles.body}>{post.body}</p>
-        {links.length > 0 ? (
-          <div className={styles.evidence}>
-            <p className={styles.term}>Evidence</p>
-            <ul className={styles.links}>
-              {links.map((link) => (
-                <li key={link.href}>
-                  <a href={link.href} rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">
-                    {link.text}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {facts.length > 0 ? (
-          <dl className={styles.facts}>
-            {facts.map((fact) => (
-              <div key={fact.term} className={styles.fact}>
-                <dt className={styles.term}>{fact.term}</dt>
-                <dd className={styles.detail}>
-                  {fact.full ? <CopyAddress value={fact.full} copyLabel="Copy disclosed wallet" inline /> : fact.detail}
-                  {fact.checkedAt ? <> <DateStamp at={fact.checkedAt} label="verification time" />.</> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-        {post.createdAt !== post.postedAt && <p className={styles.meta}>Revised <DateStamp at={post.createdAt} label="revision time" /></p>}
-      </article>
+        }
+        tags={<>
+          {post.kind !== "community_thesis" && <ThesisTag>{KIND_LABELS[post.kind]}</ThesisTag>}
+          {post.stance ? <ThesisTag tone={stanceTone(post.stance)}>{STANCE_LABELS[post.stance]}</ThesisTag> : null}
+          {creator && post.kind === "community_thesis" ? <ThesisTag title="Posted from the launch creator’s wallet.">Creator</ThesisTag> : null}
+        </>}
+        time={<DateStamp at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />}
+        body={post.body}
+        extra={<PostExtras links={links} disclosure={disclosure.text} />}
+        position={positionOf(post, symbol)}
+        aside={post.createdAt !== post.postedAt ? <>Revised <DateStamp at={post.createdAt} label="revision time" /></> : undefined}
+      />
     </li>
   );
+}
+
+
+/** Evidence links and the author's own disclosure: secondary, so they sit small under the words. */
+function PostExtras({ links, disclosure }: Readonly<{ links: readonly NonNullable<ReturnType<typeof evidenceLink>>[]; disclosure: string | null }>) {
+  if (links.length === 0 && disclosure === null) return null;
+  return (
+    <>
+      {links.length > 0 ? (
+        <ul className={styles.links} aria-label="Evidence">
+          {links.map((link) => (
+            <li key={link.href}>
+              <a href={link.href} rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">
+                {link.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {disclosure !== null ? <p className={styles.meta}>Author’s disclosure: {disclosure}</p> : null}
+    </>
+  );
+}
+
+/**
+ * The well under a post: the checked facts behind it. The creator check, the
+ * disclosed wallet and whether it held the coin when Blast looked. No
+ * profit, score or summary: Blast states only what it checked.
+ */
+function positionOf(post: PublicPost, symbol: string | null): ThesisPosition | null {
+  const facts = new Map(postFacts(post, symbol).map((fact) => [fact.term, fact]));
+  const creator = facts.get("Creator");
+  const wallet = facts.get("Disclosed wallet");
+  const holding = facts.get("Holding");
+  if (!creator && !wallet && !holding) return null;
+  const checked = holding?.checkedAt ?? creator?.checkedAt;
+  const held = holding ? holdingWord(holding.checkedAt !== undefined, post.disclosure.verification) : null;
+  return {
+    title: wallet?.full ? <CopyAddress value={wallet.full} copyLabel="Copy disclosed wallet" inline /> : creator ? "Creator wallet" : "Wallet not disclosed",
+    sub: wallet ? "Disclosed wallet" : undefined,
+    stats: [
+      held ? { label: "Holding", value: held, tone: held === "Verified" ? "up" as const : undefined } : null,
+      checked ? { label: "Checked", value: <DateStamp at={checked} label="verification time" /> } : null,
+    ].filter((stat) => stat !== null),
+  };
+}
+
+function holdingWord(checked: boolean, verification: PublicPost["disclosure"]["verification"]): string {
+  if (!checked) return "Unchecked";
+  return verification === "verified_holder" ? "Verified" : "None";
 }
 
 /**
@@ -108,9 +138,9 @@ export function ThesesView({
       >
         {(page: ThesisListPage) => (
           <>
-            <ol className={styles.list}>
+            <ThesisList label="Theses">
               {page.items.map((post) => <Post observed={observed} key={post.id} post={post} symbol={symbol} />)}
-            </ol>
+            </ThesisList>
             {state.moreError ? <p className={styles.problem}>{state.moreError}</p> : null}
             {page.nextCursor ? (
               // aria-disabled, not disabled: a focused button that is disabled drops focus to the page.

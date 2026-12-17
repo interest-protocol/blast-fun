@@ -66,17 +66,14 @@
   line-height: 16px;
 }
 
-.list,
 .links {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .75rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
-.list { gap: 24px; }
-.list > li { min-width: 0; }
 
 .post {
   display: grid;
@@ -85,8 +82,7 @@
   padding-block: 4px;
 }
 
-.postHeading,
-.composerHeading {
+.postHeading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -98,14 +94,6 @@
   line-height: 20px;
 }
 
-.stance {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--lp-badge);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .author {
   color: var(--lp-ink);
   font-size: 14px;
@@ -113,7 +101,6 @@
 }
 
 .author code,
-.facts code,
 .meta code {
   font-family: var(--lp-font-mono);
   font-size: 12px;
@@ -129,56 +116,14 @@
   overflow-wrap: anywhere;
 }
 
-.evidence {
-  display: grid;
-  gap: 4px;
-}
-
 .links a {
   display: inline-block;
   max-inline-size: 100%;
-  padding: .5rem var(--row-inset);
-  border-radius: var(--rd-m);
+  padding-block: .25rem;
+  border-radius: var(--rd-xs);
   text-decoration: underline;
   text-underline-offset: .125rem;
   color: var(--lp-accent-text);
-  font-size: 13px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-.facts {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-}
-
-.fact {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-}
-
-/* Narrow screens read each fact's term above its detail. */
-@media (max-width: 30rem) {
-  .fact {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-}
-
-.term {
-  margin: 0;
-  color: var(--lp-muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.detail {
-  margin: 0;
-  color: var(--lp-ink);
   font-size: 13px;
   line-height: 18px;
   overflow-wrap: anywhere;
@@ -215,8 +160,6 @@
 .stances { min-width: 0; }
 .stances > div { width: 100%; }
 .stances[data-unset="true"] :global(.k-thumb) { visibility: hidden; }
-.stance[data-stance="bullish"] { color: var(--lp-up); }
-.stance[data-stance="bearish"] { color: var(--lp-down); }
 
 .problems,
 .problem {
@@ -305,7 +248,7 @@
 @media (hover: hover) and (pointer: fine) {
   .links a:hover { background: var(--row-hover); }
 }
-@media (pointer: coarse) { .links a { min-block-size: 2.75rem; } }
+@media (pointer: coarse) { .links a { display: inline-flex; align-items: center; min-block-size: 2.75rem; } }
 .extrasGroup {
   display: grid; gap: .25rem; background: var(--track); border-radius: var(--rd-l);
   padding: .25rem; min-width: 0;
