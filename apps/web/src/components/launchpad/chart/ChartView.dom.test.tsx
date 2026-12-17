@@ -494,6 +494,13 @@ test("a phone measures a resized trade dock without adding a connection notice",
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
 
+/** A phone starts with every layer off (tested below); the overlay flow begins from the desktop defaults. */
+function seedDesktopLayers() {
+  for (const [key, value] of [["dev-trades", "shown"], ["wallet-tags", "shown"], ["smart-money", "on"], ["top-traders", "on"]] as const) {
+    window.localStorage.setItem("blast.coin-chart." + key, value);
+  }
+}
+
 async function checkTraderHelp(panel: Element, phone: boolean) {
   const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]');
   assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
@@ -520,6 +527,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   const preference = "blast.coin-chart.dev-trades";
   const switches = ["trader-marks", "average-levels", "smart-money", "top-traders", "large-trades"];
   for (const key of ["trader-marks", "average-levels"]) window.localStorage.setItem("blast.coin-chart." + key, "off");
+  if (phone) seedDesktopLayers();
   try {
     const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
@@ -601,7 +609,36 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await act(async () => root.unmount());
     container.remove();
     window.localStorage.removeItem(preference);
-    for (const key of switches) window.localStorage.removeItem("blast.coin-chart." + key);
+    for (const key of [...switches, "wallet-tags"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+test("a phone chart starts with every trader layer off, so the candles lead", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
+        <ChartView compact keepContext
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges></ChartCoin></WalletTradesProvider>
+    </AppRouterContext>));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!.click());
+    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Developer"]')?.closest('[role="dialog"]'), "Traders panel");
+    for (const name of ["Developer", "Wallet bubbles", "Smart Money", "Top Traders", "Large trades"]) {
+      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
   }
 });
 

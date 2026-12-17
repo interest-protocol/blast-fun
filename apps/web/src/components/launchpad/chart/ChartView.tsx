@@ -665,12 +665,13 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
   return <CreatorMarks value={kept.trades}>{children}</CreatorMarks>;
 }
 
-/** Existing charts start with Dev visible and the wider trader layer off. */
+/** Desktop charts start with every trader layer shown; a phone starts with the bare candles. */
 function useTradersShown(key: "wallet-tags" | "dev-trades") {
   const saved = useChartPreference(key);
+  const phone = usePhoneLayout();
   const [chosen, setChosen] = useState<boolean>();
   return {
-    on: chosen ?? saved !== "hidden",
+    on: chosen ?? (phone ? saved === "shown" : saved !== "hidden"),
     toggle(shown: boolean) {
       setChosen(shown);
       saveChartPreference(key, shown ? "shown" : "hidden");

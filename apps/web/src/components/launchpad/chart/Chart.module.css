@@ -378,8 +378,8 @@
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
   .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 220px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    /* Show the first row of market figures above Trade when height permits. */
-    --coin-chart-dock-gap: clamp(.5rem, 100svh - 640px, 5rem);
+    /* The chart is the hero: the plot runs down to the return tiles just above Trade, and the
+       market figures (24h volume, Buyers, Holders) are one scroll below. */
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
     --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
