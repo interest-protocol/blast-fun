@@ -20,7 +20,7 @@ const ZERO = BigInt(0);
  * its holder share is worth MINIMUM_PAYOUT_USD, or $1 per qualifying holder if that is more, and only
  * holders averaging MINIMUM_HOLDING_USD of the coin over the day qualify.
  */
-const PAYOUT_MINIMUM = "$100, or $1 a holder if more";
+const PAYOUT_MINIMUM = "$100 or $1/holder";
 const HOLDING_FLOOR = "Holders with $10+";
 
 function rewardRecipients(vault: Vault) {
@@ -43,9 +43,9 @@ function PayoutRules({ units, vault, leftover }: Readonly<{ units: FeeUnits; vau
     <dl className={styles.rewardRules}>
       <div><dt>Payouts</dt><dd>Daily, sent automatically</dd></div>
       <div><dt>Who gets paid</dt><dd>{HOLDING_FLOOR}</dd></div>
-      <div><dt>Pays out from</dt><dd>{PAYOUT_MINIMUM}</dd></div>
+      <div><dt>Pays out at</dt><dd>{PAYOUT_MINIMUM}</dd></div>
       <div><dt>Blast fee</dt><dd>Taken before the split</dd></div>
-      {leftover && <div><dt>Creator balance</dt><dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} /></dd></div>}
+      {leftover && <div><dt>Creator</dt><dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} /></dd></div>}
     </dl>
   </Disclosure></div>;
 }
