@@ -1,6 +1,8 @@
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import clsx from "clsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -66,7 +68,7 @@ export function ComposerForm(props: EditorProps) {
   const fields = <ComposerFields {...props} onCancel={() => setOpen(false)} />;
   const title = "Thesis on " + subject;
   return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<KitButton size="md" className={styles.write} />}>
+    <KitSheetTrigger render={<KitButton size="md" className={clsx(styles.write, toolbar.action)} />}>
       {!started && <PlusIcon />}{started ? "Continue draft" : "Write a thesis"}
     </KitSheetTrigger>
     {!open && <ComposerStatus pending={pending} result={result} />}
@@ -96,12 +98,12 @@ function EvidenceFields({ draft, update }: Readonly<{ draft: ComposerDraft; upda
         return <div key={slot} className={styles.field}>
           <span className={styles.label}>Source {index + 1}{link.trim() && !error ? " · " + evidenceLink(link.trim())?.host : null}</span>
           <div className={styles.linkInput}>
-            <input type="url" ref={input => {
+            <TextField type="url" size="lg" ref={input => {
               if (input && slot === focusSlot.current) {
                 focusSlot.current = null;
                 input.focus();
               }
-            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={styles.input}
+            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={toolbar.field}
               spellCheck={false} aria-invalid={error} aria-describedby={error ? id + slot : undefined} value={link}
               onChange={event => changeLinks(links.map((url, i) => i === index ? event.target.value : url))} />
             <KitButton variant="text" size="lg" aria-label={"Remove link " + (index + 1)} onClick={() => {
@@ -127,7 +129,7 @@ function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; upda
   if (draft.kind === "creator_update") stances.push("none");
   return <div className={styles.stances} data-unset={!draft.stance && draft.kind !== "creator_update"}>
         <Seg<ThesisStance | "none"> aria-label={draft.kind === "creator_update" ? "Stance (optional for a creator update)" : "Stance"}
-          size="lg" items={stances.map(value => ({ value, label: value === "none" ? "None" : STANCE_LABELS[value] }))}
+          className={toolbar.control} size="lg" items={stances.map(value => ({ value, label: value === "none" ? "None" : STANCE_LABELS[value] }))}
           value={draft.stance ?? "none"} onValueChange={value => update({ stance: value === "none" ? null : value })} />
       </div>;
 }
@@ -140,7 +142,7 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
     <div className={styles.editor}>
       {creator && <div className={styles.field}>
         <label className={styles.label} htmlFor={`${id}-kind`}>Post type</label>
-        <SelectField
+        <SelectField variant="field"
           id={`${id}-kind`}
           value={draft.kind}
           onChange={(event) => update({ kind: event.target.value as PostKind })}
@@ -159,8 +161,8 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
             {codePoints(draft.body).toLocaleString("en-US")} / {limits.bodyCodePoints.toLocaleString("en-US")}
           </span>
         </div>
-        <textarea
-          className={styles.textarea}
+        <TextArea
+          className={toolbar.field}
           id={`${id}-body`}
           placeholder="What’s your view on this coin?"
           rows={4}

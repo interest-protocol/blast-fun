@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -94,7 +95,7 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
     event.currentTarget.focus({ preventScroll: true });
     setRequest({ side });
     setOpen(true);
-  }} size="lg" variant={side === "sell" ? "default" : "primary"}>
+  }} size="lg" className={side === "sell" ? toolbar.action : undefined} variant={side === "sell" ? "default" : "primary"}>
     {side === "buy" ? "Buy" : "Sell"}
   </KitButton>;
   return <>

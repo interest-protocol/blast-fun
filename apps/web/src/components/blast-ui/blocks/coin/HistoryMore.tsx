@@ -1,3 +1,4 @@
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import styles from "./bonding-coin.module.css";
@@ -29,7 +30,7 @@ export function HistoryMore({ load, loading, label, retry, disabled }: Readonly<
     load?.();
   }
   return <div ref={footer} className={styles.historyEnd}>
-    {(canScroll || load || loading) && <KitButton variant="text" size="lg" onClick={advance} disabled={disabled}
+    {(canScroll || load || loading) && <KitButton className={toolbar.action} size="md" onClick={advance} disabled={disabled}
       loading={!!loading} loadingLabel={label}>{retry ?? "Show more"}</KitButton>}
   </div>;
 }

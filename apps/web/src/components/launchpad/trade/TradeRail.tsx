@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
 
@@ -32,7 +33,8 @@ import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
-import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
+import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
@@ -481,7 +483,8 @@ function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; di
   if (!items.some(item => item.value === value)) items.push({ value, label: bpsPercent(bps) });
   return <Seg
     aria-label={SLIPPAGE_LABEL}
-    size="sm"
+    className={toolbar.control}
+    size="md"
     items={items}
     value={value}
     onValueChange={(value) => onChange(BigInt(value))}
@@ -570,7 +573,7 @@ function TradeAmount<Input extends TradeInput>({
 }>) {
   return (
     <div className={swapStyles.swapPair}>
-      <FieldGroup variant="amount" className={clsx(swapStyles.amt, compactSell && styles.sellInput)}>
+      <FieldGroup variant="amount" className={clsx(swapStyles.amt, toolbar.field, compactSell && styles.sellInput)}>
         <div className={swapStyles.amtTop}>
           <label htmlFor={`${id}-amount`}>{amount.buying ? "You pay" : "You sell"}</label>
           <span id={`${id}-help`} className={amount.error ? styles.error : amount.over ? styles.over : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
@@ -626,13 +629,16 @@ function TradeReceive({ asset, unit, received, buying, compactSell }: Readonly<{
   );
 }
 
+const amountOptions = SELL_PRESETS.map(([value, label]) => ({ value, label }));
+
 function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller }: Readonly<{
   ready: boolean;
   amount: ReturnType<typeof amountView>;
   state: ActionState<Input>;
   controller: ActionController<Input>;
 }>) {
-  return <AmountPresets disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
+  return <Presets surface="toolbar" aria-label="Amount presets" options={amountOptions}
+    disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
     controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
   }} />;

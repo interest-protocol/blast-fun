@@ -179,7 +179,7 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
     if (open) setInfo(false);
   }
   const active = dev?.on || wallets.on || levels?.on || levels?.groups?.smart.on || levels?.groups?.top.on;
-  const trigger = <IconButton size="lg" className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders" data-active={active || undefined}>
+  const trigger = <IconButton tone="matte" size={phone ? "lg" : "md"} dot={!!active} className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders">
     <PeopleIcon />
   </IconButton>;
   const controls = <TraderChoices key={title} info={info} dev={dev} levels={linked} wallets={wallets} allVenues={allVenues} />;

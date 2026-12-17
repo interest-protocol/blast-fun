@@ -412,7 +412,7 @@
 
 .filterUnit { grid-column: 1 / -1; }
 .compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
-.compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
+.compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .5rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
@@ -424,8 +424,6 @@
   min-block-size: 44px;
 }
 .compactHead .compactTools .phoneTraders:focus-visible { box-shadow: inset 0 0 0 .125rem var(--ink); outline-offset: -3px; }
-.phoneTraders svg { width: 1.25rem; height: 1.25rem; }
-.phoneTraders[aria-pressed="true"], .phoneTraders[aria-expanded="true"], .phoneTraders[data-active] { color: var(--ink); background: var(--raised); }
 
 /* Pair the range control with the quote at wide widths. Keep the host at the
    full plot width so candle density is based on the actual drawing area. */
@@ -439,23 +437,28 @@
   }
   :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
-    gap: .25rem;
+    gap: .5rem;
     align-items: center;
     flex-wrap: nowrap;
   }
-  .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] { padding-inline: .25rem; }
   .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
   .compactTools[data-range-tools] .tradersIcon svg { width: 1.125rem; height: 1.125rem; }
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
 
-.compactTools[data-range-tools] .phoneTraders { inline-size: 2.25rem; }
+.compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] {
+  --control-height: 2.5rem;
+  padding-inline: .75rem;
+}
+@media (pointer: coarse) {
+  .compactTools[data-range-tools] :is(.expand, .phoneTraders) { min-inline-size: 44px; min-block-size: 44px; }
+}
 .compactTools[data-phone-tools] .phoneTraders,
 .compactTools[data-phone-tools] .expand { inline-size: 44px; min-block-size: 44px; }
 
-@container (width < 23rem) {
-  .compactHead .compactTools[data-phone-tools] { gap: 0; }
+@container (width < 21rem) {
+  .compactHead .compactTools[data-phone-tools] { gap: .25rem; }
 }
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
@@ -467,6 +470,7 @@
 
 .compactTools[data-phone-tools] .timeframe[data-ui-disclosure] {
   min-block-size: 44px;
+  padding-inline: .5rem;
   min-inline-size: 0;
   flex-shrink: 1;
   font-variant-numeric: tabular-nums;
@@ -492,7 +496,6 @@
 .choices:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choices > button { min-inline-size: 0; }
 .choices:first-of-type > :last-child:nth-child(7) { grid-column: span 2; }
-.chartSettings .choices [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); font-weight: 650; }
 
 @media (max-height: 41rem) {
   .chartSettings { margin-block-start: 0; }

@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useId, type ReactNode } from "react";
 import { SegTabs } from "../../kit/Seg.tsx";
 import styles from "./bonding-coin.module.css";
@@ -11,7 +12,7 @@ export function CoinDetailTabs<V extends string>({ tabs, value, onChange, scroll
   scrollable?: boolean;
 }>) {
   const id = useId();
-  const control = <SegTabs aria-label="Coin details" size="lg" items={tabs.map(({ value, label }) => ({
+  const control = <SegTabs className={toolbar.control} aria-label="Coin details" size="lg" items={tabs.map(({ value, label }) => ({
     value, label, id: id + value, "aria-controls": id + value + "-panel",
   }))} value={value} onValueChange={onChange} />;
   return <>

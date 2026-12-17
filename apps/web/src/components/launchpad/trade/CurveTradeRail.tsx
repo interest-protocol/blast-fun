@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
 
 import { RadioField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -374,7 +375,7 @@ function CurveAmount({ id, direction, unit, amount, editable, amountError, short
       <label className={styles.label} htmlFor={`${id}-amount`}>
         {direction === "buy" ? "You pay" : "You sell"} <span className={styles.unit}>({unit})</span>
       </label>
-      <FieldInput
+      <FieldInput className={toolbar.field}
         id={`${id}-amount`}
         inputMode="decimal"
         autoComplete="off"

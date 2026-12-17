@@ -1,5 +1,7 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -46,7 +48,7 @@ import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
-import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
@@ -103,13 +105,25 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {
+function FollowSale({ detail, compact, coinPage }: Readonly<{ detail: SocialPresaleDetail; compact: boolean; coinPage?: boolean }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const sale = detail.presale;
   const target = { kind: "presale", presale_id: sale.presale_id } as const;
   const on = useViewerFollow(target) === true;
   const toast = useToast();
+  async function toggle() {
+    if (!store) return;
+    // Shown at once; a refusal puts the button back.
+    await store.setFollowing(target, !on)
+      .then((result) => {
+        if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
+      })
+      .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
+  }
+  if (coinPage) return gate.signedIn
+    ? <CoinFollow following={on} onToggle={toggle} />
+    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Follow</KitButtonLink>;
   const className = cx("follow", on && "on");
   const content = (
     <>
@@ -133,15 +147,7 @@ function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail;
       aria-pressed={on}
       data-feel-follow={compact ? "" : undefined}
       className={className}
-      onClick={async () => {
-        if (!store) return;
-        // Shown at once; a refusal puts the button back.
-        await store.setFollowing(target, !on)
-          .then((result) => {
-            if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
-          })
-          .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
-      }}
+      onClick={toggle}
       title={on ? "Unfollow" : "Follow"}
       variant="ink"
     >
@@ -360,7 +366,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
         <CoverButton details={details} sale={sale} />
         <KitIconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></KitIconButton>
         <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-      </> : <FollowSale compact detail={detail} />}
+      </> : <FollowSale compact coinPage detail={detail} />}
     </CoinProjectLinks>
   </>;
 }

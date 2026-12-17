@@ -1,3 +1,4 @@
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { TradersMenu } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
@@ -396,7 +397,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
     <>
       <label className={styles.control} data-live-range={controls.range === "live" || undefined}>
         <span>Range</span>
-        <SelectField size={compact ? "lg" : "md"} value={controls.range} onChange={(event) => {
+        <SelectField variant={compact ? "field" : undefined} size={compact ? "lg" : "md"} value={controls.range} onChange={(event) => {
           const range = event.target.value as ChartRange;
           onControls(range === "live" ? LIVE_CHART_CONTROLS : fitControls({ ...controls, range }));
         }}>
@@ -408,7 +409,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
       </label>
       {controls.range !== "live" && <label className={styles.control}>
         <span>Interval</span>
-        <SelectField size={compact ? "lg" : "md"} value={controls.interval} onChange={(event) => onControls({ ...controls, interval: event.target.value as ChartControls["interval"] })}>
+        <SelectField variant={compact ? "field" : undefined} size={compact ? "lg" : "md"} value={controls.interval} onChange={(event) => onControls({ ...controls, interval: event.target.value as ChartControls["interval"] })}>
           {rangeIntervals(controls.range).map((interval) => (
             <option key={interval} value={interval}>{interval}</option>
           ))}
@@ -434,7 +435,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
   const { controls, unitChoice } = view;
   const { range, interval } = controls;
   return <>
-    <DisclosureButton className={styles.timeframe} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="lg" aria-haspopup="dialog" aria-expanded={open}
+    <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open}
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
       {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
@@ -445,10 +446,10 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         <fieldset>
           <legend>Time range</legend>
           <div className={styles.choices}>
-            {view.livePreset && <KitButton size="lg" aria-pressed={range === "live"} onClick={() => {
+            {view.livePreset && <KitButton size="lg" className={toolbar.filter} aria-pressed={range === "live"} onClick={() => {
               if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
             }}>Live</KitButton>}
-            {CHART_RANGES.map(choice => <KitButton key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
+            {CHART_RANGES.map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={range === choice} onClick={() => {
               if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
             }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</KitButton>)}
           </div>
@@ -456,13 +457,13 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         <fieldset>
           <legend>Candle size</legend>
           <div className={styles.choices}>
-            {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" aria-pressed={interval === choice}
+            {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={interval === choice}
               onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</KitButton>)}
           </div>
         </fieldset>
         {unitChoice && <fieldset>
           <legend>Show</legend>
-          <Seg aria-label="Chart unit" size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
+          <Seg aria-label="Chart unit" className={toolbar.control} size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
@@ -483,7 +484,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
         aria-label={range === "live" ? "Chart range: Live, last 5 minutes" : `Chart range and interval: ${RANGE_LABEL[range]} · ${interval}`}
         variant="ghost"
         size="md"
-        className={styles.filterTrigger}
+        className={clsx(styles.filterTrigger, ranges && toolbar.action)}
       >
         {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
@@ -494,7 +495,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
       >
         <Popover.Title className={primitives.srOnly}>Chart filters</Popover.Title>
         <ChartRangeFields view={view} compact />
-        {ranges && view.unitChoice && <Seg aria-label="Chart unit" className={styles.filterUnit} size="lg"
+        {ranges && view.unitChoice && <Seg aria-label="Chart unit" className={clsx(styles.filterUnit, toolbar.control)} size="lg"
           items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
           value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
@@ -680,7 +681,7 @@ function useTradersShown(key: "wallet-tags" | "dev-trades") {
 function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void; phone: boolean;
 }>) {
-  return <IconButton ref={trigger} size={phone ? "lg" : "sm"} className={styles.expand}
+  return <IconButton ref={trigger} tone="matte" size={phone ? "lg" : "md"} className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -813,7 +814,7 @@ function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues }: 
   const settings = useContext(LevelControls);
   if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings} />;
   if (!view.geometry && !loadingBars(view)) return null;
-  if (iconOnly) return <IconButton size="lg" className={styles.phoneTraders}
+  if (iconOnly) return <IconButton tone="matte" size={phone ? "lg" : "md"} dot={traders.on} className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
     <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>

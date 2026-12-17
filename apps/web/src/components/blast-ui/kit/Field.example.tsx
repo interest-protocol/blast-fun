@@ -1,7 +1,7 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
-import { SendExample } from "./Field.example.client.tsx";
+import { SendExample, TradePresetsExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
 import { AmountOutput, FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
 import { Glass } from "./Glass.tsx";
@@ -10,6 +10,7 @@ import { KeyChip } from "./KeyChip.tsx";
 import { KitButton } from "./KitButton.tsx";
 
 const examples: KitExample[] = [
+  { id: "field-trade-presets", title: "Toolbar amount presets", frame: "both", render: () => <TradePresetsExample /> },
   {
     // The desktop filter popover's market cap range.
     id: "field-range-desktop",
