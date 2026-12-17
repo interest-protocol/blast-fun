@@ -66,7 +66,8 @@ export class OrderServiceError extends Error {
 const encode = (value: unknown) => JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? `${item}n` : item));
 const decode = (text: string): unknown => JSON.parse(text, (_, item: unknown) => (typeof item === "string" && /^-?\d+n$/.test(item) ? BigInt(item.slice(0, -1)) : item));
 
-async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+/** One call to Aftermath's API, bigints encoded both ways. */
+export async function aftermathPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: encode(body), signal });
   const text = await response.text();
   if (!response.ok) throw new OrderServiceError(response.status, text.slice(0, 300));
@@ -75,12 +76,12 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
 
 /** Whether Aftermath already holds this wallet's public key (from its own app or an earlier order here). */
 export async function isRegistered(walletAddress: string, signal?: AbortSignal): Promise<boolean> {
-  const key = await post<string | null>("user-data/public-key", { walletAddress }, signal);
+  const key = await aftermathPost<string | null>("user-data/public-key", { walletAddress }, signal);
   return typeof key === "string" && key.length > 0;
 }
 
 export function register(walletAddress: string, credential: Credential): Promise<unknown> {
-  return post("user-data/save-public-key", { walletAddress, ...credential });
+  return aftermathPost("user-data/save-public-key", { walletAddress, ...credential });
 }
 
 export type LimitOrderRequest = Readonly<{
@@ -110,30 +111,30 @@ export type DcaOrderRequest = Readonly<{
 
 /** The order's unsigned transaction kind (base64). The wallet pays its own gas. */
 export async function limitOrderKind(request: LimitOrderRequest): Promise<string> {
-  const { txKind } = await post<{ txKind: string }>("limit-orders/v1/transactions/create-order", { ...request, isSponsoredTx: false });
+  const { txKind } = await aftermathPost<{ txKind: string }>("limit-orders/v1/transactions/create-order", { ...request, isSponsoredTx: false });
   return txKind;
 }
 
 export async function dcaOrderKind(request: DcaOrderRequest): Promise<string> {
-  const { txKind } = await post<{ txKind: string }>("dca/v1/transactions/create-order", { ...request, isSponsoredTx: false });
+  const { txKind } = await aftermathPost<{ txKind: string }>("dca/v1/transactions/create-order", { ...request, isSponsoredTx: false });
   return txKind;
 }
 
 export function activeLimitOrders(walletAddress: string, credential: Credential, signal?: AbortSignal): Promise<LimitOrder[]> {
-  return post("limit-orders/active", { walletAddress, ...credential }, signal);
+  return aftermathPost("limit-orders/active", { walletAddress, ...credential }, signal);
 }
 
 export function pastLimitOrders(walletAddress: string, signal?: AbortSignal): Promise<LimitOrder[]> {
-  return post("limit-orders/past", { walletAddress }, signal);
+  return aftermathPost("limit-orders/past", { walletAddress }, signal);
 }
 
 export function activeDcaOrders(walletAddress: string, signal?: AbortSignal): Promise<DcaOrder[]> {
-  return post("dca/active", { walletAddress }, signal);
+  return aftermathPost("dca/active", { walletAddress }, signal);
 }
 
 /** Aftermath answers `true` once the order is cancelled; `false` means it is still open. */
 export async function cancelOrder(kind: "limit" | "dca", walletAddress: string, credential: Credential, objectId: string): Promise<void> {
-  const done = await post(kind === "limit" ? "limit-orders/cancel" : "dca/cancel", { walletAddress, ...credential, orderObjectIds: [objectId] });
+  const done = await aftermathPost(kind === "limit" ? "limit-orders/cancel" : "dca/cancel", { walletAddress, ...credential, orderObjectIds: [objectId] });
   if (done !== true) throw new OrderServiceError(200, "not cancelled");
 }
 

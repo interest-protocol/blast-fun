@@ -702,14 +702,19 @@ function InlineOrders({ id, direction, flip, coin, walletCoins, children }: Read
   const asset = direction && quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
   const orders = useOrderTabs(asset, null, (side) => { if (side !== direction) flip(); });
   if (!direction || !quote || orders.mode === "market" || !orders.market) return <>{orders.tabs}{children}</>;
-  const held = (type: string) => walletCoins?.find((entry) => sameCoin(entry.coinType, type))?.atoms ?? 0n;
-  const quoteCoin = walletCoins?.find((entry) => sameCoin(entry.coinType, quote.coinType)) ?? null;
+  const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
   return <>
     {orders.tabs}
     <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
-      balances={walletCoins ? { quote: held(quote.coinType), meme: held(coin.coinType) } : null}
+      balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
       payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
   </>;
+}
+
+const heldAtoms = (coins: readonly WalletCoinView[], coinType: string): bigint => walletCoinOf(coins, coinType)?.atoms ?? 0n;
+
+function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {
+  return coins?.find((entry) => sameCoin(entry.coinType, coinType)) ?? null;
 }
 
 function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
