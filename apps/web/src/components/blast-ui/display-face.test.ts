@@ -30,7 +30,6 @@ const PAGE_TITLE = { weight: "650", spacing: "-.04em", tabular: false };
 const FIGURE = { weight: "700", spacing: "-.02em", tabular: true };
 /** The 2026-10-27 boards' card figures: 650 at -.03em, tabular (Profile's 26px tiles, Create's 28px target, Rewards' and Settings' 30px totals). */
 const CARD_FIGURE = { weight: "650", spacing: "-.03em", tabular: true };
-const MULTIPLIER = { weight: "800", spacing: "-.02em", tabular: true };
 /** R3-33: the coin sheet's header title is `.sheet h2`'s face at the gate's `.sheet .coin-top h2` weight (650), as the gate computes it. */
 const COIN_TITLE = { weight: "650", spacing: "-.025em", tabular: false };
 
@@ -57,7 +56,6 @@ const ROLES = [
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
-  ["components/presale-pages/presales.module.css", `${SCOPE}.since .mult`, MULTIPLIER], // .since .mult
   ["components/presale-pages/FeaturedPresales.module.css", ".identity b", TITLE],
   ["components/presale-pages/FeaturedPresales.module.css", ".funding b", { ...FIGURE, tabular: false }],
   ["components/presale-pages/FeaturedPresales.module.css", ".homeMetric b", { ...FIGURE, tabular: false }],

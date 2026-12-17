@@ -182,12 +182,6 @@
 :global([data-blast-ui]) .kv div:last-child { border-bottom: 0px; }
 :global([data-blast-ui]) .kv dt { color: var(--muted); }
 :global([data-blast-ui]) .kv dd { margin: 0px; font-weight: 600; text-align: right; }
-:global([data-blast-ui]) .since { display: flex; align-items: center; gap: 0.8125rem; flex-wrap: wrap; }
-:global([data-blast-ui]) .since > div:not(.mult) { display: flex; flex-direction: column; }
-:global([data-blast-ui]) .since span { font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .since b { font-size: 1.3125rem; font-weight: 700; letter-spacing: -0.03em; }
-:global([data-blast-ui]) .since .mult { margin-left: auto; font-family: var(--display); font-size: 2.125rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .since .spark { display: block; width: 10rem; height: 2.5rem; line-height: 0; }
 :global([data-blast-ui]) .terms { margin: 0px; display: flex; flex-direction: column; gap: 0.4375rem; padding: 0px 0.125rem; font-size: 0.8125rem; }
 :global([data-blast-ui]) .terms div { display: flex; justify-content: space-between; gap: 0.8125rem; }
 :global([data-blast-ui]) .terms dt { color: var(--muted); }
@@ -784,11 +778,19 @@
 
 :global([data-blast-ui]) .presale-panel.sale-card { padding: .75rem 0 0; gap: 1.5rem; }
 :global([data-blast-ui]) .presale-panel .card { background: transparent; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-:global([data-blast-ui]) .presale-panel .since { gap: .75rem; flex-wrap: wrap; }
-:global([data-blast-ui]) .presale-panel .since b { font-size: 1rem; }
-:global([data-blast-ui]) .presale-panel .since .mult { font-size: 1.25rem; }
-:global([data-blast-ui]) .presale-description { margin-top: 1.5rem; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .presale-description h2 { margin-bottom: .5rem; }
-@media (max-width: 760px) {
-  :global([data-blast-ui]) .presale-panel .since .spark { display: none; }
-}
+/*
+ * A graduated coin's remaining tabs (Team vesting, Terms, the buyer's own) read as a curve coin's do
+ * (bonding-coin.module.css `.facts`, `.splitTitle`, `.launchHistory`): label and value rows with no rule
+ * between them, and each later section opened by one hairline under its heading. Space groups the rows;
+ * the hairline marks where one subject ends (Grouping and dividers).
+ */
+:global([data-blast-ui]) .presale-panel.sale-card { padding: 1rem 0 0; gap: 0; }
+:global([data-blast-ui]) .presale-panel .card { gap: 1rem; }
+:global([data-blast-ui]) .presale-panel .card + .card { border-top: 1px solid var(--hair); padding-top: 1rem; margin-top: 1.5rem; }
+:global([data-blast-ui]) .presale-panel .sec-title :is(h2, h3) { font-size: 1rem; line-height: 1.5rem; font-weight: 650; color: var(--ink); }
+:global([data-blast-ui]) .presale-panel .sec-title > span { font-size: .875rem; color: var(--ink-2); }
+:global([data-blast-ui]) .presale-panel .kv { display: grid; gap: .75rem; margin: 0; }
+:global([data-blast-ui]) .presale-panel .kv > div { padding: 0; box-shadow: none; gap: .25rem .75rem; font-size: .9375rem; line-height: 1.5rem; }
+:global([data-blast-ui]) .presale-panel .kv dt { color: var(--ink-2); }
+:global([data-blast-ui]) .presale-panel .kv dd { font-variant-numeric: tabular-nums; }
+:global([data-blast-ui]) .presale-panel .plain { font-size: .9375rem; line-height: 1.5rem; max-width: 62ch; }

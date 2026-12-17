@@ -1503,9 +1503,10 @@
 .allocation { display: grid; place-items: center; max-width: 9rem; }
 .allocation svg, .allocation strong { grid-area: 1/1; }
 .allocation svg { width: 100%; display: block; stroke: var(--muted); }
-.allocation circle:first-child { stroke: var(--up); }
-.allocation circle:nth-child(2) { stroke: var(--ink); }
-.allocation circle:nth-child(3) { stroke: var(--pink-text); }
+.allocation [data-tone="public"] { stroke: var(--up); }
+.allocation [data-tone="pool"] { stroke: var(--ink); }
+.allocation [data-tone="blast"] { stroke: var(--pink-text); }
+.allocation [data-tone="faint"] { stroke: var(--faint); }
 .allocation strong { font-size: 1rem; font-weight: 650; }
 @container (max-width: 21rem) {
   .breakdown { gap: .75rem; grid-template-columns: 4.5rem minmax(0, 1fr); }
@@ -1652,9 +1653,10 @@
 .legend dd { font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
 .legend dt { color: var(--ink-2); }
 .legend dt::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; margin-inline-end: .5rem; background: var(--muted); }
-.legend > div:first-child dt::before { background: var(--up); }
-.legend > div:nth-child(2) dt::before { background: var(--ink); }
-.legend > div:nth-child(3) dt::before { background: var(--pink-text); }
+.legend > [data-tone="public"] dt::before { background: var(--up); }
+.legend > [data-tone="pool"] dt::before { background: var(--ink); }
+.legend > [data-tone="blast"] dt::before { background: var(--pink-text); }
+.legend > [data-tone="faint"] dt::before { background: var(--faint); }
 
 .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1rem; }
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }

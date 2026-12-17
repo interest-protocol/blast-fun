@@ -896,6 +896,17 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 ## Layer 3: blocks
 
+### AllocationDonut
+
+[blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
+
+A coin's split as a ring beside its legend: one ring for a curve coin's supply, a presale's supply or its raise.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-allocation-curve` | Curve coin | both |
+| `coin-allocation-presale` | Graduated presale with team and wallets | both |
+
 ### BondSummary
 
 [blocks/coin/BondSummary.tsx](blocks/coin/BondSummary.tsx) · examples [blocks/coin/BondSummary.example.tsx](blocks/coin/BondSummary.example.tsx) · `/dev/ui#blocks/coin/BondSummary`
@@ -918,6 +929,18 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-switch` | Switching candle intervals | both |
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
+
+### CoinAge
+
+[blocks/coin/CoinAge.tsx](blocks/coin/CoinAge.tsx) · examples [blocks/coin/CoinAge.example.tsx](blocks/coin/CoinAge.example.tsx) · `/dev/ui#blocks/coin/CoinAge`
+
+"Launched 26 days ago" beside the date: the first line of a coin's Supply tab, on curve coins and graduated presales alike.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-age-days` | Launched days ago | both |
+| `coin-age-fresh` | Launched just now | both |
+| `coin-age-pending` | Before the clock starts | both |
 
 ### CoinDetailTabs
 

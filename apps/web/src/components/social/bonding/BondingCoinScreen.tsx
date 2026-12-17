@@ -6,7 +6,6 @@ import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSke
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
-import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { useCreatorRewards } from "./creator-rewards.ts";
@@ -22,6 +21,8 @@ import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-am
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
+import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { atomsGrouped, NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
@@ -44,6 +45,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -446,23 +448,9 @@ function CoinDetails({ view, details, graduated, launchId, poolFees, expected }:
   </section>;
 }
 
-function CoinAge({ at }: Readonly<{ at: number | bigint | string }>) {
-  const now = useChartClock(60_000, true);
-  const age = now === null ? null : Math.max(0, now - Number(at));
-  const unit = age === null ? undefined : [
-    [365 * 86_400_000, "year"], [30 * 86_400_000, "month"], [86_400_000, "day"], [3_600_000, "hour"], [60_000, "minute"],
-  ] as const;
-  const scale = unit?.find(([ms]) => age !== null && age >= ms);
-  const count = scale && age !== null ? Math.floor(age / scale[0]) : 0;
-  const since = scale ? count + " " + scale[1] + (count === 1 ? "" : "s") + " ago" : "just now";
-  return <div className={styles.coinAge}>
-    <span>Launched{age === null ? "" : " " + since}</span>
-    <DateStamp at={at} label="creation date" />
-  </div>;
-}
-
 function AllocationCard({ view }: Readonly<{ view: View }>) {
   const { curve, identity, lifecycle, fresh } = view;
+  const now = useChartClock(60_000, true);
   if (!curve) return null;
   const graduated = lifecycle === "migrated";
   const { launch, economics } = curve;
@@ -473,10 +461,10 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   const migration = graduated ? launch.migration : null;
   const recipients = allocationRows(curve.plan);
   const portions = [
-    { key: "curve", label: "Bonding curve", bps: curve.plan.curveMemeBps },
-    { key: "pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps },
-    { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps },
-    ...recipients.map(row => ({ key: row.key, label: shortId(row.recipient.destination), bps: row.memeBps })),
+    { key: "curve", label: "Bonding curve", bps: curve.plan.curveMemeBps, tone: "public" as const },
+    { key: "pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps, tone: "pool" as const },
+    { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps, tone: "blast" as const },
+    ...recipients.map(row => ({ key: row.key, label: shortId(row.recipient.destination), bps: row.memeBps, tone: "other" as const })),
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
@@ -484,7 +472,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
   return <Card title="Tokenomics">
-    <CoinAge at={launch.createdAtMs} />
+    <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
       {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
@@ -494,19 +482,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       {migration && <Fact label="After graduation">{amount(migration.totalSupplyAfter)}</Fact>}
     </dl>
     <p className={styles.splitTitle}>Initial allocation</p>
-    <div className={styles.breakdown}>
-      <div className={styles.allocation} aria-hidden="true">
-        <svg viewBox="0 0 120 120" fill="none" strokeWidth="14">
-          {portions.map(({ bps, key }, i) => <circle key={key} cx="60" cy="60" r="52" pathLength="10000"
-            strokeDasharray={String(bps) + " 10000"} transform="rotate(-90 60 60)"
-            strokeDashoffset={-Number(portions.slice(0, i).reduce((sum, part) => sum + part.bps, ZERO))} />)}
-        </svg>
-        <strong>{bpsPercent(allocated)}</strong>
-      </div>
-      <dl className={styles.legend}>
-        {portions.map(({ key, label, bps }) => <Fact key={key} label={label}>{bpsPercent(bps)}</Fact>)}
-      </dl>
-    </div>
+    <AllocationDonut label="Initial allocation" total={bpsPercent(allocated)}
+      portions={portions.map(({ key, label, bps, tone }) => ({ key, label, tone, bps: Number(bps), value: bpsPercent(bps) }))} />
     {!graduated && economics && <dl className={styles.facts}>
       <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
     </dl>}
@@ -1178,22 +1155,33 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-function LegacyMarketDetails({ market, decimals, symbol }: Readonly<{ market?: LegacyCoinMarket; decimals: number; symbol: string }>) {
+function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
   const { totalSupplyAtoms, feeRate } = market ?? {};
   const { description, links } = poolCoinMetadata(market?.description);
-  const hasAbout = Boolean(description || links.length);
   const [selected, select] = useState("supply");
+  // The About block sits under the facts, as a curve coin's does: one heading, one hairline above it.
+  const about = description || links.length ? <section className={styles.projectDescription}>
+    <h3 className={styles.splitTitle}>About {name || symbol}</h3>
+    {description && <p className={styles.tagline}>{description}</p>}
+    {links.length > 0 && <AboutLinks links={links} />}
+  </section> : null;
   const tabs = [];
-  if (totalSupplyAtoms !== undefined) tabs.push({ value: "supply", label: "Supply",
-    panel: <dl className={styles.facts}><Fact label="Total supply">{formatAmountShort(BigInt(totalSupplyAtoms), decimals)} {symbol}</Fact></dl> });
+  if (totalSupplyAtoms !== undefined) {
+    const supply = BigInt(totalSupplyAtoms);
+    tabs.push({ value: "supply", label: "Supply", panel: <Card title="Supply"><dl className={styles.facts}>
+      <Fact label="Total supply"><InspectValue value={atomsGrouped(supply, decimals) + " " + symbol} label="full token amount">
+        <span className={styles.supplyAmount}>{compactTradeValue({ n: supply, scale: decimals }, symbol)}</span>
+      </InspectValue></Fact>
+    </dl></Card> });
+  }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
-    panel: <dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl> });
-  if (!hasAbout && !tabs.length) return null;
+    panel: <Card title="Pool fees"><dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl></Card> });
+  if (!about && !tabs.length) return null;
   return <div className={styles.details}>
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
-      {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} /> : tabs[0]?.panel}
-      {description && <p className={styles.tagline}>{description}</p>}
-      {links.length > 0 && <AboutLinks links={links} />}
+      {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
+        : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
+      {about}
     </section>
   </div>;
 }
@@ -1282,7 +1270,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
-      <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
+      <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
   </div>;
 }

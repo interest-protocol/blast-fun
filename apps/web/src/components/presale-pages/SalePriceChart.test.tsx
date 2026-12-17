@@ -111,10 +111,12 @@ test("the shared chart leads, history is open, and participants get an allocatio
   assert.ok(doc.querySelector("[data-coin-chart-header] [data-coin-identity]"));
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
   assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
-  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Backers.*Since launch.*Raise/);
+  // Supply leads, as on a curve coin: the supply, then its split as a ring; the sale's record is the next tab.
+  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Total supply1B KSTL.*Initial allocation100%Presale buyers45%/);
+  assert.match(doc.querySelector('#coin-details [role=tabpanel][data-kind="history"]')?.textContent ?? "", /Backers.*Since launch.*Where the money goes.*Raise/);
   assert.match(doc.querySelector("#coin-details [role=tablist]")?.textContent ?? "", /Your KSTL/);
-  assert.equal(doc.querySelectorAll("#coin-details [id^=tok-]").length, 1);
-  assert.equal(doc.querySelectorAll("#coin-details [id^=money-]").length, 1);
+  assert.equal(doc.querySelectorAll('#coin-details dl[aria-label="Initial allocation"]').length, 1);
+  assert.equal(doc.querySelectorAll('#coin-details dl[aria-label="Where the money goes"]').length, 1);
   assert.doesNotMatch(html, /presaleHistory|Add to watchlist|LP locked|Locked forever|Latest activity|My commits|Big commits|Show on chart/);
   assert.ok(doc.querySelector("#coin-trade"));
   const open = renderToStaticMarkup(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />);
