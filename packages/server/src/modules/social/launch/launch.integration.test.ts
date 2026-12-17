@@ -227,7 +227,7 @@ test("drafts save, resume and answer their issues against the deployed rules", {
 
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     const resumed = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
-    assert.equal(resumed.draft.pool_bps, 1_556);
+    assert.equal(resumed.draft.pool_bps, 1_874);
     assert.deepEqual(resumed.issues, []);
 
     const list = await ok<{ drafts: { draft_id: string }[] }>(await routes.list.GET(request(KAI.did, path()), testClient()));
@@ -692,7 +692,7 @@ test("a fixed-supply legacy coin resumes after its publication without changing 
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     const resumed = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
     assert.equal(resumed.draft.burnable, false);
-    assert.equal(resumed.draft.pool_bps, 1_556);
+    assert.equal(resumed.draft.pool_bps, 1_874);
     assert.deepEqual(resumed.issues, []);
     await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
       version: saved.version, step: "register_currency", creator: KAI.wallet,

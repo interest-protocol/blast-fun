@@ -139,14 +139,14 @@ for (const frame of ["phone", "desktop"] as const) {
     await choosePair(page, "LOFI");
     // Sized from the live price, so each pair opens at $5,000 of market cap.
     await page.getByText(/live LOFI price/).waitFor();
-    assert.equal((await target.inputValue()).replaceAll(",", ""), "23200");
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "11400");
     await choosePair(page, "MANIFEST");
     await page.getByText(/live MANIFEST price/).waitFor();
-    assert.equal((await target.inputValue()).replaceAll(",", ""), "9670");
-    assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "3413");
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "4760");
+    assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "3283");
     await choosePair(page, "ONE");
     await note.waitFor();
-    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 1,450 suggested at $8.
+    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 714 suggested at $8.
     assert.equal((await target.inputValue()).replaceAll(",", ""), "1600");
     await target.fill("2100");
     await note.waitFor({ state: "hidden" });

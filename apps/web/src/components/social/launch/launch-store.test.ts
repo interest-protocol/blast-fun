@@ -40,12 +40,12 @@ test("a new draft fills from one price snapshot without saving, and waits while 
   assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "still waiting");
 
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.deepEqual(amounts(), [6_494, 18_400]);
+  assert.deepEqual(amounts(), [6_248, 9_060]);
   assert.equal(launchStore.get().dirty, false, "viewing the page saves nothing");
   assert.equal(launchStore.get().amountsFor, null);
 
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.70");
-  assert.deepEqual(amounts(), [6_494, 18_400], "a later price does not move them");
+  assert.deepEqual(amounts(), [6_248, 9_060], "a later price does not move them");
 
   launchStore.reset(fresh());
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.000000001");
@@ -64,7 +64,7 @@ test("a coin with no usable price says so, and the line goes once a price fills 
   // A price that arrives later fills them and retires the line.
   launchStore.set({ amountsFor: CREATE_SUI_QUOTE_TYPE });
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.deepEqual(amounts(), [6_494, 18_400]);
+  assert.deepEqual(amounts(), [6_248, 9_060]);
   assert.equal(amountsUnpriced(launchStore.get()), false);
   assert.equal(launchStore.get().unpricedQuote, null);
 });
@@ -95,7 +95,7 @@ test("defaults never fill while loading, nor over what the creator typed", () =>
 
   launchStore.reset(fresh({ touched: new Set(["virtual_quote"]) }));
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.deepEqual(amounts(), [6_494, 18_400], "leaving an empty field does not cancel them");
+  assert.deepEqual(amounts(), [6_248, 9_060], "leaving an empty field does not cancel them");
 
   launchStore.reset(fresh());
   launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000 }));
@@ -121,7 +121,7 @@ test("clearing an unpriced amount opts out of a later retry", () => {
 
 test("switching coin empties the old coin's amounts and first buy, then fills the new coin's and saves them", () => {
   launchStore.reset(fresh({ version: 2, amountsFor: null, touched: new Set(["graduation_target", "name"]) }));
-  launchStore.edit((draft) => ({ ...draft, virtual_quote: 6_494, graduation_target: 18_400, first_buy: 50 }));
+  launchStore.edit((draft) => ({ ...draft, virtual_quote: 6_248, graduation_target: 9_060, first_buy: 50 }));
   launchStore.set({ dirty: false });
 
   switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
@@ -133,7 +133,7 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   launchStore.set({ dirty: false });
 
   fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
-  assert.deepEqual(amounts(), [0.0723, 0.205]);
+  assert.deepEqual(amounts(), [0.0697, 0.101]);
   assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
 });
 
@@ -185,7 +185,7 @@ test("the card claims only its own fill, never the amounts a reloaded draft brin
 });
 
 test("the suggestion is never below the raise floor the same page checks it against", () => {
-  // The default raise is under the 500-SUI floor once SUI passes about $23, so the page would have suggested a
+  // The default raise is under the 500-SUI floor once SUI passes about $11, so the page would have suggested a
   // target its own validation rejects, and the creator would see an error on a number they never typed.
   launchStore.reset(fresh());
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "30");
@@ -193,15 +193,15 @@ test("the suggestion is never below the raise floor the same page checks it agai
   assert.equal(draft.graduation_target, 500, "raised to the floor, not left at the default's worth");
   assert.deepEqual(issuesOf(launchStore.get()).filter((issue) => issue.path === "graduation_target"), []);
   // Still a curve, not a bare number: the starting liquidity follows the same shape.
-  assert.equal(draft.virtual_quote, 176.5);
+  assert.equal(draft.virtual_quote, 344.8);
   // And the page still owns the pair, so it is not mistaken for the creator's own work.
   assert.equal(launchStore.get().suggestedQuote?.type, CREATE_SUI_QUOTE_TYPE);
   assert.equal(launchDraftStarted(launchStore.get()), false, "a pair the floor raised is still the page's");
 
-  // Under about $23 nothing is clamped.
+  // Under about $11 nothing is clamped.
   launchStore.reset(fresh());
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.equal(launchStore.get().draft.graduation_target, 18_400);
+  assert.equal(launchStore.get().draft.graduation_target, 9_060);
 });
 
 test("a price that failed to load is tried again, not left claiming we have no price", () => {
@@ -213,7 +213,7 @@ test("a price that failed to load is tried again, not left claiming we have no p
   assert.equal(amountsOpen(launchStore.get()), true, "the read stays mounted over the line");
 
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.deepEqual(amounts(), [6_494, 18_400], "a later answer fills them");
+  assert.deepEqual(amounts(), [6_248, 9_060], "a later answer fills them");
   assert.equal(amountsUnpriced(launchStore.get()), false, "and retires the line");
   assert.equal(amountsOpen(launchStore.get()), false, "and closes the read");
 });

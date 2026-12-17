@@ -132,7 +132,7 @@ export type LaunchState = Readonly<{
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The default raise (about $11,600) clears it while SUI is under $23. */
+/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The default raise (about $5,700) clears it while SUI is under $11. */
 const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
@@ -368,7 +368,7 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
   }
   const suggested = launchDefaultAmounts(quoteType, Number(quoteUsd));
   // The page must never suggest a number its own validation rejects. The default raise is under the
-  // 500-SUI floor once SUI passes about $23, and the creator would then see an error on a figure the page typed for them. The
+  // 500-SUI floor once SUI passes about $11, and the creator would then see an error on a figure the page typed for them. The
   // floor wins, through the same curve formula, so the pair stays a pair.
   const floor = raiseFloorOf(state);
   const atMinimum = suggested !== null && floor !== null && suggested.graduation_target <= floor;

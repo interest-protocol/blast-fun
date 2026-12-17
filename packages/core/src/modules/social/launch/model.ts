@@ -112,19 +112,19 @@ export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
 const BPS = 10_000;
 
 /**
- * The default curve's shape, pump's: virtual quote to raise target is
- * 30 : 85 SOL there, 6 : 17 here, so the price climbs ((V + T) / V)^2 = 14.7x
- * from the first trade to graduation. Blast's curve has no virtual tokens; the
- * unsold curve tokens burned at graduation play their part.
+ * The default curve's shape: virtual quote to raise target is 20 : 29, so the
+ * price climbs ((V + T) / V)^2 = 6x from the first trade to graduation (Jose,
+ * 2026-12-17: open at $5K, graduate near $30K). Blast's curve has no virtual
+ * tokens; the unsold curve tokens burned at graduation play their part.
  */
-export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
+export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 20, raise: 29 });
 /** The default curve's share of the supply (`blankLaunchDraft`). */
-const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
+const LAUNCH_DEFAULT_CURVE_BPS = 7_876;
 /**
  * A launch on the defaults opens at $5,000 of market cap in every quote coin
- * (Jose, 2026-12-17), like pump's. The curve opens at V / curve tokens per token,
- * so its market cap is V / curve share: V is $5,000 x 81.94% and the raise is
- * 17/6 of that, about $11,600. Graduation lands near 14.7x, about $73,500.
+ * (Jose, 2026-12-17). The curve opens at V / curve tokens per token, so its
+ * market cap is V / curve share: V is $5,000 x 78.76% and the raise is 29/20
+ * of that, about $5,700. Graduation lands near 6x, about $30,000.
  */
 export const LAUNCH_DEFAULT_START_MARKET_CAP_USD = 5_000;
 /** The target before rounding and the 500-SUI minimum. */
@@ -185,7 +185,7 @@ export function blankLaunchDraft(quoteType: string): LaunchDraft {
     virtual_quote: 0,
     graduation_target: 0,
     curve_bps: LAUNCH_DEFAULT_CURVE_BPS,
-    pool_bps: 1_556,
+    pool_bps: 1_874,
     recipients: [],
     venue: "bluefin",
     pool_fee: 10_000,
