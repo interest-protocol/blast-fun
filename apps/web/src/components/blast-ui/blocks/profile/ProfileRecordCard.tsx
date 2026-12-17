@@ -206,19 +206,20 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       amount={headline(record)}
       claim={claimRow}
       label={recordLabel(own, period)}
-      scope={scopeTip(own)}
       second={breakdown(record, Boolean(selected))}
-      {...recordFacts(record, { hidden, note, selected, owner: own ? ownerCallsign : undefined })}
+      {...recordFacts(record, { hidden, note, selected, own, owner: own ? ownerCallsign : undefined })}
     />
   );
 }
 
 /** What surrounds the figures: its colour, the left-out coins, why a range has none, and the per-coin results. */
-function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, owner }: Readonly<{
-  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; owner?: string;
+function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, own, owner }: Readonly<{
+  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; own: boolean; owner?: string;
 }>) {
   const quiet = hidden || record.waiting;
   return {
+    // What the figure counts is said once there is a figure to explain.
+    scope: record.waiting ? null : scopeTip(own),
     note: hidden ? null : note,
     status: quiet ? null : unavailableStatus(record, selected),
     flag: quiet ? null : excludedFlag(record),

@@ -135,8 +135,8 @@
 .second > span { display: inline-block; max-width: 100%; }
 .second b { color: var(--on-art); font-weight: 600; }
 /* A range with no figure says why in the headline's place, at reading size. */
-.recStatus { margin: 0.375rem 0 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
-.flag { margin-top: 0.625rem; }
+.recStatus { margin: 0.5rem 0 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
+.flag { margin-top: 0.5rem; }
 .note { margin: 0.5rem 0 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
 
 /* Only shown when something is owed. */
