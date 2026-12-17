@@ -192,6 +192,23 @@ Expires at: 2026-10-03T12:05:00.000Z`,
   );
 });
 
+test("an unlink signed by another wallet names the wallet it removes; nothing else names one", () => {
+  const request = parseIssueWalletChallengeRequest({
+    action: "unlink_wallet",
+    address: "0x2",
+    origin: "https://blast.fun",
+    context: { kind: "account", id: "social:acct-7:unlink:0x3" },
+    unlinks: "0x3",
+  });
+  assert.equal(request.unlinks, `0x${"0".repeat(63)}3`);
+  assert.throws(() => parseIssueWalletChallengeRequest({ ...request, action: "link_wallet" }), /Only an unlink/);
+  assert.throws(() => parseIssueWalletChallengeRequest({ ...request, unlinks: "not-an-address" }), /Invalid Sui address/);
+  assert.match(
+    buildWalletChallengeMessage({ ...request, nonce, issuedAt: "2026-12-09T12:00:00.000Z", expiresAt: "2026-12-09T12:05:00.000Z" }),
+    new RegExp(`\\nAddress: 0x0{63}2\\n[^]*\\nPurpose: Unlink wallet 0x0{63}3 from my BLAST\\.FUN account\\n`),
+  );
+});
+
 test("unlink_wallet binds the account and says that signing removes the wallet", () => {
   const request = parseIssueWalletChallengeRequest({
     action: "unlink_wallet",

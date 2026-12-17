@@ -828,6 +828,101 @@ test("a wallet session whose wallet left the account while it waited on the lock
     assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address), [backup]);
   }));
 
+/** The signing wallet's signature over a `signer: "session"` unlink challenge for `address`. */
+async function sessionUnlinkProof(
+  routes: Fixture["routes"],
+  headers: Record<string, string>,
+  address: string,
+  keypair: Ed25519Keypair,
+): Promise<{ issued: SocialWalletChallenge; proof: UnlinkProof }> {
+  const issued = await json<SocialWalletChallenge>(
+    await routes.challenge.POST(challengeRequest({ address, purpose: "unlink", signer: "session" }, headers), testClient()),
+    201,
+    "wallet-challenge-response",
+  );
+  return { issued, proof: { challenge_id: issued.challenge_id, message: issued.message, signature: await signed(keypair, issued) } };
+}
+
+test("the signed-in account's wallet signs an unlink of another wallet, bound to that wallet, once", { skip }, () =>
+  withDatabase(async ({ admin, routes, me }) => {
+    const sessionSigner = signer(81);
+    const session = sessionSigner.toSuiAddress();
+    const lostSigner = signer(82);
+    const lost = lostSigner.toSuiAddress();
+    const kept = wallet("6a3");
+    const embeddedSigner = signer(83);
+    const embedded = embeddedSigner.toSuiAddress();
+    await admin.query(
+      `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+       VALUES ($1, $4, 'slush', now()), ($2, $4, 'external', now()), ($3, $4, 'external', now())`,
+      [session, lost, kept, KAI.id],
+    );
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", [KAI.did, embedded]);
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    const walletToken = sessionToken(await routes.session.POST(...switchRequest(session, bearer)));
+    const walletCookie = { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` };
+    const listed = async () => (await meWallets(me, KAI.did)).map((entry) => entry.address).sort();
+    const unlink = (body: Record<string, unknown>, headers: Record<string, string>) =>
+      routes.unlink.DELETE(unlinkRequest(body, headers), testClient());
+    const base = { account_id: KAI.id, address: lost, confirm_account_deletion: false, signer: "session" };
+
+    // `me` names the signing wallet: the session's wallet, or the Blast wallet for the X sign-in.
+    const meRead = async (headers: Record<string, string>) => (await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, {
+      headers: { ...headers, origin: ORIGIN, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" },
+    }), testClient()), 200, "me-response")).account;
+    assert.equal((await meRead(walletCookie))?.signing_wallet, session);
+    assert.equal((await meRead(bearer))?.signing_wallet, embedded);
+    // Older tabs never see it.
+    const strict = await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, { headers: bearer }), testClient()), 200, "me-response");
+    assert.equal(strict.account && "signing_wallet" in strict.account, false);
+
+    // The challenge asks the session's wallet to sign and names the wallet it removes.
+    const { issued, proof } = await sessionUnlinkProof(routes, walletCookie, lost, sessionSigner);
+    assert.equal(issued.address, session);
+    assert.match(issued.message, new RegExp(`\nAddress: ${session}\n`));
+    assert.match(issued.message, new RegExp(`\nPurpose: Unlink wallet ${lost} from my BLAST\.FUN account\n`));
+    // The removed wallet's key does not sign for the session.
+    await refusal(await unlink({ ...base, ...proof, signature: await signed(lostSigner, issued) }, walletCookie), 400, "invalid_signature");
+    await resetLimits(admin);
+    // A proof bound to one wallet cannot remove another.
+    const forLost = await sessionUnlinkProof(routes, walletCookie, lost, sessionSigner);
+    await refusal(await unlink({ ...base, address: kept, ...forLost.proof }, walletCookie), 400, "invalid_signature");
+    // Nor does it unlink as the removed wallet's own proof (no signer).
+    const fresh = await sessionUnlinkProof(routes, walletCookie, lost, sessionSigner);
+    await refusal(await unlink({ account_id: KAI.id, address: lost, confirm_account_deletion: false, ...fresh.proof }, walletCookie), 400, "invalid_signature");
+    assert.deepEqual(await listed(), [session, lost, kept, embedded].sort());
+
+    await resetLimits(admin);
+    // The session's wallet signs: the lost wallet leaves, once, and the session stays signed in.
+    const good = await sessionUnlinkProof(routes, walletCookie, lost, sessionSigner);
+    assert.deepEqual(await json(await unlink({ ...base, ...good.proof }, walletCookie), 200, "wallet-unlink-response"), { account_deleted: false, signed_out: false });
+    assert.deepEqual(await listed(), [session, kept, embedded].sort());
+    await refusal(await unlink({ ...base, ...good.proof }, walletCookie), 400, "invalid_signature");
+
+    // The X sign-in signs with the Blast wallet.
+    await resetLimits(admin);
+    const byBlast = await sessionUnlinkProof(routes, bearer, kept, embeddedSigner);
+    assert.equal(byBlast.issued.address, embedded);
+    assert.deepEqual(await json(await unlink({ ...base, address: kept, ...byBlast.proof }, bearer), 200, "wallet-unlink-response"), { account_deleted: false, signed_out: false });
+    assert.deepEqual(await listed(), [session, embedded].sort());
+
+    // A link takes no signer.
+    await refusal(await routes.challenge.POST(challengeRequest({ address: wallet("6a9"), signer: "session" }, bearer), testClient()), 400, "invalid_request");
+  }));
+
+test("an X sign-in without one Blast wallet has no signing wallet to unlink with", { skip }, () =>
+  withDatabase(async ({ admin, routes }) => {
+    const slush = wallet("6b1");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'slush', now())", [slush, KAI.id]);
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    await refusal(await routes.challenge.POST(challengeRequest({ address: slush, purpose: "unlink", signer: "session" }, bearer), testClient()), 400, "invalid_request");
+    await refusal(await routes.unlink.DELETE(unlinkRequest({
+      account_id: KAI.id, address: slush, confirm_account_deletion: false, signer: "session",
+      challenge_id: uuid(0x6b2), message: "m", signature: "s",
+    }, bearer), testClient()), 400, "invalid_request");
+    assert.equal((await proven(admin)).length, 1);
+  }));
+
 test("0181 goes down and up again: the app names drop, unlink challenges clear, and the wallets stay linked", { skip }, () =>
   withDatabase(async ({ admin, routes }) => {
     const slush = signer(47);
