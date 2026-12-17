@@ -1518,6 +1518,16 @@ test("PnL values a Blast curve trade at its own quote stamp when wallet evidence
     await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=$2 WHERE checkpoint=$1", [buy.checkpoint, W.kai]);
     assert.equal(await total(), null);
     await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=actor WHERE checkpoint=$1", [buy.checkpoint]);
+    // A routed transaction's movements are unproven custody to the indexer. The wallet's change
+    // still proves the signed curve trade when it equals that trade exactly, and only then.
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET custody_ambiguous=true WHERE checkpoint=$1", [buy.checkpoint]);
+    assert.equal(await total(), "200.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=received+1 WHERE checkpoint=$1", [buy.checkpoint]);
+    assert.equal(await total(), null);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=received-1 WHERE checkpoint=$1", [buy.checkpoint]);
+    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=$2 WHERE checkpoint=$1", [buy.checkpoint, W.kai]);
+    assert.equal(await total(), null);
+    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=actor WHERE checkpoint=$1", [buy.checkpoint]);
     // Settled in a pool-priced quote: the settlement has no oracle value, so the stamp prices its amount.
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET usd_value=NULL, quote_amount=250000000 WHERE checkpoint=$1", [sale.checkpoint]);
     assert.equal(await total(), "-50.00");
