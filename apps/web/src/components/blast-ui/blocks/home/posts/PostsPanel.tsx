@@ -1,6 +1,5 @@
 "use client";
 
-import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import fadeCard from "../../../FadeCard.module.css";
@@ -9,8 +8,6 @@ import type { ReactNode, Ref } from "react";
 import { EmptyState } from "../../../EmptyState.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { SegTabs } from "../../../kit/Seg.tsx";
-import controls from "../../../kit/Toolbar.module.css";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
@@ -20,22 +17,11 @@ import { PostsRail } from "./PostsRail.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
 import styles from "./PostsPanel.module.css";
 
-/** Latest is newest first. Top orders by rockets. */
-export type PostsSort = "latest" | "top";
-
-const SORTS = [
-  { value: "latest", label: "Latest" },
-  { value: "top", label: "Top" },
-] as const;
-
 export type PostsPanelProps = Readonly<{
   frame: "desktop" | "phone";
   view?: "list" | "grid";
   posts: readonly PostView[];
   handlers: PostHandlers;
-  /** The sort control's choice. */
-  sort?: PostsSort;
-  onSort?: (sort: PostsSort) => void;
   /** The new-theses pill's words ("4 new theses"); null hides it. */
   newPosts: string | null;
   onShowNew: () => void;
@@ -54,9 +40,9 @@ export type PostsPanelProps = Readonly<{
 }>;
 
 /**
- * The Theses tab's panel. Desktop: the feed (sort, new-posts pill, the cards, loading more) beside
- * the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading, then the docked
- * new-posts pill over the list and the loading-more row, under the tab row.
+ * The Theses tab's panel, newest first. Desktop: the feed (new-theses pill, the rows, loading more)
+ * filling the width beside the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading,
+ * then the docked new-theses pill over the list and the loading-more row, under the tab row.
  */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, posts, newPosts, onShowNew } = props;
@@ -68,10 +54,6 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     </BoardAction>
   ) : null;
   const list = <PostList {...props} grid={grid} />;
-  const sort = props.onSort ? (
-    <SegTabs aria-label="Sort theses" className={clsx(kitSlots.postSort, controls.control)} items={SORTS} onValueChange={props.onSort}
-      value={props.sort ?? "latest"} />
-  ) : null;
   const more = props.more && posts.length ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
       : <SkeletonRows count={2} label="Loading more theses" ref={moreRef} />
@@ -83,7 +65,6 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
         <h2 className="vh">Theses</h2>
         <div className={clsx("hp-list", styles.phoneList, thesis.flat, fadeCard.surface)}>
           <div aria-label="Theses" role="tabpanel">
-            {sort ? <div className={styles.phoneSort}>{sort}</div> : null}
             <div aria-live="polite" className="np-dock">{pill}</div>
             {list}
           </div>
@@ -92,26 +73,21 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       </>
     );
   }
-  const head = (
-    <div className="hp-head">
-      {sort}
-      <div aria-live="polite" className="np-slot">{pill}</div>
-    </div>
-  );
-  return <DesktopPanel {...props} grid={grid} head={head} list={list} moreRows={more} />;
+  const dock = <div aria-live="polite" className={clsx("np-dock", styles.deskDock)}>{pill}</div>;
+  return <DesktopPanel {...props} dock={dock} grid={grid} list={list} moreRows={more} />;
 }
 
 /** Once theses exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
-function DesktopPanel({ posts, empty, traded, grid, head, list, moreRows }:
-  PostsPanelProps & Readonly<{ grid: boolean; head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
+function DesktopPanel({ posts, empty, traded, grid, dock, list, moreRows }:
+  PostsPanelProps & Readonly<{ grid: boolean; dock: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
   const standalone = empty && !posts.length && !traded?.length;
   return (
     <div aria-label="Theses" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
         <div className={clsx("hp-wrap", standalone && styles.standalone)}>
-          {head}
           {/* The list's rows share one matte surface, as Home's lanes do; the grid's cards keep their own. */}
           <div className="hp-feed">
+            {dock}
             {grid || !posts.length ? list : <div className={clsx("hp-list", styles.feedList, thesis.flat, fadeCard.surface)}>{list}</div>}
             {moreRows}
           </div>

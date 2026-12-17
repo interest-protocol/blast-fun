@@ -4,7 +4,6 @@ import { useState, useSyncExternalStore } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import type { PostsSort } from "#web/components/blast-ui/blocks/home/posts/PostsPanel.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
@@ -106,13 +105,10 @@ export function quickBuyPress(input: Readonly<{
  */
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const quickBuys = useQuickBuys();
-  // Keep the session's sort when the phone and desktop Posts panels swap.
-  const [postsSort, setPostsSort] = useState<PostsSort>("latest");
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
   const [preset, setPreset] = usePresetPrefs();
   const quick: QuickBuy = preset;
   return {
-    postsSort, setPostsSort,
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
     lane: prefs.lane,

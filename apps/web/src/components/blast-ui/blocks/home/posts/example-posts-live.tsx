@@ -12,7 +12,7 @@ import type { PostHandlers, PostReply, PostView } from "./post.ts";
 import { newPostsWords } from "./post.ts";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
-import { PostsPanel, type PostsPanelProps, type PostsSort } from "./PostsPanel.tsx";
+import { PostsPanel, type PostsPanelProps } from "./PostsPanel.tsx";
 import { PostsRail } from "./PostsRail.tsx";
 
 type Local = Readonly<{
@@ -49,11 +49,6 @@ function applied(posts: readonly PostView[], local: Local, withReplies: boolean)
         : post.replies && { ...post.replies, draft: local.drafts.get(post.id) ?? "" },
     };
   });
-}
-
-/** Top: most rockets first, newest first among equals (the posts come newest first). */
-function ranked(posts: readonly PostView[], sort: PostsSort): readonly PostView[] {
-  return sort === "top" ? [...posts].sort((a, b) => b.rockets.count - a.rockets.count) : posts;
 }
 
 type Start = Readonly<{
@@ -117,11 +112,10 @@ export function PostCardsExample({ frame, posts, ...start }: Start & Readonly<{ 
   );
 }
 
-export function PostsExample({ frame, posts, newPosts = null, sort: initialSort = "latest", more = true, loading, empty, traded, defs = true, ...start }: Start & Readonly<{
+export function PostsExample({ frame, posts, newPosts = null, more = true, loading, empty, traded, defs = true, ...start }: Start & Readonly<{
   frame: "desktop" | "phone";
   posts: readonly PostView[];
   newPosts?: readonly PostView[] | null;
-  sort?: PostsSort;
   more?: boolean;
   loading?: boolean;
   empty?: string;
@@ -129,17 +123,14 @@ export function PostsExample({ frame, posts, newPosts = null, sort: initialSort 
   /** Draws the shared gradients; off inside the phone stage, which draws them. */
   defs?: boolean;
 }>) {
-  const [sort, setSort] = useState<PostsSort>(initialSort);
   const [waiting, setWaiting] = useState(newPosts);
   const [shown, setShown] = useState(posts);
   const pressed = usePresses(shown, start);
-  const list = ranked(pressed.posts, frame === "desktop" ? sort : "latest");
   return (
     <>
       {defs ? <KitDefs /> : null}
       <PostsPanel empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more}
-        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={list} sort={sort} traded={traded}
-        onSort={setSort}
+        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={pressed.posts} traded={traded}
         onShowNew={() => {
           setShown((now) => [...(waiting ?? []).map((post) => ({ ...post, fresh: true })), ...now]);
           setWaiting(null);

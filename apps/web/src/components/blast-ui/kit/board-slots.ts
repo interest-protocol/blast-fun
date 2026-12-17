@@ -31,7 +31,6 @@ export const kitSlots = {
   navigation: "nav press",
   phoneCard: "lg-card",
   portfolioDelta: "mp-d",
-  postSort: "hp-seg",
   press: "press",
   primaryAction: "k-btn pri xl",
   resultAvatar: "sr-av",
