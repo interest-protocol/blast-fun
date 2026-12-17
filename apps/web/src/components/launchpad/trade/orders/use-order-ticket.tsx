@@ -6,12 +6,13 @@ import type { CapMove, DcaTicket, LimitTicket, OrderTicket, OrderTicketAction } 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { TradeBalance, TradeCoin, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
 import { parseTradeAmount } from "../amount.ts";
@@ -35,7 +36,8 @@ import {
   type OrderSide,
 } from "./order-math.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { PaymentCoinSelector } from "#web/components/social/commit/PaymentCoinSelector.tsx";
+import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
@@ -56,14 +58,11 @@ const options = (list: readonly (readonly [string, string])[]) => list.map(([val
 
 type Phase = Readonly<{ kind: "idle" } | { kind: "signing" } | { kind: "failed"; message: string }>;
 
-type PayCoin = Readonly<{ type: string; symbol: string; decimals: number }>;
-/** Coins a buy may pay with besides the quote coin: swapped into it first (owner rule 2026-12-17). */
-const OTHER_PAY: readonly PayCoin[] = [{ type: SUI_TYPE, symbol: "SUI", decimals: 9 }, { type: normalizeStructTag(USDC_COIN_TYPE), symbol: "USDC", decimals: 6 }];
+type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null }>;
 
-/** The quote coin first, then SUI and USDC when they differ from it. A sell always pays with the coin itself. */
-function payChoices(market: OrderMarket, side: OrderSide): readonly PayCoin[] {
-  const { pay } = legs(market, side);
-  return side === "sell" ? [pay] : [pay, ...OTHER_PAY.filter((coin) => !sameCoin(coin.type, pay.type))];
+/** The shared payment picker names coins as the wallet sheet does. */
+function payView(coin: PayCoin): WalletCoinView {
+  return { key: coin.type, coinType: coin.type, symbol: coin.symbol, name: coin.symbol, decimals: coin.decimals, atoms: 0n, amount: 0, price: null, value: null, iconUrl: coin.iconUrl ?? null, round: true, presale: null };
 }
 
 /** A target market cap: a preset share of the cap now, or a typed figure. */
@@ -218,10 +217,9 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   return {
     id,
     amount: <OrderAmount id={id} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={form.swapping ? <PayUnit coin={pay} /> : payUnit}
-      usdEach={form.swapping || market.quoteUsd === null ? null : side === "buy" ? market.quoteUsd : market.quotePerToken * market.quoteUsd}
-      payWith={payChoice.picker} />,
-    receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={form.swapping ? null : limitReceive(market, form.limitDraft)} decimals={get.decimals} unit={receiveUnit} />,
+      unit={payChoice.picker ? <PaymentCoinSelector coins={[]} busy={signing} purchase={false} inField {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
+      usdEach={form.swapping || market.quoteUsd === null ? null : side === "buy" ? market.quoteUsd : market.quotePerToken * market.quoteUsd} />,
+    receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={form.swapping ? null : limitReceive(market, form.limitDraft)} later={form.swapping && form.amount !== ""} decimals={get.decimals} unit={receiveUnit} />,
     limit,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
     sentence: orderSentence(mode, side, form, get.symbol, market.quoteSymbol),
@@ -255,12 +253,10 @@ function orderSentence(mode: OrderMode, side: OrderSide, form: ReturnType<typeof
     : dcaSentence(form.dcaDraft, form.amount, form.pay.symbol, swapTo);
 }
 
-function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach, payWith }: Readonly<{
+function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
   id: string; label: string; form: ReturnType<typeof useOrderForm>; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
   /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
   usdEach: number | null;
-  /** A buy on a coin priced in something other than SUI or USDC can pay with them too. */
-  payWith: Readonly<{ options: readonly Readonly<{ value: string; label: string }>[]; value: string; onPick: (type: string) => void }> | null;
 }>) {
   const { amount, setAmount, balance, spendable } = form;
   return <TradePair>
@@ -270,11 +266,8 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach,
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
-      presets={<>
-        <Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
-          onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />
-        {payWith && <Presets surface="toolbar" aria-label="Pay with" options={payWith.options} value={payWith.value} disabled={locked} onPick={(type) => { payWith.onPick(type); setAmount(""); }} />}
-      </>} />
+      presets={<Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
+        onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />
   </TradePair>;
 }
 
@@ -286,9 +279,11 @@ function dollarLine(typed: string, each: number | null): string | null {
   return dollars < 0.01 ? "< $0.01" : `≈ ${usdText(dollars.toFixed(2))}`;
 }
 
-function OrderReceive({ target, receive, decimals, unit }: Readonly<{ target: number | null; receive: bigint | null; decimals: number; unit: ReactNode }>) {
+/** `later`: paying in another coin, the amount is known only once the swap lands, so the box shows a dash, never 0. */
+function OrderReceive({ target, receive, later, decimals, unit }: Readonly<{ target: number | null; receive: bigint | null; later: boolean; decimals: number; unit: ReactNode }>) {
+  const empty = later ? NO_VALUE : "0";
   return <TradePanel kind="receive" label={`You get at ${target === null ? "your target" : capText(target)}`} balance={null}
-    value={receive === null ? "0" : `≈ ${compactFigure(String(receive), decimals)}`} muted={receive === null} coin={unit} />;
+    value={receive === null ? empty : `≈ ${compactFigure(String(receive), decimals)}`} muted={receive === null} coin={unit} />;
 }
 
 function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, setState: (update: (state: LimitState) => LimitState) => void): LimitTicket {
@@ -368,15 +363,17 @@ function orderFailure(error: unknown): string {
 }
 
 
-/** Which coin the order pays with, its balance when it is not the quote coin, and the picker when there is a choice. */
+/**
+ * Which coin the order pays with. A buy pays with any coin, picked in the payment picker Market uses:
+ * any coin but the order's own is swapped into it first (owner rule 2026-12-17). A sell pays with the coin.
+ */
 function usePayChoice(market: OrderMarket, side: OrderSide) {
-  const choices = payChoices(market, side);
-  const quote = choices[0]!;
-  const [payType, setPayType] = useState(quote.type);
-  const coin = choices.find((choice) => choice.type === payType) ?? quote;
-  const balance = usePayBalance(coin, !sameCoin(coin.type, quote.type));
-  const picker = choices.length > 1 ? { options: choices.map((choice) => ({ value: choice.type, label: choice.symbol })), value: coin.type, onPick: setPayType } : null;
-  return { coin, balance, picker, reset: () => setPayType(quote.type) };
+  const own = legs(market, side).pay;
+  const [picked, setPicked] = useState<WalletCoinView | null>(null);
+  const coin: PayCoin = picked && side === "buy" ? { type: normalizeStructTag(picked.coinType), symbol: picked.symbol, decimals: picked.decimals, iconUrl: picked.iconUrl } : own;
+  const balance = usePayBalance(coin, !sameCoin(coin.type, own.type));
+  const picker = side === "buy" ? { selected: picked ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(sameCoin(next.coinType, own.type) ? null : next) } : null;
+  return { coin, balance, picker, reset: () => setPicked(null) };
 }
 
 /** The wallet's balance of a coin the buy pays with other than the quote coin; null while read or unused. */
@@ -386,6 +383,4 @@ function usePayBalance(coin: PayCoin, enabled: boolean): bigint | null {
   return enabled && read.status === "ready" ? read.atoms : null;
 }
 
-function PayUnit({ coin }: Readonly<{ coin: PayCoin }>) {
-  return <TradeCoin coin={{ key: coin.type, coinType: coin.type, iconUrl: null, round: true, symbol: coin.symbol }} />;
-}
+

@@ -780,8 +780,9 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
 
 const heldAtoms = (coins: readonly WalletCoinView[], coinType: string): bigint => walletCoinOf(coins, coinType)?.atoms ?? 0n;
 
+/** The sheet's list can name one coin twice (a zero preferred SUI as 0x2::sui::SUI beside the wallet's long form): take the held one. */
 function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {
-  return coins?.find((entry) => sameCoin(entry.coinType, coinType)) ?? null;
+  return coins?.filter((entry) => sameCoin(entry.coinType, coinType)).reduce<WalletCoinView | null>((best, entry) => !best || entry.atoms > best.atoms ? entry : best, null) ?? null;
 }
 
 function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
