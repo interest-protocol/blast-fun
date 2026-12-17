@@ -49,6 +49,33 @@ test("columns split live curves at 40 %, order each column, keep 20 rows and lea
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
 
+const sale = (id: string, raised: number, target: number, over: Record<string, unknown> = {}) => ({
+  coinType: `0x${id}::c::C`, score: 0, inputs: active, latestMs: null, launchedMs: null, progressBps: null,
+  facts: { ...facts, coin_type: `0x${id}::c::C`, presale_id: `0x${id}`, lifecycle: "open", curve_lifecycle: null,
+    start_ms: String(bounds.clockMs - 1_000), end_ms: String(bounds.clockMs + 3_600_000), raised: String(raised), raise_target: String(target), ...over },
+}) as unknown as Candidate;
+
+test("a presale raising now is a lane row: New under the cut, Graduating from it (a funded one too); upcoming and cancelled ones stay off", () => {
+  const columns = appHomeColumns({
+    new: base([curve("curve-new", 1_000, 5)]),
+    graduating: base([curve("curve-bond", 6_000, 1)]),
+    all: base([traded("coin", 50)]),
+    sales: base([
+      sale("a1", 1_000, 10_000),
+      sale("b2", 7_000, 10_000),
+      sale("c3", 25_000, 20_000, { lifecycle: "funded" }),
+      sale("d4", 0, 10_000, { start_ms: String(bounds.clockMs + 60_000) }),
+      sale("e5", 9_000, 10_000, { lifecycle: "cancelled" }),
+      sale("f6", 1, 0),
+    ]),
+  }, "1h");
+  assert.deepEqual(names(columns.new), ["0xa1::c::C", "curve-new"], "a sale's age is its opening");
+  assert.deepEqual(names(columns.graduating), ["0xc3::c::C", "0xb2::c::C", "curve-bond"]);
+  assert.deepEqual(columns.graduating.map((row) => row.progressBps), [10_000, 7_000, 6_000], "fill over target, capped at full");
+  // A New market-cap floor cannot read a sale's cap: no sale in a floored New.
+  assert.deepEqual(names(appHomeColumns({ new: base([]), graduating: base([]), all: base([]), sales: base([sale("a1", 1_000, 10_000)]) }, "24h", 0).new), []);
+});
+
 test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {
   // New's base read "crossing" at 39.99 %; Graduating's later base reads it at 40 %. "moved" reads as a
   // curve in Graduating's base and as migrated in the whole list's.

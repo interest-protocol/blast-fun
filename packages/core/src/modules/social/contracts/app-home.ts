@@ -30,7 +30,12 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * Graduating reads the 40 fullest curves and keeps 20 after the dust test,
  * so it ends short of 20 only when fewer than 20 of those 40 pass.
  *
- * No presale not trading yet appears; a coin whose presale finished and
+ * A presale raising now is a lane row too (Jose, 2026-12-17): open and
+ * started, or funded and waiting for its pool. Its `progress_bps` is its fill
+ * (raised over target, at most 10000), so it sits in `new` under the cut
+ * and in `graduating` from it; its `sale` carries the raise and `curve` is
+ * null. A floored New (`new_min_cap`) leaves sales out (no price yet). An
+ * upcoming, pending or cancelled sale is on no lane; a coin whose presale
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
  *
@@ -144,7 +149,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
-  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
+  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
