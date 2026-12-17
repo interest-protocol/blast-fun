@@ -21,6 +21,12 @@ import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 type IndexedActivityProps = Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
@@ -65,10 +71,28 @@ function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
   const posts = read.data.holders.filter(holder => holder.why && holder.why_entry_id)
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
   if (!posts.length) return <EmptyState title={read.data.next_rank ? "No theses from top holders" : "No holder theses yet"} />;
-  return <>{posts.map(({ why_entry_id, actor, why }) => <article key={why_entry_id}>
-    <strong>{actor.type === "account" ? actor.callsign : actor.short}</strong>
-    <p>{why}</p>
-  </article>)}</>;
+  return <HolderThesisList holders={read.data.holders} posts={posts} nowMs={read.data.as_of.timestamp_ms + read.data.as_of.lag_ms} />;
+}
+
+/** Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. */
+function HolderThesisList({ holders, posts, nowMs }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number }>) {
+  const rows = holderRows(posts, null);
+  return <ThesisList label="Holder theses">{posts.map((holder, index) => {
+    const row = rows[index]!;
+    const rank = holders.indexOf(holder) + 1;
+    const stats = [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }];
+    const at = holder.why_at_ms;
+    return <li key={holder.why_entry_id}>
+      <ThesisPost
+        avatar={<AvatarBall decorative name={row.name} src={row.avatar} toneKey={row.key} />}
+        author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
+        time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
+        body={holder.why ?? ""}
+        position={{ title: rank > 0 ? `Holder #${rank}` : "Holder", sub: row.share ? `${row.share} of supply` : undefined, stats }}
+        rockets={holder.why_rockets ?? null}
+      />
+    </li>;
+  })}</ThesisList>;
 }
 
 function RankedTraders({ coinKey }: Readonly<{ coinKey: string }>) {

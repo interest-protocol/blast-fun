@@ -1136,6 +1136,18 @@ The market cap stays in USD.
 | `coin-signals-top` | Top trader buy and sell | both |
 | `coin-signals-large` | Large buy and sell | both |
 
+### ThesisPost
+
+[blocks/coin/ThesisPost.tsx](blocks/coin/ThesisPost.tsx) · examples [blocks/coin/ThesisPost.example.tsx](blocks/coin/ThesisPost.example.tsx) · `/dev/ui#blocks/coin/ThesisPost`
+
+One thesis in a coin's feed: who and when, the author's words, then the position well that backs them, and the rockets.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `thesis-feed` | Holder theses: gain, loss, no figures | both |
+| `thesis-launch` | Launch theses: stance, creator, checked wallet | both |
+| `thesis-edges` | Edges: long name, unbroken text, links, three figures, no time | both |
+
 ### TradeLevelSettings
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
