@@ -20,23 +20,24 @@ const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_s
     e.timestamp_ms::text AS ms, p.pool_id AS launch, e.presale_id IS NOT NULL AS presale, m.symbol, m.icon_url AS logo, e.event, e.opening,
     e.reserve, p.graduation_target::text AS target, e.side, e.amount, q.symbol AS quote,
     e.quote_type AS "quoteType", q.decimals, e.usd, e.actor, e.digest, e.venue, e.cap,
-    e.coin_atoms AS "coinAtoms", m.decimals AS "coinDecimals", p.coin_type AS "coinType"
+    e.coin_atoms AS "coinAtoms", m.decimals AS "coinDecimals", p.coin_type AS "coinType", e.burn
   FROM (
     SELECT checkpoint,tx_slot,event_slot,part,coalesce(l.timestamp_ms,t.timestamp_ms) AS timestamp_ms,
       coalesce(t.digest,l.tx_digest) AS digest,t.actor,t.venue,t.coin_atoms,t.cap,
-      l.launch,coalesce(l.presale_id,t.presale_id) AS presale_id,l.event,l.opening,l.reserve,
+      l.launch,coalesce(l.presale_id,t.presale_id) AS presale_id,l.event,l.opening,l.reserve,l.burn,
       t.coin_type,t.side,t.amount,t.quote_type,t.usd
     FROM (
       SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,tx_digest,payload->>'launch_id' AS launch,NULL::text AS presale_id,
         split_part(split_part(event_type,'::',3),'<',1) AS event,
         coalesce((payload->>'opening_round_ms')::numeric > 0,false) AS opening,
-        payload->>'real_quote_reserve' AS reserve
+        payload->>'real_quote_reserve' AS reserve,
+        payload->>'pending_burn' AS burn
       FROM chain_read_v1.launch_activity
       WHERE checkpoint > $1 AND checkpoint <= $2 AND timestamp_ms >= $3
         AND split_part(event_type,'<',1) = ANY($4::text[])
       UNION ALL
       SELECT created_checkpoint,created_tx_slot,created_event_slot,0,created_timestamp_ms,
-        created_tx_digest,NULL,origin_id,'Migrated',false,NULL
+        created_tx_digest,NULL,origin_id,'Migrated',false,NULL,NULL
       FROM chain_read_v1.vaults
       WHERE created_checkpoint > $1 AND created_checkpoint <= $2 AND created_timestamp_ms >= $3
         AND ${PRESALE_VAULT}

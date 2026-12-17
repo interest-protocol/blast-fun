@@ -14,7 +14,7 @@ export function qsuiFeed(feed: string) {
 export function accepts(feed: Feed, post: Post) {
   if (!qsuiFeed(feed)) return true;
   return !post.presale && post.launch === QSUI.launch && post.coinType === QSUI.coinType &&
-    (post.kind === "vesting" || post.kind === "level" || post.kind === "graduated" ||
+    (post.kind === "vesting" || post.kind === "level" || post.kind === "graduated" || post.kind === "burn" ||
       (post.kind === "trade" && post.trade?.side === "buy"));
 }
 

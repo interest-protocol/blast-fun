@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 
-import { current, progress, project, type Post, type Row, type State } from "./events.ts";
+import { current, priority, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
 import { QSUI, accepts, buyVideo } from "./qsui.ts";
@@ -537,4 +537,56 @@ test("spinning QSUI coins reflect one purchase, stay bounded and leave other fee
   const level = { ...purchase("10"), kind: "level" as const, level: 6000 };
   assert.equal(count(message([level], now, "", true).text), 10);
   assert.equal(count(message([{ ...level, trade: undefined }], now, "", true).text), 0);
+});
+
+// A sale that burned coins: 1.5M QSUI set aside by the contract with this sale.
+function burnSale(over: Partial<Row> = {}): Row {
+  return { ...buy(3, 5500), event: "Sold", side: "trade_sell", usd: "250", burn: "1500000000000000", coinDecimals: 9,
+    cap: "48000", symbol: "QSUI", ...over };
+}
+
+test("only sales that burned coins post, framed as a burn and never as a sale", () => {
+  const states = new Map<string, State>();
+  const [post] = project([burnSale()], states);
+  assert.equal(post.kind, "burn");
+  assert.deepEqual(post.burn, { atoms: "1500000000000000", decimals: 9, cap: "48000" });
+  assert.equal(priority(post), 1);
+  assert.deepEqual(choose([post, { ...post, source: "9:9:9:9" }], now, []), [post]);
+  const { text, disable_notification } = message([post], now);
+  assert.match(text, /Burned!/);
+  assert.match(text, /1\.5M/);
+  assert.match(text, /\$48,000\.00|\$48K/);
+  assert.doesNotMatch(text, /sell|sold|sale|🔴/i);
+  assert.equal(disable_notification, true);
+  // Coins without a burn, dust sales and malformed burns stay silent, as before.
+  for (const change of [{ burn: "0" }, { burn: null }, { burn: undefined }, { burn: "-5" }, { burn: "1.5" },
+    { usd: "0.5" }, { usd: null }, { coinDecimals: null }, { coinDecimals: 99 }, { event: null }]) {
+    assert.deepEqual(project([burnSale(change)], new Map()), []);
+  }
+  // A burn still updates progress like any sale and never announces a milestone.
+  assert.deepEqual(states.get(launch), { peak: 5500, progress: 5500, graduated: false });
+});
+
+test("burns reach both bots, expire with nothing to show and render as a looping card", async () => {
+  const [post] = project([burnSale({ ...QSUI, symbol: "QSUI" })], new Map());
+  assert.equal(accepts("qsui-live", post), true);
+  assert.equal(accepts("qsui-live", { ...post, launch }), false);
+  assert.equal(accepts("qsui-live", { ...post, presale: true }), false);
+  assert.equal(accepts("live", { ...post, launch }), true);
+  const qsui = message([post], now, "", true);
+  assert.match(qsui.text, /\$QSUI<\/a> · Burned!/);
+  assert.match(qsui.text, /Visit Blast/);
+  assert.doesNotMatch(qsui.text, /sell|sold|sale/i);
+  assert.equal(current(post, { peak: 0, progress: 5500, graduated: true })?.kind, "burn");
+  const { burnFrame, burnFrames } = await import("./burn-card.ts");
+  const png = (buffer: Buffer) => assert.deepEqual([...buffer.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  png(burnFrame(post, 0));
+  assert.notDeepEqual(burnFrame(post, 0), burnFrame(post, 7));
+  assert.deepEqual(burnFrame(post, 0), burnFrame(post, 48));
+  assert.notDeepEqual(burnFrame(post, 3, undefined, true), burnFrame(post, 3));
+  assert.ok(burnFrames(post).length > burnFrame(post, 0).length * 40);
+  assert.throws(() => burnFrame({ ...post, burn: undefined }, 0));
+  assert.throws(() => burnFrame({ ...post, symbol: "<script/>", launch: "bad" }, 0));
+  const { scene } = await import("./animation.ts");
+  assert.equal(scene(post), undefined);
 });

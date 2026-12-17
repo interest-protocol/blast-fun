@@ -2,7 +2,7 @@ import { explorerAccountUrl, explorerTransactionUrl } from "@blast/core/lib/expl
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import type { Post, Trade } from "./events.ts";
+import type { Burn, Post, Trade } from "./events.ts";
 
 export function coinUrl(post: Post) {
   return new URL(post.presale ? presalePath(post.launch) : coinPagePath(post.launch), "https://blast.fun").href;
@@ -76,4 +76,16 @@ export function details(post: Post, quote: string, buyer = "") {
   blocks.push(links.join("  ·  "));
   if (coinType && COIN_TYPE.test(coinType)) blocks.push(`<code>${coinType}</code>`);
   return blocks.filter(Boolean).join("\n\n");
+}
+
+// Whole coins burned, short enough for a card and a phone: 1.23M, 48,200, 0.5.
+export function burned(burn: Burn): string {
+  if (!/^\d+$/.test(burn.atoms)) return "";
+  const digits = burn.atoms.padStart(burn.decimals + 1, "0");
+  const point = digits.length - burn.decimals;
+  const value = Number(`${digits.slice(0, point)}.${digits.slice(point)}`);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return value >= 100_000
+    ? value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })
+    : value.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 }
