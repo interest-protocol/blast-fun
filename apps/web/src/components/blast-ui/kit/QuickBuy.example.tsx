@@ -52,6 +52,20 @@ const examples: KitExample[] = [
       </div>
     ),
   },
+  {
+    // A thesis row's Buy: the pay coin as its logo after the amount.
+    id: "qbuy-coin-mark",
+    title: "Thesis Buy with the coin's logo",
+    frame: "both",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <QuickBuy coinMark amount="0.01" coin="SUI" form="desktop" label="Quick buy 0.01 SUI of Nogas" />
+        <QuickBuy coinMark amount="0.01" coin="SUI" form="phone-post" label="Quick buy 0.01 SUI of Nogas" />
+        <QuickBuy coinMark amount="25" coin="USDC" form="desktop" label="Quick buy 25 USDC of Nogas" />
+      </div>
+    ),
+  },
 ];
 
 export default examples;
