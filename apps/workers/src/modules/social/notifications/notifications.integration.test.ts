@@ -407,7 +407,7 @@ test("a backed presale tells its backers it succeeded or failed, once, by prefer
   withDatabase(async ({ admin, routes, worker }) => {
     const FUNDED = hex("5a1e1");
     const CANCELLED = hex("5a1e2");
-    const sale = (id: string, name: string, symbol: string, lifecycle: string): ChainPresaleRow => ({
+    const sale = (id: string, name: string, symbol: string, lifecycle: ChainPresaleRow["lifecycle"]): ChainPresaleRow => ({
       presale_id: id, sale_token: `${id}::coin::${symbol}`, quote_type: QUOTE, sale_symbol: symbol, sale_name: name,
       sale_icon_url: `https://cdn.blast.fun/${symbol.toLowerCase()}.png`, sale_decimals: 9, quote_symbol: "USDC", quote_decimals: 6,
       lifecycle, start_ms: NOW - 2 * DAY, end_ms: NOW - HOUR, raise_target: "1000000000", min_commitment: "1000000",
