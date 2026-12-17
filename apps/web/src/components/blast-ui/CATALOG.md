@@ -1809,6 +1809,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-named-long` | Worst case: the longest callsign a Blast account can have | phone |
 | `phone-ticker-hints` | Ticker, market events: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | phone |
 | `phone-ticker-hint-worst` | Worst case: a market event on a 32-character ticker (wraps, never cut) | phone |
+| `phone-ticker-hint-live` | Ticker, a market event takes the pill, a stronger one follows, then the trade returns (3 s each) | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |

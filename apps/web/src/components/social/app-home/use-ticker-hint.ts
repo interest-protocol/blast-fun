@@ -1,9 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type RefObject } from "react";
 
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
-import { hintWords, type TickerHintView } from "#web/components/blast-ui/blocks/home/ticker-hint.ts";
+import { hintSentence, hintWords, type TickerHintView } from "#web/components/blast-ui/blocks/home/ticker-hint.ts";
 
 import { homeTickerCoin } from "./ticker-coin.ts";
 import { EMPTY_HINTS, goldHint, offerHints, takeHint, type HintQueue, type TickerHint } from "./ticker-hints.ts";
@@ -68,4 +68,16 @@ function subscribe(listener: () => void) {
 /** The market event the live pill shows now, or null. */
 export function useTickerHint(): TickerHintView | null {
   return useSyncExternalStore(subscribe, () => shown, () => null);
+}
+
+/**
+ * Reads each hint aloud once, as it takes the pill, through Home's polite status region (the one the
+ * board's trades use). The pill's animated line stays hidden from assistive technology; hints are
+ * already spaced at least `HINT_RULES.gapMs` apart, so the region never chatters.
+ */
+export function useAnnounceTickerHint(region: RefObject<HTMLElement | null>): void {
+  const hint = useTickerHint();
+  useEffect(() => {
+    if (hint) region.current?.replaceChildren(hintSentence(hint));
+  }, [hint, region]);
 }

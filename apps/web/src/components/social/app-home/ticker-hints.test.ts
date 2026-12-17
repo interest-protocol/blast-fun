@@ -39,12 +39,34 @@ test("bonding fires once, and a cooled five-minute window can fire again", () =>
   const watch = tickerHintWatch();
   const quiet = view(coin({ p: 9_500 }));
   watch("graduating", undefined, quiet, NOW - 1_000, NOW);
-  const bonded = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [6, 0] }, nt: NOW }));
-  assert.deepEqual(watch("graduating", quiet, bonded, NOW - 1_000, NOW).map((hint) => hint.kind), ["bonded", "rush"]);
-  const cooled = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [1, 0] }, nt: NOW + 1 }, {}));
+  const bonded = view(coin({ k: 2, p: 10_000, l: "migration_ready", n: { "5m": [6, 0] }, nt: NOW }));
+  const first = watch("graduating", quiet, bonded, NOW - 1_000, NOW);
+  assert.deepEqual(first.map((hint) => hint.kind), ["bonded", "rush"]);
+  const cooled = view(coin({ k: 3, p: 10_000, l: "migration_ready", n: { "5m": [1, 0] }, nt: NOW + 1 }, {}));
   assert.deepEqual(watch("graduating", bonded, cooled, NOW - 1_000, NOW + 1), []);
-  const again = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [7, 0] }, nt: NOW + 2 }));
-  assert.deepEqual(watch("graduating", cooled, again, NOW - 1_000, NOW + 2).map((hint) => hint.kind), ["rush"]);
+  const again = view(coin({ k: 4, p: 10_000, l: "migration_ready", n: { "5m": [7, 0] }, nt: NOW + 2 }));
+  const second = watch("graduating", cooled, again, NOW - 1_000, NOW + 2);
+  assert.deepEqual(second.map((hint) => hint.kind), ["rush"]);
+  assert.notEqual(second[0]!.id, first[1]!.id, "each crossing is its own event, so the queue does not drop the second");
+});
+
+test("completion is news only when the coin was known not to have completed", () => {
+  const watch = tickerHintWatch();
+  const unknown = view(coin({ l: null, p: null }, { cl: null }));
+  watch("graduated", undefined, unknown, NOW - 1_000, NOW);
+  const done = view(coin({ k: 2, l: "migration_ready", p: null }, { cl: null }));
+  assert.deepEqual(watch("graduated", unknown, done, NOW - 1_000, NOW), [], "a stage the read did not carry was not a completion");
+});
+
+test("an older copy of a coin's figures, from another lane, does not re-arm a mark", () => {
+  const watch = tickerHintWatch();
+  const quiet = view(coin({ k: 5, n: { "5m": [2, 0] } }));
+  watch("graduating", undefined, quiet, NOW - 1_000, NOW);
+  const rush = view(coin({ k: 6, n: { "5m": [6, 0] } }));
+  assert.deepEqual(watch("graduating", quiet, rush, NOW - 1_000, NOW).map((hint) => hint.kind), ["rush"]);
+  const older = view(coin({ k: 5, n: { "5m": [2, 0] } }));
+  assert.deepEqual(watch("new", undefined, older, NOW - 1_000, NOW), []);
+  assert.deepEqual(watch("graduating", rush, rush, NOW - 1_000, NOW), [], "the newer figure is still the same rush");
 });
 
 test("a figure the feed only now reports is a catch-up, not a crossing", () => {
@@ -71,8 +93,8 @@ test("a new launch with a big first buy is a launch; a small one is not", () => 
   assert.deepEqual(otherWatch("new", view(small), view(grew), NOW - 1_000, NOW).map((hint) => hint.kind), ["launch"], "a launch that fills up within its window still counts");
 });
 
-function hint(key: string, kind: TickerHint["kind"], atMs = NOW): TickerHint {
-  return { id: `${key}:${kind}`, key, kind, tier: 1, atMs, coin: { coinType: key, symbol: key, name: key, logo: null, href: "/" } };
+function hint(key: string, kind: TickerHint["kind"], atMs = NOW, tier = 1): TickerHint {
+  return { id: `${key}:${kind}${tier === 1 ? "" : `:${tier}`}`, key, kind, tier, atMs, coin: { coinType: key, symbol: key, name: key, logo: null, href: "/" } };
 }
 
 test("the queue spaces hints, keeps each coin's strongest, drops repeats and stale ones", () => {
@@ -90,4 +112,6 @@ test("the queue spaces hints, keeps each coin's strongest, drops repeats and sta
   assert.equal(next.hint?.id, "b:rush");
   const late = offerHints(EMPTY_HINTS, [hint("c", "cap", NOW)], NOW);
   assert.equal(takeHint(late, NOW + HINT_RULES.staleMs + 1).hint, null, "a hint that waited too long is stale");
+  const waiting = offerHints(EMPTY_HINTS, [hint("d", "bonding", NOW, 5_000)], NOW);
+  assert.deepEqual(offerHints(waiting, [hint("d", "bonding", NOW + 1, 9_000)], NOW + 1).queue.map((each) => each.tier), [9_000], "a higher mark replaces the waiting one");
 });

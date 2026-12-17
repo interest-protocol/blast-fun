@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter, type PhoneTabsProps } from "./PhoneTabs.tsx";
 import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
+import { EXAMPLE_HINTS } from "../example-ticker-hints.ts";
+import type { TickerHintView } from "../ticker-hint.ts";
 import { TrendingBar, type TrendingScope, type TrendingTimeframe } from "./TrendingBar.tsx";
 
 const BUYS: readonly PhoneTickerBuy[] = [
@@ -24,6 +26,23 @@ export function LiveTickerExample({ first }: Readonly<{ first: PhoneTickerBuy }>
     return () => clearInterval(timer);
   }, []);
   return <PhoneTicker buy={n ? BUYS[(n - 1) % BUYS.length]! : first} />;
+}
+
+/** The hint lifecycle, one step every 3 s: a trade, a market event takes the pill, a stronger one follows, then the trade again. */
+const HINT_STEPS: readonly (TickerHintView | null)[] = [null, EXAMPLE_HINTS[3]!, EXAMPLE_HINTS[0]!, null];
+
+export function HintLifecycleExample({ first }: Readonly<{ first: PhoneTickerBuy }>) {
+  const [hint, setHint] = useState<TickerHintView | null>(null);
+  useEffect(() => {
+    let step = 0;
+    const timer = setInterval(() => {
+      step = (step + 1) % HINT_STEPS.length;
+      const shown = HINT_STEPS[step];
+      setHint(shown ? { ...shown, expiresAt: Date.now() + 3_000 } : null);
+    }, 3_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <PhoneTicker buy={first} hint={hint} />;
 }
 
 /** No buy yet, then the first one lands after 1.5 s: the slot must already be there, so nothing below moves. */

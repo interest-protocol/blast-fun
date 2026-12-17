@@ -19,7 +19,7 @@ function Ring({ bps }: Readonly<{ bps: number }>) {
 
 const LINE = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2 } as const;
 
-/** Each event's own glyph: a ring for bonding, a sealed ring for bonded, a rocket, a flag, rising chevrons, the HOT flame. */
+/** Each event's own glyph: a ring for bonding, a sealed ring for bonded, a rocket, a flag, a bolt for a rush of buys, the HOT flame. */
 function Glyph({ kind, tier }: Readonly<{ kind: TickerHintKind; tier: number }>) {
   switch (kind) {
     case "bonding": return <Ring bps={tier} />;
@@ -45,7 +45,7 @@ function Glyph({ kind, tier }: Readonly<{ kind: TickerHintKind; tier: number }>)
     );
     case "rush": return (
       <svg aria-hidden="true" className={styles.glyph} viewBox="0 0 24 24" {...LINE}>
-        <path d="m6.5 12.5 5.5-5.5 5.5 5.5M6.5 18.5 12 13l5.5 5.5" />
+        <path d="M13.2 2.8 5.6 13.4h5.6l-.8 7.8 7.6-10.6h-5.6l.8-7.8Z" />
       </svg>
     );
   }
