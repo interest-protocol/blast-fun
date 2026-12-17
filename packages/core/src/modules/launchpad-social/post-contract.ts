@@ -88,6 +88,15 @@ export type Disclosure = Readonly<{
   observedAt: string | null;
 }>;
 
+/**
+ * Who wrote a thesis, on a list asked for it (`authors=1`): their public Blast profile when the wallet
+ * that wrote it names one (the trade naming rule: a public account that shares), otherwise that wallet.
+ */
+export type ThesisAuthor = Readonly<
+  | { type: "account"; callsign: string; displayName: string | null; avatarUrl: string | null; verified: boolean }
+  | { type: "address"; address: string }
+>;
+
 export type PublicPost = Readonly<{
   id: string;
   thesisId: string;
@@ -108,4 +117,6 @@ export type PublicPost = Readonly<{
   postedAt: string;
   createdAt: string;
   moderationState: "public";
+  /** Only on a list asked for authors: null when no wallet is known for the record. */
+  author?: ThesisAuthor | null;
 }>;
