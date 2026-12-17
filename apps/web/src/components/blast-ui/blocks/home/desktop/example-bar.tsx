@@ -26,6 +26,7 @@ import { BOARD_CASH } from "./example-cash-data.ts";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import { BUY_TICKER_MS } from "../buy-ticker.ts";
+import type { TickerHintView } from "../ticker-hint.ts";
 import type { QuickPreset } from "../quick-preset.ts";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
 import { WalletPanelExample } from "../wallet/example-wallet.tsx";
@@ -140,6 +141,8 @@ const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
 
 export type HeaderStart = Readonly<{
   buy?: DesktopBuy | null;
+  /** A market event holding the pill over the buy. */
+  hint?: TickerHintView | null;
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
   who?: "ready" | "empty" | "loading" | "unavailable" | "guest";
   menuOpen?: boolean;
@@ -162,7 +165,7 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
@@ -207,7 +210,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   </> : null;
   return (
     <>
-      <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           avatar: "/blast-star-eyes-logo.png",

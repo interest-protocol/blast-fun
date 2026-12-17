@@ -1,6 +1,7 @@
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
+import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 
 const examples: KitExample[] = [
   {
@@ -185,6 +186,20 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample live />,
+  },
+  {
+    id: "desktop-header-hints",
+    title: "Header, market events in the pill: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume",
+    frame: "desktop",
+    height: 7 * 64,
+    render: () => <div>{EXAMPLE_HINTS.map((hint) => <HeaderExample hint={hint} key={hint.id} />)}</div>,
+  },
+  {
+    id: "desktop-header-hint-worst",
+    title: "Worst case: a market event on the longest ticker",
+    frame: "desktop",
+    height: 64,
+    render: () => <HeaderExample hint={WORST_HINT} />,
   },
   {
     id: "desktop-header-presale",

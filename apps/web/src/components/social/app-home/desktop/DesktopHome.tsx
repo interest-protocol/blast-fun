@@ -45,6 +45,7 @@ import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
+import { useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -115,6 +116,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
+  // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
+  const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
@@ -177,6 +180,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   usePublishHeaderExtras({
     prices: priceStatus,
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
+    hint,
     names: tapeNames,
     railKeys: keys.actions,
     payKey: keys.actions.pay,

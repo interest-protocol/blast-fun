@@ -4,6 +4,7 @@ import { createContext, use, useEffect, useMemo, useState, type ReactNode } from
 
 import type { PriceStatus } from "./service-status.ts";
 import type { DesktopBuy } from "./blocks/home/desktop/DesktopHeader";
+import type { TickerHintView } from "./blocks/home/ticker-hint.ts";
 
 /**
  * What Home, and only Home, adds to the shell's header: the live buy pill, the hotkey letters its
@@ -15,6 +16,8 @@ import type { DesktopBuy } from "./blocks/home/desktop/DesktopHeader";
  */
 export type HeaderExtras = Readonly<{
   buy: DesktopBuy | null;
+  /** A market event on its timer; it takes the pill over the buy until it runs out. */
+  hint?: TickerHintView | null;
   /** The tape's naming state; the pill lets a pinned name go when it changes. */
   names?: unknown;
   railKeys?: Readonly<{ launch: string; swap: string; search: string; help: string }>;
@@ -58,12 +61,12 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey } = extras;
+  const { buy, hint = null, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey });
+    publish({ buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey });
     return () => publish(null);
-  }, [publish, buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey]);
+  }, [publish, buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey]);
 }
 
 /** Lends the shell's header this page's back link, and takes it back when the page goes. */

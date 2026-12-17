@@ -15,6 +15,8 @@ import type { SellReturn as Result } from "@blast/core/modules/social/contracts/
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
+import { hintSentence, type TickerHintView } from "../ticker-hint.ts";
+import { TickerHintLine } from "../TickerHintLine.tsx";
 import styles from "./PhoneTicker.module.css";
 
 /** The latest trade or presale commitment. A new `id` rolls the pill to it. */
@@ -48,9 +50,18 @@ export type PhoneTickerMover = Readonly<{
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
 
+/** What the pill can hold: a trade, or a market event (`TickerHintLine`). */
+type Shown = PhoneTickerBuy | TickerHintView;
+
+function isHint(item: Shown): item is TickerHintView {
+  return "kind" in item;
+}
+
 export type PhoneTickerProps = Readonly<{
   /** The newest trade, kept after its timer runs out; null before the first one. */
   buy: PhoneTickerBuy | null;
+  /** A market event on its timer: it takes the pill over the trade until it runs out. */
+  hint?: TickerHintView | null;
   /**
    * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
    * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
@@ -78,10 +89,17 @@ export type PhoneTickerProps = Readonly<{
   moversWindow?: string;
 }>;
 
-type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
+type Seen = Readonly<{ id: string | null; current: Shown | null; previous: Shown | null; count: number }>;
 
-/** The trade on show, the one it replaced and how many times it changed. */
-function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
+/** A trade the feed refined in place (a later name, amount or return), so the same line updates without a roll. */
+function refined(seen: Shown | null, buy: Shown | null): boolean {
+  if (!seen || !buy || isHint(seen) || isHint(buy)) return false;
+  return seen.who.name !== buy.who.name || seen.amount !== buy.amount ||
+    seen.sellReturn !== buy.sellReturn || seen.pay !== buy.pay || seen.details !== buy.details || seen.verb !== buy.verb;
+}
+
+/** The trade or event on show, the one it replaced and how many times it changed. */
+function useRoll(buy: Shown | null, names?: unknown): Seen {
   const [seen, setSeen] = useState<Seen>({ id: buy?.id ?? null, current: buy, previous: null, count: 0 });
   const id = buy?.id ?? null;
   // The outgoing line is a snapshot as much as the pinned one, and it rolls out over about 0.22 s. So
@@ -102,8 +120,7 @@ function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
     return next;
   }
   // Another source can refine the wallet or amount while the same trade stays on screen.
-  if (seen.current?.who.name !== buy?.who.name || seen.current?.amount !== buy?.amount ||
-      seen.current?.sellReturn !== buy?.sellReturn || seen.current?.pay !== buy?.pay || seen.current?.details !== buy?.details || seen.current?.verb !== buy?.verb) {
+  if (refined(seen.current, buy)) {
     const next = { ...seen, current: buy };
     setSeen(next);
     return next;
@@ -118,7 +135,10 @@ function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
  * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
  * never move.
  */
-export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, movers, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+  // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
+  const latest: Shown | null = hint ?? latestTrade;
+  const latestFresh = hint !== null || tradeFresh;
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, names);
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
@@ -126,15 +146,11 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
   const roll = useRoll(buy, names);
-  const age = keptAge(buy, fresh, nowMs);
-  const action = buy ? tradeAction(buy) : null;
-  const result = buy?.verb === "sold" && sellReturnLabel(buy.sellReturn);
   return (
     <div className={clsx(styles.wrap, styles.live)} data-home-live-trade="">
       {buy && roll.current && !held ? (
         <IntentLink
-          aria-description={[result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
-          aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
+          {...pillLabels(buy, fresh, nowMs)}
           className={kitSlots.tickerHit}
           href={buy.coin.href}
           onBlur={onBlur}
@@ -199,23 +215,41 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */
-function Pill({ buy, fresh, roll: { current, previous, count } }: Readonly<{ buy: PhoneTickerBuy; fresh: boolean; roll: Seen }>) {
+function Pill({ buy, fresh, roll: { current, previous, count } }: Readonly<{ buy: Shown; fresh: boolean; roll: Seen }>) {
   const live = count > 0;
   const ab = count % 2 ? "a" : "b";
   return (
     <span className={pillClass(live ? buy : null, ab, fresh)}>
       <BuyLifetime expiresAt={fresh ? buy.expiresAt : undefined} />
-      {current ? <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} /> : null}
+      {current ? <Item buy={current} roll={live ? ab : null} /> : null}
       {/* The roll out is long over once the trade is kept, so its line goes rather than sit under the dim. */}
-      {fresh && live && previous ? <Line buy={previous} className={clsx("tk-in tk-out", ab === "a" ? "tk-a" : "tk-b")} key={previous.id} /> : null}
+      {fresh && live && previous ? <Item buy={previous} key={previous.id} leaving roll={ab} /> : null}
     </span>
   );
 }
 
-/** A rolled-in buy flashes green, or gold when big; a sell and the first frame stay plain. */
-function pillClass(rolled: PhoneTickerBuy | null, ab: "a" | "b", fresh: boolean): string {
-  const flash = rolled && rolled.verb !== "sold" ? `tk ${rolled.big ? "au" : "g"}-${ab}` : "tk";
+/** One line of the pill: a trade, or an event. */
+function Item({ buy, roll, leaving = false }: Readonly<{ buy: Shown; roll: "a" | "b" | null; leaving?: boolean }>) {
+  if (isHint(buy)) return <TickerHintLine hint={buy} leaving={leaving} place="phone" roll={roll} />;
+  return <Line buy={buy} className={clsx("tk-in", leaving && "tk-out", roll && `tk-${roll}`)} />;
+}
+
+/** A rolled-in buy or event flashes green, or gold when big; a sell and the first frame stay plain. */
+function pillClass(rolled: Shown | null, ab: "a" | "b", fresh: boolean): string {
+  const gold = rolled && (isHint(rolled) ? rolled.gold : rolled.big);
+  const flash = rolled && (isHint(rolled) || rolled.verb !== "sold") ? `tk ${gold ? "au" : "g"}-${ab}` : "tk";
   return fresh ? flash : `${flash} ${styles.kept}`;
+}
+
+/** The pill link's accessible name (what happened, how long ago for a kept trade) and its details. */
+function pillLabels(buy: Shown, fresh: boolean, nowMs: number | undefined) {
+  if (isHint(buy)) return { "aria-label": `${hintSentence(buy)}. Open ${buy.coin.symbol}` };
+  const age = keptAge(buy, fresh, nowMs);
+  const result = buy.verb === "sold" && sellReturnLabel(buy.sellReturn);
+  return {
+    "aria-description": [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean).join(". ") || undefined,
+    "aria-label": [tradeAction(buy), age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`,
+  };
 }
 
 /** A kept trade's age ("3m"), or null while it is fresh or under a minute old. */
