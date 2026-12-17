@@ -77,16 +77,21 @@ export function progress(reserve: string | null, target: string | null): number 
   return Number(launchProgressBps({ lifecycle: "Live", realQuoteReserve: BigInt(reserve), graduationTarget: BigInt(target) }));
 }
 
+// A buy or opening fill under $10 is never posted, in any quote coin: tiny
+// repeated buys flooded the groups. A sale burns coins at a $1 floor.
+export const BUY_MIN_USD = 10;
+const BURN_MIN_USD = 1;
+
 // Check the integer part of the indexed decimal before rounding for display.
-// A missing price cannot establish that the purchase meets the $1 minimum.
-function meetsMinimum(usd: string | null | undefined): usd is string {
-  return !!usd && /^0*[1-9]\d*(?:\.\d+)?$/.test(usd);
+// A missing price cannot establish that the trade meets its minimum.
+function meetsMinimum(usd: string | null | undefined, floor: number): usd is string {
+  return !!usd && /^\d+(?:\.\d+)?$/.test(usd) && BigInt(usd.split(".")[0]) >= BigInt(floor);
 }
 
 // A pot's Bought can move progress but has no trader. Deliveries
 // are opening fills, never another buy of the same pot.
 function tradeOf(row: Row): Trade | undefined {
-  if (row.side !== "trade_buy" || !meetsMinimum(row.usd)) return;
+  if (row.side !== "trade_buy" || !meetsMinimum(row.usd, BUY_MIN_USD)) return;
   const side = row.event === "OpeningRoundDelivered" ? "fill" : "buy";
   const usd = Number(row.usd.split(".")[0]);
   return {
@@ -102,7 +107,7 @@ function tradeOf(row: Row): Trade | undefined {
 // Dust sales stay quiet, like dust buys.
 function burnOf(row: Row): Burn | undefined {
   const { burn, coinDecimals } = row;
-  if (row.event !== "Sold" || !burn || !/^[1-9]\d*$/.test(burn) || !meetsMinimum(row.usd) ||
+  if (row.event !== "Sold" || !burn || !/^[1-9]\d*$/.test(burn) || !meetsMinimum(row.usd, BURN_MIN_USD) ||
       coinDecimals == null || !Number.isInteger(coinDecimals) || coinDecimals < 0 || coinDecimals > 38) return;
   return { atoms: burn, decimals: coinDecimals };
 }
@@ -189,8 +194,8 @@ export type QueuedPost = Omit<Post, "trade"> & { trade?: Trade | { side: "sell" 
 export function current(queued: QueuedPost, state: State): Post | undefined {
   const { trade } = queued;
   if (trade?.side === "sell") return;
-  // Preserve a launch or milestone while removing an old sub-dollar trade.
-  const allowed = trade && meetsMinimum(trade.usd) ? trade : undefined;
+  // Preserve a launch or milestone while removing an old trade under the minimum.
+  const allowed = trade && meetsMinimum(trade.usd, BUY_MIN_USD) ? trade : undefined;
   if (queued.kind === "trade" && !allowed) return;
   const post: Post = { ...queued, trade: allowed };
   if (!post.level) return post;

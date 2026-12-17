@@ -1,7 +1,7 @@
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
-import { priority, progress, project, type Post, type Row, type State, type Trade } from "./events.ts";
+import { BUY_MIN_USD, priority, progress, project, type Post, type Row, type State, type Trade } from "./events.ts";
 
 export type Tx = ModuleTransaction<"telegram">;
 export type Feed = "dry-run" | "live" | "general" | "community";
@@ -149,8 +149,8 @@ export async function addDay(tx: Tx, post: Post) {
   const position = trade.source.split(":");
   const { rows } = await tx.read<NonNullable<Trade["day"]>>(
     `SELECT CASE WHEN count(usd)=count(*) THEN sum(usd)::text END AS volume,
-       count(*) FILTER (WHERE kind='trade_buy' AND usd >= 1 AND NOT fill)::int AS buys,
-       coalesce(bool_or(kind='trade_buy' AND actor=$8 AND digest<>$9 AND usd >= 1 AND NOT fill),false) AS repeat
+       count(*) FILTER (WHERE kind='trade_buy' AND usd >= ${BUY_MIN_USD} AND NOT fill)::int AS buys,
+       coalesce(bool_or(kind='trade_buy' AND actor=$8 AND digest<>$9 AND usd >= ${BUY_MIN_USD} AND NOT fill),false) AS repeat
      FROM (
        SELECT ${tradeUsdSql("a")} AS usd, kind, actor, digest,
          a.presale_id IS NULL AND EXISTS (SELECT 1 FROM chain_read_v1.launch_activity l
