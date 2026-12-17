@@ -33,7 +33,9 @@ const publicationDigest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
 test("a hot card shows the flame and says so, and a cold one does neither", async () => {
   const hot = await draw(<DesktopCoinCard coin={base} onQuickBuy={() => {}} quickBuy={null} />);
   assert.equal(hot.container.querySelectorAll(".gc-hot").length, 1, "the pill is drawn");
-  assert.equal(hot.container.querySelector(".gc-hot")?.getAttribute("aria-hidden"), "true", "the pill itself is not spoken twice");
+  // On desktop the pill is the hover tip's trigger, a link to the same coin named by the tip's words.
+  assert.equal(hot.container.querySelector(".gc-hot")?.getAttribute("href"), base.href, "the pill links to the card's coin");
+  assert.match(hot.container.querySelector(".gc-hot")?.getAttribute("aria-label") ?? "", /^Hot, trading fast/, "the pill says what hot means");
   assert.match(hot.container.querySelector(".gc-a")?.getAttribute("aria-label") ?? "", /hot$/, "the link's name ends in hot, as a row's does");
   await hot.done();
 
