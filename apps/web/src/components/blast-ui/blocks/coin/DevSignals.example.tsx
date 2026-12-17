@@ -7,6 +7,7 @@ const events: DevEvents = [
 ];
 const examples: KitExample[] = [
   { id: "coin-dev-vested", title: "Dev vested", frame: "both", render: () => <DevSignals events={events} /> },
+  { id: "coin-dev-vested-single", title: "Dev vested once (opens the schedule)", frame: "both", render: () => <DevSignals events={events.slice(0, 1)} /> },
   { id: "coin-dev-transferred", title: "Dev transferred", frame: "both", render: () => <DevSignals events={events.slice(1)} /> },
 ];
 export default examples;
