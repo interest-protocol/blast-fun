@@ -119,7 +119,8 @@
 .links a {
   display: inline-block;
   max-inline-size: 100%;
-  padding-block: .25rem;
+  padding: .25rem;
+  margin-inline: -.25rem;
   border-radius: var(--rd-xs);
   text-decoration: underline;
   text-underline-offset: .125rem;

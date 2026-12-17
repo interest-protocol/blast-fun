@@ -38,13 +38,13 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
         avatar={<AvatarBall name={post.authorIdentityId} tone={buyerTone(post.authorIdentityId)} decorative />}
         author={
           <InspectValue value={post.authorIdentityId} label="Author identity">
-            <span className={styles.author}><span className="sr-only">Author </span>{shortId(post.authorIdentityId)}</span>
+            <span><span className="sr-only">Author </span>{shortId(post.authorIdentityId)}</span>
           </InspectValue>
         }
         tags={<>
           {post.kind !== "community_thesis" && <ThesisTag>{KIND_LABELS[post.kind]}</ThesisTag>}
           {post.stance ? <ThesisTag tone={stanceTone(post.stance)}>{STANCE_LABELS[post.stance]}</ThesisTag> : null}
-          {creator && post.kind === "community_thesis" ? <ThesisTag title="Posted from the launch creator’s wallet.">Creator</ThesisTag> : null}
+          {creator && post.kind === "community_thesis" ? <ThesisTag>Creator</ThesisTag> : null}
         </>}
         time={<DateStamp at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />}
         body={post.body}
@@ -88,14 +88,14 @@ function positionOf(post: PublicPost, symbol: string | null): ThesisPosition | n
   const creator = facts.get("Creator");
   const wallet = facts.get("Disclosed wallet");
   const holding = facts.get("Holding");
-  if (!creator && !wallet && !holding) return null;
-  const checked = holding?.checkedAt ?? creator?.checkedAt;
-  const held = holding ? holdingWord(holding.checkedAt !== undefined, post.disclosure.verification) : null;
+  if (!wallet && !holding) return null;
+  const checked = holding?.checkedAt;
+  const held = holding ? holdingWord(checked !== undefined, post.disclosure.verification) : null;
   return {
     title: wallet?.full ? <CopyAddress value={wallet.full} copyLabel="Copy disclosed wallet" inline /> : creator ? "Creator wallet" : "Wallet not disclosed",
     sub: wallet ? "Disclosed wallet" : undefined,
     stats: [
-      held ? { label: "Holding", value: held, tone: held === "Verified" ? "up" as const : undefined } : null,
+      held ? { label: "Holding", value: held } : null,
       checked ? { label: "Checked", value: <DateStamp at={checked} label="verification time" /> } : null,
     ].filter((stat) => stat !== null),
   };
@@ -103,7 +103,7 @@ function positionOf(post: PublicPost, symbol: string | null): ThesisPosition | n
 
 function holdingWord(checked: boolean, verification: PublicPost["disclosure"]["verification"]): string {
   if (!checked) return "Unchecked";
-  return verification === "verified_holder" ? "Verified" : "None";
+  return verification === "verified_holder" ? "Held" : "Not held";
 }
 
 /**

@@ -6,7 +6,8 @@ import styles from "./ThesisPost.module.css";
 
 export type ThesisStat = Readonly<{
   label: string;
-  value: ReactNode;
+  /** Null keeps the column, empty, so the other figures stay in their columns. */
+  value: ReactNode | null;
   /** Green or red only for a gain or a loss; anything else stays ink. */
   tone?: "up" | "down" | "flat";
 }>;
@@ -40,7 +41,7 @@ export function ThesisPost({
 }: Readonly<{
   avatar: ReactNode;
   author: ReactNode;
-  time: ReactNode;
+  time?: ReactNode;
   /** Short badges after the name (stance, creator); each is a word, never colour alone. */
   tags?: ReactNode;
   body: string;
@@ -62,7 +63,7 @@ export function ThesisPost({
       <div className={styles.main}>
         <h3 className={styles.head} id={heading}>
           <span className={styles.author}>{author}</span>
-          <span className={styles.time}>{time}</span>
+          {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
           {tags}
         </h3>
         <p className={styles.body}>{body}</p>
@@ -87,7 +88,7 @@ export function ThesisPost({
 
 function PositionWell({ position }: Readonly<{ position: ThesisPosition }>) {
   return (
-    <div className={styles.well}>
+    <div className={styles.well} data-stats={Math.min(position.stats.length, 3)}>
       <span className={styles.lead}>
         {position.mark}
         <span className={styles.leadText}>
@@ -95,7 +96,7 @@ function PositionWell({ position }: Readonly<{ position: ThesisPosition }>) {
           {position.sub ? <small>{position.sub}</small> : null}
         </span>
       </span>
-      {position.stats.slice(0, 3).map((stat) => (
+      {position.stats.slice(0, 3).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
         <span key={stat.label} className={styles.stat}>
           <small>{stat.label}</small>
           <b className={clsx("num", stat.tone && stat.tone !== "flat" && styles[stat.tone])}>{stat.value}</b>
@@ -106,8 +107,8 @@ function PositionWell({ position }: Readonly<{ position: ThesisPosition }>) {
 }
 
 /** A small word badge beside the author (`Bullish`, `Creator`). `tone` tints the word, never alone. */
-export function ThesisTag({ tone, children, title }: Readonly<{ tone?: "up" | "down"; children: ReactNode; title?: string }>) {
-  return <span className={clsx(styles.tag, tone && styles[tone])} title={title}>{children}</span>;
+export function ThesisTag({ tone, children }: Readonly<{ tone?: "up" | "down"; children: ReactNode }>) {
+  return <span className={clsx(styles.tag, tone && styles[tone])}>{children}</span>;
 }
 
 /** The feed: one `ThesisPost` per item, parted by hairlines, in a container the well's narrow layout answers to. */

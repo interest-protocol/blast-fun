@@ -23,6 +23,7 @@
 .avatar { display: flex; }
 
 .main {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: .375rem;
@@ -83,14 +84,13 @@
   display: grid;
   grid-auto-flow: column;
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-columns: minmax(4.5rem, max-content);
+  grid-auto-columns: 5.5rem;
   align-items: center;
   gap: .75rem;
   margin-block-start: .375rem;
   padding: .625rem .75rem;
   border-radius: var(--rd-l);
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--hair);
 }
 
 .lead {
@@ -150,18 +150,26 @@
 
 .aside { min-width: 0; text-align: right; }
 
-/* Narrow panels: the figures drop under what the position is, still in their own columns. */
-@container (max-width: 22rem) {
+/* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
+@container (max-width: 21rem) {
   .well {
     grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   }
   .lead { grid-column: 1 / -1; }
   .stat { align-items: flex-start; text-align: left; }
 }
 
+@container (max-width: 28rem) {
+  .well[data-stats="3"] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .well[data-stats="3"] > .lead { grid-column: 1 / -1; }
+  .well[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
+}
+
 .list {
-  container-type: inline-size;
   display: grid;
   margin: 0;
   padding: 0;

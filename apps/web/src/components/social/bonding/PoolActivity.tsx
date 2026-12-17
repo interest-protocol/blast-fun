@@ -79,17 +79,14 @@ function HolderThesisList({ holders, posts, nowMs }: Readonly<{ holders: readonl
   const rows = holderRows(posts, null);
   return <ThesisList label="Holder theses">{posts.map((holder, index) => {
     const row = rows[index]!;
-    const at = holder.why_at_ms ?? nowMs;
     const rank = holders.indexOf(holder) + 1;
-    const stats = [
-      row.value ? { label: "Position", value: row.value } : null,
-      row.profit ? { label: "Profit", value: row.profit.text, tone: row.profit.direction } : null,
-    ].filter(stat => stat !== null);
+    const stats = [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }];
+    const at = holder.why_at_ms;
     return <li key={holder.why_entry_id}>
       <ThesisPost
         avatar={<AvatarBall decorative name={row.name} src={row.avatar} toneKey={row.key} />}
         author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
-        time={<DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
+        time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
         body={holder.why ?? ""}
         position={{ title: rank > 0 ? `Holder #${rank}` : "Holder", sub: row.share ? `${row.share} of supply` : undefined, stats }}
         rockets={holder.why_rockets ?? null}

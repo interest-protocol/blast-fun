@@ -1146,6 +1146,7 @@ One thesis in a coin's feed: who and when, the author's words, then the position
 | --- | --- | --- |
 | `thesis-feed` | Holder theses: gain, loss, no figures | both |
 | `thesis-launch` | Launch theses: stance, creator, checked wallet | both |
+| `thesis-edges` | Edges: long name, unbroken text, links, three figures, no time | both |
 
 ### TradeLevelSettings
 

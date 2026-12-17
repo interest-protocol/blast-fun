@@ -23,7 +23,7 @@ const examples: KitExample[] = [
         </li>
         <li>
           <ThesisPost avatar={<AvatarBall decorative name="Mika" toneKey="mika" />} author="Mika" time="20d" body="Lock in."
-            position={{ title: "Holder #41", stats: [] }} rockets={null} />
+            position={{ title: "Holder #41", stats: [{ label: "Position", value: "$62" }, { label: "Profit", value: null }] }} rockets={null} />
         </li>
       </ThesisList>
     ),
@@ -37,18 +37,38 @@ const examples: KitExample[] = [
         <li>
           <ThesisPost avatar={<AvatarBall decorative name="a1" />} author="00000000…00a1" time="3h"
             tags={<><ThesisTag>Creator update</ThesisTag></>} body="Liquidity plan published; migration target unchanged."
-            position={{ title: "0x4242…4242", sub: "Disclosed wallet", stats: [{ label: "Holding", value: "Verified", tone: "up" }, { label: "Checked", value: "1 Oct ’26" }] }}
+            position={{ title: "0x4242…4242", sub: "Disclosed wallet", stats: [{ label: "Holding", value: "Held" }, { label: "Checked", value: "1 Oct ’26" }] }}
             aside="Revised 1 Oct ’26" />
         </li>
         <li>
           <ThesisPost avatar={<AvatarBall decorative name="b2" />} author="00000000…00b2" time="2d"
-            tags={<><ThesisTag tone="up">Bullish</ThesisTag><ThesisTag title="Posted from the launch creator’s wallet.">Creator</ThesisTag></>}
+            tags={<><ThesisTag tone="up">Bullish</ThesisTag><ThesisTag>Creator</ThesisTag></>}
             body="Graduation looks near for Alpha."
-            position={{ title: "0xa3a3…a3a3", sub: "Disclosed wallet", stats: [{ label: "Holding", value: "None" }, { label: "Checked", value: "1 Oct ’26" }] }} />
+            position={{ title: "0xa3a3…a3a3", sub: "Disclosed wallet", stats: [{ label: "Holding", value: "Not held" }, { label: "Checked", value: "1 Oct ’26" }] }} />
         </li>
         <li>
           <ThesisPost avatar={<AvatarBall decorative name="c3" />} author="00000000…00c3" time="5d" tags={<ThesisTag tone="down">Bearish</ThesisTag>}
             body="Supply unlocks next week; I expect selling." />
+        </li>
+      </ThesisList>
+    ),
+  },
+  {
+    id: "thesis-edges",
+    title: "Edges: long name, unbroken text, links, three figures, no time",
+    frame: "both",
+    render: () => (
+      <ThesisList label="Theses">
+        <li>
+          <ThesisPost avatar={<AvatarBall decorative name="Aleksandra" toneKey="aleksandra" />} author="Aleksandra Konstantinopoulou-Whitfield" time="now"
+            tags={<><ThesisTag tone="up">Bullish</ThesisTag><ThesisTag>Creator thesis</ThesisTag></>}
+            body={"https://example.com/" + "a".repeat(90)}
+            extra={<a href="https://example.com/plan">example.com/plan</a>}
+            position={{ title: "Holder #1", sub: "12.4% of supply", stats: [{ label: "Position", value: "$1.24M" }, { label: "Profit", value: "823×", tone: "up" }, { label: "Entry", value: "$4.1K" }] }}
+            rockets={1} aside="Revised 1 Oct ’26" />
+        </li>
+        <li>
+          <ThesisPost avatar={<AvatarBall decorative name="Quiet" />} author="Quiet" body="No time, no figures." position={null} />
         </li>
       </ThesisList>
     ),

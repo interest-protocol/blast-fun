@@ -32,12 +32,12 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   const words = text(html);
   assert.equal(html.match(/<article/g)?.length, 3);
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
-  assert.match(words, /Author 00000000…00a1 1 Oct ’26 Creator update/);
+  assert.match(words, /Author 00000000…00a1 , 1 Oct ’26 Creator update/);
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
-  assert.match(words, /0x4242…4242 Disclosed wallet Holding Verified Checked 1 Oct ’26/);
-  assert.match(words, /0xa3a3…a3a3 Disclosed wallet Holding None Checked 1 Oct ’26/);
+  assert.match(words, /0x4242…4242 Disclosed wallet Holding Held Checked 1 Oct ’26/);
+  assert.match(words, /0xa3a3…a3a3 Disclosed wallet Holding Not held Checked 1 Oct ’26/);
   assert.match(words, /Author’s disclosure: Small holder\./);
-  assert.match(words, /Author 00000000…00c3 1 Oct ’26 Neutral/);
+  assert.match(words, /Author 00000000…00c3 , 1 Oct ’26 Neutral/);
   assert.doesNotMatch(words, /own claim|Blast does not review or endorse/i);
   assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
