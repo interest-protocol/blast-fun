@@ -2042,6 +2042,27 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   sub.stop();
 });
 
+// This fails if a relay that reads the lanes on their own socket still has its pools' outage stop Home:
+// the lanes would show their recovery read and drop the live cues while their numbers keep coming.
+test("Home lanes on their own reader stay live through an outage of the pools' upstream", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  const sub = s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state), homeLane: () => {} } });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true, home_lane_upstream: true, home_lane_metrics: true });
+  const sent = source.sets().at(-1)!;
+  source.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new"] } });
+  source.emit("home_lane", { lane: "new", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
+  assert.equal(states.at(-1), "live");
+  source.emit("status", { state: "recovering" });
+  source.emit("status", { state: "stale" });
+  assert.equal(states.at(-1), "live", "the pools' upstream is not the lanes'");
+  source.emit("status", { state: "stale", home_lanes: true });
+  assert.equal(states.at(-1), "stale", "the lanes' own status still counts");
+  sub.stop();
+});
+
 test("Home lane cooldown keeps the next open free of row pools until the hello confirms no lanes", async () => {
   const s = setup();
   const states: MarketStreamState[] = [];

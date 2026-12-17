@@ -461,6 +461,30 @@ test("Redis down or an unreadable key at start goes stale only after the freshne
   assert.deepEqual(seen, [true, false], "fresh once a readable key appears");
 });
 
+// This fails if a key read near its expiry earns a whole freshness window when Redis then fails.
+test("a key read with little life left goes stale when that life ends, if Redis cannot be read", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let reply: () => unknown = () => ["1|a", JSON.stringify(membership(1, [1])), 3_000];
+  const redis = { execute: async () => reply() } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 1_000);
+  const seen: boolean[] = [];
+  feed.subscribe(() => {}, (stale) => seen.push(stale));
+  const poll = async (ms: number) => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  await poll(1_000);
+  reply = () => {
+    throw new Error("redis down");
+  };
+  for (let s = 0; s < 2; s++) await poll(1_000);
+  assert.deepEqual(seen, [], "still inside the key's last known life");
+  for (let s = 0; s < 3; s++) await poll(1_000);
+  feed.stop();
+  assert.deepEqual(seen, [true], "stale once the key would have lapsed, long before the freshness window");
+});
+
 test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the lanes, and hear it end", async (t) => {
   let value: string | null = JSON.stringify(membership(1, [1]));
   const redis = { execute: async () => { reads++; return value; } } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
@@ -860,13 +884,15 @@ test("a quiet coin's 5m volume rolls off with the clock: hints pushes each fall 
   }
 });
 
-test("a lane that a lifecycle frame moved past refuses an older stats frame and keeps rolling by its own buckets", (t) => {
+// This fails if a stage frame stamps its own checkpoint on the row: market figures observed before that
+// checkpoint, but after the row's own, would be refused and the lane would keep the older buckets.
+test("a lifecycle frame moves only the stage: a stats frame newer than the row's figures still lands", (t) => {
   const minute = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
   const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
-  const fiveMinutes = () => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w["5m"]).filter(Boolean);
+  const rows = () => sent.map(body).flatMap((frame) => frame.stat ?? []) as { k: number; l: string | null; w: Record<string, unknown> }[];
   lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
   const traded = (checkpoint: number, minutes: readonly (readonly [number, string])[]) => ({
     ...stats(1, checkpoint, "11.00"), timestamp_ms: minute + 1_000,
@@ -877,15 +903,14 @@ test("a lane that a lifecycle frame moved past refuses an older stats frame and 
     t.mock.timers.tick(HOME_LANE_FLUSH_MS);
     lanes.stats(traded(30, [[minute - 60_000, "3.00"], [minute, "2.00"]]));
     t.mock.timers.tick(HOME_LANE_FLUSH_MS);
-    // The row moves to checkpoint 40 by its stage alone; a stats frame at 35 is newer than its buckets but older than the row.
-    lanes.lifecycle(poolOf(1), "migration_ready", 40, minute + 1_200);
-    lanes.stats(traded(35, [[minute + 60_000, "900.00"]]));
+    lanes.lifecycle(poolOf(1), "migration_ready", 40);
     t.mock.timers.tick(HOME_LANE_FLUSH_MS);
-    assert.deepEqual(fiveMinutes().at(-1), ["5.00", null], "the refused frame's volume never shows");
-    t.mock.timers.tick(minute + 240_000 + HOME_LANE_FLUSH_MS - Date.now());
-    assert.deepEqual(fiveMinutes().at(-1), ["2.00", null], "the row's own first minute leaves on time");
-    t.mock.timers.tick(minute + 300_000 + HOME_LANE_FLUSH_MS - Date.now());
-    assert.deepEqual(fiveMinutes().at(-1), ["0", null], "and its last one");
+    assert.deepEqual([rows().at(-1)?.k, rows().at(-1)?.l], [30, "migration_ready"], "the stage moves, the figures keep their checkpoint");
+    lanes.stats(traded(35, [[minute - 60_000, "3.00"], [minute, "7.00"]]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    const last = rows().at(-1);
+    assert.deepEqual([last?.k, last?.w["5m"]], [35, ["10.00", null]], "the newer figures land");
+    assert.equal(last?.l, "migration_ready", "and the stage never goes back");
   } finally {
     lanes.stop();
   }
@@ -904,6 +929,19 @@ test("a read that retires a rolling window says so in the delta, and a connected
   // A later read at the same price time still replaces a window the reads own, so a quiet coin's volume keeps falling.
   const later = withRead(stat, { ...read, w: { "5m": ["1.00", null], "1h": ["7.00", null] } }, 10_000, owned);
   assert.deepEqual([later.stat.w["5m"], later.stat.w["1h"]], [["1.00", null], ["7.00", null]]);
+});
+
+// This fails if the first read's windows are not the reads': a stream frame carrying only 5m would then
+// pin the read's 24h volume, and no later read at the same price time could correct it.
+test("the windows a coin's first read supplies stay the reads' until a frame carries them", () => {
+  const first: HomeLaneStat = { k: 0, t: 1_000, l: "live", m: "10.00", c: null, h: 1, p: 100, w: { "24h": ["100.00", null] } };
+  const { stat, owned } = withRead(first, first, 9_000);
+  assert.deepEqual([...owned], ["24h"]);
+  // A frame moved the checkpoint with only its 5m window; the 24h volume is still the read's.
+  const streamed: HomeLaneStat = { ...stat, k: 10, w: { ...stat.w, "5m": ["5.00", null] } };
+  const later = withRead(streamed, { ...first, w: { "24h": ["90.00", null] } }, 10_000, owned);
+  assert.deepEqual(later.stat.w["24h"], ["90.00", null]);
+  assert.deepEqual(later.stat.w["5m"], ["5.00", null], "the streamed window stays the stream's");
 });
 
 test("a window a read took is the stream's again once a frame gives it a volume; one no frame gave one stays the reads'", (t) => {
@@ -1128,6 +1166,41 @@ test("a replacement must catch up to market data received after the last pong, i
   legacy.receive(stats(1, 29, "125.00"));
   beat();
   assert.equal(status(), "fresh");
+  tab.sub.stop();
+});
+
+// This fails if a reader that took one pool but was too busy for another can clear the lane's staleness:
+// the status covers every row, and the refused pool's row has no numbers.
+test("a lane stays stale while a wanted pool waits on a busy reader, and is fresh once it is held", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp, topics } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1, 2]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const up = laneUp();
+  const states = () => tab.frames("status").filter(frame => frame.home_lanes).map(frame => frame.state);
+  const two = `pool:${poolOf(2)}`;
+  const asked = (topic: string) => topics(up, "subscribe").filter((each) => each === topic).length;
+  const busy = { code: "not_ready" };
+  let checkpoint = 1;
+  const beat = (between?: () => void) => {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    between?.();
+    sockets[0]!.receive({ type: "pong" });
+    up.receive({ type: "pong", market_checkpoint: checkpoint++ });
+  };
+  up.receive({ type: "error", error: busy, topics: topics(up, "subscribe") });
+  assert.equal(states().at(-1), "stale");
+  // The beat that asks again: the reader takes pool 1 and is still too busy for pool 2.
+  for (let i = 0; i < 5 && asked(two) < 2; i++) beat(() => {
+    if (asked(two) === 2) up.receive({ type: "error", error: busy, topics: [two] });
+  });
+  assert.equal(asked(two), 2);
+  assert.equal(states().at(-1), "stale", "progress on pool 1 alone cannot clear it");
+  for (let i = 0; i < 5 && asked(two) < 3; i++) beat();
+  beat();
+  assert.equal(states().at(-1), "fresh", "fresh once the reader holds both");
   tab.sub.stop();
 });
 

@@ -1229,7 +1229,7 @@ export class MarketStreamRelay {
     this.#ready = true;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
-    this.#hello = greetings({ type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true, home_lane_row_stats: true, home_lane_trader_stats: true } : {}) });
+    this.#hello = greetings({ type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_upstream: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true, home_lane_row_stats: true, home_lane_trader_stats: true } : {}) });
     for (const client of this.#clients) {
       if (client.activity || client.wantsHomeRank) this.#send(client, this.#hello.forClient(client));
       this.#syncHomeRank(client);
@@ -1566,7 +1566,11 @@ export class MarketStreamRelay {
   /** Frees the reader's topic now and subscribes again after `wait`; an upstream loss re-subscribes it on hello instead. */
   #retry(pool: string, topic: Topic, wait: number): void {
     if (!this.#ready) return;
+    const socket = this.#socket;
     this.#subscribe("unsubscribe", [pool]);
+    // A failed send lost the upstream: the replacement's hello subscribes the pool, and a timer here would
+    // make the relay discard that reader's opening snapshot.
+    if (this.#socket !== socket || !this.#ready || this.#topics.get(pool) !== topic) return;
     topic.retry = setTimeout(() => {
       topic.retry = undefined;
       if (this.#ready && this.#topics.get(pool) === topic) this.#subscribe("subscribe", [pool]);

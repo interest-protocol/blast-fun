@@ -18,14 +18,16 @@ export const HOME_LANES_POLL_MS = 250;
 
 /**
  * The lanes key's body only when the publisher's revision or digest moved (both move with the body, in one
- * script; the digest also tells apart a revision a Redis flush reused): 1 when they are the caller's and the
- * key is still there, else `[revision|digest, body]` ("" when gone).
+ * script; the digest also tells apart a revision a Redis flush reused): the key's remaining life (PTTL, ms;
+ * -1 for none) when they are the caller's and the key is still there, else `[revision|digest, body, PTTL]`
+ * (body "" when gone).
  */
 const probe = redisScript(`
 local state = redis.call('HMGET', KEYS[2], 'revision', 'digest')
 local token = state[1] and (state[1] .. '|' .. (state[2] or '')) or ''
-if token ~= '' and token == ARGV[1] and redis.call('EXISTS', KEYS[1]) == 1 then return 1 end
-return { token, redis.call('GETRANGE', KEYS[1], 0, ARGV[2]) }
+local ttl = redis.call('PTTL', KEYS[1])
+if token ~= '' and token == ARGV[1] and ttl ~= -2 then return ttl end
+return { token, redis.call('GETRANGE', KEYS[1], 0, ARGV[2]), ttl }
 `);
 
 /**
@@ -45,8 +47,11 @@ export class HomeLaneFeed {
   #listener?: (snapshot: HomeLanesSnapshot) => void;
   #onStale?: (stale: boolean) => void;
   #latest?: { json: string; snapshot: HomeLanesSnapshot };
-  /** When the key was last there (ms); stale once it is gone, or unread for `HOME_LANES_FRESH_MS`. */
-  #seenAt = Date.now();
+  /**
+   * When the key last read would lapse (ms): stale once it is gone, or Redis cannot say past this. A key read
+   * with one second of life left is good for one second, not a fresh `HOME_LANES_FRESH_MS`.
+   */
+  #freshUntil = Date.now() + HOME_LANES_FRESH_MS;
   #stale = false;
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
@@ -73,14 +78,15 @@ export class HomeLaneFeed {
     this.#onStale?.(stale);
   }
 
-  #seen(): void {
-    this.#seenAt = Date.now();
+  /** The key is there with `ttlMs` of life left (negative: Redis did not say). */
+  #seen(ttlMs: number): void {
+    this.#freshUntil = Date.now() + (ttlMs >= 0 ? Math.min(ttlMs, HOME_LANES_FRESH_MS) : HOME_LANES_FRESH_MS);
     this.#setStale(false);
   }
 
-  /** No readable key this poll: stale once none has been read for `HOME_LANES_FRESH_MS` (from start, at first). */
+  /** No readable key this poll: stale once the last key read would have lapsed (`HOME_LANES_FRESH_MS` from start, at first). */
   #age(): void {
-    if (Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
+    if (Date.now() > this.#freshUntil) this.#setStale(true);
   }
 
   stop(): void {
@@ -91,10 +97,10 @@ export class HomeLaneFeed {
   }
 
   /** A body whose revision moved: a new snapshot reaches the listener; the same body only counts as seen. */
-  #read(json: string, revision: string): void {
+  #read(json: string, revision: string, ttlMs: number): void {
     if (json === this.#latest?.json) {
       this.#revision = revision;
-      return this.#seen();
+      return this.#seen(ttlMs);
     }
     const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
     // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
@@ -105,7 +111,7 @@ export class HomeLaneFeed {
     this.#listener?.(result.data);
     this.#latest = { json, snapshot: result.data };
     this.#revision = revision;
-    this.#seen();
+    this.#seen(ttlMs);
   }
 
   async #poll(): Promise<void> {
@@ -113,15 +119,15 @@ export class HomeLaneFeed {
       // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string; its end is inclusive.
       const reply = await probe(this.#redis, [this.#key, this.#state], [this.#revision, String(HOME_LANES_SNAPSHOT_MAX_BYTES - 1)]);
       if (this.#stopped) return;
-      if (reply === 1) return this.#seen();
-      const [revision, json] = Array.isArray(reply) ? reply : ["", reply];
+      if (typeof reply === "number") return this.#seen(reply);
+      const [revision, json, ttl] = Array.isArray(reply) ? reply : ["", reply];
       // The key lapsed, or was never written: the publisher has not written for `HOME_LANES_FRESH_MS`.
       if (typeof json !== "string" || !json) {
         // A key written again later may reuse the revision (a Redis flush restarts it): read its body then.
         this.#revision = "";
         return this.#setStale(true);
       }
-      this.#read(json, typeof revision === "string" ? revision : "");
+      this.#read(json, typeof revision === "string" ? revision : "", typeof ttl === "number" ? ttl : -1);
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
       if (!this.#stopped) this.#age();
@@ -194,6 +200,10 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, fresh: boolean)
 
 const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
 
+/** The windows whose volume a read supplies: the reads' until a stream frame carries them. */
+const readWindows = (read: HomeLaneStat): Set<HomeTrendingWindow> =>
+  new Set((Object.keys(read.w) as HomeTrendingWindow[]).filter((window) => read.w[window]?.[0] !== undefined));
+
 /**
  * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
  * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
@@ -206,7 +216,7 @@ const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]
  * and a tab's merge takes its volume as given, unknown included (a held volume and deadline go).
  */
 export function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number, owned: ReadonlySet<HomeTrendingWindow> = new Set()): Readonly<{ stat: HomeLaneStat; owned: ReadonlySet<HomeTrendingWindow> }> {
-  if (current.k === 0) return { stat: withHomeLaneObservations(read, current), owned: new Set() };
+  if (current.k === 0) return { stat: withHomeLaneObservations(read, current), owned: readWindows(read) };
   const stat = withHomeLaneObservations(current, read);
   const wins = read.t !== clockMs && read.t > current.t;
   const w = { ...read.w, ...current.w };
@@ -470,7 +480,7 @@ export class HomeLanes {
   }
 
   /** A curve's `lifecycle` frame: the coin on that pool moves to the stage it reports. */
-  lifecycle(pool: string, stage: unknown, checkpoint: number, atMs: number): boolean {
+  lifecycle(pool: string, stage: unknown, checkpoint: number): boolean {
     let applied = false;
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
@@ -478,7 +488,7 @@ export class HomeLanes {
         // A stat that names no stage starts from the read's curve stage.
         if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
         const current = { ...coin.s, l: coin.s.l ?? coin.cl ?? null };
-        const next = advanceHomeLaneStat(current, typeof stage === "string" ? stage : null, checkpoint, atMs);
+        const next = advanceHomeLaneStat(current, typeof stage === "string" ? stage : null);
         if (next === current) continue;
         applied = true;
         this.#setStat(lane, coin, next);
@@ -597,11 +607,12 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const merged = known ? withRead(known.s, read.s, clockMs, lane.readOwned.get(id)) : undefined;
-      if (merged?.owned.size) lane.readOwned.set(id, new Set(merged.owned));
+      // A coin first seen in a read owns every window the read supplies, so a later read can still correct it.
+      const merged = known ? withRead(known.s, read.s, clockMs, lane.readOwned.get(id)) : { stat: read.s, owned: readWindows(read.s) };
+      if (merged.owned.size) lane.readOwned.set(id, new Set(merged.owned));
       else lane.readOwned.delete(id);
       const prior = curves.get(key);
-      let stat = merged?.stat ?? read.s;
+      let stat = merged.stat;
       // withRead keeps streamed fields after a market checkpoint. A changed curve
       // must not inherit its predecessor's tally, even after a lifecycle advance.
       if (known?.pool?.startsWith("blast_curve:") && known.cl === "live" && (known.pool !== read.pool || !liveCurve(read))) {

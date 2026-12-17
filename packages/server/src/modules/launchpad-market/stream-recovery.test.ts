@@ -149,6 +149,25 @@ test("snapshot_unavailable: `unavailable` tries again, `not_found` tells only th
   assert.equal(browser.closed || other.closed, false);
 });
 
+// This fails if the minute's retry is installed after the unsubscribe lost the upstream: the replacement
+// reader subscribes the pool on hello, and the stale timer makes the relay discard its snapshot.
+test("a not_found whose unsubscribe loses the upstream lets the replacement reader restore the pool", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const browser = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.send = (text) => {
+    if (JSON.parse(text).op === "unsubscribe") throw new Error("socket gone");
+  };
+  sockets[0]!.receive({ type: "snapshot_unavailable", topic: `pool:${POOL}`, reason: "not_found" });
+  for (let i = 0; i < 50 && sockets.length < 2; i++) t.mock.timers.tick(100);
+  assert.equal(sockets.length, 2, "the relay reconnects");
+  hello(sockets[1]!);
+  sockets[1]!.receive(snapshot(POOL, 80));
+  assert.equal(browser.statuses().at(-1)!.state, "live");
+  assert.equal(browser.closed, false);
+});
+
 test("a bad frame for one pool drops it and re-fences that pool, backing off while it repeats; others stream on", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello } = harness();
