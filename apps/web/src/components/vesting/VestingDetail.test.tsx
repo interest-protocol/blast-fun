@@ -238,14 +238,6 @@ async function mountDetail(
   return { host, client, render };
 }
 
-async function openContractDetails(host: HTMLElement) {
-  const trigger = [...host.querySelectorAll("button")].find((button) =>
-    button.textContent?.startsWith("Contract details"),
-  )!;
-  await act(async () => trigger.click());
-  assert.equal(trigger.getAttribute("aria-expanded"), "true");
-}
-
 for (const [name, options, reason] of [
   [
     "future release",
@@ -323,12 +315,6 @@ test("refund recipient is separate and cannot cancel without verified key owners
   assert.ok(
     host.querySelector(
       `[aria-label="Inspect full beneficiary address: ${beneficiary}"]`,
-    ),
-  );
-  await openContractDetails(host);
-  assert.ok(
-    host.querySelector(
-      `[aria-label="Inspect full refund recipient address: ${otherWallet}"]`,
     ),
   );
   assert.doesNotMatch(
@@ -409,12 +395,7 @@ test("the primary balance and irrevocable policy are visible without opening met
     host.textContent!,
     /Irrevocable/,
   );
-  assert.equal(
-    [...host.querySelectorAll("button")]
-      .find((button) => button.textContent === "Contract details")
-      ?.getAttribute("aria-expanded"),
-    "false",
-  );
+  assert.doesNotMatch(host.textContent!, /Contract details|Vesting created/);
   assert.equal(host.querySelector('button[aria-label*="timestamp"]'), null);
 });
 
@@ -712,7 +693,7 @@ test("missing release data omits optional figures and chart while explaining the
   assert.match(host.querySelector("#vesting-claim-explanation")!.textContent!, /release data is unavailable/);
 });
 
-test("real activity, cliff dates and confirmed gas information remain visible", async (t) => {
+test("cliff dates and confirmed gas information remain visible", async (t) => {
   const schedule = { ...baseSchedule, terms: { ...baseSchedule.terms, kind: "linear" as const, start_ms: "1792276800000", period_ms: "2592000000", periods: "12", cliff_ms: "1000" } };
   const { host, client, render } = await mountDetail(t, { schedule, now: 1794868800000 });
   assert.ok([...host.querySelectorAll("dt")].some(label => label.textContent === "Cliff"));
@@ -724,8 +705,6 @@ test("real activity, cliff dates and confirmed gas information remain visible", 
     render();
   });
   assert.match(host.textContent!, /Gas covered by Blast/);
-  assert.match(host.textContent!, /Vesting created/);
-  assert.ok(host.querySelector('a[href="https://suiscan.xyz/mainnet/tx/test-digest"]'));
 });
 
 test("expanded releases reuse preview rows and paginate without duplicating dates", async (t) => {
@@ -767,9 +746,6 @@ test("one self-lock shows the full unlock once, keeps exact values and offers no
   assert.equal(host.querySelector('[aria-label="Inspect full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
   assert.ok(host.querySelector('button[aria-label*="Copy creator and recipient address"]'));
   assert.ok([...host.querySelectorAll("button")].find(b => b.textContent === "Claim vested coins")?.disabled);
-  await openContractDetails(host);
-  assert.equal(host.querySelector('[aria-label^="Inspect full coin type"]')?.getAttribute("aria-label"), "Inspect full coin type: " + schedule.coin_type);
-  assert.equal([...host.querySelectorAll("dt")].filter(dt => dt.textContent === "Creator & recipient").length, 1);
 });
 
 test("a longer schedule with one payment left keeps its chart and history", async (t) => {
