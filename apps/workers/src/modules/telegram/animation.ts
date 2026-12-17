@@ -65,7 +65,7 @@ export async function animation(post: Post, host?: string, qsui = false) {
   const name = scene(post);
   if (!name) return;
   const { overlay } = await import("./overlay.ts");
-  const file = fileURLToPath(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
+  const file = fileURLToPath(new URL(`../../../../../packages/server/assets/telegram/${name === "burn" && qsui ? "burn-qsui" : name}.mp4`, import.meta.url));
   const logo = qsui && post.kind === "burn" ? await qsuiMark() :
     host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
   return { animation: await encode(file, overlay(post, name, logo, qsui)) };
