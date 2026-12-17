@@ -16,7 +16,7 @@
   background: var(--raised);
   border: 1px solid var(--hair);
   border-radius: var(--rd-l);
-  gap: .375rem;
+  gap: .5rem;
   transition: background-color var(--t1) var(--ease-std), border-color var(--t1) var(--ease-std);
 }
 .lock, .go { inline-size: 1em; block-size: 1em; flex: none; }
