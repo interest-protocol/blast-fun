@@ -1,4 +1,4 @@
-import { burned, coinUrl, details } from "./context.ts";
+import { burned, burnedTotal, coinUrl, details } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
 
 function amount(trade: Trade): string {
@@ -54,10 +54,12 @@ function tradeHeadline(name: string, trade?: Trade, progress?: number): string {
 function burnHeadline(post: Post, name: string): string {
   const { burn, progress } = post;
   const amount = burn && burned(burn);
+  const total = burn && burnedTotal(burn);
   if (!burn || !amount) throw new Error("telegram.invalid_burn");
   const ticker = post.symbol.startsWith("$") ? post.symbol.slice(1) : "";
   return `🔥 <b>${name} · Burned!</b>\n🔥🔥🔥🔥🔥🔥\n\n` +
     `<b>${amount}${ticker ? " " + ticker : ""}</b> burned forever` +
+    (total ? `\n🔥 <b>${total}${ticker ? " " + ticker : ""}</b> burned in total` : "") +
     (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
 }
 

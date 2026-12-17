@@ -43,7 +43,9 @@ export type Trade = Details & {
   asset: string | null;
   buyUsd?: number;
 };
-export type Burn = { atoms: string; decimals: number };
+// `total` is every coin this launch has burned up to and including this sale.
+// It is read when the post is delivered, so older queued posts simply lack it.
+export type Burn = { atoms: string; decimals: number; total?: string };
 export type Post = {
   source: string;
   ms: number;

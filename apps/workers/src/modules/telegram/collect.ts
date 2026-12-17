@@ -124,6 +124,23 @@ export async function collect(tx: Tx, feed: Feed, identity: Identity, checkpoint
   return posts.length;
 }
 
+// A burn post only carries its own sale. Sum every sale burn of the launch up
+// to that sale, so the card can show the running total. Skip it on any doubt.
+export async function addBurnTotal(tx: Tx, post: Post, launchpad: string) {
+  const { burn } = post;
+  const position = post.source.split(":").map(Number);
+  if (post.kind !== "burn" || !burn || position.length !== 4 || !position.every(Number.isSafeInteger)) return;
+  const { rows: [row] } = await tx.read<{ total: string | null }>(
+    `SELECT sum((payload->>'pending_burn')::numeric)::text AS total
+     FROM chain_read_v1.launch_activity
+     WHERE payload->>'launch_id'=$1 AND split_part(event_type,'<',1)=$2
+       AND payload->>'pending_burn' ~ '^[0-9]+$'
+       AND (checkpoint,tx_slot,event_slot,part) <= ($3,$4,$5,$6)`,
+    [post.launch, `${launchpad}::events::Sold`, ...position]);
+  // Never show a total smaller than the sale that is being announced.
+  if (row?.total && /^[1-9]\d*$/.test(row.total) && BigInt(row.total) >= BigInt(burn.atoms)) burn.total = row.total;
+}
+
 // Only enrich the one fresh trade selected for delivery. Bound the indexed
 // window and suppress incomplete totals instead of treating missing USD as zero.
 export async function addDay(tx: Tx, post: Post) {
