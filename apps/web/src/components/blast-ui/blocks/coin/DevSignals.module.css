@@ -8,6 +8,7 @@
   cursor: pointer;
 }
 .toggle {
+  display: inline-flex;
   pointer-events: auto;
   text-decoration: none;
   font-weight: 700;
@@ -15,7 +16,17 @@
   background: var(--raised);
   border: 1px solid var(--hair);
   border-radius: var(--rd-l);
+  gap: .375rem;
+  transition: background-color var(--t1) var(--ease-std), border-color var(--t1) var(--ease-std);
 }
+.lock, .go { inline-size: 1em; block-size: 1em; flex: none; }
+.lock { color: var(--muted); }
+.go { color: var(--muted); margin-inline-end: -.25rem; transition: transform var(--t1) var(--ease-std); }
+@media (hover: hover) {
+  .toggle:hover { background: var(--chip); border-color: var(--muted); }
+  .toggle:hover .go { transform: translateX(.125rem); color: var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) { .toggle, .go { transition: none; } }
 .toggle:focus-visible, .list a:focus-visible { outline: .125rem solid currentColor; outline-offset: -.1875rem; }
 .toggle:active, .list a:active { opacity: .8; }
 .list { display: grid; overflow: auto; max-block-size: min(45svh, 22rem); }
