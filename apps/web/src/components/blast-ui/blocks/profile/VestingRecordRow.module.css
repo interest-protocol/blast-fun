@@ -1,0 +1,11 @@
+/* A schedule row's identity on one line: the coin, then its cancellation badge beside it. */
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
+/* Figures take fixed columns so every row lines up and the coin keeps room for its badge. */
+.row.row > span { flex: 0 0 6.5rem; }
+/* The beneficiary is a text column beside the figures; a name reads in full, start-aligned under its label. */
+.row.row > .beneficiary { flex: 0 1 11rem; text-align: start; }
+/* A phone: the figures keep the first line; the beneficiary takes a full line under them, label then name. */
+@container vestings (max-width: 27rem) {
+  .row.row { flex-wrap: wrap; row-gap: .5rem; }
+  .row.row > .beneficiary { order: 1; flex: 1 0 100%; display: flex; align-items: baseline; gap: .5rem; }
+}

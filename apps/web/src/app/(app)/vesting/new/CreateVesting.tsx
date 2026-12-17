@@ -12,15 +12,15 @@ import { instantFeedback, useFeedbackReveal } from "#web/components/blast-ui/fee
 import { useRouter } from "next/navigation";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import { CoinRowsLoading } from "#web/components/social/coins/CoinRowsLoading.tsx";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
 import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SignInLink } from "#web/components/social/SignInGate.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import pickerStyles from "#web/components/social/coins/coins.module.css";
 import {
   CloseIcon,
   WalletIcon,
@@ -57,7 +57,9 @@ import { pendingCreation, recordCreation, forgetCreation, type CreationReceipt }
 import { useVestingWallet } from "#web/components/vesting/use-vesting-wallet.tsx";
 import { useVestingAccountState, vestingAccountKey } from "#web/components/vesting/use-account-state.ts";
 import { VestingReviewRequiredError, VestingSubmissionPendingError } from "#web/components/vesting/vesting-errors.ts";
-import { Address } from "#web/components/vesting/parts.tsx";
+import { CoinFacts, type BalanceFact } from "#web/components/blast-ui/blocks/vesting/CoinFacts.tsx";
+import { PermanentNotice } from "#web/components/blast-ui/blocks/vesting/PermanentNotice.tsx";
+import { exactAmount } from "#web/lib/vesting/amount-display.ts";
 import { ScheduleField } from "#web/components/blast-ui/blocks/vesting/ScheduleField.tsx";
 import { WalletAddressField } from "#web/components/blast-ui/blocks/vesting/WalletAddressField.tsx";
 import { LiveSummary } from "#web/components/blast-ui/blocks/vesting/CreationSummary.tsx";
@@ -69,10 +71,6 @@ import { atomsValue } from "@blast/core/web/format.ts";
 import { useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 
 const ZERO_ATOMS = 0n;
-const compactAmount = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 4,
-});
 
 const INITIAL: CreationInput = {
   coinType: "",
@@ -526,7 +524,6 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
         </span>
       </FieldGroup>
       <div className={createStyles.amountFooter}>
-        <AvailableBalance form={form} />{" "}
         <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
           {([25, 50, 75] as const).map((percent) => {
             const atoms =
@@ -588,95 +585,30 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
     </>
   );
 }
-function AvailableBalance({ form }: Readonly<{ form: CreationForm }>) {
-  const { selectedBalance } = form;
-  let content;
-  if (form.wallet.walletLoading)
-    content = <span aria-label="Restoring your wallet" role="status"><SkeletonText>Available balance</SkeletonText></span>;
-  else if (form.wallet.walletError)
-    content = <span role="alert">Your wallet could not load. <KitButton variant="text" size="sm" onClick={() => void form.wallet.retryWallet()}>Retry</KitButton></span>;
-  else if (!form.wallet.viewer.signedIn)
-    content = <span>Sign in to see your available balance.</span>;
-  else if (!form.wallet.wallet)
-    content = <span>Wallet unavailable.</span>;
-  else if (!form.coin) content = null;
-  else if (selectedBalance.status === "loading")
-    content = (
-      <span aria-label="Loading your balances" role="status">
-        <SkeletonText>Available balance</SkeletonText>
-      </span>
-    );
-  else if (selectedBalance.status === "unavailable")
-    content = (
-      <span role="alert">
-        Balances unavailable.{" "}
-        <KitButton
-          variant="text" size="sm"
-          onClick={selectedBalance.retry ?? undefined}
-          disabled={selectedBalance.retry === null}
-          type="button"
-        >
-          Retry
-        </KitButton>
-      </span>
-    );
-  else content = <AvailableCoinBalance form={form} />;
-  return <div className={createStyles.available}>{content}</div>;
-}
-function AvailableCoinBalance({ form }: Readonly<{ form: CreationForm }>) {
-  const { coin, balance } = form;
-  if (!coin) return null;
-  if (form.hidden) return <span>Available <b className="num">{HIDDEN_AMOUNT}</b></span>;
-  const exact = formatVestingAmount(balance ? balance.atoms : ZERO_ATOMS, coin.metadataAvailable === false ? null : coin.decimals);
-  return <span role="group" aria-label={`Available: ${exact} ${coin.symbol}`}>
-    Available <b className="num">{balance ? compactBalance(balance) : "0"} {coin.metadataAvailable === false ? "atoms" : coin.symbol}</b>
-  </span>;
+/** The selected coin's balance as its facts box reads it: exact, never rounded, or why it is missing. */
+function balanceFact(form: CreationForm): BalanceFact {
+  const { coin, balance, selectedBalance } = form;
+  // A session still restoring is loading, never signed out: the page never offers sign-in to someone signed in.
+  if (form.wallet.viewer.sessionPending || form.wallet.walletLoading) return { status: "loading" };
+  if (!form.wallet.viewer.signedIn) return { status: "signed-out" };
+  if (form.wallet.walletError) return { status: "unavailable", retry: () => void form.wallet.retryWallet() };
+  if (!form.wallet.wallet) return { status: "unavailable", retry: null };
+  if (selectedBalance.status === "loading") return { status: "loading" };
+  if (selectedBalance.status === "unavailable") return { status: "unavailable", retry: selectedBalance.retry ?? null };
+  if (form.hidden) return { status: "hidden" };
+  const atoms = balance ? balance.atoms : ZERO_ATOMS;
+  return { status: "ready", exact: exactAmount(atoms, coin?.metadataAvailable === false ? 0 : coin?.decimals ?? 0) };
 }
 
 function CoinDetails({ form }: Readonly<{ form: CreationForm }>) {
-  const { coin, balance } = form;
-  const exact =
-    coin && balance
-      ? formatVestingAmount(
-          balance.atoms,
-          coin.metadataAvailable === false ? null : coin.decimals,
-        )
-      : null;
-  return (
-    <>
-      {coin ? (
-        <details className={createStyles.disclosure}>
-          <summary>Coin details</summary>
-          <dl className={clsx(styles.details, createStyles.coinDetails)}>
-            <div>
-              <dt>Full type</dt>
-              <dd>
-                <Address value={coin.coinType} />
-              </dd>
-            </div>
-            <div>
-              <dt>Decimals</dt>
-              <dd>
-                {coin.metadataAvailable === false
-                  ? "Unknown · atomic units"
-                  : coin.decimals}
-              </dd>
-            </div>
-            {exact && !form.hidden ? (
-              <div>
-                <dt>Exact balance</dt>
-                <dd>{exact}</dd>
-              </div>
-            ) : null}
-          </dl>
-        </details>
-      ) : null}
-    </>
-  );
-}
-
-function compactBalance(coin: WalletCoinView) {
-  return compactAmount.format(coin.amount);
+  const { coin } = form;
+  if (!coin) return null;
+  return <CoinFacts
+    symbol={coin.symbol}
+    decimals={coin.metadataAvailable === false ? null : coin.decimals}
+    coinType={coin.coinType}
+    balance={balanceFact(form)}
+  />;
 }
 
 function VestingCoinPicker({
@@ -693,6 +625,9 @@ function VestingCoinPicker({
   const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selection = useRef(0);
+  const phone = usePhoneLayout();
+  const Popup = phone ? KitSheetPopup : KitDialogPopup;
+  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   function close() {
     selection.current += 1;
     setSelecting(false);
@@ -721,14 +656,13 @@ function VestingCoinPicker({
       }
     }
   }
+  // Swap's picker: the same title, search, quick chips and rows (its `swapDialog` look), a bottom sheet on phones.
+  // Vesting only widens what can be picked.
   return (
-    <KitDialog open={open} onOpenChange={next => { if (!next) close(); }}>
-      <KitDialogPopup wide className={createStyles.picker}>
-      <KitDialogHeader title="Select coin" />
-      <p>Select any coin from your wallet or search by its full type.</p>
-      {open && owner && balances.isPending ? (
-        <CoinRowsLoading label="Loading your coins" count={2} typeLine />
-      ) : null}
+    <KitSheet open={open} onOpenChange={next => { if (!next) close(); }}>
+      <Popup className={createStyles.picker}>
+      <Heading title="Select coin" />
+      <div className={clsx(pickerStyles.swapDialog, createStyles.pickerBody)}>
       {balances.isError ? (
         <p role="alert">
           Your coins could not load.{" "}
@@ -739,11 +673,6 @@ function VestingCoinPicker({
           >
             Retry
           </KitButton>
-        </p>
-      ) : null}
-      {balances.isSuccess && balances.data.length === 0 ? (
-        <p>
-          No wallet coins.
         </p>
       ) : null}
       {open ? (
@@ -766,8 +695,9 @@ function VestingCoinPicker({
           {error}
         </p>
       ) : null}
-    </KitDialogPopup>
-    </KitDialog>
+      </div>
+      </Popup>
+    </KitSheet>
   );
 }
 
@@ -785,7 +715,8 @@ function RecipientFields({ form }: Readonly<{ form: CreationForm }>) {
         form={form}
         field="beneficiary"
         label="Recipient wallet"
-        help="This address cannot change after creation."
+        help="Only this wallet can ever claim these coins. Check it before you continue."
+        permanent="Recipient can’t be changed"
       />
     </section>
   );
@@ -1145,11 +1076,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
       <div className={createStyles.cancellationRow}>
         <div>
           <h2 id="vesting-cancellation-title">Allow cancellation</h2>
-          <p>
-            {draft.cancelable
-              ? "Accrued funds go to the recipient. Unvested funds return to the refund wallet."
-              : "Nobody can end this schedule early."}
-          </p>
+          {draft.cancelable ? <p>Accrued funds go to the recipient. Unvested funds return to the refund wallet.</p> : null}
         </div>
         <Switch
           busy={false}
@@ -1158,6 +1085,11 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
           onCheckedChange={(cancelable) => update({ cancelable })}
         />
       </div>
+      {draft.cancelable ? null : (
+        <PermanentNotice title="Irrevocable">
+          Nobody can stop this schedule, including you. Every coin goes to the recipient on schedule.
+        </PermanentNotice>
+      )}
       <Collapse open={draft.cancelable} className={createStyles.cancellationReveal}
         focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
         <div className={createStyles.conditionalFields}>

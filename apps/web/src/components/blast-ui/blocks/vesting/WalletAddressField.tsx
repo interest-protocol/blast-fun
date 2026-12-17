@@ -8,6 +8,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
 import type { CreationInput } from "#web/lib/vesting/creation-model.ts";
 import styles from "#web/components/blast-ui/blocks/vesting/Creation.module.css";
+import { PermanentNotice } from "./PermanentNotice.tsx";
 
 type AddressField = "beneficiary" | "refund" | "capRecipient";
 export function WalletAddressField({
@@ -15,6 +16,7 @@ export function WalletAddressField({
   field,
   label,
   help,
+  permanent,
 }: Readonly<{
   form: {
     draft: CreationInput;
@@ -26,6 +28,8 @@ export function WalletAddressField({
   field: AddressField;
   label: string;
   help: string;
+  /** The field can never change after creation: its help reads as a caution with this title. */
+  permanent?: string;
 }>) {
   const address = form.wallet.wallet;
   const value = form.draft[field];
@@ -70,19 +74,24 @@ export function WalletAddressField({
         aria-invalid={!!error || undefined}
         aria-describedby={`vesting-${field}-help${error ? ` vesting-${field}-error` : ""}`}
       />
-      <p id={`vesting-${field}-help`}>
-        {own ? (
-          <span className={styles.ownWallet}>
-            Your wallet · {short(address!)}.{" "}
-          </span>
-        ) : null}
-        {help}
-        {findingAddress ? <> <LoadingIndicator label={SUI_NAME_LOOKUP_LABEL} /></> : null}
-      </p>
+      <FieldHelp id={`vesting-${field}-help`} own={own ? short(address!) : null} help={help} permanent={permanent} finding={findingAddress} />
       <span aria-live="polite" className={error ? styles.fieldError : undefined} hidden={!error} id={`vesting-${field}-error`}>
         {error ? <DiagnosticText message={error} /> : null}
       </span>
       <span className="sr-only" role="status">{destination.confirmation}</span>
     </div>
   );
+}
+
+/** Under the field: whose wallet it is, then the help, a caution when the choice is permanent. */
+function FieldHelp({ id, own, help, permanent, finding }: Readonly<{ id: string; own: string | null; help: string; permanent?: string; finding: boolean }>) {
+  const lookup = finding ? <> <LoadingIndicator label={SUI_NAME_LOOKUP_LABEL} /></> : null;
+  if (permanent) return <>
+    {own ? <p className={styles.ownWallet}>Your wallet · {own}</p> : null}
+    <PermanentNotice id={id} title={permanent}>{help}{lookup}</PermanentNotice>
+  </>;
+  return <p id={id}>
+    {own ? <span className={styles.ownWallet}>Your wallet · {own}.{" "}</span> : null}
+    {help}{lookup}
+  </p>;
 }

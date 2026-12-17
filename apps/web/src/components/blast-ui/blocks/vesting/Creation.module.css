@@ -96,18 +96,6 @@
   max-width: 6rem;
   flex-shrink: 0;
 }
-.available {
-  min-width: min(100%, 10rem);
-  font-size: 0.75rem;
-  color: var(--muted);
-  min-height: 1.125rem;
-}
-.available b {
-  color: var(--ink-2);
-  font-weight: 500;
-  margin-left: 0.25rem;
-  overflow-wrap: anywhere;
-}
 .disclosure {
   font-size: 0.75rem;
   min-width: 0;
@@ -119,15 +107,6 @@
 }
 .disclosure dl {
   margin-top: 0.5rem;
-}
-.coinDetails > div {
-  padding-bottom: 0;
-  border-bottom: 0;
-  gap: 1rem;
-}
-.coinDetails dd {
-  font-size: 0.75rem;
-  color: var(--ink-2);
 }
 .selectField {
   position: relative;
@@ -393,6 +372,10 @@
   color: var(--ink);
   font-weight: 550;
 }
+.page .section p.ownWallet {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
 .bothWallets {
   justify-self: start;
 }
@@ -462,4 +445,7 @@
   }
 }
 
-.picker { overflow-y: auto; overscroll-behavior: contain; max-height: 85dvh; }
+
+/* The coin picker: Swap's picker in a dialog (a sheet on phones), its list scrolling under a fixed search. */
+.picker { display: flex; flex-direction: column; height: min(40rem, 85dvh); }
+.pickerBody { display: flex; flex-direction: column; gap: 1rem; flex: 1; min-height: 0; }
