@@ -1,15 +1,22 @@
 "use client";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
 
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
-import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CollectIcon, CreatorIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
@@ -17,13 +24,9 @@ import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { claimPathSupports, creatorCapsClaimTarget, launchClaimTarget } from "#web/components/social/claim/claims.ts";
-import { fetchCreatorCapsEligibility } from "#web/components/social/claim/creator-caps-client.ts";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCreatorRewards, TRADE_REFRESH_MS, FEE_FALLBACK_MS } from "./creator-rewards.ts";
@@ -32,6 +35,8 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+
+import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
@@ -47,19 +52,7 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const router = useRouter();
   const runShellAction = useShellActions();
   const path = useShellClaimPath();
-  const getAccessToken = viewer.getAccessToken ?? noToken;
-  const eligibility = useQuery({
-    queryKey: queryKeys.me.creatorCaps(walletIdentityScope(viewer), launch.launchId),
-    queryFn: async ({ signal }) => {
-      const result = await fetchCreatorCapsEligibility({ getAccessToken, signal }, launch.launchId);
-      if (result.status === "refused" && result.code === "blast_wallet_missing" && result.reasons?.includes("creator_recipient_verified")) return null;
-      return unwrapApiResult(result);
-    },
-    retry: false,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }, client);
+  const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launch.launchId), refetchOnMount: "always" }, client);
   const claims = useToastedClaims(path, { onSettled: () => router.refresh() });
 
   if (!eligibility.isSuccess) return null;
@@ -82,13 +75,7 @@ function OwnedFees({ capId, ...fees }: Withdrawal & Readonly<{ capId: string }>)
   const wallet = useQuery(walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), client);
   const address = wallet.isSuccess && wallet.data.address ? normalizeSuiAddress(wallet.data.address) : null;
   const owner = useQuery({
-    queryKey: [...queryKeys.public, "curve-fee-cap-owner", capId],
-    queryFn: async ({ signal }) => {
-      const response = await gatedFetch(`/api/launchpad/creator-caps/${capId}`, { signal });
-      if (!response.ok) throw new Error("Creator cap unavailable");
-      const { owner }: { owner?: unknown } = await response.json();
-      return typeof owner === "string" && SUI_OBJECT_ID_PATTERN.test(owner) ? owner : null;
-    },
+    ...curveFeeCapOwnerQuery(capId),
     enabled: !!address && fees.visible,
     staleTime: TRADE_REFRESH_MS,
     refetchInterval: (query) => fees.visible && (query.state.status === "error" || query.state.data === address) ? pollInterval(FEE_FALLBACK_MS, query) : false,
@@ -130,15 +117,74 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   </div>;
 }
 
-function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePanel & { visible: boolean }) {
+/** "Links" on the Creator card: shown only to whoever may edit the coin's off-chain links. */
+function LinksEditor(gate: CreatorLinksGate) {
+  const links = useCreatorLinks(gate);
+  const [open, setOpen] = useState(false);
+  const phone = usePhoneLayout();
+  if (!links) return null;
+  const body = open ? <LinksForm key={JSON.stringify(links)} launchId={gate.launchId} links={links} close={() => setOpen(false)} /> : null;
+  return <KitSheet open={open} onOpenChange={setOpen}>
+    <KitSheetTrigger aria-label="Edit coin links" render={<KitButton variant="text" size="lg" />}>
+      <GlobeIcon />Links
+    </KitSheetTrigger>
+    {phone ? <KitSheetPopup>
+      <KitSheetHeader title="Edit links" />
+      {body}
+    </KitSheetPopup> : <KitDialogPopup>
+      <KitDialogHeader title="Edit links" />
+      {body}
+    </KitDialogPopup>}
+  </KitSheet>;
+}
+
+function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; links: CreatorLinks; close: () => void }>) {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  const router = useRouter();
+  const toast = useToast();
+  const [values, setValues] = useState(() => linkValuesOf(links));
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const errors = linkErrors(values);
+  const stored = linkValuesOf(links);
+  const changed = LINK_FIELDS.some((field) => values[field.key as LinkKey] !== stored[field.key as LinkKey]);
+
+  async function save() {
+    setSaving(true);
+    setMessage("");
+    const saved = await saveCreatorLinks({ getAccessToken: viewer.getAccessToken ?? noToken }, launchId, values).finally(() => setSaving(false));
+    if (saved.status !== "ok") {
+      setMessage((saved.status === "refused" && LINK_REFUSALS[saved.code]) || "Couldn't save the links. Try again.");
+      return;
+    }
+    client.setQueryData(queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId), saved.body);
+    toast("Links saved", { sub: "They appear on the coin page within a minute." });
+    close();
+    router.refresh();
+  }
+
+  return <CoinLinksForm fields={LINK_FIELDS} values={values} errors={errors} saving={saving} message={message}
+    canSave={changed && !Object.values(errors).some(Boolean)}
+    onChange={(key, value) => {
+      setValues((current) => ({ ...current, [key]: linkInputValue(key as LinkKey, value) }));
+      setMessage("");
+    }}
+    onSave={() => void save()} />;
+}
+
+function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipientPending, capId }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const active = viewer.signedIn && !viewer.sessionPending;
   return <div className={styles.creatorTitle}>
     <h2><span><CreatorIcon /></span>Creator</h2>
-    {active && setup && metadataCapId && units.coinType && <Suspense fallback={null}>
-      <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
-        target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
-    </Suspense>}
+    {active && <span className={styles.creatorActions}>
+      {setup && metadataCapId && units.coinType && <Suspense fallback={null}>
+        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
+          target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
+      </Suspense>}
+      <LinksEditor key={walletIdentityScope(viewer)} launchId={launch.launchId} visible={visible} recipientPending={recipientPending} capId={capId} />
+    </span>}
   </div>;
 }
 

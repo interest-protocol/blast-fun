@@ -85,3 +85,36 @@ export const creatorCapsClaimSchema = z.looseObject({
   ? claim.attestation_expires_at_ms !== null
   : claim.attestation_expires_at_ms === null);
 export type CreatorCapsClaim = Readonly<z.infer<typeof creatorCapsClaimSchema>>;
+
+/**
+ * A launch's links as its creator edits them: the website, X, Telegram, docs and audit links the
+ * coin page shows, stored with the launch's Blast publication.
+ *
+ * `GET /api/social/me/creator-links?launch_id=…` and `PUT /api/social/me/creator-links`
+ * (`{ launch_id, …fields }`, each field as `PUT /api/social/sales/{id}/metadata` takes it: a string
+ * sets it, blank or null clears it, absent leaves it): signed in with an account, `private, no-store`.
+ * The editor is whoever can claim the launch's creator caps, or holds the claimed metadata cap: the
+ * account linking the address creator, the account creator (its own commitment or its verified X
+ * assignment), or the account linking the wallet that holds the claimed `CreatorMetadataCap`. Any of
+ * the account's linked wallets counts, not only the Blast wallet a claim pays to. Never Blast's Post
+ * Quantum worker, which only publishes the coin. Neither route touches the chain's name, symbol or
+ * logo. The read never writes; the first write for a verified X assignment records its publication.
+ *
+ * Refusals: `400 invalid_request`, `403 not_creator_recipient`, `404 not_found` (no such launch, or no
+ * Blast publication to hold its links), `409 claim_unavailable`, `422 invalid_link`,
+ * `invalid_x_handle`, `invalid_telegram`, `503 service_unavailable`.
+ */
+export const CREATOR_LINKS_READ_ROUTE = "GET /api/social/me/creator-links";
+export const CREATOR_LINKS_ROUTE = "PUT /api/social/me/creator-links";
+export const CREATOR_LINKS_PATH = "/api/social/me/creator-links";
+export const CREATOR_LINK_FIELDS = ["site", "x_handle", "telegram", "docs_url", "audit_url"] as const;
+
+export const creatorLinksSchema = z.looseObject({
+  launch_id: addressSchema,
+  site: z.string(),
+  x_handle: z.string(),
+  telegram: z.string(),
+  docs_url: z.string(),
+  audit_url: z.string(),
+});
+export type CreatorLinks = Readonly<z.infer<typeof creatorLinksSchema>>;
