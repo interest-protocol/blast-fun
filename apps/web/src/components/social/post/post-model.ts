@@ -494,6 +494,15 @@ export function postMenuItems(post: PostView): readonly PostMenuItemKind[] {
 }
 
 /**
+ * Where the More menu's "View profile" goes: the author's profile, unless the
+ * card already sits on that profile's own feed (`profileCallsign`).
+ */
+export function menuProfilePath(header: PostHeader, profileCallsign: string | null): string | undefined {
+  if (header.kind !== "account") return undefined;
+  return header.callsign.toLowerCase() === profileCallsign?.toLowerCase() ? undefined : header.path;
+}
+
+/**
  * The count a rocket shows: the item's public count, less the viewer's
  * rocket it already includes (as first read), plus the viewer's rocket now.
  */
