@@ -47,6 +47,8 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
+import { coinShareModel } from "./coin-share.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -803,6 +805,9 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
   const returns = useCoinReturns(view.identity.coinType, changeBps, chart, stats, priceRead, units);
+  const currency = useCoinPriceCurrency();
+  // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
+  const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -813,7 +818,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
           </>}
         </>}
-        identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details} />}
+        identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
+          share={share} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           activity={recent} />}
@@ -840,8 +846,21 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
   return isError ? null : data;
 }
 
-function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
-  return <CoinProjectLinks links={links}>
+/** The share card's facts, from the figures the page already shows. */
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: string | null | undefined, rate: string | null | undefined) {
+  const { identity, curve } = view;
+  return coinShareModel({
+    page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
+    iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
+    lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
+    terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
+    price: price ?? (view.lifecycle === "migrated" ? null : view.economics?.price), rate,
+    description: details?.tagline.trim() || curve?.launch.metadata?.description,
+  });
+}
+
+function CoinActions({ links, callsign, share }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null }>) {
+  return <CoinProjectLinks links={links} share={share}>
     {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
   </CoinProjectLinks>;
 }
@@ -850,8 +869,8 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
   return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
 
-function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
-  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
+function CoinHeaderMetadata({ page, view, details, expected, share }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null;
 }>) {
   const launcher = launchWallet(page);
   const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
@@ -869,7 +888,7 @@ function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
-    <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
+    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} /></>;
 }
 
 function PoolMetadata({ coinType, createdAt, pending }: Readonly<{

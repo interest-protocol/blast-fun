@@ -378,6 +378,15 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 | `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
 | `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
 
+### card-coin
+
+[card-coin.tsx](card-coin.tsx) · examples [card-coin.example.tsx](card-coin.example.tsx) · `/dev/ui#card-coin`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-coin-initial` | Coin with no logo | both |
+| `card-coin-sui` | Brand coin | both |
+
 ### header-extras
 
 [header-extras.tsx](header-extras.tsx) · examples [header-extras.example.tsx](header-extras.example.tsx) · `/dev/ui#header-extras`
@@ -1070,6 +1079,20 @@ Keep the three costs in the same place while the action requests a fresh price.
 | --- | --- | --- |
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
+
+### CoinShareCard
+
+[blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`
+
+The card as an image, for the catalog and for checks.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-share-card` | Bonding coin | both |
+| `coin-share-card-quote` | Other quote coin with sell burn | both |
+| `coin-share-card-graduated` | Graduated coin | both |
+| `coin-share-card-long` | Long ticker and full line | both |
+| `coin-share-open` | Share button | both |
 
 ### CoinTerminal
 
