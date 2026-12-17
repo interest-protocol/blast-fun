@@ -134,6 +134,18 @@
         "x_or_google_sign_in": {
           "description": "The account can sign in with X or Google (Privy), so unlinking its last wallet keeps it. Absent from older servers.",
           "type": "boolean"
+        },
+        "signing_wallet": {
+          "description": "The wallet that signs this session's account changes, such as an unlink with signer session: the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in. Null when there is none. Absent from older servers.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{64}$"
+            }
+          ]
         }
       },
       "required": [
