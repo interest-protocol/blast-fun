@@ -26,7 +26,8 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
   const gains = new Map<string, bigint | null>();
   const moved = new Set<string>();
   function snapshot(coins: ReadonlyMap<string, CoinLedgerState>) {
-    const at = start + samples.length * DAY;
+    const index = samples.length;
+    const at = start + index * DAY;
     const point: Sample = { at, marks: [], basis: 0n, realized, known, unpriced: [] };
     for (const [id, coin] of coins) {
       if (!coin.tracked) continue;
@@ -36,13 +37,20 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
         point.unpriced.push(id);
         continue;
       }
-      if (--budget < 0) {
+      if (budget === 0) {
         point.known = false;
         point.capped = true;
         break;
       }
+      budget--;
       point.basis += coin.basis;
       point.marks.push({ id, coin: item.coin_type, at, atoms: coin.tracked.toString(), decimals: item.decimals, basis: coin.basis });
+    }
+    // Only the opening and closing marks of an unknown point are read (for the estimate): an
+    // unknown day in between returns its budget, so the closing marks are not starved.
+    if (!point.known && index !== 0 && index !== days) {
+      budget += point.marks.length;
+      point.marks = [];
     }
     samples.push(point);
   }
@@ -149,14 +157,14 @@ function estimateOf(input: Readonly<{ opening: Map<string, bigint | null> | null
     const close = closing.has(id) ? closing.get(id)! : 0n;
     const gain = gains.has(id) ? gains.get(id)! : 0n;
     if (open === null || close === null || gain === null || moved.has(id) || !symbols.has(id)) {
-      excluded.add(symbols.get(id) ?? "a coin");
+      excluded.add((symbols.get(id) || "a coin").slice(0, 64));
       continue;
     }
     realized += gain;
     change += close - open;
     counted++;
   }
-  if (counted === 0 && excluded.size > 0) return null;
+  if (counted === 0) return null;
   return { total_usd: usd(realized + change), realized_usd: usd(realized), unrealized_change_usd: usd(change),
     excluded: [...excluded].sort().slice(0, 64) };
 }
@@ -194,12 +202,18 @@ export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger
   const { book, samples, realized, acquired, known, gains, moved } = samplesOf(ledger, assets, start, days);
   const { values, valueOf } = await marksOf(db, samples, days);
   const close = samples[days];
-  // A coin the lifetime figures could not account for stays out of the estimate too.
-  const unaccounted = current.assets.flatMap(asset => asset.realized_usd === null && asset.basis_usd === null
-    && asset.unrealized_usd === null ? [asset.launch_id ?? asset.presale_id!] : []);
-  const estimate = estimateOf({ opening: gainsAt(samples[0]!, valueOf),
-    closing: close ? gainsAt(close, valueOf) : closingGains(book, wallet, end),
-    gains: new Map([...gains, ...unaccounted.map(id => [id, null] as const)]), moved, assets });
+  const openGains = gainsAt(samples[0]!, valueOf);
+  const closeGains = close ? gainsAt(close, valueOf) : closingGains(book, wallet, end);
+  // A coin in the interval that the lifetime figures could not account for stays out too, and so
+  // does a held or uncovered coin with no ledger rows: the walk never sees it, so it is named.
+  const touched = new Set([...openGains?.keys() ?? [], ...closeGains?.keys() ?? [], ...gains.keys(), ...moved]);
+  const unaccounted = current.assets.flatMap(asset => {
+    const id = asset.launch_id ?? asset.presale_id!;
+    return touched.has(id) && asset.realized_usd === null && asset.basis_usd === null && asset.unrealized_usd === null ? [id] : [];
+  });
+  const unbooked = [...ledger.heldAssets ?? [], ...ledger.uncoveredAssets ?? []].filter(id => !book.coins.has(id));
+  const estimate = estimateOf({ opening: openGains, closing: closeGains,
+    gains: new Map([...gains, ...[...unaccounted, ...unbooked].map(id => [id, null] as const)]), moved, assets });
   if (!current.history_complete) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [], estimate };
   const opening = values[0] ?? null;
   const initial = opening === null ? null : opening - samples[0]!.basis;
