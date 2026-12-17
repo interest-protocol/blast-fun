@@ -5,6 +5,7 @@ import { fromBase64 } from "@mysten/sui/utils";
 import {
   createTradeFixtureChain,
   TRADE_LAUNCH_ID,
+  TRADE_MEME_TYPE,
 } from "../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { NON_PRODUCTION_MANIFEST } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";
 import {
@@ -16,8 +17,9 @@ import {
   USDC,
   TEST_BLAST_FEE,
 } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { buildRoutedCurveBuy } from "./curve-buy.ts";
+import { buildRoutedCurveBuy, buildRoutedCurveSale } from "./curve-buy.ts";
 import { sealTradeQuote, tradeQuoteKey } from "./quote-token.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
 const KEY = tradeQuoteKey(
@@ -25,7 +27,7 @@ const KEY = tradeQuoteKey(
 );
 const ACCOUNT = "00000000-0000-4000-8000-000000000001";
 const NOW = Date.now();
-async function fixture() {
+async function fixture(quoteType: string = USDC) {
   const { router } = replayRouter(undefined, TEST_BLAST_FEE);
   const found = await router.findRoute({
     from: SUI,
@@ -52,13 +54,14 @@ async function fixture() {
     route: found.route,
   };
   const offline = offlineTradeChain({
-    balances: { [balanceKey(SENDER, SUI)]: quote.amountIn },
+    balances: { [balanceKey(SENDER, SUI)]: quote.amountIn, [balanceKey(SENDER, TRADE_MEME_TYPE)]: 100_000_000_000n },
   });
-  const curve = createTradeFixtureChain({ quoteType: USDC });
+  const curve = createTradeFixtureChain({ quoteType });
   const core = {
     ...offline.client.core,
     ...curve.client.core,
     listCoins: offline.client.core.listCoins,
+    getBalance: offline.client.core.getBalance,
     getMoveFunction: offline.client.core.getMoveFunction,
     resolveTransactionPlugin: offline.client.core.resolveTransactionPlugin,
     async getObjects(input: { objectIds: string[] }) {
@@ -201,10 +204,41 @@ test("a wallet session's sponsored routed buy spends the user's SUI rather than 
     assert.equal(call.intent, "trade");
     const ptb = bcs.TransactionKind.parse(call.kindBytes).ProgrammableTransaction!;
     assert.ok(ptb.commands.every(command => !command.SplitCoins || command.SplitCoins.coin.$kind !== "GasCoin"));
-    throw Object.assign(new Error("Sponsor budget exhausted"), { code: "budget_exceeded" });
+    throw new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 30 });
   };
-  await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "budget_exceeded" });
+  await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "sponsorship_unavailable" });
   assert.equal(calls, 1);
   await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, { ...request, amount: "1" }, ACCOUNT, SENDER, caller, "127.0.0.1"));
   assert.equal(calls, 1, "changed payment amounts cannot obtain sponsorship");
+});
+
+test("a curve sale atomically converts the full curve output to the chosen currency", async () => {
+  const { dependencies, quote } = await fixture(SUI);
+  const router = {
+    ...dependencies.router,
+    async findRoute(request: Parameters<typeof dependencies.router.findRoute>[0]) {
+      assert.equal(request.from, SUI);
+      assert.equal(request.target, USDC);
+      assert.ok(request.amount > 0n && request.byAmountIn);
+      return { status: "route" as const, route: { ...quote.route, amountIn: request.amount } };
+    },
+  };
+  const input = {
+    launch_id: TRADE_LAUNCH_ID, meme_type: TRADE_MEME_TYPE, direction: "sell",
+    payout: "usdc", amount: "1000000000", slippage_bps: 75,
+  } as const;
+  const built = await buildRoutedCurveSale({ ...dependencies, router }, input, SENDER);
+  assert.equal(built.payout_type, USDC);
+  assert.equal(built.amount, input.amount);
+  assert.equal(built.minimum_payout, minOut(quote.route.amountOut, 75).toString());
+  const ptb = bcs.TransactionKind.parse(fromBase64(built.transaction_kind_bytes)).ProgrammableTransaction!;
+  const sale = ptb.commands.findIndex(command => command.MoveCall?.module === "launch" && command.MoveCall.function === "sell");
+  const swap = ptb.commands.findIndex(command => command.MoveCall?.function === "new_swap_context_v3");
+  const output = ptb.commands.findIndex(command => command.MoveCall?.function === "confirm_swap_v3");
+  assert.ok(sale >= 0 && swap > sale && output > swap);
+  assert.ok(ptb.commands[swap]!.MoveCall!.arguments.some(argument => argument.Result === sale), "swap consumes the entire curve output");
+  assert.deepEqual(ptb.commands.at(-1)!.TransferObjects!.objects.map(object => object.Result), [output]);
+  await assert.rejects(buildRoutedCurveSale({ ...dependencies, router }, { ...input, meme_type: USDC }, SENDER));
+  await assert.rejects(buildRoutedCurveSale({ ...dependencies, router }, { ...input, amount: "100000000001" }, SENDER));
+  await assert.rejects(buildRoutedCurveSale({ ...dependencies, router: { ...router, findRoute: async () => ({ status: "no_route" }) } }, input, SENDER));
 });
