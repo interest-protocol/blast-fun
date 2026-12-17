@@ -8,10 +8,10 @@ import type {
   SocialAccountKind,
   SocialAccountWallet,
   SocialPrivacy,
-  SocialMeAccount,
   SocialWalletKind,
 } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialAccountLoader } from "../route-kit/contracts.ts";
+import type { ResolvedMeAccount } from "./me-route.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { WALLET_SESSION_ACTIVE_SQL } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 
@@ -178,6 +178,9 @@ export const PRIVY_SIGN_IN = `
   FROM social_accounts a
   WHERE a.account_id = $1`;
 
+/** The address a wallet-only account signs in with (`social_accounts.sui_address`), for account `$1`. */
+export const ACCOUNT_ADDRESS = "SELECT sui_address FROM social_accounts WHERE account_id = $1";
+
 /** Reuse the ownership query and order the aggregate explicitly at the snapshot boundary. */
 function accountWithWallets(statement: string): string {
   const orderedWallets = WALLETS_BY_ACCOUNT.replace(
@@ -186,7 +189,8 @@ function accountWithWallets(statement: string): string {
   );
   if (orderedWallets === WALLETS_BY_ACCOUNT) throw new Error("The account wallet query must expose its full-precision ordering timestamp.");
   return `SELECT selected.*, COALESCE(wallets.entries, '[]'::jsonb) AS wallets,
-      (${PRIVY_SIGN_IN.replaceAll("$1", "selected.account_id")}) AS x_or_google_sign_in
+      (${PRIVY_SIGN_IN.replaceAll("$1", "selected.account_id")}) AS x_or_google_sign_in,
+      (${ACCOUNT_ADDRESS.replaceAll("$1", "selected.account_id")}) AS account_address
     FROM (${statement}) selected
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -199,14 +203,19 @@ function accountWithWallets(statement: string): string {
 const ACCOUNT_WITH_WALLETS_BY_DID = accountWithWallets(ACCOUNT_BY_DID);
 const ACCOUNT_WITH_WALLETS_BY_ID = accountWithWallets(ACCOUNT_BY_ID);
 /** A wallet as the aggregate holds it: `app` is left out when unknown. */
-type AccountWithWalletsRow = AccountRow & { wallets: Array<WalletRow & { app?: string }>; x_or_google_sign_in: boolean | null };
+type AccountWithWalletsRow = AccountRow & {
+  wallets: Array<WalletRow & { app?: string }>;
+  x_or_google_sign_in: boolean | null;
+  account_address: string | null;
+};
 
-function meAccount(row: AccountWithWalletsRow): SocialMeAccount | null {
+function meAccount(row: AccountWithWalletsRow): ResolvedMeAccount | null {
   const resolved = account(row);
   return resolved ? {
     ...resolved,
     wallets: row.wallets.map((wallet) => ({ ...wallet, linked_at_ms: Number(wallet.linked_at_ms) })),
     x_or_google_sign_in: row.x_or_google_sign_in === true,
+    account_address: row.account_address,
   } : null;
 }
 
@@ -293,7 +302,7 @@ export class PostgresSocialAccounts implements SocialAccountLoader {
   }
 
   /** A Me snapshot: the ordinary Privy account and its wallets in one statement. */
-  async resolveWithWallets(did: string): Promise<SocialMeAccount | null> {
+  async resolveWithWallets(did: string): Promise<ResolvedMeAccount | null> {
     const first = await this.#readWithWallets(ACCOUNT_WITH_WALLETS_BY_DID, did);
     if (first.account_id || !first.member_profile_id) return meAccount(first);
     await autocommitWrite(
@@ -306,7 +315,7 @@ export class PostgresSocialAccounts implements SocialAccountLoader {
   }
 
   /** Ownership is checked first; account fields and wallets then share a read snapshot. */
-  async resolveWalletWithWallets(address: string, sessionId?: string): Promise<SocialMeAccount | null> {
+  async resolveWalletWithWallets(address: string, sessionId?: string): Promise<ResolvedMeAccount | null> {
     const accountId = await this.#walletAccountId(address, sessionId);
     if (!accountId) return null;
     const result = await autocommitRead<AccountWithWalletsRow>(
