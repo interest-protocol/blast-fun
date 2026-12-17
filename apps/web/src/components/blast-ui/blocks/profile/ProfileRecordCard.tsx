@@ -15,7 +15,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { AssetResults } from "./AssetResults.tsx";
 import type { MouseEventHandler } from "react";
 import { ProfileClaimRow, ProfileRecord } from "./ProfileBoard.tsx";
-import type { PeriodPnl, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { PeriodPnl, PeriodPnlEstimate, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
 import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
@@ -44,7 +44,7 @@ type Range = "1w" | "1m" | "all";
 type Period = Readonly<{
   range: Range;
   setRange: (value: Range) => void;
-  result: Loadable<PeriodPnl>;
+  result: Loadable<PeriodPnl & { estimate?: PeriodPnlEstimate }>;
   retry: () => void;
 }>;
 const ranges = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
@@ -58,12 +58,15 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   if (period && period.range !== "all") {
     const { result } = period;
     const slice = result.status === "ready" ? result.value : null;
-    const total = pnlFigure(slice?.total_usd ?? null, hidden);
-    const realized = pnlFigure(slice?.realized_usd ?? null, hidden);
-    const unrealized = pnlFigure(slice?.unrealized_change_usd ?? null, hidden);
-    // The period response carries no reason (an unpriced trade, a transfer, a missing price), so none is guessed.
+    // Owner rule: never blank. Without an exact total, show the total of the coins Blast can value.
+    const estimate = slice && slice.total_usd === null ? slice.estimate ?? null : null;
+    const figures = estimate ?? slice;
+    const total = pnlFigure(figures?.total_usd ?? null, hidden);
+    const realized = pnlFigure(figures?.realized_usd ?? null, hidden);
+    const unrealized = pnlFigure(figures?.unrealized_change_usd ?? null, hidden);
     return { slice, total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
-      failed: readFailure(result), value: null, excluded: [] as readonly string[], untotaled: slice !== null && slice.total_usd === null };
+      failed: readFailure(result), value: null, excluded: estimate?.excluded ?? [], approximate: estimate !== null,
+      untotaled: slice !== null && slice.total_usd === null && estimate === null };
   }
   const value = lifetime;
   const priced = value ? pricedTotals(value) : null;
@@ -75,7 +78,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
   const untotaled = value !== null && !syncing && totals?.total_usd === null;
-  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], untotaled };
+  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
 }
 
 function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCallsign: string) {
@@ -110,13 +113,15 @@ function coinList(symbols: readonly string[]) {
   return symbols.length <= 2 ? symbols.join(" and ") : symbols.slice(0, 2).join(", ") + " and " + (symbols.length - 2) + " more";
 }
 
-/** The coins a total leaves out, named on a badge; the reason is one tap away. */
-function excludedFlag({ excluded }: ReturnType<typeof recordState>) {
-  if (excluded.length === 0) return null;
-  const all = excluded.length === 1 ? excluded[0]! : excluded.slice(0, -1).join(", ") + " and " + excluded.at(-1);
-  const note = "Blast can’t value " + all + ", so " + (excluded.length === 1 ? "it is" : "they are") + " left out of this total.";
+/** The coins an approximate total skips, named on a badge; the reason is one tap away. */
+function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>) {
+  if (!approximate) return null;
+  const shown = excluded.length > 3 ? [...excluded.slice(0, 3), (excluded.length - 3) + " more"] : excluded;
+  const all = shown.length === 1 ? shown[0]! : shown.slice(0, -1).join(", ") + " and " + shown.at(-1);
+  const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
+    : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
   return <KitPopover>
-    <KitPopoverTrigger render={<TagButton variant="caution" />}>Excludes {coinList(excluded)}</KitPopoverTrigger>
+    <KitPopoverTrigger render={<TagButton />}>{excluded.length ? "Skips " + coinList(excluded) : "Approximate"}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
@@ -133,9 +138,11 @@ function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?:
   return syncing ? "Syncing wallet history…" : null;
 }
 
-function headline({ waiting, total }: ReturnType<typeof recordState>) {
+/** An approximate total reads "≈ +$1.20": the sign says it skips a coin, the tag says which. */
+function headline({ waiting, total, approximate }: ReturnType<typeof recordState>, hidden: boolean) {
   if (waiting) return <SkeletonText>••••••</SkeletonText>;
-  return total.text === NO_VALUE ? null : total.text;
+  if (total.text === NO_VALUE) return null;
+  return approximate && !hidden ? "≈\u00a0" + total.text : total.text;
 }
 
 function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
@@ -203,7 +210,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
     <ProfileRecord
       action={share}
       range={periodControls(own ? period : undefined, share)}
-      amount={headline(record)}
+      amount={headline(record, hidden)}
       claim={claimRow}
       label={recordLabel(own, period)}
       second={breakdown(record, Boolean(selected))}
@@ -223,7 +230,7 @@ function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, sel
     note: hidden ? null : note,
     status: quiet ? null : unavailableStatus(record, selected),
     flag: quiet ? null : excludedFlag(record),
-    tone: record.waiting || record.excluded.length ? null : record.total.tone,
+    tone: record.waiting ? null : record.total.tone,
     details: hidden ? null : results(record.value, owner),
   };
 }
