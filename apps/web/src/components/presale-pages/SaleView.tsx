@@ -60,6 +60,7 @@ import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
+import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
@@ -1483,6 +1484,7 @@ function TradingSale(props: TradingProps) {
   return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <CoinPageWallet />
+    <CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
@@ -1499,6 +1501,7 @@ function TradingSale(props: TradingProps) {
         <PresaleDetails {...props} metadata={details.metadata} />
       </div>
     </div>
+    </CoinPositionProvider>
   </div>;
 }
 
