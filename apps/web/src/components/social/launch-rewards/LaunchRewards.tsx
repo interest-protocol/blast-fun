@@ -24,6 +24,7 @@ import { ClaimButton } from "#web/components/social/claim/ClaimButton.tsx";
 
 import { browserMarketDependencies } from "../../launchpad/blast-infra-browser";
 import { shiftDecimal } from "../../launchpad/coin/coin-format";
+import { atLeastPow10, exactDecimal, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { describeReason } from "../../launchpad/coin/coin-view";
 import { LIFECYCLE_LABELS, quoteSymbol } from "../../launchpad/discovery/discovery-model";
 import { creatorCapsClaimTarget, launchClaimTarget, type ClaimTarget } from "../claim/claims";
@@ -45,6 +46,16 @@ function typeName(coinType: string): string {
 function amount(atoms: bigint, decimals: number | null, hidden: boolean): string {
   if (hidden) return "••••";
   return decimals === null ? NO_VALUE : earningAmount(shiftDecimal(atoms.toString(), -decimals));
+}
+
+/** A payout in a glance: whole amounts to 2 places, small ones to 4, rounded down, never "≈" (Jose: no decimal walls on Claims). */
+function payoutAmount(atoms: bigint, decimals: number | null, hidden: boolean): string {
+  if (hidden) return "••••";
+  if (decimals === null) return NO_VALUE;
+  const value = exactDecimal(shiftDecimal(atoms.toString(), -decimals));
+  if (value === null) return NO_VALUE;
+  if (!atLeastPow10(value, -4)) return "<0.0001";
+  return groupedExact(value, atLeastPow10(value, 0) ? 2 : 4, "floor");
 }
 
 function Pair({ meme, quote, row, hidden }: Readonly<{ meme: bigint; quote: bigint; row: Units; hidden: boolean }>) {
@@ -176,7 +187,7 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
           </div>
         ) : null}
       </div>
-      <DisclosureButton aria-controls={detailsId} aria-expanded={expanded} aria-label={`${units.memeSymbol} fee details`} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">Details</DisclosureButton>
+      <DisclosureButton aria-controls={detailsId} aria-expanded={expanded} aria-label={`${units.memeSymbol} fee details`} className={own.detailsToggle} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">Details</DisclosureButton>
       <Collapse id={detailsId} open={expanded}><div className={styles.details}>
         <Ledger label={row.vault ? "Bonding curve, until migration" : "Bonding curve"} share={row.curve} row={units} hidden={hidden} />
         {row.vault ? <Ledger label="Migration vault, since migration" share={row.vault} row={units} hidden={hidden} /> : null}
@@ -216,7 +227,7 @@ function Payout({ payout, hidden, wallet }: Readonly<{ payout: HolderPayout; hid
       <span className={styles.amounts}>
         {sides.length === 0 ? <span className={styles.localState}>{NO_VALUE}</span> : sides.map(([atoms, decimals, symbol]) => (
           <span className="num" key={symbol}>
-            <span className={styles.quantity}>+{amount(atoms, decimals, hidden)}</span> <span className={styles.symbol}>{symbol}</span>
+            <span className={styles.quantity}>+{payoutAmount(atoms, decimals, hidden)}</span> <span className={styles.symbol}>{symbol}</span>
           </span>
         ))}
       </span>

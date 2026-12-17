@@ -292,7 +292,8 @@ function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number):
   const remainingText = remainingVestingText(vesting.total, vesting.claimed);
   const right: HoldingRight =
     nowMs < vesting.cliff_end_ms
-      ? { kind: "figures", top: "Cliff", bottom: "ends", bottomAtMs: vesting.cliff_end_ms, tone: null }
+      // Time left reads faster than a date (Jose, 2026-12-17): "Cliff / ends in 2 mo".
+      ? { kind: "figures", top: "Cliff", bottom: `ends in ${roughTimeLeft(vesting.cliff_end_ms - nowMs)}`, tone: null }
       : claimable !== null && claimable.n > 0n
         ? {
           kind: "claim",
