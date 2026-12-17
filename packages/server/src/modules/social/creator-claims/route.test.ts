@@ -12,7 +12,7 @@ import { encodeCreatorClaimMessage, type CreatorRecipient, type LaunchState } fr
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import type { RateBucket, RateLimitDecision, RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
-import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, type CreatorCapsClaim } from "@blast/core/modules/social/contracts/creator-claims.ts";
+import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, CREATOR_LINKS_PATH, type CreatorCapsClaim } from "@blast/core/modules/social/contracts/creator-claims.ts";
 import { SOCIAL_ERRORS, type SocialErrorCode } from "@blast/core/modules/social/contracts/errors.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { SOCIAL_WALLET_SESSION_COOKIE } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
@@ -72,8 +72,13 @@ class MemoryLimiter implements RateLimitPort {
 
 const rows = <Row extends QueryResultRow>(list: Row[]): QueryResult<Row> => ({ rows: list, rowCount: list.length, command: "SELECT", oid: 0, fields: [] });
 
+const METADATA_CAP = `0x${"ca".repeat(32)}`;
+
 function launchOf(recipient: CreatorRecipient): LaunchState {
-  return { objectId: LAUNCH_ID, initialSharedVersion: "41", mutable: true, memeType: MEME, quoteType: "0x2::sui::SUI", creatorRecipient: recipient } as unknown as LaunchState;
+  return {
+    objectId: LAUNCH_ID, initialSharedVersion: "41", mutable: true, memeType: MEME, quoteType: "0x2::sui::SUI", creatorRecipient: recipient,
+    creatorMetadataCapId: recipient === null ? METADATA_CAP : null,
+  } as unknown as LaunchState;
 }
 
 type Options = Readonly<{
@@ -88,6 +93,12 @@ type Options = Readonly<{
   chainKey?: Uint8Array;
   simulation?: CreatorCapsSimulation;
   sponsor?: (request: CreatorCapsSponsorRequest) => Promise<never>;
+  /** The account's wallets, as `readAccountAddresses` lists them. */
+  wallets?: readonly string[];
+  /** Who holds the claimed metadata cap. */
+  capOwner?: string;
+  /** The launch's Blast publication body; absent: none. */
+  draft?: Record<string, string>;
 }>;
 
 function harness(options: Options = {}) {
@@ -97,8 +108,21 @@ function harness(options: Options = {}) {
   const sponsored: CreatorCapsSponsorRequest[] = [];
   const minted: unknown[][] = [];
   const signed: Uint8Array[] = [];
+  let draft = options.draft;
+  // The published launch draft and the account's wallets: what the links editor reads and writes.
+  const linkQuery = (text: string, values: readonly unknown[]) => {
+    if (text.includes("SELECT mine.address")) return rows((options.wallets ?? []).map((address) => ({ address })));
+    const published = Boolean(draft) && values[0] === LAUNCH_ID;
+    if (text.startsWith("UPDATE social_launch_drafts SET body") && published) draft = { ...draft, ...JSON.parse(values[1] as string) };
+    if (text.startsWith("SELECT body FROM social_launch_drafts") || text.startsWith("UPDATE social_launch_drafts SET body")) {
+      return { ...rows(published ? [{ body: draft }] : []), command: "UPDATE" };
+    }
+    return null;
+  };
   const query = async (text: string, values: readonly unknown[] = []) => {
     const assignment = options.xAssignment;
+    const link = linkQuery(text, values);
+    if (link) return link;
     if (text.includes("d.creator_x_subject") && assignment) return rows([{
       launch_id: assignment.launchId, creator_x_subject: assignment.subject, creator_x_commitment: Buffer.from(assignment.commitment),
       coin_type: MEME, symbol: "MEME", logo_url: null,
@@ -136,6 +160,10 @@ function harness(options: Options = {}) {
       assert.equal(launchId, LAUNCH_ID);
       return options.launch === "absent" ? null : launchOf(options.recipient === undefined ? { kind: "account", accountCommitment: OWN } : options.recipient);
     },
+    async addressOwner(objectId) {
+      assert.equal(objectId, METADATA_CAP);
+      return options.capOwner ?? null;
+    },
     async signerPublicKeys() {
       const key = options.chainKey ?? signer?.publicKey;
       return key ? [Buffer.from(key).toString("hex")] : [];
@@ -166,6 +194,15 @@ function harness(options: Options = {}) {
   const auth = (as: "embedded" | "session" | "none"): Record<string, string> =>
     as === "embedded" ? { authorization: bearer() } : as === "session" ? { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${SESSION}`, "sec-fetch-site": "same-origin" } : {};
   return {
+    draft: () => draft,
+    links: (as: "embedded" | "session" | "none" = "embedded") =>
+      routes.readLinks(new Request(`${ORIGIN}${CREATOR_LINKS_PATH}?launch_id=${LAUNCH_ID}`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
+    editLinks: (body: unknown, as: "embedded" | "session" | "none" = "embedded") =>
+      routes.writeLinks(new Request(`${ORIGIN}${CREATOR_LINKS_PATH}`, {
+        method: "PUT",
+        headers: { origin: ORIGIN, "content-type": "application/json", ...auth(as) },
+        body: JSON.stringify(body),
+      }), testClient()),
     signer,
     built,
     sponsored,
@@ -416,4 +453,41 @@ test("the private inbox checks the live X link, assignment and current recipient
     assert.deepEqual(await (await harness({ ...options, ...override }).inbox()).json(), empty);
   }
   assert.deepEqual([h.minted, h.built, h.signed, h.sponsored], [[], [], [], []]);
+});
+
+test("whoever can claim the caps, or holds the claimed metadata cap, edits the launch's links; nobody else", async () => {
+  const draft = { name: "Meme", site: "https://old.example", x_handle: "old", telegram: "", docs_url: "", audit_url: "", tagline: "Kept" };
+  const empty = { launch_id: LAUNCH_ID, site: "https://old.example", x_handle: "old", telegram: "", docs_url: "", audit_url: "" };
+  // The account creator itself (its own commitment), before any claim.
+  const own = harness({ draft });
+  const read = await own.links();
+  assert.match(read.headers.get("cache-control") ?? "", /no-store/);
+  assert.deepEqual(await read.json(), empty);
+  const saved = await own.editLinks({ launch_id: LAUNCH_ID, site: "meme.example/docs", x_handle: "@meme_coin", telegram: null, docs_url: "" });
+  assert.deepEqual(await saved.json(), { ...empty, site: "https://meme.example/docs", x_handle: "meme_coin" });
+  assert.deepEqual(own.draft(), { ...draft, site: "https://meme.example/docs", x_handle: "meme_coin", telegram: "", docs_url: "" });
+
+  // An address creator's own wallet, and the wallet holding the claimed metadata cap.
+  assert.equal((await harness({ draft, recipient: { kind: "address", address: SESSION_WALLET }, wallets: [SESSION_WALLET] }).links("session")).status, 200);
+  assert.equal((await harness({ draft, recipient: null, capOwner: EMBEDDED, wallets: [EMBEDDED] }).links()).status, 200);
+
+  // Anyone else: another account's commitment, another address, a cap held elsewhere or not at all.
+  for (const options of [
+    { draft, recipient: { kind: "account", accountCommitment: OTHER } },
+    { draft, recipient: { kind: "address", address: SESSION_WALLET }, wallets: [EMBEDDED] },
+    { draft, recipient: null, capOwner: SESSION_WALLET, wallets: [EMBEDDED] },
+    { draft, recipient: null, wallets: [EMBEDDED] },
+  ] satisfies Options[]) {
+    const h = harness(options);
+    await assertError(await h.links(), "not_creator_recipient");
+    await assertError(await h.editLinks({ launch_id: LAUNCH_ID, site: "evil.example" }), "not_creator_recipient");
+    assert.deepEqual(h.draft(), draft);
+  }
+
+  await assertError(await harness({}).links(), "not_found");
+  await assertError(await harness({ draft, launch: "absent" }).links(), "not_found");
+  await assertError(await own.links("none"), "unauthorized");
+  await assertError(await own.editLinks({ launch_id: LAUNCH_ID, site: "not a link" }), "invalid_link");
+  await assertError(await own.editLinks({ launch_id: LAUNCH_ID, tagline: "not a link field" }), "invalid_request");
+  await assertError(await own.editLinks({ launch_id: "0x1", site: "" }), "invalid_request");
 });
