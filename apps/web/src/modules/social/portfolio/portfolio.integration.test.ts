@@ -1500,7 +1500,7 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
 });
 
 test("PnL values a Blast curve trade at its own quote stamp when wallet evidence has no price; other venues stay unpriced", { skip }, async () => {
-  await withFixture(async ({ admin, getPnl }) => {
+  await withFixture(async ({ admin, getHistory, getPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1514,10 +1514,16 @@ test("PnL values a Blast curve trade at its own quote stamp when wallet evidence
     // Routed through another coin: the wallet paid SUI, so no settlement proves the curve's quote leg.
     await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements WHERE checkpoint=$1", [buy.checkpoint]);
     assert.equal(await total(), "200.00");
+    // A delivery the wallet did not sign (an opening delivery, a vault execution) is not its own trade.
+    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=$2 WHERE checkpoint=$1", [buy.checkpoint, W.kai]);
+    assert.equal(await total(), null);
+    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender=actor WHERE checkpoint=$1", [buy.checkpoint]);
     // Settled in a pool-priced quote: the settlement has no oracle value, so the stamp prices its amount.
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET usd_value=NULL, quote_amount=250000000 WHERE checkpoint=$1", [sale.checkpoint]);
     assert.equal(await total(), "-50.00");
     assert.equal((await (await getPnl({ authorization: NOVA }, "?period=1w")).json()).total_usd, "-50.00");
+    const exit = (await (await getHistory({ authorization: NOVA })).json()).events.find((e: { kind: string }) => e.kind === "trade_sell");
+    assert.deepEqual([exit.settlement, exit.quote_atoms, exit.usd_value], ["wallet", "250000000", "249.999999500000001"], "History shows the value PnL counts");
     // A settlement in another coin cannot borrow this quote's stamp.
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET quote_type=$2 WHERE checkpoint=$1", [sale.checkpoint, SUI]);
     assert.equal(await total(), null);
