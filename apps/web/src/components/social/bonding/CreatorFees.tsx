@@ -33,6 +33,8 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
+import { CreatorLinksEditor } from "./CreatorLinks.tsx";
+
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
@@ -135,10 +137,13 @@ function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePan
   const active = viewer.signedIn && !viewer.sessionPending;
   return <div className={styles.creatorTitle}>
     <h2><span><CreatorIcon /></span>Creator</h2>
-    {active && setup && metadataCapId && units.coinType && <Suspense fallback={null}>
-      <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
-        target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
-    </Suspense>}
+    {active && <span className={styles.creatorActions}>
+      {setup && metadataCapId && units.coinType && <Suspense fallback={null}>
+        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
+          target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
+      </Suspense>}
+      <CreatorLinksEditor key={walletIdentityScope(viewer)} launchId={launch.launchId} visible={visible} />
+    </span>}
   </div>;
 }
 

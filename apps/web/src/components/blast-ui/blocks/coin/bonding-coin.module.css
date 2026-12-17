@@ -395,6 +395,9 @@
 .creatorTitle { min-block-size: 2.75rem; }
 .creatorFees .creatorTitle button { margin-inline-end: -.5rem; padding-inline: .5rem; min-block-size: 2.75rem; }
 .creatorTitle button svg { inline-size: 1rem; block-size: 1rem; }
+.creatorActions { display: flex; align-items: center; gap: .25rem; }
+.creatorActions:empty { display: none; }
+.creatorFees .creatorTitle .creatorActions button:not(:last-child) { margin-inline-end: 0; }
 .feeDelay, .creatorTitle {
   display: flex;
   flex-wrap: wrap;

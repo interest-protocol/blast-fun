@@ -191,6 +191,7 @@ export const queryKeys = {
     creatorNotices: (accountId: string | null, wallet: string | null | undefined, source: "wallet" | "account" | "inbox" | "peek") =>
       [ROOT, "me", "claims", "creator-notices", accountId, wallet, source] as const,
     creatorCaps: (viewer: string, launchId: string) => [ROOT, "me", "creator-caps", viewer, launchId] as const,
+    creatorLinks: (viewer: string, launchId: string) => [ROOT, "me", "creator-links", viewer, launchId] as const,
     walletPreview: (user: string, session: string, address: string) => [ROOT, "me", "wallet-preview", user, session, address] as const,
     walletIdentity: (viewer: string) => [ROOT, "me", "wallet", "identity", viewer] as const,
     /** `GET /api/social/me/portfolio`: the gold card, positions, P&L. */

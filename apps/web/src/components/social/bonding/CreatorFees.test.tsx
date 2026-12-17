@@ -7,7 +7,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ClaimPath } from "#web/components/social/claim/claims.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const capOwner = normalizeSuiAddress("0x2");
 const launchId = normalizeSuiAddress("0x3");
@@ -32,6 +32,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { FeedOverlaysProvider } = await import("#web/components/social/feed-ui/shell-bridge.tsx");
+const { PortalHost } = await import("#web/components/ui-libraries/portal.ts");
 const { CreatorFees } = await import("./CreatorFees.tsx");
 
 test("only the assigned account can claim rights and the fee-cap wallet can withdraw", async (t) => {
@@ -260,4 +261,85 @@ test("listed trader volume uses the swap's own quote and only falls back to USDC
   assert.equal(executionUsd("2.89", CREATE_QUOTE_TYPE, paid), "2.89");
   assert.equal(executionUsd(undefined, CREATE_QUOTE_TYPE, paid), "3.14");
   assert.equal(executionUsd(undefined, SUI_COIN_TYPE, paid), null);
+});
+
+test("the creator, and only the creator, edits the coin's links from the card", async (t) => {
+  const observer = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class extends observer {
+    constructor(callback: IntersectionObserverCallback) {
+      super(callback);
+      queueMicrotask(() => callback([{ isIntersecting: true } as IntersectionObserverEntry], this));
+    }
+  };
+  t.after(() => { globalThis.IntersectionObserver = observer; });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  let refreshed = 0;
+  const saved: unknown[] = [];
+  let links = { launch_id: launchId, site: "https://x69.example", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" };
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const path = new URL(input, "http://localhost").pathname;
+    const account = new Headers(init.headers).get("authorization");
+    if (path !== "/api/social/me/creator-links") return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    if (account !== "Bearer recipient") return Response.json({ error: { code: "not_creator_recipient" } }, { status: 403 });
+    if (init.method === "PUT") {
+      const body = JSON.parse(String(init.body));
+      saved.push(body);
+      links = { ...links, ...body, site: `https://${body.site}` };
+    }
+    return Response.json(links);
+  });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const router = { bfcacheId: "test", push() {}, replace() {}, back() {}, forward() {}, prefetch() {}, hmrRefresh() {}, refresh() { refreshed += 1; } };
+  async function render(account: "launcher" | "recipient") {
+    await act(async () => root.render(
+      <AppRouterContext.Provider value={router}>
+        <QueryProvider client={client}>
+          <SocialViewerProvider signedIn sessionIdentity={account} getAccessToken={async () => account}>
+            <ShellActionsProvider>
+              <FeedOverlaysProvider value={{ claimPath: async () => ({ status: "confirmed", digest: "1".repeat(32) }) }}>
+                <PortalHost value={container}>
+                  <CreatorFees launch={{ launchId, name: "Test" }} recipientPending capId={null} expected={null}
+                    units={{ symbol: "TEST", memeDecimals: 9, quoteSymbol: "SUI", quoteDecimals: 9, quoteType: SUI_COIN_TYPE }} />
+                </PortalHost>
+              </FeedOverlaysProvider>
+            </ShellActionsProvider>
+          </SocialViewerProvider>
+        </QueryProvider>
+      </AppRouterContext.Provider>,
+    ));
+    await act(async () => settleQueries(client));
+  }
+  const trigger = () => container.querySelector<HTMLButtonElement>('button[aria-label="Edit coin links"]');
+
+  await render("launcher");
+  assert.equal(trigger(), null, "someone who can't claim sees no links editor");
+
+  await render("recipient");
+  await waitFor(trigger, "the creator's links button");
+  await act(async () => {
+    const open = trigger()!;
+    open.dispatchEvent(testEvent("pointerdown", { button: 0, pointerType: "mouse" }));
+    open.dispatchEvent(testEvent("mousedown", { button: 0 }));
+    open.dispatchEvent(testEvent("pointerup", { button: 0, pointerType: "mouse" }));
+    open.dispatchEvent(testEvent("mouseup", { button: 0 }));
+    open.dispatchEvent(testEvent("click", { button: 0, detail: 1 } as never));
+  });
+  // The form starts from the stored links, without the scheme.
+  const site = await waitFor(() => [...document.querySelectorAll<HTMLInputElement>("input")].find((field) => field.value === "x69.example"), "the stored website");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(site, "x69.fun");
+    site.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => site.form!.requestSubmit());
+  await act(async () => settleQueries(client));
+  await waitFor(() => saved.length === 1, "the save");
+  assert.deepEqual(saved[0], { launch_id: launchId, site: "x69.fun", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" });
+  assert.equal(refreshed, 1, "the page rereads its links");
 });
