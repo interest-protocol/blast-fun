@@ -69,7 +69,7 @@ function WorkspacePostRow({ item, summary, nowMs, onRead, assetAction }: Readonl
   return <li className={styles.item} data-workspace-post={item.entry_id}>
     <article className={clsx(styles.row, styles.postCols, styles.workspacePost)}>
       <PostAuthor handle item={item} />
-      <ButtonBase className={clsx(styles.postSummary, styles.workspaceRead)} onClick={onRead} aria-label={`Read post ${item.entry_id}`}>
+      <ButtonBase className={clsx(styles.postSummary, styles.workspaceRead)} onClick={onRead} aria-label={`Read thesis ${item.entry_id}`}>
         {item.pinned ? <small>Pinned by Blast</small> : null}
         <span>{summary}{item.presale ? ` · ${item.presale.symbol}` : ""}{item.presale?.verified_team ? <>{"\u00a0"}<CoinVerifiedMark size="sm" /></> : null}</span>
         {item.why ? <small>{item.why.text}</small> : null}
@@ -98,11 +98,11 @@ export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedP
   const delayed = (query.data.asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS;
   return <TableCard timing={delayed || query.isError || query.isPlaceholderData ? "pending" : "settled"} asOf={query.data.asOf?.timestamp_ms} maxAgeMs={SOCIAL_FEED_DELAYED_LAG_MS}>
     {delayed ? <p className={styles.marketNotice} role="status">Activity is delayed.</p> : null}
-    {query.isError ? <p className={styles.marketNotice} role="alert">Posts couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
+    {query.isError ? <p className={styles.marketNotice} role="alert">Theses couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
     {items.length === 0 ? <EmptyState icon={<PeopleIcon />} listEmpty title="No theses yet">New theses from the community will appear here.</EmptyState> : <>
-      <div aria-hidden="true" className={clsx(styles.listHead, styles.postCols)}><span>Author</span><span>Post</span><span className={styles.postCoin}>Coin</span><span className={styles.hEnd}>Time</span></div>
-      <ol aria-label="Posts" aria-busy={query.isFetching || undefined} className={styles.list}>{items.slice(pagination.start, pagination.start + pagination.rows).map(item => <PostRow item={item} nowMs={nowMs} key={item.entry_id} />)}</ol>
+      <div aria-hidden="true" className={clsx(styles.listHead, styles.postCols)}><span>Author</span><span>Thesis</span><span className={styles.postCoin}>Coin</span><span className={styles.hEnd}>Time</span></div>
+      <ol aria-label="Theses" aria-busy={query.isFetching || undefined} className={styles.list}>{items.slice(pagination.start, pagination.start + pagination.rows).map(item => <PostRow item={item} nowMs={nowMs} key={item.entry_id} />)}</ol>
     </>}
-    {items.length > 0 ? <TableFooter pending={query.isFetching} what="posts" {...pagination} onPage={page => void onPage(page)} /> : null}
+    {items.length > 0 ? <TableFooter pending={query.isFetching} what="theses" {...pagination} onPage={page => void onPage(page)} /> : null}
   </TableCard>;
 }

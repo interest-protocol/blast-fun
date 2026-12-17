@@ -326,7 +326,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
             />
           </>
         )}
-        action={post.call?.result ? { ...action, badge: post.call.result } : action}
+        action={action}
         body={post.why}
         extra={(
           <>

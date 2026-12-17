@@ -104,13 +104,16 @@
   height: 1.5rem;
   padding-inline: 0.5rem;
   border-radius: var(--rd-xs);
-  background: var(--up-soft);
-  color: var(--up);
+  background: var(--chip);
+  color: var(--ink);
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.5rem;
   letter-spacing: 0;
 }
+
+.badge[data-k="up"] { background: var(--up-soft); color: var(--up); }
+.badge[data-k="down"] { background: var(--down-soft); color: var(--down); }
 
 .body {
   display: block;
@@ -250,13 +253,14 @@
 }
 
 /* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
+/* The actions and the buy stay one group on the right edge: when the line is short the whole group
+   drops under the evidence, so the buy never moves within it. */
 .footer {
   display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.25rem 0.5rem;
+  gap: 0.5rem;
   margin-inline-start: auto;
 }
 
@@ -307,8 +311,9 @@
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
-[data-blast-ui] :is(.list, .flat) > :last-child:global(.hp),
-[data-blast-ui] :is(.list, .flat) > :last-child :global(.hp) { box-shadow: none; }
+[data-blast-ui] .list > :last-child:global(.hp),
+[data-blast-ui] .list > :last-child :global(.hp),
+[data-blast-ui] .flat :global(.hp):last-of-type { box-shadow: none; }
 
 /* Inside the clipped surface the focus ring draws inward. */
 [data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):focus-visible) { outline-offset: -0.125rem; }
@@ -353,3 +358,8 @@
   .compact .stat { align-items: flex-start; text-align: left; }
 }
 
+
+/* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
+@media (max-width: 360px) {
+  [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
+}

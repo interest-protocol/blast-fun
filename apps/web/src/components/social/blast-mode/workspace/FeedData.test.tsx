@@ -221,7 +221,7 @@ test("Feed keeps ranked mixed rows, inspects in place, and Add reuses a canonica
     );
     assert.match(document.body.textContent ?? "", /Pinned by Blast/);
     assert.match(document.body.textContent ?? "", /claim/i);
-    await page.click("Read post a:5000:1:0:0");
+    await page.click("Read thesis a:5000:1:0:0");
     assert.ok(document.querySelector('[role="dialog"][aria-labelledby]'));
     assert.ok(document.querySelector('[data-entry-id="a:5000:1:0:0"]'));
     assert.ok(
@@ -304,7 +304,7 @@ test("Feed restores opaque pages and the nearest surviving anchor while preservi
     assert.equal(page.store.getSnapshot().data.controls.Feed.page, 2);
     assert.match(document.body.textContent ?? "", /Activity is delayed/);
     failed = true;
-    await page.click("Refresh posts");
+    await page.click("Refresh theses");
     assert.match(
       document.body.textContent ?? "",
       /Showing the previous result/,

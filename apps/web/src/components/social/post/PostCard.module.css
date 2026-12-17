@@ -250,7 +250,10 @@ a.name:active { opacity: .6; } /* the gate's `.prow a.n` */
  * the who-came-through line sits on the last line at every width.
  */
 .thesis { min-width: 0; }
-.thesis .lead { width: 2.5rem; height: 2.5rem; }
+.thesis .lead { position: relative; width: 2.5rem; height: 2.5rem; }
+@media (pointer: coarse) {
+  .thesis .lead::after { content: ""; position: absolute; inset: -2px; }
+}
 .thesis .thru { display: inline-flex; }
 .thesis .sub { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
 .skeleton { display: contents; }

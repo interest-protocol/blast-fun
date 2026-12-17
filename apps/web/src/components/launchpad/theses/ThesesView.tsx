@@ -152,7 +152,7 @@ export function ThesesView({
                   if (!state.loadingMore) onMore();
                 }}
               >
-                {state.loadingMore ? <LoadingIndicator label="Loading more thesis">Show more theses</LoadingIndicator> : "Show more theses"}
+                {state.loadingMore ? <LoadingIndicator label="Loading more theses">Show more theses</LoadingIndicator> : "Show more theses"}
               </ButtonBase>
             ) : null}
           </>

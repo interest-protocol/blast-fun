@@ -23,7 +23,7 @@ export function PostsRail({ traded }: Readonly<{ traded: readonly RailCoin[] }>)
               <PostArt logo={coin.logo} small symbol={coin.symbol} />
               <span aria-hidden="true" className="hp-rn">
                 <b>{`$${coin.symbol}`}</b>
-                <small>{tradesWords(coin.trades)}</small>
+                <small>{tradesWords(coin.trades, coin.window)}</small>
               </span>
               <span aria-hidden="true" className="hp-rv num">
                 <span className={coin.marketCap && coin.standout?.marketCap ? standout.emphasis : undefined}>{coin.marketCap ?? ""}</span>

@@ -123,10 +123,10 @@ export const PHONE_POSTS: readonly PostView[] = [
 
 /** The desktop rail's "Most traded": the coins on Launches with the most trades in the window. */
 export const BOARD_TRADED: readonly RailCoin[] = [
-  { key: "SNOW", symbol: "SNOW", logo: null, toneKey: "SNOW", href: "#snow", trades: 412, marketCap: "$52.1K", change: {"text": "+8.1%", "dir": "up"}, label: "SNOW, 412 trades, market cap $52.1K, +8.1%" },
-  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", trades: 268, marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, standout: { change: true }, label: "STONE, 268 trades, market cap $48.2K, +12.4%" },
-  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", trades: 139, marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, standout: { marketCap: true }, label: "AUG, 139 trades, market cap $148K, +3.8%" },
-  { key: "JOEY", symbol: "JOEY", logo: null, toneKey: "JOEY", href: "#joey", trades: 1, marketCap: "$8.9K", change: {"text": "−6.2%", "dir": "down"}, label: "JOEY, 1 trade, market cap $8.9K, −6.2%" },
+  { key: "SNOW", symbol: "SNOW", logo: null, toneKey: "SNOW", href: "#snow", trades: 412, window: "24h", marketCap: "$52.1K", change: {"text": "+8.1%", "dir": "up"}, label: "SNOW, 412 trades in 24h, market cap $52.1K, +8.1%" },
+  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", trades: 268, window: "24h", marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, standout: { change: true }, label: "STONE, 268 trades in 24h, market cap $48.2K, +12.4%" },
+  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", trades: 139, window: "24h", marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, standout: { marketCap: true }, label: "AUG, 139 trades in 24h, market cap $148K, +3.8%" },
+  { key: "JOEY", symbol: "JOEY", logo: null, toneKey: "JOEY", href: "#joey", trades: 1, window: "24h", marketCap: "$8.9K", change: {"text": "−6.2%", "dir": "down"}, label: "JOEY, 1 trade in 24h, market cap $8.9K, −6.2%" },
 ];
 
 /*

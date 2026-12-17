@@ -18,6 +18,8 @@ export type ThesisAction = Readonly<{
   tone?: "up" | "down" | "";
   /** A short figure after the words ("3.2×" since the thesis). */
   badge?: ReactNode;
+  /** The badge's colour: green a gain, red a loss, ink when unknown. */
+  badgeTone?: "up" | "down";
 }>;
 
 /** Opens the thesis in place (Home): the action and words become the row's press target. */
@@ -64,7 +66,7 @@ export function ThesisPost({
   actions?: ReactNode;
   /** The one-tap buy or the call to action, its edge on the well's. */
   buy?: ReactNode;
-  /** A read-only rocket count, when the list has no rocket control. */
+  /** A read-only rocket count, when the list has no rocket control; none at zero, as on Home. */
   rockets?: number | null;
   /** Small words on the last line's right (a revision time). */
   aside?: ReactNode;
@@ -117,7 +119,7 @@ function ThesisHead({ author, verified, time, tags, end, heading }: Readonly<{
 function ThesisTail({ lead, rockets, actions, aside, buy }: Readonly<{
   lead?: ReactNode; rockets?: number | null; actions?: ReactNode; aside?: ReactNode; buy?: ReactNode;
 }>) {
-  const left = lead ?? (rockets == null ? null : (
+  const left = lead ?? (!rockets ? null : (
     <span className={styles.rockets}>
       <RocketIcon className={styles.icon} />
       <span className="num">{rockets}</span>
@@ -143,7 +145,7 @@ function ThesisWords({ action, body, press }: Readonly<{ action?: ThesisAction |
       {action ? (
         <span className={clsx(styles.action, "num")} data-k={action.tone ?? ""}>
           {action.text}
-          {action.badge ? <span className={styles.badge}>{action.badge}</span> : null}
+          {action.badge ? <span className={styles.badge} data-k={action.badgeTone}>{action.badge}</span> : null}
         </span>
       ) : null}
       {body ? <span className={clsx(styles.body, press && styles.clamp)}>{body}</span> : null}

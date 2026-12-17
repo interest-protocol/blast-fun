@@ -86,20 +86,13 @@ async function point(post: Locator) {
 }
 
 for (const frame of FRAMES) {
-  test(`${frame}: the Posts tab shows the stub's posts, newest first`, async (t) => {
+  test(`${frame}: the Theses tab shows the stub's theses, newest first, and no board signals`, async (t) => {
     const posts = await openPosts(t, frame);
     if (!posts) return;
-    await eventually(async () => (await posts.ids()).length === 3, "three posts");
+    await eventually(async () => (await posts.ids()).length === 3, "three theses");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
-    const signals = posts.panel.getByRole("article", { name: /bonding curve/ });
-    const first = signals.first();
-    await first.waitFor();
-    assert.match(await first.innerText(), /Trading picked up in 5m|Near graduation/);
-    await signals.filter({ hasText: "Near graduation" }).first().waitFor();
-    assert.match((await first.getByRole("link").getAttribute("href")) ?? "", /^\/coin\//);
-    await first.getByRole("button", { name: /^Quick buy/ }).waitFor();
-    await posts.page.getByRole("tab", { name: "Latest", exact: true }).click();
-    assert.equal(await signals.count(), 0);
+    // Theses are the one object: no bonding-curve signal cards between them.
+    assert.equal(await posts.panel.getByRole("article", { name: /bonding curve/ }).count(), 0);
     // Both frames draw the headline, then the post's words.
     assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
   });
@@ -234,7 +227,7 @@ test("desktop: the rail aligns with the first thesis and lists the most traded c
   assert.ok(posts, "Posts must be mounted");
   const rail = posts.page.getByRole("complementary", { name: "Most traded coins" });
   await rail.getByRole("heading", { name: "Most traded" }).waitFor();
-  const moon = rail.getByRole("link", { name: /, [\d,]+ trades?, / }).first();
+  const moon = rail.getByRole("link", { name: /, [\d,]+ trades? in \w+, / }).first();
   await moon.waitFor();
   const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
   assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));

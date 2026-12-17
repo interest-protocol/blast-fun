@@ -154,7 +154,7 @@ function FeedResult({
       <LoadFailed onRetry={() => void read.refetch()} title="Theses could not load" />
     ) : (
       <div role="status" aria-label="Loading theses" aria-busy="true">
-        <SkeletonText>Post author, summary and asset</SkeletonText>
+        <SkeletonText>Thesis author, summary and asset</SkeletonText>
       </div>
     );
   return (
@@ -163,9 +163,9 @@ function FeedResult({
         <span className={styles.note}>For you</span>
         <RefreshButton
           busy={read.isFetching}
-          label="Refresh posts"
+          label="Refresh theses"
           onRefresh={() => void read.refetch()}
-          title="Refresh posts"
+          title="Refresh theses"
         />
       </div>
       {read.data.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && (
@@ -175,7 +175,7 @@ function FeedResult({
         <RefreshFailed onRetry={() => void read.refetch()} title="Theses could not refresh" />
       )}
       {assets.isError && (
-        <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry assets" title="Assets could not load">Posts are still shown.</RefreshFailed>
+        <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry assets" title="Assets could not load">Theses are still shown.</RefreshFailed>
       )}
       <FeedRows
         items={items}
@@ -190,7 +190,7 @@ function FeedResult({
       )}
       <div className={styles.footer}>
         <Pager
-          what="posts"
+          what="theses"
           page={page}
           pages={Math.max(
             page,
@@ -215,7 +215,7 @@ function FeedResult({
               variant="detail"
             />
           ) : (
-            <p>Activity from a newer post type.</p>
+            <p>This thesis needs a newer version of Blast.</p>
           ))}
       </Sheet>
     </>

@@ -91,7 +91,7 @@ function toggledPeople(enabled: boolean, filters: TradeFilters, on: boolean) {
   return { enabled: Object.values(next.groups).some(Boolean) || next.posts, filters: next };
 }
 
-/** "Calls & theses" from the Overlays menu: from off it shows only notable people's theses; on, it flips posts. */
+/** "Theses" from the Overlays menu: from off it shows only notable people's theses; on, it flips posts. */
 function toggledTheses(enabled: boolean, filters: TradeFilters, on: boolean) {
   if (!enabled) return { enabled: on, filters: { ...DEFAULT_TRADE_FILTERS, buy: false, sell: false, posts: true } };
   const next = { ...filters, posts: on };
@@ -171,10 +171,10 @@ function chartTradesReady(page: HomeThreadPage | null, filters: TradeFilters, ra
 }
 
 function ChartPostStatus({ read }: Readonly<{ read: ReturnType<typeof useCoinRead<HomeDiscussionPage | null>> }>) {
-  if (read.status === "pending") return <div role="status" aria-label="Loading chart calls and theses"><SkeletonText>Calls and theses</SkeletonText></div>;
+  if (read.status === "pending") return <div role="status" aria-label="Loading chart theses"><SkeletonText>Theses</SkeletonText></div>;
   if (read.status === "error") return <p role="alert" className={styles.note}>Theses could not load. <Button variant="ghost" size="sm" onClick={read.retry}>Retry theses</Button></p>;
-  if (!read.value) return <p role="status" className={styles.note}>Calls and theses unavailable for this market.</p>;
-  return read.value.as_of.lag_ms > 60_000 ? <p role="status" className={styles.note}>Calls and theses may be delayed.</p> : null;
+  if (!read.value) return <p role="status" className={styles.note}>Theses unavailable for this market.</p>;
+  return read.value.as_of.lag_ms > 60_000 ? <p role="status" className={styles.note}>Theses may be delayed.</p> : null;
 }
 
 /**
@@ -256,7 +256,7 @@ function OverlaysControl({ enabled, setEnabled, filters, setFilters, signedIn, p
           <label className={styles.option}><Checkbox checked={signedIn && mine} disabled={!signedIn} onChange={event => onMine(event.currentTarget.checked)} /><span className={styles.layerName}><span aria-hidden="true" className={styles.dot} />My trades{!signedIn && <small>Sign in to show your trades</small>}</span></label>
           <label className={styles.option}><Checkbox checked={big} onChange={event => onBig(event.currentTarget.checked)} /><span className={styles.layerName}>Big trades &gt;$1K</span></label>
           <label className={styles.option}><Checkbox checked={people} disabled={!signedIn} onChange={event => onPeople(event.currentTarget.checked)} /><span className={styles.layerName}><span aria-hidden="true" className={styles.dots}><span /><span /></span>People you follow{!signedIn && <small>Sign in to use Following</small>}</span></label>
-          <label className={styles.option}><Checkbox checked={theses} disabled={!postsAvailable} onChange={event => onTheses(event.currentTarget.checked)} /><span className={styles.layerName}>Calls &amp; theses{!postsAvailable && <small>No post source for this coin</small>}</span></label>
+          <label className={styles.option}><Checkbox checked={theses} disabled={!postsAvailable} onChange={event => onTheses(event.currentTarget.checked)} /><span className={styles.layerName}>Theses{!postsAvailable && <small>No theses for this coin</small>}</span></label>
         </fieldset>
         <fieldset className={styles.options}><legend>People · match any selected group</legend>
           <label className={styles.option}><Checkbox checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} /><strong>Show people&apos;s trades</strong></label>

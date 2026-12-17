@@ -78,7 +78,7 @@ test("loading, empty, stale and unavailable theses say so in words; a failed pag
   const failedPage = { ...stateOf([DUPLICATE], "next"), moreError: "More theses couldn’t load. Try again." };
   assert.match(text(render(failedPage)), /Graduation looks near for Alpha\. .*More theses couldn’t load/);
   const loadingMore = render({ ...stateOf([DUPLICATE], "next"), loadingMore: true });
-  assert.match(loadingMore, /aria-label="Loading more thesis"/);
+  assert.match(loadingMore, /aria-label="Loading more theses"/);
 });
 
 function form(overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) {

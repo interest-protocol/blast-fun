@@ -93,13 +93,14 @@ test("§3.8 big commit: Big blast, the wallet's gradient and short address, no n
   assert.doesNotMatch(html, /class="body"/);
 });
 
-test("§3.4 call: Called with its 4.2× badge, the words, then the well with the price now and the result, View presale", () => {
+test("§3.4 call: Called, the words, then the well with the price now and the result (shown once), View presale", () => {
   const presale = fixturePresale({
     symbol: "KSTL", name: "Kestrel", lifecycle: "migrated",
     market: { presale_price_usd: "0.0005", price_usd: "0.0021", price_as_of_ms: FIXTURE_NOW, multiple: "4.2000" },
   });
   const html = card(feedItem({ call: true, presale, do_the_same: { kind: "commit", enabled: false, label: "View presale", href: `/presale/${presale.presale_id}` } }));
-  assert.match(html, /<span class="action num" data-k="">Called( \$[^<]+)?<span class="badge">4\.2×<\/span><\/span>/);
+  assert.match(html, /<span class="action num" data-k="">Called( \$[^<]+)?<\/span>/);
+  assert.equal(html.match(/4\.2×/g)?.length, 1, "the result is not repeated");
   assert.match(html, /<a aria-label="\$KSTL, Kestrel" class="well compact link"[^>]*>.*<small>Now<\/small><b class="num">\$0\.0021<\/b>.*<small>Since<\/small><b class="num up">4\.2×<\/b>/s);
   assert.match(html, ctaLink("View presale", "\\/presale\\/0x(ab)+"));
   // The words come before the well.

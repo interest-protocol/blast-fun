@@ -8,7 +8,7 @@ import standout from "../Standout.module.css";
 
 function coin(key: string, dir: "up" | "down"): RailCoin {
   return {
-    key, symbol: key, logo: null, toneKey: key, href: `/coin/${key}`, trades: 12, marketCap: "$10K",
+    key, symbol: key, logo: null, toneKey: key, href: `/coin/${key}`, trades: 12, window: "24h", marketCap: "$10K",
     change: { text: dir === "up" ? "+40%" : "−40%", dir }, standout: { change: true, marketCap: true }, label: key,
   };
 }

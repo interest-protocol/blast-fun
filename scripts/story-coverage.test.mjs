@@ -13,7 +13,11 @@ test('new component, missing variant and unrelated fixture fail', () => {
 });
 test('existing controls do not license a new untested state', () => {
   assert.deepEqual(storyIssues(file, src, src.replace('"up"', '"flat" | "up"'), () => story), ['Add an example for the new variant Badge tone=flat.']);
-  assert.match(storyIssues(file.replace('.tsx','.example.tsx'), story, '', () => '')[0], /badge-up/);
+  assert.match(storyIssues(file.replace('.tsx','.example.tsx'), story, '', () => src)[0], /badge-up/);
+});
+test('a removed component takes its examples with it', () => {
+  assert.deepEqual(storyIssues(file.replace('.tsx','.example.tsx'), story, '', () => ''), []);
+  assert.match(storyIssues(file.replace('.tsx','.example.tsx'), story, story.replace('badge-up', 'badge-x'), () => '')[0], /badge-up/);
 });
 test('new presentation belongs to the shared catalog, helpers stay with their owner', () => {
   assert.match(storyIssues(file.replace('blast-ui/kit','feature'), '', src, () => '')[0], /blast-ui/);

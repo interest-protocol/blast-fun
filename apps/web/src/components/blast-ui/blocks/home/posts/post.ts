@@ -97,7 +97,7 @@ export type PostHandlers = Readonly<{
 }>;
 
 /** The rail's "Most traded" row: a coin on Launches and how many trades it had in the window. */
-export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
+export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {
@@ -132,6 +132,7 @@ export function newPostsWords(count: number, more = false): string {
 }
 
 /** "1 trade", "39 trades". */
-export function tradesWords(count: number): string {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"}`;
+export function tradesWords(count: number, window?: string): string {
+  const words = `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"}`;
+  return window ? `${words} · ${window}` : words;
 }

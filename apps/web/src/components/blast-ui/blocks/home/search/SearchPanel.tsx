@@ -84,7 +84,7 @@ function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPa
   const title = topic === "all" ? "No results found" : `No matching ${topic}`;
   return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
     action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
-    {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a post." : "Try a ticker or a name."}
+    {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a thesis." : "Try a ticker or a name."}
   </EmptyState>;
 }
 

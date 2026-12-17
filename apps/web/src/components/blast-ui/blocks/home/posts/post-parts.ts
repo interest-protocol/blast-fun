@@ -32,5 +32,7 @@ export function curveColor(percent: number): string {
 /** What the author did, as the thesis's action line; null when the thesis is words alone. */
 export function thesisAction(post: Pick<PostView, "head" | "headKind" | "multiple">): ThesisAction | null {
   if (!post.head) return null;
-  return { text: post.head, tone: post.headKind === "up" || post.headKind === "down" ? post.headKind : "", badge: post.multiple };
+  const gain = post.multiple === null ? null : Number.parseFloat(post.multiple);
+  const badgeTone = gain === null || Number.isNaN(gain) ? undefined : gain >= 1 ? "up" : "down";
+  return { text: post.head, tone: post.headKind === "up" || post.headKind === "down" ? post.headKind : "", badge: post.multiple, badgeTone };
 }
