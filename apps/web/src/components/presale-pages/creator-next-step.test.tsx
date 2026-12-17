@@ -3,7 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { creatorNextStep } from "./CreatorNextStep";
+import { creatorNextStep } from "./creator-next-step.tsx";
 
 const words = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(<>{node}</>).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 

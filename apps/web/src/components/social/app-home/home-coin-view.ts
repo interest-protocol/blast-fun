@@ -7,7 +7,7 @@ import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWind
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, short, shortQty } from "@blast/core/lib/format.ts";
-import type { SaleRaise } from "#web/components/blast-ui/blocks/home/PresaleTag.tsx";
+import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
 import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";

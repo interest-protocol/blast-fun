@@ -100,6 +100,7 @@ import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coi
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
+import { shareSale } from "./share-sale.ts";
 
 /** "See all" in the right column asks the page to show the Backers tab with "Following only" on. */
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
@@ -241,17 +242,6 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
       toast("Copying isn't allowed here");
     }
   }
-  async function share() {
-    if (typeof navigator.share !== "function") {
-      await copy(url, "Link copied");
-      return;
-    }
-    try {
-      await navigator.share({ url, title: `${sale.name} on Blast` });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) toast("Sharing isn't allowed here");
-    }
-  }
   return (
     <span className={cx("sale-links-menu")}>
       <BlastMenu
@@ -268,7 +258,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
           disabled={watch.pending}
           onClick={watch.toggle}
         >{watchLabel}</BlastMenuItem> : null}
-        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={share}>Share…</BlastMenuItem>
+        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
       </BlastMenu>

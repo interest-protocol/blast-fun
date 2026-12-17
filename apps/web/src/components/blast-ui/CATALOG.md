@@ -1270,6 +1270,18 @@ Independent filters for coins in this wallet and recent buys by followed traders
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
+### PresaleTag
+
+[blocks/home/PresaleTag.tsx](blocks/home/PresaleTag.tsx) · examples [blocks/home/PresaleTag.example.tsx](blocks/home/PresaleTag.example.tsx) · `/dev/ui#blocks/home/PresaleTag`
+
+The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px line as HOT so a tagged row keeps the height and alignment of its neighbours.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `presale-tag` | Presale tag beside the ticker | both |
+| `presale-raise-sui` | Raise in SUI | both |
+| `presale-raise-usdc` | Raise in USDC | both |
+
 ### BridgeView
 
 [blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
@@ -1908,6 +1920,19 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
+
+### CreatorStepCard
+
+[blocks/launch/CreatorStepCard.tsx](blocks/launch/CreatorStepCard.tsx) · examples [blocks/launch/CreatorStepCard.example.tsx](blocks/launch/CreatorStepCard.example.tsx) · `/dev/ui#blocks/launch/CreatorStepCard`
+
+The creator's own card on their presale: the stage as a status chip, one line on what happens next, and Share while it raises.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `creator-step-live` | Raising: share to fill it | both |
+| `creator-step-upcoming` | Before it opens | both |
+| `creator-step-funded` | Funded: the keeper launches | both |
+| `creator-step-closed` | Closed: settling | both |
 
 ### LaunchBalance
 

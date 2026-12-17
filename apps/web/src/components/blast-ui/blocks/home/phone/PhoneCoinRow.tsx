@@ -27,7 +27,8 @@ import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
-import { PresaleTag, SaleRaiseFigures, saleRaiseWords } from "../PresaleTag.tsx";
+import { PresaleTag, SaleRaiseFigures } from "../PresaleTag.tsx";
+import { saleRaiseWords } from "../sale-raise.ts";
 
 export type PhoneCoinRowProps = Readonly<{
   coin: PhoneCoin;

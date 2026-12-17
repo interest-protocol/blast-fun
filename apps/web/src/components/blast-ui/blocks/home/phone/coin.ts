@@ -1,4 +1,4 @@
-import type { SaleRaise } from "../PresaleTag.tsx";
+import type { SaleRaise } from "../sale-raise.ts";
 import type { RecentHolderChange } from "../holder-count-text.ts";
 
 import type { PayCoin } from "../../../kit/icons-coin.tsx";

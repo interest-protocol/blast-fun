@@ -1,4 +1,4 @@
-import { saleRaiseWords, type SaleRaise } from "../PresaleTag.tsx";
+import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
