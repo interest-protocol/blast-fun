@@ -401,12 +401,9 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-ctl .k-seg>button{padding:0 12px;font-size:13px;font-weight:600}
 .tr-sc{display:flex;align-items:center;gap:8px}
 .tr-tbl{--tr:40px minmax(0,1fr) 96px 68px 68px 80px 84px 84px 80px 72px 84px}
-/* Header and rows share one padding, so the columns line up. The header's closing rule is its own
-   ::after, pulled 8px out each side to meet the card's edges (the board card pads 8px), so the
-   rule reaches the hairline without moving the columns off the rows'. */
+/* Header and rows share padding so the columns line up. */
 .tr-hd,.tr-r{display:grid;grid-template-columns:var(--tr);align-items:center;gap:8px;padding:0 12px}
 .tr-hd{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:3;min-height:40px;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);background:var(--card-ground,#0A0A0D)}
-.tr-hd::after{content:"";position:absolute;left:-8px;right:-8px;bottom:0;height:1px;background:rgba(var(--c-fg-rgb,255,255,255),.08);pointer-events:none}
 .tr-hd>span{min-width:0;white-space:nowrap}
 .tr-h{display:flex;justify-content:flex-end}
 .tr-h.tr-sp{justify-content:flex-end}
@@ -1097,7 +1094,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* List or Grid (Jose, 2026-12-01), saved per browser. Grid: one full-width grid, 6 cards a row on desktop, with lane tabs on Home. */
 .k-seg.hm-view>button{min-width:40px;padding:0}
 .hm-view>button>svg{width:18px;height:18px}
-@media (pointer:coarse){.k-seg.hm-view{--h:36px}.k-seg.hm-view>button{min-width:44px} }
+@media (pointer:coarse){.k-seg.hm-view,.tr-ctl .k-seg,.k-seg.hp-seg{--h:36px}.k-seg.hm-view>button{min-width:44px} }
 .gc-tabs{display:flex;margin:0 0 16px}
 .k-card.list.bare{padding:0;background:transparent;box-shadow:none}
 /* As many columns as fit at the card's own width, which is how the lanes beside it already size

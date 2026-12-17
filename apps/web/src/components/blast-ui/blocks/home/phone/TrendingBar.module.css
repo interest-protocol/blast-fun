@@ -24,7 +24,7 @@
 
 [data-blast-ui] .row > :global(.k-chip) {
   flex: none;
-  width: 2.25rem;
+  width: 44px;
   margin-inline-start: auto;
   padding-inline: 0;
 }
@@ -32,10 +32,6 @@
 @media (pointer: coarse) {
   [data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) > button {
     min-width: 44px;
-  }
-
-  [data-blast-ui] .row > :global(.k-chip) {
-    width: 44px;
   }
 }
 

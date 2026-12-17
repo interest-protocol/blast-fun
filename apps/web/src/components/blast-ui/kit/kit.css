@@ -243,8 +243,8 @@
 [data-blast-ui] .tr-bar{display:flex;gap:8px;margin:12px 0 8px}
 [data-blast-ui] .tr-bar>.k-seg{min-width:0}
 [data-blast-ui] .tr-tf{flex:4 1 0}
-[data-blast-ui] .tr-tf:only-child{flex:0 0 auto;--h:28px}
-[data-blast-ui] .tr-tf:only-child>button::after{content:"";position:absolute;inset:-8px 0}
+[data-blast-ui] .k-seg.tr-tf,[data-blast-ui] .k-seg.tr-scp,[data-blast-ui] .k-seg.hp-seg{--h:36px}
+[data-blast-ui] .tr-tf:only-child{flex:0 0 auto}
 [data-blast-ui] .tr-scp{flex:3 1 0}
 [data-blast-ui] .tr-srt{display:flex;flex-wrap:wrap;gap:8px}
 [data-blast-ui] .tr-mr{gap:8px;padding-block:8px}
@@ -1236,7 +1236,6 @@
 [data-blast-ui] .tr-tbl{--tr:40px minmax(0,1fr) 96px 68px 68px 80px 84px 84px 80px 72px 84px}
 [data-blast-ui] .tr-hd,[data-blast-ui] .tr-r{display:grid;grid-template-columns:var(--tr);align-items:center;gap:8px;padding:0 12px}
 [data-blast-ui] .tr-hd{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:3;min-height:40px;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);background:var(--card-ground,#0A0A0D)}
-[data-blast-ui] .tr-hd::after{content:"";position:absolute;left:-8px;right:-8px;bottom:0;height:1px;background:rgba(var(--c-fg-rgb,255,255,255),.08);pointer-events:none}
 [data-blast-ui] .tr-hd>span{min-width:0;white-space:nowrap}
 [data-blast-ui] .tr-h{display:flex;justify-content:flex-end}
 [data-blast-ui] .tr-h.tr-sp{justify-content:flex-end}
@@ -1733,7 +1732,7 @@
 [data-blast-ui] .lr2~.k-qbo.row.lr-qbo{right:8px}
 [data-blast-ui] .k-seg.hm-view>button{min-width:40px;padding:0}
 [data-blast-ui] .hm-view>button>svg{width:18px;height:18px}
-@media (pointer:coarse){[data-blast-ui] .k-seg.hm-view{--h:36px}[data-blast-ui] .k-seg.hm-view>button{min-width:44px}}
+@media (pointer:coarse){[data-blast-ui] .k-seg.hm-view,[data-blast-ui] .tr-ctl .k-seg,[data-blast-ui] .k-seg.hp-seg{--h:36px}[data-blast-ui] .k-seg.hm-view>button{min-width:44px}}
 [data-blast-ui] .gc-tabs{display:flex;margin:0 0 16px}
 [data-blast-ui] .k-card.list.bare{padding:0;background:transparent;box-shadow:none}
 [data-blast-ui] .gc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(11.25rem,100%),1fr));gap:1rem}

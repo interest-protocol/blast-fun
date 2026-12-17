@@ -69,6 +69,20 @@ async function checkGridPress(page) {
 }
 
 async function checkToolbarFeedback(page, id) {
+  if (id === 'blocks-home-desktop-desktoptrending--story-desktop-trending-following-off') {
+    const timeframe = page.getByRole('radiogroup', { name: 'Timeframe' });
+    const following = page.getByRole('button', { name: 'Following', exact: true });
+    const height = await timeframe.evaluate(node => node.offsetHeight);
+    if (height !== 40 || await following.evaluate(node => node.offsetHeight) !== height) {
+      throw new Error('Trending controls must match the 40px Home toolbar');
+    }
+    const divider = await page.getByRole('row').first().evaluate(row => getComputedStyle(row, '::after').content);
+    if (divider !== 'none') throw new Error('The Trending header should meet the first row without a divider');
+  }
+  if (id === 'blocks-home-posts-postspanel--story-posts-panel-desktop') {
+    const sort = page.getByRole('tablist', { name: 'Sort posts' });
+    if (await sort.evaluate(node => node.offsetHeight) !== 40) throw new Error('Posts sorting must match the 40px Home toolbar');
+  }
   if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs-grid-filtered') return checkGridPress(page);
   if (id !== 'blocks-home-desktop-desktoptabs--story-desktop-tabs-held-order') return;
   const tabs = page.locator('button[aria-label="Tabs"][aria-expanded="true"]');
