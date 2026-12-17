@@ -27,7 +27,7 @@ import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
-import { PresaleTag, SaleRaiseFigures } from "../PresaleTag.tsx";
+import { PresaleLead, SaleRaiseFigures } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
 
 export type PhoneCoinRowProps = Readonly<{
@@ -74,7 +74,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
-    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} verb={quickBuy.signs ? "buy" : "commit"} onIntent={quickBuy.onIntent}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
       }} />
@@ -121,6 +121,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
+  const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
@@ -130,10 +131,9 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
         <span className="lr-l1">
           <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
-          {coin.presale ? <PresaleTag /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta lead={progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy)}
+        <CoinMeta lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>

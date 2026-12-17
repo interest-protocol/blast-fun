@@ -16,8 +16,17 @@
 
 /* The target under the amount raised, in the change's place and type. */
 .of {
+  grid-column: 1 / -1;
+  justify-self: end;
   color: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.25rem;
   white-space: nowrap;
+}
+.lead { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
+
+/* A small phone's row has room for the pill or the fill, not both: keep the pill, and let the tile's
+   ring and "of $10K" carry the fill (about 75px of meta line at 320px). */
+@container phone-coin (width < 20rem) {
+  .lead > :not(.tag) { display: none; }
 }

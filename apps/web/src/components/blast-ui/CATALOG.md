@@ -1279,6 +1279,7 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | Example | Title | Frame |
 | --- | --- | --- |
 | `presale-tag` | Presale tag beside the ticker | both |
+| `presale-lead` | Presale pill leading the fill on the meta line | both |
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 

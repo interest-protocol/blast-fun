@@ -27,7 +27,7 @@ import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
-import { PresaleTag, SaleRaiseFigures } from "../PresaleTag.tsx";
+import { PresaleLead, SaleRaiseFigures } from "../PresaleTag.tsx";
 
 export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
@@ -71,7 +71,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   return (
     <QuickBuyDock place="row">
       <QuickBuy belowQuote amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
+        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} verb={quickBuy.signs ? "buy" : "commit"} onIntent={quickBuy.onIntent}
         tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       {quickSell ? <PortfolioSell belowQuote compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>
@@ -119,6 +119,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  */
 function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
+  const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
@@ -130,11 +131,10 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
-          {coin.presale ? <PresaleTag /> : null}
           {coin.hot ? <HotTag form="desktop" /> : null}
           <RowLinks coin={coin} />
         </span>
-        <CoinMeta lead={progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy)}
+        <CoinMeta lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}

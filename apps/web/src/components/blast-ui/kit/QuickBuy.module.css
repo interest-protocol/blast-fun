@@ -84,3 +84,8 @@
   :global([data-blast-ui]) .card.card { min-width: 2.75rem; min-height: 2.75rem; }
   :global([data-blast-ui]) .card.card > span { min-height: 2.25rem; }
 }
+
+/* "Commit" centred in the width of the row's Buy label, which stays hidden (`CommitWord`). */
+.verbSlot { display: inline-grid; justify-items: center; }
+.verbSlot > * { grid-area: 1 / 1; }
+.sizer { visibility: hidden; }

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { ReactNode } from "react";
 
 import type { SaleRaise } from "./sale-raise.ts";
 import styles from "./PresaleTag.module.css";
@@ -10,6 +11,14 @@ import styles from "./PresaleTag.module.css";
  */
 export function PresaleTag() {
   return <span aria-hidden="true" className={styles.tag}>Presale</span>;
+}
+
+/**
+ * The start of a presale row's second line: the Presale pill, then its fill. It sits on the meta
+ * line, not beside the ticker, so a narrow lane never cuts the ticker to make room for it.
+ */
+export function PresaleLead({ children }: Readonly<{ children?: ReactNode }>) {
+  return <span className={styles.lead}><PresaleTag />{children}</span>;
 }
 
 /**
