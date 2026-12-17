@@ -46,6 +46,53 @@ const primaryWallet = walletSchema.extend({
   delegated: z.literal(false).optional(),
   policy_ids: z.array(id),
 });
+const expiryCondition = (expiresAtMs: number) =>
+  z.strictObject({
+    field_source: z.literal("system"),
+    field: z.literal("current_unix_timestamp"),
+    operator: z.literal("lt"),
+    value: z.literal(String(expiresAtMs / 1000)),
+  });
+
+/**
+ * The exact Privy policy a non-supervised Auto grant must hold: signing is
+ * allowed only before expiry and, unless the grant's scope is "any", only for
+ * transfers to the AI wallet.
+ */
+export function autoPolicy(
+  target: z.infer<typeof enrollment> & { policyId: string; expiresAtMs: number },
+  ownerId: string,
+) {
+  const expiry = expiryCondition(target.expiresAtMs);
+  return z.object({
+    id: z.literal(target.policyId),
+    name: z.literal(policyName(target)),
+    owner_id: z.literal(ownerId),
+    version: z.literal("1.0"),
+    chain_type: z.literal("sui"),
+    rules: z.tuple([
+      z.strictObject({
+        id: id.optional(),
+        name: z.string().optional(),
+        method: z.literal("signTransactionBytes"),
+        action: z.literal("ALLOW"),
+        conditions:
+          target.scope === "any"
+            ? z.tuple([expiry])
+            : z.tuple([
+              expiry,
+              z.strictObject({
+                field_source: z.literal("sui_transfer_objects_command"),
+                field: z.literal("recipient"),
+                operator: z.literal("eq"),
+                value: z.literal(target.address),
+              }),
+            ]),
+      }),
+    ]),
+  });
+}
+
 function invalid(): never {
   throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
 }
@@ -195,35 +242,7 @@ export function createProvider({
     if (!target.policyId || !target.expiresAtMs) return invalid();
     const remaining = target.expiresAtMs - Date.now();
     if (remaining <= 0 || remaining > maxAutoLifetimeMs) return invalid();
-    const policy = z.object({
-      id: z.literal(target.policyId),
-      name: z.literal(policyName(target)),
-      owner_id: z.literal(ownerId),
-      version: z.literal("1.0"),
-      chain_type: z.literal("sui"),
-      rules: z.tuple([
-        z.strictObject({
-          id: id.optional(),
-          name: z.string().optional(),
-          method: z.literal("signTransactionBytes"),
-          action: z.literal("ALLOW"),
-          conditions: z.tuple([
-            z.strictObject({
-              field_source: z.literal("system"),
-              field: z.literal("current_unix_timestamp"),
-              operator: z.literal("lt"),
-              value: z.literal(String(target.expiresAtMs / 1000)),
-            }),
-            z.strictObject({
-              field_source: z.literal("sui_transfer_objects_command"),
-              field: z.literal("recipient"),
-              operator: z.literal("eq"),
-              value: z.literal(target.address),
-            }),
-          ]),
-        }),
-      ]),
-    });
+    const policy = autoPolicy({ ...target, policyId: target.policyId, expiresAtMs: target.expiresAtMs }, ownerId);
     if (!policy.safeParse(await request("policies/" + target.policyId)).success) return invalid();
   }
 

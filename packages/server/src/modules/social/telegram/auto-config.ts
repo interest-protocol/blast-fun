@@ -50,12 +50,16 @@ export const enrollment = z.strictObject({
   address: z.string().regex(/^0x[0-9a-f]{64}$/),
   signerId: id,
   supervised: z.literal(true).optional(),
+  // "any": while Auto is on, the Privy policy lets the AI wallet sign any
+  // transaction until expiry (owner decision 2026-12-17). Callers keep their
+  // own checks on what they sign. Without it, only transfers to the AI wallet.
+  scope: z.literal("any").optional(),
   policyId: id.nullable(),
   expiresAtMs: z.int().positive().multipleOf(1000).nullable(),
   signerKeyHash: z.string().regex(/^[0-9a-f]{64}$/),
   grantHash: z.string().regex(/^[0-9a-f]{64}$/),
 }).refine((grant) => grant.supervised
-  ? grant.policyId === null && grant.expiresAtMs === null && grant.terms?.repeat === true
+  ? grant.policyId === null && grant.expiresAtMs === null && grant.terms?.repeat === true && !grant.scope
   : grant.policyId !== null && grant.expiresAtMs !== null);
 
 export type AutoConfig = Readonly<z.infer<typeof enrollment>>;
@@ -83,6 +87,7 @@ export function policyName(grant: Omit<AutoConfig, "policyId">) {
   const { terms } = grant;
   const scope = JSON.stringify([
     "sui:mainnet", grant.supervised ? "supervised-swap" : terms?.repeat ? "explicit-swap-v3" : terms ? "explicit-swap-v2" : "swap",
+    ...(grant.scope ? ["scope-" + grant.scope] : []),
     grant.grantHash, grant.address, grant.signerId, grant.signerKeyHash,
     grant.expiresAtMs, grant.launchId, grant.coinType,
     ...(terms
