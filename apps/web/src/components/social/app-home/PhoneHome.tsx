@@ -51,6 +51,7 @@ import {
 } from "./phone-home-model";
 import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
+import { useTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
 import { useTapeNames } from "../buy-alerts/tape-names";
 import { useKeptTrade } from "./use-kept-trade";
@@ -135,6 +136,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // read answered with nothing on it, the one thing to do. Until that read answers it stays the empty
   // slot it is today, so a cue never asks for a coin while coins are on their way.
   const trade = tickerTrade(keptTrade, tapeNames);
+  // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
+  const hint = useTickerHint();
   // The read, not the board: `useHomeBoard` puts an empty board up while its data is still out, and
   // this query observes that same key, so its data is the one thing that says the read came back.
   const answered = launchRead.data !== undefined;
@@ -144,6 +147,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const ticker = (
     <PhoneTicker
       buy={trade}
+      hint={hint}
       names={tapeNames}
       fresh={tradeHistory.latestTrade !== null}
       movers={movers}

@@ -2,6 +2,7 @@ import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ArrivingTickerExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerMover } from "./PhoneTicker.tsx";
+import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
 const RHO: PhoneTickerBuy = {
@@ -56,6 +57,20 @@ const examples: KitExample[] = [
     render: () => (
       <PhoneTicker buy={{ ...MAYA, id: "maya-long", who: { name: "maya_thunderbolt_cap", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: 12840.5, pay: "USDC", big: true }} />
     ),
+  },
+  {
+    id: "phone-ticker-hints",
+    title: "Ticker, market events: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume",
+    frame: "phone",
+    height: 7 * 52,
+    render: () => <div>{EXAMPLE_HINTS.map((hint) => <PhoneTicker buy={RHO} hint={hint} key={hint.id} />)}</div>,
+  },
+  {
+    id: "phone-ticker-hint-worst",
+    title: "Worst case: a market event on a 32-character ticker (wraps, never cut)",
+    frame: "phone",
+    height: 96,
+    render: () => <PhoneTicker buy={RHO} hint={WORST_HINT} />,
   },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },
   {

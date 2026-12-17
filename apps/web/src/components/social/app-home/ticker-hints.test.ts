@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+
+import { EMPTY_HINTS, HINT_RULES, offerHints, takeHint, tickerHintWatch, type TickerHint } from "./ticker-hints.ts";
+
+const NOW = 1_800_000_000_000;
+const TYPE = `0x${"1".padStart(64, "0")}::c::C`;
+
+function coin(s: Partial<HomeLaneStat>, over: Partial<HomeLaneCoin> = {}): HomeLaneCoin {
+  return {
+    i: 0, coin: TYPE, sym: "QSUI", name: "Quantum Sui", dec: 9, x: "live", venue: "blast_curve", tr: true, born: NOW - 3_600_000,
+    pool: `blast_curve:0x${"2".padStart(64, "0")}`, q: 0, cl: "live",
+    s: { k: 1, t: NOW, l: "live", m: "4000.00", c: 0, h: 10, p: 4_000, w: { "5m": ["0.00", 0] }, ...s },
+    ...over,
+  } as HomeLaneCoin;
+}
+
+const view = (...coins: HomeLaneCoin[]): HomeLaneView =>
+  ({ coins: new Map(coins.map((each, i) => [i, each])), order: { "5m": [], "1h": [], "6h": [], "24h": [] }, seq: 0 });
+
+test("a coin's marks fire once, on live fresh deltas only, never from the baseline", () => {
+  const watch = tickerHintWatch();
+  const start = view(coin({ p: 5_200, m: "12000.00" }));
+  assert.deepEqual(watch("graduating", undefined, start, NOW - 1_000, NOW), [], "a snapshot only records where the coin stands");
+  const crossed = view(coin({ p: 9_050, m: "26000.00", n: { "5m": [11, 2] }, nt: NOW, w: { "5m": ["1200.00", 0] } }));
+  const hints = watch("graduating", start, crossed, NOW - 1_000, NOW);
+  assert.deepEqual(hints.map((hint) => [hint.kind, hint.tier]), [["bonding", 9_000], ["cap", 25_000], ["rush", 10], ["volume", 1_000]]);
+  assert.equal(hints[0]!.coin.href.length > 0, true);
+  assert.deepEqual(watch("graduating", crossed, crossed, NOW - 1_000, NOW), [], "the same marks never repeat");
+  const stale = view(coin({ t: NOW - 60_000, p: 10_000, l: "migration_ready" }));
+  assert.deepEqual(watch("graduating", crossed, stale, NOW - 1_000, NOW), [], "an old observation is a catch-up, not news");
+  const hidden = view(coin({ p: 10_000, l: "migration_ready" }));
+  assert.deepEqual(watch("graduating", crossed, hidden, null, NOW), [], "a frame while hidden only moves the baseline");
+});
+
+test("bonding fires once, and a cooled five-minute window can fire again", () => {
+  const watch = tickerHintWatch();
+  const quiet = view(coin({ p: 9_500 }));
+  watch("graduating", undefined, quiet, NOW - 1_000, NOW);
+  const bonded = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [6, 0] }, nt: NOW }));
+  assert.deepEqual(watch("graduating", quiet, bonded, NOW - 1_000, NOW).map((hint) => hint.kind), ["bonded", "rush"]);
+  const cooled = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [1, 0] }, nt: NOW + 1 }, {}));
+  assert.deepEqual(watch("graduating", bonded, cooled, NOW - 1_000, NOW + 1), []);
+  const again = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [7, 0] }, nt: NOW + 2 }));
+  assert.deepEqual(watch("graduating", cooled, again, NOW - 1_000, NOW + 2).map((hint) => hint.kind), ["rush"]);
+});
+
+test("a new launch with a big first buy is a launch; a small one is not", () => {
+  const watch = tickerHintWatch();
+  const lane = view();
+  watch("new", undefined, lane, NOW - 1_000, NOW);
+  const big = coin({ p: 900, m: "1800.00", w: { "5m": ["240.00", 0] } }, { born: NOW - 5_000 });
+  assert.deepEqual(watch("new", lane, view(big), NOW - 1_000, NOW).map((hint) => [hint.kind, hint.tier]), [["launch", 240]]);
+  const otherWatch = tickerHintWatch();
+  otherWatch("new", undefined, lane, NOW - 1_000, NOW);
+  const small = coin({ w: { "5m": ["20.00", 0] } }, { born: NOW - 5_000 });
+  assert.deepEqual(otherWatch("new", lane, view(small), NOW - 1_000, NOW), []);
+  const grew = coin({ w: { "5m": ["150.00", 0] } }, { born: NOW - 5_000 });
+  assert.deepEqual(otherWatch("new", view(small), view(grew), NOW - 1_000, NOW).map((hint) => hint.kind), ["launch"], "a launch that fills up within its window still counts");
+});
+
+function hint(key: string, kind: TickerHint["kind"], atMs = NOW): TickerHint {
+  return { id: `${key}:${kind}`, key, kind, tier: 1, atMs, coin: { coinType: key, symbol: key, name: key, logo: null, href: "/" } };
+}
+
+test("the queue spaces hints, keeps each coin's strongest, drops repeats and stale ones", () => {
+  let state = offerHints(EMPTY_HINTS, [hint("a", "volume"), hint("a", "bonding"), hint("b", "rush")], NOW);
+  assert.deepEqual(state.queue.map((each) => each.id), ["a:bonding", "b:rush"]);
+  let next = takeHint(state, NOW);
+  assert.equal(next.hint?.id, "a:bonding");
+  state = next.state;
+  next = takeHint(state, NOW + 1_000);
+  assert.equal(next.hint, null, "the next waits for the gap");
+  assert.equal(next.wait, HINT_RULES.gapMs - 1_000);
+  state = offerHints(next.state, [hint("a", "volume"), hint("b", "rush")], NOW + 2_000);
+  assert.deepEqual(state.queue.map((each) => each.id), ["b:rush"], "a shown coin waits its minute; a seen id never repeats");
+  next = takeHint(state, NOW + HINT_RULES.gapMs);
+  assert.equal(next.hint?.id, "b:rush");
+  const late = offerHints(EMPTY_HINTS, [hint("c", "cap", NOW)], NOW);
+  assert.equal(takeHint(late, NOW + HINT_RULES.staleMs + 1).hint, null, "a hint that waited too long is stale");
+});
