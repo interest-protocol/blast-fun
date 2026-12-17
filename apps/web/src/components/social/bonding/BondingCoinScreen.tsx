@@ -464,7 +464,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     { key: "curve", label: "Bonding curve", bps: curve.plan.curveMemeBps, tone: "public" as const },
     { key: "pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps, tone: "pool" as const },
     { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps, tone: "blast" as const },
-    ...recipients.map(row => ({ key: row.key, label: shortId(row.recipient.destination), bps: row.memeBps, tone: "other" as const })),
+    ...recipients.map(row => ({ key: row.key, bps: row.memeBps, tone: "other" as const,
+      label: <CopyAddress inline value={row.recipient.destination} name={shortId(row.recipient.destination)} copyLabel="Copy recipient address" /> })),
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;

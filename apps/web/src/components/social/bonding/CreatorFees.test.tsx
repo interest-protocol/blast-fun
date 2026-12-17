@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import type { ReactElement } from "react";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -215,12 +216,13 @@ test("presale rewards distinguish holder reserves from a residual creator balanc
   const { renderToStaticMarkup } = await import("react-dom/server");
   const sale = { symbol: "NOGAS", quote_symbol: "USDSUI", sale_decimals: 9, quote_decimals: 6 };
   const vault = { creator: 0n, holders: 10000n, ownerMeme: 500n, ownerQuote: 15969n, rewardsMeme: 114056336922934n, rewardsQuote: 1344798n };
-  const markup = renderToStaticMarkup(<VaultRewards sale={sale} vault={vault} />);
-  assert.match(markup, /Holder rewards/);
-  assert.match(markup, /100%/);
-  assert.match(markup, /Creator balance/);
-  assert.match(markup, /0.015969 USDSUI/);
-  assert.doesNotMatch(markup, /Total claimed/);
+  const text = (node: ReactElement) => renderToStaticMarkup(node).replace(/<[^>]+>/g, "");
+  const holders = text(<VaultRewards sale={sale} vault={vault} />);
+  assert.match(holders, /^Holder rewards100% of feesTo pay out1\.34 USDSUI114,056\.33 NOGASHow payouts work/);
+  // A creator without a share keeps only dust; it waits behind the payout details.
+  assert.doesNotMatch(holders, /Creator|Total claimed/);
+  assert.match(text(<VaultRewards sale={sale} vault={{ ...vault, creator: 5000n, holders: 5000n }} />),
+    /50% of feesTo pay out.*Creator available0\.01596 USDSUI/);
 });
 
 test("recent traders rank only fully priced volume from both directions", async () => {

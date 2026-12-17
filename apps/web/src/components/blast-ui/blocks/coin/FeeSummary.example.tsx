@@ -1,6 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { FeeSummary } from "./FeeSummary.tsx";
+import { FeeAmounts, FeeSummary } from "./FeeSummary.tsx";
 import styles from "./bonding-coin.module.css";
 
 const units = { symbol: "JOEY", memeDecimals: 6, quoteSymbol: "SUI", quoteDecimals: 9 };
@@ -13,6 +13,7 @@ const examples: KitExample[] = [
   { id: "coin-fees-curve", title: "Available creator fees", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} /></section> },
   { id: "coin-fees-pool", title: "Two reward tokens", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} pool={pool} /></section> },
   { id: "coin-fees-claimed", title: "Fully claimed", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={{ quote: { ...zero, accrued: 2500000000n, claimed: 2500000000n }, meme: zero }} /></section> },
+  { id: "coin-fee-amounts", title: "One party's balance in both tokens", frame: "both", render: () => <section className={styles.creatorFees}><dl className={styles.feeSummary}><div><dt>To pay out</dt><dd><FeeAmounts units={units} meme={120000000n} quote={500000000n} /></dd></div></dl></section> },
 ];
 
 export default examples;

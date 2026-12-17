@@ -1288,14 +1288,15 @@ function PresaleRecord({ detail, nowMs }: TradingProps) {
 
 type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
 
-/** A share in the legend, its amount (and a recipient's address, copyable) one tap away. */
-function shareValue(bps: number, amount: string, what: string, address?: string) {
-  return <InspectValue value={address ? `${amount} · ${shortAddress(address)}` : amount} label={what} copyValue={address}>{bpsShare(bps)}</InspectValue>;
+/** A share in the legend, its amount one tap away. */
+function shareValue(bps: number, amount: string, what: string) {
+  return <InspectValue value={amount} label={what}>{bpsShare(bps)}</InspectValue>;
 }
 
-/** A recipient as the ring names it: the team by role, anyone else by wallet, as a curve coin's ring does. */
+/** A recipient as the ring names it, with a visible copy action: the team by role, anyone else by wallet, as a curve coin's ring does. */
 function recipientName(recipient: SocialPresaleRecipient) {
-  return recipient.vesting ? "Team" : shortAddress(recipient.address);
+  return <CopyAddress inline value={recipient.address} name={recipient.vesting ? "Team" : shortAddress(recipient.address)}
+    copyLabel={recipient.vesting ? "Copy team wallet address" : "Copy recipient address"} />;
 }
 
 /** The raise target's split as the same ring a coin's supply uses: the pool, then recipients, then Blast. */
@@ -1305,7 +1306,7 @@ function RaiseSplit({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presa
     { key: "pool", label: "Liquidity pool", tone: "pool", bps: terms.raise.pool_bps, value: shareValue(terms.raise.pool_bps, cash(terms.raise.pool_bps), "Liquidity pool share of the raise") },
     ...terms.raise.recipients.map((recipient, index): AllocationPortion => ({
       key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
-      value: shareValue(recipient.bps, cash(recipient.bps), "Recipient share of the raise", recipient.address),
+      value: shareValue(recipient.bps, cash(recipient.bps), "Recipient share of the raise"),
     })),
     { key: "blast", label: "Blast fee", tone: "blast", bps: terms.raise.protocol.bps, value: shareValue(terms.raise.protocol.bps, cash(terms.raise.protocol.bps), "Blast fee") },
   ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);
@@ -1334,7 +1335,7 @@ function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail
     { key: "pool", label: "Liquidity pool", tone: "pool", bps: supply.liquidity.bps, value: shareValue(supply.liquidity.bps, tokens(supply.liquidity.amount), "Liquidity pool tokens") },
     ...supply.recipients.map((recipient, index): AllocationPortion => ({
       key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
-      value: shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens", recipient.vesting ? undefined : recipient.address),
+      value: shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens"),
     })),
     { key: "blast", label: "Blast", tone: "blast", bps: supply.protocol.bps, value: shareValue(supply.protocol.bps, tokens(supply.protocol.amount), "Blast tokens") },
   ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);

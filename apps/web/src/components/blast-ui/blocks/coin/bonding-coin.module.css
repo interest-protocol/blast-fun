@@ -428,9 +428,10 @@
   box-shadow: inset 0 0 0 1px var(--hair);
   font-variant-numeric: tabular-nums;
 }
+/* Labels sit on the first amount's line, so a two-token row reads like a one-token row. */
 .feeSummary > div {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .5rem;
@@ -458,6 +459,15 @@
 }
 .feeToken strong { font-size: 1rem; letter-spacing: -.0125rem; font-weight: 650; color: var(--ink); }
 .feeToken > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 9ch; }
+/* A share is a fact about the vault, so it sits in the title row where the creator's edit action sits. */
+.rewardShare { font-size: .875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rewardShare strong { color: var(--ink); font-weight: 650; }
+/* Payout rules are the third read: a quiet trigger whose words, and the rows it opens, start on the summary's label line. */
+.rewardDetails { margin-block-start: -.5rem; padding-inline: .5rem; }
+.rewardRules { display: grid; gap: .75rem; margin: 0; padding-inline: .25rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.rewardRules > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.rewardRules dt { color: var(--ink-2); }
+.rewardRules dd { display: grid; justify-items: end; gap: .5rem; margin: 0; margin-inline-start: auto; color: var(--ink); }
 .creatorFeeActions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
@@ -1507,6 +1517,9 @@
 .allocation [data-tone="pool"] { stroke: var(--ink); }
 .allocation [data-tone="blast"] { stroke: var(--pink-text); }
 .allocation [data-tone="faint"] { stroke: var(--faint); }
+.allocation [data-tone="violet"] { stroke: var(--series-1); }
+.allocation [data-tone="cyan"] { stroke: var(--series-3); }
+.allocation [data-tone="amber"] { stroke: var(--series-4); }
 .allocation strong { font-size: 1rem; font-weight: 650; }
 @container (max-width: 21rem) {
   .breakdown { gap: .75rem; grid-template-columns: 4.5rem minmax(0, 1fr); }
@@ -1651,12 +1664,28 @@
   .legend dd { margin-inline-start: auto; }
 }
 .legend dd { font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
-.legend dt { color: var(--ink-2); }
+/* A flex row, so a copyable address sits on the dot's line like a plain label. */
+.legend dt { display: flex; align-items: center; min-width: 0; color: var(--ink-2); }
+.legend dt::before { flex: none; }
+/*
+ * A recipient's copy button keeps its touch height, so every row of a legend that has one takes that
+ * height and the pitch stays even. Its words start on the other labels' line and the glyph trails them.
+ */
+.legend:has([data-ui-button]) { gap: 0; }
+.legend:has([data-ui-button]) > div { min-block-size: 2rem; }
+.legend dt [data-ui-button] { margin-inline-start: calc(-1 * var(--row-inset)); }
+.legend dt [data-ui-button] > span[aria-hidden="true"] { order: 1; }
+@media (pointer: coarse), (max-width: 760px) {
+  .legend:has([data-ui-button]) > div { min-block-size: 2.75rem; }
+}
 .legend dt::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; margin-inline-end: .5rem; background: var(--muted); }
 .legend > [data-tone="public"] dt::before { background: var(--up); }
 .legend > [data-tone="pool"] dt::before { background: var(--ink); }
 .legend > [data-tone="blast"] dt::before { background: var(--pink-text); }
 .legend > [data-tone="faint"] dt::before { background: var(--faint); }
+.legend > [data-tone="violet"] dt::before { background: var(--series-1); }
+.legend > [data-tone="cyan"] dt::before { background: var(--series-3); }
+.legend > [data-tone="amber"] dt::before { background: var(--series-4); }
 
 .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1rem; }
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }
