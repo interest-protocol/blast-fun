@@ -14,6 +14,7 @@ import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
+import { StageIcon } from "../StageIcon.tsx";
 import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
@@ -98,18 +99,6 @@ export type DesktopLaneProps = Readonly<{
   children?: ReactNode;
 }>;
 
-// Each stage carries the lightning bolt from the Blast helmet as a cutout.
-const STAGE_ICON = {
-  new: (
-    <>
-      <path d="M9.5 6.8C9.9 .1 15.4 6.7 18.4 4.6" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.1" />
-      <path d="M19.5 0l1.1 3.1 3.3-.9-2.1 2.7 2.1 2.7-3.3-.9-1.1 3.2-1.1-3.2-3.2.9 2.1-2.7-2.1-2.7 3.2.9Z" />
-      <path d="M9.5 6.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 1 0 0-17.2ZM12 8.7l-7.3 7.5h3.8l-1.4 5.2 7.2-7.7h-3.6Z" />
-    </>
-  ),
-  graduating: <path d="M10.3.5c4.4 2.1 7 5.6 6.6 10 1.5-.9 2.3-2.3 2.6-3.5 5.6 9.2-.3 16.3-7.5 16.3C3.9 23.3.1 16.2 4.5 8q.4 2.3 2.3 3.6C6.5 7.3 11 5.7 10.3.5ZM14.1 8.4l-6.6 7.3H11l-1.3 5.7 6.9-7.9H13Z" />,
-  graduated: <path d="M7 10C10 4.6 15.6 1.3 22.8 1.2 22.7 8.4 19.4 14 14 17l-1.1 3.6-4 2.5.4-5.5-2.9-2.9-5.5.4 2.5-4ZM17.8 5l-7.6 5.3 3.4.4-2.8 4.5 8-6-3.4-.3ZM5.6 16.8q-3 .2-4.6 6.2 6-1.6 6.2-4.6Z" />,
-} satisfies Record<DesktopLaneKey, ReactNode>;
 
 /**
  * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
@@ -125,9 +114,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     <div className={clsx("lane-col k-card m list", styles.lane)}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
         <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
-          <svg aria-hidden="true" fill="currentColor" fillRule="evenodd" height="19" viewBox="0 0 24 24" width="19">
-            {STAGE_ICON[lane]}
-          </svg>
+          <StageIcon stage={lane} />
           {title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
