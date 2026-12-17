@@ -53,9 +53,24 @@ export function goldHint(hint: Pick<TickerHint, "kind" | "tier">): boolean {
   return hint.kind === "bonded" || (hint.kind === "bonding" && hint.tier >= 9_000) || (hint.kind === "cap" && hint.tier >= 1_000_000);
 }
 
-function markOf(marks: readonly number[], value: number | null): number {
-  if (value === null || !Number.isFinite(value)) return 0;
+/** The highest mark `value` has reached (0 for none), or null when the value is not known. */
+function markOf(marks: readonly number[], value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
   return marks.findLast((mark) => value >= mark) ?? 0;
+}
+
+/** The higher of two marks, either of which may be unknown. */
+function higher(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  return b === null ? a : Math.max(a, b);
+}
+
+/**
+ * Whether a mark was crossed. Both sides must be known: a figure the feed only now reports (a count
+ * the read did not carry) is a catch-up on where the coin already was, not news.
+ */
+function rose(was: number | null, next: number | null): next is number {
+  return was !== null && next !== null && next > was;
 }
 
 function usdOf(text: string | null | undefined): number | null {
@@ -83,7 +98,8 @@ function bonded(coin: HomeLaneCoin): boolean {
   return l === "migration_ready" || l === "migrated" || (coin.cl !== null && p !== null && p >= 10_000);
 }
 
-type Seen = { bond: number; bonded: boolean; cap: number; rush: number; volume: number; launchOpen: boolean };
+/** Each mark a coin has reached; null where the feed has not reported the figure. */
+type Seen = { bond: number | null; bonded: boolean; cap: number | null; rush: number | null; volume: number | null; launchOpen: boolean };
 
 function seenOf(coin: HomeLaneCoin, now: number, launchOpen: boolean): Seen {
   const curve = coin.cl !== null && coin.s.l !== "migrated";
@@ -105,26 +121,26 @@ function hintCoin(coin: HomeLaneCoin): TickerHint["coin"] {
 /** Where a coin stands after a frame that cannot raise hints: the marks already passed stay passed. */
 function baseline(was: Seen | undefined, next: Seen): Seen {
   if (!was) return next;
-  return { ...next, bond: Math.max(was.bond, next.bond), cap: Math.max(was.cap, next.cap), bonded: was.bonded || next.bonded, launchOpen: was.launchOpen && next.launchOpen };
+  return { ...next, bond: higher(was.bond, next.bond), cap: higher(was.cap, next.cap), bonded: was.bonded || next.bonded, launchOpen: was.launchOpen && next.launchOpen };
 }
 
 /** The marks a fresh frame crossed: bonded or a bonding mark, then market cap, buys and volume. */
 function crossed(was: Seen, next: Seen, make: (kind: TickerHintKind, tier: number) => TickerHint): TickerHint[] {
   const hints: TickerHint[] = [];
   if (next.bonded && !was.bonded) hints.push(make("bonded", 10_000));
-  else if (next.bond > was.bond) hints.push(make("bonding", next.bond));
-  if (next.cap > was.cap) hints.push(make("cap", next.cap));
-  if (next.rush > was.rush) hints.push(make("rush", next.rush));
-  if (next.volume > was.volume) hints.push(make("volume", next.volume));
+  else if (rose(was.bond, next.bond)) hints.push(make("bonding", next.bond));
+  if (rose(was.cap, next.cap)) hints.push(make("cap", next.cap));
+  if (rose(was.rush, next.rush)) hints.push(make("rush", next.rush));
+  if (rose(was.volume, next.volume)) hints.push(make("volume", next.volume));
   return hints;
 }
 
 /** Where a coin stands after a live frame. The five-minute marks follow the window down, so a coin that cools and heats again is news again. */
 function settle(was: Seen, next: Seen, fresh: boolean, launchOpen: boolean): Seen {
   return {
-    bond: Math.max(was.bond, next.bond), bonded: was.bonded || next.bonded, cap: Math.max(was.cap, next.cap),
-    rush: fresh || next.rush < was.rush ? next.rush : was.rush,
-    volume: fresh || next.volume < was.volume ? next.volume : was.volume,
+    bond: higher(was.bond, next.bond), bonded: was.bonded || next.bonded, cap: higher(was.cap, next.cap),
+    rush: fresh || rose(next.rush, was.rush) ? next.rush : was.rush,
+    volume: fresh || rose(next.volume, was.volume) ? next.volume : was.volume,
     launchOpen,
   };
 }

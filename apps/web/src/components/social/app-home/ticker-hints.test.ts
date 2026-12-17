@@ -12,7 +12,7 @@ function coin(s: Partial<HomeLaneStat>, over: Partial<HomeLaneCoin> = {}): HomeL
   return {
     i: 0, coin: TYPE, sym: "QSUI", name: "Quantum Sui", dec: 9, x: "live", venue: "blast_curve", tr: true, born: NOW - 3_600_000,
     pool: `blast_curve:0x${"2".padStart(64, "0")}`, q: 0, cl: "live",
-    s: { k: 1, t: NOW, l: "live", m: "4000.00", c: 0, h: 10, p: 4_000, w: { "5m": ["0.00", 0] }, ...s },
+    s: { k: 1, t: NOW, l: "live", m: "4000.00", c: 0, h: 10, p: 4_000, w: { "5m": ["0.00", 0] }, n: { "5m": [0, 0] }, nt: NOW, ...s },
     ...over,
   } as HomeLaneCoin;
 }
@@ -45,6 +45,16 @@ test("bonding fires once, and a cooled five-minute window can fire again", () =>
   assert.deepEqual(watch("graduating", bonded, cooled, NOW - 1_000, NOW + 1), []);
   const again = view(coin({ p: 10_000, l: "migration_ready", n: { "5m": [7, 0] }, nt: NOW + 2 }));
   assert.deepEqual(watch("graduating", cooled, again, NOW - 1_000, NOW + 2).map((hint) => hint.kind), ["rush"]);
+});
+
+test("a figure the feed only now reports is a catch-up, not a crossing", () => {
+  const watch = tickerHintWatch();
+  const read = view(coin({ k: 0, w: {}, n: undefined, nt: undefined }));
+  watch("graduated", undefined, read, NOW - 1_000, NOW);
+  const counted = view(coin({ n: { "5m": [50, 3] }, nt: NOW, w: { "5m": ["900.00", 0] } }));
+  assert.deepEqual(watch("graduated", read, counted, NOW - 1_000, NOW), [], "the first count and volume only set where the coin stands");
+  const more = view(coin({ n: { "5m": [60, 3] }, nt: NOW, w: { "5m": ["1100.00", 0] } }));
+  assert.deepEqual(watch("graduated", counted, more, NOW - 1_000, NOW).map((hint) => [hint.kind, hint.tier]), [["volume", 1_000]]);
 });
 
 test("a new launch with a big first buy is a launch; a small one is not", () => {
