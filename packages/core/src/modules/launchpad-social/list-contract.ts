@@ -11,11 +11,12 @@ import { parseLegacyPublicError, type LegacyPublicError } from "@blast/core/lib/
  * carries is shown.
  */
 
+import { socialCallsignSchema } from "@blast/core/modules/social/contracts/primitives.ts";
 import { NETWORK_NAME } from "@blast/core/modules/launchpad-contract/read.ts";
 import { parseSection, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { parseHttpsUrl } from "@blast/core/lib/https-url.ts";
 import { POST_KINDS, THESIS_STANCES, UNSAFE_TEXT, VERIFICATIONS } from "@blast/core/modules/launchpad-social/post-contract.ts";
-import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-social/post-contract.ts";
 
 export type ThesisListPage = Readonly<{ items: readonly PublicPost[]; nextCursor: string | null }>;
 
@@ -66,11 +67,37 @@ function safeLink(value: unknown, field: string): string {
   throw new ContractViolation(field, "must be an https link without credentials");
 }
 
+/** A thesis author: a public profile or a wallet. An avatar that is not a plain https link is dropped, never shown. */
+function parseAuthor(value: unknown, field: string): ThesisAuthor | null {
+  if (value === null) return null;
+  const author = record(value, field, ["type", "callsign", "displayName", "avatarUrl", "verified", "address"], ["callsign", "displayName", "avatarUrl", "verified", "address"]);
+  if (author.type === "address") {
+    record(value, field, ["type", "address"]);
+    return { type: "address", address: matching(author.address, SUI_OBJECT_ID_PATTERN, `${field}.address`) };
+  }
+  if (author.type !== "account") throw new ContractViolation(`${field}.type`, "is unknown");
+  record(value, field, ["type", "callsign", "displayName", "avatarUrl", "verified"]);
+  let avatarUrl: string | null = null;
+  try {
+    if (typeof author.avatarUrl === "string" && parseHttpsUrl(author.avatarUrl, 2_048) === author.avatarUrl) avatarUrl = author.avatarUrl;
+  } catch {
+    // Not a link we show.
+  }
+  if (typeof author.callsign !== "string" || !matchesSchema(socialCallsignSchema, author.callsign)) throw new ContractViolation(`${field}.callsign`, "is malformed");
+  return {
+    type: "account",
+    callsign: author.callsign,
+    displayName: nullable(author.displayName, (item) => inertText(item, `${field}.displayName`)),
+    avatarUrl,
+    verified: author.verified === true,
+  };
+}
+
 function parsePost(value: unknown, field: string, launchId: string): PublicPost {
   const post = record(value, field, [
     "id", "thesisId", "revisionOf", "launchId", "kind", "stance", "authorIdentityId", "body", "evidenceLinks",
-    "disclosure", "authorLabels", "moderationState", "provenance", "postedAt", "createdAt",
-  ]);
+    "disclosure", "authorLabels", "moderationState", "provenance", "postedAt", "createdAt", "author",
+  ], ["author"]);
   if (post.launchId !== launchId) throw new ContractViolation(`${field}.launchId`, "is another launch");
   if (post.moderationState !== "public") throw new ContractViolation(`${field}.moderationState`, "must be public");
   const kind = oneOf(POST_KINDS, post.kind, `${field}.kind`);
@@ -117,6 +144,7 @@ function parsePost(value: unknown, field: string, launchId: string): PublicPost 
     },
     postedAt: time(post.postedAt, `${field}.postedAt`),
     createdAt: time(post.createdAt, `${field}.createdAt`),
+    ...(post.author === undefined ? {} : { author: parseAuthor(post.author, `${field}.author`) }),
   };
 }
 
