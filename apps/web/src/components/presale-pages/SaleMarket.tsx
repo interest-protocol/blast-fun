@@ -50,7 +50,7 @@ import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/coin-market-facts.ts";
 import { PressureBar, ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
@@ -703,9 +703,11 @@ function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, headline }: Readonly<{ market: HomeCoinMarket; headline: SaleHeadline }>) {
   const { live, caps, change } = headline;
+  // A page with a position slot shows the holder there once, from the headline.
+  const slotted = useHasOrdersPlace();
   // While an older price holds, or the move is still on its way (undefined), the line keeps its space unseen, so the content below does not move.
   return <>
     {change !== null && <PriceChange change={change} held={change && !live ? true : undefined} />}
-    {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
+    {caps && !slotted && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }
