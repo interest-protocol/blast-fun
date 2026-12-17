@@ -27,15 +27,17 @@ function amountOf(atoms: string, decimals: number | null | undefined) {
 
 function tokensOf(event: HistoryEvent) {
   if (!event.coin_atoms || event.coin_atoms === "0") return null;
-  return amountOf(event.coin_atoms, event.decimals) + "\u00a0" + event.symbol;
+  return amountOf(event.coin_atoms, event.decimals ?? coreCoin(event.coin_type)?.decimals) + "\u00a0" + event.symbol;
 }
 
 /** The payment beside the coin: a reward's quote coin or a presale refund. */
 function paymentOf(event: HistoryEvent) {
   const quote = event.kind === "reward_paid" ? event.quote_atoms : event.refund_atoms;
   if (!quote || quote === "0") return null;
-  const amount = amountOf(quote, event.quote_decimals);
-  const unit = (event.quote_type && coreCoin(event.quote_type)?.symbol) || event.quote_symbol || event.quote_type?.split("::").at(-1);
+  const core = event.quote_type ? coreCoin(event.quote_type) : null;
+  // A known coin's decimals stand in when the read has none (USDsui rewards).
+  const amount = amountOf(quote, event.quote_decimals ?? core?.decimals);
+  const unit = core?.symbol || event.quote_symbol || event.quote_type?.split("::").at(-1);
   return (event.kind === "presale_claim" ? "Refund " : "") + amount + "\u00a0" + unit;
 }
 
