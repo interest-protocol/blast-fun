@@ -342,3 +342,25 @@ test("the final period mark rounds both gain components together", async () => {
   assert.equal(result.total_usd, "0.01");
   assert.equal(result.daily_usd.at(-1), "0.01");
 });
+
+test("a period with one unpriced coin still estimates the total of the coins Blast can value", async () => {
+  const BEE = `${OTHER}::bee::BEE`;
+  const assets = [...metadata, { presale_id: OTHER, coin_type: BEE, symbol: "BEE", icon_url: null, decimals: 0 }];
+  const rows = [openingBuy("100"), row("trade_buy", "1", "10", { asset_id: OTHER, presale_id: OTHER, timestamp_ms: String(NOW - week - 1) })];
+  const held: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: [
+    { ...wallet("1", "200").holdings[0]! },
+    { coin_type: BEE, symbol: "BEE", name: null, icon_url: null, decimals: 0, presale_id: OTHER, balance: "1", price: { usd_price: "5", as_of_ms: NOW }, priceUnavailable: false },
+  ] };
+  // BEE has no price at the week's start; COIN went from 150 to 200.
+  const result = await periodResult(historical("150"), { rows, truncated: false }, held, assets, NOW, "1w");
+  assert.equal(result.total_usd, null);
+  assert.deepEqual(result.estimate, { total_usd: "50.00", realized_usd: "0.00", unrealized_change_usd: "50.00", excluded: ["BEE"] });
+  // A transfer leaves its coin out too; with every coin known the estimate is the exact total.
+  const solo = await periodResult(historical("150"), { rows: [openingBuy("100")], truncated: false }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.deepEqual(solo.estimate, { total_usd: "50.00", realized_usd: "0.00", unrealized_change_usd: "50.00", excluded: [] });
+  assert.equal(solo.total_usd, "50.00");
+  const moved = [openingBuy("100"), row("pnl_transfer_out", "1", null, { timestamp_ms: String(NOW - 1) })];
+  const gone = await periodResult(historical("150"), { rows: moved, truncated: false }, wallet("0"), metadata, NOW, "1w");
+  assert.equal(gone.total_usd, null);
+  assert.equal(gone.estimate, null);
+});

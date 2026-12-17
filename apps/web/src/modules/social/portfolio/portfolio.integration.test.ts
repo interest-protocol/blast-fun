@@ -25,7 +25,7 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { periodPnlWithEstimateSchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
 import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
@@ -1077,13 +1077,16 @@ test("PnL since launch includes outside-venue trades of Blast coins for external
     };
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_icon_url = $1 WHERE presale_id = $2", ["https://i.blast.test/coin.png", TRADED]);
     // All indexed trades of Blast coins count without a Blast submission record.
-    for (const selector of ["period=1w&wallet=" + W.nova, "period=1w&card=portfolio", "period=1w&period=1m", "period=all"]) {
+    for (const selector of ["period=1w&wallet=" + W.nova, "period=1w&card=portfolio", "period=1w&period=1m", "period=all", "period=1w&estimate=yes"]) {
       await refused(await getPnl({ authorization: NOVA }, "?" + selector), 400, "invalid_parameter");
     }
     const week = await (await getPnl({ authorization: NOVA }, "?period=1w")).json();
     assert.equal(week.total_usd, "-100.00");
     assert.equal(week.daily_usd.length, 8);
     assert.equal(week.capital_usd, "300.00");
+    assert.equal("estimate" in week, false);
+    const estimated = periodPnlWithEstimateSchema.parse(await (await getPnl({ authorization: NOVA }, "?period=1w&estimate=1")).json());
+    assert.deepEqual(estimated.estimate, { total_usd: "-100.00", realized_usd: week.realized_usd, unrealized_change_usd: week.unrealized_change_usd, excluded: [] });
     const outsideVenue = await read();
     assert.deepEqual(outsideVenue.assets.map((asset) => asset.presale_id), [TRADED]);
     assert.deepEqual(outsideVenue.totals, { realized_usd: "-100.00", unrealized_usd: "0.00", total_usd: "-100.00" });
