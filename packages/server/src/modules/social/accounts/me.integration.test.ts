@@ -313,6 +313,8 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
         ],
         // Its profile's Privy identity signs it in, so unlinking its last wallet keeps the account.
         x_or_google_sign_in: true,
+        // Its Blast wallet signs account changes for the X sign-in.
+        signing_wallet: W.memberEmbedded,
       },
     });
     // A second call creates nothing.
@@ -336,7 +338,7 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
           { address: W.newEmbedded, kind: "embedded", linked_at_ms: ms("2026-02-01T00:00:00Z") },
           { address: W.newSlush, kind: "slush", linked_at_ms: ms("2026-02-02T00:00:00Z") },
         ],
-        // No x_or_google_sign_in and no wallet app: this read did not ask, as an older strict tab would not.
+        // No x_or_google_sign_in, signing_wallet or wallet app: this read did not ask, as an older strict tab would not.
       },
     });
     // A client that asks also gets the app that signed each link, when it is known.

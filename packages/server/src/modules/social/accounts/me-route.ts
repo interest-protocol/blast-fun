@@ -1,6 +1,8 @@
 import { SOCIAL_ME_ROUTE, SOCIAL_ME_SIGN_IN_FIELD_HEADER, type PrivyAccountReadProof, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
+import { signingWallet } from "../wallets/signing-wallet.ts";
+
 /** Lists an account's wallets (`social_wallet_owners`), on the primary. */
 export interface SocialAccountWalletLister {
   wallets(accountId: string): Promise<SocialAccountWallet[]>;
@@ -25,11 +27,12 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
     { name: SOCIAL_ME_ROUTE, auth: "account", bucket: "social_me_read", cache: "private" },
     async (context) => {
       const { caller, privyTokenExpiresAtMs } = context;
-      const account = caller?.kind === "privy"
+      const resolved = caller?.kind === "privy"
         ? await accounts.resolveWithWallets(caller.did)
         : caller?.kind === "wallet"
           ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
           : null;
+      const account = resolved && caller ? { ...resolved, signing_wallet: signingWallet(caller, resolved.wallets) } : resolved;
       // Only a client that asks can parse the additive fields; older tabs reject unknown fields.
       const body: SocialMeResponse = {
         account: context.request.headers.get(SOCIAL_ME_SIGN_IN_FIELD_HEADER) === "1" ? account : withoutSignInField(account),
@@ -45,11 +48,12 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
   return Object.freeze({ GET: read(false), readForPage: read(true) });
 }
 
-/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no wallet `app`. */
+/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no `signing_wallet`, no wallet `app`. */
 function withoutSignInField(account: SocialMeAccount | null): SocialMeAccount | null {
   if (!account) return null;
   const rest = { ...account, wallets: account.wallets.map((wallet) => ({ ...wallet })) };
   delete rest.x_or_google_sign_in;
+  delete rest.signing_wallet;
   for (const wallet of rest.wallets) delete wallet.app;
   return rest;
 }

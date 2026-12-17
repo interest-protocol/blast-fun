@@ -36,9 +36,13 @@ import { walletChallengeMessageSchema, walletChallengeSignatureSchema, walletTim
  * returns it as the wallet's `app`, so every device can show that app. Linking
  * an address the account already holds again updates it (never clears it).
  *
- * Unlinking (`DELETE /api/social/me/wallets`) takes the same proof: the
- * wallet being removed signs a challenge issued with `purpose: "unlink"`
- * (action `unlink_wallet`). A wallet that can no longer sign stays linked.
+ * Unlinking (`DELETE /api/social/me/wallets`) takes a fresh signature over a
+ * challenge issued with `purpose: "unlink"` (action `unlink_wallet`), one
+ * time and expiring after 5 minutes. With `signer: "session"` the signing
+ * wallet (`me`'s `signing_wallet`) signs: the wallet this session signed in
+ * with, or the account's Blast wallet for an X or Google sign-in. It has
+ * already proven it belongs to the account, so a wallet the trader no longer
+ * holds can still be unlinked. Without `signer` the wallet being removed signs.
  */
 export const SOCIAL_WALLET_CHALLENGE_ROUTE = "POST /api/social/me/wallets/challenge";
 export const SOCIAL_WALLET_CHALLENGE_PATH = "/api/social/me/wallets/challenge";
@@ -97,11 +101,20 @@ export type SocialLinkedWalletKind = (typeof SOCIAL_LINKED_WALLET_KINDS)[number]
 export const SOCIAL_WALLET_CHALLENGE_PURPOSES = ["link", "unlink"] as const;
 export type SocialWalletChallengePurpose = (typeof SOCIAL_WALLET_CHALLENGE_PURPOSES)[number];
 
+/** Who signs an unlink: the session's signing wallet (`me`'s `signing_wallet`). Left out, the wallet being removed signs. */
+export const SOCIAL_WALLET_UNLINK_SIGNERS = ["session"] as const;
+export type SocialWalletUnlinkSigner = (typeof SOCIAL_WALLET_UNLINK_SIGNERS)[number];
+
+const unlinkSignerSchema = z.enum(SOCIAL_WALLET_UNLINK_SIGNERS).optional().meta({
+  description: "session: the caller's signing wallet signs the unlink (the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in); a caller without one is 400 invalid_request. Left out, the wallet being removed signs.",
+});
+
 export const socialWalletChallengeRequestSchema = z.strictObject({
   address: socialAddressInputSchema,
   purpose: z.enum(SOCIAL_WALLET_CHALLENGE_PURPOSES).optional().meta({
     description: "link (the default) for POST /api/social/me/wallets; unlink for DELETE /api/social/me/wallets, where the address must be a wallet the caller's account lists as slush or external (else 409 wallet_unlink_changed).",
   }),
+  signer: unlinkSignerSchema,
 }).meta({
   title: "Wallet challenge request",
   description: "POST /api/social/me/wallets/challenge body. Closed.",
@@ -116,7 +129,7 @@ export const socialWalletChallengeSchema = z.strictObject({
   expires_at_ms: walletTimestampSchema,
 }).meta({
   title: "Wallet link challenge",
-  description: "POST /api/social/me/wallets/challenge 201: the personal message to sign, bound to the caller's account, this site and the address.",
+  description: "POST /api/social/me/wallets/challenge 201: the personal message to sign, bound to the caller's account, this site and the address. address is the wallet that signs: the requested address, or the signing wallet for signer session (the message then names the wallet it unlinks).",
 });
 
 export type SocialWalletChallenge = Readonly<z.infer<typeof socialWalletChallengeSchema>>;
@@ -148,9 +161,10 @@ export const socialWalletUnlinkRequestSchema = z.strictObject({
   challenge_id: socialWalletLinkRequestSchema.shape.challenge_id,
   message: socialWalletLinkRequestSchema.shape.message,
   signature: socialWalletLinkRequestSchema.shape.signature,
+  signer: unlinkSignerSchema,
 }).meta({
   title: "Linked wallet unlink request",
-  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The wallet being removed must sign: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\", its message as issued and the wallet's signature; a wrong, reused or expired signature is 400 invalid_signature and unlinks nothing. A wallet that cannot sign stays linked. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
+  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. A fresh signature is required: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\" (and the same signer), its message as issued and the signature of the wallet it names; a wrong, reused or expired signature, or one bound to another wallet, is 400 invalid_signature and unlinks nothing. With signer session the caller's signing wallet signs; without it the wallet being removed signs. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
 });
 
 export type SocialWalletUnlinkRequest = Readonly<z.infer<typeof socialWalletUnlinkRequestSchema>>;

@@ -10,6 +10,7 @@ import {
   SOCIAL_WALLET_SWITCH_PATH,
   type SocialLinkedWalletKind,
   type SocialWalletChallengePurpose,
+  type SocialWalletUnlinkSigner,
   socialWalletAppSchema,
   socialWalletChallengeSchema,
   socialWalletLinkedSchema,
@@ -38,13 +39,17 @@ export function saveSettings(options: Options, patch: SettingsPatch): Promise<Ap
   return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, socialSettingsResponseSchema);
 }
 
-/** `purpose` "unlink" asks for the message that proves the wallet agrees to leave; the default is a link. */
+/**
+ * `purpose` "unlink" asks for the message that unlinks `address`; the default is a link. With `signer` "session" the
+ * session's signing wallet signs it (the answer's `address`); without it the wallet being unlinked signs.
+ */
 export function requestWalletChallenge(
   options: Options,
   address: string,
   purpose?: SocialWalletChallengePurpose,
+  signer?: SocialWalletUnlinkSigner,
 ): Promise<ApiResult<SocialWalletChallenge>> {
-  const body = purpose ? { address, purpose } : { address };
+  const body = { address, ...(purpose ? { purpose } : {}), ...(signer ? { signer } : {}) };
   // Read exactly as declared: this is what the reader signs.
   return callSocialApi(options, SOCIAL_WALLET_CHALLENGE_PATH, { method: "POST", body }, exactSocialResponse(socialWalletChallengeSchema));
 }
