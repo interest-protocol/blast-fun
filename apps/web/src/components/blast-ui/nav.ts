@@ -147,6 +147,21 @@ export function currentProfileTool() {
   return section === "#history" || section === "#settings" || section === "#invites" || section === "#claims" || section === "#vesting" ? section : null;
 }
 
+/**
+ * A menu link to a profile tool (`/@kai#settings`). Next can swap the fragment on the same
+ * profile without a hashchange, so open the tool in place there; other pages navigate as usual.
+ */
+export function profileSectionNavigate(href: string) {
+  return (event: Readonly<{ preventDefault: () => void }>) => {
+    const current = window.location;
+    const target = new URL(href, current.href);
+    if (!profileCallsignOf(current.pathname) || current.origin !== target.origin || current.pathname !== target.pathname) return;
+    if (current.hash === target.hash) return;
+    event.preventDefault();
+    showProfileSection(target.hash);
+  };
+}
+
 // Keep one history entry when switching tools, including from the phone menu.
 export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
   const { history, location } = window;

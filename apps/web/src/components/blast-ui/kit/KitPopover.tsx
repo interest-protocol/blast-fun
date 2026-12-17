@@ -214,11 +214,11 @@ export function KitMenuItem({ onClick, disabled, ...row }: RowProps & Readonly<{
  * board does. `target="_blank"` opens another site in a new tab (with `rel="noopener noreferrer"`);
  * say so in `aria-label` ("Docs, opens in a new tab").
  */
-export function KitMenuLinkItem({ href, prefetch, target, "aria-label": label, ...row }: RowProps & Readonly<{ href: string; prefetch?: boolean; target?: "_blank"; "aria-label"?: string }>) {
+export function KitMenuLinkItem({ href, prefetch, target, onNavigate, "aria-label": label, ...row }: RowProps & Readonly<{ href: string; prefetch?: boolean; target?: "_blank"; onNavigate?: ComponentProps<typeof Link>["onNavigate"]; "aria-label"?: string }>) {
   const content = <RowContent {...row} />;
   const link = target === "_blank"
     ? <a href={href} rel="noopener noreferrer" target="_blank">{content}</a>
-    : <Link href={href} prefetch={prefetch}>{content}</Link>;
+    : <Link href={href} onNavigate={onNavigate} prefetch={prefetch}>{content}</Link>;
   return <Menu.LinkItem aria-label={label} className={clsx("mm-i", row.className)} closeOnClick render={link} />;
 }
 

@@ -11,7 +11,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { LEADERBOARD_PATH, profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
+import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
 import { LeaderboardIcon, LockIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
@@ -124,18 +124,8 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   prefetch?: boolean;
   unread?: boolean;
 }>) {
-  // Same-page Next navigation can replace the fragment without a hashchange.
-  function navigate(event: { preventDefault: () => void }) {
-    const current = window.location;
-    const target = new URL(href, current.href);
-    if (!profileCallsignOf(current.pathname) || current.origin !== target.origin || current.pathname !== target.pathname) return;
-    if (current.hash === target.hash) return;
-    event.preventDefault();
-    showProfileSection(target.hash);
-  }
-
   return (
-    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={navigate} prefetch={prefetch} />}>
+    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
       {icon}
       <span className="t">{label}</span>
       {unread ? <span aria-hidden="true" className="tdot" /> : null}

@@ -37,6 +37,7 @@ import toolbar from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopHeader.module.css";
 import portfolioStyles from "./DesktopPortfolio.module.css";
 import { useLandFocus } from "./land-focus.ts";
+import { profileSectionNavigate } from "../../../nav.ts";
 
 /** One real buy from the trade feed, for the live pill. */
 export type DesktopBuy = Readonly<{
@@ -225,7 +226,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
         {children(() => change(false))}
         {account.menu.map((item) => (
-          <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
+          <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} onNavigate={profileSectionNavigate(item.href)} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
         ))}
         {account.onQuickBuySettings ? (
           <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
