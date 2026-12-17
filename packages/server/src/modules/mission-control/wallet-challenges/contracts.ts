@@ -8,7 +8,8 @@ export const WALLET_CHALLENGE_ACTIONS = [
   "link_wallet",
   // Social feed UI-08: signing in to the social feed with a Sui wallet (Slush).
   "sign_in",
-  // Unlinking a wallet from a Blast account: the wallet being removed signs, as it did to link.
+  // Unlinking a wallet from a Blast account: the wallet being removed signs, as it did to link, or the
+  // session's own wallet signs for another wallet it names (`unlinks`).
   "unlink_wallet",
 ] as const;
 
@@ -39,6 +40,11 @@ export interface IssueWalletChallengeRequest {
   origin: string;
   context: WalletChallengeContext;
   authorization?: WalletChallengeAuthorization;
+  /**
+   * `unlink_wallet` only: the wallet the signature removes, when `address` (the signer) is another wallet of the
+   * account. The message names it; the caller also binds it in the context id, which is what verification checks.
+   */
+  unlinks?: string;
 }
 
 export interface IssuedWalletChallenge extends IssueWalletChallengeRequest {
@@ -179,12 +185,16 @@ export function parseIssueWalletChallengeRequest(
   ) {
     throw new TypeError("Action and context do not match.");
   }
+  if (request.unlinks !== undefined && action !== "unlink_wallet") {
+    throw new TypeError("Only an unlink names the wallet it removes.");
+  }
   return {
     action,
     address: canonicalSuiAddress(request.address),
     origin: canonicalOrigin(request.origin),
     context,
     authorization: parseAuthorization(request.authorization),
+    ...(request.unlinks === undefined ? {} : { unlinks: canonicalSuiAddress(request.unlinks) }),
   };
 }
 

@@ -26,6 +26,13 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 8192
+    },
+    "signer": {
+      "description": "session: the caller's signing wallet signs the unlink (the wallet this session signed in with, or the account's Blast wallet for an X or Google sign-in); a caller without one is 400 invalid_request. Left out, the wallet being removed signs.",
+      "type": "string",
+      "enum": [
+        "session"
+      ]
     }
   },
   "required": [
@@ -38,6 +45,6 @@
   ],
   "additionalProperties": false,
   "title": "Linked wallet unlink request",
-  "description": "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The wallet being removed must sign: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\", its message as issued and the wallet's signature; a wrong, reused or expired signature is 400 invalid_signature and unlinks nothing. A wallet that cannot sign stays linked. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
+  "description": "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. A fresh signature is required: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\" (and the same signer), its message as issued and the signature of the wallet it names; a wrong, reused or expired signature, or one bound to another wallet, is 400 invalid_signature and unlinks nothing. With signer session the caller's signing wallet signs; without it the wallet being removed signs. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-unlink-request.schema.json"
 }
