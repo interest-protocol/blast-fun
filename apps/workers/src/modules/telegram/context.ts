@@ -78,6 +78,12 @@ export function details(post: Post, quote: string, buyer = "") {
   return blocks.filter(Boolean).join("\n\n");
 }
 
+// The running total, only once it says more than this one burn already did.
+export function burnedTotal(burn: Burn): string {
+  if (!burn.total || !/^\d+$/.test(burn.total) || !/^\d+$/.test(burn.atoms) || BigInt(burn.total) <= BigInt(burn.atoms)) return "";
+  return burned({ atoms: burn.total, decimals: burn.decimals });
+}
+
 // Whole coins burned, short enough for a card and a phone: 1.23M, 48,200, 0.5.
 export function burned(burn: Burn): string {
   if (!/^\d+$/.test(burn.atoms)) return "";
