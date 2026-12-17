@@ -40,7 +40,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and Search, then feedback, theme, the bell and Settings at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -53,8 +53,10 @@ test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and 
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
   const foot = [...rail.querySelectorAll(".railFooter > *")];
-  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Dark theme", "Notifications"]);
-  assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
+  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Dark theme", "Notifications", "Settings"]);
+  assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications", "Settings"]);
+  // Settings opens the profile's Settings tool, as the account menus do.
+  assert.match(rail.querySelector('a[aria-label="Settings"]')?.getAttribute("href") ?? "", /^\/@[^#]+#settings$/);
   assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
@@ -62,7 +64,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and 
   assert.equal(rail.querySelector('[aria-label="More"], [aria-label="Hotkeys"]'), null, "no More menu or board shortcuts outside Home");
   assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
   assert.equal(rail.querySelectorAll("kbd").length, 1);
-  assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Settings|Collapse sidebar/);
+  assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
   // The phone header leads to Sound through Profile, including before hydration.
@@ -73,6 +75,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and 
   const guest = new JSDOM(shell({ signedIn: false, viewer: null }, "/settings")).window.document;
   assert.ok(guest.querySelector('header button[aria-label="Profile menu"][aria-haspopup="menu"]'));
   assert.ok(guest.querySelector('header a.topbarSignin'));
+  assert.equal(guest.querySelector('nav[aria-label="Primary"] a[aria-label="Settings"]'), null, "a visitor has no Settings");
   assert.equal(other.querySelector("audio"), null, "the player is created only after opt-in");
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });

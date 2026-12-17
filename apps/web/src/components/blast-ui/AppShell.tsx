@@ -37,8 +37,10 @@ import {
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { LeaderboardIcon, LockIcon } from "./kit/icons.tsx";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
-import { PrimaryLink as Link } from "./NavigationLink";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, profileSectionNavigate, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { PrimaryLink as Link, RouteLink } from "./NavigationLink";
+import { SettingsIcon } from "./kit/icons-overlay.tsx";
+import { useProfileSection } from "./use-profile-section.ts";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
@@ -426,6 +428,22 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
   </>;
 }
 
+/**
+ * Settings opens the profile's Settings tool, as both account menus do (Jose, 2026-12-17).
+ * It reads the URL's fragment, so it is current only while that tool is open.
+ */
+function RailSettings({ callsign, current, pathname }: Readonly<{ callsign: string | null; current: ShellNavKey | null; pathname: string | null }>) {
+  const section = useProfileSection();
+  const href = callsign ? profilePath(callsign) + "#settings" : SETTINGS_PATH;
+  const open = pathname === SETTINGS_PATH || (current === "profile" && section === "#settings");
+  return (
+    <RouteLink aria-current={open ? "page" : undefined} aria-label="Settings" className={clsx(styles.navItem, styles.railQuiet)} href={href} onNavigate={profileSectionNavigate(href)}>
+      <SettingsIcon />
+      <RailLabel>Settings</RailLabel>
+    </RouteLink>
+  );
+}
+
 /** A rail control's name, shown beside its icon while the rail is open. The control's own `aria-label` names it. */
 function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; end?: boolean }>) {
   return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
@@ -608,6 +626,7 @@ function ShellFrame({
               onAction={runOr("openNotifications")}
               rail
             />
+            {account ? <RailSettings callsign={account.callsign} current={current} pathname={pathname} /> : null}
           </div>
         </nav>
 
