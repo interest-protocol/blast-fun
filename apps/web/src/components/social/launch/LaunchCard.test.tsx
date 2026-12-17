@@ -103,7 +103,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Opening MCap 340.27 SUI", "Graduation MCap 5K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Opening MCap 327.07 SUI", "Graduation MCap 4.8K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
@@ -134,7 +134,7 @@ test("one trading pair selector reflects the current coin across both valuations
 });
 
 test("with the raise coin's rate, market caps read in dollars and keep the coin amount on hover", () => {
-  assert.equal(renderToStaticMarkup(<>{valuation(16_760_000 / 0.7876, "MANIFEST", "0.000235")}</>), '<span title="21.3M MANIFEST">$5K</span>');
+  assert.equal(renderToStaticMarkup(<>{valuation(4_518_000 / 0.8194, "MANIFEST", "0.000235")}</>), '<span title="5.5M MANIFEST">$1.3K</span>');
   assert.match(renderToStaticMarkup(<>{valuation(6_102, "SUI", null)}</>), /^6\.1K .*SUI/, "no rate, the coin amount");
 });
 
