@@ -31,12 +31,15 @@ test("60 and 90 once, no rounding to graduation, and a reversal cancels the head
   assert.equal(progress("5999999999999999999", "10000000000000000000"), 5999);
 });
 
-test("the $1 floor applies before rounding and to claims queued by older workers", () => {
+test("the $10 buy floor applies before rounding, in every quote, and to claims queued by older workers", () => {
   const state = { peak: 6000, progress: 6100, graduated: false };
-  const [one] = project([{ ...buy(1, 200), usd: "1.000000" }], new Map());
-  assert.equal(one.trade?.buyUsd, 1);
+  const [one] = project([{ ...buy(1, 200), usd: "10.000000" }], new Map());
+  assert.equal(one.trade?.buyUsd, 10);
+  const manifest = { ...buy(2, 200), quote: "MANIFEST", quoteType: "0x" + "c".repeat(64) + "::manifest::MANIFEST", amount: "99999999999999" };
+  assert.equal(project([{ ...manifest, usd: "9.99" }], new Map()).length, 0);
+  assert.equal(project([{ ...manifest, usd: "10.01" }], new Map())[0].trade?.unit, "MANIFEST");
   assert.equal(current(one, state)?.kind, "trade");
-  for (const usd of [null, undefined, "NaN", "0", "0.0058229015", "0.9999999999999999999"]) {
+  for (const usd of [null, undefined, "NaN", "-12", "0", "0.0058229015", "1", "9.9999999999999999999"]) {
     const tiny = { ...buy(1, 200), usd };
     assert.deepEqual(project([tiny, { ...tiny, event: "OpeningRoundDelivered" }], new Map()), []);
     const old: Post = { ...one, trade: { ...one.trade!, usd } };
@@ -336,7 +339,7 @@ test("real event links, amounts and exact whale boundary survive projection, unt
   assert.ok(text.includes(`<code>${row.coinType}</code>`));
   assert.ok(text.replace(/<[^>]*>/g, "").length <= 1024);
   const bad = { ...row, actor: "https://evil", digest: "<b>evil", coinType: "</code>evil",
-    venue: "evil", cap: null, usd: "1", coinDecimals: null };
+    venue: "evil", cap: null, usd: "12", coinDecimals: null };
   assert.doesNotMatch(message(project([bad], new Map()), now).text, /evil|Market cap|Avg price|Got|suivision/);
 });
 
@@ -516,7 +519,7 @@ test("QSUI reuses its Telegram video for buys only, with the Blast caption and n
 test("spinning QSUI coins reflect one purchase, stay bounded and leave other feeds unchanged", () => {
   const purchase = (usd: string) => project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI", usd }], new Map())[0];
   const count = (text: string) => text.split('<tg-emoji emoji-id="5839189247877194853">🔵</tg-emoji>').length - 1;
-  for (const [usd, expected] of [["1", 3], ["10.79", 10], ["11", 11], ["39.85", 39], ["99", 40],
+  for (const [usd, expected] of [["10.79", 10], ["11", 11], ["39.85", 39], ["99", 40],
     ["100", 50], ["4999", 50], ["5000", 60], ["9999999", 60]] as const) {
     const post = purchase(usd);
     const { text } = message([post], now, "", true);
@@ -528,8 +531,8 @@ test("spinning QSUI coins reflect one purchase, stay bounded and leave other fee
   const recap = message([purchase("17"), purchase("20")], now, "", true).text;
   assert.equal(count(recap), 20);
   assert.match(recap, /Largest buy/);
-  const small = purchase("1.01");
-  const bigger = purchase("1.99");
+  const small = purchase("10.01");
+  const bigger = purchase("10.99");
   small.trade!.amount = "1010000000";
   bigger.trade!.amount = "1990000000";
   for (const posts of [[small, bigger], [bigger, small]]) {
