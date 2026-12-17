@@ -9,7 +9,6 @@
 [data-blast-ui] .panel :global(.hp-wrap) { row-gap: 0; }
 .panel :global(.hp-head) { grid-column: 1; }
 .panel :global(.hp-feed) { grid-column: 1; }
-[data-blast-ui] .panel :global(.hp-x3) { background: var(--up-soft); }
 
 [data-blast-ui] .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
@@ -19,9 +18,23 @@
 
 .phoneSort { display: flex; padding-block-end: 0.75rem; }
 
-[data-blast-ui] .phoneActions {
-  flex-wrap: wrap;
-  column-gap: 0.5rem;
+/*
+ * Desktop list: the rows sit flat on one matte surface, as Home's lanes and the phone list do,
+ * and part on a hairline. The top edge meets the rail's first card.
+ */
+.feedList { border-radius: var(--rd-l); }
+[data-blast-ui] .feedList :global(.hp-grid) { gap: 0; padding-bottom: 0; }
+[data-blast-ui] .feedList :global(.hp) {
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--hair);
+}
+[data-blast-ui] .feedList :global(.hp):first-child { border-start-start-radius: var(--rd-l); border-start-end-radius: var(--rd-l); }
+[data-blast-ui] .feedList :global(.hp):last-child { border-end-start-radius: var(--rd-l); border-end-end-radius: var(--rd-l); box-shadow: none; }
+[data-blast-ui] .feedList :global(.hp):has(:global(.hp-open):active) { transform: none; background: var(--chip); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .feedList :global(.hp):hover { background: var(--raised); box-shadow: inset 0 -1px 0 var(--hair); }
+  [data-blast-ui] .feedList :global(.hp):last-child:hover { box-shadow: none; }
 }
 
 .panel .grid:global(.hp-grid) {
@@ -31,69 +44,7 @@
   margin-inline: 0;
 }
 
-.trades {
-  position: relative;
-  z-index: 1;
-  align-self: flex-start;
-}
-
-@media (pointer: coarse) {
-  [data-blast-ui] .trades { min-block-size: 44px; }
-}
-
-/* Apply the kit's narrow sparkline rule to each card, even on a wide grid. */
+/* Each grid card answers to its own width, even on a wide grid. */
 .grid :global(.hp) { container-type: inline-size; }
-[data-blast-ui] .grid :global(.hp-q) { display: flex; flex-wrap: wrap; }
-.grid :global(.hp-qa) { flex: 1 1 11rem; }
-.grid :global(.hp-cv) { flex-basis: 100%; }
-.panel :global(.hp-qt) { overflow-wrap: anywhere; }
 
 [data-blast-ui] :is(.panel, .phoneList) :global(.hp-seg) { width: min(100%, 16rem); }
-[data-blast-ui] .signal:global(.hp) {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-[data-blast-ui] .signal :global(.hp-q) { margin: 0; padding: 0; }
-.reason {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-}
-.reason span { white-space: nowrap; }
-.reason strong { margin-right: 0.5rem; color: var(--ink); font-size: 0.9375rem; }
-.reason button:is(:global(.hp-act), :global(.hp-n)) { margin: -0.5rem -0.5rem -0.5rem auto; }
-.signal .metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  font-variant-numeric: tabular-nums;
-}
-.metrics dt { color: var(--muted); }
-.metrics dd { margin: 0; font-size: 0.9375rem; font-weight: 600; }
-:is(.metrics, .split) [data-tone="up"] { color: var(--up); }
-:is(.metrics, .split) [data-tone="down"] { color: var(--down); }
-.reason button svg { width: 1.125rem; height: 1.125rem; }
-.reason button:global(.hp-n) { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; color: var(--muted); }
-.phoneList .signal { padding-block: 1rem; }
-.phoneMarket { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.phoneMarket :global(.hp-coin) { flex: 1 1 12rem; }
-.phoneMarket :global(.hp-cn) b { overflow: hidden; text-overflow: ellipsis; }
-[data-blast-ui] .phoneMarket :global(.hp-qb) { margin: 0 0 0 auto; }
-.phoneList :global(.hp-cv) { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.8125rem; }
-.phoneList :global(.hp-bar) { flex: 1; height: 0.375rem; border-radius: var(--rd-s); overflow: hidden; background: color-mix(in srgb, var(--muted) 20%, transparent); }
-.phoneList :global(.hp-bar) i { display: block; height: 100%; border-radius: inherit; }
-.phoneList :global(.hp-cv) :global(.num) { font-weight: 700; color: var(--ink); }
-.tradeRow, .split { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
-.tradeRow { margin-top: 0.25rem; font-size: 0.8125rem; }
-.split { font-weight: 600; }
-@media (max-width: 359px) {
-  .phoneList .metrics { grid-template-columns: repeat(2, 1fr); }
-}

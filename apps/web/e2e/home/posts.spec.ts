@@ -76,10 +76,10 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   return { ...home, panel, post, ids };
 }
 
-const coinLink = (post: Locator) => post.locator("a.hp-qa, a.hp-coin").first();
+const coinLink = (post: Locator) => post.getByRole("link").first();
 const marketCap = (label: string | null) => /market cap \$([\d.]+[KMB]?)/i.exec(label ?? "")?.[1];
 
-/** Brings a post's hover controls in (desktop shows the quick-buy pill while the pointer is on the card). */
+/** Scrolls a post in and rests the pointer on it. */
 async function point(post: Locator) {
   await post.scrollIntoViewIfNeeded();
   await post.hover();
@@ -100,8 +100,8 @@ for (const frame of FRAMES) {
     await first.getByRole("button", { name: /^Quick buy/ }).waitFor();
     await posts.page.getByRole("tab", { name: "Latest", exact: true }).click();
     assert.equal(await signals.count(), 0);
-    // The phone card draws the post's words in place of the desktop's headline (Mobile.dc.html `.hp`).
-    assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), frame === "phone" ? /August graduated clean/ : /Called/);
+    // Both frames draw the headline, then the post's words.
+    assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
   });
 
   test(`${frame}: scrolling to the end loads the next page under the list, with no shift above`, async (t) => {
@@ -238,11 +238,11 @@ test("desktop: the rail aligns with the first post and lists two trades, with it
   await moon.waitFor();
   const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
   assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));
-  const backgrounds = await posts.panel.locator(".hp-feed, .hp-grid").evaluateAll((layers) => layers.map((layer) => {
-    const style = getComputedStyle(layer);
-    return [style.backgroundImage, style.backgroundColor];
-  }));
-  assert.deepEqual(backgrounds, Array(2).fill(["none", "rgba(0, 0, 0, 0)"]), "the page shows through every gap between desktop posts");
+  // The list's rows share one matte surface, as Home's lanes do: only the surface paints, never a row.
+  const surfaces = await posts.panel.locator(".hp-feed .hp-list").count();
+  assert.equal(surfaces, 1, "the desktop list sits on one surface");
+  const rows = await posts.panel.locator(".hp-list .hp").evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundImage));
+  assert.ok(rows.length && rows.every((image) => image === "none"), "rows sit flat on the surface");
   assert.match((await moon.getAttribute("aria-label")) ?? "", /market cap \$/);
 });
 

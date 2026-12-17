@@ -8,8 +8,9 @@
 import { useEffect, useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import type { PostHandlers, PostReply, PostView } from "./post.ts";
+import type { CurveSignal, PostHandlers, PostReply, PostView } from "./post.ts";
 import { newPostsWords } from "./post.ts";
+import { CurveSignalCard } from "./CurveSignalCard.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import { PostsPanel, type PostsPanelProps, type PostsSort } from "./PostsPanel.tsx";
@@ -22,6 +23,7 @@ type Local = Readonly<{
   buying: string | null;
   drafts: ReadonlyMap<string, string>;
   sent: ReadonlyMap<string, readonly PostReply[]>;
+  trades: ReadonlySet<string>;
 }>;
 
 /** The boards' replies under an open post. */
@@ -41,6 +43,7 @@ function applied(posts: readonly PostView[], local: Local, withReplies: boolean)
       open: local.open === post.id,
       rockets: { count: post.rockets.count + (rocketed ? 1 : 0), pressed: rocketed },
       shared: local.shared === post.id,
+      moreTrades: post.moreTrades && { ...post.moreTrades, open: local.trades.has(post.id) },
       quickBuy: post.quickBuy ? { ...post.quickBuy, busy: local.buying === post.id } : null,
       replies: post.replies && withReplies
         ? { ...post.replies, count: post.replies.count + sent.length, shown: [...sent, ...SAMPLE_REPLIES].slice(0, 3), draft: local.drafts.get(post.id) ?? "" }
@@ -66,9 +69,9 @@ type Start = Readonly<{
 
 /** The presses on sample posts, held locally, and the handlers that make them. */
 function usePresses(posts: readonly PostView[], { open = null, rocketed = [], shared = null, buying = null, draft, replies = true }: Start) {
-  const [local, setLocal] = useState<Local>({
-    open, rocketed: new Set(rocketed), shared, buying, drafts: new Map(open && draft ? [[open, draft]] : []), sent: new Map(),
-  });
+  const [local, setLocal] = useState<Local>(() => ({
+    open, rocketed: new Set(rocketed), shared, buying, drafts: new Map(open && draft ? [[open, draft]] : []), sent: new Map(), trades: new Set(),
+  }));
   const set = (change: (now: Local) => Partial<Local>) => setLocal((now) => ({ ...now, ...change(now) }));
   const handlers: PostHandlers = {
     onToggle: (id) => set((now) => ({ open: now.open === id ? null : id })),
@@ -85,6 +88,11 @@ function usePresses(posts: readonly PostView[], { open = null, rocketed = [], sh
       set(() => ({ buying: id }));
       setTimeout(() => set(() => ({ buying: null })), 1200);
     },
+    onToggleTrades: (id) => set((now) => {
+      const next = new Set(now.trades);
+      if (!next.delete(id)) next.add(id);
+      return { trades: next };
+    }),
     onDraft: (id, text) => set((now) => ({ drafts: new Map(now.drafts).set(id, text) })),
     onSend: (id) => set((now) => {
       const text = (now.drafts.get(id) ?? "").trim();
@@ -110,9 +118,11 @@ export function PostCardsExample({ frame, posts, ...start }: Start & Readonly<{ 
   );
 }
 
-export function PostsExample({ frame, posts, newPosts = null, sort: initialSort = "latest", more = true, loading, empty, talk, calls, defs = true, ...start }: Start & Readonly<{
+export function PostsExample({ frame, posts, signals, newPosts = null, sort: initialSort = "latest", more = true, loading, empty, talk, calls, defs = true, ...start }: Start & Readonly<{
   frame: "desktop" | "phone";
   posts: readonly PostView[];
+  /** Market signals between the posts, as the Signals sort shows them. */
+  signals?: readonly CurveSignal[];
   newPosts?: readonly PostView[] | null;
   sort?: PostsSort;
   more?: boolean;
@@ -132,7 +142,7 @@ export function PostsExample({ frame, posts, newPosts = null, sort: initialSort 
     <>
       {defs ? <KitDefs /> : null}
       <PostsPanel calls={calls} empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more}
-        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={list} sort={sort} talk={talk}
+        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={list} signals={signals} sort={sort} talk={talk}
         onOpenCall={pressed.open} onSort={setSort}
         onShowNew={() => {
           setShown((now) => [...(waiting ?? []).map((post) => ({ ...post, fresh: true })), ...now]);
@@ -176,4 +186,23 @@ export function RailExample({ talk, calls }: Readonly<{ talk: PostsPanelProps["t
       <PostsRail calls={calls ?? []} onOpenCall={() => undefined} talk={talk ?? []} />
     </>
   );
+}
+
+/** Signals alone, in the feed's list, each answering its presses. */
+export function SignalsExample({ frame, signals, detailsOpen }: Readonly<{ frame: "desktop" | "phone"; signals: readonly CurveSignal[]; detailsOpen?: boolean }>) {
+  const pressed = usePresses([], {});
+  return (
+    <>
+      <KitDefs />
+      <div className="hp-grid">
+        {signals.map((signal) => <CurveSignalCard detailsOpen={detailsOpen} frame={frame} handlers={pressed.handlers} key={signal.id} signal={signal} />)}
+      </div>
+    </>
+  );
+}
+
+/** A post's last line alone: what the trades say, then the actions and the buy. */
+export function TradesExample({ frame, post }: Readonly<{ frame: "desktop" | "phone"; post: PostView }>) {
+  const pressed = usePresses([post], {});
+  return <PostCardsExample frame={frame} posts={pressed.posts} />;
 }

@@ -2,7 +2,7 @@
  * Sample posts for the Posts tab examples: the boards' own posts, word for word (Main.dc.html's
  * twelve desktop posts and rail, Mobile.dc.html's eighteen phone posts). Examples only.
  */
-import type { PostCoin, PostView, RailCall, RailTalk } from "./post.ts";
+import type { CurveSignal, PostCoin, PostView, RailCall, RailTalk } from "./post.ts";
 
 type Coin = Omit<PostCoin, "href" | "logo" | "toneKey" | "price" | "before" | "tick">;
 
@@ -134,4 +134,53 @@ export const BOARD_CALLS: readonly RailCall[] = [
   { id: "d4", who: "Juno", avatar: null, toneKey: "Juno", tone: "neutral", symbol: "SNOW", from: "$12.1K", multiple: "4.3×", label: "Juno called SNOW at $12.1K, now 4.3×" },
   { id: "d3", who: "Kai", avatar: null, toneKey: "Kai", tone: "warn", symbol: "AUG", from: "$46K", multiple: "3.2×", label: "Kai called AUG at $46K, now 3.2×" },
   { id: "d8", who: "Sol", avatar: null, toneKey: "Sol", tone: "violet", symbol: "VELA", from: "$31K", multiple: "3.0×", label: "Sol called VELA at $31K, now 3.0×" },
+];
+
+/*
+ * A feed as dev.blast.fun serves it: trades without words (some in runs), a call, a team update,
+ * a coin with only a price and one with no change yet, and market signals between the posts.
+ */
+const FEED_COINS = {
+  QSUI: coin({ symbol: "QSUI", name: "Quantum Sui", marketCap: "$13.6K", change: { text: "+24.1%", dir: "up" }, spark: [0, 6, 4, 25], curve: 43 }),
+  NOGAS: coin({ symbol: "NOGAS", name: "Nogas", marketCap: "$49.5K", change: { text: "+3.4%", dir: "up" }, spark: [3, 3, 0, 25], curve: null }),
+  JOEY: coin({ symbol: "JOEY", name: "Joey", marketCap: "$8.9K", change: { text: "−6.2%", dir: "down" }, spark: [25, 12, 14, 0], curve: 18 }),
+  WAL: { ...coin({ symbol: "WAL", name: "Walrus", marketCap: null, change: { text: "+1.2%", dir: "up" }, spark: null, curve: null }), price: "$0.4213" },
+  MANIFEST: coin({ symbol: "MANIFEST", name: "Manifest the Moon", marketCap: "$2.1K", change: null, spark: null, curve: 2 }),
+  AUG: DESKTOP_COINS.AUG,
+} as const satisfies Record<string, PostCoin>;
+
+const person = (name: string, handle: string, tone: "cyan" | "violet" | "warn" | "neutral") =>
+  ({ kind: "person", name, handle, verified: false, avatar: null, toneKey: name, tone }) as const;
+const buy = (symbol: string) => ({ ...BOARD_BUY, label: `Quick buy 0.01 SUI of ${symbol}`, amount: "0.01", coin: "SUI" as const });
+
+export const FEED_POSTS: readonly PostView[] = [
+  { id: "f1", author: person("Nova Fox", "@nova_fox_8035", "neutral"), ago: "4m", head: "Bought $170", headKind: "up", multiple: null, text: null,
+    coin: FEED_COINS.NOGAS, replies: null, rockets: { count: 0, pressed: false }, shared: false, quickBuy: buy("Nogas"),
+    moreTrades: { count: 13, buys: 8, open: false }, open: false, label: "Nova Fox bought $170 of $NOGAS" },
+  { id: "f2", author: person("kai", "@kai", "warn"), ago: "18m", head: "Called at $46K", headKind: "call", multiple: "3.2×",
+    text: "Called it on the curve. The team shipped every week since, and Cetus is only the start.", coin: FEED_COINS.AUG,
+    replies: { count: 2, shown: [], allHref: "#post", draft: "" }, rockets: { count: 9, pressed: false }, shared: false, quickBuy: buy("August"),
+    open: false, label: "Post by kai: Called at $46K" },
+  { id: "f3", author: person("0x48…a75c", "", "cyan"), ago: "31m", head: "Sold $1.2K", headKind: "down", multiple: null, text: null,
+    coin: FEED_COINS.JOEY, replies: null, rockets: { count: 1, pressed: false }, shared: false, quickBuy: buy("Joey"),
+    open: false, label: "0x48…a75c sold $1.2K of $JOEY" },
+  { id: "f4", author: { kind: "team", name: "Manifest the Moon", handle: "@manifest", verified: true, logo: null, symbol: "MANIFEST", toneKey: "MANIFEST" },
+    ago: "1h", head: "Launched", headKind: "", multiple: null, text: "The curve is open. Team tokens vest for a year and liquidity locks at graduation.",
+    coin: FEED_COINS.MANIFEST, replies: { count: 0, shown: [], allHref: "#post", draft: "" }, rockets: { count: 4, pressed: false }, shared: false,
+    quickBuy: buy("Manifest the Moon"), open: false, label: "Post by Manifest the Moon: Launched" },
+  { id: "f5", author: person("Mira", "@mira", "violet"), ago: "2h", head: "Bought $18.9", headKind: "up", multiple: null, text: null,
+    coin: FEED_COINS.WAL, replies: null, rockets: { count: 0, pressed: false }, shared: false, quickBuy: buy("Walrus"),
+    open: false, label: "Mira bought $18.9 of $WAL" },
+];
+
+const signal = (id: string, reason: string, time: string, c: PostCoin, extra: Partial<CurveSignal>): CurveSignal => ({
+  id, reason, time, coin: c, quickBuy: buy(c.name), shared: false, buyers: 0, sellers: 0,
+  volume: { text: null, label: "" }, holders: null, ...extra,
+});
+
+export const FEED_SIGNALS: readonly CurveSignal[] = [
+  signal("s1", "More buyers than sellers", "Last trade 47m", FEED_COINS.QSUI,
+    { buyers: 27, sellers: 17, volume: { text: "$2.3K", label: "$2.3K in 24 hour volume" }, holders: 418 }),
+  signal("s2", "More sellers than buyers", "Last trade 12m", FEED_COINS.JOEY,
+    { buyers: 4, sellers: 11, volume: { text: "$640", label: "$640 in 24 hour volume" }, net: { text: "−$212", tone: "down", say: "Net sold $212" }, holders: 96 }),
 ];

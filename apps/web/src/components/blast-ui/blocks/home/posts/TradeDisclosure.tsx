@@ -1,9 +1,10 @@
 "use client";
 
-import { DisclosureButton } from "../../../Button.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import type { PostHandlers, PostView } from "./post.ts";
-import styles from "./PostsPanel.module.css";
+import { Evidence } from "./PostParts.tsx";
 
+/** A run of trades on one coin: buys against sells, and the tap that lists the rest. */
 export function TradeDisclosure({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   const { moreTrades, coin, id } = post;
   const toggle = handlers.onToggleTrades;
@@ -11,16 +12,12 @@ export function TradeDisclosure({ post, handlers }: Readonly<{ post: PostView; h
   const { count, buys, open } = moreTrades;
   const sells = count + 1 - buys;
   const label = open ? "Show fewer trades" : `Show ${count} more ${count === 1 ? "trade" : "trades"}`;
+  const shown = open ? "Fewer trades" : `${count} more ${count === 1 ? "trade" : "trades"}`;
   return (
-    <div className={styles.tradeRow}>
-      <span className={styles.split}>
-        <span data-tone="up">{buys} {buys === 1 ? "buy" : "buys"}</span>
-        <span data-tone="down">{sells} {sells === 1 ? "sell" : "sells"}</span>
-      </span>
-      <DisclosureButton aria-expanded={open} aria-label={`${label} for $${coin.symbol}`} className={styles.trades}
-        onClick={() => toggle(id)} size="chip" variant="ghost">
-        {label}
+    <Evidence down={`${sells} ${sells === 1 ? "sell" : "sells"}`} up={`${buys} ${buys === 1 ? "buy" : "buys"}`}>
+      <DisclosureButton aria-expanded={open} aria-label={`${label} for $${coin.symbol}`} onClick={() => toggle(id)} size="chip" variant="ghost">
+        {shown}
       </DisclosureButton>
-    </div>
+    </Evidence>
   );
 }
