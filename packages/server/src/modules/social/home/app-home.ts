@@ -69,8 +69,32 @@ export function parseAppHomeRequest(params: URLSearchParams): AppHomeOptions & {
  * launches of the last `HOME_NEW_SPAN_MS`), the app Home's own Graduating
  * base (`APP_GRADUATING_BASE`), and Discover's whole list.
  */
-export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase }>;
+export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase; sales?: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
+
+/**
+ * A presale raising now, as a lane row (Jose, 2026-12-17: a presale is a
+ * normal row that moves New → Graduating → Graduated like a curve): open and
+ * started, or funded and waiting for the keeper to launch its pool. Its
+ * progress is its fill (raised over target, capped at 10,000), its age its
+ * opening. Upcoming, pending and cancelled sales are not on the lanes; a
+ * migrated one is a coin in Graduated.
+ */
+export function liveSaleRows(base: ColumnBase | undefined): readonly Candidate[] {
+  if (!base) return [];
+  const clock = base.bounds.clockMs;
+  return base.candidates.flatMap((candidate) => {
+    const { facts } = candidate;
+    if (facts.presale_id === null) return [];
+    const start = Number(facts.start_ms);
+    const live = (facts.lifecycle === "open" && start <= clock) || facts.lifecycle === "funded";
+    if (!live) return [];
+    const target = BigInt(facts.raise_target);
+    if (target === 0n) return [];
+    const fill = BigInt(facts.raised) * 10_000n / target;
+    return [{ ...candidate, progressBps: Number(fill > 10_000n ? 10_000n : fill), launchedMs: start }];
+  });
+}
 
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
@@ -82,7 +106,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
  * from the coins after it.
  */
 export function appHomeColumns(
-  bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
+  bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase; sales?: ColumnBase }>,
   window: HomeWindow,
   newMinCap?: number,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
@@ -90,13 +114,17 @@ export function appHomeColumns(
   // filling curve; it is never a curve to fill, wherever Graduated ranks it and whatever key its row carries.
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
-  const fresh = bases.new.candidates.filter((candidate) =>
+  const sales = liveSaleRows(bases.sales);
+  // A New market-cap floor has nothing to read on a sale (no price yet), so a floored New leaves sales out.
+  const freshSales = newMinCap === undefined ? sales.filter((candidate) => candidate.progressBps! < APP_HOME_PROGRESS_CUT_BPS) : [];
+  const fresh = [...bases.new.candidates.filter((candidate) =>
     candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS
       && (newMinCap === undefined || (candidate.marketCapUsd !== null && candidate.marketCapUsd >= newMinCap))
-      && filling(candidate));
+      && filling(candidate)), ...freshSales];
   // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
-  const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS && filling(candidate));
+  const graduating = [...bases.graduating.candidates
+    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS && filling(candidate)),
+  ...sales.filter((candidate) => candidate.progressBps! >= APP_HOME_PROGRESS_CUT_BPS)];
   const graduated = selectHomeDiscoverPage(bases.all, {
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
@@ -257,7 +285,8 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     volume_usd: usd(candidate.inputs.volume) ?? "0.00",
     // A trade the details read missed (newer than its checkpoint) is still the window's newest.
     last_trade_ms: Math.max(details?.lastTradeMs ?? 0, candidate.lastTradeMs ?? 0) || null,
-    progress_bps: curveOf(candidate.facts)?.progress_bps ?? null,
+    // A sale's progress is its fill (`liveSaleRows`); a curve's its own.
+    progress_bps: curveOf(candidate.facts)?.progress_bps ?? (candidate.facts.presale_id !== null ? candidate.progressBps ?? null : null),
     known_deployer: isKnownDeployer(candidate.facts),
     hot: isHot(heat),
     links: details?.links ?? NO_LINKS,
@@ -295,12 +324,23 @@ export async function readAppHome(
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
+  // A lane's sales come from the sales base, so they are assembled with its commits, not the curves' trades.
+  const saleBase = bases.sales;
+  const fromSales = (column: AppHomeColumn, candidate: Candidate) => column !== "graduated" && saleBase !== undefined && candidate.facts.presale_id !== null;
+  const assemble = (base: HomeDiscoverBase, candidates: readonly Candidate[], step: string) => {
+    const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
+    return readStep("app_home", step, () => assembleCoins(db.replica, {
+      read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
+    }), { window });
+  };
   const [assembled, details, heat, creators, madeFor, pros, metrics] = await Promise.all([
-    Promise.all(APP_HOME_COLUMNS.map((column) => {
-      const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
-      return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
-        read: "home_discover", candidates: columns[column], sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
-      }), { window });
+    Promise.all(APP_HOME_COLUMNS.map(async (column) => {
+      const sales = columns[column].filter((candidate) => fromSales(column, candidate));
+      const [coins, saleCoins] = await Promise.all([
+        assemble(baseOf[column], columns[column].filter((candidate) => !fromSales(column, candidate)), `assemble_${column}`),
+        saleBase && sales.length > 0 ? assemble(saleBase, sales, `assemble_${column}_sales`) : [],
+      ]);
+      return [...coins, ...saleCoins];
     })),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
