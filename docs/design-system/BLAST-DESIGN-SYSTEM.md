@@ -42,6 +42,15 @@ keep them visible while the pointer crosses into them. Only highlight the
 row while its own link is the target. Leave the parent, artwork and siblings
 at rest when a separate action takes over. Preserve selected and busy states.
 
+A hover or press fill never touches what is inside it. Keep at least 0.75rem
+between the fill's edge and any text, coin mark, badge or bordered child
+(Jose, 2026-12-17: the Vesting schedule rows' fill ran flush into their coin
+marks and Irrevocable badges). A row whose content lines up with its heading
+bleeds the fill outward instead of indenting the content:
+`margin-inline: -0.75rem; padding-inline: 0.75rem`. To find offenders on a
+page, list every element a `:hover` rule fills whose inline padding is under
+6px (the Claims thread's CSSOM probe), then hover each one.
+
 For grouped controls on dark artwork, use `IconButton tone="overlay"`.
 Keep the full 44px target with a circular inset highlight and focus ring.
 Check both themes in the browser. Move from the background to each control,

@@ -6,6 +6,13 @@
   border-radius: var(--r-sm);
   background: var(--raised);
 }
+/* Inside a Claims section: the section is the card and names it; only the refresh stays, on the right. */
+.embedded {
+  container-type: inline-size;
+}
+.embedded .header {
+  margin-top: -0.5rem;
+}
 .header {
   display: flex;
   align-items: center;

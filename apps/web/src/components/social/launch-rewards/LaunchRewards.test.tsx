@@ -72,15 +72,19 @@ async function mount(answer: Answer, t: test.TestContext, options: MountOptions 
   return container.textContent ?? "";
 }
 
-test("a graduated launch's creator fees show both ledgers apart, and the holder rewards are a section of their own", async (t) => {
+test("a graduated launch's creator fees lead with what is unclaimed per ledger, history behind Details; holder payouts are a section of their own", async (t) => {
   const words = await mount("migrated", t);
-  assert.match(words, /Launchpad creator fees/);
+  assert.match(words, /Launch fees/);
+  // What a trader acts on first: the unclaimed amount of each ledger.
+  assert.match(words, /Curve fees9,800 FROGGY0\.349 SUIPool fees50 FROGGY0\.025 SUIDetails/);
   assert.match(words, /Froggy/);
   assert.match(words, /Bonding curve, until migration/);
   assert.match(words, /Migration vault, since migration/);
   // The coin page's words for the same figures.
   assert.match(words, /Earned.*Claimed.*Unclaimed.*9,800/);
-  assert.match(words, /Launchpad holder rewards.*Round 1 · .*Received— FROGGY0\.02 SUI/);
+  // One line per payout; a side whose units are unknown is left out, never a dash.
+  assert.match(words, /Holder payouts.*Round 1 · .*\+0\.02 SUI/);
+  assert.doesNotMatch(words, /\+— /);
   const payoutTime = document.querySelector('[aria-label^="Inspect full payout time:"] time');
   assert.equal(payoutTime?.getAttribute("datetime"), new Date(1_790_170_000_001).toISOString());
   assert.doesNotMatch(words, /40000000 atoms/);
@@ -97,12 +101,12 @@ test("before migration a launch has only its curve's ledger; the eye masks every
 
 test("empty is said only after a read that answered empty; a failed read offers a retry, never empty", async (t) => {
   const empty = await mount("empty", t);
-  assert.match(empty, /No creator fees yet/);
-  assert.match(empty, /No holder rewards yet/);
+  assert.match(empty, /No launch fees yet/);
+  assert.match(empty, /No holder payouts yet/);
   const down = await mount("down", t);
   // The error says why, then how to recover.
-  assert.match(down, /Launchpad creator fees could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
-  assert.doesNotMatch(down, /No creator fees yet/);
+  assert.match(down, /Launch fees could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
+  assert.doesNotMatch(down, /No launch fees yet/);
 });
 
 test("while the reader's wallets are unknown both lists are pending, shaped like their rows, and nothing is read", async (t) => {
@@ -110,15 +114,18 @@ test("while the reader's wallets are unknown both lists are pending, shaped like
   await mount("migrated", t, { addresses: null, seen });
   assert.deepEqual(seen, []);
   const pending = [...document.querySelectorAll('[role="status"]')].map((status) => status.getAttribute("aria-label"));
-  assert.deepEqual(pending, ["Loading launchpad creator fees", "Loading launchpad holder rewards"]);
+  assert.deepEqual(pending, ["Loading launch fees", "Loading holder payouts"]);
   assert.equal(document.querySelectorAll("button").length, 0);
 });
 
-test("with several wallets each heading names its wallet, whole to a screen reader", async (t) => {
-  const other = `0x${"b2".repeat(32)}`;
-  const words = await mount("empty", t, { addresses: [WALLET, other] });
-  assert.match(words, new RegExp(`Launchpad creator fees · 0xa1a1…a1a1, wallet ${WALLET}`));
-  assert.match(words, new RegExp(`Launchpad holder rewards · 0xb2b2…b2b2, wallet ${other}`));
+test("with several wallets each row names its wallet in one section; empty is never said while a wallet's read failed", async (t) => {
+  const words = await mount("migrated", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });
+  assert.match(words, /FROGGY · Graduated · wallet 0xa1a1…a1a1/);
+  assert.equal(document.querySelectorAll("details").length, 2, "one Launch fees and one Holder payouts section, not one per wallet");
+  // The second wallet's read fails here: one empty wallet is not "no launch fees".
+  const partial = await mount("empty", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });
+  assert.match(partial, /Launch fees could not load/);
+  assert.doesNotMatch(partial, /No launch fees yet/);
 });
 
 test("nothing is read for a reader who is not signed in", async (t) => {
@@ -265,7 +272,6 @@ async function mountRights(
     account?: import("./LaunchRewards").CreatorAccountRead;
     wallet?: import("./LaunchRewards").CreatorWalletRead;
     seen?: string[];
-    foldFees?: boolean;
   }> = {},
 ) {
   const container = document.createElement("div");
@@ -288,7 +294,6 @@ async function mountRights(
           claimWallet={WALLET}
           creatorAccount={account}
           creatorWallet={options.wallet}
-          foldFees={options.foldFees}
         />,
       ),
     );
@@ -360,7 +365,7 @@ test("LP-17: no section only after every read answered empty; a pending read is 
 test("LP-17: a later page keeps the order rows arrived in, and only the busy Load more announces it", async (t) => {
   const LATER = `0x${"a4".repeat(32)}`;
   const { container } = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: [ACCOUNT_LAUNCH], accountMore: [LATER], capHeld: false }, { claims: fakeClaims().claims });
-  const shown = () => [...container.querySelectorAll<HTMLAnchorElement>('section[aria-labelledby="launch-creator-rights"] a[href^="/coin/"]')].map((link) => decodeURIComponent(link.getAttribute("href")!.slice("/coin/".length)));
+  const shown = () => [...container.querySelectorAll<HTMLAnchorElement>('#claims-caps a[href^="/coin/"]')].map((link) => decodeURIComponent(link.getAttribute("href")!.slice("/coin/".length)));
   const before = shown();
   assert.deepEqual([...before].sort(), [ACCOUNT_LAUNCH, COIN_FIXTURE.launchId].map(claimCoinType).sort());
   const more = [...container.querySelectorAll("button")].find((button) => button.textContent === "Load more")!;
@@ -449,11 +454,11 @@ test("LP-17: a refusal is said once, by the host's toast; a launch claimed elsew
 test("holder rewards failures stay local and offer recovery", async (t) => {
   const words = await mount("holder-refused", t);
   assert.match(words, /Froggy/);
-  assert.match(words, /Couldn’t load holder rewards.*Try again/);
-  assert.doesNotMatch(words, /No holder rewards yet/);
+  assert.match(words, /Couldn’t load holder payouts.*Try again/);
+  assert.doesNotMatch(words, /No holder payouts yet/);
 });
 
-test("verified X caps stay above collapsed fees, merge once with wallet caps and require the signing wallet", async (t) => {
+test("verified X caps lead in their own section above launch fees, merge once with wallet caps and require the signing wallet", async (t) => {
   const { claims } = fakeClaims();
   const noop = () => {};
   const assigned = {
@@ -467,9 +472,11 @@ test("verified X caps stay above collapsed fees, merge once with wallet caps and
   };
   const account = { status: "ready" as const, commitment: null, assigned };
   const result = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: "down", capHeld: false },
-    { claims, account, foldFees: true });
+    { claims, account });
   assert.equal(rightsButtons().length, 2);
-  assert.ok(rightsButtons().every(button => !button.closest("details")));
+  assert.ok(rightsButtons().every(button => button.closest("details")?.id === "claims-caps"));
+  const sections = [...result.container.querySelectorAll("details")].map(section => section.id);
+  assert.ok(sections.indexOf("claims-caps") < sections.indexOf("claims-fees"), "caps come before the fees they lead to");
   assert.doesNotMatch(result.container.textContent ?? "", /could not load creator caps/i);
   for (const wallet of [{ status: "loading" }, { status: "failed", retry: noop }] as const) {
     const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims, account, wallet });

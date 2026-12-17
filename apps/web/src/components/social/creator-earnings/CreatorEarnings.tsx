@@ -23,6 +23,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
 import styles from "./CreatorEarnings.module.css";
+import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 
 function collectionReceipt(row: CreatorEarning): string {
   return `${row.received.meme}:${row.received.quote}`;
@@ -383,20 +384,28 @@ function Refresh({ read }: Readonly<{ read: CreatorEarningsRead }>) {
   );
 }
 
+function EarningsHeader({ read, embedded }: Readonly<{ read: CreatorEarningsRead; embedded: boolean }>) {
+  return (
+    <div className={styles.header}>
+      {embedded ? <span /> : <h3>Creator earnings</h3>}
+      <span className="sr-only" role="status">
+        {read.refreshing ? "Updating…" : ""}
+      </span>
+      <Refresh read={read} />
+    </div>
+  );
+}
+
 export function CreatorEarnings({
   read,
   claims,
   hidden,
 }: Readonly<{ read: CreatorEarningsRead; claims: Claims; hidden: boolean }>) {
+  // Inside Claims, the section's header names it, so no card or title of its own.
+  const embedded = useHasClaimsTally();
   return (
-    <section aria-label="Creator earnings" className={styles.section}>
-      <div className={styles.header}>
-        <h3>Creator earnings</h3>
-        <span className="sr-only" role="status">
-          {read.refreshing ? "Updating…" : ""}
-        </span>
-        <Refresh read={read} />
-      </div>
+    <section aria-label="Creator earnings" className={embedded ? styles.embedded : styles.section}>
+      <EarningsHeader embedded={embedded} read={read} />
       {read.status === "loading" ? <CreatorEarningsSkeleton /> : null}
       {read.status === "ready" && read.refreshFailed ? (
         <p className={styles.note} role="alert">

@@ -2,7 +2,7 @@ import { rowMoney, STATUS_LABELS, type SideRow } from "#web/components/blast-ui/
 export { rowMoney, STATUS_LABELS, callRow, type SideRow, type CallRow } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/coin-brand.ts";
 import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, personName, qm, qty, quoteOf, servedUsd, timeLeft } from "@blast/core/web/format.ts";
-import { exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
+import { atLeastPow10, exactDecimal, groupedExact, shortFloorExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
   MeVesting,
@@ -240,7 +240,8 @@ export type VestingView = Readonly<{
   sub: string;
   bar: number;
   progress: string;
-  fullyVestAtMs?: number;
+  /** How long until it is fully vested, or that it is. */
+  remaining?: string;
   balances: Readonly<{ claimed: string; remaining: string; available: string }>;
   right: HoldingRight;
 }>;
@@ -253,8 +254,30 @@ export type VestingView = Readonly<{
 export function vestingView(vesting: MeVesting, hidden: boolean, nowMs: number, claims?: Claims): VestingView {
   const view = indexedVestingView(vesting, hidden, nowMs);
   return claims?.view(`vesting:${vesting.schedule_id}`, vesting.claimed).state === "done"
-    ? { ...view, progress: "Updating claimed balance", fullyVestAtMs: undefined, right: { kind: "figures", top: "Claimed", bottom: "Updating", tone: null } }
+    ? { ...view, progress: "Updating claimed balance", remaining: undefined, right: { kind: "figures", top: "Claimed", bottom: "Updating", tone: null } }
     : view;
+}
+
+/**
+ * A vesting amount as a trader reads it: two decimals at most, floored so it never shows more
+ * than there is, short above a thousand ("1.11K", "240M"), and never a positive amount as zero.
+ * The claim itself still moves every atom; only the words are short (Jose, 2026-12-17).
+ */
+export function shortVestingAmount(amount: ReturnType<typeof exactDecimal>): string {
+  if (amount === null) return NO_VALUE;
+  if (atLeastPow10(amount, 6)) return shortFloorExact(amount);
+  const shown = groupedExact(amount, atLeastPow10(amount, 3) ? 0 : 2, "floor");
+  return amount.n > 0n && shown === "0" ? "<0.01" : shown;
+}
+
+const DAY_MS = 86_400_000;
+
+/** How long until a date, in the unit a trader thinks in: "5 mo", "12 days", "6 hours", "under an hour". */
+export function roughTimeLeft(ms: number): string {
+  if (ms >= 60 * DAY_MS) return `${Math.round(ms / (30 * DAY_MS))} mo`;
+  if (ms >= 2 * DAY_MS) return `${Math.round(ms / DAY_MS)} days`;
+  if (ms >= 2 * 3_600_000) return `${Math.round(ms / 3_600_000)} hours`;
+  return "under an hour";
 }
 
 function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number): VestingView {
@@ -264,9 +287,8 @@ function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number):
   const duration = vestingDurationText(vesting.end_ms - vesting.start_ms);
   const cliffMs = Math.max(0, vesting.cliff_end_ms - vesting.start_ms);
   const claimable = exactDecimal(vesting.claimable);
-  const available = claimable ? groupedExact(claimable, claimable.scale) : "—";
-  const exactClaimed = exactDecimal(vesting.claimed);
-  const claimedText = exactClaimed ? groupedExact(exactClaimed, exactClaimed.scale) : "—";
+  const available = shortVestingAmount(claimable);
+  const claimedText = shortVestingAmount(exactDecimal(vesting.claimed));
   const remainingText = remainingVestingText(vesting.total, vesting.claimed);
   const right: HoldingRight =
     nowMs < vesting.cliff_end_ms
@@ -294,8 +316,8 @@ function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number):
     title: `${presale.name} · Vesting`,
     sub: `${hide(qty(Number(vesting.total)))} ${symbol} · linear over ${duration}${cliffMs ? `, ${vestingDurationText(cliffMs).replace(" ", "-")} cliff` : ""}`,
     bar: vesting.vested_pct,
-    progress: `${vesting.vested_pct}% unlocked${nowMs < vesting.end_ms ? " · fully vested" : " · fully unlocked"}`,
-    fullyVestAtMs: nowMs < vesting.end_ms ? vesting.end_ms : undefined,
+    progress: `${vesting.vested_pct}% unlocked`,
+    remaining: nowMs < vesting.end_ms ? `fully vested in ${roughTimeLeft(vesting.end_ms - nowMs)}` : "fully unlocked",
     balances: { claimed: hide(claimedText), remaining: hide(remainingText), available: hide(available) },
     right,
   };
@@ -306,5 +328,5 @@ function remainingVestingText(total: string, claimed: string): string {
   const principal = exactDecimal(total);
   const released = exactDecimal(claimed);
   const remaining = principal && released ? subtractExact(principal, released) : null;
-  return remaining === null ? "—" : groupedExact(remaining, remaining.scale);
+  return shortVestingAmount(remaining);
 }

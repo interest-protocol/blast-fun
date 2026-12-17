@@ -28,7 +28,10 @@
   overflow-wrap: anywhere;
 }
 .balances dd span { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.progress { grid-row: 3; }
+/* The unlocked share reads at a glance: a full-width bar, the percent in ink, the time left muted. */
+.progress { grid-row: 3; flex-wrap: wrap; row-gap: 0.375rem; font-size: 0.875rem; }
+.progress b { color: var(--ink); font-size: 0.9375rem; font-weight: 650; }
+.progress .bar { flex: 1 1 10rem; height: 0.5rem; }
 .share { grid-column: 1 / -1; }
 .feedback { grid-column: 1 / -1; }
 .feedback:empty { display: none; }

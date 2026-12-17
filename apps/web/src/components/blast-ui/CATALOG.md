@@ -2261,11 +2261,16 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 
 [blocks/profile/ClaimsSection.tsx](blocks/profile/ClaimsSection.tsx) · examples [blocks/profile/ClaimsSection.example.tsx](blocks/profile/ClaimsSection.example.tsx) · `/dev/ui#blocks/profile/ClaimsSection`
 
+One Claims section: a collapsed row that says what is inside before it opens.
+
 | Example | Title | Frame |
 | --- | --- | --- |
+| `claims-summary-ready` | Ready to claim, then collapsed sections | both |
+| `claims-summary-pending` | Checking, before the reads answer | both |
+| `claims-summary-none` | Nothing to claim | both |
 | `claims-queued` | Waiting for delivery | both |
 | `claims-delivery` | Automatic and failed deliveries | both |
-| `claims-folded` | Collapsed rewards | both |
+| `claims-folded` | Collapsed section with nothing to claim | both |
 
 ### CreatorCaps
 

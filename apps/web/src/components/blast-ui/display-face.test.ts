@@ -119,6 +119,8 @@ const REDESIGN_FIGURES = [
   'components/social/blast-mode/workspace/panels/FocusPanel.module.css .priceMetrics .priceMetric dd :global(.num)',
   'components/blast-ui/blocks/profile/ActiveWalletCard.module.css .value',
   'components/blast-ui/blocks/profile/PositionSheet.module.css .value',
+  // Claims' top line: how many claims are ready is the page's first read (2026-12-17).
+  'components/blast-ui/blocks/profile/Claims.module.css .summaryLine b',
 ];
 
 function assertRoleFont(body: string, role: (typeof ROLES)[number][2], selector: string) {

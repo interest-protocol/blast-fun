@@ -23,8 +23,8 @@ import styles from "./WalletCard.module.css";
 /**
  * "Your wallet" (the settings page's right column, the Settings board): the
  * title, the wallet's total in the display face, the two coins you blast
- * with — USDC and SUI — as the shared coin rows (a tonal row each, 6px apart;
- * a row opens that coin), then Deposit and Withdraw. R3-33: no address row
+ * with — USDC and SUI — as plain balance lines (not controls: the actions sit
+ * right under them), then Deposit, Withdraw and Bridge. R3-33: no address row
  * (the address lives in Wallets on the same page). `coins` null is loading;
  * `hidden` (the privacy eye) masks every amount; `value` is the wallet's total
  * from the same read, omitted while a holding has no price (null).
@@ -37,7 +37,6 @@ export function WalletCardView({
   unavailable = false,
   hidden,
   pins,
-  onOpen,
   onRetry,
   onDeposit,
   onWithdraw,
@@ -50,7 +49,6 @@ export function WalletCardView({
   unavailable?: boolean;
   hidden: boolean;
   pins: readonly string[];
-  onOpen(key: string): void;
   onRetry?(): void;
   onDeposit(): void;
   onWithdraw(): void;
@@ -67,7 +65,7 @@ export function WalletCardView({
           <p className={styles.empty} role="alert">{errorMessage ?? diagnosticMessage("Your wallet could not load. Nothing changed.", { code: "service_unavailable" })}</p>
           {onRetry ? <Button onClick={onRetry} size="sm">Try again</Button> : null}
         </div>
-      ) : <WalletRows coins={coins} hidden={hidden} onOpen={onOpen} pins={pins} />}
+      ) : <WalletRows coins={coins} hidden={hidden} pins={pins} />}
       <div className={styles.actions} data-three={onBridge ? "" : undefined}>
         <Button onClick={onDeposit} variant="primary">
           <ArrowDownIcon />
@@ -87,7 +85,7 @@ export function WalletCardView({
 }
 
 /** The two coin rows, 6px apart; their place while the read runs; a note when small balances hide both. */
-function WalletRows({ coins, hidden, pins, onOpen }: Readonly<{ coins: readonly WalletCoinView[] | null; hidden: boolean; pins: readonly string[]; onOpen(key: string): void }>) {
+function WalletRows({ coins, hidden, pins }: Readonly<{ coins: readonly WalletCoinView[] | null; hidden: boolean; pins: readonly string[] }>) {
   const { hideSmallBalances } = useShellPrefs();
   if (coins === null)
     return (
@@ -105,7 +103,7 @@ function WalletRows({ coins, hidden, pins, onOpen }: Readonly<{ coins: readonly 
   }
   return (
     <div className={styles.rows}>
-      {pay.map((coin) => <CoinRow coin={coin} hidden={hidden} key={coin.key} onOpen={() => onOpen(coin.key)} />)}
+      {pay.map((coin) => <CoinRow coin={coin} hidden={hidden} key={coin.key} />)}
     </div>
   );
 }
@@ -114,8 +112,8 @@ function WalletRows({ coins, hidden, pins, onOpen }: Readonly<{ coins: readonly 
  * The settings page's right column (≥1220 px): "Your wallet" for a signed-in
  * account, with unavailable balances for a visitor. The coins and the total are the Blast wallet's own read
  * (`GET /api/social/me/wallet`, the same read as Home's "Your coins"), read
- * after hydration and again when the balances move; a row opens that coin's
- * sheet, Deposit and Withdraw open the shell's sheets.
+ * after hydration and again when the balances move; Deposit, Withdraw and
+ * Bridge open the shell's sheets.
  */
 export function SettingsWalletCard() {
   const viewer = useSocialViewer();
@@ -133,7 +131,6 @@ export function SettingsWalletCard() {
       errorMessage={read.message}
       hidden={amountsHidden}
       onDeposit={() => run("openDeposit")}
-      onOpen={(key) => run("openCoin", key)}
       onRetry={read.retry}
       onWithdraw={() => run("openWithdraw")}
       onBridge={bridge ? () => run("openBridge") : undefined}

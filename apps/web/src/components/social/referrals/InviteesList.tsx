@@ -3,7 +3,7 @@
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -26,12 +26,18 @@ const INVITEES_UNAVAILABLE = "Invites couldn’t load";
 function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   const xHandle = person.x_handle ? `@${person.x_handle}` : null;
   const name = person.display_name ?? person.callsign ?? xHandle ?? "Blast member";
+  // A row opens the Blast profile; only someone who has not picked a callsign yet has none, and
+  // their row says so and opens X instead, so the two destinations never look alike.
+  const offBlast = !person.callsign && xHandle;
   const identity = (
     <>
       <Avatar seed={person.callsign ?? person.id} url={person.avatar_url} size={40} />
       <span className={styles.identity}>
         <span className={styles.name}>{name}</span>
-        {person.joined_at_ms !== undefined ? <span>Joined <DateStamp at={person.joined_at_ms} plain /></span> : null}
+        <span>
+          {person.joined_at_ms !== undefined ? <>Joined <DateStamp at={person.joined_at_ms} plain /></> : null}
+          {offBlast ? <>{person.joined_at_ms !== undefined ? " · " : null}{xHandle} on X</> : null}
+        </span>
       </span>
     </>
   );
@@ -52,13 +58,23 @@ function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
       <li>
         <ButtonLink className={styles.person} href={`https://x.com/${encodeURIComponent(person.x_handle)}`} prefetch={false} rel="noopener noreferrer" size="lg" target="_blank" variant="nav">
           {identity}
-          <span className="sr"> on X (opens in a new tab)</span>
+          <span className="sr"> (opens X in a new tab)</span>
           <ExternalIcon />
         </ButtonLink>
       </li>
     );
   }
   return <li tabIndex={-1}><div className={styles.person}>{identity}</div></li>;
+}
+
+/** The section and its title; empty, it is the same framed empty state as Payments beside it, so the two boxes match. */
+function InviteesSection({ empty, children }: Readonly<{ empty: boolean; children: ReactNode }>) {
+  return (
+    <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
+      <h2 className={styles.heading} id="invitees-title">People you invited</h2>
+      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : children}
+    </section>
+  );
 }
 
 export function InviteesList({ callsign, getAccessToken }: Readonly<{
@@ -108,8 +124,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
   }
 
   return (
-    <section aria-labelledby="invitees-title">
-      <h2 className={styles.heading} id="invitees-title">People you invited</h2>
+    <InviteesSection empty={people.length === 0 && list.isSuccess}>
       <div className={clsx("card", styles.people)}>
         {list.isPending ? <PendingPanel label="Loading people you invited" /> : null}
         {people.length > 0 ? (
@@ -117,7 +132,6 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
             {people.map((person) => <InviteeRow key={person.id} person={person} />)}
           </ul>
         ) : null}
-        {people.length === 0 && list.isSuccess ? <EmptyState compact icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : null}
         {list.isError ? (
           <EmptyState
             action={<Button loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</Button>}
@@ -146,6 +160,6 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
           </div>
         ) : null}
       </div>
-    </section>
+    </InviteesSection>
   );
 }

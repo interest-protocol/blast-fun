@@ -84,13 +84,13 @@ function vestingSub(sub: string): ReactNode {
  * CSP allows no inline style attribute, which a server-rendered `style`
  * would be (the pattern of the gold card's composition bar).
  */
-function UnlockBar({ pct }: Readonly<{ pct: number }>) {
+function UnlockBar({ pct, className }: Readonly<{ pct: number; className?: string }>) {
   const fill = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (fill.current) fill.current.style.width = `${pct}%`;
   }, [pct]);
   return (
-    <span className={styles.bar}>
+    <span className={join(styles.bar, className)}>
       <i ref={fill} />
     </span>
   );
@@ -162,8 +162,8 @@ export function VestingsList({
             <div className={compact ? undefined : vestingStyles.action}><Right claims={claims} label={compact ? "Claim" : undefined} presaleId={view.presale.presale_id} right={view.right} /></div>
             {compact ? null : <>
               <div className={join(styles.vzRow, vestingStyles.progress)}>
-                <UnlockBar pct={view.bar} />
-                <span>{view.progress}{view.fullyVestAtMs === undefined ? null : <> <DateStamp at={view.fullyVestAtMs} label="full vesting time" /></>}</span>
+                <UnlockBar className={vestingStyles.bar} pct={view.bar} />
+                <span><b>{view.progress}</b>{view.remaining ? <> · {view.remaining}</> : null}</span>
               </div>
               <div className={vestingStyles.share}><VestingShare id={vesting.schedule_id} /></div>
             </>}

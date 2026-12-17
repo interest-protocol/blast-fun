@@ -64,12 +64,12 @@ test("a wallet's launches are discovery rows linking to their coins, every lifec
   assert.match(container.textContent ?? "", /Live/);
 });
 
-test("an empty list is said only after a read that answered empty; a failed read is Unavailable, never empty", async (t) => {
+test("an empty list is said only after a read that answered empty; a failed read says it could not load, never empty", async (t) => {
   const empty = await mount(async () => ({ section: { state: "empty", provenance } }), t);
   assert.match(empty.textContent ?? "", /Launch a coin/);
   let answer: WalletLaunchesResponse | null = null;
   const failed = await mount(async () => answer, t);
-  assert.match(failed.textContent ?? "", /Unavailable/);
+  assert.match(failed.textContent ?? "", /Couldn’t load your launches/);
   assert.doesNotMatch(failed.textContent ?? "", /Launch a coin/);
   // Refresh retries the first page, and leaves once the list is current.
   answer = { section: { state: "available", data: { rows: [row(LAUNCH, "live")], nextCursor: null }, provenance } };
@@ -87,7 +87,7 @@ test("a rejected wallet read offers recovery and a rejected refresh always relea
     return { section: { state: "empty", provenance } };
   }, t);
   const refresh = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Refresh")!;
-  assert.match(container.textContent ?? "", /Unavailable/);
+  assert.match(container.textContent ?? "", /Couldn’t load your launches/);
   await act(async () => refresh().click());
   assert.equal(refresh().disabled, false);
   assert.equal(refresh().getAttribute("aria-busy"), null);
@@ -127,6 +127,6 @@ test("changing readers during a manual refresh clears the previous reader's busy
   await act(async () => root.render(<WalletLaunches addresses={[WALLET]} read={freshRead} />));
   assert.equal(refresh().getAttribute("aria-busy"), null);
   await act(async () => finish({ section: { state: "empty", provenance } }));
-  assert.match(container.textContent ?? "", /Unavailable/);
+  assert.match(container.textContent ?? "", /Couldn’t load your launches/);
   assert.equal(refresh().disabled, false);
 });

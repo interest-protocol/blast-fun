@@ -1,2 +1,2 @@
 /** The shared trigger owns the chevron for menus, panels and quote details. */
-export { DisclosureButton } from "../Button.tsx";
+export { DisclosureButton, DisclosureSummary } from "../Button.tsx";
