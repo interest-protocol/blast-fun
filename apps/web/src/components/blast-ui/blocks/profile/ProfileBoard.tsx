@@ -188,10 +188,10 @@ export function ProfileRecord({
         {/* Local vector artwork, with the text rendered separately for accessibility. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img alt="" className={styles.recordArt} src={recordArt} />
-        <div>
+        <div className={styles.recText}>
           <div className={styles.lab}>{label}{scope}</div>
           {amount != null ? <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div> : null}
-          {status && amount == null ? <p className={styles.recStatus}>{status}</p> : null}
+          {status && amount == null ? <p className={styles.recStatus} role="status">{status}</p> : null}
           {second ? <div className={styles.second}>{second}</div> : null}
           {flag ? <div className={styles.flag}>{flag}</div> : null}
         </div>

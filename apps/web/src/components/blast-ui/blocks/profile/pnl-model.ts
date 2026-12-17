@@ -47,8 +47,3 @@ export function pricedTotals(value: SocialPnl): Readonly<{ totals: PnlFigures; e
     excluded,
   };
 }
-
-/** The coins a lifetime read could not value, by symbol: what keeps a period from adding up. */
-export function unvaluedCoins(value: SocialPnl | null): readonly string[] {
-  return value ? [...new Set(value.assets.filter(asset => asset.total_usd === null).map(asset => asset.symbol))] : [];
-}

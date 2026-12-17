@@ -160,7 +160,7 @@ test("a coin without a dollar value is left out and named, not allowed to blank 
   assert.match(all, /−\$170\.00Realized −\$130\.00 · Unrealized −\$40\.00Excludes QSUI/);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = text(screen({ range: "1w", result: { status: "ready", value: week }, setRange: () => {}, retry: () => {} }));
-  assert.match(empty, /PnL · 7 days.*No 7-day total: QSUI has a trade without a dollar value\./);
+  assert.match(empty, /PnL · 7 days.*No 7-day total: Blast can’t value every trade in this range\./);
   assert.doesNotMatch(empty, /Excludes|170\.00/);
 });
 

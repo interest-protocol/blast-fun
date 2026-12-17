@@ -323,16 +323,4 @@ label.epAv { cursor: pointer; }
 }
 
 /* The record's info tap sits on the label line without growing it. */
-.scope { margin-block: -0.5rem; color: var(--on-art-muted); }
-/* What a total leaves out: the shared status pill's caution face, as a tap that explains it.
-   Scoped to the kit root so it outranks the kit's button reset. */
-[data-blast-ui] .excluded {
-  position: relative; height: 1.5rem; padding: 0 0.75rem; border: 0; border-radius: 62.4375rem;
-  display: inline-flex; align-items: center; font: inherit; font-size: 0.75rem; font-weight: 600; white-space: nowrap;
-  color: var(--on-art-warn); background: color-mix(in srgb, var(--on-art-warn) 14%, transparent); cursor: help;
-}
-[data-blast-ui] .excluded:focus-visible { outline: 0; box-shadow: var(--focus); }
-@media (pointer: coarse) {
-  /* A 44px target around the 24px pill. */
-  .excluded::after { content: ""; position: absolute; inset: -0.625rem -0.25rem; }
-}
+[data-blast-ui] .scope { margin-block: -0.5rem; color: var(--on-art-muted); }

@@ -8,7 +8,8 @@ import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amo
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { AssetResults } from "./AssetResults.tsx";
@@ -19,7 +20,7 @@ import type { PeriodPnl, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, pnlFigure, pricedTotals, unvaluedCoins } from "./pnl-model.ts";
+import { canCreatePnlCard, pnlFigure, pricedTotals } from "./pnl-model.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
 /** The range, first and plain; what the figure counts sits behind the info tap. */
@@ -60,10 +61,9 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
     const total = pnlFigure(slice?.total_usd ?? null, hidden);
     const realized = pnlFigure(slice?.realized_usd ?? null, hidden);
     const unrealized = pnlFigure(slice?.unrealized_change_usd ?? null, hidden);
-    // The period walks every coin together, so one coin without a dollar value leaves it without a total.
-    const unvalued = slice && slice.total_usd === null ? unvaluedCoins(lifetime) : null;
+    // The period response carries no reason (an unpriced trade, a transfer, a missing price), so none is guessed.
     return { slice, total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
-      failed: readFailure(result), value: null, excluded: [], unvalued };
+      failed: readFailure(result), value: null, excluded: [] as readonly string[], untotaled: slice !== null && slice.total_usd === null };
   }
   const value = lifetime;
   const priced = value ? pricedTotals(value) : null;
@@ -74,7 +74,8 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   const syncing = value?.wallet_sync.status === "syncing";
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
-  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], unvalued: null };
+  const untotaled = value !== null && !syncing && totals?.total_usd === null;
+  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], untotaled };
 }
 
 function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCallsign: string) {
@@ -98,10 +99,10 @@ function recordLabel(own: boolean, period?: Period) {
 }
 
 function scopeTip(own: boolean) {
-  const note = "Trades in coins launched on Blast, across " + (own ? "all your" : "their") + " linked wallets. Gas isn’t counted.";
+  const note = "Trades in Blast coins since Blast launched, across " + (own ? "all your" : "their") + " linked wallets. Gas isn’t counted.";
   return <KitPopover>
-    <KitPopoverTrigger className={styles.scope} render={<IconButton variant="ghost" size="sm" aria-label="What this PnL counts" />}><InfoIcon /></KitPopoverTrigger>
-    <KitPopoverNote>{note}</KitPopoverNote>
+    <KitPopoverTrigger className={styles.scope} render={<IconButton size="sm" hit aria-label="What this PnL counts"><InfoIcon /></IconButton>} />
+    <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
 
@@ -112,20 +113,19 @@ function coinList(symbols: readonly string[]) {
 /** The coins a total leaves out, named on a badge; the reason is one tap away. */
 function excludedFlag({ excluded }: ReturnType<typeof recordState>) {
   if (excluded.length === 0) return null;
-  const one = excluded.length === 1;
-  const note = coinList(excluded) + (one ? " has" : " have") + " a trade without a dollar value, so " + (one ? "it is" : "they are") + " left out of this total.";
+  const all = excluded.length === 1 ? excluded[0]! : excluded.slice(0, -1).join(", ") + " and " + excluded.at(-1);
+  const note = "Blast can’t value " + all + ", so " + (excluded.length === 1 ? "it is" : "they are") + " left out of this total.";
   return <KitPopover>
-    <KitPopoverTrigger className={styles.excluded}>Excludes {coinList(excluded)}</KitPopoverTrigger>
-    <KitPopoverNote>{note}</KitPopoverNote>
+    <KitPopoverTrigger render={<TagButton variant="caution" />}>Excludes {coinList(excluded)}</KitPopoverTrigger>
+    <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
 
 /** Why a range has no figure, in the headline's place, instead of an empty card. */
-function unavailableStatus({ unvalued }: ReturnType<typeof recordState>, period?: Period) {
-  if (!unvalued || !period) return null;
-  const range = period.range === "1w" ? "7-day" : "30-day";
-  if (unvalued.length === 0) return "No " + range + " total yet. Select All for your lifetime PnL.";
-  return "No " + range + " total: " + coinList(unvalued) + (unvalued.length === 1 ? " has" : " have") + " a trade without a dollar value.";
+function unavailableStatus({ untotaled, total }: ReturnType<typeof recordState>, period?: Period) {
+  if (!untotaled || total.text !== NO_VALUE) return null;
+  const range = !period || period.range === "all" ? "all-time" : period.range === "1w" ? "7-day" : "30-day";
+  return "No " + range + " total: Blast can’t value every trade in this range.";
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
@@ -212,7 +212,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       status={hidden || waiting ? null : unavailableStatus(record, selected)}
       flag={hidden || waiting ? null : excludedFlag(record)}
       second={breakdown(record, Boolean(selected))}
-      tone={waiting ? null : total.tone}
+      tone={waiting || record.excluded.length ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}
     />
   );
