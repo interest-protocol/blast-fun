@@ -1,6 +1,6 @@
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { quantumCoins } from "./qsui.ts";
-import { coinUrl, details } from "./context.ts";
+import { burned, coinUrl, details, money } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
 
 function amount(trade: Trade): string {
@@ -54,6 +54,19 @@ function tradeHeadline(name: string, qsui: boolean, trade?: Trade, progress?: nu
     (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
 }
 
+// A burn is its own event, never framed as a sale.
+function burnHeadline(post: Post, name: string): string {
+  const { burn, progress } = post;
+  const amount = burn && burned(burn);
+  if (!burn || !amount) throw new Error("telegram.invalid_burn");
+  const ticker = post.symbol.startsWith("$") ? post.symbol.slice(1) : "";
+  const cap = money(burn.cap, true);
+  return `🔥 <b>${name} · Burned!</b>\n🔥🔥🔥🔥🔥🔥\n\n` +
+    `<b>${amount}${ticker ? " " + ticker : ""}</b> burned forever` +
+    (cap ? `\n💎 Market cap  <b>${cap}</b>` : "") +
+    (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
+}
+
 function headline(post: Post, name: string, single: boolean, qsui: boolean): string {
   const { kind, trade, progress } = post;
   switch (kind) {
@@ -71,6 +84,7 @@ function headline(post: Post, name: string, single: boolean, qsui: boolean): str
     case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 ${post.presale ? "Presale" : "Bonding curve"} complete · Migration confirmed`;
     case "level": return milestone(post, name, qsui);
     case "trade": return tradeHeadline(name, qsui, trade, progress);
+    case "burn": return burnHeadline(post, name);
   }
 }
 
@@ -151,7 +165,7 @@ export function choose(posts: Post[], now: number, sends: number[]): Post[] {
     const lifecycle = posts.filter((post) => priority(post) === 0 && post.kind !== "vesting");
     return lifecycle.slice(0, lifecycle.length > 3 ? 3 : 1);
   }
-  if (first.kind === "level") return [first];
+  if (first.kind === "level" || first.kind === "burn") return [first];
   const burst = sends.filter((ms) => ms > first.ms - 30_000).length >= 3 || posts.length > 3;
   if (!burst && now - first.ms < 30_000) return [first];
   if (now - first.ms < 30_000) return [];
