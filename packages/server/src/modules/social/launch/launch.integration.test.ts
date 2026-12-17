@@ -1748,6 +1748,7 @@ test("a published X assignment recovers after a closed tab and only the assigned
           } } as LaunchState;
         },
         async signerPublicKeys() { return [toHex(signer.publicKey)]; },
+        async addressOwner() { return null; },
         async kind({ claimant, attestation }) {
           built.push(claimant);
           assert.ok(attestation);

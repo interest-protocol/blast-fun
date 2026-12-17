@@ -10,7 +10,11 @@ import {
   CREATOR_CAPS_ELIGIBILITY_ROUTE,
   CREATOR_CAPS_ROUTE,
   CREATOR_COMMITMENT_ROUTE,
+  CREATOR_LINK_FIELDS,
+  CREATOR_LINKS_READ_ROUTE,
+  CREATOR_LINKS_ROUTE,
   type CreatorCapsClaim,
+  type CreatorLinks,
   type CreatorCapsEligibility,
   type CreatorInbox,
   type CreatorPeek,
@@ -28,6 +32,9 @@ import { assignedCreatorCaps, hasCreatorAssignment } from "./inbox.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "./commitment.ts";
 import type { CreatorClaimSigner } from "./signer.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { normalizeSaleMetadata } from "@blast/core/modules/social/sales/validate.ts";
+import { readAccountAddresses } from "@blast/server/modules/social/accounts/read-wallet-addresses.ts";
+import { readCreatorLinks, writeCreatorLinks } from "./links.ts";
 
 /**
  * The creator commitment and creator-caps routes (contract in `contracts/creator-claims.ts`).
@@ -236,7 +243,73 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     },
   );
 
-  return Object.freeze({ commitment, eligibility, caps });
+  /**
+   * The launch whose links the caller may edit: the caller can claim its creator caps (the address
+   * creator is one of the account's wallets, or the account creator is the account itself or its
+   * verified X assignment), or one of the account's wallets holds its claimed metadata cap. An X
+   * assignment's publication is recorded to the account first, as the claim does.
+   */
+  async function linkEditor(context: SocialRequestContext, launchId: unknown): Promise<LaunchState> {
+    if (typeof launchId !== "string" || !SUI_OBJECT_ID_PATTERN.test(launchId)) throw new SocialRouteError("invalid_request");
+    const reads = await chain();
+    if (reads === null) throw new SocialRouteError("claim_unavailable");
+    const launch = await reads.launch(launchId);
+    if (launch === null) throw new SocialRouteError("not_found");
+    const accountId = context.account!.account_id;
+    const recipient = launch.creatorRecipient;
+    if (recipient?.kind === "account") {
+      const assignment = await verifyAccountRecipient(context, launch, recipient.accountCommitment);
+      if (assignment) {
+        const outcome = await context.transaction(
+          (social) => recordLaunchPublished(social, assignment.accountId, assignment.draftId, launch.objectId),
+          { label: "social.launch_published" },
+        );
+        if (outcome.kind !== "already" && outcome.kind !== "recorded") throw new SocialRouteError("not_creator_recipient");
+      }
+      return launch;
+    }
+    const editor = recipient?.kind === "address" ? recipient.address
+      : launch.creatorMetadataCapId && await reads.addressOwner(launch.creatorMetadataCapId, { signal: context.request.signal });
+    const wallets = editor ? await readAccountAddresses(database(), accountId) : [];
+    if (!editor || !wallets.some((wallet) => normalizeSuiAddress(wallet) === normalizeSuiAddress(editor))) {
+      throw new SocialRouteError("not_creator_recipient");
+    }
+    return launch;
+  }
+
+  const readLinks = kit.route(
+    { name: CREATOR_LINKS_READ_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
+    async (context) => {
+      const params = new URL(context.request.url).searchParams;
+      if (params.size !== 1) throw new SocialRouteError("invalid_request");
+      const launch = await linkEditor(context, params.get("launch_id"));
+      const links = await readCreatorLinks(database(), launch.objectId);
+      if (links === null) throw new SocialRouteError("not_found");
+      return context.json(links satisfies CreatorLinks);
+    },
+  );
+
+  const writeLinks = kit.route(
+    { name: CREATOR_LINKS_ROUTE, auth: "account", account: "required", bucket: "social_account_update", cache: "private" },
+    async (context) => {
+      const body = await readSocialJson(context.request, ["launch_id"], CREATOR_LINK_FIELDS);
+      const launch = await linkEditor(context, body.launch_id);
+      const normalized = normalizeSaleMetadata(Object.fromEntries(CREATOR_LINK_FIELDS.filter((field) => field in body).map((field) => [field, body[field]])));
+      if (!normalized.ok) {
+        if ("invalid" in normalized) throw new SocialRouteError("invalid_request");
+        throw new SocialRouteError(normalized.refusal.code, { extra: { field: normalized.refusal.field } });
+      }
+      const links = await context.transaction(
+        (social) => writeCreatorLinks(social, launch.objectId, normalized.values),
+        { label: "social.creator_links_write" },
+      );
+      if (links === null) throw new SocialRouteError("not_found");
+      recordMetric("social.creator_links", { outcome: "written" });
+      return context.json(links satisfies CreatorLinks);
+    },
+  );
+
+  return Object.freeze({ commitment, eligibility, caps, readLinks, writeLinks });
 }
 
 export type CreatorClaimRoutes = ReturnType<typeof createCreatorClaimRoutes>;
