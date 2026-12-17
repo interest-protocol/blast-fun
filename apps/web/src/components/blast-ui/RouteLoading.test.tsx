@@ -51,7 +51,7 @@ test("profile loading preserves the destination's own and other-account headers 
     "View as public", "Share", "Profile actions", "Edit", "Share", "Copy profile link",
   ]);
   const phone = 'nav[aria-label="Profile navigation"]';
-  assert.deepEqual(labels(own, phone + " a"), ["Profile", "Rewards", "Account"]);
+  assert.deepEqual(labels(own, phone + " a"), ["Profile", "Rewards", "Settings"]);
   assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
   assert.equal(own.querySelector("#phone-history")?.getAttribute("href"), "#history");
   assert.equal(other.querySelector(phone), null);

@@ -3,10 +3,13 @@ import styles from "./bonding-coin.module.css";
 
 /**
  * What a share is, which fixes its colour on every coin page: public buyers (the curve or the
- * presale) are green, the liquidity pool is ink, Blast is pink, and every other recipient is a
- * neutral that alternates so two neighbours never read as one slice.
+ * presale) are green, the liquidity pool is ink and Blast is pink. Every other recipient takes the
+ * next chart series colour that none of those use (violet, cyan, amber), then the two neutrals,
+ * so neighbouring recipients never read as one slice (Jose, 2026-12-17: greys were too close).
  */
 export type AllocationTone = "public" | "pool" | "blast" | "other";
+
+const OTHER_SHADES = ["purple", "blue", "orange", "slate", "teal", "lime"] as const;
 
 export type AllocationPortion = Readonly<{
   key: string;
@@ -27,7 +30,8 @@ export function AllocationDonut({ portions, total, label }: Readonly<{
 }>) {
   const toned = portions.map((portion, index) => ({
     ...portion,
-    shade: portion.tone !== "other" ? portion.tone : portions.slice(0, index).filter(part => part.tone === "other").length % 2 ? "faint" : "muted",
+    shade: portion.tone !== "other" ? portion.tone
+      : OTHER_SHADES[portions.slice(0, index).filter(part => part.tone === "other").length % OTHER_SHADES.length],
     offset: portions.slice(0, index).reduce((sum, part) => sum + part.bps, 0),
   }));
   return <div className={styles.breakdown}>

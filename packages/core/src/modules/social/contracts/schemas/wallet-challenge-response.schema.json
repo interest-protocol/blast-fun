@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-challenge-response.schema.json",
   "title": "Wallet link challenge",
-  "description": "POST /api/social/me/wallets/challenge 201: the personal message to sign, bound to the caller's account, this site and the address.",
+  "description": "POST /api/social/me/wallets/challenge 201: the personal message to sign, bound to the caller's account, this site and the address. address is the wallet that signs: the requested address, or the signing wallet for signer session (the message then names the wallet it unlinks).",
   "type": "object",
   "properties": {
     "challenge_id": {

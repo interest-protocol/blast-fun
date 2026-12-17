@@ -14,7 +14,7 @@ type Props = Parameters<typeof UnlinkWalletSheet>[0];
 
 const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" };
 
-type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "onConfirm">>;
+type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "onConfirm" | "signer">>;
 
 async function mount(t: TestContext, props: Shown) {
   const container = document.createElement("div");
@@ -24,7 +24,17 @@ async function mount(t: TestContext, props: Shown) {
   const base = { address: `0x${"88".repeat(32)}`, callsign: "trader", closesAccount: false, deleteAccount: false };
   const render = (next: Shown) =>
     act(async () =>
-      root.render(<UnlinkWalletSheet {...base} onConfirm={async () => null} {...next} onClose={() => undefined} onRetry={() => undefined} />),
+      root.render(
+        <UnlinkWalletSheet
+          {...base}
+          onConfirm={async () => null}
+          // Unless a test names another signer, the unlinked wallet signs itself (an older server).
+          signer={{ address: base.address, blast: false, app: next.app, name: next.name }}
+          {...next}
+          onClose={() => undefined}
+          onRetry={() => undefined}
+        />,
+      ),
     );
   await render(props);
   let mounted = true;
@@ -127,4 +137,63 @@ test("leaving Settings cancels an unlink before sending", async (t) => {
   await unmount();
   assert.equal(attempt?.cancelled, true);
   await act(async () => finish?.(null));
+});
+
+const SIGNED_IN = `0x${"77".repeat(32)}`;
+
+test("the signed-in wallet confirms an unlink of another wallet: one button in its app, named in the lead", async (t) => {
+  await mount(t, {
+    app: "Phantom",
+    known: SUIET,
+    name: "Phantom",
+    wallets: [SUIET],
+    signer: { address: SIGNED_IN, blast: false, app: "Suiet", name: "Suiet", via: "session" },
+  });
+  assert.match(dialog()?.textContent ?? "", /Unlink Phantom wallet\?/);
+  assert.match(dialog()?.textContent ?? "", /Confirm in Suiet with your signed-in wallet 0x77777777…77777777\. No gas\./);
+  assert.equal(button("Unlink wallet")?.disabled, false);
+});
+
+test("the signed-in wallet's app missing here: the trader picks the app that holds the signed-in wallet", async (t) => {
+  await mount(t, {
+    app: "Phantom",
+    known: undefined,
+    name: "Phantom",
+    wallets: [SUIET],
+    signer: { address: SIGNED_IN, blast: false, app: "Slush", name: "Slush", via: "session" },
+  });
+  assert.match(dialog()?.textContent ?? "", /Pick the app that holds your signed-in wallet 0x77777777…77777777 to confirm\./);
+  assert.ok(button("Suiet"));
+});
+
+test("an X or Google sign-in confirms with its Blast wallet: no app to find, the button is ready", async (t) => {
+  let picked: LinkWalletChoice | undefined | null = null;
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    signer: { address: SIGNED_IN, blast: true, app: null, name: "Blast wallet", via: "session" },
+    onConfirm: async (choice) => { picked = choice; return null; },
+  });
+  assert.match(dialog()?.textContent ?? "", /Your Blast wallet confirms it\. No gas\./);
+  assert.equal(dialog()?.querySelector('[role="status"]'), null, "no wallet search");
+  assert.equal(button("Unlink wallet")?.disabled, false);
+  await act(async () => button("Unlink wallet")?.click());
+  assert.equal(picked, undefined, "nothing to pick");
+});
+
+test("a Blast wallet that could not sign keeps its button to try again, never a wallet search", async (t) => {
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    signer: { address: SIGNED_IN, blast: true, app: null, name: "Blast wallet", via: "session" },
+    onConfirm: async () => "Your Blast wallet couldn't sign here. Sign in again, then try again. Nothing was unlinked.",
+  });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.match(dialog()?.querySelector('[role="alert"]')?.textContent ?? "", /couldn't sign here/);
+  assert.equal(button("Unlink wallet")?.disabled, false);
+  assert.equal(document.querySelector('[aria-label="Finding Sui wallets"]'), null);
 });

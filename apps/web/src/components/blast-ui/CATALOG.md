@@ -138,6 +138,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `disclosure-summary` | Load on open | both |
 | `disclosure-mounted` | Keep content mounted | both |
+| `disclosure-quiet` | Secondary facts in a card | both |
 
 ### EmptyState
 
@@ -1069,6 +1070,7 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-curve` | Available creator fees | both |
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
+| `coin-fee-amounts` | One party's balance in both tokens | both |
 
 ### HistoryMore
 
@@ -1217,10 +1219,14 @@ Trade averages and markers in the Traders popover and phone sheet.
 
 [blocks/coin/VaultRewards.tsx](blocks/coin/VaultRewards.tsx) · examples [blocks/coin/VaultRewards.example.tsx](blocks/coin/VaultRewards.example.tsx) · `/dev/ui#blocks/coin/VaultRewards`
 
+A presale vault's fee rewards.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holder-rewards` | Holder rewards | both |
+| `coin-holder-rewards-quote` | Holder rewards in one token | both |
 | `coin-shared-rewards` | Creator and holders | both |
+| `coin-creator-rewards` | Creator only | both |
 
 ### WalletLabelIcon
 
@@ -2119,6 +2125,8 @@ The shared Profile identity, account menu and active section.
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
 | `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
+| `profile-board-phone-settings` | Phone menu: Settings open | both |
 | `profile-board-busy` | Restoring profile | both |
 
 ### ProfileCover

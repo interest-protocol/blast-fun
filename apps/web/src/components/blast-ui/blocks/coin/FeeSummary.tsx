@@ -10,30 +10,35 @@ import styles from "./bonding-coin.module.css";
 const ZERO = BigInt(0);
 type FeeTotals = Readonly<{ units: FeeUnits; creator: VaultParty; pool?: VaultParty }>;
 
-export function FeeSummary({ units, creator, pool }: FeeTotals) {
+/** One party's balance in each token it holds, quote first; a zero balance shows as zero quote. */
+export function FeeAmounts({ units, meme, quote }: Readonly<{ units: FeeUnits; meme: bigint; quote: bigint }>) {
   const { amountsHidden } = useShellPrefs();
-  // Combine sources in atomic units before rounding. Never add unlike tokens.
   function balance(token: "quote" | "meme", value: bigint) {
-    const quote = token === "quote";
-    const decimals = quote ? units.quoteDecimals : units.memeDecimals;
-    const symbol = quote ? units.quoteSymbol : units.symbol;
-    const coinType = quote ? units.quoteType : units.coinType;
-    const iconUrl = quote ? null : units.iconUrl ?? null;
+    const isQuote = token === "quote";
+    const decimals = isQuote ? units.quoteDecimals : units.memeDecimals;
+    const symbol = isQuote ? units.quoteSymbol : units.symbol;
+    const coinType = isQuote ? units.quoteType : units.coinType;
+    const iconUrl = isQuote ? null : units.iconUrl ?? null;
     const amount = amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(value, decimals);
     return <span className={styles.feeToken}>
       <CoinMark coin={{ key: coinType || symbol, coinType: coinType ?? undefined, symbol, iconUrl }} size={18} />
       <strong>{amount}</strong>{" "}<span title={symbol}>{symbol}</span>
     </span>;
   }
+  return <>
+    {(quote > ZERO || meme === ZERO) && balance("quote", quote)}
+    {meme > ZERO && balance("meme", meme)}
+  </>;
+}
+
+export function FeeSummary({ units, creator, pool }: FeeTotals) {
+  // Combine sources in atomic units before rounding. Never add unlike tokens.
   function total(field: "outstanding" | "claimed", label: string) {
     const meme = creator.meme[field] + (pool?.meme[field] ?? ZERO);
     const quote = creator.quote[field] + (pool?.quote[field] ?? ZERO);
     return <div>
       <dt>{label}</dt>
-      <dd>
-        {(quote > ZERO || meme === ZERO) && balance("quote", quote)}
-        {meme > ZERO && balance("meme", meme)}
-      </dd>
+      <dd><FeeAmounts units={units} meme={meme} quote={quote} /></dd>
     </div>;
   }
   return <dl className={styles.feeSummary}>

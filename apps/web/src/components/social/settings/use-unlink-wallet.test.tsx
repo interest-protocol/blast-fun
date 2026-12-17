@@ -17,7 +17,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { useUnlinkWallet } = await import("./use-unlink-wallet.ts");
+const { UNLINK_MESSAGES, useUnlinkWallet } = await import("./use-unlink-wallet.ts");
 const { WALLET_SIGN_IN_STORAGE_KEY } = await import("../../sign-in/wallet-sign-in-client.ts");
 
 const wallet: SocialAccountWallet = { address: `0x${"ab".repeat(32)}`, kind: "slush", linked_at_ms: 1 };
@@ -353,4 +353,80 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     { app: "Phantom", name: "Phantom", asked: ["Phantom"] },
     "an external wallet unlinks through the app this browser remembers",
   );
+});
+
+test("the session's signing wallet signs an unlink of another wallet, so a wallet the trader lost can still leave", async (t) => {
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  const lost: SocialAccountWallet = { address: `0x${"cd".repeat(32)}`, kind: "external", linked_at_ms: 2, app: "Phantom" };
+  const blast: SocialAccountWallet = { address: `0x${"0e".repeat(32)}`, kind: "embedded", linked_at_ms: 0 };
+
+  async function unlinkLost(signing: SocialAccountWallet, adapter: () => Promise<WalletAdapter>, signBlast?: (address: string, message: Uint8Array) => Promise<string>) {
+    t.mock.restoreAll();
+    const requests: Record<string, unknown>[] = [];
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      requests.push(body);
+      if (input === "/api/social/me/wallets/challenge") {
+        // The server answers with the wallet that signs, and names the one it unlinks in the message.
+        return Response.json({ challenge_id: challengeId, address: signing.address, message: `Unlink ${String(body.address)}`, expires_at_ms: 9 }, { status: 201 });
+      }
+      return Response.json({ account_deleted: false, signed_out: false });
+    });
+    const owner: SocialMeAccount = { ...account, wallets: [blast, wallet, lost], signing_wallet: signing.address };
+    let unlink!: ReturnType<typeof useUnlinkWallet>;
+    function Probe() {
+      unlink = useUnlinkWallet({
+        account: owner,
+        getTokenSource: () => async () => "viewer-token",
+        refresh: () => undefined,
+        privyViewer: signing.kind === "embedded",
+        loadAdapter: adapter,
+        ...(signBlast ? { signWithBlastWallet: signBlast } : {}),
+      });
+      return null;
+    }
+    await act(async () => {
+      root.render(
+        <SocialViewerProvider signedIn accountId={account.account_id} sessionIdentity={signing.kind === "embedded" ? "did:privy:x" : "wallet"}>
+          <Probe key={signing.address} />
+        </SocialViewerProvider>,
+      );
+    });
+    await act(async () => { unlink.open(lost); });
+    const opened = unlink.target;
+    let result!: string | null;
+    await act(async () => { result = await unlink.confirm(opened?.signer.app ? choiceOf(opened.signer.app) : undefined); });
+    return { result, requests, opened };
+  }
+
+  // A wallet session: its own Slush wallet signs, not the lost Phantom wallet.
+  const connected: string[] = [];
+  const bySlush = await unlinkLost(wallet, async () => ({
+    connect: async (choice) => { connected.push(choice.name); return { address: wallet.address, sign: async () => "slush-sig" }; },
+  }));
+  assert.deepEqual(bySlush.opened?.signer, { address: wallet.address, blast: false, app: "Slush", name: "Slush", via: "session" });
+  assert.equal(bySlush.result, null);
+  assert.deepEqual(connected, ["Slush"]);
+  assert.deepEqual(bySlush.requests, [
+    { address: lost.address, purpose: "unlink", signer: "session" },
+    { account_id: account.account_id, address: lost.address, confirm_account_deletion: false, challenge_id: challengeId, message: `Unlink ${lost.address}`, signature: "slush-sig", signer: "session" },
+  ]);
+
+  // An X or Google sign-in: its Blast wallet signs the server's message, with no wallet app.
+  const signedBy: string[] = [];
+  const byBlast = await unlinkLost(blast, noWallet, async (address, message) => {
+    signedBy.push(`${address}:${new TextDecoder().decode(message)}`);
+    return "blast-sig";
+  });
+  assert.equal(byBlast.opened?.signer.blast, true);
+  assert.equal(byBlast.result, null);
+  assert.deepEqual(signedBy, [`${blast.address}:Unlink ${lost.address}`]);
+  assert.equal(byBlast.requests[1]?.signature, "blast-sig");
+  assert.equal(byBlast.requests[1]?.signer, "session");
+
+  // The Blast wallet cannot sign here: nothing is sent.
+  const failed = await unlinkLost(blast, noWallet, async () => { throw new Error("Privy is not configured."); });
+  assert.ok(failed.result?.startsWith(UNLINK_MESSAGES.blastWallet), failed.result ?? "null");
+  assert.equal(failed.requests.length, 1, "only the challenge");
 });
