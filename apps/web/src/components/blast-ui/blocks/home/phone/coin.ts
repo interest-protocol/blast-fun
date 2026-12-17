@@ -1,3 +1,4 @@
+import type { SaleRaise } from "../PresaleTag.tsx";
 import type { RecentHolderChange } from "../holder-count-text.ts";
 
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
@@ -43,6 +44,8 @@ export type PhoneCoin = Readonly<{
   hot: boolean;
   verified: boolean;
   postQuantum?: string;
+  /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
+  presale?: SaleRaise;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
   /** The line's colour: the change's when both cover one window, neutral over another window. */

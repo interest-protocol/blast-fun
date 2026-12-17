@@ -1,3 +1,4 @@
+import { saleRaiseWords, type SaleRaise } from "../PresaleTag.tsx";
 import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
@@ -48,6 +49,8 @@ export type DesktopCoin = Readonly<{
   hot: boolean;
   verified: boolean;
   postQuantum?: string;
+  /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
+  presale?: SaleRaise;
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live";
@@ -218,7 +221,8 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
-  if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
+  if (coin.presale) parts.push(...saleRaiseWords(coin.presale, coin.progress));
+  else if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
   if (coin.activity) parts.push(...activityWords(coin.activity));
   return parts.join(", ");

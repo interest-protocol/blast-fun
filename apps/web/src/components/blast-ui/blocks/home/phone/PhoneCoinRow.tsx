@@ -27,6 +27,7 @@ import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
+import { PresaleTag, SaleRaiseFigures, saleRaiseWords } from "../PresaleTag.tsx";
 
 export type PhoneCoinRowProps = Readonly<{
   coin: PhoneCoin;
@@ -128,17 +129,18 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
         <span className="lr-l1">
           <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
+          {coin.presale ? <PresaleTag /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta lead={progressLead(!showAge, coin.progress, coin.activity?.firstBuy)}
-          pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
+        <CoinMeta lead={progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy)}
+          pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
-      <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
+      {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
         {chart}
-      </span>
+      </span>}
       <RichLabel coin={coin} id={id + "-facts"} showAge={showAge} />
     </div>
   );
@@ -231,7 +233,8 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
-      {!showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
+      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress).join(", ")}`}</span>
+        : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
   );
