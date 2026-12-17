@@ -118,7 +118,8 @@
 
 .links a {
   display: inline-block;
-  max-inline-size: 100%;
+  /* The padding is pulled back by the negative margin, so the cap gives it back: at 100% a short link wrapped mid-word. */
+  max-inline-size: calc(100% + .5rem);
   padding: .25rem;
   margin-inline: -.25rem;
   border-radius: var(--rd-xs);
