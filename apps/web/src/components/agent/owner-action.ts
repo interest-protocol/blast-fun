@@ -1,0 +1,206 @@
+import { bcs } from "@mysten/sui/bcs";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { deriveObjectID, fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+
+/**
+ * A retardio.fun vault action the Blast agent built for the owner's Main
+ * wallet to sign as the AI wallet, through Sui address aliases. The agent
+ * sends only the transaction bytes, in the URL fragment so no server sees
+ * them. Nothing in the link is trusted: the bytes are checked here against
+ * the same rules the agent signs under (blast-agent
+ * `checkOwnerTransaction`), and Main must be in the sender's alias set on
+ * chain before it signs.
+ */
+
+/** The retardio.fun vault package and the limits the agent builds under. */
+export const OWNER_ACTION_POLICY = {
+  package: normalizeSuiAddress("0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843"),
+  chain: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+  maxGasBudget: 50_000_000n,
+  maxGasPrice: 100_000n,
+} as const;
+
+export type OwnerAction =
+  | Readonly<{ kind: "withdraw"; vault: string; amount: bigint }>
+  | Readonly<{ kind: "revoke"; vault: string; venueType: string; quoteType: string }>;
+
+export type CheckedAction = Readonly<{
+  action: OwnerAction;
+  /** The AI wallet: sender and gas owner. */
+  sender: string;
+  digest: string;
+  minEpoch: bigint;
+  maxEpoch: bigint;
+  gasBudget: bigint;
+}>;
+
+/** The transaction bytes in `#tx=<encoded base64>`; null when absent or malformed. */
+export function fragmentBytes(hash: string): Uint8Array | null {
+  const value = new URLSearchParams(hash.replace(/^#/, "")).get("tx");
+  if (!value || value.length > 4096) return null;
+  try {
+    return fromBase64(value);
+  } catch {
+    return null;
+  }
+}
+
+function u64(bytes: Uint8Array): bigint {
+  let value = 0n;
+  for (let i = bytes.length - 1; i >= 0; i -= 1) value = (value << 8n) | BigInt(bytes[i] ?? 0);
+  return value;
+}
+
+/**
+ * The action these bytes carry, or null unless they are exactly one vault
+ * withdrawal or strategy revoke of the pinned package, sent and paid for by
+ * one address, within the gas limits, on mainnet.
+ */
+export function checkOwnerAction(bytes: Uint8Array, policy = OWNER_ACTION_POLICY): CheckedAction | null {
+  let data: ReturnType<Transaction["getData"]>;
+  try {
+    data = Transaction.from(bytes).getData();
+    const again = TransactionDataBuilder.restore(data).build();
+    if (again.length !== bytes.length || again.some((byte, i) => byte !== bytes[i])) return null;
+  } catch {
+    return null;
+  }
+  const sender = data.sender ? normalizeSuiAddress(data.sender) : null;
+  const gas = data.gasData;
+  const budget = gas.budget === null ? 0n : BigInt(gas.budget);
+  const price = gas.price === null ? 0n : BigInt(gas.price);
+  if (
+    !sender ||
+    !gas.owner ||
+    normalizeSuiAddress(gas.owner) !== sender ||
+    budget <= 0n ||
+    budget > policy.maxGasBudget ||
+    price <= 0n ||
+    price > policy.maxGasPrice
+  ) {
+    return null;
+  }
+  const valid = data.expiration?.$kind === "ValidDuring" ? data.expiration.ValidDuring : null;
+  if (!valid || valid.chain !== policy.chain || valid.minTimestamp !== null || valid.maxTimestamp !== null || valid.minEpoch === null || valid.maxEpoch === null) {
+    return null;
+  }
+  const minEpoch = BigInt(valid.minEpoch);
+  const maxEpoch = BigInt(valid.maxEpoch);
+  if (maxEpoch < minEpoch || maxEpoch > minEpoch + 1n) return null;
+
+  const [command, ...rest] = data.commands;
+  const call = command?.$kind === "MoveCall" ? command.MoveCall : null;
+  if (rest.length || !call || normalizeSuiAddress(call.package) !== policy.package || call.module !== "vault") return null;
+  const vaultInput = data.inputs[0];
+  const shared = vaultInput?.$kind === "Object" && vaultInput.Object.$kind === "SharedObject" ? vaultInput.Object.SharedObject : null;
+  const first = call.arguments[0];
+  if (!shared || !shared.mutable || first?.$kind !== "Input" || first.Input !== 0) return null;
+  const vault = normalizeSuiAddress(shared.objectId);
+  const base = { sender, digest: TransactionDataBuilder.getDigestFromBytes(bytes), minEpoch, maxEpoch, gasBudget: budget };
+
+  if (call.function === "withdraw") {
+    const second = call.arguments[1];
+    const amountInput = data.inputs[1];
+    const raw = amountInput?.$kind === "Pure" ? fromBase64(amountInput.Pure.bytes) : null;
+    if (
+      call.typeArguments.length !== 0 ||
+      call.arguments.length !== 2 ||
+      data.inputs.length !== 2 ||
+      second?.$kind !== "Input" ||
+      second.Input !== 1 ||
+      raw?.length !== 8
+    ) {
+      return null;
+    }
+    const amount = u64(raw);
+    return amount > 0n ? { ...base, action: { kind: "withdraw", vault, amount } } : null;
+  }
+  if (call.function === "revoke_strategy") {
+    const [venueType, quoteType] = call.typeArguments;
+    if (call.typeArguments.length !== 2 || call.arguments.length !== 1 || data.inputs.length !== 1 || !venueType || !quoteType) return null;
+    return { ...base, action: { kind: "revoke", vault, venueType: normalizeStructTag(venueType), quoteType: normalizeStructTag(quoteType) } };
+  }
+  return null;
+}
+
+const AddressAliases = bcs.struct("AddressAliases", {
+  id: bcs.Address,
+  aliases: bcs.struct("VecSet<address>", { contents: bcs.vector(bcs.Address) }),
+});
+
+/** The object holding an address's alias set, derived under Sui's AddressAliasState (0xa). */
+export function aliasSetId(address: string): string {
+  return deriveObjectID(
+    normalizeSuiAddress("0xa"),
+    "0x2::address_alias::AliasKey",
+    bcs.Address.serialize(normalizeSuiAddress(address)).toBytes(),
+  );
+}
+
+export type ChainView = Readonly<{
+  epoch: bigint;
+  /** The addresses that may sign as the sender; null when it never enabled aliases. */
+  aliases: readonly string[] | null;
+  /** The vault's owner when it is the pinned package's Vault; null otherwise. */
+  vaultOwner: string | null;
+}>;
+
+const vaultFields = bcs.struct("VaultHead", { id: bcs.Address, owner: bcs.Address });
+
+/** Reads the epoch, the sender's alias set and the vault in one pass. */
+export async function readChain(client: ClientWithCoreApi, checked: CheckedAction, policy = OWNER_ACTION_POLICY): Promise<ChainView> {
+  const setId = aliasSetId(checked.sender);
+  const [{ systemState }, { objects }] = await Promise.all([
+    client.core.getCurrentSystemState(),
+    client.core.getObjects({ objectIds: [setId, checked.action.vault], include: { content: true } }),
+  ]);
+  const [set, vault] = objects;
+  let aliases: readonly string[] | null = null;
+  if (set && !(set instanceof Error)) {
+    const owner = set.owner.$kind === "ConsensusAddressOwner" ? normalizeSuiAddress(set.owner.ConsensusAddressOwner.owner) : null;
+    if (normalizeStructTag(set.type) !== normalizeStructTag("0x2::address_alias::AddressAliases") || owner !== checked.sender || !set.content) {
+      throw new Error("Unexpected alias set");
+    }
+    aliases = AddressAliases.parse(set.content).aliases.contents.map((item) => normalizeSuiAddress(item));
+  } else if (set instanceof Error && !("reason" in set && set.reason === "notFound")) {
+    throw set;
+  }
+  let vaultOwner: string | null = null;
+  if (vault && !(vault instanceof Error) && vault.content && vault.owner.$kind === "Shared" &&
+      normalizeStructTag(vault.type) === normalizeStructTag(`${policy.package}::vault::Vault`)) {
+    // Vault starts with `id: UID, owner: address`; the rest is not needed here.
+    vaultOwner = normalizeSuiAddress(vaultFields.parse(vault.content.slice(0, 64)).owner);
+  }
+  return { epoch: BigInt(systemState.epoch), aliases, vaultOwner };
+}
+
+export type Readiness =
+  | Readonly<{ kind: "ready" }>
+  | Readonly<{ kind: "stale" | "vault" | "alias" }>;
+
+/**
+ * Whether `signer` (the signed-in Main) may sign now: the bytes were built
+ * in this epoch (their gas reservation lives only in it), the vault is the
+ * sender's, and `signer` is in the sender's alias set.
+ */
+export function readiness(checked: CheckedAction, chain: ChainView, signer: string): Readiness {
+  if (chain.epoch !== checked.minEpoch) return { kind: "stale" };
+  if (chain.vaultOwner !== checked.sender) return { kind: "vault" };
+  const me = normalizeSuiAddress(signer);
+  return me !== checked.sender && chain.aliases?.includes(me) ? { kind: "ready" } : { kind: "alias" };
+}
+
+const MIST_PER_SUI = 1_000_000_000n;
+
+/** Exact SUI from MIST, without trailing zeros: 1500000000n reads "1.5". */
+export function suiText(mist: bigint): string {
+  const whole = mist / MIST_PER_SUI;
+  const fraction = (mist % MIST_PER_SUI).toString().padStart(9, "0").replace(/0+$/, "");
+  return fraction ? `${whole.toLocaleString("en-US")}.${fraction}` : whole.toLocaleString("en-US");
+}
+
+/** The last segment of a Move type, e.g. `0x…::blast::Blast` reads "Blast". */
+export function typeName(type: string): string {
+  return type.split("::").at(-1) ?? type;
+}
