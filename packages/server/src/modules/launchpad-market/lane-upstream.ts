@@ -49,6 +49,12 @@ export class LaneUpstream {
   readonly #held = new Set<string>();
   /** Pools the reader refused: asked for again once their time passes. */
   readonly #refused = new Map<string, number>();
+  /**
+   * Wanted pools the reader was too busy to take (`not_ready`, as a replacement reader starts). Until each is
+   * held again a pong cannot clear staleness: the lane's status covers every row, and these rows get no
+   * numbers. A pool refused for good (one the reader does not know) does not hold the lane stale.
+   */
+  readonly #busy = new Set<string>();
   #socket: RelaySocket | null = null;
   #ready = false;
   #attempt = 0;
@@ -100,6 +106,7 @@ export class LaneUpstream {
     );
     if (!this.#held.size) this.#coveredAtPing = false;
     for (const pool of fresh) this.#held.add(pool);
+    for (const pool of this.#busy) if (this.#held.has(pool) || !keep.has(pool)) this.#busy.delete(pool);
     if (!this.#held.size && this.#wanted.length) this.#onStale(true);
     this.#send("unsubscribe", gone);
     this.#send("subscribe", fresh);
@@ -241,7 +248,7 @@ export class LaneUpstream {
     if (!this.#socket || !this.#ready) return;
     if (this.#refused.size) this.#sync();
     if (!this.#socket || this.#pongDeadline !== undefined) return;
-    this.#coveredAtPing = this.#held.size > 0;
+    this.#coveredAtPing = this.#held.size > 0 && !this.#busy.size;
     this.#pongDeadline = setTimeout(() => this.#lose(), 2 * B.heartbeatMs);
     this.#pongDeadline.unref?.();
     try {
@@ -281,7 +288,7 @@ export class LaneUpstream {
     if (frame.type === "coin_stats") return this.#lanes.stats(frame);
     const pool = frame.pool_key as string;
     return frame.replayed !== true && pool.startsWith("blast_curve:")
-      && this.#lanes.lifecycle(pool, frame.lifecycle, checkpoint, at);
+      && this.#lanes.lifecycle(pool, frame.lifecycle, checkpoint);
   }
 
   /**
@@ -299,12 +306,13 @@ export class LaneUpstream {
       return this.#refuse(
         frame.topics,
         busy ? NOT_READY_RETRY_MS : REFUSED_RETRY_MS,
+        busy,
       );
     if (!busy) this.#lose();
   }
 
   /** The reader refused these topics: they wait `retry` ms, then the next beat asks again. */
-  #refuse(topics: readonly unknown[], retry: number): void {
+  #refuse(topics: readonly unknown[], retry: number, busy: boolean): void {
     const retryAt = Date.now() + retry;
     for (const topic of topics) {
       if (typeof topic !== "string" || !topic.startsWith("pool:")) continue;
@@ -312,6 +320,11 @@ export class LaneUpstream {
       if (!this.#wanted.includes(pool)) continue;
       this.#held.delete(pool);
       this.#refused.set(pool, retryAt);
+      if (busy) {
+        this.#busy.add(pool);
+        // The pong already asked for no longer proves this pool is covered.
+        this.#coveredAtPing = false;
+      }
     }
     if (this.#wanted.length && !this.#held.size) {
       this.#coveredAtPing = false;
@@ -348,6 +361,7 @@ export class LaneUpstream {
     this.#reopen = undefined;
     this.#attempt = 0;
     this.#refused.clear();
+    this.#busy.clear();
     this.#closeSocket();
     this.#checkpoint = this.#priorFrame = 0;
     this.#onStale(false);

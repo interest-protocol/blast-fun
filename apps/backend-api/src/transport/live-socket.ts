@@ -678,7 +678,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (data.networkKey) {
       forget(networkKey(data, "sockets"), data.id);
     }
-    void flush();
+    // While a failed batch waits for its retry, a close only queues: each close during a Redis outage
+    // must not send every queued removal again. The shutdown drain flushes regardless.
+    if (!retry) {
+      void flush();
+    }
   };
 
   const release = (ws: Socket) => {

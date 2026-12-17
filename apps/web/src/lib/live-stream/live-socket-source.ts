@@ -159,12 +159,13 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       fail();
       return emit("error", {});
     }
-    if (closed) return;
     if (grant === null) {
       silent = false;
+      // The socket being off applies to the whole tab, even when this source closed while it asked.
       defer(spreadWait(LIVE_OFF_MS, deps.random));
       return refuse();
     }
+    if (closed) return;
     let current: LiveSocketLike;
     try {
       current = deps.openSocket(`${grant.url}${path.slice(path.indexOf("?"))}`, [LIVE_PROTOCOL, `blast-ticket.${grant.ticket}`]);

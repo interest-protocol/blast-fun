@@ -16,6 +16,8 @@ import { EMPTY_HINTS, goldHint, offerHints, takeHint, type HintQueue, type Ticke
 let queue: HintQueue = EMPTY_HINTS;
 let shown: TickerHintView | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** The hint last read aloud, kept for the tab so a Home remount never reads it twice. */
+let announced: string | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -30,10 +32,23 @@ function viewOf(hint: TickerHint, expiresAt: number): TickerHintView {
   };
 }
 
+/**
+ * While the tab is hidden nothing plays: the hint on show ends and the waiting ones go, as they would be
+ * old news on return. The ids already seen stay, so recovery never replays an event.
+ */
+function rest() {
+  queue = { ...queue, queue: [] };
+  if (shown) {
+    shown = null;
+    emit();
+  }
+}
+
 /** Ends the hint on show when its timer runs out and starts the next one when the spacing allows. */
 function pump() {
   if (timer !== null) clearTimeout(timer);
   timer = null;
+  if (document.hidden) return rest();
   const now = Date.now();
   let changed = false;
   if (shown?.expiresAt !== undefined && shown.expiresAt <= now) {
@@ -61,8 +76,12 @@ export function offerTickerHints(hints: readonly TickerHint[]): void {
 }
 
 function subscribe(listener: () => void) {
+  if (!listeners.size) document.addEventListener("visibilitychange", pump);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) document.removeEventListener("visibilitychange", pump);
+  };
 }
 
 /** The market event the live pill shows now, or null. */
@@ -78,6 +97,8 @@ export function useTickerHint(): TickerHintView | null {
 export function useAnnounceTickerHint(region: RefObject<HTMLElement | null>): void {
   const hint = useTickerHint();
   useEffect(() => {
-    if (hint) region.current?.replaceChildren(hintSentence(hint));
+    if (!hint || hint.id === announced) return;
+    announced = hint.id;
+    region.current?.replaceChildren(hintSentence(hint));
   }, [hint, region]);
 }

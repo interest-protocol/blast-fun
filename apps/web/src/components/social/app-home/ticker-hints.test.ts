@@ -115,3 +115,23 @@ test("the queue spaces hints, keeps each coin's strongest, drops repeats and sta
   const waiting = offerHints(EMPTY_HINTS, [hint("d", "bonding", NOW, 5_000)], NOW);
   assert.deepEqual(offerHints(waiting, [hint("d", "bonding", NOW + 1, 9_000)], NOW + 1).queue.map((each) => each.tier), [9_000], "a higher mark replaces the waiting one");
 });
+
+// This fails if the buy count's freshness follows the price time: a count-only frame would then never
+// announce, and a launch first seen with figures from before this subscription would replay on reconnect.
+test("a rush follows its count's time, and a launch needs figures observed during this subscription", () => {
+  const watch = tickerHintWatch();
+  const quiet = view(coin({ k: 5, t: NOW - 60_000, n: { "5m": [2, 0] }, nt: NOW - 1_000 }));
+  watch("graduating", undefined, quiet, NOW - 2_000, NOW);
+  const counted = view(coin({ k: 6, t: NOW - 60_000, n: { "5m": [6, 0] }, nt: NOW }));
+  assert.deepEqual(watch("graduating", quiet, counted, NOW - 2_000, NOW).map((each) => each.kind), ["rush"]);
+  const before = tickerHintWatch();
+  before("new", undefined, view(), NOW - 1_000, NOW);
+  const old = coin({ t: NOW - 5_000, w: { "5m": ["240.00", 0] } }, { born: NOW - 10_000 });
+  assert.deepEqual(before("new", view(), view(old), NOW - 1_000, NOW), [], "observed before this subscription began");
+});
+
+test("an expired hint does not outrank a fresh one for its coin", () => {
+  const waiting = offerHints(EMPTY_HINTS, [hint("e", "bonding", NOW)], NOW);
+  const later = NOW + HINT_RULES.staleMs + 1;
+  assert.deepEqual(offerHints(waiting, [hint("e", "volume", later)], later).queue.map((each) => each.id), ["e:volume"]);
+});

@@ -10,7 +10,7 @@ type HintSocket = {
  * The market stream's handshake: while it has no hello, hint clients wait for it (it reconnects with its own backoff).
  * `onDemandLost`: told when the tab stops requesting hints, so a stream kept open only for hints can close.
  */
-type Carrier = { hello: string | null; pong: string | null; onDemandLost?: () => void };
+type Carrier = { hello: string | null; pong: string | null; stale: boolean; onDemandLost?: () => void };
 type Notice = Readonly<{ type: "changed" | "disconnected" }> | Readonly<{ type: "frame"; data: string }>;
 let carrier: Carrier | null = null;
 let hintDemand = false;
@@ -32,7 +32,7 @@ export function setHintDemand(needed: boolean): void {
 
 /** The chart carries activity hints too. No activity history or cursor is cached here. */
 export function beginMarketHints(onDemandLost?: () => void) {
-  const owner: Carrier = { hello: null, pong: null, onDemandLost };
+  const owner: Carrier = { hello: null, pong: null, stale: false, onDemandLost };
   carrier = owner;
   announce({ type: "changed" });
   return {
@@ -45,6 +45,7 @@ export function beginMarketHints(onDemandLost?: () => void) {
           const first = owner.hello === null;
           owner.hello = data;
           owner.pong = null;
+          owner.stale = false;
           // Close the activity-only socket once the market carrier is usable.
           if (first) announce({ type: "changed" });
         } else if (hint.type === "pong" && owner.hello !== null) {
@@ -53,10 +54,25 @@ export function beginMarketHints(onDemandLost?: () => void) {
         announce({ type: "frame", data });
       } catch { /* Invalid hints cannot change transport ownership or paint data. */ }
     },
+    /**
+     * The relay's upstream stopped making progress while the socket stays open. Clients already reading keep
+     * their stream; a client joining now is not confirmed by the pong cached before the stall.
+     */
+    stale(): void {
+      if (carrier === owner) owner.stale = true;
+    },
+    /** The upstream makes progress again: a client that joined during the stall gets its confirmation now. */
+    fresh(): void {
+      if (carrier !== owner || !owner.stale) return;
+      owner.stale = false;
+      // A client already confirmed ignores a second pong.
+      if (owner.pong) announce({ type: "frame", data: owner.pong });
+    },
     /** The market stream dropped, paused or was refused and will start again: hint clients wait for its next hello. */
     disconnected(): void {
       if (carrier !== owner) return;
       owner.hello = owner.pong = null;
+      owner.stale = false;
       announce({ type: "disconnected" });
     },
     stop(): void {
@@ -116,7 +132,7 @@ export function marketHintTransport(
       queueMicrotask(() => {
         if (closed || carrier !== owner || !owner.hello) return;
         socket.onmessage?.({ data: owner.hello });
-        if (owner.pong) socket.onmessage?.({ data: owner.pong });
+        if (owner.pong && !owner.stale) socket.onmessage?.({ data: owner.pong });
       });
       return;
     }

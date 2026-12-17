@@ -35,7 +35,7 @@ export function hintWords(kind: TickerHintKind, tier: number): Pick<TickerHintVi
   switch (kind) {
     case "bonded": return { before: "just", figure: "bonded", after: "" };
     case "bonding": return { before: "is", figure: `${Math.round(tier / 100)}%`, after: "bonded" };
-    case "launch": return { before: "launched,", figure: dollars(tier), after: "bought" };
+    case "launch": return { before: "launched,", figure: dollars(tier), after: "traded" };
     case "cap": return { before: "hit", figure: dollars(tier), after: "market cap" };
     case "rush": return { before: "", figure: `${tier} buys`, after: "in 5m" };
     case "volume": return { before: "", figure: dollars(tier), after: "volume in 5m" };

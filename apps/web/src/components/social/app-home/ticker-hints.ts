@@ -107,6 +107,9 @@ function either(a: boolean | null, b: boolean | null): boolean | null {
 }
 
 /** Each mark a coin has reached; null where the feed has not reported the figure. */
+/** Which of a live frame's figures are news: prices and volume (`s.t`), buy counts (`s.nt`). */
+type Fresh = Readonly<{ market: boolean; counts: boolean }>;
+
 type Seen = { k: number; t: number; bond: number | null; bonded: boolean | null; cap: number | null; rush: number | null; volume: number | null; launchOpen: boolean };
 
 function seenOf(coin: HomeLaneCoin, now: number, launchOpen: boolean): Seen {
@@ -135,25 +138,27 @@ function baseline(was: Seen | undefined, next: Seen): Seen {
 }
 
 /** The marks a fresh frame crossed: bonded or a bonding mark, then market cap, buys and volume. */
-function crossed(was: Seen, next: Seen, make: (kind: TickerHintKind, tier: number, occurrence?: number) => TickerHint): TickerHint[] {
+function crossed(was: Seen, next: Seen, fresh: Fresh, make: (kind: TickerHintKind, tier: number, occurrence?: number) => TickerHint): TickerHint[] {
   const hints: TickerHint[] = [];
-  // Like `rose`, completion is news only when the coin was known not to have completed.
-  if (next.bonded === true && was.bonded === false) hints.push(make("bonded", 10_000));
-  else if (rose(was.bond, next.bond)) hints.push(make("bonding", next.bond));
-  if (rose(was.cap, next.cap)) hints.push(make("cap", next.cap));
+  if (fresh.market) {
+    // Like `rose`, completion is news only when the coin was known not to have completed.
+    if (next.bonded === true && was.bonded === false) hints.push(make("bonded", 10_000));
+    else if (rose(was.bond, next.bond)) hints.push(make("bonding", next.bond));
+    if (rose(was.cap, next.cap)) hints.push(make("cap", next.cap));
+  }
   // A five-minute mark can be crossed again once the window cools; the checkpoint names each crossing.
-  if (rose(was.rush, next.rush)) hints.push(make("rush", next.rush, next.k));
-  if (rose(was.volume, next.volume)) hints.push(make("volume", next.volume, next.k));
+  if (fresh.counts && rose(was.rush, next.rush)) hints.push(make("rush", next.rush, next.k));
+  if (fresh.market && rose(was.volume, next.volume)) hints.push(make("volume", next.volume, next.k));
   return hints;
 }
 
 /** Where a coin stands after a live frame. The five-minute marks follow the window down, so a coin that cools and heats again is news again. */
-function settle(was: Seen, next: Seen, fresh: boolean, launchOpen: boolean): Seen {
+function settle(was: Seen, next: Seen, fresh: Fresh, launchOpen: boolean): Seen {
   return {
     k: next.k, t: next.t,
     bond: higher(was.bond, next.bond), bonded: either(was.bonded, next.bonded), cap: higher(was.cap, next.cap),
-    rush: fresh || rose(next.rush, was.rush) ? next.rush : was.rush,
-    volume: fresh || rose(next.volume, was.volume) ? next.volume : was.volume,
+    rush: fresh.counts || rose(next.rush, was.rush) ? next.rush : was.rush,
+    volume: fresh.market || rose(next.volume, was.volume) ? next.volume : was.volume,
     launchOpen,
   };
 }
@@ -178,14 +183,17 @@ export function tickerHintWatch() {
     const was = seen.get(key);
     if (was && older(coin, was)) return [];
     const next = seenOf(coin, now, launchOpen(coin, was, lane === "new" && live, now));
-    const fresh = live && was !== undefined && observedNow(coin, since, now);
-    const launch = next.launchOpen && (fresh || !was) ? launchHint(coin, key, now) : null;
+    const current = live && observedNow(coin.s.t, since, now);
+    // A launch needs figures observed during this subscription too, so a reconnect never replays one.
+    const launch = next.launchOpen && current ? launchHint(coin, key, now) : null;
     if (!was || !live) {
       remember(key, { ...baseline(was, next), launchOpen: next.launchOpen && !launch });
       return launch ? [launch] : [];
     }
+    // Buy counts carry their own time (`nt`): a count can be news in a frame whose prices are not.
+    const fresh: Fresh = { market: current, counts: coin.s.nt !== undefined && observedNow(coin.s.nt, since, now) };
     remember(key, settle(was, next, fresh, next.launchOpen && !launch));
-    const hints = fresh ? crossed(was, next, hintMaker(coin, key, now)) : [];
+    const hints = crossed(was, next, fresh, hintMaker(coin, key, now));
     return launch ? [...hints, launch] : hints;
   }
   return (lane: AppHomeColumn, before: HomeLaneView | undefined, after: HomeLaneView, since: number | null, now: number): TickerHint[] => {
@@ -200,9 +208,9 @@ function launchOpen(coin: HomeLaneCoin, was: Seen | undefined, arrivedLive: bool
   return young && (was ? was.launchOpen : arrivedLive);
 }
 
-/** The coin's figures were observed during this subscription, recently enough to be news. */
-function observedNow(coin: HomeLaneCoin, since: number, now: number): boolean {
-  return coin.s.t >= Math.max(since, now - FRESH_MS) && coin.s.t <= now + 1_000;
+/** A figure observed at `at` during this subscription, recently enough to be news. */
+function observedNow(at: number, since: number, now: number): boolean {
+  return at >= Math.max(since, now - FRESH_MS) && at <= now + 1_000;
 }
 
 /** A coin can sit in two lanes; an older copy of its figures (as `mergeLaneCoinStats` orders them) is not news and must not re-arm a mark. */
@@ -258,7 +266,8 @@ function order(a: TickerHint, b: TickerHint) {
 export function offerHints(state: HintQueue, hints: readonly TickerHint[], now: number): HintQueue {
   if (!hints.length) return state;
   const ids = new Set(state.ids);
-  let queue = [...state.queue];
+  // A stale entry can no longer show, so it must not outrank a fresh hint for its coin.
+  let queue = state.queue.filter((each) => now - each.atMs <= HINT_RULES.staleMs);
   for (const hint of [...hints].sort(order)) {
     if (ids.has(hint.id)) continue;
     ids.add(hint.id);
@@ -270,7 +279,10 @@ export function offerHints(state: HintQueue, hints: readonly TickerHint[], now: 
     queue.push(hint);
   }
   queue = queue.filter((each) => now - each.atMs <= HINT_RULES.staleMs).sort(order).slice(0, HINT_RULES.queue);
-  if (ids.size > 2_048) ids.delete(ids.values().next().value!);
+  for (const id of ids) {
+    if (ids.size <= 2_048) break;
+    ids.delete(id);
+  }
   return { ...state, queue, ids };
 }
 

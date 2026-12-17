@@ -150,13 +150,25 @@ test("short-window volume keeps its own observation and only reaches clients tha
 
 test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {
   const live = { ...stat(1), l: "live" as const };
-  const ready = advanceHomeLaneStat(live, "migration_ready", live.k + 1, live.t + 1);
+  const ready = advanceHomeLaneStat(live, "migration_ready");
   assert.equal(ready.l, "migration_ready");
   assert.equal(ready.p, 10_000);
-  assert.equal(advanceHomeLaneStat(ready, "migration_ready", ready.k + 1, ready.t + 1).l, "migration_ready", "a repeat does not migrate it");
-  assert.equal(advanceHomeLaneStat(ready, "live", ready.k + 1, ready.t + 1).l, "migration_ready");
-  assert.equal(advanceHomeLaneStat(ready, "unknown", ready.k + 1, ready.t + 1), ready);
-  assert.equal(advanceHomeLaneStat(ready, "migrated", ready.k + 1, ready.t + 1).l, "migrated");
+  assert.equal(advanceHomeLaneStat(ready, "migration_ready").l, "migration_ready", "a repeat does not migrate it");
+  assert.equal(advanceHomeLaneStat(ready, "live").l, "migration_ready");
+  assert.equal(advanceHomeLaneStat(ready, "unknown"), ready);
+  assert.equal(advanceHomeLaneStat(ready, "migrated").l, "migrated");
+});
+
+// This fails if a stage frame stamps its own checkpoint on the stat: the market figures observed at
+// that checkpoint would then read as old and the lane would keep the previous buckets.
+test("a lifecycle frame keeps the market figures' checkpoint, so the same checkpoint's stats still land", () => {
+  const read = { ...stat(1), k: 0, t: 1_100, l: "live" as const };
+  const ready = advanceHomeLaneStat(read, "migration_ready");
+  assert.deepEqual([ready.k, ready.t], [0, 1_100]);
+  const stats = { ...stat(2), k: 10, t: 1_000, l: "live" as const };
+  const merged = mergeHomeLaneStat(ready, stats);
+  assert.deepEqual(merged.w, stats.w);
+  assert.equal(merged.l, "migration_ready");
 });
 
 test("a snapshot must keep its part count, and a delta waits while one is pending", () => {

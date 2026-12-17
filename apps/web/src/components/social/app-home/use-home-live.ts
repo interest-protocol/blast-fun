@@ -155,6 +155,7 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
             trails.set(key, extended);
             trailed = true;
           }
+          if (pruneTrails(trails, views)) trailed = true;
           schedule();
         },
       },
@@ -179,6 +180,18 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     };
   }, [client, laneKey]);
   return { ...flush, health: laneHealth(laneState), laneReady: laneState === "live", laneless };
+}
+
+/** Drops the lines of coins no followed lane holds any more, so rank churn never grows the map. */
+function pruneTrails(trails: Map<string, Trail>, views: ReadonlyMap<unknown, HomeLaneView>): boolean {
+  let held = 0;
+  for (const view of views.values()) held += view.coins.size;
+  // Each trail belongs to a coin in some lane, so more trails than lane rows means some are orphaned.
+  if (trails.size <= held) return false;
+  const members = new Set<string>();
+  for (const view of views.values()) for (const coin of view.coins.values()) members.add(statKey(coin.coin));
+  for (const key of trails.keys()) if (!members.has(key)) trails.delete(key);
+  return true;
 }
 
 const tick = (() => {

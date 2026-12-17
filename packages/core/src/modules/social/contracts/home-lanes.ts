@@ -269,7 +269,8 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
+      // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: coin.change_24h_bps,
       ...readObservations(coin, window),
       p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
@@ -655,13 +656,15 @@ export function lastTrade(a: number | undefined, b: number | undefined): { a?: n
 
 /**
  * A curve lifecycle frame: the stage it reports, never behind the last known (ready to migrate and
- * migrated fill the ring). A stage it does not name leaves the stat as it was.
+ * migrated fill the ring). A stage it does not name, or one already reached, leaves the stat as it was.
+ * The stage alone moves: `k` and `t` date the market figures, so a stage frame must not claim a
+ * checkpoint the figures were not observed at (the next `coin_stats` for it would then read as old).
  */
-export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStat {
+export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined): HomeLaneStat {
   const reported = curveStage(lifecycle);
   if (!reported) return current;
   const l = later(current.l, reported);
-  return { ...current, k: Math.max(current.k, checkpoint), t: Math.max(current.t, atMs), l, ...(fullRing(l) ? { p: 10_000 } : {}) };
+  return l === current.l ? current : ringed({ ...current, l });
 }
 
 /** Lane body before framing: a snapshot (`whole`) or a delta. */

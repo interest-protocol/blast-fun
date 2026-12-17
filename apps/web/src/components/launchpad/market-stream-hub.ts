@@ -170,6 +170,11 @@ type Connection = {
   homeLaneTraderStatsSupported?: boolean;
   /** The relay said the lanes' membership stopped updating (`status` with `home_lanes`). */
   lanesStale?: boolean;
+  /**
+   * The relay reads the lanes' numbers on their own reader socket (`home_lane_upstream`), and says when they
+   * stall with the lanes' status: an outage of the pools' upstream is not the lanes'.
+   */
+  homeLaneUpstream?: boolean;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
   tradeCues?: boolean; tradeCuesSupported?: boolean;
   swapCoin?: string; coinTapeSupported?: boolean; coinTape?: CoinTape; coinTapeAssembly?: TapeAssembly;
@@ -408,9 +413,10 @@ function topicStates(connection: Connection, request: MarketStreamRequest, price
 /** The lanes are live once each is whole on a socket that holds it; `stale` while the relay's upstream lags or membership or market updates stopped. */
 function homeLanesState(connection: Connection, lanes: readonly AppHomeColumn[]): MarketStreamState {
   if (!connection.homeLanesSupported) return "unavailable";
-  if (connection.upstream === "stale" || connection.lanesStale) return "stale";
+  const upstream = connection.homeLaneUpstream ? "ok" : connection.upstream;
+  if (upstream === "stale" || connection.lanesStale) return "stale";
   const held = new Set(connection.held.homeLanes ?? []);
-  if (connection.upstream !== "ok" || lanes.some((lane) => !held.has(lane) || !connection.laneStates.get(lane)?.view)) return "recovering";
+  if (upstream !== "ok" || lanes.some((lane) => !held.has(lane) || !connection.laneStates.get(lane)?.view)) return "recovering";
   return "live";
 }
 
@@ -1246,6 +1252,7 @@ export class MarketStreamHub {
     connection.homeRankSupported = false;
     connection.rankSnapshot = undefined;
     connection.homeLanesSupported = false;
+    connection.homeLaneUpstream = false;
     connection.homeLaneMetricsSupported = false;
     connection.homeLaneHolderBaselineSupported = false;
     connection.homeLaneRecentVolumeSupported = false;
@@ -1508,6 +1515,7 @@ export class MarketStreamHub {
           connection.wideSets = hint.wide_sets === true;
           connection.homeRankSupported = hint.home_rank === true;
           connection.homeLanesSupported = hint.home_lanes === true;
+          connection.homeLaneUpstream = hint.home_lane_upstream === true;
           connection.homeLaneMetricsSupported = connection.homeLanesSupported && hint.home_lane_metrics === true;
           connection.homeLaneHolderBaselineSupported = hint.home_lane_holder_baseline === true;
           connection.homeLaneRecentVolumeSupported = hint.home_lane_recent_volume === true;
@@ -1586,12 +1594,19 @@ export class MarketStreamHub {
     let changed: boolean;
     if (typeof status.pool_key === "string") changed = this.poolStatus(connection, status.pool_key, status);
     else if (status.home_lanes === true) changed = lanesStatus(connection, status.state);
-    else changed = upstreamStatus(connection, status.state);
+    else changed = this.upstreamHints(connection, status.state);
     if (previous !== connection.upstream && connection.presaleFence !== null) this.notifyPresale(connection);
     if (changed && this.connection === connection) {
       this.publish();
       if (status.state === "fresh") this.sync();
     }
+  }
+
+  /** The relay's upstream status; the hints carried on this socket hear when it stalls and resumes. */
+  private upstreamHints(connection: Connection, state: unknown): boolean {
+    if (state === "stale") this.hints?.stale();
+    else if (state === "fresh") this.hints?.fresh();
+    return upstreamStatus(connection, state);
   }
 
   /** A `status` naming a pool; false when it changes nothing. */

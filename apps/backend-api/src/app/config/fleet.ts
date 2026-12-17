@@ -111,8 +111,9 @@ export function validateBackendFleet(environment: Environment, local: LocalSetti
     reportingClients: api * reporting,
     quotaRedisClients: 2 * (api + hints),
     cacheRedisClients: plan.api.cacheRedis ? api : 0,
-    // Only hints processes hold an engine socket: the shared market one, when enabled.
-    infraHintSockets: hints * Number(Boolean(plan.hints.marketStream)),
+    // Only hints processes hold engine sockets: the shared market one, when enabled, and Home's lane
+    // reader beside it when Home lanes stream too (the hints process reads its own flag).
+    infraHintSockets: hints * (Number(Boolean(plan.hints.marketStream)) + Number(homeLaneSocket(plan, environment, local.role))),
     quoteWorkers: api * SOCIAL_TRADE_QUOTE_WORKERS,
   };
   const totals = { ...demand };
@@ -149,6 +150,11 @@ function validateStreamCapacity(
     throw new Error("Backend fleet cannot cover declared streams after one process failure.");
   }
   return streamsAfterFailure;
+}
+
+/** Whether each hints replica opens a second reader socket for Home's lanes (`LaneUpstream`). */
+function homeLaneSocket(plan: BackendFleetEnvelope, environment: Environment, role: LocalSettings["role"]): boolean {
+  return role === "hints" && Boolean(plan.hints.marketStream) && environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
 }
 
 function marketSubscriberDemand(

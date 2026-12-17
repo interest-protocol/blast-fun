@@ -39,8 +39,10 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) 
 return 0
 `);
 
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+function untilAborted<T>(start: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  // Checked before the work starts: a read begun after `stop` would have no one to hear it fail.
   signal.throwIfAborted();
+  const work = start();
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
@@ -82,7 +84,7 @@ export function createHomeLanesPublisher(options: Readonly<{
     // the route's cached one, shared in flight with visitors, so it takes no signal (aborting it would fail
     // their requests); each of its queries ends at the replica pool's statement timeout
     // (`DATABASE_STATEMENT_TIMEOUT_MS`, 8 s by default), well inside the budget.
-    const launches = await untilAborted(read(APP_HOME_LAUNCHES_WINDOW), signal);
+    const launches = await untilAborted(() => read(APP_HOME_LAUNCHES_WINDOW), signal);
     if (!visible()) return "disabled";
     // A cached HTTP 200 can outlive the committed cut it describes.
     const lag = Math.max(launches.as_of.lag_ms, now() - launches.as_of.timestamp_ms);
@@ -94,8 +96,13 @@ export function createHomeLanesPublisher(options: Readonly<{
     const snapshot = homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision, clock_ms: clockMs, lanes });
     const wire = JSON.stringify(snapshot);
     if (Buffer.byteLength(wire) > HOME_LANES_SNAPSHOT_MAX_BYTES) throw new RangeError("Home lanes exceed their bound.");
-    // Numbers' times (`t`, the pass's clock for an unpriced coin) stay out, so unchanged lanes are unchanged.
-    const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && typeof value === "number" ? undefined : value)).digest("hex");
+    // An unpriced coin's `t` is this pass's clock and stays out, so a quiet board is unchanged (its key's
+    // life is renewed). A real price time stays in: a newer observation of the same figures must reach the
+    // hints processes, whose merge lets a later-priced read correct what the stream left (`withRead`).
+    // The clock's minute is in too: a launch the relay added from discovery retires only when a body read
+    // after its birth leaves it out (`#keepLaunches`), so even a quiet board reaches the relays once a minute.
+    const epoch = Math.floor(clockMs / HOME_LANES_FRESH_MS);
+    const digest = createHash("sha256").update(JSON.stringify({ lanes, epoch }, (name, value: unknown) => name === "t" && value === clockMs ? undefined : value)).digest("hex");
     const keys = [lease, state, key];
     const args = [
       holder, previous, String(revision), digest, wire, String(ttl), String(launches.as_of.checkpoint), String(clockMs),
