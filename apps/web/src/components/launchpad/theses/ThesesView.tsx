@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { bxAgo, personName, shortAddress } from "@blast/core/lib/format.ts";
@@ -11,7 +10,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { stanceTone } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
-import { ThesisList, ThesisPost, ThesisTag, type ThesisPosition } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { ThesisList, ThesisPost, ThesisTag, type ThesisPosition, type ThesisStat } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 
 import type { ThesisListPage } from "@blast/core/modules/launchpad-social/list-contract.ts";
 import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-social/post-contract.ts";
@@ -56,7 +55,6 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
   const published = Date.parse(post.postedAt);
   const links = post.evidenceLinks.map(evidenceLink).filter((link) => link !== null);
   const creator = post.authorLabels.includes("creator");
-  const { disclosure } = post;
   const { avatar, author, verified, wallet } = authorOf(post);
   return (
     <li>
@@ -72,7 +70,7 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
         </>}
         time={<DateStamp at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />}
         body={post.body}
-        extra={<PostExtras links={links} disclosure={disclosure.text} />}
+        extra={<EvidenceLinks links={links} />}
         position={positionOf(post, symbol, wallet)}
         aside={post.createdAt !== post.postedAt ? <>Revised <DateStamp at={post.createdAt} label="revision time" /></> : undefined}
       />
@@ -81,12 +79,10 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
 }
 
 
-/** Evidence links and the author's own disclosure: secondary, so they sit small under the words. */
-function PostExtras({ links, disclosure }: Readonly<{ links: readonly NonNullable<ReturnType<typeof evidenceLink>>[]; disclosure: string | null }>) {
-  if (links.length === 0 && disclosure === null) return null;
+/** Evidence links: secondary, so they sit small under the words. The well shows the disclosure itself. */
+function EvidenceLinks({ links }: Readonly<{ links: readonly NonNullable<ReturnType<typeof evidenceLink>>[] }>) {
+  if (links.length === 0) return null;
   return (
-    <>
-      {links.length > 0 ? (
         <ul className={styles.links} aria-label="Evidence">
           {links.map((link) => (
             <li key={link.href}>
@@ -96,9 +92,6 @@ function PostExtras({ links, disclosure }: Readonly<{ links: readonly NonNullabl
             </li>
           ))}
         </ul>
-      ) : null}
-      {disclosure !== null ? <p className={styles.meta}>Author’s disclosure: {disclosure}</p> : null}
-    </>
   );
 }
 
@@ -118,13 +111,19 @@ function positionOf(post: PublicPost, symbol: string | null, authorWallet?: stri
   // The author's own line already shows and copies this wallet: the well says only that they disclosed it.
   const named = wallet?.full !== undefined && wallet.full === authorWallet;
   return {
-    title: named ? "Disclosed wallet" : wallet?.full ? <CopyAddress value={wallet.full} copyLabel="Copy disclosed wallet" inline /> : creator ? "Creator wallet" : "Wallet not disclosed",
+    title: named ? "Disclosed wallet" : wallet?.full ? <CopyName name={shortAddress(wallet.full)} value={wallet.full} /> : creator ? "Creator wallet" : "Wallet not disclosed",
     sub: wallet && !named ? "Disclosed wallet" : undefined,
     stats: [
-      held ? { label: "Holding", value: held } : null,
+      held ? { label: "Holding", value: held, tone: heldTone(held) } : null,
       checked ? { label: "Checked", value: <DateStamp at={checked} label="verification time" /> } : null,
     ].filter((stat) => stat !== null),
   };
+}
+
+/** Held green, not held red, unchecked ink: the colour says it before the word is read. */
+function heldTone(held: string): ThesisStat["tone"] {
+  if (held === "Held") return "up";
+  return held === "Not held" ? "down" : undefined;
 }
 
 function holdingWord(checked: boolean, verification: PublicPost["disclosure"]["verification"]): string {
