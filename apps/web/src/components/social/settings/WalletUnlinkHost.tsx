@@ -7,7 +7,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { viewerSession } from "../viewer-session";
 import { matchLinkedWallet } from "./link-wallet-flow";
-import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
+import { MainWalletOnlySheet, UnlinkWalletSheet } from "./UnlinkWalletSheet";
 import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { UNLINK_MESSAGES, useUnlinkWallet, type SignWithBlastWallet } from "./use-unlink-wallet";
 
@@ -39,8 +39,8 @@ export function WalletUnlinkHost() {
     loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
     signWithBlastWallet: blastWalletSigner(privy.load),
   });
-  // The Blast wallet signs through the sign-in: no wallet app to find.
-  const { wallets, retry } = useLinkWallets(unlink.target !== null && !unlink.target.signer.blast);
+  // The Blast wallet signs through the sign-in, and a session that cannot sign signs nothing: no wallet app to find.
+  const { wallets, retry } = useLinkWallets(unlink.target !== null && !unlink.target.needsMain && !unlink.target.signer.blast);
   useShellAction("openWalletUnlink", (address) => {
     if (unlink.target) return;
     const wallet = account?.wallets.find((row) => row.address === address && row.kind !== "embedded");
@@ -52,7 +52,8 @@ export function WalletUnlinkHost() {
   });
 
   if (!unlink.target) return null;
-  const { signer } = unlink.target;
+  const { needsMain, signer } = unlink.target;
+  if (needsMain) return <MainWalletOnlySheet {...needsMain} onClose={unlink.close} />;
   const known = signer.app && Array.isArray(wallets) ? matchLinkedWallet(wallets, signer.app) : undefined;
   return <UnlinkWalletSheet {...unlink.target} known={known} onClose={unlink.close} onConfirm={unlink.confirm} onRetry={retry} wallets={wallets} />;
 }

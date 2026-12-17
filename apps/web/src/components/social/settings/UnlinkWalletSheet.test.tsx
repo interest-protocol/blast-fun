@@ -197,3 +197,21 @@ test("a Blast wallet that could not sign keeps its button to try again, never a 
   assert.equal(button("Unlink wallet")?.disabled, false);
   assert.equal(document.querySelector('[aria-label="Finding Sui wallets"]'), null);
 });
+
+test("a session on another wallet cannot unlink: the sheet names the main wallet's sign-in and only closes", async (t) => {
+  const { MainWalletOnlySheet } = await import("./UnlinkWalletSheet");
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); container.parentNode?.removeChild(container); });
+  const show = (props: Parameters<typeof MainWalletOnlySheet>[0]) => act(async () => root.render(<MainWalletOnlySheet {...props} />));
+
+  await show({ blast: true, main: SIGNED_IN, onClose: () => undefined });
+  assert.match(dialog()?.textContent ?? "", /your Blast wallet, can unlink wallets\. Sign in with X or Google to unlink this one\./);
+  assert.equal(button("Unlink wallet"), undefined, "nothing to sign here");
+  assert.ok(button("Close"));
+
+  await show({ blast: false, main: SIGNED_IN, onClose: () => undefined });
+  assert.match(dialog()?.textContent ?? "", new RegExp(`Only your main wallet ${SIGNED_IN.slice(0, 10)}…${SIGNED_IN.slice(-8)} can unlink wallets\\.`));
+});

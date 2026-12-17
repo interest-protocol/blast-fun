@@ -2,7 +2,7 @@ import type { ReadableDatabase, TransactionContext } from "@blast/core/modules/d
 import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinkSigner, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
+import { ACCOUNT_ADDRESS, PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { signingWallet } from "./signing-wallet.ts";
 import { lockActiveWalletAccount } from "./store.ts";
@@ -16,7 +16,7 @@ function linkedIn(wallets: readonly ListedWallet[], address: string): boolean {
 /**
  * Whether the account lists `address` as a wallet the trader linked (Slush or an outside wallet), the ones unlink
  * removes, and the wallet that signs the unlink: `address` itself, or the caller's signing wallet for signer
- * `session` (null when the caller has none).
+ * `session` (null unless the caller signed in with the account's main wallet).
  */
 export async function unlinkSigner(
   db: ReadableDatabase,
@@ -26,7 +26,9 @@ export async function unlinkSigner(
   signer: SocialWalletUnlinkSigner | undefined,
 ): Promise<{ listed: boolean; signer: string | null }> {
   const { rows } = await db.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
-  return { listed: linkedIn(rows, address), signer: signer === "session" ? signingWallet(caller, rows) : address };
+  if (signer !== "session") return { listed: linkedIn(rows, address), signer: address };
+  const { rows: [owner] } = await db.read<{ sui_address: string | null }>(ACCOUNT_ADDRESS, [accountId]);
+  return { listed: linkedIn(rows, address), signer: signingWallet(caller, rows, owner?.sui_address ?? null) };
 }
 
 /**
