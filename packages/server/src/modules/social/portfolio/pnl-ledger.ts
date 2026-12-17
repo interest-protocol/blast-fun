@@ -56,6 +56,17 @@ CROSS JOIN LATERAL (
   ) b
 ) evidence`;
 
+// A curve event's quote amount is exact, and its stamp prices the quote coin at that trade:
+// Pyth when the quote has a feed, otherwise the quote's pinned SUI pool (ONE, LOFI, BLUB,
+// MANIFEST). Owner rule (2026-12-17): PnL takes the oracle price, else the pool price. So a curve
+// trade the wallet evidence cannot price still counts: one routed through another coin (no
+// settlement), or a settlement in a pool-priced quote (no oracle value). Its USD is the stamp's
+// price per quote atom times the settled quote amount, in the same quote coin. A balance-derived
+// row (event slot u32::MAX) or another venue keeps the evidence-only rule.
+const CURVE_STAMP_USD = `CASE WHEN a.venue = 'blast_curve' AND a.event_slot <> 4294967295 AND a.quote_amount > 0
+    AND coalesce(b.quote_type, s.quote_type, a.quote_type) = a.quote_type
+  THEN trunc(a.usd_value * coalesce(b.quote_amount, s.quote_amount, a.quote_amount) / a.quote_amount, 18) END`;
+
 async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?: string) {
   // Acquisition history can predate the trading period. It still needs complete receipt
   // coverage. Never count the period's synthetic openings alongside the original trades.
@@ -78,7 +89,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?
   const { rows } = await db.read<LedgerRow & { owner_key: string }>(`SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id, a.presale_id, a.timestamp_ms::text,
       c.coin_type, c.presale_origin, a.actor,
       c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
-      a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value) ELSE a.usd_value END)::text AS usd_value,
+      a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${CURVE_STAMP_USD}) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
