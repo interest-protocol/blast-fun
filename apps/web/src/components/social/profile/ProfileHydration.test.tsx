@@ -101,9 +101,12 @@ test("session restoration goes from the shared skeleton directly to owner contro
     });
   }
   await visibility("private", true);
-  assert.match(container.textContent ?? "", /Private account/);
+  assert.match(container.textContent ?? "", /Hidden from visitors: private account/);
+  const visitorsSwitch = () => container.querySelector('[role="switch"][aria-labelledby]')?.getAttribute("aria-checked");
   await visibility("public", false);
-  assert.match(container.textContent ?? "", /Portfolio hidden/);
+  assert.match(container.textContent ?? "", /Visitors see portfolio/);
+  assert.doesNotMatch(container.textContent ?? "", /Portfolio hidden/, "visibility is a switch on the Portfolio tab, not a status beside the counts");
+  assert.equal(visitorsSwitch(), "false");
   const action = (label: string) => [...container.querySelectorAll("button")].find(button => button.textContent === label);
   const preview = action("View as public");
   assert.ok(preview);
@@ -117,7 +120,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   await act(async () => exit.click());
   assert.equal(container.querySelector("#profile-link-profile")?.getAttribute("aria-current"), "page");
   await visibility("public", true);
-  assert.match(container.textContent ?? "", /Portfolio public/);
+  assert.equal(visitorsSwitch(), "true");
   const presales = container.querySelector<HTMLButtonElement>("#profile-tab-presales");
   assert.ok(presales);
   await act(async () => { presales.click(); await import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"); });

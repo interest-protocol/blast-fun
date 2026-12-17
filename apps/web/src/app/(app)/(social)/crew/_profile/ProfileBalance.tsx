@@ -20,7 +20,11 @@ import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { portfolioQuery, walletIdentityQuery } from "#web/components/social/queries.ts";
 import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
 import { balanceFigures } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
-import { ActiveWalletCard, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
+import { ActiveWalletCard, type PortfolioVisibility, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSettingsRecord } from "#web/components/social/settings/use-settings-record.ts";
+import { useSettingsSaver } from "#web/components/social/settings/use-settings-saver.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
@@ -158,8 +162,36 @@ function walletHoldings(summary: PortfolioSummary | null, hidden: boolean): Wall
     return { key, label: symbol, amount: hidden ? undefined : `${coin.units.toLocaleString("en-US", { maximumFractionDigits: 4 })}\u00a0${symbol}`, value: coin.usd === null ? null : figureText(coin.usd, hidden, true) };
   }) : [];
   const parts = summary.known_breakdown ?? summary.breakdown;
-  const pieces = parts ? heroFigures({ ...parts, total: summary.total_usd }, hidden, true) : [];
+  if (!parts) return coins;
+  // The breakdown's coins include SUI and USDC, listed above: "Coins" is the rest. Empty presale and claim pieces say nothing.
+  const pay = summary.wallet ? (summary.wallet.sui.usd ?? 0) + (summary.wallet.usdc.usd ?? 0) : 0;
+  const rest = { ...parts, coins: parts.coins === null ? null : Math.max(0, parts.coins - pay), total: summary.total_usd };
+  const pieces = heroFigures(rest, hidden, true).filter(piece => piece.key === "coins" || (piece.key === "presales" ? parts.committed : parts.claimable));
   return [...coins, ...pieces.map(piece => ({ key: piece.key, label: piece.label, value: piece.value }))];
+}
+
+/** The Settings "Public portfolio" switch, on the portfolio it controls; saved the same way and shared through the same cache. */
+function usePortfolioVisibility(): PortfolioVisibility {
+  const viewer = useSocialViewer();
+  const { account } = useSocialAccount();
+  const toast = useToast();
+  const client = useAppQueryClient();
+  const accountId = viewer.signedIn ? account?.account_id ?? null : null;
+  const { current, setStored } = useSettingsRecord(client, accountId, viewer.getAccessToken);
+  const saver = useSettingsSaver({
+    accountId,
+    stored: current?.status === "ready" ? current.settings : null,
+    getAccessToken: viewer.getAccessToken,
+    onStored: setStored,
+    onFailed: message => toast(message),
+  });
+  const shown = saver.shown;
+  return {
+    on: shown ? shown.public_portfolio : null,
+    busy: saver.saving,
+    locked: shown?.privacy === "private",
+    onChange: on => saver.change({ patch: { public_portfolio: on } }),
+  };
 }
 
 /**
@@ -170,7 +202,9 @@ export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary:
   const run = useShellActions();
   const figures = summary ? balanceFigures({ status: "ready", summary }, hidden) : null;
   const today = summary && !hidden ? todayChange(summary.today, false, true) : null;
+  const visibility = usePortfolioVisibility();
   return <ActiveWalletCard
+    visibility={visibility}
     address={address}
     value={figures?.total ?? null}
     approx={!!figures?.hasUnpricedAssets}

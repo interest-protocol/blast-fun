@@ -14,7 +14,6 @@ import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DotsIcon, EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -114,9 +113,9 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
+/** Visitors see mutual follows. The owner's visibility is a switch on their Portfolio tab, not a status beside the counts. */
 function ActivityStatus({ own, profile }: Readonly<{ own: boolean; profile: ProfileScreenProfile }>) {
-  if (own) return <span>{profile.private ? "Private account" : profile.portfolio_public ? "Portfolio public" : "Portfolio hidden"}</span>;
-  return profile.private ? null : <Mutuals callsign={profile.callsign} />;
+  return own || profile.private ? null : <Mutuals callsign={profile.callsign} />;
 }
 
 function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
@@ -124,7 +123,6 @@ function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
 }>) {
   return <>
     <ProfileConnectionCounts inline own={own} profile={profile} />
-    {loading && own ? <span><SkeletonText>Portfolio hidden</SkeletonText></span> : null}
     {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
     {own && (loading || onPreview) ? <KitButton className={styles.desktopPreview} size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
   </>;

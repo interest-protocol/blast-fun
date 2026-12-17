@@ -2222,6 +2222,7 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
+| `active-wallet-card-private` | Active wallet: a private account hides the portfolio | both |
 | `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
 | `active-wallet-card-loading` | Active wallet: balances still reading | both |
 
