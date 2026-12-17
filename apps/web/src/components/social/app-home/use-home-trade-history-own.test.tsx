@@ -305,7 +305,7 @@ test("the Home header follows a Blast V1 coin off-board without stealing a visib
   }
 });
 
-test("a coin launched outside Blast never takes the ticker, though its row still pops", async (t) => {
+test("a big coin everybody knows never takes the ticker, though its row still pops", async (t) => {
   const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
   const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
   const { useHomeMarketTicker } = await import("./use-home-board.ts");
@@ -326,11 +326,12 @@ test("a coin launched outside Blast never takes the ticker, though its row still
   try {
     await act(async () => root.render(<Home />));
     const watched = watch.mock.calls[0]?.arguments[0]?.priceCoins;
-    assert.ok(watched?.length, "the ticker still listens to Blast's V1 markets");
+    assert.ok(watched);
     assert.deepEqual(["SUI", "DEEP", "WAL"].filter((symbol) => watched.includes(typeOf(symbol))), [], "the tab opens no stream for them");
+    assert.deepEqual(["ONE", "LOFI", "MANIFEST"].filter((symbol) => !watched.includes(typeOf(symbol))), [], "community and V1 coins still reach it");
     await act(async () => board.onTrade(cue({ coin_type: typeOf("DEEP"), actor: OTHER_ADDRESS })));
     assert.equal(board.state.pops.size, 1, "the row still shows its trade");
-    assert.equal(board.state.latestTrade, null, "but the ticker waits for a Blast coin");
+    assert.equal(board.state.latestTrade, null, "but the ticker waits for a coin worth noticing");
   } finally {
     await act(async () => root.unmount());
   }
