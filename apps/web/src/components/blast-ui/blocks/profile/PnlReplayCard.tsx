@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
 import { width } from "./pnl-card.ts";
 import { smooth } from "./pnl-chart.ts";
@@ -188,7 +189,7 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
 }
 
 /** The card itself at one moment: what the PNG shows at the end, and each frame of the replay. */
-export function PnlReplayArt({ replay, progress, fonts, burst }: Readonly<{ replay: PnlReplay; progress: number; fonts?: ReactNode; burst?: number }>) {
+export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ replay: PnlReplay; progress: number; fontData?: readonly string[]; burst?: number }>) {
   const id = useId().replace(/:/g, "");
   const ids = { avatar: id + "a", plot: id + "p", area: id + "g", coin: id + "c" };
   const frame = replayFrame(replay, progress);
@@ -196,7 +197,8 @@ export function PnlReplayArt({ replay, progress, fonts, burst }: Readonly<{ repl
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img"
     aria-label={`@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}`}>
     <defs>
-      {fonts}
+      {/* The PNG embeds its fonts: an SVG drawn into a canvas loads nothing. */}
+      {fontData ? <style>{fontCss(fontData)}</style> : null}
       <clipPath id={ids.avatar}><circle cx="40" cy="44" r="20" /></clipPath>
       <clipPath id={ids.coin}><circle cx="326" cy="44" r="14" /></clipPath>
       <pattern id={id + "d"} width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".9" fill={pnlPaint.ink} fillOpacity=".07" /></pattern>
@@ -211,6 +213,17 @@ export function PnlReplayArt({ replay, progress, fonts, burst }: Readonly<{ repl
     <Figures replay={replay} frame={frame} burst={burst} />
     <Footer replay={replay} />
   </svg>;
+}
+
+/** The share card's own Inter cuts, so the screen and the PNG match. Added once through the font API. */
+let replayFonts: Promise<unknown> | undefined;
+function loadReplayFonts() {
+  if (replayFonts) return;
+  replayFonts = Promise.all(([["700", "normal"], ["800", "normal"], ["900", "italic"]] as const).map(([weight, style]) => {
+    const face = new FontFace("Inter", `url(/social/inter/${weight}.woff2) format("woff2")`, { weight, style, display: "swap" });
+    document.fonts.add(face);
+    return face.load();
+  })).catch(() => { replayFonts = undefined; });
 }
 
 function useReducedMotion() {
@@ -230,6 +243,7 @@ function useReducedMotion() {
  * PnL follows the line until it settles on the exact figure. Reduce Motion opens on the final frame.
  */
 export function PnlReplayCard({ replay, autoPlay = true }: Readonly<{ replay: PnlReplay; autoPlay?: boolean }>) {
+  useEffect(loadReplayFonts, []);
   const reduced = useReducedMotion();
   const [progress, setProgress] = useState(autoPlay ? 0 : 1);
   const [playing, setPlaying] = useState(autoPlay);
@@ -248,7 +262,7 @@ export function PnlReplayCard({ replay, autoPlay = true }: Readonly<{ replay: Pn
     if (!running) return;
     let raf = 0;
     const tick = (t: number) => {
-      from.current ??= { t, p: progress >= 1 ? 0 : progress };
+      if (!from.current) from.current = { t, p: progress >= 1 ? 0 : progress };
       const next = Math.min(1, from.current.p + (t - from.current.t) * speed / REPLAY_MS);
       setProgress(next);
       if (next < 1) raf = requestAnimationFrame(tick);

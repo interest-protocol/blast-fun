@@ -1,7 +1,3 @@
-/* The replay card draws with the share card's own Inter cuts, so the screen and the PNG match. */
-@font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url("/social/inter/700.woff2") format("woff2"); }
-@font-face { font-family: Inter; font-weight: 800; font-display: swap; src: url("/social/inter/800.woff2") format("woff2"); }
-@font-face { font-family: Inter; font-weight: 900; font-style: italic; font-display: swap; src: url("/social/inter/900.woff2") format("woff2"); }
 
 .replay { display: grid; gap: 0.5rem; width: 100%; max-width: 22.5rem; margin-inline: auto; }
 .art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
@@ -19,13 +15,13 @@
 /* The landing: the figure gives one small press as it settles on the exact amount. */
 .landed { font-variant-numeric: tabular-nums; transform-box: fill-box; transform-origin: center; animation: settle var(--t4) var(--ease-std); }
 @keyframes settle { 40% { transform: scale(1.06); } }
-.spark { --d: 1.375rem; opacity: 0; animation: spark 0.8s var(--ease-std) forwards; }
-.spark[data-reach="1"] { --d: 1.9375rem; }
-.spark[data-reach="2"] { --d: 2.5rem; }
-@keyframes spark {
-  0% { opacity: 1; transform: translateX(0.25rem) scale(0.4); }
-  100% { opacity: 0; transform: translateX(var(--d)) scale(1); }
-}
+.spark { opacity: 0; animation: spark 0.8s var(--ease-std) forwards; }
+.spark[data-reach="1"] { animation-name: spark-far; }
+.spark[data-reach="2"] { animation-name: spark-farthest; }
+@keyframes spark { from { opacity: 1; transform: translateX(0.25rem) scale(0.4); } to { opacity: 0; transform: translateX(1.375rem) scale(1); } }
+@keyframes spark-far { from { opacity: 1; transform: translateX(0.25rem) scale(0.4); } to { opacity: 0; transform: translateX(1.9375rem) scale(1); } }
+@keyframes spark-farthest { from { opacity: 1; transform: translateX(0.25rem) scale(0.4); } to { opacity: 0; transform: translateX(2.5rem) scale(1); } }
+
 
 .controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
 .speed { font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; }

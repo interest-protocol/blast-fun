@@ -190,6 +190,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `replay-control-icons` | Replay controls | both |
 
 ### LinkWalletMenuItem
 
@@ -2265,6 +2266,7 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 | `replay-trade-gain` | Trade replay, open in profit | both |
 | `replay-trade-loss` | Trade replay, closed at a loss | both |
 | `replay-portfolio-approx` | Portfolio replay, approximate total | both |
+| `replay-art-midway` | One frame, part way (the head mid-line) | both |
 | `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 
 ### PositionCards
