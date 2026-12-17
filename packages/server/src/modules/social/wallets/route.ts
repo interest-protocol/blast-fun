@@ -203,7 +203,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
         }
         const result = await context.transaction(
           (_social, transaction) =>
-            unlinkLinkedWallet(transaction, accountId, context.caller!, address, body.confirm_account_deletion),
+            unlinkLinkedWallet(transaction, accountId, context.caller!, address, body.confirm_account_deletion, body.signer === "session" ? signer : undefined),
           { label: "social.wallet_unlink" },
         );
         const answer = context.json(result);
