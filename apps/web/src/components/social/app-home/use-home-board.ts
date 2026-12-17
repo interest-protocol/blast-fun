@@ -82,7 +82,7 @@ const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTick
   }));
 const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
 
-/** The latest real trade on the board or in an indexed market. */
+/** The latest real trade in a Blast coin: on the board, in a Home list, or in a V1 market. */
 export type HomeTickerTrade = Readonly<{
   id: string;
   position?: string;
