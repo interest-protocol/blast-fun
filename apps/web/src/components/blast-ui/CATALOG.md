@@ -1341,6 +1341,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
+| `desktop-coin-row-trade-pending` | Quick buy and Sell on their way, pointer elsewhere | desktop |
 | `desktop-coin-row-live` | Live trades: bubble, shake, rolling digits (sample feed) | desktop |
 | `desktop-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | desktop |
 | `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |

@@ -144,6 +144,19 @@ const examples: KitExample[] = [
     ),
   },
   {
+    // No pointer on the rows: a buy and a sale on their way keep their spinners on screen until they settle.
+    id: "desktop-coin-row-trade-pending",
+    title: "Quick buy and Sell on their way, pointer elsewhere",
+    frame: "desktop",
+    height: 180,
+    render: () => (
+      <>
+        <RowsExample busy="MOON" coins={NEW_LANE.slice(0, 1)} lane="new" />
+        <RowsExample coins={NEW_LANE.slice(1, 2)} lane="new" selling={NEW_LANE[1]!.key} />
+      </>
+    ),
+  },
+  {
     id: "desktop-coin-row-live",
     title: "Live trades: bubble, shake, rolling digits (sample feed)",
     frame: "desktop",

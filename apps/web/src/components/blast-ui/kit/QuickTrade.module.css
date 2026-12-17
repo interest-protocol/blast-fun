@@ -37,14 +37,14 @@
 :global([data-blast-ui]) .dock :global(.k-delta) {
   grid-area: 2 / 2;
 }
-:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.lr-end) {
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end) {
   align-self: flex-start;
   padding-block-start: .25rem;
 }
-:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.lr-end)[data-change="true"] > :global(.lr-mc) {
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end)[data-change="true"] > :global(.lr-mc) {
   grid-column: 1;
 }
-:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.k-delta) {
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.k-delta) {
   grid-row: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -53,8 +53,11 @@
   }
 }
 
-:global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),
-:global([data-blast-ui]) .card:has([aria-expanded="true"]) {
+/* An open Sell menu or a trade on its way keeps the actions on screen after the pointer leaves, so the
+   spinner stays where it was pressed until the trade settles (Jose, 2026-12-17). */
+:global([data-blast-ui]) :is(.row, .dock) > :global(.k-qbo):has([aria-expanded="true"], [aria-busy="true"]),
+:global([data-blast-ui]) .pair:has([aria-expanded="true"], [aria-busy="true"]),
+:global([data-blast-ui]) .pair:has([aria-expanded="true"], [aria-busy="true"]) > :global(.k-qbuy) {
   opacity: 1;
   pointer-events: auto;
   transform: none;
