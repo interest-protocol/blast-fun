@@ -1,16 +1,18 @@
 "use client";
 
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { useState } from "react";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { ProfileBalance, PublicBalance } from "./ProfileBalance";
+import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionSheet.tsx";
+import { pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
@@ -22,38 +24,62 @@ import { position, useMarkedHoldings, usePositionPreferences } from "#web/compon
 
 export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage"> & Partial<Pick<Portfolio, "state" | "address">>;
 
-function SellPosition({ name, control }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]> }>) {
+function SellPosition({ name, control, size = "sm" }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]>; size?: "sm" | "md" }>) {
   const run = useShellActions();
   const { swapCoin, ...sell } = control;
   if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell name={name} {...sell} />;
-  return <KitButton size="sm" variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
+  return <KitButton size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
 type OwnerHoldings = Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>;
 
 export function OwnPositions(props: OwnerHoldings) {
   const { portfolio } = props;
+  const summary = portfolio?.state?.status === "ready" ? portfolio.state.summary : null;
   return <>
-    {portfolio?.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
-    {portfolio?.address ? <ProfileListEnd><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /></ProfileListEnd> : null}
+    {portfolio?.address ? <ProfileBalance summary={summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
     <WalletPositions {...props} />
   </>;
 }
 
+/** Lifetime realized PnL on one coin, from the trading record; omitted when unknown. */
+function realizedOf(pnl: Loadable<SocialPnl>, coinType: string) {
+  const asset = pnl.status === "ready" ? pnl.value.assets.find(item => item.coin_type === coinType) : undefined;
+  if (!asset?.realized_usd) return null;
+  const figure = pnlFigure(asset.realized_usd);
+  return { text: figure.text, tone: figure.tone };
+}
+
 function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
   const preferences = usePositionPreferences();
+  // The sheet keeps its coin through the closing motion; `open` drops first.
+  const [opened, setOpened] = useState<{ key: string; open: boolean } | null>(null);
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
     <DiagnosticText message={portfolio.holdingsMessage ?? diagnosticMessage("Positions unavailable.")} /> <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
   </ProfileListNote>;
   if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
+  const coins = portfolio.coins;
+  const rows = coins.map((coin) => position(coin, portfolio.hidden));
+  const shown = opened ? rows.find(row => row.key === opened.key) : undefined;
+  const source = opened ? coins.find(coin => coin.coin_type === opened.key) : undefined;
   return <>
-    {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
     <PositionList {...preferences}
-    action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
-    coins={portfolio.coins.map((coin) => position(coin, portfolio.hidden))}
-    empty={<EmptyState icon={<HelmetMark />} title="No open positions"><KitButtonLink href={HOME_PATH} size="sm" variant="line">Explore coins</KitButtonLink></EmptyState>}
-  /></>;
+      action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
+      onOpen={(coin) => setOpened({ key: coin.key, open: true })}
+      coins={rows}
+      empty={<EmptyState icon={<HelmetMark />} title="No open positions"><KitButtonLink href={HOME_PATH} size="sm" variant="line">Explore coins</KitButtonLink></EmptyState>}
+    />
+    {shown && opened ? <PositionSheet
+      coin={shown}
+      open={opened.open}
+      onClose={() => setOpened({ ...opened, open: false })}
+      onClosed={() => setOpened(null)}
+      realized={portfolio.hidden || !source ? null : realizedOf(pnl, source.coin_type)}
+      sell={<SellPosition name={shown.symbol} control={portfolio.quickSell(shown.key)} size="md" />}
+      share={!portfolio.hidden && pnl.status === "ready" && source ? <PositionCards callsign={callsign} coins={coins} pnl={pnl.value} coinType={source.coin_type} /> : null}
+    /> : null}
+  </>;
 }
 
 export function PublicPositions({ name, portfolio, retry, hidden = false }: Readonly<{ name: string; retry?: () => void; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {

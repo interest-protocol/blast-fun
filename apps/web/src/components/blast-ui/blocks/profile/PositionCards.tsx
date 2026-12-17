@@ -1,13 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
-import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { ProfileListEnd } from "./ProfileBoard.tsx";
-import { tradeResults } from "./trade-result.ts";
+import { tradeResults, type TradeResult } from "./trade-result.ts";
 import { pnlFigure } from "./pnl-model.ts";
-import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 
 /** Never offer a closed card for a missing balance or for unaccounted transfers. */
@@ -27,24 +23,28 @@ function currentPrice(asset: SocialPnl["assets"][number], coins: readonly Portfo
   return Number(coin.value_usd_exact) / Number(coin.balance);
 }
 
-export function PositionCards({ callsign, pnl, coins }: Readonly<{
+const CARD_TEXT: Readonly<Record<TradeResult["period"], string>> = {
+  "Open trade": "Share PnL card",
+  "Last closed trade": "Last trade card",
+  "Since launch": "Share PnL card",
+};
+
+/**
+ * One coin's PnL cards, inside its position sheet: the open trade's, then the last closed one's
+ * when it differs. Nothing for a coin whose history cannot back a card.
+ */
+export function PositionCards({ callsign, pnl, coins, coinType }: Readonly<{
   callsign: string;
   pnl: SocialPnl;
   coins: readonly PortfolioCoin[];
+  coinType: string;
 }>) {
-  const [selected, setSelected] = useState("");
-  const assets = cardPositions(pnl, coins);
-  const current = assets.find((asset) => asset.key === selected) ?? assets[0];
-  if (!current) return null;
-  return <ProfileListEnd className={styles.coinCardPicker}>
-    <SelectField aria-label="Coin PnL since launch" value={current.key} onChange={(event) => setSelected(event.target.value)}>
-      {assets.map((item) => <option key={item.key} value={item.key}>
-        {item.asset.symbol} · {item.period} · {pnlFigure(item.figures.total_usd).text}
-      </option>)}
-    </SelectField>
-    <PnlCardButton coin snapshot={() => ({
+  const results = cardPositions(pnl, coins).filter(result => result.asset.coin_type === coinType);
+  if (!results.length) return null;
+  return <>
+    {results.map(current => <PnlCardButton key={current.key} text={CARD_TEXT[current.period]} label={`${CARD_TEXT[current.period]} for ${current.asset.symbol}, ${current.period.toLowerCase()} ${pnlFigure(current.figures.total_usd).text}`} snapshot={() => ({
       callsign, asset: current.asset, mark: currentPrice(current.asset, coins),
       figures: current.figures, period: current.period, returnText: current.returnText, wallet: true,
-    })} />
-  </ProfileListEnd>;
+    })} />)}
+  </>;
 }

@@ -1,0 +1,25 @@
+/* Who it is: the coin's mark and ticker, the card's title size. Room on the right for the close. */
+.head { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding-inline-end: 2.5rem; }
+.name { display: flex; flex-direction: column; min-width: 0; }
+.symbol { margin: 0; font-size: 1.25rem; line-height: 1.5rem; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.sub { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* First what it is worth, then how it went: the display face, tabular figures. */
+.hero { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.label { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
+.value { font-family: var(--display); font-size: 2.5rem; line-height: 2.75rem; font-weight: 700; letter-spacing: -0.03125rem; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gain { font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.gain[data-tone="up"], .facts [data-tone="up"] { color: var(--up); }
+.gain[data-tone="down"], .facts [data-tone="down"] { color: var(--down); }
+.pct { white-space: nowrap; }
+.missing { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
+
+/* The facts behind the figure, one comparable column each. */
+.facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.75rem; margin: 0; padding: 0.875rem 1rem; border-radius: var(--rd-l); background: var(--raised); }
+.facts > div { min-width: 0; }
+.facts dt { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
+.facts dd { margin: 0.125rem 0 0; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.share { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.cta { flex-direction: row; gap: 0.5rem; }
+.cta > * { flex: 1 1 0; }

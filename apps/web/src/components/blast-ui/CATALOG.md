@@ -2212,6 +2212,18 @@ Launch valuations and required funds.
 | --- | --- | --- |
 | `leaderboard-trades` | Wallet with no realized sales | both |
 
+### ActiveWalletCard
+
+[blocks/profile/ActiveWalletCard.tsx](blocks/profile/ActiveWalletCard.tsx) · examples [blocks/profile/ActiveWalletCard.example.tsx](blocks/profile/ActiveWalletCard.example.tsx) · `/dev/ui#blocks/profile/ActiveWalletCard`
+
+The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 2026-12-17: the active wallet should never feel like an afterthought).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
+| `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
+| `active-wallet-card-loading` | Active wallet: balances still reading | both |
+
 ### AssetResults
 
 [blocks/profile/AssetResults.tsx](blocks/profile/AssetResults.tsx) · examples [blocks/profile/AssetResults.example.tsx](blocks/profile/AssetResults.example.tsx) · `/dev/ui#blocks/profile/AssetResults`
@@ -2292,9 +2304,11 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 
 [blocks/profile/PositionCards.tsx](blocks/profile/PositionCards.tsx) · examples [blocks/profile/PositionCards.example.tsx](blocks/profile/PositionCards.example.tsx) · `/dev/ui#blocks/profile/PositionCards`
 
+One coin's PnL cards, inside its position sheet: the open trade's, then the last closed one's when it differs.
+
 | Example | Title | Frame |
 | --- | --- | --- |
-| `position-cards-closed` | Closed position available | both |
+| `position-cards-closed` | A closed trade's card, inside its position | both |
 
 ### PositionList
 
@@ -2305,7 +2319,20 @@ The list itself: the rows this page shows, then its own end.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `positions-search` | Search and small holdings | both |
+| `positions-owner` | Your rows: press one to open the position | both |
 | `positions-empty` | No holdings | both |
+
+### PositionSheet
+
+[blocks/profile/PositionSheet.tsx](blocks/profile/PositionSheet.tsx) · examples [blocks/profile/PositionSheet.example.tsx](blocks/profile/PositionSheet.example.tsx) · `/dev/ui#blocks/profile/PositionSheet`
+
+One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of text).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `position-sheet-gain` | Position in profit, with its PnL card | both |
+| `position-sheet-loss` | Position at a loss | both |
+| `position-sheet-no-cost` | Position with no known cost | both |
 
 ### PresaleRows
 

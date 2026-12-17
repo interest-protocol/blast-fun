@@ -36,7 +36,6 @@ import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import { balanceFigures } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
 import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
@@ -209,7 +208,7 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
   return (
   <PnlCardDialog value={props => <CardSheet {...props} />}>
     <div hidden={concealed} className={styles.overview}>
-      {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} worth={own && data.ownerPortfolio?.state ? balanceFigures(data.ownerPortfolio.state, hidden)?.total ?? null : undefined} /> : null}
+      {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
       <ProfileTabs
         callsign={profile.callsign}
         trades={recordAllowed ? { pnl, shared: !profile.private && profile.portfolio_public, hidden } : undefined}
