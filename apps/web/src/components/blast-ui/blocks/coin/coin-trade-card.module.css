@@ -10,6 +10,9 @@
   overflow-wrap: anywhere;
 }
 
+/* The action is a pill on every coin. */
+.card [data-ui-variant="primary"] { --control-radius: 62.4375rem; }
+
 /* Market · Limit · DCA keeps its row on every coin, so the pay box starts at one height everywhere. */
 .modes { min-block-size: 2.25rem; }
 

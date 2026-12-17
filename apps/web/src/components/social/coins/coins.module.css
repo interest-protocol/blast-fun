@@ -488,5 +488,4 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 :global([data-trade-card]) .tradeBody { --trade-gap: .5rem; min-inline-size: 0; }
 :global([data-trade-card]) .validationSlot { min-height: 0; padding-block-start: 0; padding-inline-start: .875rem; }
 :global([data-trade-card]) .validationSlot .status { text-align: start; font-size: .8125rem; line-height: 1.4; }
-:global([data-trade-card]) [data-ui-variant="primary"] { --control-radius: 3rem; }
 :global([data-trade-card]) .tx { margin-top: 0; }
