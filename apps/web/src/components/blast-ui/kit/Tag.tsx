@@ -67,8 +67,8 @@ export function BlastTag({ tip = false, href }: MarkTip) {
  * The HOT pill with its flickering flame, on a coin the server marks as attracting attention now.
  * Four surfaces, named as
  * `Sparkline` names the same four: the `phone` row (`lr-hot`), the `desktop` row (`lr2-hot`), the
- * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Every one is hidden from
- * assistive tech, because each sits inside a link whose own name already ends in "hot". The phone
+ * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Without a tip every one is
+ * hidden from assistive tech, because each sits inside a link whose own name already ends in "hot". The phone
  * row used to be the exception and was read twice over — "HOT" from this pill and "hot" again from
  * the row's hidden label, in the same breath.
  *
