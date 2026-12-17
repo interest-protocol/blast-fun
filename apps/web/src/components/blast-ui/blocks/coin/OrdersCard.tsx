@@ -102,7 +102,7 @@ function Empty({ onNew, limitHidden, onShowLimit }: Readonly<{ onNew: (mode: Ord
       <div><dt>Limit orders</dt><dd>{limitHidden ? <KitButton size="xs" variant="text" onClick={onShowLimit} aria-label="Show limit orders, one free signature">Show</KitButton> : 0}</dd></div>
       <div><dt>DCA</dt><dd>0</dd></div>
     </dl>
-    <p>Buy or sell at a market cap you choose, or spread a buy over time. Orders fill even with Blast closed.</p>
+    <p>Buy or sell at a market cap you choose, or spread a trade over time. Orders fill even with Blast closed.</p>
     <span className={styles.actions}>
       <KitButton size="sm" variant="line" onClick={() => onNew("limit")}>Set a limit</KitButton>
       <KitButton size="sm" variant="line" onClick={() => onNew("dca")}>Start DCA</KitButton>

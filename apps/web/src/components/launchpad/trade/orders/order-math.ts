@@ -83,6 +83,8 @@ export type LimitDraft = Readonly<{
   target: number | null;
   /** Sell only: also sell if the cap falls here. */
   stop: number | null;
+  /** The stop-loss switch is on: a missing stop then blocks the order instead of dropping it. */
+  stopOn?: boolean;
   expiryMs: number;
 }>;
 
@@ -92,6 +94,7 @@ export function limitProblem(market: OrderMarket, draft: LimitDraft, balance: bi
   if (draft.target === null) return "Set a market cap.";
   if (draft.side === "buy" && draft.target >= market.cap) return "A limit buy needs a market cap below now.";
   if (draft.side === "sell" && draft.target <= market.cap) return "A limit sell needs a market cap above now.";
+  if (draft.stopOn && draft.stop === null) return "Set a stop-loss market cap.";
   if (draft.stop !== null && draft.stop >= market.cap) return "The stop loss must be below the market cap now.";
   const usd = spendUsd(market, draft.side, draft.amount);
   if (usd !== null && usd < LIMIT_MIN_USD) return `Orders start at $${LIMIT_MIN_USD}.`;
@@ -133,11 +136,14 @@ export type DcaDraft = Readonly<{
   everyMs: number;
   /** Buy: skip buys above this cap. Sell: skip sells below it. */
   limit: number | null;
+  /** The limit switch is on: a missing cap then blocks the order instead of dropping the bound. */
+  limitOn?: boolean;
 }>;
 
 export function dcaProblem(market: OrderMarket, draft: DcaDraft, balance: bigint | null, sui: bigint | null): string | null {
   if (draft.amount <= 0n) return "Enter an amount.";
-  if (draft.amount / BigInt(draft.trades) === 0n) return "Each buy would be too small.";
+  if (draft.amount / BigInt(draft.trades) === 0n) return `Each ${draft.side} would be too small.`;
+  if (draft.limitOn && draft.limit === null) return "Set a market cap limit.";
   if (draft.limit !== null && draft.side === "buy" && draft.limit <= market.cap) return "Set the limit above the market cap now, or buys skip from the start.";
   if (draft.limit !== null && draft.side === "sell" && draft.limit >= market.cap) return "Set the limit below the market cap now, or sells skip from the start.";
   return fundsProblem(market, draft.side, draft.amount, draft.trades, balance, sui);

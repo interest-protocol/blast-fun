@@ -131,8 +131,40 @@ export function activeDcaOrders(walletAddress: string, signal?: AbortSignal): Pr
   return post("dca/active", { walletAddress }, signal);
 }
 
-export function cancelOrder(kind: "limit" | "dca", walletAddress: string, credential: Credential, objectId: string): Promise<unknown> {
-  return post(kind === "limit" ? "limit-orders/cancel" : "dca/cancel", { walletAddress, ...credential, orderObjectIds: [objectId] });
+/** Aftermath answers `true` once the order is cancelled; `false` means it is still open. */
+export async function cancelOrder(kind: "limit" | "dca", walletAddress: string, credential: Credential, objectId: string): Promise<void> {
+  const done = await post(kind === "limit" ? "limit-orders/cancel" : "dca/cancel", { walletAddress, ...credential, orderObjectIds: [objectId] });
+  if (done !== true) throw new OrderServiceError(200, "not cancelled");
+}
+
+/**
+ * The only Move calls an order transaction may make: 0x2 withdrawing the allocation from the
+ * wallet, then Aftermath's own order contract (mainnet packages, read 2026-12-17). Anything else,
+ * or any transfer, is refused before the wallet signs. If Aftermath upgrades a package, orders
+ * stop with a clear error until this list follows.
+ */
+export const ORDER_CALLS: Readonly<Record<"limit" | "dca", readonly string[]>> = {
+  limit: ["0x2::coin::redeem_funds", "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a::order::create_order_with_integrator_fee", "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a::order::create_order"],
+  dca: ["0x2::coin::redeem_funds", "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8::order::create_order_with_fee", "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8::order::create_order"],
+};
+
+type OrderCommand = Readonly<{ $kind: string; MoveCall?: Readonly<{ package: string; module: string; function: string }> | null }>;
+
+/** The first command an order transaction should not contain, or null when every one is expected. */
+export function unexpectedCommand(kind: "limit" | "dca", commands: readonly OrderCommand[]): string | null {
+  const allowed = new Set(ORDER_CALLS[kind].map((target) => normalizeTarget(target)));
+  for (const command of commands) {
+    if (command.$kind === "SplitCoins" || command.$kind === "MergeCoins") continue;
+    const call = command.MoveCall;
+    const target = call ? normalizeTarget(`${call.package}::${call.module}::${call.function}`) : null;
+    if (command.$kind !== "MoveCall" || target === null || !allowed.has(target)) return target ?? command.$kind;
+  }
+  return null;
+}
+
+function normalizeTarget(target: string): string {
+  const [pkg = "", ...rest] = target.split("::");
+  return [normalizeSuiAddress(pkg), ...rest].join("::");
 }
 
 const credentialKey = (address: string) => `blast.aftermath-credential.${normalizeSuiAddress(address)}`;

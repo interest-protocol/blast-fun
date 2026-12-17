@@ -51,9 +51,10 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   const signer = useOrderSigner();
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
-  const market: OrderMarket | null = figures && { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, ...figures };
+  // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
+  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, ...(figures ?? { cap: 0, quotePerToken: 0, quoteUsd: null }) };
   useFillNotices(query.orders, address, coinType, units);
-  if (!address || !market) return null;
+  if (!address) return null;
   const now = query.dataUpdatedAt;
   const rows = query.orders ? orderRows(query.orders, market, now) : query.isError ? [] : null;
   const withSigner = async (act: (current: LaunchpadSigner) => Promise<unknown>) => {
@@ -76,6 +77,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
 }
 
 const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
+const priced = (market: OrderMarket) => market.cap > 0 && market.quotePerToken > 0;
 
 function sideOf(allocated: string, coinType: string): OrderSide {
   return sameCoin(allocated, coinType) ? "sell" : "buy";
@@ -104,8 +106,8 @@ function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRow
     side,
     title: `Limit ${side}`,
     status: forever ? "No expiry" : `${shortSpan(Math.max(order.expiryTimestamp - now, 0))} left`,
-    trigger: `At ${capText(capAt(market, side, rate))} MC`,
-    stop: stopRate > 0 ? `Stop\u00a0${capText(capAt(market, "sell", stopRate))}` : null,
+    trigger: priced(market) ? `At ${capText(capAt(market, side, rate))} MC` : `Limit ${side}`,
+    stop: stopRate > 0 && priced(market) ? `Stop\u00a0${capText(capAt(market, "sell", stopRate))}` : null,
     amount: amountText(left, side, market),
     refund: amountText(left, side, market),
   };

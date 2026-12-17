@@ -35,7 +35,7 @@ import {
   type OrderSide,
 } from "./order-math.ts";
 import { orderFee } from "./order-fee.ts";
-import { placeOrder, useRefreshOrders } from "./use-orders.ts";
+import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 
 export type OrderMode = "limit" | "dca";
 
@@ -81,9 +81,10 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
     amount: amountAtoms,
     target: targetCap(limit.target, market.cap),
     stop: side === "sell" && limit.stopOn ? parseCap(limit.stop) : null,
+    stopOn: side === "sell" && limit.stopOn,
     expiryMs: Number(limit.expiry),
   };
-  const dcaDraft = { side, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null };
+  const dcaDraft = { side, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
   const problem = mode === "limit" ? limitProblem(market, limitDraft, balance, sui) : dcaProblem(market, dcaDraft, balance, sui);
   return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable: spendableOf(side, balance, keeperSui(mode === "dca" ? trades : 1)), limitDraft, dcaDraft, problem };
 }
@@ -120,9 +121,12 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
       setPhase({ kind: "idle" });
       form.setAmount("");
       void refreshOrders(signer.address);
+      // Aftermath lists a new order a few seconds after it lands; read once more then.
+      setTimeout(() => void refreshOrders(signer.address), 6_000);
       toast(placedTitle(mode, side), { sub: "It shows under Your orders.", transaction: { digest: placed.digest, side, status: "confirmed" } });
     } catch (error) {
       setPhase({ kind: "failed", message: orderFailure(error) });
+      if (error instanceof OrderUncertainError) void refreshOrders(signer.address);
     }
   };
   return { phase, submit };
@@ -270,8 +274,8 @@ function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null;
   const days = spanText(draft.expiryMs);
   const stop = draft.stop === null ? "" : `, or at ${capText(draft.stop)} if it falls`;
   return side === "buy"
-    ? `Spends ${amount} ${paySymbol} if MC falls to ${capText(draft.target)}, within ${days}. Holds 0.05 SUI for the fill’s gas.`
-    : `Sells ${amount} ${paySymbol} for ${getSymbol} if MC rises to ${capText(draft.target)}${stop}, within ${days}.`;
+    ? `Spends ${amount} ${paySymbol} if MC falls to ${capText(draft.target)} at today’s SUI price, within ${days}. Holds 0.05 SUI for gas.`
+    : `Sells ${amount} ${paySymbol} for ${getSymbol} if MC rises to ${capText(draft.target)}${stop} at today’s SUI price, within ${days}. Holds 0.05 SUI for gas.`;
 }
 
 function dcaSentence(draft: Readonly<{ side: OrderSide; trades: number; everyMs: number }>, amount: string, paySymbol: string): string {
@@ -285,9 +289,9 @@ function dcaSentence(draft: Readonly<{ side: OrderSide; trades: number; everyMs:
 }
 
 function orderFailure(error: unknown): string {
+  if (error instanceof OrderUncertainError || error instanceof OrderSignError) return error.message;
   const text = error instanceof Error ? error.message : "";
   if (/reject|denied|cancel/i.test(text)) return "You declined in your wallet. Nothing was sent.";
-  if (/sign messages|different transaction/i.test(text)) return text;
   return "The order could not be placed. Nothing was sent. Try again.";
 }
 

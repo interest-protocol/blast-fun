@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
 import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, parseCap, rateAt, type OrderMarket } from "./order-math.ts";
 
 // A coin at $13.7K: 0.0000005 SUI per token, SUI at $0.56.
@@ -54,4 +55,21 @@ test("typed market caps accept suffixes", () => {
   assert.equal(parseCap("20k"), 20_000);
   assert.equal(parseCap("$1.5M"), 1_500_000);
   assert.equal(parseCap("abc"), null);
+});
+
+test("a switched-on stop loss or DCA limit with no cap blocks the order instead of dropping it", () => {
+  assert.equal(limitProblem(market, { side: "sell", amount: 20_000_000_000n, target: 27_400, stop: null, stopOn: true, expiryMs: 1 }, null, null), "Set a stop-loss market cap.");
+  assert.equal(dcaProblem(market, { side: "buy", amount: 10n * SUI, trades: 5, everyMs: 1, limit: null, limitOn: true }, null, null), "Set a market cap limit.");
+});
+
+test("only Aftermath's order calls may be signed", () => {
+  const call = (target: string) => {
+    const [pkg, module, fn] = target.split("::") as [string, string, string];
+    return { $kind: "MoveCall", MoveCall: { package: pkg, module, function: fn } };
+  };
+  const redeem = call("0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds");
+  assert.equal(unexpectedCommand("limit", [redeem, redeem, call(ORDER_CALLS.limit[1]!)]), null);
+  assert.equal(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.dca[1]!)]), null);
+  assert.match(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.limit[1]!)])!, /create_order_with_integrator_fee/);
+  assert.equal(unexpectedCommand("limit", [redeem, { $kind: "TransferObjects" }]), "TransferObjects");
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -23,6 +24,7 @@ import {
   saveCredential,
   savedCredential,
   TERMS_MESSAGE,
+  unexpectedCommand,
   type Credential,
   type DcaOrder,
   type DcaOrderRequest,
@@ -47,7 +49,7 @@ async function readOrders(address: string, signal: AbortSignal): Promise<OpenOrd
     activeDcaOrders(address, signal),
     credential ? activeLimitOrders(address, credential, signal).catch((error: unknown) => {
       // A signature Aftermath no longer accepts is dropped; the next order or "Show" asks for a fresh one.
-      if (error instanceof OrderServiceError && error.status < 500) {
+      if (error instanceof OrderServiceError && (error.status === 401 || error.status === 403)) {
         forgetCredential(address);
         return null;
       }
@@ -64,21 +66,29 @@ export function useCoinOrders(address: string | null, coinType: string | null) {
     queryFn: ({ signal }) => readOrders(address ?? "", signal),
     enabled: !!address && !!coinType,
     staleTime: ORDERS_POLL_MS / 2,
-    refetchInterval: (current) => pollInterval(ORDERS_POLL_MS, current),
+    // Poll only while some order is open; with none, the read on mount, on focus and after placing is enough.
+    refetchInterval: (current) => (hasOpen(current.state.data) ? pollInterval(ORDERS_POLL_MS, current) : false),
     refetchIntervalInBackground: false,
   }, useAppQueryClient());
-  const onCoin = (order: Readonly<{ coin: string }>[]) => coinType !== null && order.some(({ coin }) => sameCoin(coin, coinType));
   const data = query.data;
-  return {
-    ...query,
-    orders: data && {
+  // One object per read, so effects keyed on it (fill notices) run when orders change, not on every cap tick.
+  const orders = useMemo(() => {
+    if (!data) return undefined;
+    const onCoin = (order: Readonly<{ coin: string }>[]) => coinType !== null && order.some(({ coin }) => sameCoin(coin, coinType));
+    return {
       limit: data.limit?.filter((order) => onCoin([order.allocatedCoin, order.buyCoin])) ?? null,
       dca: data.dca.filter((order) => onCoin([order.overview.allocatedCoin, order.overview.buyCoin])),
-    },
-  };
+    };
+  }, [data, coinType]);
+  return { ...query, orders };
 }
 
+const hasOpen = (data: OpenOrders | undefined) => !!data && (data.dca.length > 0 || (data.limit?.length ?? 0) > 0);
+
 export class OrderSignError extends Error {}
+
+/** The wallet signed and the send failed on the way: the order may be on chain. */
+export class OrderUncertainError extends Error {}
 
 /** One signature of Aftermath's terms per wallet and browser; it registers the wallet the first time. */
 export async function ensureCredential(signer: LaunchpadSigner): Promise<Credential> {
@@ -100,11 +110,15 @@ export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
+  const unexpected = unexpectedCommand(order.kind, transaction.getData().commands);
+  if (unexpected) throw new OrderSignError(`Aftermath sent an order transaction Blast does not recognise (${unexpected}). Nothing was signed.`);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] });
+  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {
+    throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
+  });
   return answer.$kind === "Transaction"
     ? { digest: answer.Transaction.digest, ok: true }
     : { digest: answer.FailedTransaction.digest, ok: false };
