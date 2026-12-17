@@ -3,7 +3,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { bxAgo, personName, shortAddress } from "@blast/core/lib/format.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -19,28 +19,6 @@ import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-soc
 import { DataState } from "../primitives/DataState";
 import { evidenceLink, KIND_LABELS, postFacts, STANCE_LABELS, type ThesesState } from "./theses-model";
 import styles from "./Theses.module.css";
-
-/**
- * An author known only by wallet: the short address reads as the name (same weight, same edge) and one
- * tap copies the whole of it, the glyph turning to a check. On a phone the hit area grows to 44px out
- * of flow, so the row is as tall as a named author's.
- */
-function AuthorWallet({ address }: Readonly<{ address: string }>) {
-  const { copied, copy } = useCopy(async () => {
-    await navigator.clipboard.writeText(address);
-    return true;
-  }, "Couldn’t copy the address.");
-  const short = shortAddress(address);
-  return (
-    <>
-      <ButtonBase aria-label={copied ? "Copied" : `${short}. Copy wallet address`} className={styles.authorWallet} data-copied={copied || undefined}
-        onClick={() => void copy()} title={copied ? "Copied" : address}>
-        {short}<CopyGlyph copied={copied} />
-      </ButtonBase>
-      <CopyStatus copied={copied} />
-    </>
-  );
-}
 
 /**
  * Who wrote it, in one tap: a public profile opens; a wallet copies at once (no box in between); a
@@ -61,7 +39,7 @@ function authorOf(post: PublicPost): Readonly<{ avatar: ReactNode; author: React
   if (named?.type === "address") {
     return {
       avatar: <AvatarBall decorative name={named.address.slice(2)} tone={buyerTone(named.address)} />,
-      author: <AuthorWallet address={named.address} />,
+      author: <CopyName name={shortAddress(named.address)} value={named.address} />,
       verified: false,
       wallet: named.address,
     };

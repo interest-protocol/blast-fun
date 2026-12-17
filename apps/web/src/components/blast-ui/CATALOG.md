@@ -489,6 +489,16 @@ The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area)
 | `copy-control-row` | Idle, desktop rich row | desktop |
 | `copy-control-button` | Button, wallet deposit address | desktop |
 
+### CopyName
+
+[kit/CopyName.tsx](kit/CopyName.tsx) · examples [kit/CopyName.example.tsx](kit/CopyName.example.tsx) · `/dev/ui#kit/CopyName`
+
+A name that is a wallet (a thesis author with no profile): the short address reads in the name's own font and on its edge, a small glyph after it says a tap copies, and one tap copies the whole address, the glyph turning to a check.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-name` | A wallet as a name, beside a plain name | both |
+
 ### Delta
 
 [kit/Delta.tsx](kit/Delta.tsx) · examples [kit/Delta.example.tsx](kit/Delta.example.tsx) · `/dev/ui#kit/Delta`

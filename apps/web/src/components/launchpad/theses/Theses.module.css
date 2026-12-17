@@ -275,25 +275,3 @@
 /* The author: a profile picture opens the profile, like the name. */
 .authorAvatar { display: block; border-radius: 62.4375rem; }
 .authorAvatar:active { opacity: .6; }
-
-/* A wallet author reads as a name: the name's font and edge, a small glyph after it saying a tap copies. */
-.authorWallet {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: .25rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  border-radius: var(--rd-s);
-}
-.authorWallet > span[aria-hidden] { width: .875rem; height: .875rem; color: var(--muted); }
-.authorWallet[data-copied] > span[aria-hidden] { color: var(--up); }
-.authorWallet:active { opacity: .6; }
-.authorWallet:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
-@media (pointer: coarse), (max-width: 760px) {
-  .authorWallet::after { content: ""; position: absolute; inset: -.75rem -.25rem; }
-}
