@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 
-import { current, progress, project, type Post, type Row, type State } from "./events.ts";
+import { current, priority, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
 import { settings } from "./main.ts";
@@ -401,4 +401,42 @@ test("animation is a single silent upload with caption and buttons and no duplic
     throw new Error("timeout");
   }, media)).status, "uncertain");
   assert.equal(count, 1);
+});
+// A sale that burned coins: 1.5M coins set aside by the contract with this sale.
+function burnSale(over: Partial<Row> = {}): Row {
+  return { ...buy(3, 5500), event: "Sold", side: "trade_sell", usd: "250", burn: "1500000000000000", coinDecimals: 9,
+    cap: "48000", symbol: "QSUI", ...over };
+}
+
+test("only sales that burned coins post, framed as a burn and never as a sale", () => {
+  const states = new Map<string, State>();
+  const [post] = project([burnSale()], states);
+  assert.equal(post.kind, "burn");
+  assert.deepEqual(post.burn, { atoms: "1500000000000000", decimals: 9, cap: "48000" });
+  assert.equal(priority(post), 1);
+  assert.deepEqual(choose([post, { ...post, source: "9:9:9:9" }], now, []), [post]);
+  const { text, disable_notification } = message([post], now);
+  assert.match(text, /\$QSUI<\/a> · Burned!/);
+  assert.match(text, /1\.5M/);
+  assert.doesNotMatch(text, /sell|sold|sale|🔴/i);
+  assert.equal(disable_notification, true);
+  for (const change of [{ burn: "0" }, { burn: null }, { burn: undefined }, { burn: "-5" }, { burn: "1.5" },
+    { usd: "0.5" }, { usd: null }, { coinDecimals: null }, { coinDecimals: 99 }, { event: null }]) {
+    assert.deepEqual(project([burnSale(change)], new Map()), []);
+  }
+  assert.deepEqual(states.get(launch), { peak: 5500, progress: 5500, graduated: false });
+  assert.equal(current(post, { peak: 0, progress: 5500, graduated: true })?.kind, "burn");
+});
+
+test("a burn renders as a looping flame card", async () => {
+  const [post] = project([burnSale()], new Map());
+  const { burnFrame, burnFrames } = await import("./burn-card.ts");
+  assert.deepEqual([...burnFrame(post, 0).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  assert.notDeepEqual(burnFrame(post, 0), burnFrame(post, 7));
+  assert.deepEqual(burnFrame(post, 0), burnFrame(post, 48));
+  assert.ok(burnFrames(post).length > burnFrame(post, 0).length * 40);
+  assert.throws(() => burnFrame({ ...post, burn: undefined }, 0));
+  assert.throws(() => burnFrame({ ...post, symbol: "<script/>", launch: "bad" }, 0));
+  const { scene } = await import("./animation.ts");
+  assert.equal(scene(post), undefined);
 });

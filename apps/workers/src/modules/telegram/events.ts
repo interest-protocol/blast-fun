@@ -10,6 +10,8 @@ type Details = {
   venue?: string | null;
   cap?: string | null;
   usd?: string | null;
+  // Meme atoms the contract set aside to burn with this sale (`Sold.pending_burn`).
+  burn?: string | null;
 };
 
 export type Row = Details & {
@@ -41,6 +43,7 @@ export type Trade = Details & {
   asset: string | null;
   buyUsd?: number;
 };
+export type Burn = { atoms: string; decimals: number; cap?: string | null };
 export type Post = {
   source: string;
   ms: number;
@@ -51,9 +54,10 @@ export type Post = {
   coinType?: string;
   digest?: string | null;
   lock?: import("./vesting.ts").Lock;
-  kind: "vesting" | "launch" | "opening" | "graduated" | "level" | "trade";
+  kind: "vesting" | "launch" | "opening" | "graduated" | "level" | "trade" | "burn";
   level?: number;
   trade?: Trade;
+  burn?: Burn;
   progress?: number;
 };
 
@@ -91,6 +95,16 @@ function tradeOf(row: Row): Trade | undefined {
   };
 }
 
+// Only a coin with a sell burn reports one. The contract sets the burn aside
+// until graduation, but it can never come back, so it is announced as burned.
+// Dust sales stay quiet, like dust buys.
+function burnOf(row: Row): Burn | undefined {
+  const { burn, coinDecimals } = row;
+  if (row.event !== "Sold" || !burn || !/^[1-9]\d*$/.test(burn) || !meetsMinimum(row.usd) ||
+      coinDecimals == null || !Number.isInteger(coinDecimals) || coinDecimals < 0 || coinDecimals > 38) return;
+  return { atoms: burn, decimals: coinDecimals, cap: row.cap };
+}
+
 const levels = [10000, 9000, 6000];
 function advance(row: Row, state: State) {
   const bps = state.graduated ? undefined : progress(row.reserve, row.target);
@@ -105,8 +119,13 @@ function appendTrade(posts: Post[], base: Omit<Post, "kind">, row: Row, state: S
   // A feed may first encounter a migrated presale on a later trade.
   if (row.presale) state.graduated = true;
   // Sales can invalidate a pending milestone, but never announce one.
+  // A sale is never a post of its own. Only the coins it burns are.
   const { bps, level } = advance(row, state);
-  if (row.event === "Sold" || row.side === "trade_sell") return;
+  if (row.event === "Sold" || row.side === "trade_sell") {
+    const burn = burnOf(row);
+    if (burn) posts.push({ ...base, kind: "burn", burn, progress: state.graduated ? undefined : bps });
+    return;
+  }
   const trade = tradeOf(row);
   if (initial && trade?.side === "buy" && !initial.trade) {
     initial.trade = trade;
@@ -157,7 +176,7 @@ export function project(rows: Row[], states: Map<string, State>, host?: string):
 }
 
 export function priority(post: Post): number {
-  return post.kind === "trade" ? 2 : post.kind === "level" ? 1 : 0;
+  return post.kind === "trade" ? 2 : post.kind === "level" || post.kind === "burn" ? 1 : 0;
 }
 
 // The previous worker may have left sales in the durable queue.

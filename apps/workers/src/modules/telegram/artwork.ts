@@ -37,8 +37,9 @@ function star(x: number, y: number, scale: number) {
 function banner(post: Post, logo: Buffer) {
   const level = post.kind === "level";
   const graduated = post.kind === "graduated";
-  const tint = graduated ? "#ffe562" : level ? "#bfff53" : "#79eaff";
-  const label = graduated ? "GRADUATED" : post.kind === "opening" ? "OPENING ROUND" :
+  const burn = post.kind === "burn";
+  const tint = burn ? "#ff8a3d" : graduated ? "#ffe562" : level ? "#bfff53" : "#79eaff";
+  const label = burn ? "BURNED" : graduated ? "GRADUATED" : post.kind === "opening" ? "OPENING ROUND" :
     !level ? "NEW LAUNCH" : post.level === 10000 ? "TARGET REACHED" : "CURVE FILLED";
   const title = level ? `${(post.progress ?? post.level!) / 100}%` : post.symbol;
   // Reserve extra width for wide ticker glyphs so they clear the logo ring.
