@@ -8,7 +8,7 @@ import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
-import { seedChainRead, type ChainActivityRow } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
+import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { FIXTURE_NETWORK, FIXTURE_FINGERPRINT, advanceWatermark, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
@@ -351,7 +351,7 @@ test("the routes page, count and mark read the caller's own live notifications o
       "INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, 'Been using their app for months')",
       [uuid(0x77), `a:${activityId(miraBig)}`, ACCOUNTS.mira.id],
     );
-    // A presale row of the reader's own, from before V2: it must never reach them again.
+    // A presale row of the reader's own for a sale the web does not show: it must never reach them.
     await admin.query(
       `INSERT INTO social_notifications (account_id, kind, source_key, presale_id, occurred_at_ms, data)
        VALUES ($1, 'claim', 'claim:old', $2, $3, '{}')`,
@@ -365,7 +365,7 @@ test("the routes page, count and mark read the caller's own live notifications o
     const page = await json<SocialNotificationPage>(await routes.page.GET(request(kai, "/api/social/me/notifications"), testClient()), "notification-page");
     assert.equal(page.unread_count, page.items.length);
     assert.equal(page.next_cursor, null);
-    // The presale row is in the table and out of the page and the count.
+    // The unshown sale's row is in the table and out of the page and the count.
     assert.deepEqual(page.items.map((item) => item.kind).sort(), ["follow", "graduated"]);
 
     const follow = page.items.find((item) => item.kind === "follow")!;
@@ -401,4 +401,59 @@ test("the routes page, count and mark read the caller's own live notifications o
     const bobCount = await json<{ unread_count: number }>(
       await routes.unread.GET(request(ACCOUNTS.bob.did, "/api/social/me/notifications/unread"), testClient()), "notification-unread-response");
     assert.equal(bobCount.unread_count, 1);
+  }));
+
+test("a backed presale tells its backers it succeeded or failed, once, by preference, and the page opens the sale", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const FUNDED = hex("5a1e1");
+    const CANCELLED = hex("5a1e2");
+    const sale = (id: string, name: string, symbol: string, lifecycle: string): ChainPresaleRow => ({
+      presale_id: id, sale_token: `${id}::coin::${symbol}`, quote_type: QUOTE, sale_symbol: symbol, sale_name: name,
+      sale_icon_url: `https://cdn.blast.fun/${symbol.toLowerCase()}.png`, sale_decimals: 9, quote_symbol: "USDC", quote_decimals: 6,
+      lifecycle, start_ms: NOW - 2 * DAY, end_ms: NOW - HOUR, raise_target: "1000000000", min_commitment: "1000000",
+      wallet_cap: null, total_commitments: "1250000000", participants: 3, venue: "cetus", pool_id: null, updated_checkpoint: 1_000,
+    });
+    const position = (presale_id: string, wallet: string, claimed = false) => ({
+      presale_id, wallet, commitment: "100000000", last_commit_ms: NOW - DAY,
+      claim_digest: claimed ? `Claim${wallet.slice(-2)}`.padEnd(44, "1") : null,
+      claimed_tokens: claimed ? "1" : null, claimed_quote_refund: claimed ? "0" : null, claimed_ms: claimed ? NOW - HOUR : null,
+    });
+    await seedChainRead(admin, {
+      presales: [sale(FUNDED, "Kelp", "KELP", "migrated"), sale(CANCELLED, "Tidal", "TIDE", "cancelled")],
+      // Kai backed both; Bob backed Kelp and already claimed; Nadia backed Kelp with the funded switch off.
+      presale_positions: [
+        position(FUNDED, ACCOUNTS.kai.wallet), position(FUNDED, ACCOUNTS.bob.wallet, true), position(FUNDED, ACCOUNTS.nadia.wallet),
+        position(CANCELLED, ACCOUNTS.kai.wallet),
+      ],
+    });
+    // The first pass starts the step at the presale watermark: sales that ended before it are not announced.
+    await admin.query(advanceWatermark(1_000, 0, "presale"));
+    const w = worker();
+    await w.runPass();
+    await seedChainRead(admin, {
+      presale_lifecycle: [
+        { presale_id: FUNDED, state: "funded", digest: "Fund".padEnd(44, "1"), timestamp_ms: NOW - HOUR, checkpoint: 1_010 },
+        { presale_id: FUNDED, state: "migrated", digest: "Migr".padEnd(44, "1"), timestamp_ms: NOW - 30 * 60_000, checkpoint: 1_060 },
+        { presale_id: CANCELLED, state: "cancelled", digest: "Canc".padEnd(44, "1"), timestamp_ms: NOW - 20 * 60_000, checkpoint: 1_020 },
+      ],
+    });
+    await admin.query(advanceWatermark(1_050, 0, "presale"));
+    await drain(w);
+    let keys = keysOf((await stored(admin)).filter((row) => row.kind === "funded" || row.kind === "claim"));
+    assert.deepEqual(keys, [`kai|claim:${CANCELLED}`, `bob|funded:${FUNDED}`, `kai|funded:${FUNDED}`].sort());
+    // The migration at 1,060 waits for the watermark; then only the backer who has not claimed hears it.
+    await admin.query(advanceWatermark(1_100, 0, "presale"));
+    await drain(w);
+    keys = keysOf((await stored(admin)).filter((row) => row.kind === "funded" || row.kind === "claim"));
+    // Nadia's funded switch is off, but claims are on: her tokens wait for her.
+    assert.deepEqual(keys, [`kai|claim:${CANCELLED}`, `kai|claim:${FUNDED}`, `nadia|claim:${FUNDED}`, `bob|funded:${FUNDED}`, `kai|funded:${FUNDED}`].sort());
+    await w.release();
+
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(ACCOUNTS.kai.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    const words = page.items.filter((item) => item.presale !== null).map((item) => [item.kind, item.title, item.sub, item.href]);
+    assert.deepEqual(words.sort(), [
+      ["claim", "Kelp launched", "Your $KELP are ready to claim", `/presale/${FUNDED}`],
+      ["claim", "Tidal didn\u2019t reach its target", "Your refund is ready to claim", `/presale/${CANCELLED}`],
+      ["funded", "Kelp is funded", "1.3× oversubscribed · trading opens on Cetus", `/presale/${FUNDED}`],
+    ]);
   }));

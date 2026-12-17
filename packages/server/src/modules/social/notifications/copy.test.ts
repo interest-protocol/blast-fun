@@ -93,3 +93,21 @@ test("a row with no launch never offers a dead coin link", () => {
   assert.equal(orphan.coin, null);
   assert.equal(renderNotification(row({ kind: "referral_paid", launch_id: null }), NOW).href, "/invites");
 });
+
+test("a backed presale says whether it succeeded or failed, and opens the sale", () => {
+  const P = `0x${"5a1e".padStart(64, "0")}`;
+  const sale = (fields: Partial<NotificationRow>) => row({
+    launch_id: null, coin_name: null, coin_symbol: null, coin_icon_url: null, coin_token: null,
+    presale_id: P, sale_name: "Kelp", sale_symbol: "KELP", sale_icon_url: "https://cdn/k.png", sale_token: "0xb::kelp::KELP",
+    raise_target: "100", total_commitments: "100", venue: "cetus", ...fields,
+  });
+  const funded = renderNotification(sale({ kind: "funded" }), NOW);
+  assert.deepEqual([funded.title, funded.sub, funded.href], ["Kelp is funded", "Trading opens on Cetus", `/presale/${P}`]);
+  assert.deepEqual(funded.presale, { presale_id: P, name: "Kelp", symbol: "KELP", icon_url: "https://cdn/k.png", coin_type: "0xb::kelp::KELP" });
+  assert.equal(renderNotification(sale({ kind: "funded", total_commitments: "240" }), NOW).sub, "2.4× oversubscribed · trading opens on Cetus");
+  const launched = renderNotification(sale({ kind: "claim", data: { refund: false } }), NOW);
+  assert.deepEqual([launched.title, launched.sub], ["Kelp launched", "Your $KELP are ready to claim"]);
+  const refunded = renderNotification(sale({ kind: "claim", data: { refund: true } }), NOW);
+  assert.deepEqual([refunded.title, refunded.sub], ["Kelp didn\u2019t reach its target", "Your refund is ready to claim"]);
+  assert.ok(socialNotificationPageSchema.safeParse({ items: [funded, launched, refunded], next_cursor: null, unread_count: 0 }).success);
+});
