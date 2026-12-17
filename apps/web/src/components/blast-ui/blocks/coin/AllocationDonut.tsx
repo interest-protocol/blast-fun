@@ -9,7 +9,7 @@ import styles from "./bonding-coin.module.css";
  */
 export type AllocationTone = "public" | "pool" | "blast" | "other";
 
-const OTHER_SHADES = ["violet", "cyan", "amber", "muted", "faint"] as const;
+const OTHER_SHADES = ["purple", "blue", "orange", "slate", "teal", "lime"] as const;
 
 export type AllocationPortion = Readonly<{
   key: string;

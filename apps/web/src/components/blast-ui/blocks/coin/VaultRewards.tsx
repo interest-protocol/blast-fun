@@ -15,8 +15,13 @@ type Sale = Pick<Presale, "symbol" | "sale_decimals" | "quote_symbol" | "quote_d
 type Vault = Readonly<{ holders: bigint; creator: bigint; rewardsMeme: bigint; rewardsQuote: bigint; ownerMeme: bigint; ownerQuote: bigint }>;
 
 const ZERO = BigInt(0);
-/** A Period pays out only once its holder share is worth this much (docs/holder-rewards/GLOSSARY.md, Period). */
-const ROUND_MINIMUM = "$100";
+/**
+ * The rewards planner's rules (apps/workers/src/modules/rewards-planner/planner.ts): a day pays out once
+ * its holder share is worth MINIMUM_PAYOUT_USD, or $1 per qualifying holder if that is more, and only
+ * holders averaging MINIMUM_HOLDING_USD of the coin over the day qualify.
+ */
+const PAYOUT_MINIMUM = "$100, or $1 a holder if more";
+const HOLDING_FLOOR = "Holders with $10+";
 
 function rewardRecipients(vault: Vault) {
   return {
@@ -36,8 +41,9 @@ function saleUnits(sale: Sale): FeeUnits {
 function PayoutRules({ units, vault, leftover }: Readonly<{ units: FeeUnits; vault: Vault; leftover: boolean }>) {
   return <div className={styles.rewardDetails}><Disclosure title="How payouts work" size="md">
     <dl className={styles.rewardRules}>
-      <div><dt>Payouts</dt><dd>Daily, sent to holders</dd></div>
-      <div><dt>Daily minimum</dt><dd>{ROUND_MINIMUM}</dd></div>
+      <div><dt>Payouts</dt><dd>Daily, sent automatically</dd></div>
+      <div><dt>Who gets paid</dt><dd>{HOLDING_FLOOR}</dd></div>
+      <div><dt>Pays out from</dt><dd>{PAYOUT_MINIMUM}</dd></div>
       <div><dt>Blast fee</dt><dd>Taken before the split</dd></div>
       {leftover && <div><dt>Creator balance</dt><dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} /></dd></div>}
     </dl>

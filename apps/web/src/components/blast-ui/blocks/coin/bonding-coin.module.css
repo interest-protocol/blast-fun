@@ -448,15 +448,17 @@
   margin: 0;
   margin-inline-start: auto;
 }
+/* Baseline, so a row's label meets the amount's text and not the coin mark's lower edge. */
 .feeToken {
   display: flex;
   min-inline-size: 0;
-  align-items: center;
+  align-items: baseline;
   gap: .25rem;
   font-size: .8125rem;
   color: var(--muted);
   font-weight: 500;
 }
+.feeToken > [data-coin-mark] { align-self: center; }
 .feeToken strong { font-size: 1rem; letter-spacing: -.0125rem; font-weight: 650; color: var(--ink); }
 .feeToken > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 9ch; }
 /* A share is a fact about the vault, so it sits in the title row where the creator's edit action sits. */
@@ -1516,10 +1518,12 @@
 .allocation [data-tone="public"] { stroke: var(--up); }
 .allocation [data-tone="pool"] { stroke: var(--ink); }
 .allocation [data-tone="blast"] { stroke: var(--pink-text); }
-.allocation [data-tone="faint"] { stroke: var(--faint); }
-.allocation [data-tone="violet"] { stroke: var(--series-1); }
-.allocation [data-tone="cyan"] { stroke: var(--series-3); }
-.allocation [data-tone="amber"] { stroke: var(--series-4); }
+.allocation [data-tone="purple"] { stroke: var(--allocation-color-2); }
+.allocation [data-tone="blue"] { stroke: var(--allocation-color-3); }
+.allocation [data-tone="orange"] { stroke: var(--allocation-color-5); }
+.allocation [data-tone="teal"] { stroke: var(--allocation-color-1); }
+.allocation [data-tone="slate"] { stroke: var(--allocation-color-6); }
+.allocation [data-tone="lime"] { stroke: var(--allocation-color-4); }
 .allocation strong { font-size: 1rem; font-weight: 650; }
 @container (max-width: 21rem) {
   .breakdown { gap: .75rem; grid-template-columns: 4.5rem minmax(0, 1fr); }
@@ -1657,7 +1661,7 @@
 
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
-.legend { display: grid; gap: .75rem; margin: 0; min-width: 0; }
+.legend { display: grid; gap: 0; margin: 0; min-width: 0; }
 .legend > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9375rem; }
 @container (max-width: 22rem) {
   .legend > div { font-size: .875rem; gap: .25rem; flex-wrap: wrap; }
@@ -1668,24 +1672,26 @@
 .legend dt { display: flex; align-items: center; min-width: 0; color: var(--ink-2); }
 .legend dt::before { flex: none; }
 /*
- * A recipient's copy button keeps its touch height, so every row of a legend that has one takes that
- * height and the pitch stays even. Its words start on the other labels' line and the glyph trails them.
+ * A recipient's copy button keeps its touch height, so every legend row takes that height and the
+ * pitch stays even within a ring and between rings on one page. Its words start on the other labels'
+ * line and the glyph trails them.
  */
-.legend:has([data-ui-button]) { gap: 0; }
-.legend:has([data-ui-button]) > div { min-block-size: 2rem; }
+.legend > div { min-block-size: 2rem; }
 .legend dt [data-ui-button] { margin-inline-start: calc(-1 * var(--row-inset)); }
 .legend dt [data-ui-button] > span[aria-hidden="true"] { order: 1; }
 @media (pointer: coarse), (max-width: 760px) {
-  .legend:has([data-ui-button]) > div { min-block-size: 2.75rem; }
+  .legend > div { min-block-size: 2.75rem; }
 }
 .legend dt::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; margin-inline-end: .5rem; background: var(--muted); }
 .legend > [data-tone="public"] dt::before { background: var(--up); }
 .legend > [data-tone="pool"] dt::before { background: var(--ink); }
 .legend > [data-tone="blast"] dt::before { background: var(--pink-text); }
-.legend > [data-tone="faint"] dt::before { background: var(--faint); }
-.legend > [data-tone="violet"] dt::before { background: var(--series-1); }
-.legend > [data-tone="cyan"] dt::before { background: var(--series-3); }
-.legend > [data-tone="amber"] dt::before { background: var(--series-4); }
+.legend > [data-tone="purple"] dt::before { background: var(--allocation-color-2); }
+.legend > [data-tone="blue"] dt::before { background: var(--allocation-color-3); }
+.legend > [data-tone="orange"] dt::before { background: var(--allocation-color-5); }
+.legend > [data-tone="teal"] dt::before { background: var(--allocation-color-1); }
+.legend > [data-tone="slate"] dt::before { background: var(--allocation-color-6); }
+.legend > [data-tone="lime"] dt::before { background: var(--allocation-color-4); }
 
 .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1rem; }
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }
