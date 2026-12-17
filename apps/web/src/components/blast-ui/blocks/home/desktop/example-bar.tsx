@@ -12,7 +12,7 @@ import { headerChange, headerDollars } from "../../../header-figures.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { ProfileIcon } from "../../../kit/icons-overlay.tsx";
+import { ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
@@ -33,6 +33,7 @@ import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Profile", href: "#profile", icon: <ProfileIcon /> },
+  { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
 ];
 
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
