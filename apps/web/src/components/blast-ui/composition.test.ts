@@ -57,6 +57,9 @@ test("use space first across web stylesheets", () => {
     "social/referrals/MonthlyReferrals.module.css divider .panel",
     "social/rewards/Rewards.module.css divider .coin + .coin",
     "social/rewards/Rewards.module.css divider .fig + .fig",
+    // A graduated presale's Terms and vesting tabs open each later subject (Rules, Buyer vesting) under one
+    // hairline, the same boundary a curve coin's Launch history and About draw (bonding-coin `.launchHistory`).
+    "presale-pages/presales.module.css divider :global([data-blast-ui]) .presale-panel .card + .card",
     "social/rewards/Rewards.module.css box .section .panel",
     "social/blast-mode/workspace/panels/CoinPanel.module.css short-screen gap .panel",
   ].map(entry => `components/${entry}`);

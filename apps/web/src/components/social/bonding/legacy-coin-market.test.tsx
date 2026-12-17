@@ -135,7 +135,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.equal(marketOverview()?.getAttribute("data-timing-as-of"), String(homeAsOf));
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "pending");
   assert.equal(fdvFact()?.hasAttribute("data-timing-as-of"), false);
-  assert.match(container.textContent ?? "", /Total supply1,000,000,000.*The Blast Bots coin\./);
+  assert.match(container.textContent ?? "", /Total supply1B BLAST.*About OurBlastBotThe Blast Bots coin\./);
   await act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent === "Fees")?.click());
   assert.match(container.textContent ?? "", /Pool trading fee0\.3%/);
 
@@ -191,7 +191,7 @@ test("JustOneSui shows its on-chain description and project links with the share
   description = 'Still a description||{"telegram":"javascript:alert(1)","twitter":"https://x.com@elsewhere.example","website":"https://"}';
   await act(async () => client.invalidateQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   await act(async () => settleQueries(client));
-  assert.equal(about?.textContent, "Still a description");
+  assert.equal(about?.textContent, "About Just One SuiStill a description");
   assert.equal(about?.querySelector("a"), null);
 });
 

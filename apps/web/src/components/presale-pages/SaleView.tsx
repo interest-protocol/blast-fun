@@ -19,7 +19,10 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { CoinCover, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
+import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.ts";
@@ -37,12 +40,15 @@ import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { SaleAccessCard } from "./SaleAccess";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
-import { NO_VALUE, NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
+import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -56,11 +62,9 @@ import { SaleTradePanel } from "./SaleTradePanel";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
-import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { discussionQuery } from "#web/components/social/coin-home/home-client.ts";
 import { splitShades } from "#web/components/social/create/create-colors.ts";
-import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
@@ -85,6 +89,14 @@ import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket } from "./SaleMarket";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
+import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
+import { TradeListSkeleton } from "#web/components/launchpad/activity/CompactTradeList.tsx";
+import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
+import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
+import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
+import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
@@ -558,22 +570,18 @@ function SinceLaunch({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
   // The presale price in the sale's coin (`qp`); the coin's price now in dollars, as the gate draws it (`px(s.now)`).
   const entry = qp(quoteOf(sale), { usd: sale.presale_price_usd, quote: sale.presale_price_quote });
-  const trading = sale.phase === "trading" && entry !== null && sale.price_usd !== null;
-  const price = usePrice(trading ? { presaleId: sale.presale_id, window: "launch" } : null);
-  if (!trading) return null;
+  if (sale.phase !== "trading" || entry === null || sale.price_usd === null) return null;
   const multipleValue = n(sale.multiple);
+  // Laid out as a curve coin's Launch history: a heading over one hairline, then label and value rows.
   return (
-    <section className={cx("card sale-card")}>
-      <div className={cx("sec-title")}>
-        <h3>Since launch</h3>
-        <span>Trading on <DexIdentity iconOnly venue={sale.venue} /></span>
-      </div>
-      <div className={cx("since")}>
-        <div><span>Presale price</span><b className={cx("num")}>{entry}</b></div>
-        <div><span>Now</span><b className={cx("num")}>{px(n(sale.price_usd))}</b></div>
-        {sale.multiple != null && <div className={cx("mult", multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</div>}
-        <Sparkline className={cx("spark")} height={40} points={sparkOf(price)} slot="since-sparkline" up={multipleValue >= 1} width={160} />
-      </div>
+    <section aria-label="Since launch" className={coinStyles.launchHistory}>
+      <h3 className={coinStyles.splitTitle}>Since launch</h3>
+      <dl className={coinStyles.facts}>
+        <Fact label="Presale price">{entry}</Fact>
+        <Fact label="Price now">{px(n(sale.price_usd))}</Fact>
+        {sale.multiple != null && <Fact label="Since the presale"><span className={cx(multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</span></Fact>}
+        <Fact label="Trading on"><DexIdentity size={18} venue={sale.venue} /></Fact>
+      </dl>
     </section>
   );
 }
@@ -1254,61 +1262,193 @@ type TradingProps = Readonly<{
 const NO_MARKS: readonly ChartMark[] = [];
 const NO_OVERLAYS: ChartOverlays = { mine: false, following: false, big: false, thesis: false };
 
+/** The Presale tab of a graduated coin: what the sale did, how the coin has done since, and where the raise went. */
 function PresaleRecord({ detail, nowMs }: TradingProps) {
   const sale = detail.presale;
   const launch = nextFigure(sale);
-  return <>
-    <dl className={cx("kv")}>
-      <Row label="Raised">{saleShort(sale, sale.raised_usd, sale.raised_atoms)}</Row>
-      {!detail.raise.points.length && <Row label="Target">{saleShort(sale, sale.target_usd, sale.target_atoms)}</Row>}
-      {sale.fill_bps > 10_000 && <Row label="Over target">{bpsShare(sale.fill_bps - 10_000)}</Row>}
-      <Row label="Backers">{sale.participants.toLocaleString("en-US")}</Row>
-      {launch.at != null && <Row label={launch.label}><DateStamp at={launch.at} label="Launch time" /></Row>}
+  return <section className={coinStyles.card} aria-label="Presale">
+    <dl className={coinStyles.facts}>
+      <Fact label="Raised">{saleShort(sale, sale.raised_usd, sale.raised_atoms)}</Fact>
+      {!detail.raise.points.length && <Fact label="Target">{saleShort(sale, sale.target_usd, sale.target_atoms)}</Fact>}
+      {sale.fill_bps > 10_000 && <Fact label="Over target">{bpsShare(sale.fill_bps - 10_000)}</Fact>}
+      <Fact label="Backers">{sale.participants.toLocaleString("en-US")}</Fact>
+      {launch.at != null && <Fact label={launch.label}><DateStamp at={launch.at} label="Launch time" /></Fact>}
     </dl>
     <SinceLaunch detail={detail} />
-    {detail.raise.points.length > 0 && <section className={cx("card sale-card")}>
-      <div className={cx("sec-title")}><h2>Raise</h2></div>
+    {detail.terms && <section aria-label="Where the money goes" className={coinStyles.launchHistory}>
+      <h3 className={coinStyles.splitTitle}>Where the money goes</h3>
+      <RaiseSplit sale={sale} terms={detail.terms} />
+    </section>}
+    {detail.raise.points.length > 0 && <section aria-label="Raise" className={coinStyles.launchHistory}>
+      <h3 className={coinStyles.splitTitle}>Raise</h3>
       <RaiseChart detail={detail} nowMs={nowMs} marks={NO_MARKS} overlays={NO_OVERLAYS} />
     </section>}
+  </section>;
+}
+
+type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
+
+/** A share in the legend, its amount (and a recipient's address, copyable) one tap away. */
+function shareValue(bps: number, amount: string, what: string, address?: string) {
+  return <InspectValue value={address ? `${amount} · ${shortAddress(address)}` : amount} label={what} copyValue={address}>{bpsShare(bps)}</InspectValue>;
+}
+
+/** A recipient as the ring names it: the team by role, anyone else by wallet, as a curve coin's ring does. */
+function recipientName(recipient: SocialPresaleRecipient) {
+  return recipient.vesting ? "Team" : shortAddress(recipient.address);
+}
+
+/** The raise target's split as the same ring a coin's supply uses: the pool, then recipients, then Blast. */
+function RaiseSplit({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
+  const cash = (bps: number) => saleShare(sale, sale.target_usd, sale.target_atoms, bps);
+  const portions = ([
+    { key: "pool", label: "Liquidity pool", tone: "pool", bps: terms.raise.pool_bps, value: shareValue(terms.raise.pool_bps, cash(terms.raise.pool_bps), "Liquidity pool share of the raise") },
+    ...terms.raise.recipients.map((recipient, index): AllocationPortion => ({
+      key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
+      value: shareValue(recipient.bps, cash(recipient.bps), "Recipient share of the raise", recipient.address),
+    })),
+    { key: "blast", label: "Blast fee", tone: "blast", bps: terms.raise.protocol.bps, value: shareValue(terms.raise.protocol.bps, cash(terms.raise.protocol.bps), "Blast fee") },
+  ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);
+  return <>
+    <p className={coinStyles.coinAge}><span>Split of the target</span><span>{saleShort(sale, sale.target_usd, sale.target_atoms)}</span></p>
+    <AllocationDonut label="Where the money goes" total={bpsShare(portions.reduce((sum, part) => sum + part.bps, 0))} portions={portions} />
   </>;
 }
 
+/**
+ * The Supply tab of a graduated coin, built as a curve coin's is (Jose, 2026-12-17: "one way of doing
+ * things"): when it launched, the supply, the split as a ring, then About.
+ */
+function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms; about: ReactNode }>) {
+  const symbol = sale.symbol.replace(/^\$/, "");
+  const tokens = (atoms: string) => {
+    const count = atomsValue(atoms, sale.sale_decimals);
+    return count === null ? NO_VALUE : `${qty(count)} ${symbol}`;
+  };
+  const launch = nextFigure(sale);
+  const now = useChartClock(60_000, true);
+  const exact = /^(0|[1-9][0-9]*)$/.test(terms.supply.total) ? `${atomsGrouped(BigInt(terms.supply.total), sale.sale_decimals)} ${symbol}` : NO_VALUE;
+  const supply = terms.supply;
+  const portions = ([
+    { key: "buyers", label: "Presale buyers", tone: "public", bps: supply.participants.bps, value: shareValue(supply.participants.bps, tokens(supply.participants.amount), "Presale buyers' tokens") },
+    { key: "pool", label: "Liquidity pool", tone: "pool", bps: supply.liquidity.bps, value: shareValue(supply.liquidity.bps, tokens(supply.liquidity.amount), "Liquidity pool tokens") },
+    ...supply.recipients.map((recipient, index): AllocationPortion => ({
+      key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
+      value: shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens", recipient.vesting ? undefined : recipient.address),
+    })),
+    { key: "blast", label: "Blast", tone: "blast", bps: supply.protocol.bps, value: shareValue(supply.protocol.bps, tokens(supply.protocol.amount), "Blast tokens") },
+  ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);
+  return <section className={coinStyles.card}>
+    <h2>Tokenomics</h2>
+    {launch.at != null && <CoinAge at={launch.at} now={now} />}
+    <dl className={coinStyles.facts}>
+      <Fact label="Total supply">
+        <InspectValue value={supplyCaption(exact, terms.burnable)} label="full token amount">
+          <span className={coinStyles.supplyAmount}>{tokens(supply.total)}</span>
+        </InspectValue>
+      </Fact>
+      <Fact label="Sold in the presale">{tokens(supply.participants.amount)}</Fact>
+    </dl>
+    <p className={coinStyles.splitTitle}>Initial allocation</p>
+    <AllocationDonut label="Initial allocation" total={bpsShare(portions.reduce((sum, part) => sum + part.bps, 0))} portions={portions} />
+    {about}
+  </section>;
+}
+
+type DetailTab = Readonly<{ value: string; label: string; panel: ReactNode; coin?: boolean }>;
+
+/** Supply leads, as it does on every graduated coin; the presale's own record follows it. */
+function saleDetailTabs(props: TradingProps, about: ReactNode): DetailTab[] {
+  const { detail, claims, viewerEntry } = props;
+  const { presale: sale, terms } = detail;
+  const buyers = terms?.buyer_vesting || detail.buyer_vesting ? <BuyerVestingCard detail={detail} /> : null;
+  const vesting = detail.team_vesting ?? detail.vesting;
+  const tabs: (DetailTab | null | undefined | false)[] = [
+    terms && { value: "supply", label: "Supply", coin: true, panel: <SaleSupply sale={sale} terms={terms} about={about} /> },
+    { value: "history", label: "Presale", coin: true, panel: <PresaleRecord {...props} /> },
+    viewerEntry?.mine && claims ? { value: "allocation", label: `Your ${sale.symbol.replace(/^\$/, "")}`, panel: claims } : null,
+    vesting && { value: "team", label: detail.team_vesting ? "Team vesting" : "Vesting", panel: <TradingVesting detail={detail} /> },
+    { value: "terms", label: "Terms", panel: <>
+      <SaleTermsCard detail={detail} />
+      <RulesCard detail={detail} />
+      {buyers}
+    </> },
+  ];
+  return tabs.filter((tab): tab is DetailTab => Boolean(tab));
+}
+
+/** About, built as a curve coin's: a heading over one hairline, then the creator's words. */
+function SaleAbout({ name, tagline }: Readonly<{ name: string; tagline: string | undefined }>) {
+  if (!tagline) return null;
+  return <section className={coinStyles.projectDescription}>
+    <h3 className={coinStyles.splitTitle}>About {name}</h3>
+    <p>{tagline}</p>
+  </section>;
+}
+
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
-  const { detail, metadata, claims, viewerEntry, position } = props;
+  const { detail, metadata, viewerEntry, position } = props;
   const { presale: sale, terms } = detail;
   const [selected, select] = useState<string | null>(null);
   const historyLink = useSearchParams()?.get("tab") === "activity";
-  const buyers = terms?.buyer_vesting || detail.buyer_vesting ? <BuyerVestingCard detail={detail} /> : null;
-  const personal = viewerEntry?.mine && claims;
-  const tabs: { value: string; label: string; panel: ReactNode }[] = [
-    { value: "history", label: "Presale", panel: <PresaleRecord {...props} /> },
-  ];
-  if (personal) tabs.push({ value: "allocation", label: `Your ${sale.symbol.replace(/^\$/, "")}`, panel: claims });
-  if (terms) tabs.push({ value: "tokens", label: "Tokenomics", panel: <>
-    <TokenomicsCard sale={sale} terms={terms} />
-    <MoneyCard sale={sale} terms={terms} />
-  </> });
-  if (detail.team_vesting || detail.vesting) tabs.push({
-    value: "team", label: detail.team_vesting ? "Team vesting" : "Vesting", panel: <TradingVesting detail={detail} />,
-  });
-  tabs.push({ value: "terms", label: "Terms", panel: <>
-    <SaleTermsCard detail={detail} />
-    <RulesCard detail={detail} />
-    {buyers}
-  </> });
-  const preferred = selected ?? (!historyLink && hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : "history");
-  const active = tabs.some(tab => tab.value === preferred) ? preferred : "history";
+  // About sits at the foot of Supply, as on a curve coin; without a Supply tab it stays under the tabs.
+  const about = <SaleAbout name={sale.name} tagline={metadata?.tagline?.trim()} />;
+  const tabs = saleDetailTabs(props, about);
+  const fallback = tabs[0]!.value;
+  const preferred = selected ?? (!historyLink && hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : fallback);
+  const active = tabs.some(tab => tab.value === preferred) ? preferred : fallback;
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover, false)}
     {position}
-    <CoinDetailTabs scrollable value={active} onChange={select} tabs={tabs.map(tab => ({
-      ...tab, panel: <div className={cx("presale-panel sale-card")}>{tab.panel}</div>,
+    <CoinDetailTabs scrollable value={active} onChange={select} tabs={tabs.map(({ coin, ...tab }) => ({
+      ...tab, panel: coin ? tab.panel : <div className={cx("presale-panel sale-card")}>{tab.panel}</div>,
     }))} />
-    {metadata?.tagline?.trim() && <section className={cx("presale-description")}>
-      <h2>About {sale.name}</h2>
-      <p className={cx("plain")}>{metadata.tagline.trim()}</p>
-    </section>}
+    {!terms && about}
   </section>;
+}
+
+type Sale = SocialPresaleDetail["presale"];
+
+function poolKeyOf(pool: HomeCoinMarket["pool"] | undefined): VenuePoolKey | null {
+  if (!pool) return null;
+  const key = `${pool.venue}:${pool.id}`;
+  return MIGRATOR_POOL_KEY.test(key) ? key as VenuePoolKey : null;
+}
+
+/**
+ * A graduated presale's Trades tab: the pool's whole trade history, paged with Show more, through the
+ * same list a graduated curve coin and a listed coin use. The sale's own 24-hour feed (`SaleTrades`)
+ * stays for a venue the indexer cannot key, and keeps feeding the chart's last trade and markers.
+ *
+ * The market read shares the chart's cache entry, so opening Trades adds only the pool's trade pages.
+ */
+function SalePoolTrades({ sale }: Readonly<{ sale: Sale }>) {
+  const read = useQuery({
+    queryKey: [...queryKeys.home.all, "market", sale.sale_token],
+    queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
+    staleTime: PUBLIC_STALE_MS,
+  }, useAppQueryClient());
+  const market = read.data?.coin_type === sale.sale_token ? read.data : null;
+  const poolKey = poolKeyOf(market?.pool);
+  if (read.isPending) return <TradeListSkeleton />;
+  if (!market || !poolKey) return <SaleTrades sale={sale} />;
+  return <PoolTrades key={poolKey} sale={sale} market={market} poolKey={poolKey} />;
+}
+
+function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: HomeCoinMarket; poolKey: VenuePoolKey }>) {
+  const liveScreen = useLiveScreen();
+  const poolKeys = useMemo(() => [poolKey], [poolKey]);
+  const quote = useMemo(() => ({ coinType: market.quote.type, symbol: market.quote.symbol, decimals: market.quote.decimals }),
+    [market.quote.type, market.quote.symbol, market.quote.decimals]);
+  const tape = useSharedCoinTape(sale.sale_token, poolKey, liveScreen);
+  const trades = useIndexedPoolTradeView(poolKeys, poolKey, tape);
+  const solid = useIndexedPoolSolid(sale.sale_token, poolKeys, quote, liveScreen && !tape.live);
+  const cue = latestCoinTapeCue(tape, indexedHistoryCue(trades.historyHead, quote), solid);
+  const units = {
+    coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), iconUrl: sale.icon_url, memeDecimals: market.decimals,
+    quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
+  };
+  return <IndexedPoolTrades trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />;
 }
 
 function TradingSale(props: TradingProps) {
@@ -1332,7 +1472,7 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
-            activity={() => <CoinTradingActivity {...activity} trades={<SaleTrades sale={sale} />}
+            activity={() => <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
               posts={<CoinPosts detail={detail} nowMs={nowMs} />} />} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
