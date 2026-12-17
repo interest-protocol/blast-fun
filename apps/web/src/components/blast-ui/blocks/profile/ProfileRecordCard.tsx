@@ -7,6 +7,9 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
+import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { AssetResults } from "./AssetResults.tsx";
 import type { MouseEventHandler } from "react";
@@ -16,11 +19,11 @@ import type { PeriodPnl, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
+import { canCreatePnlCard, pnlFigure, pricedTotals, unvaluedCoins } from "./pnl-model.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
-/** What the figure counts, said on the label rather than left for the reader to assume. */
-const LABEL = "Blast PnL · Since launch";
+/** The range, first and plain; what the figure counts sits behind the info tap. */
+const LABEL = "PnL · All time";
 
 /**
  * Money waiting to be taken keeps its cents, so this is not `bxUsdExact`, which drops `.00` from a
@@ -50,23 +53,28 @@ function readFailure(read: Loadable<unknown>) {
 }
 
 function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period) {
+  const lifetime = pnl.status === "ready" ? pnl.value : null;
   if (period && period.range !== "all") {
     const { result } = period;
     const slice = result.status === "ready" ? result.value : null;
     const total = pnlFigure(slice?.total_usd ?? null, hidden);
     const realized = pnlFigure(slice?.realized_usd ?? null, hidden);
     const unrealized = pnlFigure(slice?.unrealized_change_usd ?? null, hidden);
+    // The period walks every coin together, so one coin without a dollar value leaves it without a total.
+    const unvalued = slice && slice.total_usd === null ? unvaluedCoins(lifetime) : null;
     return { slice, total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
-      failed: readFailure(result), value: null };
+      failed: readFailure(result), value: null, excluded: [], unvalued };
   }
-  const value = pnl.status === "ready" ? pnl.value : null;
-  const total = pnlFigure(value?.totals.total_usd ?? null, hidden);
-  const realized = pnlFigure(value?.totals.realized_usd ?? null, hidden);
-  const unrealized = pnlFigure(value?.totals.unrealized_usd ?? null, hidden);
+  const value = lifetime;
+  const priced = value ? pricedTotals(value) : null;
+  const totals = priced?.totals ?? value?.totals;
+  const total = pnlFigure(totals?.total_usd ?? null, hidden);
+  const realized = pnlFigure(totals?.realized_usd ?? null, hidden);
+  const unrealized = pnlFigure(totals?.unrealized_usd ?? null, hidden);
   const syncing = value?.wallet_sync.status === "syncing";
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
-  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null };
+  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], unvalued: null };
 }
 
 function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCallsign: string) {
@@ -81,10 +89,43 @@ function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCalls
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
 }
 
+function rangeName(range: Range) {
+  return range === "1w" ? "7 days" : range === "1m" ? "30 days" : "All time";
+}
+
 function recordLabel(own: boolean, period?: Period) {
-  if (!own) return LABEL;
-  if (!period || period.range === "all") return LABEL + " · All linked wallets";
-  return "Blast PnL · " + (period.range === "1w" ? "7 days" : "30 days") + " · All linked wallets";
+  return own && period ? "PnL · " + rangeName(period.range) : LABEL;
+}
+
+function scopeTip(own: boolean) {
+  const note = "Trades in coins launched on Blast, across " + (own ? "all your" : "their") + " linked wallets. Gas isn’t counted.";
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.scope} render={<IconButton variant="ghost" size="sm" aria-label="What this PnL counts" />}><InfoIcon /></KitPopoverTrigger>
+    <KitPopoverNote>{note}</KitPopoverNote>
+  </KitPopover>;
+}
+
+function coinList(symbols: readonly string[]) {
+  return symbols.length <= 2 ? symbols.join(" and ") : symbols.slice(0, 2).join(", ") + " and " + (symbols.length - 2) + " more";
+}
+
+/** The coins a total leaves out, named on a badge; the reason is one tap away. */
+function excludedFlag({ excluded }: ReturnType<typeof recordState>) {
+  if (excluded.length === 0) return null;
+  const one = excluded.length === 1;
+  const note = coinList(excluded) + (one ? " has" : " have") + " a trade without a dollar value, so " + (one ? "it is" : "they are") + " left out of this total.";
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.excluded}>Excludes {coinList(excluded)}</KitPopoverTrigger>
+    <KitPopoverNote>{note}</KitPopoverNote>
+  </KitPopover>;
+}
+
+/** Why a range has no figure, in the headline's place, instead of an empty card. */
+function unavailableStatus({ unvalued }: ReturnType<typeof recordState>, period?: Period) {
+  if (!unvalued || !period) return null;
+  const range = period.range === "1w" ? "7-day" : "30-day";
+  if (unvalued.length === 0) return "No " + range + " total yet. Select All for your lifetime PnL.";
+  return "No " + range + " total: " + coinList(unvalued) + (unvalued.length === 1 ? " has" : " have") + " a trade without a dollar value.";
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
@@ -111,9 +152,9 @@ function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordSt
   const open = unrealized.text !== NO_VALUE;
   if (!booked && !open) return null;
   return <>
-    {booked ? <b>Realized {realized.text}</b> : null}
+    {booked ? <span>Realized <b>{realized.text}</b></span> : null}
     {booked && open ? " · " : null}
-    {open ? <b>{ranged ? "Change in unrealized" : "Unrealized"} {unrealized.text}</b> : null}
+    {open ? <span>{ranged ? "Change in unrealized" : "Unrealized"} <b>{unrealized.text}</b></span> : null}
   </>;
 }
 
@@ -166,7 +207,10 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       amount={headline(record)}
       claim={claimRow}
       label={recordLabel(own, period)}
+      scope={scopeTip(own)}
       note={hidden ? null : note}
+      status={hidden || waiting ? null : unavailableStatus(record, selected)}
+      flag={hidden || waiting ? null : excludedFlag(record)}
       second={breakdown(record, Boolean(selected))}
       tone={waiting ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}

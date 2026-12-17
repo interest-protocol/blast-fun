@@ -150,6 +150,20 @@ test("the selected interval is independent of the lifetime result", () => {
   assert.doesNotMatch(fallback, /170\.00|PnL card/);
 });
 
+test("a coin without a dollar value is left out and named, not allowed to blank the record", () => {
+  const unvalued = { presale_id: null, launch_id: `0x${"c".repeat(64)}`, coin_type: "0xc::coin::QSUI", symbol: "QSUI", icon_url: null,
+    tracked_balance: "5", basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
+  const pnl = { ...PROFILE_PNL, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...PROFILE_PNL.assets, unvalued] };
+  const screen = (period: NonNullable<ProfileScreenData["period"]>) => at(<ProfileScreen data={{ ...OWN, pnl: { status: "ready", value: pnl }, period }}
+    nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  const all = text(screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} }));
+  assert.match(all, /−\$170\.00Realized −\$130\.00 · Unrealized −\$40\.00Excludes QSUI/);
+  const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
+  const empty = text(screen({ range: "1w", result: { status: "ready", value: week }, setRange: () => {}, retry: () => {} }));
+  assert.match(empty, /PnL · 7 days.*No 7-day total: QSUI has a trade without a dollar value\./);
+  assert.doesNotMatch(empty, /Excludes|170\.00/);
+});
+
 test("one's own profile: Edit and Share, account navigation, the record and the sections", () => {
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(text(html), /EditShare/);
@@ -158,7 +172,7 @@ test("one's own profile: Edit and Share, account navigation, the record and the 
   assert.match(html, /href="#invites"/);
   assert.match(html, /href="#claims"/);
   assert.match(html, /href="#vesting"/);
-  assert.match(text(html), /Blast PnL · Since launch/);
+  assert.match(text(html), /PnL · All time/);
   assert.match(text(html), /TradesPortfolioPresalesPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
@@ -201,5 +215,5 @@ test("a visitor sees no record unless the account made its portfolio public", ()
   const closed = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
   assert.doesNotMatch(text(closed), /PnL/);
   const open = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(text(open), /Blast PnL · Since launch/);
+  assert.match(text(open), /PnL · All time/);
 });

@@ -158,14 +158,20 @@ export function ProfileIdentity({
  * something is owed.
  */
 export function ProfileRecord({
-  label, amount, tone = null, second, note, claim, range, action, details,
+  label, scope, amount, tone = null, second, flag, status, note, claim, range, action, details,
 }: Readonly<{
   label: string;
+  /** A tap that says what the figure counts, beside the label. */
+  scope?: ReactNode;
   /** The headline figure, already formatted ("+$18.40"), or a placeholder while it loads. */
   amount: ReactNode;
   tone?: "up" | "down" | null;
   /** Realized and unrealized, under the headline. */
   second?: ReactNode;
+  /** A tappable badge under the figures: what the figure leaves out. */
+  flag?: ReactNode;
+  /** One sentence in the headline's place when the range has no figure, saying why. */
+  status?: ReactNode;
   /** One quiet line: what the figure could not count. */
   note?: ReactNode;
   /** "To claim $32.00" and its one action; drawn only when there is something to claim. */
@@ -183,9 +189,11 @@ export function ProfileRecord({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img alt="" className={styles.recordArt} src={recordArt} />
         <div>
-          <div className={styles.lab}>{label}</div>
+          <div className={styles.lab}>{label}{scope}</div>
           {amount != null ? <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div> : null}
+          {status && amount == null ? <p className={styles.recStatus}>{status}</p> : null}
           {second ? <div className={styles.second}>{second}</div> : null}
+          {flag ? <div className={styles.flag}>{flag}</div> : null}
         </div>
         {range ?? action}
       </div>

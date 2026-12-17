@@ -4,9 +4,14 @@ import { useState } from "react";
 import { SampleDialog } from "./PnlCardButton.example.client.tsx";
 import { ProfileRecordCard } from "./ProfileRecordCard.tsx";
 import { pnl } from "./example-pnl.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-export function ExampleRecord({ missingPeriod = false }: { missingPeriod?: boolean }) {
-  const [range, setRange] = useState<"1w" | "1m" | "all">(missingPeriod ? "1w" : "all");
+/** A coin whose trade has no dollar value: the lifetime total leaves it out, and the ranges cannot total. */
+const unvalued: SocialPnl = { ...pnl, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...pnl.assets,
+  { presale_id: null, launch_id: "0x" + "c".repeat(64), coin_type: "0xc::coin::QSUI", symbol: "QSUI", icon_url: null, tracked_balance: "5", basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null }] };
+
+export function ExampleRecord({ missingPeriod = false, unpriced = false }: { missingPeriod?: boolean; unpriced?: boolean }) {
+  const [range, setRange] = useState<"1w" | "1m" | "all">(missingPeriod || unpriced ? "1w" : "all");
   const period = range === "1w" ? "1w" as const : "1m" as const;
   const days = period === "1w" ? 7 : 30;
   const end = 1789448400000;
@@ -14,7 +19,8 @@ export function ExampleRecord({ missingPeriod = false }: { missingPeriod?: boole
     period, start_ms: end - days * 86_400_000, end_ms: end,
     total_usd: "12.00", realized_usd: "0.00", unrealized_change_usd: "12.00",
     capital_usd: "40.00", daily_usd: Array.from({ length: days + 1 }, (_, day) => (12 * day / days).toFixed(2)),
+    ...(unpriced ? { total_usd: null, realized_usd: null, unrealized_change_usd: null, capital_usd: null } : {}),
   } };
   return <SampleDialog><ProfileRecordCard ownerCallsign="kai" claimable="32.00" own hidden={false}
-    period={{ range, setRange, result: missingPeriod ? { status: "none" } : result, retry: () => setRange("all") }} pnl={{ status: "ready", value: pnl }} /></SampleDialog>;
+    period={{ range, setRange, result: missingPeriod ? { status: "none" } : result, retry: () => setRange("all") }} pnl={{ status: "ready", value: unpriced ? unvalued : pnl }} /></SampleDialog>;
 }
