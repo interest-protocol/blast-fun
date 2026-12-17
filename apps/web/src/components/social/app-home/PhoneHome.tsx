@@ -51,7 +51,7 @@ import {
 } from "./phone-home-model";
 import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
-import { useTickerHint } from "./use-ticker-hint.ts";
+import { useAnnounceTickerHint, useTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
 import { useTapeNames } from "../buy-alerts/tape-names";
 import { useKeptTrade } from "./use-kept-trade";
@@ -336,6 +336,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { choices } = home;
   const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
   const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  useAnnounceTickerHint(announcement);
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);

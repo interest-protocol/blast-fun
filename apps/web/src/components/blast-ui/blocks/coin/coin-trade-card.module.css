@@ -1,0 +1,141 @@
+/*
+ * The coin page's one trade card: side tabs, order-type row, the pair, costs, action. Every coin
+ * renders it, whatever trades the coin underneath, so these are the only rules for its boxes.
+ */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The action is a pill on every coin. */
+.card [data-ui-variant="primary"] { --control-radius: 62.4375rem; }
+
+/* Market · Limit · DCA keeps its row on every coin, so the pay box starts at one height everywhere. */
+.modes { min-block-size: 2.25rem; }
+
+/* What you pay over what you get, close together, as one pair. */
+.swapPair { display: flex; flex-direction: column; gap: 0.5rem; }
+
+/*
+ * A side's box: 16px corners, 16px in, 8px between its lines. The pay box is the field: a hairline
+ * at rest and the 2px focus ring inside it while the amount is focused.
+ */
+.amt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: var(--rd-f);
+  background: transparent;
+  cursor: var(--blast-cursor-text, text);
+}
+/* Over the kit field's edge: one hairline at rest, whatever the field's state; the balance line carries the tone. */
+.swapPair .amt:not(.amtOut):not(:focus-within) { box-shadow: inset 0 0 0 1px var(--hair-2); }
+.amt:has(input:disabled) { cursor: var(--blast-cursor-blocked, not-allowed); }
+.amt:has(input:focus-visible) { box-shadow: inset 0 0 0 0.125rem var(--focus-color, var(--ink)); }
+.amt label { cursor: inherit !important; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+
+/* What you get is a read-out, not a field: a quiet fill, no edge, a smaller figure, inset as the pay box so both figures start on one line. */
+.amt.amtOut {
+  gap: 0.125rem;
+  padding: 0.25rem 1rem;
+  border-radius: var(--rd-l);
+  background: var(--card);
+  box-shadow: none;
+  cursor: var(--blast-cursor-arrow, default);
+}
+.amtOut .lbl { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+
+/* The label and the balance at either end, 12px muted; the pay line keeps the balance's height before it lands. */
+.amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+[data-trade-panel="pay"] > .amtTop { min-height: 1.5rem; }
+.amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
+.amtTop > span:last-child { min-width: 0; text-align: right; }
+/* An inspectable balance keeps the line's height, so a coin with one lines up with a coin without. */
+.amtTop [data-inspect-value] { padding-block: 0; }
+
+/* The amount and its coin on one row, at the coin picker's 44px. */
+.amtRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
+[data-blast-ui] .amt .amtRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--amount-font-size, 2.125rem);
+  font-weight: 600;
+  line-height: 2.75rem;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+[data-blast-ui] .amt .amtRow input:focus-visible { box-shadow: none; }
+.amtOut .amtRow > button { padding-inline: 0.5rem; }
+
+.amtVal {
+  display: block;
+  font-size: min(var(--amount-font-size, 1.25rem), 1.25rem);
+  font-weight: 600;
+  line-height: 1.75rem;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.amtVal.zero { color: var(--muted); }
+/* The last answer, faint, while the current amount is asked. */
+.amtVal.pending, .amtFoot .pending { color: var(--faint); }
+
+/* The dollar line, held at its height when there is no dollar value. */
+.amtFoot { display: flex; justify-content: space-between; min-block-size: 1.125rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.amtFoot > span { min-width: 0; overflow-wrap: anywhere; }
+.amtFoot > span:first-child { min-block-size: 1.125rem; }
+
+.panel { min-width: 0; }
+
+/* The pay side's presets sit inside its box, under the dollar line. */
+.panel > [data-ui-presets], .panel > [role="group"] { margin-block-start: 0.25rem; }
+
+/* The balance beside its label: the figure on one line, held to its ticker. */
+.balance { min-width: 0; text-align: right; }
+.balance[data-tone="down"] { color: var(--down); }
+.balFigure { white-space: nowrap; }
+
+/* A fixed coin: the picker's 44px height and 26px face without the press, on the box's right edge. */
+.fixedCoin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  margin-inline-start: auto;
+  padding-inline: 0.5rem 0;
+  font-weight: 600;
+}
+.fixedCoin :global([data-coin-mark][data-coin-size="28"]) { width: 1.625rem; height: 1.625rem; }
+.tokSymbol { max-width: 5.25rem; font-size: 0.9375rem; }
+
+/* On a phone the action docks to the trade sheet's bottom edge, the same dock every sheet uses. */
+.dock { composes: dock from "../../Sheet.module.css"; }
+
+@media (min-width: 761px) and (pointer: fine) {
+  .swapPair { gap: 0.75rem; }
+}
+@media (max-width: 760px) {
+  /* Docked in the phone sheet, the read-out sits on the sheet's raised fill. */
+  [data-trade-dock] .amtOut { background: var(--raised); }
+}
+/* On touch the amount keeps its size at rest as well as in focus, and the balance answers a 44px target. */
+@media (pointer: coarse) {
+  [data-blast-ui] .amtRow.amtRow input { font-size: max(1rem, var(--amount-font-size, 2.125rem)); }
+  .amt[data-trade-panel="pay"] { row-gap: 0.75rem; }
+  .amtTop [data-inspect-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
+}
+@media (max-width: 365px) {
+  .amtRow { --amount-max-size: 1.75rem; }
+}

@@ -53,9 +53,24 @@ export function goldHint(hint: Pick<TickerHint, "kind" | "tier">): boolean {
   return hint.kind === "bonded" || (hint.kind === "bonding" && hint.tier >= 9_000) || (hint.kind === "cap" && hint.tier >= 1_000_000);
 }
 
-function markOf(marks: readonly number[], value: number | null): number {
-  if (value === null || !Number.isFinite(value)) return 0;
+/** The highest mark `value` has reached (0 for none), or null when the value is not known. */
+function markOf(marks: readonly number[], value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
   return marks.findLast((mark) => value >= mark) ?? 0;
+}
+
+/** The higher of two marks, either of which may be unknown. */
+function higher(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  return b === null ? a : Math.max(a, b);
+}
+
+/**
+ * Whether a mark was crossed. Both sides must be known: a figure the feed only now reports (a count
+ * the read did not carry) is a catch-up on where the coin already was, not news.
+ */
+function rose(was: number | null, next: number | null): next is number {
+  return was !== null && next !== null && next > was;
 }
 
 function usdOf(text: string | null | undefined): number | null {
@@ -78,16 +93,27 @@ function buys5m(coin: HomeLaneCoin, now: number): number | null {
   return coin.s.n?.["5m"]?.[0] ?? null;
 }
 
-function bonded(coin: HomeLaneCoin): boolean {
+/** Whether the coin's curve has completed, or null when the feed reports neither its stage nor its progress. */
+function bonded(coin: HomeLaneCoin): boolean | null {
   const { l, p } = coin.s;
-  return l === "migration_ready" || l === "migrated" || (coin.cl !== null && p !== null && p >= 10_000);
+  if (l === "migration_ready" || l === "migrated") return true;
+  if (coin.cl !== null && p !== null) return p >= 10_000;
+  return l === null ? null : false;
 }
 
-type Seen = { bond: number; bonded: boolean; cap: number; rush: number; volume: number; launchOpen: boolean };
+/** Either known completion wins; unknown stays unknown. */
+function either(a: boolean | null, b: boolean | null): boolean | null {
+  return a === true || b === true ? true : a ?? b;
+}
+
+/** Each mark a coin has reached; null where the feed has not reported the figure. */
+type Seen = { k: number; t: number; bond: number | null; bonded: boolean | null; cap: number | null; rush: number | null; volume: number | null; launchOpen: boolean };
 
 function seenOf(coin: HomeLaneCoin, now: number, launchOpen: boolean): Seen {
   const curve = coin.cl !== null && coin.s.l !== "migrated";
   return {
+    k: coin.s.k,
+    t: coin.s.t,
     bond: curve ? markOf(BONDING_MARKS, coin.s.p) : 0,
     bonded: bonded(coin),
     cap: markOf(CAP_MARKS, usdOf(coin.s.m)),
@@ -105,26 +131,29 @@ function hintCoin(coin: HomeLaneCoin): TickerHint["coin"] {
 /** Where a coin stands after a frame that cannot raise hints: the marks already passed stay passed. */
 function baseline(was: Seen | undefined, next: Seen): Seen {
   if (!was) return next;
-  return { ...next, bond: Math.max(was.bond, next.bond), cap: Math.max(was.cap, next.cap), bonded: was.bonded || next.bonded, launchOpen: was.launchOpen && next.launchOpen };
+  return { ...next, bond: higher(was.bond, next.bond), cap: higher(was.cap, next.cap), bonded: either(was.bonded, next.bonded), launchOpen: was.launchOpen && next.launchOpen };
 }
 
 /** The marks a fresh frame crossed: bonded or a bonding mark, then market cap, buys and volume. */
-function crossed(was: Seen, next: Seen, make: (kind: TickerHintKind, tier: number) => TickerHint): TickerHint[] {
+function crossed(was: Seen, next: Seen, make: (kind: TickerHintKind, tier: number, occurrence?: number) => TickerHint): TickerHint[] {
   const hints: TickerHint[] = [];
-  if (next.bonded && !was.bonded) hints.push(make("bonded", 10_000));
-  else if (next.bond > was.bond) hints.push(make("bonding", next.bond));
-  if (next.cap > was.cap) hints.push(make("cap", next.cap));
-  if (next.rush > was.rush) hints.push(make("rush", next.rush));
-  if (next.volume > was.volume) hints.push(make("volume", next.volume));
+  // Like `rose`, completion is news only when the coin was known not to have completed.
+  if (next.bonded === true && was.bonded === false) hints.push(make("bonded", 10_000));
+  else if (rose(was.bond, next.bond)) hints.push(make("bonding", next.bond));
+  if (rose(was.cap, next.cap)) hints.push(make("cap", next.cap));
+  // A five-minute mark can be crossed again once the window cools; the checkpoint names each crossing.
+  if (rose(was.rush, next.rush)) hints.push(make("rush", next.rush, next.k));
+  if (rose(was.volume, next.volume)) hints.push(make("volume", next.volume, next.k));
   return hints;
 }
 
 /** Where a coin stands after a live frame. The five-minute marks follow the window down, so a coin that cools and heats again is news again. */
 function settle(was: Seen, next: Seen, fresh: boolean, launchOpen: boolean): Seen {
   return {
-    bond: Math.max(was.bond, next.bond), bonded: was.bonded || next.bonded, cap: Math.max(was.cap, next.cap),
-    rush: fresh || next.rush < was.rush ? next.rush : was.rush,
-    volume: fresh || next.volume < was.volume ? next.volume : was.volume,
+    k: next.k, t: next.t,
+    bond: higher(was.bond, next.bond), bonded: either(was.bonded, next.bonded), cap: higher(was.cap, next.cap),
+    rush: fresh || rose(next.rush, was.rush) ? next.rush : was.rush,
+    volume: fresh || rose(next.volume, was.volume) ? next.volume : was.volume,
     launchOpen,
   };
 }
@@ -147,23 +176,46 @@ export function tickerHintWatch() {
   function step(lane: AppHomeColumn, coin: HomeLaneCoin, live: boolean, since: number, now: number): TickerHint[] {
     const key = statKey(coin.coin);
     const was = seen.get(key);
-    const young = coin.born !== null && now - coin.born < LAUNCH_WINDOW_MS;
-    const next = seenOf(coin, now, was ? was.launchOpen && young : live && lane === "new" && young);
-    const fresh = live && was !== undefined && coin.s.t >= Math.max(since, now - FRESH_MS) && coin.s.t <= now + 1_000;
+    if (was && older(coin, was)) return [];
+    const next = seenOf(coin, now, launchOpen(coin, was, lane === "new" && live, now));
+    const fresh = live && was !== undefined && observedNow(coin, since, now);
     const launch = next.launchOpen && (fresh || !was) ? launchHint(coin, key, now) : null;
     if (!was || !live) {
       remember(key, { ...baseline(was, next), launchOpen: next.launchOpen && !launch });
       return launch ? [launch] : [];
     }
     remember(key, settle(was, next, fresh, next.launchOpen && !launch));
-    const make = (kind: TickerHintKind, tier: number): TickerHint => ({ id: `${key}:${kind}:${tier}`, key, kind, tier, atMs: now, coin: hintCoin(coin) });
-    const hints = fresh ? crossed(was, next, make) : [];
+    const hints = fresh ? crossed(was, next, hintMaker(coin, key, now)) : [];
     return launch ? [...hints, launch] : hints;
   }
   return (lane: AppHomeColumn, before: HomeLaneView | undefined, after: HomeLaneView, since: number | null, now: number): TickerHint[] => {
     const live = before !== undefined && since !== null;
     return [...after.coins.values()].flatMap((coin) => step(lane, coin, live, since ?? 0, now));
   };
+}
+
+/** Whether a coin may still be a launch: born in the last few minutes, and first seen arriving in New live. */
+function launchOpen(coin: HomeLaneCoin, was: Seen | undefined, arrivedLive: boolean, now: number): boolean {
+  const young = coin.born !== null && now - coin.born < LAUNCH_WINDOW_MS;
+  return young && (was ? was.launchOpen : arrivedLive);
+}
+
+/** The coin's figures were observed during this subscription, recently enough to be news. */
+function observedNow(coin: HomeLaneCoin, since: number, now: number): boolean {
+  return coin.s.t >= Math.max(since, now - FRESH_MS) && coin.s.t <= now + 1_000;
+}
+
+/** A coin can sit in two lanes; an older copy of its figures (as `mergeLaneCoinStats` orders them) is not news and must not re-arm a mark. */
+function older(coin: HomeLaneCoin, was: Seen): boolean {
+  return coin.s.k < was.k || (coin.s.k === was.k && coin.s.t < was.t);
+}
+
+/** One-time marks keep one id; a five-minute crossing adds its checkpoint, so each crossing is its own event. */
+function hintMaker(coin: HomeLaneCoin, key: string, now: number) {
+  return (kind: TickerHintKind, tier: number, occurrence?: number): TickerHint => ({
+    id: occurrence === undefined ? `${key}:${kind}:${tier}` : `${key}:${kind}:${tier}:${occurrence}`,
+    key, kind, tier, atMs: now, coin: hintCoin(coin),
+  });
 }
 
 function launchHint(coin: HomeLaneCoin, key: string, now: number): TickerHint | null {
@@ -197,8 +249,9 @@ export type HintQueue = Readonly<{
 
 export const EMPTY_HINTS: HintQueue = { queue: [], lastAt: -Infinity, coins: new Map(), ids: new Set() };
 
+/** Stronger kind first, then the higher mark of one kind (90% over 50%), then the earlier. */
 function order(a: TickerHint, b: TickerHint) {
-  return PRIORITY[b.kind] - PRIORITY[a.kind] || a.atMs - b.atMs;
+  return PRIORITY[b.kind] - PRIORITY[a.kind] || (a.kind === b.kind ? b.tier - a.tier : 0) || a.atMs - b.atMs;
 }
 
 /** Queues new hints: each id once, one per coin (the strongest), the coin's minute respected, the queue short. */

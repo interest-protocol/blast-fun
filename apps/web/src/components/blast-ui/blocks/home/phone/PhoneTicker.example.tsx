@@ -1,5 +1,5 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { ArrivingTickerExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
+import { ArrivingTickerExample, HintLifecycleExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerMover } from "./PhoneTicker.tsx";
 import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
@@ -72,6 +72,7 @@ const examples: KitExample[] = [
     height: 96,
     render: () => <PhoneTicker buy={RHO} hint={WORST_HINT} />,
   },
+  { id: "phone-ticker-hint-live", title: "Ticker, a market event takes the pill, a stronger one follows, then the trade returns (3 s each)", frame: "phone", height: 60, render: () => <HintLifecycleExample first={RHO} /> },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },
   {
     id: "phone-ticker-arrives",
