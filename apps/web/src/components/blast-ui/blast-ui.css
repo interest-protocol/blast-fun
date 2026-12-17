@@ -907,6 +907,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --art-edge: #2c2c36;
   --art-glass: rgb(10 10 13 / 76%);
   --art-ground: #18181e;
+  /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
+  --art-pink: #ff80b8;
   --bg-tint-94: color-mix(in srgb, var(--bg) 94%, transparent);
   --black-60: rgba(0,0,0, 0.6);
   --board-tile-bg: var(--c-fill-hi, #232329);
