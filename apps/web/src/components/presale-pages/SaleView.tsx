@@ -48,7 +48,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
-import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
+import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -100,6 +100,7 @@ import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coi
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
+import { shareSale } from "./share-sale.ts";
 
 /** "See all" in the right column asks the page to show the Backers tab with "Following only" on. */
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
@@ -241,17 +242,6 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
       toast("Copying isn't allowed here");
     }
   }
-  async function share() {
-    if (typeof navigator.share !== "function") {
-      await copy(url, "Link copied");
-      return;
-    }
-    try {
-      await navigator.share({ url, title: `${sale.name} on Blast` });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) toast("Sharing isn't allowed here");
-    }
-  }
   return (
     <span className={cx("sale-links-menu")}>
       <BlastMenu
@@ -268,7 +258,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
           disabled={watch.pending}
           onClick={watch.toggle}
         >{watchLabel}</BlastMenuItem> : null}
-        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={share}>Share…</BlastMenuItem>
+        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
       </BlastMenu>
@@ -1072,25 +1062,38 @@ function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presal
   );
 }
 
-/** Terms: the raise, the launch price with its FDV in the raise coin, the team's vesting and the pool's trading fee. */
+/**
+ * Terms: the raise, backers' entry and launch market caps in the raise coin
+ * (owner ruling, 2026-12-17: never lead with tiny per-token prices), the
+ * team's vesting and the pool's trading fee.
+ */
 export function SaleTermsCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { presale: sale, terms } = detail;
-  const launch = terms ? qp(quoteOf(sale), { usd: terms.launch_price_usd, quote: terms.launch_price_quote }) : null;
-  // The FDV at the launch price, in the raise coin (redesign gap 12); without it the row names the price alone.
-  const fdv = terms?.launch_fdv_quote ? `${qty(Number(terms.launch_fdv_quote))} ${sale.quote_symbol}` : null;
+  const entry = saleMcap(detail, terms?.presale_price_quote ?? null);
+  // The indexed FDV at the opening price when there is one, else the opening price times the supply.
+  const launch = terms?.launch_fdv_quote ? `${shortQty(Number(terms.launch_fdv_quote))}\u00a0${sale.quote_symbol}` : saleMcap(detail, terms?.launch_price_quote ?? null);
   // The migration pool's swap fee; an Aftermath sale, or a tier not indexed yet, has none and the row is omitted.
   const fee = terms?.trading_fee_ppm ?? null;
+  const planned = sale.phase === "cancelled" ? "Planned launch MCap" : "Launch MCap";
   return (
     <section aria-labelledby={`terms-${sale.presale_id.slice(-6)}`} className={cx("card sale-card")}>
       <div className={cx("sec-title")}><h2 id={`terms-${sale.presale_id.slice(-6)}`}>Terms</h2></div>
       <dl className={cx("kv")}>
         {sale.phase !== "trading" && <Row label="Raise">{saleMoney(sale, sale.target_usd, sale.target_atoms)}</Row>}
-        {launch ? <Row label={sale.phase === "cancelled" ? "Planned launch price" : "Launch price"}>{launch}{fdv ? ` · FDV ${fdv}` : null}</Row> : null}
+        {entry && sale.phase !== "trading" ? <Row label="Backers’ entry MCap">{entry}</Row> : null}
+        {launch ? <Row label={planned}>{launch}</Row> : null}
         {sale.phase !== "trading" && <TeamVestingRow detail={detail} />}
         {fee === null ? null : <Row label="Trading fee">{ppmPct(fee)}</Row>}
       </dl>
     </section>
   );
+}
+
+/** A per-token price in the raise coin times the total supply, compact in that coin ("556K USDC"); null without either. */
+function saleMcap(detail: SocialPresaleDetail, priceQuote: string | null): string | null {
+  const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
+  const price = priceQuote === null ? NaN : Number(priceQuote);
+  return supply === null || !(price > 0) ? null : `${shortQty(price * supply)}\u00a0${detail.presale.quote_symbol}`;
 }
 
 function aboutArtwork(sale: SocialPresaleDetail["presale"], cover: SocialSaleMetadata["cover"] | undefined, phone: boolean) {

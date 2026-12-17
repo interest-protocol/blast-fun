@@ -78,6 +78,14 @@ export const WORST_GRADUATED: readonly DesktopCoin[] = WORST_COINS.map((coin, n)
   spark: n % 3 === 0 ? undefined : n % 3 === 1 ? [1, 2] : GRADUATED_LANE[0]!.spark,
 }));
 
+/** Two presales raising now, as the lanes draw them: no price yet, so the raise sits where the market cap does. */
+export const PRESALE_NEW: DesktopCoin = worst("p-kelp", "KELP", "Kelp", {
+  progress: 18.4, age: "2h", links: { x: "#x" }, presale: { raised: "$1.8K", target: "$10K", backers: 23 },
+});
+export const PRESALE_BONDING: DesktopCoin = worst("p-tide", "TIDE", "Tidal", {
+  kind: "graduating", progress: 73.1, links: { x: "#x", web: "#web" }, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388 },
+});
+
 const examples: KitExample[] = [
   {
     // The New lane's first row on the board: Paper Moon, 24%, $0.0₅94, 3m, X, $9.4K, +6.0%.
@@ -115,6 +123,19 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 90,
     render: () => <RowsExample coins={GRADUATING_LANE.slice(0, 1)} lane="graduating" />,
+  },
+  {
+    // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.
+    id: "desktop-coin-row-presale",
+    title: "Presales beside curves: New at 18% and Bonding at 73% (commit only)",
+    frame: "desktop",
+    height: 240,
+    render: () => (
+      <>
+        <RowsExample coins={[NEW_LANE[0]!, PRESALE_NEW]} lane="new" />
+        <RowsExample coins={[GRADUATING_LANE[2]!, PRESALE_BONDING]} lane="graduating" />
+      </>
+    ),
   },
   {
     id: "desktop-coin-row-graduated",

@@ -75,7 +75,7 @@ test("R3-40-AC-1: the sale page reads the sale's own figures in SUI (raise, targ
   assert.match(words, /Average commit [0-9,.]+ SUI Median [0-9,.]+ SUI/);
   // Terms: the raise and the pool's opening price in SUI (75% of the 100,000 SUI target over the pool's 300M tokens);
   // the money's split and the rules in SUI.
-  assert.match(words, /Terms Raise 100,000 SUI Launch price 0\.00025 SUI/);
+  assert.match(words, /Terms Raise 100,000 SUI Backers’ entry MCap 222K SUI Launch MCap 250K SUI/);
   assert.match(words, /Where the money goes Of 100K SUI/);
   assert.match(words, /Liquidity pool 75% 75,000 SUI/);
   assert.match(words, /Per wallet 25 SUI to 5,000 SUI Can raise above target Tokens are split by share of commitments\. Excess payment is refunded\./);

@@ -156,6 +156,24 @@ const examples: KitExample[] = [
     ),
   },
   {
+    // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.
+    id: "phone-coin-row-presale",
+    title: "Presales beside curves: New at 18% and Bonding at 73% (commit only)",
+    frame: "phone",
+    height: 520,
+    render: () => (
+      <PhoneStage>
+        <StageSection>
+          <RowsExample rows={[
+            { coin: BOARD_NEW[0]!, lane: "new" },
+            { coin: { ...BOARD_NEW[1]!, key: "kelp", href: "#kelp", symbol: "KELP", name: "Kelp", progress: 18.4, priceUsd: null, marketCap: null, change: null, age: "2h", presale: { raised: "$1.8K", target: "$10K", backers: 23 } }, lane: "new", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
+            { coin: { ...BOARD_NEW[2]!, key: "tide", href: "#tide", symbol: "TIDE", name: "Tidal", kind: "graduating", progress: 73.1, priceUsd: null, marketCap: null, change: null, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388 } }, lane: "graduating", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
+          ]} />
+        </StageSection>
+      </PhoneStage>
+    ),
+  },
+  {
     id: "phone-coin-row-worst",
     title: "Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once",
     frame: "phone",

@@ -1281,6 +1281,19 @@ Independent filters for coins in this wallet and recent buys by followed traders
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
+### PresaleTag
+
+[blocks/home/PresaleTag.tsx](blocks/home/PresaleTag.tsx) · examples [blocks/home/PresaleTag.example.tsx](blocks/home/PresaleTag.example.tsx) · `/dev/ui#blocks/home/PresaleTag`
+
+The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px line as HOT so a tagged row keeps the height and alignment of its neighbours.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `presale-tag` | Presale tag beside the ticker | both |
+| `presale-lead` | Presale pill leading the fill on the meta line | both |
+| `presale-raise-sui` | Raise in SUI | both |
+| `presale-raise-usdc` | Raise in USDC | both |
+
 ### BridgeView
 
 [blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
@@ -1347,6 +1360,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
+| `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
@@ -1558,6 +1572,7 @@ A phone Home row.
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
+| `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
@@ -1904,6 +1919,19 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
+
+### CreatorStepCard
+
+[blocks/launch/CreatorStepCard.tsx](blocks/launch/CreatorStepCard.tsx) · examples [blocks/launch/CreatorStepCard.example.tsx](blocks/launch/CreatorStepCard.example.tsx) · `/dev/ui#blocks/launch/CreatorStepCard`
+
+The creator's own card on their presale: the stage as a status chip, one line on what happens next, and Share while it raises.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `creator-step-live` | Raising: share to fill it | both |
+| `creator-step-upcoming` | Before it opens | both |
+| `creator-step-funded` | Funded: the keeper launches | both |
+| `creator-step-closed` | Closed: settling | both |
 
 ### LaunchBalance
 

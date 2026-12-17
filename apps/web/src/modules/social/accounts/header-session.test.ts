@@ -71,8 +71,8 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.viewerLoading, false);
   assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
   assert.deepEqual(f.calls, [`privy:${did}`]);
-  // The seed carries the additive fields the page asks for: no Blast wallet here, so none signs.
-  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], signing_wallet: null } });
+  // The seed carries the additive fields the page asks for: no Blast wallet here, so no main wallet signs.
+  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], main_wallet: null, signing_wallet: null } });
   assert.doesNotMatch(JSON.stringify(result?.session), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
 });
 

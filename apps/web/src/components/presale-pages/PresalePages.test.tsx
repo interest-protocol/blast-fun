@@ -151,7 +151,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN/);
   assert.match(words, /Where the money goes Of 250K USDC Liquidity pool 75% 187,500 USDC/);
   assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Can raise above target Tokens are split by share of commitments\. Excess payment is refunded\. Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.match(words, /Terms Raise 250,000 USDC Launch price \$0\.000625 Team vesting Vests 12 mo, 3-mo cliff/);
+  assert.match(words, /Terms Raise 250,000 USDC Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
   const visitor = renderToStaticMarkup(<SideBox detail={mrdn} entry={null} now={FIXTURE_NOW} />);

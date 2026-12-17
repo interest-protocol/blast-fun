@@ -53,7 +53,7 @@ test("R3-90-AC-1 (the Sale board): Tokenomics beside Where the money goes, Rules
   const words = text(grid(html));
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN Liquidity pool Locked forever 30% 300M MRDN Team Vesting 20% 200M MRDN/);
   assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Can raise above target Tokens are split by share of commitments\. Excess payment is refunded\. Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.deepEqual(termsRows(html), ["Raise: 250,000 USDC", "Launch price: $0.000625", "Team vesting: Vests 12 mo, 3-mo cliff"]);
+  assert.deepEqual(termsRows(html), ["Raise: 250,000 USDC", "Backers’ entry MCap: 556K USDC", "Launch MCap: 625K USDC", "Team vesting: Vests 12 mo, 3-mo cliff"]);
   assert.doesNotMatch(words, /Value at presale price|Soft cap|Hard cap|Team unlocks/, "the old footers and team card fold into Rules and Terms");
 });
 
@@ -103,7 +103,7 @@ test("the Sale board's Terms: the migration pool's trading fee from millionths, 
   assert.equal(fee(2_500), "Trading fee: 0.25%");
   assert.equal(fee(10_000), "Trading fee: 1%");
   assert.equal(fee(500), "Trading fee: 0.05%");
-  assert.deepEqual(termsRows(render({ ...mrdn, terms: { ...mrdn.terms!, trading_fee_ppm: 2_500 } })).map((row) => row.split(":")[0]), ["Raise", "Launch price", "Team vesting", "Trading fee"]);
+  assert.deepEqual(termsRows(render({ ...mrdn, terms: { ...mrdn.terms!, trading_fee_ppm: 2_500 } })).map((row) => row.split(":")[0]), ["Raise", "Backers’ entry MCap", "Launch MCap", "Team vesting", "Trading fee"]);
   assert.equal(fee(null), null);
   assert.equal(fee(undefined), null);
 });

@@ -10,7 +10,7 @@ import { WalletChoices, type LinkWallets } from "./LinkWalletSheet";
 import styles from "./LinkWalletSheet.module.css";
 import type { LinkWalletChoice } from "./link-wallet-flow";
 import { UNLINK_FAILED, shortWallet, walletNoun } from "./settings-model";
-import type { UnlinkAttempt, UnlinkSigner } from "./use-unlink-wallet";
+import type { UnlinkAttempt, UnlinkNeedsMain, UnlinkSigner } from "./use-unlink-wallet";
 
 type Props = Readonly<{
   /** The wallet being unlinked. */
@@ -35,11 +35,13 @@ type Props = Readonly<{
   onConfirm(choice: LinkWalletChoice | undefined, attempt: UnlinkAttempt): Promise<string | null>;
   /** Reloads the wallet list after it failed to load. */
   onRetry(): void;
+  /** This session cannot sign: the sheet names the main wallet's sign-in and only closes. */
+  needsMain?: UnlinkNeedsMain | null;
   /** The Sui wallets this browser offers, shown when the app is unknown or not installed: null while they load. */
   wallets: LinkWallets;
 }>;
 
-export function UnlinkWalletSheet({ address, app, callsign, closesAccount, deleteAccount, known, name, onClose, onConfirm, onRetry, signer, wallets }: Props) {
+export function UnlinkWalletSheet({ address, app, callsign, closesAccount, deleteAccount, known, name, needsMain, onClose, onConfirm, onRetry, signer, wallets }: Props) {
   const titleId = useId();
   const leadId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -52,7 +54,9 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { pickApp, findingWallets, offerEveryWallet } = useAppPicker(signer, known, wallets, pending);
+  // A session that cannot sign looks for no wallet app and offers no signature.
+  const { pickApp, findingWallets, offerEveryWallet } = useAppPicker(signer, known, wallets, pending, !needsMain);
+  const confirmable = !pickApp && !needsMain;
   const busyLabel = sending ? sendingLabel(closesAccount) : undefined;
   useEffect(() => () => {
     if (attempt.current && !attempt.current.sending) attempt.current.cancelled = true;
@@ -100,6 +104,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
         deleteAccount={deleteAccount}
         leadId={leadId}
         name={name}
+        needsMain={needsMain}
         pickApp={pickApp}
         signer={signer}
         titleId={titleId}
@@ -117,9 +122,9 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       ) : null}
       {error ? <p role="alert">{withoutDiagnostic(error)}</p> : null}
       <SheetCta>
-        <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
+        <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">{needsMain ? "Close" : "Cancel"}</Button>
         {!pickApp && findingWallets ? <p className={styles.actionStatus} role="status">Finding Sui wallets…</p> : null}
-        {pickApp ? null : (
+        {confirmable ? (
           <Button
             disabled={findingWallets}
             loading={pending}
@@ -130,7 +135,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
           >
             {closesAccount ? "Close account" : "Unlink wallet"}
           </Button>
-        )}
+        ) : null}
       </SheetCta>
     </Sheet>
   );
@@ -141,9 +146,9 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
  * list failed). Once shown, the picker stays (a reload shows its skeleton), so the sheet never flips back to the
  * button; a wallet that registers mid-signature leaves the sheet as it is. The Blast wallet needs no app.
  */
-function useAppPicker(signer: UnlinkSigner, known: LinkWalletChoice | undefined, wallets: LinkWallets, pending: boolean) {
+function useAppPicker(signer: UnlinkSigner, known: LinkWalletChoice | undefined, wallets: LinkWallets, pending: boolean, signs: boolean) {
   const [picking, setPicking] = useState(false);
-  const appWallet = !signer.blast;
+  const appWallet = signs && !signer.blast;
   const wantsPicker = appWallet && (!signer.app || (!pending && wallets !== null && !known));
   if (wantsPicker && !picking) setPicking(true);
   return {
@@ -166,18 +171,26 @@ function UnlinkWalletHeading({
   deleteAccount,
   leadId,
   name,
+  needsMain,
   pickApp,
   signer,
   titleId,
   wallets,
-}: Pick<Props, "address" | "app" | "callsign" | "deleteAccount" | "name" | "signer" | "wallets"> &
+}: Pick<Props, "address" | "app" | "callsign" | "deleteAccount" | "name" | "needsMain" | "signer" | "wallets"> &
   Readonly<{ leadId: string; pickApp: boolean; titleId: string }>) {
-  const title = deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`;
   const wallet = `${name} ${shortWallet(address)}`;
+  const { title, lead } = needsMain
+    ? { title: "Use your main wallet", lead: mainWalletLead(needsMain.blast, needsMain.main, wallet) }
+    : unlinkCopy(deleteAccount, app, name, wallet, callsign, leadAction(pickApp, wallets, signer, address));
+  return <SheetHeading id={titleId} leadId={leadId} title={title} lead={lead} />;
+}
+
+function unlinkCopy(deleteAccount: boolean, app: string | null, name: string, wallet: string, callsign: string, action: string) {
+  const title = deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`;
   const lead = deleteAccount
     ? `${wallet} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
     : `Remove ${wallet} from @${callsign}. You can then link it to another Blast account.`;
-  return <SheetHeading id={titleId} leadId={leadId} title={title} lead={`${lead} ${leadAction(pickApp, wallets, signer, address)}`.trimEnd()} />;
+  return { title, lead: `${lead} ${action}`.trimEnd() };
 }
 
 function sendingLabel(closesAccount: boolean): string {
@@ -199,4 +212,11 @@ function leadAction(pickApp: boolean, wallets: LinkWallets, signer: UnlinkSigner
   const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
   if (other) return hasChoices ? `Pick the app that holds ${yours} to confirm. No gas.` : `You need ${yours} to confirm.`;
   return hasChoices ? "Pick the app that holds it. Sign with this address to unlink it. No gas needed." : "You need this address to sign the unlink message.";
+}
+
+/** Only the main wallet unlinks: this session signed in with another one, so the lead says which sign-in can. */
+function mainWalletLead(blast: boolean, main: string | null, wallet: string): string {
+  if (blast) return `Only your Blast wallet can unlink ${wallet}. Sign in with X or Google, then unlink it.`;
+  if (main) return `Only your main wallet ${shortWallet(main)} can unlink ${wallet}. Sign in with it, then unlink it.`;
+  return `Only your account’s main wallet can unlink ${wallet}. Sign in with it, then unlink it.`;
 }

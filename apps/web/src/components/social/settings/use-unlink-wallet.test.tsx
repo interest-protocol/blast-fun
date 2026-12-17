@@ -17,7 +17,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { UNLINK_MESSAGES, useUnlinkWallet } = await import("./use-unlink-wallet.ts");
+const { UNLINK_MESSAGES, unlinkNeedsMain, useUnlinkWallet } = await import("./use-unlink-wallet.ts");
 const { WALLET_SIGN_IN_STORAGE_KEY } = await import("../../sign-in/wallet-sign-in-client.ts");
 
 const wallet: SocialAccountWallet = { address: `0x${"ab".repeat(32)}`, kind: "slush", linked_at_ms: 1 };
@@ -429,4 +429,14 @@ test("the session's signing wallet signs an unlink of another wallet, so a walle
   const failed = await unlinkLost(blast, noWallet, async () => { throw new Error("Privy is not configured."); });
   assert.ok(failed.result?.startsWith(UNLINK_MESSAGES.blastWallet), failed.result ?? "null");
   assert.equal(failed.requests.length, 1, "only the challenge");
+});
+
+test("only a session on the main wallet signs: another session is sent to it; an older server keeps the old flow", () => {
+  const blast: SocialAccountWallet = { address: `0x${"0e".repeat(32)}`, kind: "embedded", linked_at_ms: 0 };
+  const withBlast = { ...account, wallets: [blast, wallet] };
+  assert.deepEqual(unlinkNeedsMain({ ...withBlast, main_wallet: blast.address, signing_wallet: null }), { main: blast.address, blast: true });
+  assert.deepEqual(unlinkNeedsMain({ ...account, main_wallet: wallet.address, signing_wallet: null }), { main: wallet.address, blast: false });
+  assert.equal(unlinkNeedsMain({ ...account, main_wallet: null, signing_wallet: null }), null, "no main wallet: the unlinked wallet signs");
+  assert.equal(unlinkNeedsMain({ ...withBlast, main_wallet: blast.address, signing_wallet: blast.address }), null);
+  assert.equal(unlinkNeedsMain(account), null, "a server without the rule names no signing wallet");
 });

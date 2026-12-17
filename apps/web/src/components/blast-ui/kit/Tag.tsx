@@ -12,6 +12,12 @@ import tagStyles from "./Tag.module.css";
 /** What the Blast helmet and the verified check say on desktop hover. */
 export const BLAST_TAG_TIP = "Launched on Blast";
 export const VERIFIED_MARK_LABEL = "Team verified by Blast";
+/**
+ * What the HOT pill says on desktop hover: the meaning, then the rule in one quieter line. The
+ * figures are the server's `HOT_GATE` and `HOT_WINDOW_MS` (`heat.ts`); `Tag.test.ts` keeps them equal.
+ */
+export const HOT_TAG_TIP = "Trading fast right now";
+export const HOT_TAG_HINT = "3+ wallets bought and $330+ traded in the last 5 minutes, twice its usual pace.";
 
 /**
  * Where a name mark with a tip sits: `href` is its row's coin. The mark rises above the row's
@@ -70,8 +76,8 @@ export function BlastTag({ tip = false, href }: MarkTip) {
  * The HOT pill with its flickering flame, on a coin the server marks as attracting attention now.
  * Four surfaces, named as
  * `Sparkline` names the same four: the `phone` row (`lr-hot`), the `desktop` row (`lr2-hot`), the
- * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Every one is hidden from
- * assistive tech, because each sits inside a link whose own name already ends in "hot". The phone
+ * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Without a tip every one is
+ * hidden from assistive tech, because each sits inside a link whose own name already ends in "hot". The phone
  * row used to be the exception and was read twice over — "HOT" from this pill and "hot" again from
  * the row's hidden label, in the same breath.
  *
@@ -79,8 +85,21 @@ export function BlastTag({ tip = false, href }: MarkTip) {
  * background. The cards draw it on dark glass instead: a card's pill sits on the coin's own
  * artwork, where an outline over a pale picture disappears. Do not collapse the card forms into
  * `desktop` — the pill would vanish on exactly the coins people look at most.
+ *
+ * `tip` (the desktop forms) explains the flame on hover and focus, as the Blast and verified marks
+ * do; see `MarkTip`. The pill then becomes the row's link, named by the tip's words.
  */
-export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" | "image" }>) {
+export function HotTag({ form, tip = false, href }: MarkTip & Readonly<{ form: "phone" | "desktop" | "card" | "image" }>) {
+  if (tip && (form === "desktop" || form === "card")) {
+    return (
+      <HoverTip hint={HOT_TAG_HINT} say={HOT_TAG_TIP}>
+        <MarkFace className={clsx(form === "card" ? "gc-hot" : "lr2-hot", hoverTipStyles.trigger)} href={href} label={`Hot, ${HOT_TAG_TIP.toLowerCase()}`}>
+          <Flame size={form === "card" ? 12 : undefined} />
+          HOT
+        </MarkFace>
+      </HoverTip>
+    );
+  }
   switch (form) {
     case "phone":
       return (

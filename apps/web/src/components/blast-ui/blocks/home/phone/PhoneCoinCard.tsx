@@ -95,7 +95,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
     <span className={styles.actions}>
       {quickBuy ? (
         <QuickBuy form="phone-card" amount={quickBuy.amount} coin={quickBuy.coin}
-          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough} signs={quickBuy.signs}
+          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough} signs={quickBuy.signs} verb={quickBuy.signs ? "buy" : "commit"}
           label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin)} />
       ) : null}
       {sell ? <span className={styles.sell}>{sell}</span> : null}

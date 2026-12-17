@@ -2,7 +2,7 @@ import type { ReadableDatabase, TransactionContext } from "@blast/core/modules/d
 import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinkSigner, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
+import { ACCOUNT_ADDRESS, PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { signingWallet } from "./signing-wallet.ts";
 import { lockActiveWalletAccount } from "./store.ts";
@@ -16,7 +16,7 @@ function linkedIn(wallets: readonly ListedWallet[], address: string): boolean {
 /**
  * Whether the account lists `address` as a wallet the trader linked (Slush or an outside wallet), the ones unlink
  * removes, and the wallet that signs the unlink: `address` itself, or the caller's signing wallet for signer
- * `session` (null when the caller has none).
+ * `session` (null unless the caller signed in with the account's main wallet).
  */
 export async function unlinkSigner(
   db: ReadableDatabase,
@@ -26,12 +26,15 @@ export async function unlinkSigner(
   signer: SocialWalletUnlinkSigner | undefined,
 ): Promise<{ listed: boolean; signer: string | null }> {
   const { rows } = await db.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
-  return { listed: linkedIn(rows, address), signer: signer === "session" ? signingWallet(caller, rows) : address };
+  if (signer !== "session") return { listed: linkedIn(rows, address), signer: address };
+  const { rows: [owner] } = await db.read<{ sui_address: string | null }>(ACCOUNT_ADDRESS, [accountId]);
+  return { listed: linkedIn(rows, address), signer: signingWallet(caller, rows, owner?.sui_address ?? null) };
 }
 
 /**
  * Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. The route has
- * already checked the signature over an `unlink_wallet` challenge: that wallet's own, or the session's signing wallet's.
+ * already checked the signature over an `unlink_wallet` challenge: that wallet's own, or the session's signing wallet's
+ * (`sessionSigner`), which must still be this session's signing wallet under the account lock.
  */
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,
@@ -39,11 +42,16 @@ export async function unlinkLinkedWallet(
   caller: SocialCaller,
   address: string,
   confirmAccountDeletion: boolean,
+  sessionSigner?: string,
 ): Promise<SocialWalletUnlinked> {
   const social = transaction.forModule("social");
   const account = await lockActiveWalletAccount(social, accountId, caller);
   const { rows: wallets } = await social.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
   if (!linkedIn(wallets, address)) throw new SocialRouteError("wallet_unlink_changed");
+  // The main wallet may have changed since the proof was issued.
+  if (sessionSigner && signingWallet(caller, wallets, account.sui_address) !== sessionSigner) {
+    throw new SocialRouteError("wallet_unlink_changed");
+  }
 
   const backup = wallets.find((wallet) => wallet.address !== address);
   // The account closes only when this wallet is its last way in: no other wallet and no Privy (X, Google) sign-in.

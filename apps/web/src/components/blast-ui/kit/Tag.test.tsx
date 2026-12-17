@@ -9,7 +9,9 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinVerifiedMark } from "../CoinVerifiedMark.tsx";
 import { VerifiedBadge } from "../Icons.tsx";
 import { BOLT_PATH, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
-import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
+import { HOT_GATE, HOT_WINDOW_MS } from "@blast/server/modules/social/home/heat.ts";
+
+import { BlastTag, HOT_TAG_HINT, HotTag, VerifiedMark } from "./Tag.tsx";
 
 /**
  * A hot coin says so once.
@@ -18,7 +20,7 @@ import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
  * hidden is read on top of it: the phone row announced "HOT" from the pill and "hot" again from the
  * label, one after the other, on every hot coin in the list.
  */
-test("every form of the HOT pill is hidden from assistive tech, so the row's own label says it once", async () => {
+test("every form of the HOT pill without a tip is hidden from assistive tech, so the row's own label says it once", async () => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -114,4 +116,26 @@ test("a desktop mark takes the tip trigger's props, in a row and alone", () => {
     renderToStaticMarkup(<VerifiedMark size="s" tip />),
   ];
   for (const html of marks) assert.match(html, /^<(a|span) [^>]*data-base-ui-tooltip-trigger/, html);
+});
+
+/*
+ * On desktop the flame explains itself on hover (Jose, 2026-12-17): the pill becomes the tip's
+ * trigger and, like the verified mark, a link to the row's coin. The phone forms stay hidden pills.
+ * The hint states the server's rule, so its figures must move when `HOT_GATE` does.
+ */
+test("the desktop HOT pill carries the styled tip, and its rule matches the server's gate", () => {
+  for (const form of ["desktop", "card"] as const) {
+    const html = renderToStaticMarkup(<HotTag form={form} href="/coin/a" tip />);
+    assert.match(html, /^<a [^>]*data-base-ui-tooltip-trigger/, html);
+    assert.match(html, /href="\/coin\/a"/);
+    assert.match(html, />HOT</);
+    assert.doesNotMatch(html, /aria-hidden="true"[^>]*href/);
+  }
+  for (const form of ["phone", "image"] as const) {
+    assert.match(renderToStaticMarkup(<HotTag form={form} href="/coin/a" tip />), /^<span aria-hidden="true"/);
+  }
+  assert.ok(HOT_TAG_HINT.includes(`${HOT_GATE.buyers}+ wallets`));
+  assert.ok(HOT_TAG_HINT.includes(`$${HOT_GATE.volumeUsd}+`));
+  assert.ok(HOT_TAG_HINT.includes(`last ${HOT_WINDOW_MS / 60_000} minutes`));
+  assert.equal(HOT_GATE.accel, 2, "the hint says twice its usual pace");
 });

@@ -39,8 +39,8 @@ export function WalletUnlinkHost() {
     loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
     signWithBlastWallet: blastWalletSigner(privy.load),
   });
-  // The Blast wallet signs through the sign-in: no wallet app to find.
-  const { wallets, retry } = useLinkWallets(unlink.target !== null && !unlink.target.signer.blast);
+  // The Blast wallet signs through the sign-in, and a session that cannot sign signs nothing: no wallet app to find.
+  const { wallets, retry } = useLinkWallets(unlink.target !== null && !unlink.target.needsMain && !unlink.target.signer.blast);
   useShellAction("openWalletUnlink", (address) => {
     if (unlink.target) return;
     const wallet = account?.wallets.find((row) => row.address === address && row.kind !== "embedded");

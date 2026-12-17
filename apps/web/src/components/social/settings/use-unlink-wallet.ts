@@ -122,9 +122,9 @@ export type SignWithBlastWallet = (address: string, message: Uint8Array) => Prom
 export type UnlinkAttempt = { cancelled: boolean; sending: boolean; onSend?(): void };
 
 /**
- * The wallet that signs the unlink: the session's signing wallet (`me`'s `signing_wallet`: the wallet this tab signed
- * in with, or the Blast wallet for an X or Google sign-in), which already proved it belongs to the account; on a
- * server that does not name one, the wallet being unlinked.
+ * The wallet that signs the unlink: the session's signing wallet (`me`'s `signing_wallet`: the account's main wallet,
+ * when this tab signed in with it, or the Blast wallet for an X or Google sign-in), which already proved it belongs to
+ * the account; on a server that does not name one, the wallet being unlinked.
  */
 export type UnlinkSigner = Readonly<{
   address: string;
@@ -138,6 +138,12 @@ export type UnlinkSigner = Readonly<{
   via?: SocialWalletUnlinkSigner;
 }>;
 
+/**
+ * This session cannot unlink: the server says only the account's main wallet signs (`main_wallet`), and this
+ * session did not sign in with it (`signing_wallet` is null). `main` is that wallet when the account lists it.
+ */
+export type UnlinkNeedsMain = Readonly<{ main: string | null; blast: boolean }>;
+
 type UnlinkTarget = Readonly<{
   accountId: string;
   address: string;
@@ -148,6 +154,8 @@ type UnlinkTarget = Readonly<{
   closesAccount: boolean;
   deleteAccount: boolean;
   name: string;
+  /** Set when this session cannot sign the unlink: the sheet says to sign in with the main wallet instead. */
+  needsMain: UnlinkNeedsMain | null;
   signer: UnlinkSigner;
 }>;
 
@@ -183,6 +191,16 @@ export function unlinkSigner(account: SocialMeAccount, wallet: SocialAccountWall
   };
 }
 
+/**
+ * Whether only another sign-in can unlink for `account`: null when this session signs, when the server predates the
+ * rule, or when the account has no main wallet (then the wallet being unlinked signs, as before).
+ */
+export function unlinkNeedsMain(account: SocialMeAccount): UnlinkNeedsMain | null {
+  if (account.signing_wallet !== null || !account.main_wallet) return null;
+  const main = account.main_wallet ? account.wallets.find((row) => row.address === account.main_wallet) : undefined;
+  return { main: main?.address ?? null, blast: main?.kind === "embedded" };
+}
+
 const noBlastWallet: SignWithBlastWallet = async () => { throw new Error("No Blast wallet signer here."); };
 
 export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet, privyViewer, loadAdapter, signWithBlastWallet = noBlastWallet }: Options) {
@@ -204,6 +222,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
       closesAccount: onlyWallet && account.x_or_google_sign_in === false,
       deleteAccount: onlyWallet && !(account.x_or_google_sign_in ?? privyViewer),
       name: walletName({ kind: wallet.kind, app: app ?? undefined }),
+      needsMain: unlinkNeedsMain(account),
       signer: unlinkSigner(account, wallet),
     });
   }

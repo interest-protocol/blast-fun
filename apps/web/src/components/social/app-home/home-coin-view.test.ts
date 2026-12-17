@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -564,3 +564,19 @@ test("one buy or sell reads singular, in the label and on the row", () => {
   assert.deepEqual(["1", "2", "1.2K"].map((text) => countNoun(text, "buy", "buys")), ["buy", "buys", "buys"]);
 });
 
+test("view: a presale raising now is tagged with its raise in the raise coin and fills as progress until it trades", () => {
+  const sale = { start_ms: NOW - 3_600_000, end_ms: NOW + 3_600_000, raise_target: "100000000000", raised: "73100000000", participants: 41 };
+  const sui = coin("tide", { presale_id: "0xs", curve: null, lifecycle: "open", progress_bps: 7_310, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale });
+  assert.deepEqual(saleRaise(sui), { raised: "73.1\u00a0SUI", target: "100\u00a0SUI", backers: 41 });
+  const usdc = coin("kelp", { presale_id: "0xu", curve: null, lifecycle: "open", quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 }, sale: { ...sale, raise_target: "10000000000", raised: "7300000000" } });
+  assert.deepEqual(saleRaise(usdc), { raised: "$7.3K", target: "$10K", backers: 41 }, "USDC reads in dollars");
+  assert.equal(saleRaise(coin("c")), null, "a curve coin is no presale");
+  assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }), null, "a migrated sale is a coin");
+
+  const bonding = homeCoinView(sui, liveFigures(sui), { column: "graduating", hot: false, nowMs: NOW });
+  assert.equal(bonding.presale?.raised, "73.1\u00a0SUI");
+  assert.equal(bonding.progress, 73.1, "the fill is the row's progress");
+  const graduated = homeCoinView(sui, liveFigures(sui), { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(graduated.presale, undefined, "Graduated rows are coins, with no tag");
+  assert.equal(graduated.progress, null);
+});

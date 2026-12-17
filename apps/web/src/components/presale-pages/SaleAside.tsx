@@ -42,6 +42,11 @@ import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
 import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SaleTransition } from "./SaleTransition";
+import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
+import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
+import { creatorNextStep } from "./creator-next-step.tsx";
+import { useSaleDetails } from "./SaleDetails";
+import { shareSale } from "./share-sale.ts";
 
 /** Tokens a commitment buys at the presale price after the oversubscription refund, as whole tokens (both in the sale's coin). */
 function tokensFor(committed: number, fill: number, presalePrice: number | null): number | null {
@@ -409,10 +414,19 @@ export function SaleAside({
   const queries = useAppQueryClient();
   const reread = useCallback(() => { setReads((count) => count + 1); void queries.invalidateQueries({ queryKey: presaleDetailQuery(detail.presale.presale_id).queryKey }); }, [queries, detail.presale.presale_id]);
   const claims = usePresaleClaims(claim ?? hostClaim, { onSettled: reread });
+  // The creator (the cap holder, from the details read) sees their stage and next step first.
+  const { editable, metadata } = useSaleDetails(detail.presale);
+  const toast = useToast();
+  const step = editable ? creatorNextStep(detail, now) : null;
   if (!compact && detail.presale.phase === "trading") return null;
   return (
     <>
       <CspStyles />
+      {step ? <CreatorStepCard
+        onShare={step.share ? () => void shareSale(presalePreviewUrl({ ...detail.presale, metadata }), detail.presale.name, toast) : undefined}
+        stage={step.title}
+        tone={step.tone}
+      >{step.say}</CreatorStepCard> : null}
       <SaleTransition aside sale={detail.presale}>
         <SideBox
           claims={claims}

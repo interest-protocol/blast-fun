@@ -1,5 +1,5 @@
 import { quoteDisplaySymbol } from "./quote-coins";
-import { exactDecimal, exactNumber, fixedExact, groupedExact, pxNumExact, subscriptZeros } from "@blast/core/web/exact-amount.ts";
+import { exactDecimal, groupedExact, pxNumExact } from "@blast/core/web/exact-amount.ts";
 import { fieldNumber, px, usd } from "@blast/core/web/format.ts";
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, draftShort as coreDraftShort } from "@blast/core/modules/social/create/model.ts";
@@ -48,27 +48,7 @@ export function draftPrice(draft: Quoted, price: number): string {
   return `${value === null ? "0" : pxNumExact(value)} ${quoteDisplaySymbol(quote.symbol)}`;
 }
 
-/** A sub-cent price to two significant digits (`0.00056`), or null at a cent and above. */
-function twoDigits(price: number): string | null {
-  const value = exactNumber(price);
-  if (value === null || !(price > 0) || price >= 0.01) return null;
-  return subscriptZeros(fixedExact(value, Math.ceil(-Math.log10(price)) + 1).replace(/0+$/, "").replace(/\.$/, ""));
-}
-
-/**
- * The presale and launch prices shown together, with the fewest places that
- * still tell them apart: two significant digits when those differ
- * (`$0.00056` and `$0.00063`), else `draftPrice`'s three.
- */
-export function draftPrices(draft: Quoted, presale: number, launch: number): Readonly<{ presale: string; launch: string }> {
-  const [first, second] = [twoDigits(presale), twoDigits(launch)];
-  if (first === null || second === null || first === second) return { presale: draftPrice(draft, presale), launch: draftPrice(draft, launch) };
-  const symbol = draftQuote(draft).symbol;
-  const read = (text: string) => (symbol === "USDC" ? `$${text}` : `${text} ${quoteDisplaySymbol(symbol)}`);
-  return { presale: read(first), launch: read(second) };
-}
-
-/** The launch price's premium over the presale price, in whole percent: `+10%`, `−3%`, `+0%`. */
+/** The launch market cap's premium over backers' entry market cap (the same as the prices'), in whole percent: `+10%`, `−3%`, `+0%`. */
 export function premiumText(premium: number): string {
   const whole = Math.round(premium);
   return `${whole >= 0 ? "+" : "−"}${Math.abs(whole)}%`;

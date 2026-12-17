@@ -1,7 +1,7 @@
 import { SOCIAL_ME_ROUTE, SOCIAL_ME_SIGN_IN_FIELD_HEADER, type PrivyAccountReadProof, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
-import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import type { SocialCaller, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
-import { signingWallet } from "../wallets/signing-wallet.ts";
+import { mainWallet, signingWallet } from "../wallets/signing-wallet.ts";
 
 /** Lists an account's wallets (`social_wallet_owners`), on the primary. */
 export interface SocialAccountWalletLister {
@@ -9,10 +9,13 @@ export interface SocialAccountWalletLister {
   walletsForAccounts?(accountIds: readonly string[]): Promise<ReadonlyMap<string, readonly SocialAccountWallet[]>>;
 }
 
+/** A resolved `me` account and the address a wallet-only account signs in with (never returned as is). */
+export type ResolvedMeAccount = SocialMeAccount & Readonly<{ account_address?: string | null }>;
+
 /** Reads the verified caller's account and wallets from one account snapshot. */
 export interface SocialMeAccountReader {
-  resolveWithWallets(did: string): Promise<SocialMeAccount | null>;
-  resolveWalletWithWallets(address: string, sessionId?: string): Promise<SocialMeAccount | null>;
+  resolveWithWallets(did: string): Promise<ResolvedMeAccount | null>;
+  resolveWalletWithWallets(address: string, sessionId?: string): Promise<ResolvedMeAccount | null>;
 }
 
 /**
@@ -32,7 +35,7 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
         : caller?.kind === "wallet"
           ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
           : null;
-      const account = resolved && caller ? { ...resolved, signing_wallet: signingWallet(caller, resolved.wallets) } : resolved;
+      const account = resolved && caller ? withSigningWallet(resolved, caller) : null;
       // Only a client that asks can parse the additive fields; older tabs reject unknown fields.
       const body: SocialMeResponse = {
         account: context.request.headers.get(SOCIAL_ME_SIGN_IN_FIELD_HEADER) === "1" ? account : withoutSignInField(account),
@@ -48,12 +51,19 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
   return Object.freeze({ GET: read(false), readForPage: read(true) });
 }
 
-/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no `signing_wallet`, no wallet `app`. */
+/** The account with its main wallet and the wallet this session signs account changes with, if it signed in with it. */
+function withSigningWallet({ account_address, ...account }: ResolvedMeAccount, caller: SocialCaller): SocialMeAccount {
+  const owner = account_address ?? null;
+  return { ...account, main_wallet: mainWallet(account.wallets, owner), signing_wallet: signingWallet(caller, account.wallets, owner) };
+}
+
+/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no `main_wallet` or `signing_wallet`, no wallet `app`. */
 function withoutSignInField(account: SocialMeAccount | null): SocialMeAccount | null {
   if (!account) return null;
   const rest = { ...account, wallets: account.wallets.map((wallet) => ({ ...wallet })) };
   delete rest.x_or_google_sign_in;
   delete rest.signing_wallet;
+  delete rest.main_wallet;
   for (const wallet of rest.wallets) delete wallet.app;
   return rest;
 }
