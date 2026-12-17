@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fromBase58 } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
@@ -34,6 +35,24 @@ const walletSchema = z.object({
   additional_signers: z.array(z.unknown()).length(0),
   policy_ids: z.array(z.unknown()).length(0),
 });
+
+// A base58 Ed25519 public key, as Privy names Solana wallets.
+const solanaAddress = z
+  .string()
+  .regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/)
+  .refine((value) => {
+    try {
+      return fromBase58(value).length === 32;
+    } catch {
+      return false;
+    }
+  });
+const solanaWallet = walletSchema.extend({
+  address: solanaAddress,
+  chain_type: z.literal("solana"),
+  public_key: z.string().max(68).optional(),
+});
+const solanaEntry = linkedWallet.extend({ chain_type: z.literal("solana"), address: solanaAddress });
 
 const autoWallet = walletSchema.extend({
   additional_signers: z.tuple([
@@ -102,6 +121,14 @@ export function externalId(accountId: string) {
   return AI_WALLET_PREFIX + createHash("sha256").update(accountId).digest("base64url");
 }
 
+/**
+ * The Solana AI wallet's id, separate from the Sui one. Write-once, unique per
+ * Privy app, and still inside the reserved AI namespace.
+ */
+export function solanaExternalId(accountId: string) {
+  return AI_WALLET_PREFIX + "sol_" + createHash("sha256").update("solana\0" + accountId).digest("base64url");
+}
+
 export function createProvider({
   appId,
   appSecret,
@@ -111,7 +138,10 @@ export function createProvider({
   const limiter = createSemaphore(maxConcurrency);
   const authorization = "Basic " + Buffer.from(appId + ":" + appSecret).toString("base64");
 
-  async function request(path: string, create?: { did: string; externalId: string }) {
+  async function request(
+    path: string,
+    create?: { did: string; externalId: string; chain?: "sui" | "solana" },
+  ) {
     const release = await limiter.acquire(1_000);
     const signal = AbortSignal.timeout(4_000);
     try {
@@ -128,7 +158,7 @@ export function createProvider({
         cache: "no-store",
         body: create
           ? JSON.stringify({
-              chain_type: "sui",
+              chain_type: create.chain ?? "sui",
               owner: { user_id: create.did },
               external_id: create.externalId,
               display_name: "Blast AI",
@@ -183,7 +213,7 @@ export function createProvider({
     ) {
       return invalid();
     }
-    return { wallets, addresses, primary };
+    return { wallets, addresses, primary, entries: user.linked_accounts };
   }
 
   // owner_id names a quorum. Reject any other key or nested authority.
@@ -332,6 +362,45 @@ export function createProvider({
     return { address, walletId, key };
   }
 
+  // The Solana AI wallet: owned by the user alone, no signers or policies,
+  // listed on the user next to Main, and never delegated.
+  async function verifySolana(value: unknown, externalId: string, did: string, main: string) {
+    const wallet = solanaWallet.safeParse(value).data;
+    if (!wallet || wallet.external_id !== externalId || wallet.parent_wallet_id != null) {
+      return invalid();
+    }
+    // When Privy names the key, it must be this address's key, in a format we
+    // can read. Anything else is refused, never skipped.
+    if (wallet.public_key !== undefined && wallet.public_key !== wallet.address) {
+      const key = /^(?:0x)?(?:00)?[a-fA-F0-9]{64}$/.test(wallet.public_key)
+        ? Buffer.from(wallet.public_key.replace(/^0x/, "").slice(-64), "hex")
+        : null;
+      if (!key || !Buffer.from(fromBase58(wallet.address)).equals(key)) return invalid();
+    }
+    const [{ entries }] = await Promise.all([linked(did, main), verifyOwner(wallet.owner_id, did)]);
+    const listed = entries.flatMap((entry) => {
+      const found = solanaEntry.safeParse(entry).data;
+      return found && found.id === wallet.id ? [found] : [];
+    });
+    const entry = listed[0];
+    if (
+      listed.length !== 1 || !entry || entry.address !== wallet.address ||
+      (entry.external_id != null && entry.external_id !== externalId) || entry.delegated === true
+    ) {
+      return invalid();
+    }
+    return { address: wallet.address, walletId: wallet.id };
+  }
+
+  function solanaInputs(externalId: string, did: string, main: string) {
+    if (
+      !id.safeParse(externalId).success || !externalId.startsWith(AI_WALLET_PREFIX + "sol_") ||
+      !/^did:privy:[A-Za-z0-9_-]{1,128}$/.test(did) || !linkedWallet.shape.address.safeParse(main).success
+    ) {
+      return invalid();
+    }
+  }
+
   async function resolveIdentity(externalId: string, did: string, main: string) {
     const value = await request("wallets/ext_wal_" + externalId + "?include_archived=true");
     return value === null ? null : verify(value, externalId, did, main);
@@ -342,6 +411,18 @@ export function createProvider({
     resolveIdentity,
     resolveAutoCandidate,
     resolveAutoIdentity,
+    /** Read only. Null when the account has no Solana AI wallet yet. */
+    async resolveSolana(externalId: string, did: string, main: string) {
+      solanaInputs(externalId, did, main);
+      const value = await request("wallets/ext_wal_" + externalId + "?include_archived=true");
+      return value === null ? null : verifySolana(value, externalId, did, main);
+    },
+    /** Idempotent per external id. Creates an empty wallet; nothing is signed. */
+    async createSolana(externalId: string, did: string, main: string) {
+      solanaInputs(externalId, did, main);
+      const value = await request("wallets", { did, externalId, chain: "solana" });
+      return verifySolana(value, externalId, did, main);
+    },
     async create(externalId: string, did: string, main: string) {
       const value = await request("wallets", { did, externalId });
       return (await verify(value, externalId, did, main)).address;
