@@ -205,6 +205,5 @@
 
 /* Column labels: the rows' own geometry, so the right edge of the label is the right edge of the figures. */
 .head { display: flex; align-items: center; gap: 0.75rem; min-height: 2rem; padding: 0 0.75rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
-.headCoin { flex: 1 1 auto; padding-inline-start: calc(2.5rem + 0.75rem); }
+.headCoin { flex: 1 1 auto; }
 .headFig { flex: 0 0 auto; text-align: right; }
-@media (max-width: 47.5rem) { .headCoin { padding-inline-start: calc(2.25rem + 0.75rem); } }
