@@ -159,7 +159,7 @@ const examples: KitExample[] = [
     ),
   },
   {
-    // The profile PnL record's note on what its total leaves out: a caution tag that opens its reason.
+    // A caution tag that opens its reason (the profile PnL record now uses the neutral tag for skipped coins).
     id: "tag-button-caution",
     title: "Caution tag that explains",
     frame: "both",
