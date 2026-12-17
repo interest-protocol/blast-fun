@@ -67,14 +67,14 @@
 /*
  * A failure can run to two lines or more. Dismiss keeps every toast pill's size, centred on the
  * block instead of stretched into a slab beside it. The words and the glyph's 20px line box sit
- * 14px down, so the first line is level with the pill and a one-line failure stays the 48px
+ * 0.875rem down, so the first line is level with the pill and a one-line failure stays the 48px
  * (56px on touch) of every other toast.
  */
 [data-blast-ui] .error:global(.k-toast) {
   --py: 0.75rem;
   align-items: flex-start;
   gap: 0.75rem;
-  padding-block: 2px;
+  padding-block: 0.125rem;
 }
 
 [data-blast-ui] .error:global(.k-toast) > svg {
