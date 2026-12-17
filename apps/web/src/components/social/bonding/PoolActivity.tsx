@@ -21,6 +21,7 @@ import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { ListedThesisPost } from "./ListedThesisPost.tsx";
 
 type IndexedActivityProps = Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
@@ -49,13 +50,21 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
     vestings: <CoinVesting coinType={coinType} />,
     top: typeof source === "string" ? <RankedTraders coinKey={source} /> : <IndexedPoolTraders {...source} />,
-    posts: <HolderTheses coinType={coinType} />,
+    posts: <HolderTheses coinType={coinType} symbol={symbol} />,
   };
 }
 
-function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
+/** The coin's holder theses, under the viewer's post box. */
+function HolderTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
+  const client = useAppQueryClient();
+  const key = [...queryKeys.home.all, "holder-theses", coinType];
+  const box = <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={() => void client.invalidateQueries({ queryKey: key })} />;
+  return <>{box}<HolderThesisList coinType={coinType} queryKey={key} /></>;
+}
+
+function HolderThesisList({ coinType, queryKey }: Readonly<{ coinType: string; queryKey: readonly unknown[] }>) {
   const read = useQuery({
-    queryKey: [...queryKeys.home.all, "holder-theses", coinType],
+    queryKey,
     queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
     staleTime: 30_000,
   }, useAppQueryClient());

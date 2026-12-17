@@ -33,10 +33,12 @@ const signedOut = async () => null;
  * place. Enter posts (a why is one line); Escape closes and returns focus to
  * "Add why". A posted why replaces the box at once.
  */
-export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
+export function WhyComposer({ entryId, kind, onPosted, opener = "Add why" }: Readonly<{
   entryId: string;
   kind: string;
   onPosted: (why: SocialWhyCreated) => void;
+  /** The collapsed button's words. */
+  opener?: string;
 }>) {
   const viewer = useSocialViewer();
   const [open, setOpen] = useState<"pointer" | "keyboard" | null>(null);
@@ -55,7 +57,7 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   );
   const posting = write.isPending;
   const [refusal, setRefusal] = useState<string | null>(null);
-  const opener = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const reopenFocus = useRef(false);
   const id = useId();
@@ -64,14 +66,14 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
     if (open) field.current?.focus();
     else if (reopenFocus.current) {
       reopenFocus.current = false;
-      opener.current?.focus();
+      openerRef.current?.focus();
     }
   }, [open]);
 
   if (!open) {
     return (
-      <ButtonBase className={clsx(actionClasses.smallQuiet, styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener}>
-        Add why
+      <ButtonBase className={clsx(actionClasses.smallQuiet, styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={openerRef}>
+        {opener}
       </ButtonBase>
     );
   }
