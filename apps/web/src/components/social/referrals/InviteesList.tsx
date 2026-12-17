@@ -26,12 +26,18 @@ const INVITEES_UNAVAILABLE = "Invites couldn’t load";
 function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   const xHandle = person.x_handle ? `@${person.x_handle}` : null;
   const name = person.display_name ?? person.callsign ?? xHandle ?? "Blast member";
+  // A row opens the Blast profile; only someone who has not picked a callsign yet has none, and
+  // their row says so and opens X instead, so the two destinations never look alike.
+  const offBlast = !person.callsign && xHandle;
   const identity = (
     <>
       <Avatar seed={person.callsign ?? person.id} url={person.avatar_url} size={40} />
       <span className={styles.identity}>
         <span className={styles.name}>{name}</span>
-        {person.joined_at_ms !== undefined ? <span>Joined <DateStamp at={person.joined_at_ms} plain /></span> : null}
+        <span>
+          {person.joined_at_ms !== undefined ? <>Joined <DateStamp at={person.joined_at_ms} plain /></> : null}
+          {offBlast ? <>{person.joined_at_ms !== undefined ? " · " : null}{xHandle} on X</> : null}
+        </span>
       </span>
     </>
   );
@@ -52,7 +58,7 @@ function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
       <li>
         <ButtonLink className={styles.person} href={`https://x.com/${encodeURIComponent(person.x_handle)}`} prefetch={false} rel="noopener noreferrer" size="lg" target="_blank" variant="nav">
           {identity}
-          <span className="sr"> on X (opens in a new tab)</span>
+          <span className="sr"> (opens X in a new tab)</span>
           <ExternalIcon />
         </ButtonLink>
       </li>
@@ -107,17 +113,18 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
     }
   }
 
+  const empty = people.length === 0 && list.isSuccess;
   return (
-    <section aria-labelledby="invitees-title">
+    <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
       <h2 className={styles.heading} id="invitees-title">People you invited</h2>
-      <div className={clsx("card", styles.people)}>
+      {/* Empty, it is the same framed empty state as Payments beside it, so the two boxes match. */}
+      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : <div className={clsx("card", styles.people)}>
         {list.isPending ? <PendingPanel label="Loading people you invited" /> : null}
         {people.length > 0 ? (
           <ul aria-label="People you invited" className={styles.list} ref={rows} role="list">
             {people.map((person) => <InviteeRow key={person.id} person={person} />)}
           </ul>
         ) : null}
-        {people.length === 0 && list.isSuccess ? <EmptyState compact icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : null}
         {list.isError ? (
           <EmptyState
             action={<Button loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</Button>}
@@ -145,7 +152,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
             </Button>
           </div>
         ) : null}
-      </div>
+      </div>}
     </section>
   );
 }

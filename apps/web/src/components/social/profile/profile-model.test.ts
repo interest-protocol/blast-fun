@@ -196,8 +196,8 @@ test("UI-06 (live design: your holdings): positions, sale coins and vesting rows
   const DAY = 86_400_000;
   const vesting = { schedule_id: "v", presale: presale("lumn", "trading"), symbol: "LUMN", total: "400000", claimed: "10000", claimable: "21111", claimable_usd: null, start_ms: NOW - 14 * 24 * HOUR, cliff_end_ms: NOW - 14 * 24 * HOUR, end_ms: NOW + 166 * 24 * HOUR, vested_pct: 7 };
   const v = vestingView(vesting, false, NOW);
-  assert.deepEqual([v.title, v.sub, v.progress, v.right.kind === "claim" ? v.right.label : ""], ["lumn · Vesting", "400,000 LUMN · linear over 6 mo", "7% unlocked · fully vested", "Claim 21,111 LUMN"]);
-  assert.equal(v.fullyVestAtMs, vesting.end_ms);
+  assert.deepEqual([v.title, v.sub, v.progress, v.right.kind === "claim" ? v.right.label : ""], ["lumn · Vesting", "400,000 LUMN · linear over 6 mo", "7% unlocked", "Claim 21,111 LUMN"]);
+  assert.equal(v.remaining, "fully vested in 6 mo");
   // #173: a creator's raise vests in the quote coin and says so.
   const raise = vestingView({ ...vesting, symbol: "TSUI", total: "690", claimable: "69" }, false, NOW);
   assert.deepEqual([raise.sub, raise.right.kind === "claim" ? raise.right.label : ""], ["690 TSUI · linear over 6 mo", "Claim 69 TSUI"]);
@@ -252,19 +252,20 @@ test("R3-40-AC-1: a profile reads a SUI sale's calls and positions in dollars, a
   assert.deepEqual(backedTogether("Luca", [priced], [luca], false).map((row) => row.sub), ["You $428 · Luca $13,680"]);
 });
 
-test("vesting claims show the exact unlocked amount and explain what is still locked", () => {
+test("vesting claims show a short unlocked amount (Jose: no nine-decimal walls) and say how long is left", () => {
   const vesting = { schedule_id: "v", presale: presale("lumn", "trading"), symbol: "LUMN", total: "440000000", claimed: "10000.000000001", claimable: "21111.123456789", claimable_usd: null, start_ms: NOW - 14 * 24 * HOUR, cliff_end_ms: NOW - 14 * 24 * HOUR, end_ms: NOW + 166 * 24 * HOUR, vested_pct: 7 };
   const view = vestingView(vesting, false, NOW);
-  assert.equal(view.right.kind === "claim" ? view.right.label : "", "Claim 21,111.123456789 LUMN");
-  assert.equal(view.balances.available, "21,111.123456789");
-  assert.equal(view.balances.claimed, "10,000.000000001");
-  assert.match(view.progress, /fully vested/);
-  assert.equal(view.right.kind === "claim" ? view.right.target.done.title : "", "Claimed 21,111.123456789 LUMN");
+  assert.equal(view.right.kind === "claim" ? view.right.label : "", "Claim 21,111 LUMN");
+  assert.equal(view.balances.available, "21,111");
+  assert.equal(view.balances.claimed, "10,000");
+  assert.equal(view.progress, "7% unlocked");
+  assert.equal(view.remaining, "fully vested in 6 mo");
+  assert.equal(view.right.kind === "claim" ? view.right.target.done.title : "", "Claimed 21,111 LUMN");
 });
 
-test("vesting remaining balances preserve precision, include unlocked funds, and hide with other amounts", () => {
+test("vesting remaining balances shorten big amounts, include unlocked funds, and hide with other amounts", () => {
   const schedule = { schedule_id: "v", presale: presale("lumn", "trading"), symbol: "LUMN", total: "9007199254740993.000000009", claimed: "0.000000008", claimable: "1", claimable_usd: null, start_ms: NOW - HOUR, cliff_end_ms: NOW - HOUR, end_ms: NOW + HOUR, vested_pct: 50 };
-  assert.equal(vestingView(schedule, false, NOW).balances.remaining, "9,007,199,254,740,993.000000001");
+  assert.equal(vestingView(schedule, false, NOW).balances.remaining, "9007199.25B");
   assert.equal(vestingView({ ...schedule, claimed: schedule.total, claimable: "0" }, false, NOW).balances.remaining, "0");
   assert.equal(vestingView({ ...schedule, total: "1", claimed: "2" }, false, NOW).balances.remaining, "—");
   assert.deepEqual(vestingView(schedule, true, NOW).balances, { claimed: "••••", remaining: "••••", available: "••••" });

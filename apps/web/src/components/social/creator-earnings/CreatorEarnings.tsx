@@ -23,6 +23,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
 import styles from "./CreatorEarnings.module.css";
+import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 
 function collectionReceipt(row: CreatorEarning): string {
   return `${row.received.meme}:${row.received.quote}`;
@@ -144,6 +145,16 @@ function TradingFeeHelp({ symbol }: Readonly<{ symbol: string }>) {
           </PopoverSurface>
     </Popover.Root>
   );
+}
+
+/** How many creator earnings can be claimed now: collectible fees, launch leftovers and unlocked allocations. */
+export function claimableEarnings(read: CreatorEarningsRead): number | undefined {
+  if (read.status === "loading" || read.status === "off") return undefined;
+  if (read.status === "error") return 0;
+  const some = (value: string) => /[1-9]/.test(value);
+  const fees = read.earnings.filter((row) => row.collect && row.collection_status === "ready" && (some(row.collect.meme) || some(row.collect.quote))).length;
+  const leftovers = read.earnings.filter((row) => row.residuals && (some(row.residuals.meme) || some(row.residuals.quote))).length;
+  return fees + leftovers + read.vestings.filter((row) => some(row.claimable)).length;
 }
 
 function DetailsToggle({
@@ -388,10 +399,12 @@ export function CreatorEarnings({
   claims,
   hidden,
 }: Readonly<{ read: CreatorEarningsRead; claims: Claims; hidden: boolean }>) {
+  // Inside Claims, the section's header names it, so no card or title of its own.
+  const embedded = useHasClaimsTally();
   return (
-    <section aria-label="Creator earnings" className={styles.section}>
+    <section aria-label="Creator earnings" className={embedded ? styles.embedded : styles.section}>
       <div className={styles.header}>
-        <h3>Creator earnings</h3>
+        {embedded ? <span /> : <h3>Creator earnings</h3>}
         <span className="sr-only" role="status">
           {read.refreshing ? "Updating…" : ""}
         </span>

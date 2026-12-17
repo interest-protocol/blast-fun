@@ -11,7 +11,8 @@
 .releases { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .75rem; }
 .release, .schedule { color: var(--ink); text-decoration: none; border-radius: var(--rd-l); }
 .release { display: grid; gap: .5rem; padding: 1rem; font-size: .875rem; max-width: 22rem; }
-.schedule { padding-block: 1rem; gap: .75rem; }
+/* The hover fill bleeds past the column so it never touches the mark or badge inside; the content stays on the column edge. */
+.schedule { margin-inline: -0.75rem; padding: 1rem 0.75rem; gap: .75rem; }
 .schedule > div { flex: 1; min-width: 0; display: grid; justify-items: start; gap: .5rem; }
 .schedule > span { display: grid; gap: .25rem; flex: 0 1 25%; min-width: 0; text-align: end; color: var(--muted); font-size: .8125rem; }
 .schedule b { color: var(--ink); font-size: .9375rem; overflow-wrap: anywhere; }

@@ -30,3 +30,24 @@
   gap: .625rem;
   padding-top: .75rem;
 }
+
+/* A ledger's history inside Details: its name, then the three figures. */
+.ledgerBlock {
+  display: grid;
+  gap: 0.375rem;
+  padding-block: 0.375rem;
+}
+
+.ledgerBlock .ledger dd :global(.num) {
+  justify-content: flex-start;
+}
+
+/* A holder payout on one line: the coin and round, then what arrived. */
+.payout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.5rem;
+  font-weight: 600;
+}

@@ -1,6 +1,5 @@
 "use client";
 
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { cents, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
@@ -10,24 +9,18 @@ import rowStyles from "./CoinRow.module.css";
 import { coinAmt, type WalletCoinView } from "./coin-model";
 
 /**
- * The coin row of Settings' "Your wallet" (R3-33), as the Settings board
- * draws it: a tonal row, the mark, the name over its category (or ticker),
- * the value over the amount, and the 16px chevron. A value without a price
- * is left out.
+ * A balance line of Settings' "Your wallet": the mark, the name over its
+ * category (or ticker), the value over the amount. It is not a control: the
+ * card's own Deposit, Withdraw and Bridge sit right under it, so a row that
+ * opened a sheet with the same three actions only repeated them (Jose,
+ * 2026-12-17). A value without a price is left out.
  */
-export function CoinRow({ coin, hidden, onOpen }: Readonly<{ coin: WalletCoinView; hidden: boolean; onOpen: () => void }>) {
+export function CoinRow({ coin, hidden }: Readonly<{ coin: WalletCoinView; hidden: boolean }>) {
   const amount = hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount);
   const value = hidden ? HIDDEN_AMOUNT : coin.value === null ? null : cents(coin.value);
   const second = coreCoin(coin.coinType)?.category ?? (coin.name === coin.symbol ? null : coin.symbol);
   return (
-    <DisclosureButton
-      aria-haspopup="dialog"
-      aria-label={`${coin.name}, ${amount}: deposit, withdraw or trade`}
-      className={rowStyles.row}
-      onClick={onOpen}
-      type="button"
-      variant="ghost"
-    >
+    <div className={rowStyles.row} data-list-row={coin.key}>
       <CoinMark coin={coin} size={30} />
       <span className={rowStyles.name}>
         <b>{coin.name}</b>
@@ -37,6 +30,6 @@ export function CoinRow({ coin, hidden, onOpen }: Readonly<{ coin: WalletCoinVie
         {value === null ? null : <b className="num">{value}</b>}
         <span className="num">{amount}</span>
       </span>
-    </DisclosureButton>
+    </div>
   );
 }

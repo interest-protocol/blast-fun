@@ -55,5 +55,5 @@ test("R3-10: the sixth star is disabled and says the limit", () => {
 // Fails if Settings rounds a priced holding below half a cent to zero.
 test("a wallet row shows the value of a sub-cent holding", () => {
   const coin = { ...FIXTURE_COINS[0]!, atoms: 4000n, amount: 0.004, value: 0.004 };
-  assert.match(renderToStaticMarkup(<CoinRow coin={coin} hidden={false} onOpen={() => undefined} />), /<b class="num">&lt;\$0\.01<\/b>/);
+  assert.match(renderToStaticMarkup(<CoinRow coin={coin} hidden={false} />), /<b class="num">&lt;\$0\.01<\/b>/);
 });

@@ -8,7 +8,7 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { PortfolioVesting } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts";
-import { CreatorEarnings } from "#web/components/social/creator-earnings/CreatorEarnings.tsx";
+import { claimableEarnings, CreatorEarnings } from "#web/components/social/creator-earnings/CreatorEarnings.tsx";
 import type { CreatorEarningsRead } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
 import { RewardsSection } from "#web/components/social/rewards/RewardsPage.tsx";
 import { waitingTotal, type RewardCoinView, type RewardPayoutView } from "#web/components/social/rewards/rewards-model.ts";
@@ -20,7 +20,7 @@ import { WalletLaunches } from "#web/components/launchpad/discovery/WalletLaunch
 import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
 import { ReceivedSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { PositionsList, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
-import { ClaimsSection, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import { ClaimsSection, ClaimsSummary, ClaimsTallyProvider, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
 
 export type ClaimsMode = "loading" | "visitor" | "no-account" | "ready";
@@ -69,7 +69,7 @@ function LaunchesBody({ data }: Readonly<{ data: ClaimsViewData }>) {
 }
 
 function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: number }>) {
-  return <ClaimsSection fold={data.mode === "ready"} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
+  return <ClaimsSection id="rewards" title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined}>
       {data.rewards.status === "ready" && !data.hidden ? <WaitingTotals coins={data.rewards.coins} complete={data.rewards.waitingComplete} /> : null}
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
     </ClaimsSection>;
@@ -78,12 +78,16 @@ function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: 
 function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims: ReturnType<typeof useToastedClaims> }>) {
   const earnings = data.creatorEarnings;
   if (!earnings) return null;
-  const count = earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined;
-  return <ClaimsSection fold={data.mode === "ready"} title="Creator earnings" count={count}>
+  return <ClaimsSection id="earnings" title="Creator earnings" ready={claimableEarnings(earnings)}>
     <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
   </ClaimsSection>;
 }
 
+/**
+ * Claims for a trader who has no time: the top line says how many claims are ready and where,
+ * then each section is one collapsed card whose header already says what is inside. Claimable
+ * sections come first (caps, launch fees, presale, creator earnings), then what only lists.
+ */
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
@@ -91,20 +95,26 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
     return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
-  return <div className={styles.claims}>
-    {launches || data.creatorAccount ? <LaunchRewards foldFees={organize} addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet} /> : null}
+  const middle = <>
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
-    {data.retrySchedules ? (
-      <ClaimsLoadError message={data.scheduleMessage} retry={data.retrySchedules} title="Couldn’t load your schedules" />
-    ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
-    <HolderRewards data={data} nowMs={nowMs} />
     <CreatorIncome data={data} claims={claims} />
+  </>;
+  return <ClaimsTallyProvider><div className={styles.claims}>
+    <ClaimsSummary />
+    {launches || data.creatorAccount ? <LaunchRewards addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet}>{middle}</LaunchRewards> : middle}
+    <HolderRewards data={data} nowMs={nowMs} />
+    <ClaimsAllocations claims={claims} data={data} nowMs={nowMs} />
+    {data.retrySchedules ? (
+      <ClaimsSection id="schedules" title="Vesting schedules"><ClaimsLoadError message={data.scheduleMessage} retry={data.retrySchedules} title="Couldn’t load your schedules" /></ClaimsSection>
+    ) : data.vesting?.has_schedule === true ? (
+      <ClaimsSection id="schedules" title="Vesting schedules"><ReceivedSchedules hasSchedule hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} titled={false} /></ClaimsSection>
+    ) : null}
     {launches ? (
-      <ClaimsSection fold={organize} title="Your launches" heading="pf-launches">
+      <ClaimsSection id="launches" title="Your launches">
         <LaunchesBody data={data} />
       </ClaimsSection>
     ) : null}
-  </div>;
+  </div></ClaimsTallyProvider>;
 }
 
 function WaitingTotals({ coins, complete }: Readonly<{ coins: readonly RewardCoinView[]; complete?: boolean }>) {
@@ -121,31 +131,25 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
     positionView(projectClaimPosition(position, claims), data.hidden, nowMs).right.kind === "claim",
   ) ?? [];
   const ready = holdings?.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim") ?? [];
-  const readyIds = new Set(ready.map(row => row.schedule_id));
-  const allocations = presaleAllocations(data, nowMs, claims, (data.holdings?.vestings ?? []).filter(row => !readyIds.has(row.schedule_id)));
   const known = organize && holdings !== null && !data.holdingsFailed;
   const listClasses = { list: styles.pfList, row: styles.posRow };
-  return <>
-    <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
-      <h3 className={styles.claimsH} id="pf-claimable">Presale claims</h3>
-      {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
-      {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Check your vesting schedules for upcoming unlocks.</EmptyState> : null}
-      {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
-    </section>
-    {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>
-      <h3 className={styles.claimsH} id="pf-allocations">Presale allocations</h3>
-      {allocations}
-    </section>}
-  </>;
+  return <ClaimsSection id="presale" title="Presale claims" ready={known ? positions.length + ready.length : data.holdingsFailed ? 0 : undefined}>
+    {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
+    {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
+    {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Locked allocations unlock below.</EmptyState> : null}
+    {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
+  </ClaimsSection>;
 }
 
-function presaleAllocations(data: ClaimsViewData, nowMs: number, claims: ReturnType<typeof useToastedClaims>, allocations: NonNullable<ClaimsViewData["holdings"]>["vestings"]) {
-  if (data.mode === "visitor" || data.mode === "no-account") return null;
-  // A failed or pending read is reported once, in the claimable section above; a second copy here would read as two separate failures.
-  if (!data.holdings) return null;
-  if (!allocations.length) return null;
-  return <VestingsList claims={claims} classes={{ list: styles.pfList, row: styles.posRow }} hidden={data.hidden} nowMs={nowMs} vestings={allocations} />;
+/** Presale allocations still locked: listed, nothing to claim yet. */
+function ClaimsAllocations({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
+  if (data.mode !== "ready" || !data.holdings) return null;
+  const ready = new Set(data.holdings.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim").map(row => row.schedule_id));
+  const locked = data.holdings.vestings.filter(row => !ready.has(row.schedule_id));
+  if (!locked.length) return null;
+  return <ClaimsSection id="allocations" title="Locked allocations" count={locked.length}>
+    <VestingsList claims={claims} classes={{ list: styles.pfList, row: styles.posRow }} hidden={data.hidden} nowMs={nowMs} vestings={locked} />
+  </ClaimsSection>;
 }
 
 function PendingHoldings({ failed, message, retry }: Readonly<{ failed: boolean; message?: string; retry?: () => void }>) {
