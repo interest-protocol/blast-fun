@@ -24,9 +24,16 @@ type Read = typeof readWalletLaunchesPage;
 
 const LOADING: SectionState<ViewList> = { status: "loading" };
 
-/** One wallet's launches: the first page on mount, then more on request. */
-function WalletList({ address, heading, read, onState }: Readonly<{ address: string; heading: boolean; read: Read; onState: (address: string, state: WalletState) => void }>) {
-  const [state, setState] = useState(LOADING);
+type Update = (address: string, next: (previous: SectionState<ViewList>) => SectionState<ViewList>) => void;
+
+/** Nothing to show for a wallet: its read answered with no launches. */
+function listEmpty(state: SectionState<ViewList> | undefined): boolean {
+  return state?.status === "empty" || ((state?.status === "ready" || state?.status === "stale") && state.value.rows.length === 0);
+}
+
+/** One wallet's launches: the first page on mount, then more on request. Its state lives in the section, which says empty once for every wallet. */
+function WalletList({ address, heading, read, state = LOADING, update }: Readonly<{ address: string; heading: boolean; read: Read; state: SectionState<ViewList> | undefined; update: Update }>) {
+  const setState = useCallback((next: (previous: SectionState<ViewList>) => SectionState<ViewList>) => update(address, next), [address, update]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -45,7 +52,7 @@ function WalletList({ address, heading, read, onState }: Readonly<{ address: str
         setLoadingMore(false);
       }
     });
-  }, [address, read]);
+  }, [address, read, setState]);
 
   useEffect(() => {
     const mine = ++ticket.current;
@@ -58,7 +65,7 @@ function WalletList({ address, heading, read, onState }: Readonly<{ address: str
       }
     });
     return () => { ticket.current += 1; };
-  }, [address, read]);
+  }, [address, read, setState]);
 
   const refresh = () => load(null, "refresh");
   const more = () => {
@@ -66,13 +73,9 @@ function WalletList({ address, heading, read, onState }: Readonly<{ address: str
     if (cursor) return load(cursor, "more");
   };
 
-  useEffect(() => {
-    onState(address, state.status === "loading" ? "loading" : state.status === "empty" || ((state.status === "ready" || state.status === "stale") && state.value.rows.length === 0) ? "empty" : "rows");
-  }, [address, onState, state]);
-
   const refreshButton = <Button disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="sm" variant="ghost">Refresh</Button>;
+  if (state.status === "empty" || listEmpty(state)) return null;
   if (state.status === "loading") return <PendingPanel label="Loading your launches" />;
-  if (state.status === "empty") return null;
   if (state.status === "unavailable") {
     return <p className={styles.note} role="alert">
       Couldn’t load your launches{heading ? <> for {shortId(address)}</> : null}: {state.reason}.
@@ -123,24 +126,22 @@ function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string
   );
 }
 
-type WalletState = "loading" | "empty" | "rows";
-
 /**
  * The launches a reader created with each of their linked wallets, newest first, each row opening
  * its coin. With several wallets the rows say which wallet, and the reader sees one empty state,
  * never one per wallet. Read in the browser, the reader's own: never in the server's HTML.
  */
 export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ addresses: readonly string[]; read?: Read }>) {
-  const [states, setStates] = useState<Readonly<Record<string, WalletState>>>({});
-  const onState = useCallback((address: string, next: WalletState) => {
-    setStates((current) => current[address] === next ? current : { ...current, [address]: next });
+  const [states, setStates] = useState<Readonly<Record<string, SectionState<ViewList>>>>({});
+  const update = useCallback<Update>((address, next) => {
+    setStates((current) => ({ ...current, [address]: next(current[address] ?? LOADING) }));
   }, []);
   // One empty state for the reader, once every wallet's read answered with no launches.
-  const empty = addresses.length === 0 || addresses.every((address) => states[address] === "empty");
+  const empty = addresses.every((address) => listEmpty(states[address]));
   return (
     <div className={styles.launches}>
       {addresses.map((address) => (
-        <WalletList key={address} address={address} heading={addresses.length > 1} read={read} onState={onState} />
+        <WalletList key={address} address={address} heading={addresses.length > 1} read={read} state={states[address]} update={update} />
       ))}
       {empty ? <EmptyState
         action={<ButtonLink href="/launch" size="sm">Launch a coin</ButtonLink>}
