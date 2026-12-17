@@ -35,7 +35,7 @@ export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy }: R
   return (
     <LaneFrame>
       {coins.map((coin) => (
-        <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={quickBuy}
+        <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={coin.presale && quickBuy ? { ...quickBuy, signs: false } : quickBuy}
           onQuickBuy={(picked) => {
             setBuying(picked.key);
             setTimeout(() => setBuying(undefined), 1200);
