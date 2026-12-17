@@ -11,7 +11,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
-import { capAt, capText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
+import { capAt, capText, moveText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
 import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
@@ -20,10 +20,12 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
 /**
  * The coin page's link to orders: it shares the live cap with the ticket and
  * returns the wallet's open orders for the position slot. Pages without a
- * position slot (and coins quoted in anything but SUI) get neither.
+ * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
+export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
   coinType: string | null;
+  /** The coin the page's market ticket pays with; orders trade against it too. */
+  quoteType: string | null | undefined;
   capUsd: string | null;
   /** Quote coins per coin, decimal-adjusted. */
   quotePerToken: string | null;
@@ -31,14 +33,19 @@ export function useCoinOrdersLink({ coinType, capUsd, quotePerToken, quoteUsd, u
   units: Units | null;
 }>): ReactNode {
   const placed = useHasOrdersPlace();
+  const coinType = pageCoin;
   const cap = Number(capUsd);
   const perToken = Number(quotePerToken);
   const usd = quoteUsd === null ? null : Number(quoteUsd);
-  const live = placed && coinType !== null && cap > 0 && perToken > 0;
+  const live = placed && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
+  const quoteSymbol = units?.quoteSymbol ?? "";
+  const quoteDecimals = units?.quoteDecimals ?? 0;
   useEffect(() => {
     if (!coinType) return;
-    publishMarket(coinType, live ? { cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null } : null);
-  }, [coinType, live, cap, perToken, usd]);
+    publishMarket(coinType, live && quoteType
+      ? { cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } }
+      : null);
+  }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
   if (!placed || !coinType || !units) return null;
   return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
@@ -52,7 +59,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
-  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, ...(figures ?? { cap: 0, quotePerToken: 0, quoteUsd: null }) };
+  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
   useFillNotices(query.orders, address, coinType, units);
   if (!address) return null;
   const now = query.dataUpdatedAt;
@@ -94,22 +101,40 @@ export function orderRows(orders: OpenOrders, market: OrderMarket, now: number):
   return [...limits, ...dcas];
 }
 
+const DAY_MS = 86_400_000;
+const dateText = (at: number, withTime = false) => new Date(at).toLocaleString("en-US", withTime ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
+/** "Every hour", "Every 4 hours". */
+const everyText = (ms: number) => {
+  const span = spanText(ms);
+  return span.startsWith("1 ") ? `Every ${span.slice(2)}` : `Every ${span}`;
+};
+const otherSide = (side: OrderSide): OrderSide => (side === "buy" ? "sell" : "buy");
+
 function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRowView {
   const side = sideOf(order.allocatedCoin.coin, market.coinType);
   const [payDecimals, getDecimals] = side === "buy" ? [market.quoteDecimals, market.decimals] : [market.decimals, market.quoteDecimals];
   const rate = human(order.buyCoin.amount, getDecimals) / human(order.allocatedCoin.amount, payDecimals);
   const stopRate = order.outputToInputStopLossExchangeRate ?? 0;
   const left = order.allocatedCoin.amount - order.currentAmountSold;
-  const forever = order.expiryTimestamp > now + 365 * 86_400_000;
+  const forever = order.expiryTimestamp > now + 365 * DAY_MS;
+  const trigger = priced(market) ? capAt(market, side, rate) : null;
+  const stop = stopRate > 0 && priced(market) ? capText(capAt(market, "sell", stopRate)) : null;
+  const time = forever ? "no expiry" : `${shortSpan(Math.max(order.expiryTimestamp - now, 0))} left`;
   return {
     id: order.objectId,
     side,
-    title: `Limit ${side}`,
-    status: forever ? "No expiry" : `${shortSpan(Math.max(order.expiryTimestamp - now, 0))} left`,
-    trigger: priced(market) ? `At ${capText(capAt(market, side, rate))} MC` : `Limit ${side}`,
-    stop: stopRate > 0 && priced(market) ? `Stop\u00a0${capText(capAt(market, "sell", stopRate))}` : null,
+    verb: side === "buy" ? "Buy" : "Sell",
+    title: trigger === null ? "limit order" : `at ${capText(trigger)}\u00a0MC`,
+    status: trigger === null ? time : `${moveText(market.cap, trigger)} · ${time}`,
     amount: amountText(left, side, market),
+    facts: [
+      { label: "You get at least", value: amountText(order.buyCoin.amount, otherSide(side), market) },
+      ...(stop ? [{ label: "Stop loss", value: `Sells at ${stop}\u00a0MC` }] : []),
+      { label: "Expires", value: forever ? "Never" : dateText(order.expiryTimestamp, order.expiryTimestamp - now < 2 * DAY_MS) },
+      { label: "Placed", value: dateText(order.created.timestamp) },
+    ],
     refund: amountText(left, side, market),
+    name: `limit ${side}`,
   };
 }
 
@@ -118,15 +143,23 @@ function dcaRow(order: DcaOrder, market: OrderMarket, now: number): OrderRowView
   const side = sideOf(overview.allocatedCoin.coin, market.coinType);
   const done = overview.totalTrades - overview.tradesRemaining;
   const next = overview.nextTrade?.timestamp;
+  const each = overview.totalTrades > 0 ? overview.allocatedCoin.amount / BigInt(overview.totalTrades) : 0n;
+  const left = overview.allocatedCoin.amount - overview.totalSpent;
   return {
     id: order.objectId,
     side,
-    title: `DCA ${side}`,
-    status: `${done} of ${overview.totalTrades}${next ? ` · next ${shortSpan(Math.max(next - now, 60_000))}` : ""}`,
-    trigger: `Every ${spanText(overview.intervalMs)}`,
+    verb: `DCA ${side}`,
+    title: `${done} of ${overview.totalTrades} done`,
+    status: next ? `${everyText(overview.intervalMs)} · next in ${shortSpan(Math.max(next - now, 60_000))}` : everyText(overview.intervalMs),
     amount: amountText(overview.allocatedCoin.amount, side, market),
-    progress: overview.totalTrades > 0 ? (done / overview.totalTrades) * 100 : 0,
-    refund: amountText(overview.allocatedCoin.amount - overview.totalSpent, side, market),
+    amountNote: `${amountText(left, side, market)} left`,
+    facts: [
+      { label: `Each ${side}`, value: amountText(each, side, market) },
+      { label: "Spent so far", value: amountText(overview.totalSpent, side, market) },
+      ...(next ? [{ label: "Last one", value: `about ${dateText(next + Math.max(overview.tradesRemaining - 1, 0) * overview.intervalMs, true)}` }] : []),
+    ],
+    refund: amountText(left, side, market),
+    name: `DCA ${side}`,
   };
 }
 

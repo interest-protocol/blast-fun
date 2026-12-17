@@ -426,11 +426,14 @@ function GraduatedSession({ page, active, children }: Readonly<{
 }
 
 
-export function GraduatedCoinTrade({ active = true, coinType, name, symbol, decimals, iconUrl }: Readonly<{
+export function GraduatedCoinTrade({ active = true, coinType, name, symbol, decimals, iconUrl, signing }: Readonly<{
   active?: boolean; coinType: string; name: string; symbol: string; decimals: number; iconUrl: string | null;
+  /** A listed coin's page has no launch session above it: Limit and DCA sign through this one. */
+  signing?: Readonly<{ network: string; privyAppId: string | null; nonce: string }>;
 }>) {
   const visible = use(CoinTradeVisibility);
-  return <CoinsHost active={active && visible} inlineTrade={{ side: "buy", coin: {
+  const host = <CoinsHost active={active && visible} inlineTrade={{ side: "buy", coin: {
     coin_type: coinType, name, symbol, decimals, icon_url: iconUrl, usd_price: null, presale_id: null,
   } }} />;
+  return signing ? <CoinTradeSignerProvider {...signing}>{host}</CoinTradeSignerProvider> : host;
 }

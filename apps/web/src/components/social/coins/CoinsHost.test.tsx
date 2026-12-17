@@ -305,18 +305,18 @@ test("a wallet return opens a docked ticket and later Sell targets the page coin
 
 test("a mobile Sell request selects the graduated coin once and never overrides manual changes", async (t) => {
   const { render } = await mount(t, { inline: "graduated" });
-  const side = (name: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Trade direction"] [role="radio"]')]
+  const side = (name: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Trade direction"] [role="tab"]')]
     .find(button => button.textContent === name);
   await waitFor(() => side("Buy"), "initial trading side");
   const sell = { side: "sell" } as const;
   await render(sell);
-  assert.equal(side("Sell")?.getAttribute("aria-checked"), "true");
+  assert.equal(side("Sell")?.getAttribute("aria-selected"), "true");
   assert.match(document.querySelector('[data-inline-trade] [data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
   await act(async () => side("Buy")!.click());
   await render(sell);
-  assert.equal(side("Buy")?.getAttribute("aria-checked"), "true");
+  assert.equal(side("Buy")?.getAttribute("aria-selected"), "true");
   await render({ side: "sell" });
-  assert.equal(side("Sell")?.getAttribute("aria-checked"), "true");
+  assert.equal(side("Sell")?.getAttribute("aria-selected"), "true");
 });
 
 test("a new dock press restores the page coin after a manual replacement or a closed picker", async t => {
@@ -356,11 +356,11 @@ test("a graduated page uses the shared swap with both coin pickers, Buy and Sell
   await act(async () => sui.click());
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /SUI/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /GRAD/);
-  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] [role="radio"]');
+  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] [role="tab"]');
   assert.deepEqual(Array.from(directions, button => button.textContent), ["Buy", "Sell"]);
-  assert.equal(directions[0]?.getAttribute("aria-checked"), "true");
+  assert.equal(directions[0]?.getAttribute("aria-selected"), "true");
   await act(async () => directions[1]!.click());
-  assert.equal(directions[1]?.getAttribute("aria-checked"), "true");
+  assert.equal(directions[1]?.getAttribute("aria-selected"), "true");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /SUI/);
   await click("Header Swap");

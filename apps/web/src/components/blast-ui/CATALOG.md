@@ -1105,6 +1105,23 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
 
+### CoinTradeCard
+
+[blocks/coin/CoinTradeCard.tsx](blocks/coin/CoinTradeCard.tsx) · examples [blocks/coin/CoinTradeCard.example.tsx](blocks/coin/CoinTradeCard.example.tsx) · `/dev/ui#blocks/coin/CoinTradeCard`
+
+The one Buy/Sell card on every coin page, whatever trades the coin underneath (its bonding curve, a graduated pool, a listed coin's routes).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trade-card-graduated` | Graduated coin: pay with any coin | both |
+| `trade-card-curve` | Bonding curve: pay in SUI | both |
+| `trade-card-curve-sell` | Selling: the coin is fixed | both |
+| `trade-card-quote-coin` | Curve quoted in another coin | both |
+| `trade-card-signed-out` | Signed out | both |
+| `trade-card-over` | Over the balance: the balance line turns red | both |
+| `trade-card-docked` | Phone sheet: the action docks | phone |
+| `trade-card-reading` | Reading balances | both |
+
 ### DevSignals
 
 [blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`
@@ -1213,7 +1230,7 @@ Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), th
 
 [blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
 
-The coin's open limit and DCA orders, under the position: each row reads type and time left, then trigger and amount, then Cancel.
+The coin's open limit and DCA orders, under the position.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1221,6 +1238,7 @@ The coin's open limit and DCA orders, under the position: each row reads type an
 | `orders-empty` | No open orders | both |
 | `orders-empty-unsigned` | No DCA, limit orders not read yet | both |
 | `orders-open` | Three open orders | both |
+| `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
 
