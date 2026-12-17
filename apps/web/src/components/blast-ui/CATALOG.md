@@ -977,6 +977,19 @@ An empty history read says nothing about trading before this market was tracked.
 | `coin-empty-history` | No chart history | both |
 | `coin-opening-history` | Before the first trade | both |
 
+### CoinLinksForm
+
+[blocks/coin/CoinLinksForm.tsx](blocks/coin/CoinLinksForm.tsx) · examples [blocks/coin/CoinLinksForm.example.tsx](blocks/coin/CoinLinksForm.example.tsx) · `/dev/ui#blocks/coin/CoinLinksForm`
+
+A coin's project links as its creator edits them: one field per link, a fixed prefix (`@`, `t.me/`) beside the field rather than in it, each field's problem under it, and one Save.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-links` | Creator editing links | both |
+| `coin-links-invalid` | A link that isn't an address | both |
+| `coin-links-saving` | Saving | both |
+| `coin-links-refused` | Server refused | both |
+
 ### CoinLoading
 
 [blocks/coin/CoinLoading.tsx](blocks/coin/CoinLoading.tsx) · examples [blocks/coin/CoinLoading.example.tsx](blocks/coin/CoinLoading.example.tsx) · `/dev/ui#blocks/coin/CoinLoading`
