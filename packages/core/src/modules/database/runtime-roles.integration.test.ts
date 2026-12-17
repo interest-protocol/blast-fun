@@ -439,6 +439,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         // 0165: the admin website's verified mark, never the audited flag.
         ...["presale_id", "verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:INSERT`),
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
+        // 0208: a marked coin's official X handle, nothing else on the mark.
+        "blast_web:social_coin_trust:official_x:UPDATE",
       ].sort(),
       "social column-level privileges are limited to the named fields",
     );
