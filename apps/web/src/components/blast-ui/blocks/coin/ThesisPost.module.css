@@ -81,16 +81,52 @@
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
 .well {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-columns: 5.5rem;
-  align-items: center;
-  gap: .75rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
   margin-block-start: .25rem;
   padding: .75rem;
   border-radius: var(--rd-l);
   background: var(--raised);
+  color: inherit;
+}
+
+.row {
+  --t-stat: 5.5rem;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: var(--t-stat);
+  align-items: center;
+  gap: .75rem;
+}
+
+/* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
+.compact > .row {
+  --t-stat: 4rem;
+  gap: .5rem;
+}
+
+.compact .lead { gap: .5rem; }
+
+/* The whole well opens the coin; it sits over a row-wide press target. */
+.link {
+  position: relative;
+  z-index: 1;
+  text-decoration: none;
+  transition: background-color var(--t1) var(--ease-std);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.link:focus-visible {
+  outline: .125rem solid var(--focus-color, var(--ink));
+  outline-offset: .125rem;
+}
+
+.link:active { background: var(--chip); }
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover { background: var(--chip); }
 }
 
 .lead {
@@ -152,21 +188,31 @@
 
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
 @container (max-width: 21rem) {
-  .well {
+  .well:not(.compact) > .row {
     grid-auto-flow: row;
     grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   }
-  .lead { grid-column: 1 / -1; }
-  .stat { align-items: flex-start; text-align: left; }
+  .well:not(.compact) .lead { grid-column: 1 / -1; }
+  .well:not(.compact) .stat { align-items: flex-start; text-align: left; }
 }
 
 @container (max-width: 28rem) {
-  .well[data-stats="3"] {
+  .row[data-stats="3"] {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .well[data-stats="3"] > .lead { grid-column: 1 / -1; }
-  .well[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
+  .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
+  .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
+}
+
+/* A compact well keeps two figures beside the coin down to 17rem, then stacks them in two fixed columns. */
+@container (max-width: 17rem) {
+  .compact > .row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, var(--t-stat)) minmax(0, 1fr);
+  }
+  .compact .lead { grid-column: 1 / -1; }
+  .compact .stat { align-items: flex-start; text-align: left; }
 }
 
 .list {

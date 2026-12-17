@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
 import { RocketIcon } from "../home/posts/post-icons.tsx";
@@ -86,24 +87,41 @@ export function ThesisPost({
   );
 }
 
-function PositionWell({ position }: Readonly<{ position: ThesisPosition }>) {
-  return (
-    <div className={styles.well} data-stats={Math.min(position.stats.length, 3)}>
-      <span className={styles.lead}>
-        {position.mark}
-        <span className={styles.leadText}>
-          <b>{position.title}</b>
-          {position.sub ? <small>{position.sub}</small> : null}
+/**
+ * The nested well: what the position or coin is on the left, up to three figures in columns of one
+ * width on the right, so the figures of every row line up. `href` makes the whole well the coin's
+ * link (its `label` speaks the figures); `foot` spans the well under them (a curve bar). `compact`
+ * narrows the figure columns for a post feed, where a phone keeps the figures beside the coin.
+ */
+export function PositionWell({ position, href, label, foot, compact }: Readonly<{
+  position: ThesisPosition;
+  href?: string;
+  label?: string;
+  foot?: ReactNode;
+  compact?: boolean;
+}>) {
+  const className = clsx(styles.well, compact && styles.compact);
+  const body = (
+    <>
+      <span className={styles.row} data-stats={Math.min(position.stats.length, 3)}>
+        <span className={styles.lead}>
+          {position.mark}
+          <span className={styles.leadText}>
+            <b>{position.title}</b>
+            {position.sub ? <small>{position.sub}</small> : null}
+          </span>
         </span>
+        {position.stats.slice(0, 3).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
+          <span key={stat.label} className={styles.stat}>
+            <small>{stat.label}</small>
+            <b className={clsx("num", stat.tone && stat.tone !== "flat" && styles[stat.tone])}>{stat.value}</b>
+          </span>
+        ))}
       </span>
-      {position.stats.slice(0, 3).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
-        <span key={stat.label} className={styles.stat}>
-          <small>{stat.label}</small>
-          <b className={clsx("num", stat.tone && stat.tone !== "flat" && styles[stat.tone])}>{stat.value}</b>
-        </span>
-      ))}
-    </div>
+      {foot}
+    </>
   );
+  return href ? <Link aria-label={label} className={clsx(className, styles.link)} href={href}>{body}</Link> : <div className={className}>{body}</div>;
 }
 
 /** A small word badge beside the author (`Bullish`, `Creator`). `tone` tints the word, never alone. */

@@ -76,7 +76,7 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   return { ...home, panel, post, ids };
 }
 
-const coinLink = (post: Locator) => post.locator("a.hp-qa, a.hp-coin").first();
+const coinLink = (post: Locator) => post.getByRole("link").first();
 const marketCap = (label: string | null) => /market cap \$([\d.]+[KMB]?)/i.exec(label ?? "")?.[1];
 
 /** Brings a post's hover controls in (desktop shows the quick-buy pill while the pointer is on the card). */

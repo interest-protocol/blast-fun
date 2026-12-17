@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { PhoneStage, StageSection } from "../phone/example-phone-stage.tsx";
-import { BOARD_CALLS, BOARD_TALK, DESKTOP_POSTS, PHONE_POSTS } from "./example-posts.ts";
+import { BOARD_CALLS, BOARD_TALK, DESKTOP_POSTS, FEED_POSTS, FEED_SIGNALS, PHONE_POSTS } from "./example-posts.ts";
 import { LivePostsExample, PostsExample } from "./example-posts-live.tsx";
 import styles from "./example-posts.module.css";
 
@@ -23,6 +23,9 @@ const phone = (props: Partial<Start>) => (
 const examples: KitExample[] = [
   // Main.dc.html's Posts tab at 1440: Latest, twelve posts, the rail's Talked about and Calls.
   { id: "posts-panel-desktop", title: "Posts tab (board)", frame: "desktop", height: 2900, render: () => desk({}) },
+  // The feed as dev serves it: trades without words, a run of trades, a call, missing figures, signals between.
+  { id: "posts-panel-desktop-feed", title: "Signals feed: trades, a call, missing figures", frame: "desktop", height: 1400,
+    render: () => desk({ posts: FEED_POSTS, signals: FEED_SIGNALS, sort: "signals", more: false }) },
   { id: "posts-panel-desktop-top", title: "Sorted by Top", frame: "desktop", height: 1200, render: () => desk({ sort: "top" }) },
   {
     id: "posts-panel-desktop-new",
@@ -43,6 +46,8 @@ const examples: KitExample[] = [
     render: () => <div className={styles.desk}><LivePostsExample frame="desktop" posts={DESKTOP_POSTS} /></div> },
   // Mobile.dc.html's Posts tab: eighteen posts, then loading more.
   { id: "posts-panel-phone", title: "Posts tab (board)", frame: "phone", height: 844, render: () => phone({}) },
+  { id: "posts-panel-phone-feed", title: "Signals feed: trades, a call, missing figures", frame: "phone", height: 1600,
+    render: () => phone({ posts: FEED_POSTS, signals: FEED_SIGNALS, more: false }) },
   {
     id: "posts-panel-phone-new",
     title: "Three new posts waiting",

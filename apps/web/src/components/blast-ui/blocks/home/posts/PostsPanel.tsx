@@ -102,21 +102,21 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       <div aria-live="polite" className="np-slot">{pill}</div>
     </div>
   );
-  return <DesktopPanel {...props} head={head} list={list} moreRows={more} />;
+  return <DesktopPanel {...props} grid={grid} head={head} list={list} moreRows={more} />;
 }
 
 /** Once posts exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
-function DesktopPanel({ posts, signals, empty, calls, talk, onOpenCall, head, list, moreRows }:
-  PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
+function DesktopPanel({ posts, signals, empty, calls, talk, onOpenCall, grid, head, list, moreRows }:
+  PostsPanelProps & Readonly<{ grid: boolean; head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
   const standalone = empty && !posts.length && !signals?.length && !calls?.length && !talk?.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
         <div className={clsx("hp-wrap", standalone && styles.standalone)}>
           {head}
-          {/* Desktop cards have their own surfaces. Leave the gaps open to the page. */}
+          {/* The list's rows share one matte surface, as Home's lanes do; the grid's cards keep their own. */}
           <div className="hp-feed">
-            {list}
+            {grid || !(posts.length || signals?.length) ? list : <div className={clsx("hp-list", styles.feedList, fadeCard.surface)}>{list}</div>}
             {moreRows}
           </div>
           {standalone ? null : <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />}
