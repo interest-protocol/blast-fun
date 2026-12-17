@@ -832,6 +832,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 | `tag-verified-sizes` | Verified, small, default, large, unlabelled | both |
 | `tag-blast` | Launched on Blast helmet and the verified check, with tips (icon only) | desktop |
 | `tag-pills` | Pills: default and live | both |
+| `tag-button-caution` | Caution tag that explains | both |
 
 ### Tile
 
@@ -2166,6 +2167,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-pnl-ranges` | Wallet periods and claim | both |
+| `profile-pnl-unpriced-coin` | A coin without a dollar value | both |
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-hidden` | Hidden amounts | both |

@@ -321,3 +321,6 @@ label.epAv { cursor: pointer; }
   .more { display: grid; place-items: center; }
   .more svg { width: 1.25rem; height: 1.25rem; }
 }
+
+/* The record's info tap sits on the label line without growing it. */
+[data-blast-ui] .scope { margin-block: -0.5rem; color: var(--on-art-muted); }

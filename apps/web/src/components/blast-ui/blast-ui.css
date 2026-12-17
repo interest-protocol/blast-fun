@@ -1024,6 +1024,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --on-art-muted: #b7b7bf;
   --on-art-up: #3fd38b;
   --on-art-down: #ff6b7e;
+  --on-art-warn: #f4c063;
+  --on-art-warn-tint-14: color-mix(in srgb, var(--on-art-warn) 14%, transparent);
   --pink-glow-22: rgba(255,76,152, 0.22);
   --pink-glow-35: rgba(255,76,152, 0.35);
   --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));

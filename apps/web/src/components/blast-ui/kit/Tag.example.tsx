@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Tag.example.module.css";
-import { BlastTag, HotTag, Tag, VerifiedMark } from "./Tag.tsx";
+import { BlastTag, HotTag, Tag, TagButton, VerifiedMark } from "./Tag.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
 
 /** The desktop rich row's copy-address button, as the board draws it after the ticker. */
 function CopyAddress({ name }: Readonly<{ name: string }>) {
@@ -155,6 +156,19 @@ const examples: KitExample[] = [
         <Tag>Graduated</Tag>
         <Tag variant="live">Live</Tag>
       </div>
+    ),
+  },
+  {
+    // The profile PnL record's note on what its total leaves out: a caution tag that opens its reason.
+    id: "tag-button-caution",
+    title: "Caution tag that explains",
+    frame: "both",
+    height: 160,
+    render: () => (
+      <KitPopover>
+        <KitPopoverTrigger render={<TagButton variant="caution" />}>Excludes QSUI</KitPopoverTrigger>
+        <KitPopoverNote side="bottom" align="start">Blast can’t value QSUI, so it is left out of this total.</KitPopoverNote>
+      </KitPopover>
     ),
   },
 ];

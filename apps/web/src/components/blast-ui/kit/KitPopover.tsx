@@ -68,11 +68,14 @@ export const KitPopover = Popover.Root;
 /** Renders a `<button>`; pass `render` to use a kit button as the trigger. */
 export const KitPopoverTrigger = Popover.Trigger;
 
-/** Anchor a short note to a value. Rich content needs its own accessible name. */
-export function KitPopoverNote({ children, label }: Readonly<{ children: string; label?: never } | { children: ReactNode; label: string }>) {
+/**
+ * Anchor a short note to a value. Rich content needs its own accessible name. `side="bottom"` keeps
+ * a figure above its trigger in view while its note is read.
+ */
+export function KitPopoverNote({ children, label, side = "top", align = "end" }: Readonly<({ children: string; label?: never } | { children: ReactNode; label: string }) & { side?: "top" | "bottom"; align?: "start" | "end" }>) {
   return (
     <PopoverSurface
-      positioner={{ side: "top", align: "end", sideOffset: 8, collisionPadding: 16, className: styles.layer }}
+      positioner={{ side, align, sideOffset: 8, collisionPadding: 16, className: styles.layer }}
       popup={{ "aria-label": label ?? children, className: styles.note }}
     >
       {children}

@@ -1,12 +1,13 @@
 import clsx from "clsx";
 import Link from "next/link";
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, HTMLAttributes, ReactNode } from "react";
 
 import { HelmetMark } from "../Icons.tsx";
 import { HoverTip } from "./HoverTip.tsx";
 // Read from the sheet, not HoverTip.tsx: a server render sees that client module's exports as references.
 import hoverTipStyles from "./HoverTip.module.css";
 import { Flame, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
+import tagStyles from "./Tag.module.css";
 
 /** What the Blast helmet and the verified check say on desktop hover. */
 export const BLAST_TAG_TIP = "Launched on Blast";
@@ -39,6 +40,14 @@ function MarkFace({ label, className, href, children, ...trigger }: Readonly<{ l
  */
 export function Tag({ variant = "default", children }: Readonly<{ variant?: "default" | "live"; children: ReactNode }>) {
   return <span className={variant === "live" ? "k-tag live" : "k-tag"}>{children}</span>;
+}
+
+/**
+ * A `Tag` that opens an explanation: a popover trigger's `render`. `caution` is amber, for what a
+ * figure leaves out. Its words are its accessible name; on phones the tap area grows to 44 px tall.
+ */
+export function TagButton({ variant, className, type = "button", ...props }: Readonly<{ variant?: "caution" }> & ComponentPropsWithRef<"button">) {
+  return <button {...props} type={type} className={clsx("k-tag", tagStyles.button, variant && tagStyles[variant], className)} />;
 }
 
 /**
