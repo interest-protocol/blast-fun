@@ -46,19 +46,22 @@ type MenuProps = Readonly<{
   warm?: () => void;
 }>;
 
-/** The grouped phone links keep the same deep links and browser history as the desktop menu. */
+/**
+ * The grouped phone links keep the same deep links and browser history as the desktop menu.
+ * Rewards holds what pays out (Claims, Vesting, Invites); Settings opens on its own, as the
+ * account menus name it (Jose, 2026-12-17).
+ */
 export function ProfilePhoneMenu({ callsign, current, onOpen, warm }: MenuProps) {
-  const rewards = current === "#claims" || current === "#vesting";
-  const account = current === "#settings" || current === "#invites";
-  const links = destinations.filter(([, hash]) => rewards ? hash === "#claims" || hash === "#vesting"
-    : account && (hash === "#invites" || hash === "#settings"));
+  const rewards = current === "#claims" || current === "#vesting" || current === "#invites";
+  const settings = current === "#settings";
+  const links = rewards ? destinations.filter(([, hash]) => hash === "#claims" || hash === "#vesting" || hash === "#invites") : [];
   return <div className={styles.phoneMenu}>
     <nav aria-label="Profile navigation">
-      <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={!account && !rewards ? "location" : undefined}>Profile</KitButtonLink>
+      <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={!settings && !rewards ? "location" : undefined}>Profile</KitButtonLink>
       <KitButtonLink id="phone-rewards" size="sm" variant="text" href={rewards ? current : "#claims"} onClick={onOpen} aria-current={rewards ? "location" : undefined}>Rewards</KitButtonLink>
-      <KitButtonLink id="phone-account" size="sm" variant="text" href={account ? current : "#settings"} onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={account ? "location" : undefined}>Account</KitButtonLink>
+      <KitButtonLink id="phone-settings" size="sm" variant="text" href="#settings" onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={settings ? "location" : undefined}>Settings</KitButtonLink>
     </nav>
-    {links.length ? <nav aria-label={account ? "Account" : "Rewards"}>
+    {links.length ? <nav aria-label="Rewards">
       {links.map(([label, hash, Icon]) => <KitButtonLink key={label} id={"phone-" + label.toLowerCase()}
         size="sm" variant="text" href={hash ?? profilePath(callsign)} onClick={onOpen} icon={<Icon />}
         aria-current={current === hash ? "page" : undefined}>{label}</KitButtonLink>)}

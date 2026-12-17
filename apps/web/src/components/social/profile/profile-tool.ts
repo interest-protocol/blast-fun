@@ -19,7 +19,7 @@ export function useProfileTool(own: boolean) {
       opener.current = {
         id: window.history.state?.profileReturn ?? "profile-link-" + section.slice(1),
         phone: section === "#history" ? "phone-history"
-          : section === "#invites" || section === "#settings" ? "phone-account" : "phone-rewards",
+          : section === "#settings" ? "phone-settings" : "phone-rewards",
       };
     } else if (opener.current) {
       // Direct links or a resize can leave the original opener in the hidden menu.
