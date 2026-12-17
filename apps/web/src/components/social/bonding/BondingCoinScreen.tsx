@@ -1300,6 +1300,7 @@ function LegacyOverview({ homeMarket, major, venue }: Readonly<{ homeMarket: Ret
   if (venue) facts.push({ label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> });
   return <>
     <MarketOverview facts={facts} timing={homeMarket} />
+    {phone && <CoinPositionSlot />}
     {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
   </>;
 }
@@ -1326,6 +1327,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />
+    <CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
@@ -1351,6 +1353,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
+    </CoinPositionProvider>
   </div>;
 }
 
