@@ -1,23 +1,16 @@
 "use client";
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { lazy, Suspense, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { lazy, Suspense } from "react";
 import type { PortfolioSummary } from "#web/components/blast-ui/portfolio.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { publicErrorMessage } from "#web/lib/errors.ts";
-import { useAccountWallets } from "#web/components/social/account-wallets.ts";
-import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { portfolioTrend, trendCaption } from "#web/components/social/profile/portfolio-trend.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
-import { portfolioQuery, walletIdentityQuery } from "#web/components/social/queries.ts";
 import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
 import { balanceFigures } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
 import { ActiveWalletCard, type PortfolioVisibility, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
@@ -28,9 +21,6 @@ import { useSettingsSaver } from "#web/components/social/settings/use-settings-s
 import { AssetResults } from "#web/components/blast-ui/blocks/profile/AssetResults.tsx";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
-import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
-import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const TrendPlot = lazy(() => import("#web/components/social/profile/TrendPlot.tsx"));
