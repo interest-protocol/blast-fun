@@ -18,19 +18,42 @@ class BotError extends Error {
 
 class MediaRejected extends BotError {}
 
+/** Why Telegram refused an edit: the message is unchanged, missing, or the user blocked the bot. */
 class EditRejected extends BotError {
-  readonly unchanged: boolean;
+  readonly reason: "unchanged" | "gone" | "blocked";
 
-  constructor(unchanged: boolean) {
+  constructor(reason: "unchanged" | "gone" | "blocked") {
     super("telegram_edit_rejected");
-    this.unchanged = unchanged;
+    this.reason = reason;
   }
 }
 
-/** Telegram answers 400 with this description when an edit would not change the message. */
-function notModified(body: string | null): boolean {
-  const details = z.object({ description: z.string() }).safeParse(JSON.parse(body ?? "null"));
-  return details.success && details.data.description.includes("message is not modified");
+function description(body: string | null): string {
+  try {
+    const details = z.object({ description: z.string() }).safeParse(JSON.parse(body ?? "null"));
+    return details.success ? details.data.description.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Maps Telegram's refusal of an edit to a result, or null for any other error (bad text, bad
+ * buttons, chat not found), which stays a thrown `BotError` so a caller error is never read as
+ * "send a new message".
+ */
+function editRefusal(status: number, body: string | null): EditRejected | null {
+  if (status === 403) return new EditRejected("blocked");
+  if (status !== 400) return null;
+  const text = description(body);
+  if (text.includes("message is not modified")) return new EditRejected("unchanged");
+  if (
+    text.includes("message to edit not found") ||
+    text.includes("message can't be edited") ||
+    text.includes("message_id_invalid")
+  )
+    return new EditRejected("gone");
+  return null;
 }
 
 class PollUnavailable extends BotError {
@@ -179,8 +202,8 @@ export function telegramTransport(
       if (!response.ok) {
         if (method === "sendAnimation" && (response.status === 400 || response.status === 403))
           throw new MediaRejected("telegram_media_rejected");
-        if (method === "editMessageText" && response.status === 400)
-          throw new EditRejected(notModified(body));
+        const refusal = method === "editMessageText" && editRefusal(response.status, body);
+        if (refusal) throw refusal;
         handleFailedResponse(response.status, body);
       }
       const result = z
@@ -274,7 +297,8 @@ export function telegramTransport(
     },
     /**
      * Sends like `send` and returns the new message's id for later `edit`s, or undefined when
-     * Telegram's answer carries none. Never retried: a timeout may already have delivered it.
+     * Telegram's answer carries none (the message was still delivered: never resend on undefined).
+     * Never retried: a timeout may already have delivered it.
      */
     async sendTracked(
       telegramId: string,
@@ -287,16 +311,19 @@ export function telegramTransport(
       return sent.success ? sent.data.message_id : undefined;
     },
     /**
-     * Replaces the text and buttons of a message this bot sent. "gone" means Telegram refused the
-     * edit (deleted, too old or not ours): send a new message instead of retrying. A timeout or
-     * outage throws, and retrying the same edit is safe.
+     * Replaces the text and buttons of a message this bot sent (omitted buttons are removed).
+     * "gone": Telegram no longer has an editable message (deleted or not ours), so send a new one.
+     * "blocked": the user blocked the bot or left, so stop refreshing. A timeout, rate limit or
+     * outage throws, and retrying the same edit is safe; any other refusal (bad text or buttons)
+     * throws `BotError("telegram_unavailable")` and is not fixed by a retry or a new message.
+     * "edited" does not prove the user still sees it: they can clear the chat on their side.
      */
     async edit(
       telegramId: string,
       messageId: number,
       text: string,
       keyboard?: BotReply["buttons"],
-    ): Promise<"edited" | "unchanged" | "gone"> {
+    ): Promise<"edited" | "unchanged" | "gone" | "blocked"> {
       try {
         await call("editMessageText", {
           chat_id: telegramId,
@@ -307,7 +334,7 @@ export function telegramTransport(
         });
         return "edited";
       } catch (error) {
-        if (error instanceof EditRejected) return error.unchanged ? "unchanged" : "gone";
+        if (error instanceof EditRejected) return error.reason;
         throw error;
       }
     },

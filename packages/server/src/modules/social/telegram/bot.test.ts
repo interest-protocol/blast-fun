@@ -687,11 +687,18 @@ test("sendTracked returns the message id and edit replaces text and buttons of t
   assert.equal(calls[2].body.reply_markup, undefined);
 });
 
-test("edit throws on outages so the caller can retry the same edit", async () => {
-  for (const status of [429, 500, 403]) {
-    const bot = telegramTransport("token", new AbortController().signal, async () =>
-      Response.json({ ok: false, description: "x" }, { status }),
-    );
+test("edit reports blocked users and throws on outages and caller errors", async () => {
+  const blocked = telegramTransport("token", new AbortController().signal, async () =>
+    Response.json({ ok: false, description: "Forbidden: bot was blocked by the user" }, { status: 403 }),
+  );
+  assert.equal(await blocked.edit("42", 55, "x"), "blocked");
+  for (const [status, body] of [
+    [429, JSON.stringify({ ok: false, description: "Too Many Requests", parameters: { retry_after: 3 } })],
+    [500, "{}"],
+    [400, JSON.stringify({ ok: false, description: "Bad Request: message text is empty" })],
+    [400, "not json"],
+  ] as const) {
+    const bot = telegramTransport("token", new AbortController().signal, async () => new Response(body, { status }));
     await assert.rejects(bot.edit("42", 55, "x"), { name: "BotError" });
   }
   await assert.rejects(
