@@ -1,0 +1,13 @@
+import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
+import { CoinTradeCardExample } from "./CoinTradeCard.example.client.tsx";
+
+const examples: KitExample[] = [
+  { id: "trade-card-graduated", title: "Graduated coin: pay with any coin", frame: "both", render: () => <CoinTradeCardExample story="graduated" /> },
+  { id: "trade-card-curve", title: "Bonding curve: pay in SUI", frame: "both", render: () => <CoinTradeCardExample story="curve" /> },
+  { id: "trade-card-curve-sell", title: "Selling: the coin is fixed", frame: "both", render: () => <CoinTradeCardExample story="curve-sell" /> },
+  { id: "trade-card-quote-coin", title: "Curve quoted in another coin", frame: "both", render: () => <CoinTradeCardExample story="quote-coin" /> },
+  { id: "trade-card-signed-out", title: "Signed out", frame: "both", render: () => <CoinTradeCardExample story="signed-out" /> },
+  { id: "trade-card-reading", title: "Reading balances", frame: "both", render: () => <CoinTradeCardExample story="reading" /> },
+];
+
+export default examples;

@@ -1105,6 +1105,21 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
 
+### CoinTradeCard
+
+[blocks/coin/CoinTradeCard.tsx](blocks/coin/CoinTradeCard.tsx) · examples [blocks/coin/CoinTradeCard.example.tsx](blocks/coin/CoinTradeCard.example.tsx) · `/dev/ui#blocks/coin/CoinTradeCard`
+
+The one Buy/Sell card on every coin page, whatever trades the coin underneath (its bonding curve, a graduated pool, a listed coin's routes).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trade-card-graduated` | Graduated coin: pay with any coin | both |
+| `trade-card-curve` | Bonding curve: pay in SUI | both |
+| `trade-card-curve-sell` | Selling: the coin is fixed | both |
+| `trade-card-quote-coin` | Curve quoted in another coin | both |
+| `trade-card-signed-out` | Signed out | both |
+| `trade-card-reading` | Reading balances | both |
+
 ### DevSignals
 
 [blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`

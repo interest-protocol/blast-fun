@@ -1,0 +1,30 @@
+/* The coin page's one trade card: side tabs, order-type row, the pair, costs, action. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Market · Limit · DCA keeps its row on every coin, so the pay box starts at one height everywhere. */
+.modes { min-block-size: 2.25rem; }
+
+.panel { min-width: 0; }
+
+/* The pay side's presets sit inside its box, under the dollar line. */
+.panel > [data-ui-presets], .panel > [role="group"] { margin-block-start: 0.375rem; }
+
+.balance { min-width: 0; text-align: right; }
+.balance[data-tone="down"] { color: var(--down); }
+
+/* The picker's 44px height and face without the press: no edge, no chevron, its ticker on the box's right edge. */
+.fixedCoin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.5rem 0;
+  font-weight: 600;
+}
+.fixedCoin :global([data-coin-mark][data-coin-size="28"]) { width: 1.625rem; height: 1.625rem; }
