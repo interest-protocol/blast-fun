@@ -42,6 +42,7 @@ import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
 import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SaleTransition } from "./SaleTransition";
+import { CreatorNextStep } from "./CreatorNextStep";
 
 /** Tokens a commitment buys at the presale price after the oversubscription refund, as whole tokens (both in the sale's coin). */
 function tokensFor(committed: number, fill: number, presalePrice: number | null): number | null {
@@ -413,6 +414,8 @@ export function SaleAside({
   return (
     <>
       <CspStyles />
+      {/* The creator's own stage and next step come first: it is their sale. */}
+      <CreatorNextStep detail={detail} now={now} />
       <SaleTransition aside sale={detail.presale}>
         <SideBox
           claims={claims}

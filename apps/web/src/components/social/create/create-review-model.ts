@@ -5,7 +5,7 @@ import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/crea
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { fieldNumber, ppmPct, utc } from "@blast/core/web/format.ts";
 
-import { draftMoney, draftPrices, draftShort, draftTarget, premiumText } from "./create-money";
+import { draftMoney, draftShort, draftTarget, premiumText } from "./create-money";
 import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
 
@@ -197,15 +197,13 @@ function splitRows({ draft, fees }: ReviewInput): readonly ReviewRow[] {
   ];
 }
 
-/** The launch's prices (each left out until the draft can make it), timing, pool and liquidity. */
+/** The launch's market caps (each left out until the draft can make it), timing, pool and liquidity. */
 function launchRows({ draft, fees }: ReviewInput): readonly ReviewRow[] {
   const terms = draftTerms(draft, fees);
   const premium = premiumText(terms.premium);
-  const prices = draftPrices(draft, terms.price, terms.launch);
   return [
-    ...(terms.price ? [{ key: "Presale price", value: prices.presale }] : []),
-    ...(terms.price && terms.launch ? [{ key: "Launch price", value: `${prices.launch} · ${premium} versus presale` }] : []),
-    ...(terms.fdv ? [{ key: "Launch FDV", value: draftShort(draft, terms.fdv) }] : []),
+    ...(terms.price ? [{ key: "Backers’ entry MCap", value: draftShort(draft, terms.price * draft.supply) }] : []),
+    ...(terms.price && terms.launch ? [{ key: "Launch MCap", value: `${draftShort(draft, terms.fdv)} · ${premium} versus entry` }] : []),
     { key: "Launch timing", value: draft.launch_when_filled ? "When target is reached" : "At scheduled end" },
     { key: "Pool", value: `${ppmPct(draft.pool_fee)} pool fee`, venue: draft.venue },
     { key: "Launch window", value: `${draft.lp_days} days after it closes` },
@@ -257,7 +255,6 @@ export function presaleSignLabel(step: PresaleSignStep, symbol: string): SignLab
 export function reviewGroups(input: ReviewInput): readonly ReviewGroup[] {
   const { draft, fees } = input;
   const terms = draftTerms(draft, fees);
-  const prices = draftPrices(draft, terms.price, terms.launch);
   const self = draft.fee_recipients.find((row) => row.self);
   const links = reviewLinks(draft);
   // The name and ticker are the hero above the groups, so no row repeats them.
@@ -274,7 +271,7 @@ export function reviewGroups(input: ReviewInput): readonly ReviewGroup[] {
     },
     { title: "Raise", summary: `Target ${draftTarget(draft)}, ${days(draft.days)}`, sections: ["raise", "join"], rows: raiseRows(input) },
     { title: "Splits", summary: `Buyers ${pctText(draft.buyers_bps)}, pool ${pctText(draft.pool_bps)}`, sections: ["split", "rsplit"], rows: splitRows(input) },
-    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${prices.launch}` : draft.launch_when_filled ? "When target is reached" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
+    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${draftShort(draft, terms.fdv)} MCap` : draft.launch_when_filled ? "When target is reached" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
     { title: "Trading fees", summary: `Holders ${pctText(draft.holders_bps)}${self ? `, you ${pctText(self.bps)}` : ""}`, sections: ["fees"], rows: feeRows(input) },
     {
       title: "Details",

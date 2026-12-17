@@ -11,7 +11,7 @@ import { fieldNumber, NO_VALUE, usd } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { issuesOf, useCreateState, type CreateState } from "./create-store";
-import { draftPrices, premiumText } from "./create-money";
+import { draftShort, premiumText } from "./create-money";
 import { cx, createSlots } from "./cx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, MobilePreview } from "./fields";
@@ -54,26 +54,26 @@ function Identity({ state, over = false }: Readonly<{ state: CreateState; over?:
 }
 
 /**
- * The sale's prices: the Summary keeps both (the launch price carries its
- * premium), the Preview only the presale price (TS-4: progress, target and
- * price). A figure the draft can't make yet is left out.
+ * The sale's value as market cap (owner ruling, 2026-12-17: per-token prices
+ * are too small to grasp): backers' entry market cap, then the launch market
+ * cap with its premium. The Preview keeps only the entry. A figure the draft
+ * can't make yet is left out.
  */
 function Terms({ state, compact = false }: Readonly<{ state: CreateState; compact?: boolean }>) {
   const { draft, fees } = state;
   const terms = draftTerms(draft, fees);
-  const prices = draftPrices(draft, terms.price, terms.launch);
   return (
     <dl className={cx("cr-rows", compact && "compact")}>
       {terms.price ? (
         <div>
-          <dt>Presale price</dt>
-          <dd className="num">{prices.presale}</dd>
+          <dt>Backers’ entry MCap</dt>
+          <dd className="num">{draftShort(draft, terms.price * draft.supply)}</dd>
         </div>
       ) : null}
       {!compact && terms.price && terms.launch ? (
         <div>
-          <dt>Launch price</dt>
-          <dd className="num">{prices.launch} <span className={cx("muted")}>{premiumText(terms.premium)}</span></dd>
+          <dt>Launch MCap</dt>
+          <dd className="num">{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></dd>
         </div>
       ) : null}
     </dl>
@@ -93,7 +93,7 @@ function Appearance({ state }: Readonly<{ state: CreateState }>) {
   );
 }
 
-/** Raise (CreateRaise board): the prices. The pool, who can join, the target and the Blast fee stay in their fields and tiles. */
+/** Raise (CreateRaise board): the market caps. The pool, who can join, the target and the Blast fee stay in their fields and tiles. */
 function Summary({ state }: Readonly<{ state: CreateState }>) {
   return (
     <>
