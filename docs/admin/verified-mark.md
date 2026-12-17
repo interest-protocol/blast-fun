@@ -21,6 +21,24 @@ names who asked (for example "Jose: video call with the team"). Each row also ha
   `social_operator_log` row in the same transaction, with operator
   `admin-console` and the reason. That log is append-only for every role.
 
+## Official X account
+
+A marked curve coin can carry the team's official X account. In the console's
+**Known deployer** page, a marked coin's row has an **X account** field: paste a
+handle, `@handle` or x.com link, give a reason, and save; a blank value clears
+it. The coin page shows it as the coin's **X** link, replacing any X link from
+the launch, and adds an About card for a coin that has no launch details.
+
+- The handle is stored on the mark's own row (`social_coin_trust.official_x`,
+  migration `0208_coin_official_x`), so only a marked coin can have one and
+  clearing the mark clears it. The web role may update only that column.
+- Every change appends a `coin.x.set` or `coin.x.clear` row to
+  `social_operator_log` (operator `admin-console`, the reason) in the same
+  transaction. A repeat is a logged no-op.
+- `POST /api/admin/verified-mark` with `{kind: "coin", target, x_handle, reason}`
+  (`x_handle` a string or `null`) sets or clears it; an unmarked coin answers
+  404. `GET` lists each marked coin's `official_x`.
+
 `GET/POST /api/admin/verified-mark` uses the same private `PRESALE_ADMIN_TOKEN`
 bearer as [home feed pins](home-feed-pins.md), checked by the backend before any
 database access. `GET` lists the marks (200 of each, newest first); `GET

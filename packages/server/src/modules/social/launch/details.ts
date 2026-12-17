@@ -130,3 +130,18 @@ export async function readLaunchDetails(
     return null;
   }
 }
+
+/**
+ * The coin's official X account (set by the admin website on a Known deployer
+ * coin) as its X link, replacing any X link from the launch. A coin with no
+ * launch details gets a page-only About with just that link.
+ */
+export function withOfficialX(details: LaunchPageDetails | null, handle: string | null): LaunchPageDetails | null {
+  if (!handle) return details;
+  return {
+    tagline: details?.tagline ?? "",
+    ...(details?.iconUrl ? { iconUrl: details.iconUrl } : {}),
+    cover: details?.cover ?? null,
+    links: [...(details?.links ?? []).filter((link) => link.label !== "X"), { label: "X", url: `https://x.com/${handle}` }],
+  };
+}
