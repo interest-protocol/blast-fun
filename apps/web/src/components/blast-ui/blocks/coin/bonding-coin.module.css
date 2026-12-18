@@ -1367,6 +1367,16 @@
 }
 .page[data-coin-page] .checkRows > [data-check="top10"] dd { font-size: 1.25rem; font-weight: 650; }
 .page[data-coin-page] .checkRows > [data-check="top10"] > .supplyCell { grid-column: 1 / -1; line-height: 0; }
+.page[data-coin-page] .checkRows .top25 {
+  display: flex;
+  justify-content: space-between;
+  margin: .5rem 0 0;
+  color: var(--ink-2);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.page[data-coin-page] .checkRows .top25 > :first-child { color: var(--muted); font-weight: 400; }
 /* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
 .page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
   grid-column: auto;

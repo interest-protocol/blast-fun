@@ -24,7 +24,7 @@ import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceC
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
-import { TOP10_NOTE } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -423,12 +423,24 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
             phone, where there is no hover at all. A reason short and certain enough to be the
             answer ("No dev wallet") is written instead. */}
         <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
-        {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
+        {key === "top10" && !stat.none && <dd className={styles.supplyCell}>
+          <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
+          {stats.top25 && <Top25 stat={stats.top25} />}
+        </dd>}
       </div>)}
       {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
       {coinType && <BuyerCheck coinType={coinType} />}
     </dl>
   </section>;
+}
+
+/** The Top 25 share under Top 10's bar. A read that has no figure yet keeps the line with a dash. */
+function Top25({ stat }: Readonly<{ stat: CoinStat }>) {
+  return <p className={styles.top25} data-top25="" title={stat.none ? stat.say : undefined}>
+    <span aria-hidden="true">Top 25</span>
+    <span aria-hidden="true">{stat.none ? NO_VALUE : stat.text}</span>
+    <span className={styles.said}>{stat.say}</span>
+  </p>;
 }
 
 export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
