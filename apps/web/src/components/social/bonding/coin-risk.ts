@@ -169,3 +169,17 @@ export function coinRiskModel(input: Readonly<{
     facts,
   };
 }
+
+/**
+ * What the dock's verdict column shows. While the coin's figures or the linked-wallets read are on
+ * their way it is "pending" (a skeleton holding the room); it collapses to null only when both have
+ * settled with nothing to say, so Buy and Sell move at most once, and on most coins never.
+ */
+export function dockVerdictState(
+  verdict: DockVerdict | null,
+  figures: "loading" | "missing" | "ready",
+  linked: LinkedVerdictInput,
+): DockVerdict | "pending" | null {
+  if (verdict) return verdict;
+  return figures === "loading" || linked === undefined || linked === "loading" ? "pending" : null;
+}
