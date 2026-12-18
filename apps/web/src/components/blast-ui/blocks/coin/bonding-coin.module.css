@@ -86,7 +86,7 @@
 }
 .dockCause { font-size: .75rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .dockVerdict[data-check-verdict="pending"] { cursor: default; padding-inline: 0; }
-.dockSkeleton { inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-m); }
+.dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-m); }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 .tradeDock > .dockVerdict { width: 100%; }

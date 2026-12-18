@@ -6,7 +6,7 @@ import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-ho
 
 import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
-import { dockVerdict, judgedChecks, type DockVerdict } from "./coin-risk.ts";
+import { dockVerdict, dockVerdictState, judgedChecks, type DockVerdict } from "./coin-risk.ts";
 
 /**
  * The Checks card's possibly-linked-wallets read, the ref for its row and its map's open state: the
@@ -28,10 +28,14 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
  * the card's figures, so the room is held while either is on its way. Null once there is nothing to
  * say (no figures once the read has answered): only then do Buy and Sell take the row.
  */
-export function useCheckVerdict(source: CheckSource | null, coinType: string, expected: ExpectedDeployment | null): DockVerdict | "pending" | null {
+export function useCheckVerdict(
+  source: CheckSource | null,
+  sourceLoading: boolean,
+  coinType: string,
+  expected: ExpectedDeployment | null,
+): DockVerdict | "pending" | null {
   const linked = linkedCheckState(useCoinLinks(coinType, expected, Boolean(coinType), null, false, false));
   if (!coinType) return null;
-  const waiting = linked === undefined || linked === "loading";
-  if (!source) return waiting ? "pending" : null;
-  return dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked) ?? (waiting ? "pending" : null);
+  const verdict = source ? dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked) : null;
+  return dockVerdictState(verdict, source ? "ready" : sourceLoading ? "loading" : "missing", linked);
 }
