@@ -6,7 +6,7 @@ import { escapeSvgText } from "@blast/core/modules/mission-control/card-renderer
 import { createPresaleReceiptLogo, PRESALE_RECEIPT_LOGO_SIZE, type PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { cachedCoinLogo, fetchCoinLogo } from "@blast/server/modules/presale/receipts/logo.ts";
-import { artworkColors, pnlPaint as ink } from "#web/components/blast-ui/artwork-colors.ts";
+import { artworkColors, identityStops, pnlPaint as ink } from "#web/components/blast-ui/artwork-colors.ts";
 import { coinArtworkIdentity } from "#web/components/blast-ui/coin-artwork-identity.ts";
 import { identityHue } from "#web/components/blast-ui/identity-gradient.ts";
 import { barPaint, bondLabel, STAGE, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
@@ -72,7 +72,8 @@ export type UnfurlLogos = Readonly<{ coin: PresaleReceiptLogo | null; quote: Pre
 const LEFT = 56;
 const COLUMN = 640;
 const COIN = { cx: 930, cy: 278, r: 166 } as const;
-const BADGE = { cx: 1048, cy: 396, r: 50 } as const;
+// The quote line is centred under the coin; `room` keeps a long one inside the 56 px right margin.
+const QUOTE = { y: 548, size: 32, room: 2 * (1200 - 56 - 930) } as const;
 const BAR = { y: 520, height: 20 } as const;
 
 /**
@@ -97,8 +98,7 @@ export function coinShareSvg(card: CoinUnfurl, logos: UnfurlLogos) {
   const figures = stats.length > 0 || curve !== "";
   const top = figures ? (name ? 198 : 214) : (name ? 318 : 346);
   return canvas(
-    `<defs>${CARD_DEFS}<clipPath id="coin"><circle cx="${COIN.cx}" cy="${COIN.cy}" r="${COIN.r}"/></clipPath>` +
-    `<clipPath id="quote"><circle cx="${BADGE.cx}" cy="${BADGE.cy}" r="${BADGE.r}"/></clipPath></defs>` +
+    `<defs>${CARD_DEFS}<clipPath id="coin"><circle cx="${COIN.cx}" cy="${COIN.cy}" r="${COIN.r}"/></clipPath></defs>` +
     FIELD + LOCKUP +
     fitted(LEFT, top, 104, 52, COLUMN, `$${symbol}`, { fill: ink.paper, weight: 900 }) +
     (name ? fitted(LEFT, top + 56, 36, 26, COLUMN, name, { fill: ink.subtle, weight: 700 }) : "") +
@@ -161,30 +161,50 @@ function coinMark(card: CoinUnfurl, logo: PresaleReceiptLogo | null, symbol: str
 }
 
 function identityArt(type: string, symbol: string) {
-  const hue = identityHue(coinArtworkIdentity(type, type));
+  const [from, to] = identityStops(identityHue(coinArtworkIdentity(type, type)));
   const { cx, cy, r } = COIN;
   const letter = Array.from(symbol.toUpperCase()).find((character) => /[\p{L}\p{N}]/u.test(character)) ?? "?";
   return `<linearGradient id="identity" x1="0.047" x2="0.953" y1="-0.04" y2="1.04">` +
-    `<stop offset="0" stop-color="hsl(${hue} 70% 66%)"/><stop offset="1" stop-color="hsl(${(hue + 52) % 360} 64% 50%)"/></linearGradient>` +
+    `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>` +
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#identity)"/>` +
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${artworkColors.black}" opacity=".28"/>` +
     text(cx, cy + r * 0.38, r * 1.08, letter, { fill: artworkColors.white, weight: 900, anchor: "middle" });
 }
 
-/** The quote coin as a badge on the coin's mark, and its symbol under it. */
+/**
+ * The quote coin under the coin's mark: "Paired with", its icon, then its symbol, centred as one line. Without an
+ * icon the line still names the symbol; without a symbol the icon alone would mean nothing, so the line goes.
+ */
 function quoteMark(quote: CoinUnfurl["quote"], logo: PresaleReceiptLogo | null) {
-  if (!quote) return "";
-  const { cx, cy, r } = BADGE;
-  const inset = quote.glyph ? Math.round(r * 0.3) : 0;
-  const badge = logo
-    ? `<circle cx="${cx}" cy="${cy}" r="${r + 8}" fill="${ink.canvas}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${ink.tile}"/>` +
-      `<image href="data:image/png;base64,${logo.bytes}" x="${cx - r + inset}" y="${cy - r + inset}" width="${(r - inset) * 2}" height="${(r - inset) * 2}"` +
-      ` preserveAspectRatio="xMidYMid ${inset ? "meet" : "slice"}" clip-path="url(#quote)"/>`
-    : "";
-  const symbol = clip(quote.symbol, 12);
-  if (!symbol) return badge;
-  return badge + `<text x="${COIN.cx}" y="544" font-family="Inter" font-size="32" font-weight="700" text-anchor="middle" fill="${ink.subtle}">` +
-    `Paired with <tspan fill="${ink.ink}" font-weight="900">${escapeSvgText(symbol)}</tspan></text>`;
+  const symbol = quote ? clip(quote.symbol, 12) : "";
+  if (!quote || !symbol) return "";
+  const label = { fill: ink.subtle, weight: 700 } as const;
+  const strong = { fill: ink.ink, weight: 900 } as const;
+  const measure = (size: number) => {
+    const lead = width(text(0, QUOTE.y, size, "Paired with", label));
+    const icon = logo ? size * 1.875 : 0;
+    return { lead, icon, total: lead + size * 0.375 + icon + width(text(0, QUOTE.y, size, symbol, strong)) };
+  };
+  // A long quote symbol shrinks the whole line so it keeps the card's right margin.
+  const natural = measure(QUOTE.size);
+  const size = natural.total <= QUOTE.room ? QUOTE.size : Math.floor(QUOTE.size * QUOTE.room / natural.total);
+  const { lead, icon, total } = size === QUOTE.size ? natural : measure(size);
+  let x = COIN.cx - total / 2;
+  let out = text(x, QUOTE.y, size, "Paired with", label);
+  x += lead + size * 0.375;
+  if (logo) {
+    const r = size * 0.75;
+    const cx = x + r;
+    const cy = QUOTE.y - size * 0.36;
+    const inset = quote.glyph ? Math.round(r * 0.28) : 0;
+    out += `<clipPath id="quote"><circle cx="${round(cx)}" cy="${round(cy)}" r="${round(r)}"/></clipPath>` +
+      `<circle cx="${round(cx)}" cy="${round(cy)}" r="${round(r)}" fill="${ink.tile}"/>` +
+      `<image href="data:image/png;base64,${logo.bytes}" x="${round(cx - r + inset)}" y="${round(cy - r + inset)}"` +
+      ` width="${round((r - inset) * 2)}" height="${round((r - inset) * 2)}"` +
+      ` preserveAspectRatio="xMidYMid ${inset ? "meet" : "slice"}" clip-path="url(#quote)"/>`;
+    x += icon;
+  }
+  return out + text(x, QUOTE.y, size, symbol, strong);
 }
 
 function asOfText(ms: number) {

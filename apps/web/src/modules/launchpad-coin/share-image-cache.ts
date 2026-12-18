@@ -4,6 +4,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { coinIdentity, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinShareFromPage } from "#web/components/social/bonding/coin-share.ts";
@@ -46,7 +47,7 @@ export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null
     try {
       const [logo, quoteLogo] = await Promise.all([
         coinShareLogo(identity),
-        figures.quoteType ? coinShareLogo({ coinType: figures.quoteType, iconUrl: coinBrand(figures.quoteType)?.src ?? null }) : NO_LOGO,
+        figures.quoteType ? coinShareLogo({ coinType: figures.quoteType, iconUrl: quoteIcon(figures.quoteType) }) : NO_LOGO,
       ]);
       const transient = logo.transient || quoteLogo.transient || !figures.complete;
       const card = { bytes: await renderCoinShareImage(figures.card, { coin: logo.logo, quote: quoteLogo.logo }), transient };
@@ -84,4 +85,9 @@ export function coinUnfurl(page: CoinPage | null, identity: Identity, rate: Shar
   const read = rate.known && sections.every((section) => section.state !== "unavailable");
   // A launch page always has both figures once its reads answer; a gap (indexer lag at graduation) is not stored.
   return { card, quoteType, complete: read && (model === null || (card.cap !== null && card.holders !== null)) };
+}
+
+/** The quote coin's icon: the app's own mark (SUI, USDC), else the curated logo every core coin carries (ONE). */
+function quoteIcon(quoteType: string) {
+  return coinBrand(quoteType)?.src ?? coreCoin(quoteType)?.logoUrl ?? null;
 }

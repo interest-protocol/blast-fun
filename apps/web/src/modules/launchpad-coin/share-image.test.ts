@@ -22,7 +22,7 @@ async function pixel(png: Buffer, left: number, top: number) {
 
 test("a bonding coin states its ticker, quote, market cap, holders and curve, and when they were read", () => {
   const svg = coinShareSvg(bonding, none);
-  for (const text of ["$NOVA", "Nova Rocket", "Market cap", "$48.2K", "Holders", "1,284", "Bonding curve", "63.4%", "As of Dec 18, 07:55 UTC", ">SUI</tspan>"]) {
+  for (const text of ["$NOVA", "Nova Rocket", "Market cap", "$48.2K", "Holders", "1,284", "Bonding curve", "63.4%", "As of Dec 18, 07:55 UTC", "Paired with", ">SUI</text>"]) {
     assert.ok(svg.includes(text), text);
   }
   assert.ok(!svg.includes("Graduated"));
@@ -61,9 +61,14 @@ test("the picture is 1200 x 630, paints the curve by stage and draws a coin with
   // No icon: the identity gradient fills the disc instead of the empty canvas.
   const disc = await pixel(live, 860, 200);
   assert.ok(Math.max(...disc) > 60, `the coin disc is painted: ${disc}`);
-  // The quote badge carries the SUI mark.
-  const [, , badgeBlue] = await pixel(live, 1048, 400);
-  assert.ok(badgeBlue! > 180, "the SUI badge is drawn");
+  // The quote line shows the SUI mark between "Paired with" and the symbol, not the word alone.
+  const icon = /<clipPath id="quote"><circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/.exec(coinShareSvg(bonding, { coin: null, quote: sui }));
+  assert.ok(icon, "the quote icon is placed");
+  const [cx, cy, radius] = icon.slice(1).map(Number) as [number, number, number];
+  const box = await sharp(live).extract({ left: Math.round(cx - radius), top: Math.round(cy - radius), width: Math.round(2 * radius), height: Math.round(2 * radius) }).removeAlpha().raw().toBuffer();
+  const blue = box.some((_, i) => i % 3 === 0 && box[i + 2]! > 200 && box[i]! < 120);
+  assert.ok(blue, "the SUI mark is drawn in the quote line");
+  assert.ok(cx + radius < 1144 && cx - radius > 700, `the icon sits in the line under the coin: ${cx}`);
 });
 
 test("the quote rate is the fresh first-party price; no entry is no rate, a stale or malformed answer is unknown", () => {
