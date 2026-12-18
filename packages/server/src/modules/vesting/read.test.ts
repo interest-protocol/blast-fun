@@ -9,7 +9,7 @@ import { createVestingReads } from "./read.ts";
 const id = "0x" + "a".repeat(64);
 
 function fixture(
-  options: { indexed?: boolean; covered?: boolean; error?: Error } = {},
+  options: { indexed?: boolean; covered?: boolean; error?: Error; events?: unknown[] } = {},
 ) {
   const queries: { text: string; values: readonly unknown[] }[] = [];
   let calls = 0;
@@ -24,7 +24,7 @@ function fixture(
         if (text.includes("AS ready"))
           rows = [{ ready: options.covered ?? true }];
         else if (text.includes("utility_vesting_events"))
-          rows = [{ event_id: "2:0:0" }];
+          rows = options.events ?? [{ event_id: "2:0:0" }];
         else
           rows = options.indexed
             ? [{ schedule_id: id, applied_checkpoint: "2", indexed: true }]
@@ -134,4 +134,35 @@ test("developer attribution is optional and keeps the same covered wallet scope"
   assert.match(query.text, /s.beneficiary=\$1 OR s.creator=\$1/);
   assert.match(query.text, /c.checkpoint >= s.applied_checkpoint/);
   assert.deepEqual(query.values, [id]);
+});
+
+test("wallet history pages each covered schedule through its own event index", async () => {
+  const events = Array.from({ length: 26 }, (_, index) => ({ event_id: `9:${26 - index}:0` }));
+  const { reads, queries } = fixture({ events });
+  const first = await reads.walletVestingHistory(id, null);
+  assert.equal(first.events.length, 25);
+  assert.equal(first.next, "9:2:0");
+  const query = queries[1]!;
+  assert.match(query.text, /CROSS JOIN LATERAL/);
+  assert.match(query.text, /ORDER BY s.created_checkpoint DESC,s.schedule_id LIMIT 200\) s/);
+  assert.match(query.text, /e.schedule_id=s.schedule_id AND e.checkpoint <= s.applied_checkpoint/);
+  assert.match(query.text, /s.beneficiary=\$1 OR s.creator=\$1/);
+  assert.match(query.text, /c.checkpoint >= s.applied_checkpoint/);
+  assert.doesNotMatch(query.text, /\$2/);
+  assert.deepEqual(query.values, [id]);
+
+  const after = fixture({ events: events.slice(0, 3) });
+  const second = await after.reads.walletVestingHistory(id, ["9", "2", "0"]);
+  assert.equal(second.next, null);
+  assert.match(after.queries[1]!.text, /\(e.checkpoint,e.tx_slot,e.event_slot\) < \(\$2::bigint,\$3::bigint,\$4::bigint\)/);
+  assert.deepEqual(after.queries[1]!.values, [id, "9", "2", "0"]);
+});
+
+test("wallet history refuses to answer from a faulted index", async () => {
+  const { reads, queries } = fixture({ covered: false });
+  await assert.rejects(
+    reads.walletVestingHistory(id, null),
+    (error) => error instanceof VestingReadError && error.reason === "index_unavailable",
+  );
+  assert.equal(queries.length, 1);
 });

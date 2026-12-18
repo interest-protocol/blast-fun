@@ -1,5 +1,5 @@
 import { mainnet } from "@interest-protocol/blast-util-sdk/deployments";
-import type { publicVestingSchema, vestingAttemptResponseSchema } from "./responses.ts";
+import type { publicVestingSchema, vestingAttemptResponseSchema, vestingHistoryEventSchema } from "./responses.ts";
 import {
   checkpointVestedAt,
   linearVestedAt,
@@ -104,6 +104,10 @@ export type VestingDetail = Readonly<{
   events: readonly VestingActivity[];
 }>;
 export type VestingAttempt = Readonly<z.infer<typeof vestingAttemptResponseSchema>>;
+export type VestingHistoryEvent = Readonly<z.infer<typeof vestingHistoryEventSchema>>;
+/** History cursor: the last returned event's `checkpoint:tx_slot:event_slot`. */
+export const VESTING_HISTORY_CURSOR = /^(0|[1-9][0-9]{0,17}):(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})$/;
+export const VESTING_HISTORY_PAGE = 25;
 
 export function vestingPath(id: string): string {
   return `/vesting/${address.parse(id.trim())}`;

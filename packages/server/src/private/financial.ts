@@ -1,5 +1,6 @@
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import {
+  myVestingHistoryRoute,
   myVestingsRoute,
   vestingAttemptRoute,
 } from "../modules/vesting/routes.ts";
@@ -28,6 +29,7 @@ function devBridge(handler: (request: Request, client: ClientAddress) => Promise
 
 export const FINANCIAL_HANDLERS = {
   "social.vesting.mine": headAsGet(myVestingsRoute),
+  "social.vesting.history": headAsGet(myVestingHistoryRoute),
   "social.vesting.attempt.read": headAsGet(vestingAttemptRoute),
   "social.vesting.attempt.prepare": headAsGet(vestingAttemptRoute),
   "social.bridge.out.recent": devBridge((request, client) => mayanBridgeOutRoutes().recent(request, client)),

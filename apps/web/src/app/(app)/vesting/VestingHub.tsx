@@ -20,6 +20,7 @@ import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.t
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
+import { VestingHistory } from "#web/components/vesting/VestingHistory.tsx";
 import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
@@ -63,7 +64,7 @@ function Mine({ wallet, filter }: Readonly<{ wallet: string; filter: ScheduleFil
   const [onlyReady, setOnlyReady] = useState(false);
   const read = useWalletSchedules(wallet);
   const hidden = useShellPrefs().amountsHidden;
-  const rows = read.data ? scheduleRows(read.data, filter) : [];
+  const rows = read.data && filter !== "history" ? scheduleRows(read.data, filter) : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
   const ready = rows.filter(row => payable(row, wallet, now));
   const visible = onlyReady ? ready : ready.concat(rows.filter(row => !payable(row, wallet, now)));
@@ -73,9 +74,11 @@ function Mine({ wallet, filter }: Readonly<{ wallet: string; filter: ScheduleFil
       <Chip pressed={onlyReady} onClick={() => setOnlyReady(!onlyReady)}><ScheduleIcon name="ready" />Ready · {ready.length}</Chip>
       <span role="status">{visible.length} {visible.length === 1 ? "vesting" : "vestings"}</span>
     </div>}
-    <MyResults read={read} visible={visible} now={now} wallet={wallet} hidden={hidden} filter={filter}
-      filtered={onlyReady && rows.length > 0} showAll={() => setOnlyReady(false)} />
-    {read.data?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
+    {filter === "history" ? <VestingHistory wallet={wallet} hidden={hidden} /> : <>
+      <MyResults read={read} visible={visible} now={now} wallet={wallet} hidden={hidden} filter={filter}
+        filtered={onlyReady && rows.length > 0} showAll={() => setOnlyReady(false)} />
+      {read.data?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
+    </>}
   </>;
 }
 
@@ -86,7 +89,7 @@ function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showA
   now: bigint;
   wallet: string;
   hidden: boolean;
-  filter: ScheduleFilter;
+  filter: Exclude<ScheduleFilter, "history">;
   filtered: boolean;
   showAll: () => void;
 }>) {
@@ -94,7 +97,7 @@ function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showA
   if (!read.data) return <PendingPanel label="Loading vestings" />;
   if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} hidden={hidden} />;
   if (filtered) return <EmptyState title="Nothing ready" action={<KitButton onClick={showAll}>Show all</KitButton>} />;
-  const empty = { receiving: "No incoming vestings", created: "No vestings created", history: "No past vestings" };
+  const empty = { receiving: "No incoming vestings", created: "No vestings created" };
   return <EmptyState title={empty[filter]}>Schedules for your active wallet appear here.</EmptyState>;
 }
 

@@ -16,13 +16,14 @@ import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSch
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
 import { useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
+import { VestingHistory } from "#web/components/vesting/VestingHistory.tsx";
 
 const filters = [
   { value: "receiving", label: "Receiving" },
   { value: "created", label: "Created" },
   { value: "history", label: "History" },
 ] as const;
-const empty = { receiving: "No incoming vestings", created: "No vestings created", history: "No past vestings" };
+const empty = { receiving: "No incoming vestings", created: "No vestings created" };
 
 export default function ProfileVesting() {
   const identity = useActiveWallet();
@@ -44,18 +45,33 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
   const read = useWalletSchedules(wallet);
   const hidden = useShellPrefs().amountsHidden;
   const body = read.data?.wallet === wallet && !read.isError ? read.data : null;
-  const rows = body ? scheduleRows(body, filter) : [];
+  const rows = body && filter !== "history" ? scheduleRows(body, filter) : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
   const identities = useVestingNames(filter === "receiving" ? [] : rows);
   return <>
     <VestingHeader />
     <div className={styles.wallet}><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={wallet} /></div>
     <Seg className={toolbar.control} aria-label="My schedules" items={filters} value={filter} onValueChange={setFilter} />
-    {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
-      !body ? <VestingRecordSkeleton receiving={filter === "receiving"} /> :
-      !rows.length ? <EmptyState title={empty[filter]} /> :
-      <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={filter === "receiving"} {...(filter === "receiving" ? {} : identities)} />}
-    {body?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
+    {filter === "history" ? <VestingHistory wallet={wallet} hidden={hidden} /> : <>
+      {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
+        <ScheduleRecords loaded={!!body} rows={rows} now={now} wallet={wallet} hidden={hidden} filter={filter} identities={identities} />}
+      {body?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
+    </>}
   </>;
+}
+
+function ScheduleRecords({ loaded, rows, now, wallet, hidden, filter, identities }: Readonly<{
+  loaded: boolean;
+  rows: ReturnType<typeof scheduleRows>;
+  now: bigint;
+  wallet: string;
+  hidden: boolean;
+  filter: Exclude<ScheduleFilter, "history">;
+  identities: ReturnType<typeof useVestingNames>;
+}>) {
+  const receiving = filter === "receiving";
+  if (!loaded) return <VestingRecordSkeleton receiving={receiving} />;
+  if (!rows.length) return <EmptyState title={empty[filter]} />;
+  return <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={receiving} {...(receiving ? {} : identities)} />;
 }
 
