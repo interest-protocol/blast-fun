@@ -220,7 +220,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
        FROM actors h LEFT JOIN named n ON n.address=h.actor
        LEFT JOIN social_accounts a ON a.account_id=n.account_id
        LEFT JOIN social_account_identities i ON i.account_id=n.account_id
-       WHERE (${NAMED}) AND ($2::text IS NULL OR EXISTS (
+       WHERE (${NAMED}) AND i.callsign IS NOT NULL AND ($2::text IS NULL OR EXISTS (
          SELECT 1 FROM social_account_callsigns c WHERE c.account_id=n.account_id AND c.callsign=$2))
        ) AS visible`,
       [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null],

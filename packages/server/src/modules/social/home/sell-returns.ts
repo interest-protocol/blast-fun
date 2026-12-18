@@ -25,7 +25,8 @@ const SELL_RETURNS_SQL = `SELECT * FROM (WITH requested AS MATERIALIZED (
   JOIN chain_read_v1.curve_sell_returns s USING (checkpoint, tx_slot, event_slot, part, actor, timestamp_ms)
   JOIN LATERAL (SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = s.coin_type LIMIT 1) shown ON true
   WHERE NOT EXISTS (SELECT 1 FROM named n JOIN social_accounts a USING (account_id)
-    WHERE n.address = r.actor AND n.named_from_ms <= r.timestamp_ms AND a.portfolio_public IS NOT TRUE)) AS visible_returns`;
+      JOIN social_account_identities i USING (account_id)
+    WHERE n.address = r.actor AND n.named_from_ms <= r.timestamp_ms AND i.callsign IS NOT NULL AND a.portfolio_public IS NOT TRUE)) AS visible_returns`;
 assertChainReadThroughViews(SELL_RETURNS_SQL);
 
 type ReturnRow = { position: string; cost: string; proceeds: string };
