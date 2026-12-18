@@ -7,6 +7,7 @@ import { DesktopHotkeys } from "./blocks/home/desktop/DesktopHotkeys.tsx";
 import { DESKTOP_TAB_ORDER } from "./blocks/home/desktop/desktop-tabs.ts";
 import { DEFAULT_HOTKEYS } from "./blocks/home/desktop/hotkeys.ts";
 import { HeaderExtrasProvider, usePublishHeaderExtras } from "./header-extras.tsx";
+import type { ShellNavKey } from "./nav.ts";
 
 function BoardShortcuts() {
   const [open, setOpen] = useState(false);
@@ -15,11 +16,12 @@ function BoardShortcuts() {
   return <DesktopHotkeys hotkeys={{ open, onOpenChange: setOpen, keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER }} />;
 }
 
-export function ShellExample({ home = false, guest = false }: Readonly<{ home?: boolean; guest?: boolean }>) {
+export function ShellExample({ home = false, guest = false, current }: Readonly<{ home?: boolean; guest?: boolean; current?: ShellNavKey }>) {
   return (
     <HeaderExtrasProvider>
       <AppShell
         aside={null}
+        currentItem={current}
         desktopHeader={<HeaderExample corner="home" who={guest ? "guest" : "ready"} />}
         home={home}
         notificationsHref="#notifications"

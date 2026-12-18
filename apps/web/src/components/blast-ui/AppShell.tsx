@@ -24,6 +24,7 @@ import { FeedbackSheet } from "./FeedbackSheet";
 import {
   BellIcon,
   BoltIcon,
+  DotsIcon,
   PencilIcon,
   HelmetMark,
   HomeIcon,
@@ -36,8 +37,9 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { LeaderboardIcon, LockIcon } from "./kit/icons.tsx";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, profileSectionNavigate, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { LeaderboardIcon } from "./kit/icons.tsx";
+import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
+import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, profileSectionNavigate, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link, RouteLink } from "./NavigationLink";
 import { SettingsIcon } from "./kit/icons-overlay.tsx";
 import { useProfileSection } from "./use-profile-section.ts";
@@ -170,7 +172,7 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
 
 /** A profile fills the column itself (the 2026-12-11 board), as do these pages. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/settings" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
+  return pathname === "/launch" || pathname === "/settings" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname === AIRDROP_PATH || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -381,10 +383,12 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
             <LeaderboardIcon />
             Leaderboard
           </BlastMenuLinkItem>
-          <BlastMenuLinkItem className={styles.mitem} render={<Link href="/vesting" prefetch={false} />}>
-            <LockIcon />
-            Vesting
-          </BlastMenuLinkItem>
+          {MORE_TOOLS.map(({ href, Icon, label }) => (
+            <BlastMenuLinkItem className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+              <Icon />
+              {label}
+            </BlastMenuLinkItem>
+          ))}
           <BlastMenuItem className={styles.mitem} onClick={() => run("openQuickBuy")}>
             <BoltIcon />
             Quick buy
@@ -419,13 +423,37 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <RailLabel>Swap</RailLabel>
     </Button>
     <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
-    <RailItem current={current} href="/vesting" icon={<LockIcon />} item="vesting" label="Vesting" />
+    <RailMore current={current} />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>
       {!keys && <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>}
     </Button>
   </>;
+}
+
+/** The rail's More: Blast's tools (`more-tools.ts`), opening to the right; current on any tool's page. */
+function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
+  return (
+    <BlastMenu
+      anchored
+      className={clsx(styles.menu, styles.moreMenu)}
+      label="More"
+      placement={moreMenuPlacement}
+      trigger={<BlastMenuTrigger aria-label="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
+    >
+      {MORE_TOOLS.map(({ href, Icon, item, label }) => (
+        <BlastMenuLinkItem aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+          <Icon />
+          {label}
+        </BlastMenuLinkItem>
+      ))}
+    </BlastMenu>
+  );
+}
+
+function moreMenuPlacement(): BlastMenuPlacement {
+  return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
 }
 
 /**
