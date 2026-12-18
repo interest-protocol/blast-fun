@@ -78,8 +78,8 @@ items 8–10.
 
 ### Item 2: Holders and Top traders
 
-- **Rule (from the product decision on wallet pages):** on-chain figures are public for every
-  address; only the link between a wallet and a Blast account is private. So:
+- **Rule (settled by Jose, 2026-12-18):** everything on-chain is public. There is no figure privacy;
+  only the link between a wallet and a Blast account is not shown for accounts that don't share. So:
   - Holders computes average and profit for every holder. A holder whose account doesn't share
     shows the figures under its short address, never its name.
   - Top traders ranks every wallet from the same ledger; unnamed wallets show as addresses that open
@@ -192,10 +192,11 @@ items 8–10.
 
 ## Decisions for you
 
-1. **Privacy for average buy and profit.** Recommended: show on-chain figures for every holder and
-   never name an account that doesn't share its portfolio (your rule for wallet pages, applied to
-   Holders and Top traders).
-2. **Trending default.** Recommended: memes-only by default, with a switch to include ecosystem
-   coins such as DEEP, WAL and CETUS.
-3. **Who builds the map's web side.** Recommended: a new session after Release 1's track B, since it
+Settled: average buy and profit are public for every holder (no figure privacy).
+
+1. **Trending default.** Home's Trending tab ranks every coin Blast tracks, including ecosystem
+   coins such as DEEP, WAL and CETUS, which top the score on volume and holders. The three Launches
+   columns (New, Bonding, Graduated) already show only Blast launches. Recommended: Trending shows
+   Blast launches only by default, with a switch to include ecosystem coins.
+2. **Who builds the map's web side.** Recommended: a new session after Release 1's track B, since it
    reuses the same holder naming rule.
