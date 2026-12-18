@@ -10,9 +10,9 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { SocialRouteHandler } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
-import { vestingIntentSchema } from "@blast/core/modules/vesting/model.ts";
+import { VESTING_HISTORY_CURSOR, vestingIntentSchema } from "@blast/core/modules/vesting/model.ts";
 import { canCancel, prepareVesting, refreshVesting } from "@blast/server/modules/vesting/transactions.ts";
-import { walletVestings } from "@blast/server/modules/vesting/read.ts";
+import { walletVestingHistory, walletVestings } from "@blast/server/modules/vesting/read.ts";
 
 const requestId = z.string().uuid();
 
@@ -136,6 +136,37 @@ export const myVestingsRoute = lazyRoute(
         error instanceof VestingReadError &&
         error.reason === "index_unavailable"
       )
+        throw new SocialRouteError("service_unavailable", {
+          extra: { reasons: ["vesting_index_unavailable"] },
+        });
+      throw error;
+    }
+  },
+);
+
+/** The wallet's vesting events, newest first: claims and schedules created, canceled or closed. */
+export const myVestingHistoryRoute = lazyRoute(
+  {
+    name: "GET /api/social/me/vesting/history",
+    auth: "account",
+    account: "required",
+    bucket: "social_read",
+    cache: "private",
+  },
+  async (context) => {
+    const cursor = new URL(context.request.url).searchParams.get("cursor");
+    const parts = cursor === null ? null : VESTING_HISTORY_CURSOR.exec(cursor);
+    if (cursor !== null && !parts) throw new SocialRouteError("invalid_parameter");
+    const wallet = await blastWalletOf(context.caller!);
+    if (!wallet) return context.json({ wallet: null, events: [], next: null });
+    try {
+      const page = await walletVestingHistory(
+        wallet,
+        parts ? [parts[1]!, parts[2]!, parts[3]!] : null,
+      );
+      return context.json({ wallet, ...page });
+    } catch (error) {
+      if (error instanceof VestingReadError && error.reason === "index_unavailable")
         throw new SocialRouteError("service_unavailable", {
           extra: { reasons: ["vesting_index_unavailable"] },
         });
