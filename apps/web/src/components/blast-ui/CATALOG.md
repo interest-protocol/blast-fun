@@ -1416,7 +1416,7 @@ The whole view: headline, map and groups.
 | --- | --- | --- |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
-| `linked-holders-none` | No linked wallets | both |
+| `linked-holders-none` | No linked wallets, nine specks not drawn | both |
 
 ### LinkedWallets
 
