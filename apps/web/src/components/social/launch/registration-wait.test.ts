@@ -51,7 +51,7 @@ test("still unregistered after the wait: the creator is asked to sign once", asy
   // A registration this wallet already saved resumes at once, without waiting for the worker.
   const resumed = registry("never");
   const again = signer();
-  const saved = { bytes: "AA==", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
+  const saved = { bytes: "AA==", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", package: `0x${"1".repeat(64)}` };
   await registeredOrSigned(input(resumed.client), COIN, saved, again.sign, WAIT);
   assert.equal(resumed.reads(), 1);
   assert.equal(again.asked(), 1);
