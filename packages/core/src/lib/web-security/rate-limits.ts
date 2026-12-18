@@ -577,6 +577,7 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // Coins (UI-14): recording and settling withdrawals, per account. One
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.
+  social_transfer: socialPolicy("social_transfer", "account", 60, 600),
   // Promoted coins (`contracts/promotions.ts`): buying a paid spot and settling
   // it, per IP. Four spots exist and each lasts a day, so a real buyer makes a
   // handful of calls; buying dry-runs on a fullnode, and the eligibility read
@@ -592,7 +593,6 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // buyer tries a few names and settles one; settling gets the roomier bucket.
   social_coin_name_ip: socialPolicy("social_coin_name_ip", "ip", 30, 600),
   social_coin_name_settle_ip: socialPolicy("social_coin_name_settle_ip", "ip", 120, 600),
-  social_transfer: socialPolicy("social_transfer", "account", 60, 600),
   // Reverse Bridge (dev only): prepare and execute calls per IP.
   social_mayan_bridge_out_ip: socialPolicy("social_mayan_bridge_out_ip", "ip", 30, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the

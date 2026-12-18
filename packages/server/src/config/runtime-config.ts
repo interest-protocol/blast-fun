@@ -200,7 +200,6 @@ export type RuntimeConfig = Readonly<{
   quotaNamespace: string;
 }>;
 
-/** The process's runtime config, parsed from `process.env` on first use. */
 /**
  * Whether this service may read Trending's paid spots. Read straight from the
  * environment rather than through `runtimeConfig()`, because Home asks it on
@@ -213,6 +212,7 @@ export function promotedSpotsRead(environment: Environment = process.env): boole
   return environment.BLAST_PROMOTED_SPOTS_READ === "1";
 }
 
+/** The process's runtime config, parsed from `process.env` on first use. */
 export function runtimeConfig(): RuntimeConfig {
   return processSingleton("runtimeConfig", () => parseRuntimeConfig(process.env));
 }
