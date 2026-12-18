@@ -412,17 +412,27 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
+  const keyNames = useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }, theme);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
+  // The key names change with each new high: the study reads them through a getter rather than being rebuilt.
+  // A getter, because overrideIndicator deep-merges extendData and would keep the tail of a shorter list.
+  const keyNamesRef = useRef(keyNames);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element) };
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
   }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
+  useLayoutEffect(() => {
+    if (keyNamesRef.current === keyNames) return;
+    keyNamesRef.current = keyNames;
+    // A new getter redraws the study, if there is one, with the names now in the ref.
+    chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { keyNames: () => keyNamesRef.current } });
+  }, [keyNames]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
@@ -432,7 +442,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (graduationAt !== undefined) current.createOverlay({ name: BLAST_GRADUATION, groupId: GRADUATION_GROUP, lock: true, points: [{ timestamp: graduationAt }] });
   }, [graduationAt, theme]);
 
-  useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }, theme);
 
   function returnToLatest() {
     const current = chart.current;
@@ -489,7 +498,7 @@ function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople
 
 type LevelScale = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; marketCap: boolean; dollar: boolean; precision: number }>;
 
-/** ATH, graduation and the other key levels as labelled lines across the plot. */
+/** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
 function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }: LevelScale, theme: number) {
   const keyLevels = useContext(KeyLevels);
   // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
@@ -515,6 +524,7 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
       current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: text, points: [{ timestamp: anchor, value }] });
     }
   }, [chart, levelLines, anchor, theme]);
+  return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
 }
 
 /** The dev's own trades and the count of trades under the size filter, under the plot. */

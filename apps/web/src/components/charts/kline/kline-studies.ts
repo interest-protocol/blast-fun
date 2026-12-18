@@ -1,4 +1,4 @@
-import { registerLevelStudy } from "./level-study.ts";
+import { keyLevelName, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -115,7 +115,7 @@ export function registerStudies() {
       if (y === undefined || !text) return [];
       const { color } = chart.getStyles().yAxis.tickText;
       const inside = y >= 0 && y <= bounding.height;
-      const name = { type: "text", attrs: { x: 4, ...levelNameAt(y, bounding.height), text: inside ? text.label : `${text.label} ${text.value} ${y < 0 ? "↑" : "↓"}`, align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
+      const name = { type: "text", attrs: { x: 4, ...keyLevelName(y, bounding.height, text), align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
       if (!inside) return [name];
       return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];
     },
@@ -161,12 +161,6 @@ export function marketCapLabel(value: number) {
   return value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value);
 }
 
-/** Where a reference line's name sits: just over its line, under it near the top, or pinned to the edge the level lies beyond. */
-function levelNameAt(y: number, height: number): { y: number; baseline: "top" | "bottom" } {
-  if (y < 0) return { y: 4, baseline: "top" };
-  if (y > height) return { y: height - 4, baseline: "bottom" };
-  return y < 16 ? { y: y + 3, baseline: "top" } : { y: y - 3, baseline: "bottom" };
-}
 
 let priceAxesRegistered = false;
 

@@ -881,13 +881,13 @@ function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues, si
   function hideAll() {
     for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, groups?.top, settings?.averages]) layer?.toggle(false);
   }
-  // Each layer back to where a first visit starts it: trader layers on at desktop widths and off on a phone, lines and your trades on.
+  // Each layer back to where a first visit starts it: trader layers on at desktop widths and off on a phone; lines, averages and your trades on.
   function reset() {
     const desktop = !phone;
     for (const layer of [traders, dev, groups?.smart, groups?.top, groups?.marks]) layer?.toggle(desktop);
     for (const layer of [own, ...Object.values(keyLevels.switches)]) layer.toggle(true);
     settings?.toggle(false);
-    settings?.averages.toggle(false);
+    settings?.averages.toggle(true);
     size.set(DEFAULT_MIN_TRADE);
   }
   if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings}
