@@ -87,8 +87,9 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
     const timer = setTimeout(() => setSlow(true), THESES_WAIT_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
-  if (!holdersOnly && waiting && holders.data && (failed || slow)) setHoldersOnly(true);
-  if (holdersOnly || (waiting && failed)) return <HolderThesesView coinType={coinType} read={holders} />;
+  const yields = waiting && (failed || (slow && holders.data !== undefined));
+  if (yields && holders.data && !holdersOnly) setHoldersOnly(true);
+  if (holdersOnly || yields) return <HolderThesesView coinType={coinType} read={holders} />;
   if (!read.data) return <PendingPanel label="Loading theses" />;
   const rows = withPosted(read.data.pages.flatMap((page) => page.theses), posted);
   return <>
