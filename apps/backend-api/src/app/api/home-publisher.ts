@@ -73,7 +73,12 @@ export function startTraderPnlPublisher(redis: RedisCommands, namespace: string,
   if (!visible()) {
     return Effect.void;
   }
-  const publisher = createTraderPnlPublisher({ redis, namespace, visible, refresher: traderPnlRefresher() });
+  const publisher = createTraderPnlPublisher({
+    redis,
+    namespace,
+    visible,
+    refresher: traderPnlRefresher(),
+  });
   const metric = "social.home.trader_pnl" as const;
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
