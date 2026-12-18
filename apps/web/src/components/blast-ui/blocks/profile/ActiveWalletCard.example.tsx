@@ -10,7 +10,7 @@ const ADDRESS = "0xce40" + "7".repeat(54) + "e147";
 const actions = <>
   <KitButton className={toolbar.action} size="sm" variant="line">Withdraw</KitButton>
   <KitButton className={toolbar.action} size="sm">Deposit</KitButton>
-  <AssetResults assets={pnl.assets} complete />
+  <AssetResults assets={pnl.assets} />
 </>;
 const holdings: WalletHolding[] = [
   { key: "sui", label: "SUI", amount: "1.2481\u00a0SUI", value: "$2.10" },
