@@ -1522,6 +1522,17 @@ The coin's open limit and DCA orders, under the position.
 | `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
 
+### PositionStamp
+
+[blocks/coin/PositionStamp.tsx](blocks/coin/PositionStamp.tsx) · examples [blocks/coin/PositionStamp.example.tsx](blocks/coin/PositionStamp.example.tsx) · `/dev/ui#blocks/coin/PositionStamp`
+
+The frozen position a thesis was posted from, on the thesis's right edge: the size, then what became of it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `position-stamp` | Theses stamped with their position: long name, no price, dust, no live line, no position | both |
+| `position-figures-inline` | The same figures in a sentence: both, no price | both |
+
 ### PositionWell
 
 [blocks/coin/PositionWell.tsx](blocks/coin/PositionWell.tsx) · examples [blocks/coin/PositionWell.example.tsx](blocks/coin/PositionWell.example.tsx) · `/dev/ui#blocks/coin/PositionWell`

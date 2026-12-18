@@ -1,0 +1,41 @@
+import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
+import { AvatarBall } from "../../kit/AvatarBall.tsx";
+import { PositionFigures, PositionStamp, type StampFigures, type StampLive } from "./PositionStamp.tsx";
+import { ThesisList, ThesisPost } from "./ThesisPost.tsx";
+
+const FACTS = [{ label: "Held", value: "12.4M MANIFEST" }, { label: "Price", value: "$0.0₃347" }, { label: "As of", value: "18 Dec ’26 · 14:05:12" }];
+
+const ROWS: readonly Readonly<{ name: string; verified?: boolean; time: string; text: string; figures: StampFigures; live: StampLive | null }>[] = [
+  { name: "mika", verified: true, time: "2h", text: "Fees keep climbing while the price goes nowhere.", figures: { share: "1.2%", value: "$4.3K" }, live: { text: "Still holds", tone: "up" } },
+  { name: "Aleksandra Konstantinopoulou", verified: true, time: "5h", text: "Added on the dip.", figures: { share: "12%", value: "$458" }, live: { text: "Added 9,999% since", tone: "up" } },
+  { name: "dizzy", time: "1d", text: "Great team, quiet month.", figures: { share: "0.08%", value: null }, live: { text: "Sold 40% since", tone: "down" } },
+  { name: "dust", time: "2d", text: "Watching this one.", figures: { share: "<0.01%", value: "$0.36", muted: true }, live: { text: "Wallets changed" } },
+  { name: "quiet", time: "9d", text: "Too early to call.", figures: { share: "2.4%", value: "$12.4K" }, live: null },
+  { name: "returner", time: "17d", text: "I sold too soon last time.", figures: { words: "No position" }, live: { text: "Traded before" } },
+];
+
+const examples: KitExample[] = [
+  {
+    id: "position-stamp",
+    title: "Theses stamped with their position: long name, no price, dust, no live line, no position",
+    frame: "both",
+    render: () => (
+      <ThesisList label="Theses">
+        {ROWS.map(({ name, verified, time, text, figures, live }) => (
+          <li key={name}>
+            <ThesisPost avatar={<AvatarBall decorative name={name} toneKey={name} />} author={name} verified={verified} time={time} body={text}
+              stamp={<PositionStamp figures={figures} live={live} facts={FACTS} />} />
+          </li>
+        ))}
+      </ThesisList>
+    ),
+  },
+  {
+    id: "position-figures-inline",
+    title: "The same figures in a sentence: both, no price",
+    frame: "both",
+    render: () => <><p>Posting as <PositionFigures figures={{ share: "1.2%", value: "$4.3K" }} inline /></p><p>Posting as <PositionFigures figures={{ share: "0.08%", value: null }} inline /></p></>,
+  },
+];
+
+export default examples;
