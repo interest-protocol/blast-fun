@@ -88,19 +88,16 @@ function candidateSql({ mode, outcome }: Query, cards: boolean, limit: number) {
 }
 
 /**
- * One wallet's own page shows its chain record whoever holds it (Jose, 2026-12-18: what is on chain
- * is shown; only the link to an account is private). A wallet SHARED does not cover reads as
- * nobody's: no callsign, no avatar. Every other mode still leaves those wallets out.
+ * Every wallet's chain record is shown (Jose, 2026-12-18: what is on chain is shown; only the link to
+ * an account is private). A wallet NAMED does not cover is listed with no callsign and no avatar. An
+ * account's profile lists only the wallets NAMED covers.
  */
 const ANONYMOUS: Identity = Object.freeze({ actor: "", callsign: null, avatarUrl: null });
 
-/** The wallet's link to its account is public. */
-const LINKED = "(a.portfolio_public AND n.named_from_ms <= h.first_ms)";
 // The replica can prefilter for pagination, but the primary makes the final decision.
-const SHARED = `${LINKED}
-  OR (NOT EXISTS (SELECT 1 FROM social_account_wallets w WHERE w.address=h.actor)
-    AND NOT EXISTS (SELECT 1 FROM mission_control_account_wallets w WHERE w.sui_address=h.actor)
-    AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address=h.actor))`;
+const NAMED = "a.portfolio_public AND n.named_from_ms <= h.first_ms";
+/** The same, as a column: whether the link to its account is public. */
+const LINKED = `(${NAMED})`;
 
 /**
  * What `smart` is computed from. `worker`: the worker's own positions, any wallet with positive realized
@@ -242,7 +239,7 @@ export function smartMoneyStatement(query: Query, smart: SmartSource = "worker")
     scores AS MATERIALIZED (
       SELECT h.*${smart === "worker" ? "" : `, ${LINKED} IS TRUE AS linked`} FROM totals h LEFT JOIN named n ON n.address=h.actor
       LEFT JOIN social_accounts a ON a.account_id=n.account_id
-      WHERE ${mode === "wallet" ? "TRUE" : SHARED}
+      WHERE ${profile ? NAMED : "TRUE"}
     )
     ${resultSql(mode, candidates, cards, limit, smart)}
   ) AS smart_money`;
@@ -303,7 +300,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
        FROM actors h LEFT JOIN named n ON n.address=h.actor
        LEFT JOIN social_accounts a ON a.account_id=n.account_id
        LEFT JOIN social_account_identities i ON i.account_id=n.account_id
-       WHERE (${SHARED}) AND ($2::text IS NULL OR EXISTS (
+       WHERE (${NAMED}) AND ($2::text IS NULL OR EXISTS (
          SELECT 1 FROM social_account_callsigns c WHERE c.account_id=n.account_id AND c.callsign=$2))
        ) AS visible`,
       [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null],
@@ -312,7 +309,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
   }
   function visible<T extends { wallet: string; firstMs: string; ownTag?: boolean; smart: boolean }>({ wallet, firstMs, ownTag, ...rest }: T) {
     void firstMs; // Only the primary needs this sharing boundary.
-    const identity = identities.get(wallet) ?? (query.mode === "wallet" ? ANONYMOUS : undefined);
+    const identity = identities.get(wallet) ?? (query.mode === "profile" ? undefined : ANONYMOUS);
     if (!identity) return [];
     // The replica tagged this wallet for its account, but the primary no longer names one: the tag goes,
     // and with it the row where only Smart Money is listed.

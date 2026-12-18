@@ -108,6 +108,7 @@ import {
   setLaunchLogo,
   type LaunchCoverChange,
   type LaunchDraftRow,
+  type LaunchReplacement,
 } from "@blast/server/modules/social/launch/store.ts";
 import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
@@ -672,7 +673,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const status = await dependencies.publicationStatus(saved, creator, accountKey, true);
     if (status !== "failed") throw new SocialRouteError("draft_published");
     const reopened = await context.transaction(
-      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved, row.creationStamp, LAUNCH_DRAFT_LIMIT),
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved, row.creationStamp, LAUNCH_DRAFT_LIMIT, { creator, fee: row.publication!.fee }),
       { label: "social.launch_reopen" },
     );
     if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
@@ -698,9 +699,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     // An amount the rules refuse is stored and answered with its issue, the
     // way every other save is; publishing is what refuses to build on it.
     const creation = stored.publication.steps.create_launch ?? null;
-    if (creation && !(await creationSpent(context, stored, creation))) return null;
+    const status = creation ? await creationSpent(context, stored, creation) : null;
+    if (creation && !status) return null;
     const changed = await context.transaction(
-      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp),
+      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp,
+        status ? { status, firstBuy: current.first_buy } : undefined),
       { label: "social.launch_first_buy" },
     );
     if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
@@ -739,13 +742,18 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * A draft with an X fee assignment or post-quantum publication needs the
    * creation digest for on-chain verification. Keep it until the node proves
    * the transaction cannot succeed.
+   *
+   * Answers how the spent plan stands, for its superseded record: `failed`
+   * cannot land, `pending` (a wallet-fee plan) still may. Null when it is not
+   * spent and must stay.
    */
-  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
+  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<"failed" | "pending" | null> {
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     const publication = stored.publication!;
     const needsDigest = stored.creatorX !== null || publication.postQuantum !== undefined;
     const status = await dependencies.publicationStatus(creation, publication.creator, accountKey, !needsDigest);
-    return status === "failed" || (!needsDigest && status === "pending" && publication.fee === "wallet");
+    if (status === "failed") return "failed";
+    return !needsDigest && status === "pending" && publication.fee === "wallet" ? "pending" : null;
   }
 
   /**
@@ -765,7 +773,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * the creator can ask again without quotes for the bytes already built.
    * A plan without quotes asked for without quotes behaves as it always has.
    */
-  async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number], routedField: LaunchPublishQuoteField | null = null) {
+  async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number], routedField: LaunchPublishQuoteField | null = null): Promise<Readonly<{ saved: LaunchPublishPlan | null; replaces: LaunchReplacement | null }>> {
     if (!row.publication) return { saved: null, replaces: null };
     if (row.publication.creator !== creator) throw new SocialRouteError("draft_published");
     const saved = row.publication.steps[step];
@@ -776,11 +784,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const replaceable = routeExpired || unrouted;
     const sponsored = row.publication.fee === "sponsored";
     const status = await dependencies.publicationStatus(saved, creator, accountKey, replaceable && sponsored);
-    if (status === "failed") return { saved: null, replaces: saved.digest };
+    if (status === "failed") return { saved: null, replaces: { digest: saved.digest, reason: "failed" } };
     const needsDigest = row.creatorX !== null || row.publication.postQuantum !== undefined;
     if (replaceable && status === "pending" && !sponsored && !needsDigest) {
       recordMetric("social.launch", { operation: "publish", outcome: unrouted ? "unrouted_plan_replaced" : "routed_plan_expired" });
-      return { saved: null, replaces: saved.digest };
+      return { saved: null, replaces: { digest: saved.digest, reason: unrouted ? "unrouted" : "route_expired" } };
     }
     if (unrouted) throw new SocialRouteError("invalid_request", { extra: { field: routedField, reason: "plan_already_built" } });
     return { saved: saved.plan, replaces: null };
@@ -1144,7 +1152,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function saveWorkerPublication(context: Context, input: WorkerPublicationInput, worker: Readonly<{
     publisher: PostQuantumPublisher;
     template: MemeTemplate;
-    replaces: string | null;
+    replaces: LaunchReplacement | null;
   }>): Promise<LaunchStepPlan> {
     const { row, draft, current, deployment, creator, terms } = input;
     const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
@@ -1249,7 +1257,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       digest: prior.digest, transaction: prior.plan.steps[0].transaction,
     }, signal);
     const saved = !prior || priorResult?.$kind === "FailedTransaction" || priorExpired
-      ? await saveWorkerPublication(context, input, { publisher, template, replaces: prior?.digest ?? null })
+      ? await saveWorkerPublication(context, input, { publisher, template, replaces: prior ? { digest: prior.digest, reason: "failed" } : null })
       : prior;
     if (saved.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("publish_unavailable");
 

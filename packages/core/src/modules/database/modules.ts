@@ -234,6 +234,8 @@ export const TABLE_OWNERSHIP = {
     "social_launch_drafts",
     "social_launch_post_quantum_quota",
     "social_launch_retired_media",
+    // 0218: every publication digest a launch draft let go of while it could still land.
+    "social_launch_superseded_plans",
     // 0072 (UI-12 search and watchlist): each account's starred presales.
     "social_watchlist",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.

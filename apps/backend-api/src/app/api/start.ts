@@ -1,4 +1,7 @@
-import { recoverLaunchPayments } from "@blast/server/modules/social/launch/runtime.ts";
+import {
+  recoverLaunchPayments,
+  recoverSupersededPlans,
+} from "@blast/server/modules/social/launch/runtime.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
@@ -126,6 +129,21 @@ export function startBackend() {
           Effect.forkScoped,
         );
       }
+      // Settles superseded launch digests; a no-op until a deployment and a node exist.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            recoverSupersededPlans().catch(() =>
+              observeMetric("social.launch", {
+                operation: "superseded_sweep",
+                outcome: "failed",
+              }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
       if (launchAssets) {
         const sweep = () =>
           drainRetiredLaunchMedia(
