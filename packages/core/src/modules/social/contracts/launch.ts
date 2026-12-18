@@ -20,6 +20,13 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  *   `409 draft_conflict` with the stored draft in `error.draft`.
  *   Optional `show_images` on an existing draft detaches or restores its
  *   own logo and cover in that same save, using the original `creation_stamp`.
+ * - `PUT /api/social/me/launches/{id}` `{ abandon: true, creation_stamp?,
+ *   version? }` (`launchDraftAbandonRequestSchema`): resets the draft, hiding
+ *   it; answers `{ abandoned: true }`. With `version` (the draft version the
+ *   client last saw) a draft saved since is kept and answered with
+ *   `409 draft_conflict` and the saved draft in `error.draft`; without it
+ *   the current version is abandoned, as older clients expect. A draft whose
+ *   coin is on chain is `409 draft_published` either way.
  * - `DELETE /api/social/me/launches/{id}`: removes an unpublished draft (204).
  * - `PUT /api/social/me/launches/{id}/logo`: the coin's image (PNG, JPEG or
  *   WebP, at most 2 MiB), stored as a 512 px WebP; answers the draft.
@@ -193,6 +200,13 @@ export const launchDraftSummarySchema = z.strictObject({
 export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
 });
+export const launchDraftAbandonRequestSchema = z.strictObject({
+  abandon: z.literal(true),
+  creation_stamp: launchCreationStampSchema.optional(),
+  /** The draft version the client last saw; absent from older clients. */
+  version: z.number().int().positive().max(2_147_483_647).optional(),
+});
+export type LaunchDraftAbandonRequest = Readonly<z.infer<typeof launchDraftAbandonRequestSchema>>;
 export const launchDraftAbandonedSchema = z.strictObject({ abandoned: z.literal(true) });
 export const launchPostQuantumTermsSchema = z.strictObject({
   worker: z.string().regex(SUI_OBJECT_ID_PATTERN),
