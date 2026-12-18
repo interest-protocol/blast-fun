@@ -59,8 +59,8 @@ test("a graduated presale chart shows public profiles and wallets from its trade
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const profileMarker = () => container.querySelector('a[aria-label="@maralin"][href="/@maralin"]');
-  const walletMarker = () => container.querySelector(`a[aria-label="${wallet.short}"]`);
+  const profileMarker = () => container.querySelector('a[aria-label$=" · @maralin"][href="/@maralin"]');
+  const walletMarker = () => container.querySelector(`a[aria-label$=" · ${wallet.short}"]`);
   const show = (traders: boolean) => act(async () => root.render(withQueryClient(client, <SaleTradeFeed sale={sale}>
     <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={6} quoteUsd="1" quoteSymbol={sale.quote_symbol} latestAvailable label={sale.symbol} traders={traders} />
   </SaleTradeFeed>)));
@@ -90,7 +90,7 @@ test("the chart leaves space above its candles only for trades that can have mar
     })),
   } }];
   const trader = `0x${"a".repeat(64)}`;
-  const swap: PersonTrade = { id: "swap", timestampMs: at + 1_000, address: trader, side: "buy", usd: 5, labels: [] };
+  const swap: PersonTrade = { id: "swap", timestampMs: at + 1_000, address: trader, side: "buy", usd: 25, labels: [] };
   const client = createTestQueryClient();
   const container = document.createElement("div");
   document.body.append(container);

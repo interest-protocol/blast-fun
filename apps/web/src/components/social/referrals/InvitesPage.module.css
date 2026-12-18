@@ -48,6 +48,16 @@
   overflow-wrap: anywhere;
 }
 
+/* The link field before the link arrives: one line of the field's own height and flex. */
+.linkFieldSkeleton {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+  block-size: 2.5rem;
+  border-radius: var(--rd-m);
+}
+
+
+
 @media (max-width: 760px) {
   .linkControls,
   .linkActions {
@@ -56,6 +66,11 @@
 
   .linkActions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+
+  .linkFieldSkeleton {
+    block-size: 2.75rem;
   }
 
   .linkField[data-ui-resize] {
@@ -92,6 +107,11 @@
   min-block-size: var(--control-height);
   padding-inline: var(--control-pad);
   color: var(--ink);
+}
+
+.avatarSkeleton {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
 }
 
 .person > :first-child {

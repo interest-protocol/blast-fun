@@ -52,7 +52,8 @@ export function CoinLive({
     if (hints === null) return undefined;
     const coin = coinKey(coinType);
     const stopTrades = hints.subscribeHints(({ trade }) => {
-      if (coin && trade && coinKey(trade.coinType) === coin) {
+      // A provisional trade is not on the market stream yet: its committed hint is checked instead.
+      if (coin && trade && !trade.provisional && coinKey(trade.coinType) === coin) {
         tabMarketStream()?.checkTradeHint(coin, trade.venue, trade.cursor);
       }
     });

@@ -7,7 +7,7 @@ import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { HOME_MARKET_WINDOWS, type HomeCoinMarket, type HomeMarketWindow, type HomeMarketWindowName } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchCoinMarket } from "./coin-market-reads";
@@ -122,7 +122,7 @@ function Figure({ value, label }: Readonly<{ value: ReactNode; label: string }>)
 function sideDollars(usd: string | null, atoms: string, unpriced: number, label: string): ReactNode {
   if (usd === null) return NO_VALUE;
   const text = usdVolumeText({ usd: String(servedUsd(usd, atoms)), usd_complete: unpriced === 0 });
-  return text === null ? null : <InspectValue label={label} value={`${servedText(usd, atoms, `$${usd}`)}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{text}</InspectValue>;
+  return text === null ? null : <CopyValue label={label} value={`${servedText(usd, atoms, `$${usd}`)}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{text}</CopyValue>;
 }
 
 function PressureRow({ a, aLabel, b, bLabel, share }: Readonly<{ a: ReactNode; aLabel: string; b: ReactNode; bLabel: string; share: readonly [number, number] }>) {

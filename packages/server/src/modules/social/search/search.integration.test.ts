@@ -63,9 +63,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const renamed = await insertProfile(admin, 2, "novastar", "Old Name");
   await admin.query("INSERT INTO social_accounts (account_id, profile_id, display_name) VALUES ($1, $2, 'Nova Star')", [uuid(0x7102), renamed]);
   const hidden = await insertProfile(admin, 3, "lucahidden", "Luca Hidden");
-  await admin.query("INSERT INTO social_accounts (account_id, profile_id, privacy) VALUES ($1, $2, 'private')", [uuid(0x7103), hidden]);
+  await admin.query("INSERT INTO social_accounts (account_id, profile_id, privacy, sharing_since) VALUES ($1, $2, 'private', NULL)", [uuid(0x7103), hidden]);
   await admin.query(
-    "INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy) VALUES ($1, 'did:privy:search-private', 'lucasecret', 'Luca Secret', 'private')",
+    "INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, sharing_since) VALUES ($1, 'did:privy:search-private', 'lucasecret', 'Luca Secret', 'private', NULL)",
     [uuid(0x7104)],
   );
   // The operator's default follows: the suggestions when nothing is typed.

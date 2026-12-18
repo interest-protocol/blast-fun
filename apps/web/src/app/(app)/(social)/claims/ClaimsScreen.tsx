@@ -1,12 +1,10 @@
 "use client";
 
-import { PublicSchedule } from "#web/components/blast-ui/blocks/profile/PublicSchedule.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { useHomeWalletPortfolio } from "#web/components/social/app-home/use-trading-portfolio.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
 import { useCreatorInbox } from "#web/components/social/claim/use-creator-inbox.ts";
@@ -33,7 +31,6 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const active = hydrated && !viewer.sessionPending && account !== null;
-  const balance = useHomeWalletPortfolio(active);
   const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
   const creatorAccount = useCreatorInbox(account?.account_id ?? null, active, true);
   const presales = useClaimHoldings(active, blastWallet);
@@ -55,10 +52,6 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
       <RewardRoundsProvider meta={rewards.meta}><ClaimsView
         data={{
           mode,
-          scheduleScope: balance.address,
-          retrySchedules: scheduleRetry(balance),
-          scheduleMessage: balance.holdingsMessage,
-          vesting: balance.portfolio?.vesting,
           ...presales,
           hidden,
           creatorEarnings,
@@ -69,7 +62,6 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
         }}
         nowMs={currentTime}
       /></RewardRoundsProvider>
-      <PublicSchedule />
     </>
   );
 }
@@ -89,10 +81,6 @@ function useClaimHoldings(active: boolean, wallet: Readonly<{
     holdingsFailed: me.status === "error", holdingsErrorMessage: me.status === "error" ? me.message : undefined,
     retryHoldings: me.retry,
   };
-}
-
-function scheduleRetry(balance: ReturnType<typeof useHomeWalletPortfolio>) {
-  return balance.shellState || balance.portfolio?.unavailable.includes("vesting") ? balance.retryHoldings : undefined;
 }
 
 function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount["status"], account: UseSocialAccount["account"]): ClaimsMode | "error" {

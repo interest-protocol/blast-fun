@@ -60,3 +60,7 @@
 @media (hover: hover) and (pointer: fine) {
   .info.info[data-touch-guide] { display: none; }
 }
+
+.sign[data-side="line"] { color: var(--muted); }
+.size { margin: 0 var(--row-inset) .25rem; }
+.footer { display: flex; justify-content: space-between; gap: .5rem; padding-block-start: .5rem; }

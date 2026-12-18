@@ -58,7 +58,7 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
       onFailed: assert.fail,
     });
     return saver.shown ? (
-      <Switch label="Confirm Blast mode trades" on={saver.shown.blast_mode_confirm_actions} onChange={(on) => saver.change({ patch: { blast_mode_confirm_actions: on } })} busy={false} />
+      <Switch label="Sound" on={saver.shown.sound ?? false} onChange={(on) => saver.change({ patch: { sound: on } })} busy={false} />
     ) : null;
   }
 
@@ -81,7 +81,7 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
       ));
     });
   };
-  const confirmation = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Confirm Blast mode trades"]');
+  const confirmation = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Sound"]');
 
   await show("alice", false);
   assert.equal(requests.length, 0, "a reload preserves the shell sync marker");
@@ -99,7 +99,7 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
   await show("bob", true);
   assert.equal(confirmation(), null, "Alice's saved state is hidden during Bob's read");
   assert.deepEqual(requests.map((request) => request.authorization), ["Bearer alice", "Bearer bob"], "Settings joins Bob's in-flight menu read");
-  await act(async () => { requests[1]?.resolve(Response.json({ ...ANSWER, blast_mode_confirm_actions: false })); });
+  await act(async () => { requests[1]?.resolve(Response.json({ ...ANSWER, sound: false })); });
   await waitFor(confirmation, "Bob's saved trade confirmation");
   assert.equal(confirmation()?.getAttribute("aria-checked"), "false");
 
@@ -111,7 +111,7 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
   await act(async () => { confirmation()?.click(); });
   assert.equal(requests[3]?.method, "PUT");
   await act(async () => { requests[3]?.resolve(Response.json(ANSWER)); });
-  await act(async () => { requests[2]?.resolve(Response.json({ ...ANSWER, blast_mode_confirm_actions: false })); });
+  await act(async () => { requests[2]?.resolve(Response.json({ ...ANSWER, sound: false })); });
   assert.equal(confirmation()?.getAttribute("aria-checked"), "true", "the older read cannot overwrite the saved switch");
 });
 

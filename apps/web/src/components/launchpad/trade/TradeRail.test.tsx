@@ -40,7 +40,7 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   const { html, text, bridges } = render();
   assert.match(text, /Buy Sell/);
   assert.match(text, /You pay Balance 20 TSUI/);
-  assert.match(html, /<button [^>]*aria-label="Inspect full balance: 20 TEST_SUI"[^>]*>20<\/button><\/span>\u00a0<span class="ticker">TSUI<\/span>/);
+  assert.match(html, /<button [^>]*aria-label="Copy full balance: 20 TEST_SUI"[^>]*>20<\/button><\/span>\u00a0<span class="ticker">TSUI<\/span>/);
   assert.equal([...html.matchAll(/data-trade-coin=""/g)].length, 2, "the pay coin and the coin bought each show their mark");
   assert.match(text, /TSUI/);
   assert.doesNotMatch(text, /TEST_SUI|\bSUI\b|\bUSDC\b/);

@@ -76,15 +76,15 @@ async function seed() {
   );
   // Half the members opened Blast; 300 renamed themselves there; 5% of accounts are private.
   await admin.query(
-    `INSERT INTO social_accounts (account_id, profile_id, display_name, privacy)
+    `INSERT INTO social_accounts (account_id, profile_id, display_name, privacy, sharing_since)
      SELECT ${uuid("100000 + n")}, ${uuid("n")}, CASE WHEN n <= ${RENAMED} THEN 'Nova ' || n END,
-       CASE WHEN n % 20 = 0 THEN 'private' ELSE 'public' END
+       CASE WHEN n % 20 = 0 THEN 'private' ELSE 'public' END, NULL
      FROM generate_series(1, ${MEMBER_ACCOUNTS}) n`,
   );
   await admin.query(
-    `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, x_subject)
+    `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, x_subject, sharing_since)
      SELECT ${uuid("200000 + n")}, 'did:privy:a' || n, lower(f.f || '_' || l.l) || n, f.f || ' ' || l.l,
-       CASE WHEN n % 20 = 0 THEN 'private' ELSE 'public' END, CASE WHEN n % 3 = 0 THEN 'xs' || n END
+       CASE WHEN n % 20 = 0 THEN 'private' ELSE 'public' END, CASE WHEN n % 3 = 0 THEN 'xs' || n END, NULL
      FROM generate_series(1, ${NEW_ACCOUNTS}) n,
        LATERAL (SELECT (${arr(FIRST)})[1 + (n * 7) % ${FIRST.length}] AS f) f,
        LATERAL (SELECT (${arr(LAST)})[1 + (n * 11) % ${LAST.length}] AS l) l`,

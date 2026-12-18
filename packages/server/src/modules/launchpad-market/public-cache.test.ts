@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cachedMarketUpstream } from "@blast/server/modules/launchpad-market/public-cache.ts";
+import { cachedMarketUpstream, LINKS_SHARED_MS } from "@blast/server/modules/launchpad-market/public-cache.ts";
 import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -156,4 +156,16 @@ test("a hint's read past the shared answer reads blast-infra again, once per che
   assert.deepEqual(hinted.map((reply) => reply.checkpoint), [6, 6], "an older shared answer is read again");
   assert.match(hinted[0].cache ?? "", /^public/);
   assert.equal(reads, 2, "viewers of one hint share that read");
+});
+
+test("linked holders share for the public cache's ceiling, which the Redis cache accepts", async () => {
+  const ttls: number[] = [];
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({ holders: [] }) }, async (_key, load, ttl) => {
+    ttls.push(ttl);
+    return load();
+  });
+  await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/links`);
+  await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/holders?view=snapshot&limit=25`);
+  assert.deepEqual(ttls, [LINKS_SHARED_MS, 5_000]);
+  assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
 });

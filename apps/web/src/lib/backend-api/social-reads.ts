@@ -7,6 +7,8 @@ import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-sch
 import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
+import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
+import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
 /** Only HTTP adaptation lives here; Bun owns visibility, clocks, account materialization and SQL. */
@@ -23,6 +25,12 @@ export function readPostFromBackend(entryId: string): Promise<SocialItemResponse
 
 export function readProfileFromBackend(callsign: string): Promise<SocialProfile | null> {
   return socialRead(withProfileDetails(socialProfilePath(callsign)));
+}
+
+/** A wallet's profile answer, checked against the contract; null when the backend answers otherwise. */
+export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
+  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address), signal));
+  return parsed.success && parsed.data.address === address ? parsed.data : null;
 }
 
 export function readProfileCallsFromBackend(callsign: string): Promise<SocialProfileCalls | null> {

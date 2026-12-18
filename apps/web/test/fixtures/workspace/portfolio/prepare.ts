@@ -15,7 +15,7 @@ try {
   if (!schema.rows[0].name) { await pool.query(CHAIN_FIXTURE); await migrateDatabase(pool); }
   if ((await pool.query("SELECT 1 FROM social_accounts WHERE privy_did LIKE 'did:privy:t020-%'")).rowCount)
     throw new Error("Portfolio fixture already prepared; reuse without reseeding");
-  for (let n = 1; n <= 3; n++) await pool.query("INSERT INTO social_accounts(account_id,privy_did,callsign,privacy) VALUES($1,$2,$3,'private')", [portfolioAccountId(n), `did:privy:t020-${n}`, `t020_${n}`]);
+  for (let n = 1; n <= 3; n++) await pool.query("INSERT INTO social_accounts(account_id,privy_did,callsign,privacy,sharing_since) VALUES($1,$2,$3,'private',NULL)", [portfolioAccountId(n), `did:privy:t020-${n}`, `t020_${n}`]);
   for (const [wallet, account] of [[1, 1], [2, 1], [3, 2]]) {
     await pool.query("INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES($1,$2,now())", [portfolioAddress(wallet), portfolioAccountId(account)]);
     await pool.query("INSERT INTO blast_infra_fixture.wallet_sync(owner,status,timestamp_ms) VALUES($1,'ready',$2)", [portfolioAddress(wallet), now]);

@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { isSocialWorkerEnabled } from "@blast/core/lib/social-flag.ts";
@@ -39,6 +40,18 @@ function mainnetFullnode(baseUrl: string) {
   return processSingleton("social.worker-fullnode", () => mainnetClient(baseUrl).core);
 }
 
+/**
+ * The selected deployment's launchpad original package, whose events the
+ * creator-claim notifications match; null when no published deployment has
+ * that fingerprint, so a look-alike package's events never count.
+ */
+function launchpadPackageOf(selection: ReturnType<typeof socialWorkerConfigFromEnvironment>["selection"]): string | null {
+  const deployment = selection ? BLAST_DEPLOYMENTS[selection.network] : undefined;
+  return deployment && deploymentFingerprint(deployment) === selection?.deployment
+    ? normalizeSuiAddress(deployment.packages.launchpad.originalPackageId)
+    : null;
+}
+
 /** The secrets a social worker line must never carry: the database URLs, the alert webhooks and the node URL. */
 export function socialWorkerSecrets(environment: Environment): string[] {
   const secrets = workerSecrets(environment);
@@ -57,6 +70,9 @@ export function openSocialWorker(
   const secrets = socialWorkerSecrets(environment);
   const log = overrides.log ?? redactingLog(secrets, undefined, environment);
   const config = socialWorkerConfigFromEnvironment(environment);
+  const launchpadPackage = launchpadPackageOf(config.selection);
+  // Creator fee and cap notifications need the selected deployment's launchpad; say once when they are off.
+  if (config.selection && launchpadPackage === null) log("social.worker.creator_claims_off", { network: config.selection.network });
   const nodeUrl = mainnetNodeUrl(environment);
   if (!nodeUrl) throw new Error("PRESALE_SUI_GRPC_URL must be an https URL.");
   const referralProfile = environment.SOCIAL_REFERRAL_PROFILE
@@ -102,6 +118,9 @@ export function openSocialWorker(
       ...notificationSteps({
         batchSize: config.batchSize,
         retentionDays: config.retentionDays,
+        launchpadPackage,
+        network: config.selection?.network,
+        notifyTransfers: config.notifyTransfers,
       }),
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({

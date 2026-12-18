@@ -29,11 +29,11 @@ const RETIRED_MISSION_CONTROL_API_PATHS = new Set([
   "/api/mission-control/owner/share",
 ]);
 const PUBLIC_PAGE_NAMESPACES = [
-  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting",
+  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting", "/airdrop",
 ];
 const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account", "/api/vesting"];
 
-const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.claims, SOCIAL_PAGE_PATHS.invites, SOCIAL_PAGE_PATHS.leaderboard, "/competitions", "/agent"];
+const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", SOCIAL_PAGE_PATHS.wallet, "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.claims, SOCIAL_PAGE_PATHS.invites, SOCIAL_PAGE_PATHS.leaderboard, "/competitions", "/agent"];
 const SOCIAL_API_NAMESPACE = "/api/social";
 /** The new app's reads (`/api/app/home`), served with the social surface whose Home reads them. */
 const APP_API_NAMESPACE = "/api/app";

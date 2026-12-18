@@ -10,7 +10,7 @@ import { isValidStructTag } from "@mysten/sui/utils";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
   HOME_DEFAULT_WINDOW,
@@ -167,12 +167,12 @@ function TraderRow({ trader }: Readonly<{ trader: HomeTrader }>) {
                 {!holdingsPublic ? (
                   "Private"
                 ) : (
-                  <InspectValue
+                  <CopyValue
                     label="holdings value in USD"
                     value={servedText(trader.portfolio.value_usd!, behind, trader.portfolio.value_usd!)}
                   >
                     {portfolioText(trader.portfolio.value_usd!, behind)}
-                  </InspectValue>
+                  </CopyValue>
                 )}
               </dd>
             </div>}
@@ -329,14 +329,14 @@ function HoldingRow({
         <span className={rowStyles.text}>
           <strong className={styles.symbol}>{holding.symbol}</strong>
           <span className={rowStyles.t2}>
-            <InspectValue
+            <CopyValue
               label={`${holding.symbol} balance in atoms`}
               value={holding.balance}
             >
               {holding.balance !== "0" && balance === `0 ${holding.symbol}`
                 ? `<0.0001 ${holding.symbol}`
                 : balance}
-            </InspectValue>
+            </CopyValue>
           </span>
         </span>
         <AssetAdd coin={coin} pending={pending} />
@@ -345,23 +345,23 @@ function HoldingRow({
         {holding.value_usd !== null && <div>
           <dt>Value · USD</dt>
           <dd>
-            <InspectValue
+            <CopyValue
                 label={`${holding.symbol} value in USD`}
                 value={servedText(holding.value_usd, holding.balance, holding.value_usd)}
               >
                 {portfolioText(holding.value_usd, holding.balance)}
-              </InspectValue>
+              </CopyValue>
           </dd>
         </div>}
         {holding.share_bps !== null && <div>
           <dt>Share</dt>
           <dd>
-            <InspectValue
-                label={`${holding.symbol} holdings share in basis points`}
-                value={String(holding.share_bps)}
+            <CopyValue
+                label={`${holding.symbol} share of holdings`}
+                value={`${(holding.share_bps / 100).toFixed(2)}%`}
               >
                 {shareText(holding.share_bps)}
-              </InspectValue>
+              </CopyValue>
           </dd>
         </div>}
         {(!performancePublic || holding.pnl_usd !== null) && <div>
@@ -405,7 +405,7 @@ function AssetAdd({
   );
 }
 
-/** The row's PnL: signed, its sign the direction and colour repeating it; the exact dollars inspect. */
+/** The row's PnL: signed, its sign the direction and colour repeating it; a press copies the exact dollars. */
 function RowPnl({
   value,
   hidden,
@@ -415,9 +415,9 @@ function RowPnl({
   if (!pnl || value === null) return null;
   return (
     <span className={styles.pnl} data-direction={pnl.tone}>
-      <InspectValue label="PnL in USD" value={value}>
+      <CopyValue label="PnL in USD" value={value}>
         {pnl.text}
-      </InspectValue>
+      </CopyValue>
     </span>
   );
 }

@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
+
+import { socialPnlSchema, type SocialPnl } from "./pnl.ts";
+import { portfolioCoinSchema, type PortfolioCoin } from "./portfolio.ts";
+import { socialAddressSchema, socialCallsignSchema } from "./primitives.ts";
+
+/**
+ * A page for any wallet address, so every address Blast shows opens on Blast rather than on an
+ * explorer. `GET /api/social/wallets/{address}`: `auth: "none"`, bucket `social_read_portfolio`,
+ * `cache: "public-fresh"`.
+ *
+ * The rule (Jose, 2026-12-18): whatever is on chain or on the fullnode, the page shows, for every
+ * address. What Blast keeps private is the link between an address and an account:
+ *
+ * - `callsign`: the account the feed's naming rule gives the address (`social_wallet_owners`, a
+ *   public, sharing account), as Holders names it; null otherwise. A private, not yet sharing or
+ *   disputed account's address reads exactly like an address no account holds.
+ * - `pnl`: the lifetime PnL of Blast coins (`contracts/pnl.ts`), from the indexer's holder
+ *   balances at the PnL receipts' checkpoint.
+ * - `coins`: everything the address holds now, SUI and stablecoins included, from the fullnode,
+ *   with Blast's metadata and prices; null when the fullnode did not answer in time.
+ *
+ * Ownership is read on the primary, figures on the replica. A malformed address is
+ * `400 invalid_parameter`. Edge-cached for 10 s and never served stale.
+ */
+export const SOCIAL_WALLET_PAGE_ROUTE = "GET /api/social/wallets/{address}";
+
+/** `/api/social/wallets/{address}`. */
+export function socialWalletPagePath(address: string): string {
+  return `/api/social/wallets/${encodeURIComponent(address)}`;
+}
+
+/** The web page for a wallet: `/wallet/{address}`. */
+export function walletPagePath(address: string): string {
+  return `${SOCIAL_PAGE_PATHS.wallet}/${encodeURIComponent(address)}`;
+}
+
+export const socialWalletPageSchema = z.strictObject({
+  address: socialAddressSchema,
+  callsign: socialCallsignSchema.nullable(),
+  pnl: socialPnlSchema,
+  coins: z.array(portfolioCoinSchema).nullable(),
+});
+
+export type SocialWalletPage = Readonly<{ address: string; callsign: string | null; pnl: SocialPnl; coins: readonly PortfolioCoin[] | null }>;

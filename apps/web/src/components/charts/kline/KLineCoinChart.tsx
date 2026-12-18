@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
@@ -11,28 +11,38 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
-import { SparkPath } from "../SparkPath.tsx";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  compressedCloses, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
+import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
+import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
+import { KEY_LEVEL_LABELS, KeyLevels } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { signalHitSize } from "./trader-marks.ts";
 import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
+import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
+import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
+import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { DevSignals } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "./KLineCoinChart.module.css";
+
+/** A group fill's wallet on its card: copy it, or open it on the explorer. */
+const traderWallet = (address: string) => <TraderWallet address={address} />;
 
 const PERIODS: Readonly<Record<CandleInterval, Period>> = {
   "1s": { type: "second", span: 1 }, "1m": { type: "minute", span: 1 }, "5m": { type: "minute", span: 5 }, "15m": { type: "minute", span: 15 },
@@ -40,6 +50,7 @@ const PERIODS: Readonly<Record<CandleInterval, Period>> = {
 };
 
 const GRADUATION_GROUP = "graduation";
+const KEY_LEVEL_GROUP = "key-levels";
 /** Trades the history has not caught up with yet; older ones are dropped. */
 const MAX_PENDING_TRADES = 500;
 
@@ -83,19 +94,23 @@ export type KLineCoinChartProps = Readonly<{
   migrationAt?: number;
 }>;
 
-/** Presales only show the readout on inspection. Coin charts reserve one row
- * or two, plus room for the high marker above the wick. */
-function readoutLayout(bars: readonly Bar[], interval: CandleInterval, showReadout: boolean) {
-  if (!showReadout) return { recent: null, readoutSpace: 12, bubbleInset: 0 };
-  const recent = interval === "1s" ? null : compressedCloses(bars);
-  const bubbleInset = recent ? 56 : 32;
-  return { recent, bubbleInset, readoutSpace: bubbleInset + 16 };
+/**
+ * Coin charts keep one row over the candles for the bar under the pointer, so reading a candle never covers one.
+ * Low, high and last are on the price axis, so no summary sits on the plot.
+ */
+function readoutLayout(showReadout: boolean) {
+  if (!showReadout) return { readoutSpace: 12, bubbleInset: 0 };
+  return { bubbleInset: 28, readoutSpace: 32 };
 }
 
+/**
+ * Volume sits on the price pane's floor, so price, volume and the time axis fit a short window together. Charts off
+ * the coin page keep their own pane unless they are on a phone or above a stacked ticket.
+ */
 function useFloorVolume(mobile: boolean) {
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
   const coinPage = useContext(CoinPageRanges) !== null;
-  return mobile || (stacked && coinPage);
+  return mobile || coinPage || stacked;
 }
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
@@ -115,12 +130,15 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
-  const { people, signals, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const { people, signals, hidden: hiddenPeople, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const capRate = useMarketCapRate();
+  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, capRate: capRate ?? null }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, capRate]);
+  const minTrade = useContext(MinTrade);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const floorVolume = useFloorVolume(mobile);
-  const layout = floorVolume ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
-  const plotHeight = plotHeightFor(floorVolume);
+  const layout = paneLayout(floorVolume, mobile);
+  const plotHeight = plotHeightFor(floorVolume, mobile);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
@@ -145,7 +163,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
-  const summary = useHistoryReadout(view.hovered, bars, interval, coinTrades === null && latestAvailable);
   const [marks, setMarks] = useState({ high: false, low: false, whole: true });
   const readMarks = useEffectEvent(() => {
     const current = chart.current;
@@ -159,7 +176,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const height = current.getSize("candle_pane", "yAxis")?.height;
     if (height && height !== pricePane) setPricePane(height);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
-    const next = priceMarks(visible, tag.current, y, height ?? 0, whole && summary && people.length > 0);
+    const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -226,14 +243,18 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     // A new width (a rotated phone, a resized window) fits the bars to it again, as a new range does, unless the viewer zoomed or scrolled.
     let width = element.clientWidth;
+    let fullScreen = !!element.closest("dialog[open]");
     const resize = new ResizeObserver(() => {
       created.resize();
       const widened = element.clientWidth !== width;
       width = element.clientWidth;
+      // Entering or leaving full screen fits the candles to the new width even after a zoom: the old spacing would fill half of it.
+      const moving = fullScreen !== !!element.closest("dialog[open]");
+      fullScreen = !!element.closest("dialog[open]");
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
         readMarksAfterLayout();
-        if (widened && !moved.current && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
+        if (widened && (moving || !moved.current) && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
       });
     });
     resize.observe(element);
@@ -332,14 +353,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   const showReadout = coinTrades === null;
-  const { recent, readoutSpace, bubbleInset } = useMemo(
-    () => readoutLayout(bars, interval, showReadout), [bars, interval, showReadout],
-  );
+  const { readoutSpace, bubbleInset } = readoutLayout(showReadout);
   const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
-    return paneGaps(readoutSpace + traderRoom, floor, priceHeight);
+    // Buys sit under their candle and sells over it: room for a marker at both ends.
+    return paneGaps(readoutSpace + traderRoom, floor + traderRoom, priceHeight);
   });
   useLayoutEffect(() => {
     const current = chart.current;
@@ -377,7 +397,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [readoutSpace, traderRoom]);
   useLayoutEffect(() => {
     readMarksAfterLayout();
-  }, [readoutSpace, traderRoom, summary]);
+  }, [readoutSpace, traderRoom]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useLayoutEffect(() => {
     const built = axis.current;
@@ -392,8 +412,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
-  const markerTop = tradeMarkerInset(bubbleInset, signals.length, priceHeight - floor, signalHitSize(mobile));
-  const levels = useContext(ChartLevels);
+  const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
+  const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
   useLayoutEffect(() => {
     const current = chart.current;
@@ -411,6 +431,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     current.removeOverlay({ groupId: GRADUATION_GROUP });
     if (graduationAt !== undefined) current.createOverlay({ name: BLAST_GRADUATION, groupId: GRADUATION_GROUP, lock: true, points: [{ timestamp: graduationAt }] });
   }, [graduationAt, theme]);
+
+  useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }, theme);
 
   function returnToLatest() {
     const current = chart.current;
@@ -430,10 +452,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
   }
 
+  const hiddenNote = hiddenText(hiddenCount, minTrade.value);
   return (
+    <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout recent={recent} summary={marks.whole && summary} latestAvailable={coinTrades === null && latestAvailable} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
@@ -441,15 +465,74 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
+      <MarkerNotes signals={signals} hiddenNote={hiddenNote} onShowAll={() => minTrade.set(0)} />
     </div>
+    </MarkerUnitsContext>
   );
 }
 
 
+/** The price pane's layout: volume on the floor of a phone's or the coin page's plot, or in its own pane. */
+function paneLayout(floorVolume: boolean, mobile: boolean) {
+  if (!floorVolume) return PANE_LAYOUT.desktop;
+  return mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.floor;
+}
+
+/** Trader-group marks with the wallet the tape names for the same fill, less those under the size filter. */
+function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople: readonly string[]) {
+  const activity = useWalletTrades();
+  const shared = useContext(ChartLevels);
+  const sized = useMemo(() => shared ? sizedLevels(attachTraders(shared, activity), minTrade, units) : null, [shared, activity, minTrade, units]);
+  const hiddenCount = useMemo(() => new Set([...hiddenPeople, ...sized?.hidden ?? []]).size, [hiddenPeople, sized]);
+  return { levels: sized?.levels ?? null, hiddenCount };
+}
+
+type LevelScale = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; marketCap: boolean; dollar: boolean; precision: number }>;
+
+/** ATH, graduation and the other key levels as labelled lines across the plot. */
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }: LevelScale, theme: number) {
+  const keyLevels = useContext(KeyLevels);
+  // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
+  const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
+  const levelLines = useMemo(() => {
+    if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
+    const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
+    const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
+    return keyLevels.flatMap(({ id, price }) => {
+      let value = Number(scale.price(price));
+      // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
+      if (id === "ath") value = Math.max(value, barsHigh);
+      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label: KEY_LEVEL_LABELS[id], value: format(value) } }] : [];
+    });
+  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
+  const anchor = bars[0]?.timestamp;
+  useLayoutEffect(() => {
+    const current = chart.current;
+    if (!current) return;
+    current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
+    if (anchor === undefined) return;
+    for (const { value, text } of levelLines) {
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: text, points: [{ timestamp: anchor, value }] });
+    }
+  }, [chart, levelLines, anchor, theme]);
+}
+
+/** The dev's own trades and the count of trades under the size filter, under the plot. */
+function MarkerNotes({ signals, hiddenNote, onShowAll }: Readonly<{ signals: ComponentProps<typeof DevSignals>["events"]; hiddenNote: string | null; onShowAll: () => void }>) {
+  if (!hiddenNote && signals.length === 0) return null;
+  return <div className={styles.markerNotes} data-marker-notes="">
+    {signals.length > 0 && <DevSignals events={signals} />}
+    {hiddenNote && <p className={styles.hiddenTrades} role="status">
+      <span>{hiddenNote}</span>
+      <KitButton size="xs" variant="text" onClick={onShowAll}>Show all</KitButton>
+    </p>}
+  </div>;
+}
+
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} /> : null;
+  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} /> : null;
 }
 
 /** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
@@ -462,7 +545,8 @@ function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivE
     current.setStyles(themeStyles(colors));
     current.removeIndicator({ id: "VOL" });
     current.removeIndicator({ id: FLOOR_VOLUME });
-    current.setPaneOptions({ id: "candle_pane", minHeight: layout.price });
+    // The plot fits a short window (Chart.module.css), so the price pane may shrink below its usual height.
+    current.setPaneOptions({ id: "candle_pane", minHeight: Math.min(layout.price, 160) });
     if (layout.pane) {
       current.createIndicator(volumeCreate(colors), true);
       current.setPaneOptions({ id: VOLUME_PANE, height: layout.pane, minHeight: Math.round(layout.pane * .6) });
@@ -487,14 +571,6 @@ function signal<T>(initial: T): Signal<T> {
 }
 const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe, value.get, value.get);
 
-/** Refresh duplicate wick labels on entering or leaving inspection. Moving
- * between candles only updates the readout, not the whole plot. */
-function useHistoryReadout(hovered: Signal<number | null>, bars: readonly Bar[], interval: CandleInterval, available: boolean) {
-  const inspecting = useSyncExternalStore(hovered.subscribe, () => hovered.get() !== null, () => false);
-  const earlier = useContext(EarlierCandlesFrom);
-  return !inspecting && available && earlier === undefined && interval !== "1s" && (bars.at(-1)?.volume ?? 0) > 0;
-}
-
 /** The floating trades, out of the way while a bar is being read. */
 function Floats({ hovered }: Readonly<{ hovered: Signal<number | null> }>) {
   return <TradeFloats hidden={useSignal(hovered) !== null} />;
@@ -507,25 +583,23 @@ function barAt(chart: Chart, x: number): number | null {
 }
 
 /**
- * The bar under the pointer or finger, over the top of the plot while one is on it: its time in
- * the viewer's zone, open, high, low, close, the change from the bar before, and its volume.
- * It floats, so showing it never moves the page; the region stays so keyboard steps are heard.
+ * The bar under the pointer or finger, in the row kept over the candles while one is read: its time in the viewer's
+ * zone, open, high, low, close, the change from the bar before, and its volume. The region stays so keyboard steps
+ * are heard; with nothing inspected it holds only the earlier-candles note, so the price axis carries last, high and low.
  */
-function Readout({ recent, summary, latestAvailable, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
-  recent: ReturnType<typeof compressedCloses>; summary: boolean; latestAvailable: boolean; bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+function Readout({ bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+  bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
   const contextFrom = useContext(EarlierCandlesFrom);
   const at = useSignal(hovered);
-  const index = at === null ? bars.length - 1 : bars.findIndex((bar) => bar.timestamp === at);
-  const bar = at === null && !latestAvailable ? undefined : bars[index];
+  const index = at === null ? -1 : bars.findIndex((bar) => bar.timestamp === at);
+  const bar = index < 0 ? undefined : bars[index];
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
   const units = { precision, marketCap, dollar, quoteSymbol };
-  // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {context ?? (summary ? <HistoryReadout recent={recent} bars={bars} {...units} /> : bar &&
-      <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={at === null} {...units} />)}
+    {context ?? (bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={false} {...units} />)}
   </div>;
 }
 
@@ -544,28 +618,6 @@ function CandleReadout({ bar, interval, previous, latest, precision, marketCap, 
     </span>
     <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
-  </p>;
-}
-
-/** When the whole page fits, report the move in view. Inspection still reads one candle. */
-function HistoryReadout({ recent, bars, precision, marketCap, dollar, quoteSymbol }: Readonly<{
-  recent: ReturnType<typeof compressedCloses>; bars: readonly Bar[]; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
-}>) {
-  const last = bars.at(-1)!;
-  const values = [Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), last.close];
-  const caps = marketCap ? values.map(marketCapLabel) : null;
-  return <p className={styles.readout} data-latest-bar="" data-history-range="">
-    {bars.length === 1 && last.high === last.low && <span className={styles.rangeLabel}>1 candle</span>}
-    {["Low", "High", "Last"].map((label, index) => values[0] === values[1] && index < 2 ? null : <span key={label}>
-      <span className={styles.rangeLabel}>{label}</span>{" "}
-      {caps ? <span className={styles.price}>{caps[index]}</span> : <PriceText value={values[index]!} precision={precision} prefix={dollar ? "$" : ""} />}
-    </span>)}
-    <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
-    {recent && <span className={styles.recent}>
-      <span className={styles.rangeLabel}>Last {recent.points.length} closes</span>
-      <SparkPath className={styles.recentLine} points={recent.points} />
-      <span data-side={direction(recent.change)}>{readoutChange(recent.change)}</span>
-    </span>}
   </p>;
 }
 

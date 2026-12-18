@@ -20,12 +20,14 @@ import {
   candleCache,
   checkpointCache,
   type createMarketRelay,
+  LINKS_CACHE_CONTROL,
   invalidMarketParameters,
   MARKET_CACHE_CONTROL,
   MARKET_STATUS_UPSTREAM_PATH,
   marketCoinPath,
   marketCreatorClaimsPath,
   marketHoldersPath,
+  marketLinksPath,
   marketParameterFailure,
   marketPoolPath,
   type MarketRouteName,
@@ -92,6 +94,7 @@ function readCandles(
 // Keep each admission slot until the shared relay finishes or hits its own timeout.
 const options = { uninterruptible: true } as const;
 const privateCache = () => PRIVATE_NO_STORE;
+const linksCache = () => LINKS_CACHE_CONTROL;
 
 export const marketHandlers = HttpApiBuilder.group(Api, "market", (handlers) =>
   Effect.gen(function* () {
@@ -138,6 +141,11 @@ export const marketHandlers = HttpApiBuilder.group(Api, "market", (handlers) =>
             () => marketHoldersPath(params.coinType, query.limit, query.cursor),
             query.at,
           ),
+        options,
+      },
+      links: {
+        handler: ({ params }) =>
+          readMarket(relay, "links", () => marketLinksPath(params.coinType), linksCache),
         options,
       },
       activity: {

@@ -244,20 +244,9 @@ test("TradingView chart keeps an accessible description and exact keyboard inspe
       );
       inspect.dispatchEvent(testEvent("click", { button: 0, detail: 1 }));
     });
-    assert.ok(
-      document.querySelector('[aria-label="Full chart observation"]'),
-      "exact inspection stays mounted when focus enters its portal",
-    );
-    assert.match(
-      document.querySelector('[aria-label="Full chart observation"]')!
-        .textContent!,
-      /0.00000000000000234567891/,
-    );
-    await act(async () =>
-      [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find((button) => button.textContent === "Close")!
-        .click(),
-    );
+    assert.ok(inspect.isConnected, "the exact readout stays mounted when pressed to copy");
+    assert.match(inspect.getAttribute("aria-label")!, /0.00000000000000234567891/);
+    assert.equal(document.querySelector('[role="dialog"]'), null, "copying opens no box");
     await act(async () =>
       frame.dispatchEvent(
         new dom.window.KeyboardEvent("keydown", {

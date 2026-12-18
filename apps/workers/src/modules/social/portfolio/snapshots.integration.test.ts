@@ -443,7 +443,7 @@ test("shared portfolio: account privacy, wallet ownership and preferences changi
     await clock(DAY0 + MINUTE);
     const w = worker(10);
     const mutations = [
-      () => admin.query("UPDATE social_accounts SET portfolio_public=true WHERE account_id=$1", [ACCOUNTS.ana]),
+      () => admin.query("UPDATE social_accounts SET portfolio_public=false WHERE account_id=$1", [ACCOUNTS.ana]),
       () => admin.query("UPDATE social_account_wallets SET account_id=$1 WHERE address=$2", [ACCOUNTS.eli, WALLETS.ana1]),
       () => admin.query("INSERT INTO social_notification_preferences(account_id, unlocks) VALUES($1,false)", [ACCOUNTS.ana]),
     ];

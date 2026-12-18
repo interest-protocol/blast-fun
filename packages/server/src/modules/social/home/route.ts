@@ -109,6 +109,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     /** Each coin's last good holder health, for a Discover page whose read misses its budget. */
     holderHealth?: HolderHealthHold;
   }>;
+  /** `BLAST_HOME_TRADER_CANDIDATES`: accounts the traders leaderboard prices per window (`HomeTradersContext.candidates`). */
+  traderCandidates?: number;
 }>;
 
 /**
@@ -266,7 +268,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const { window, ...query } = parseTradersQuery(new URL(ctx.request.url).searchParams);
-      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios } }, query));
+      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios }, candidates: dependencies.traderCandidates }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);

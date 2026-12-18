@@ -1025,7 +1025,7 @@ test("final presale review preserves inspectable raise, token and fee destinatio
   const extra = addr("f1");
   const html = view(ready({ draft: { ...draft, fee_recipients: [...draft.fee_recipients, { self: false, label: "Operations", address: extra, bps: 1000 }] }, selfAddress: WALLET, step: "review" }));
   for (const address of [...draft.raise_recipients, ...draft.token_recipients].map(row => row.address).concat(extra, WALLET)) {
-    assert.ok(html.includes(`Inspect full recipient address: ${address}`), address);
+    assert.ok(html.includes(`Copy full recipient address: ${address}`), address);
   }
 });
 

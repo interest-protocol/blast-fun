@@ -10,7 +10,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
+import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -22,7 +22,7 @@ import { useTraderProfiles } from "./trader-profiles";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { memo, useContext, useState, type ReactNode } from "react";
@@ -207,7 +207,7 @@ function eventLabel(row: ActivityRow): string {
 
 function Address({ address }: Readonly<{ address: string | null }>) {
   if (address === null) return <span className={styles.muted}>Unavailable</span>;
-  return <InspectValue value={address} label="address"><code className={styles.mono}>{shortId(address)}</code></InspectValue>;
+  return <CopyValue value={address} label="address"><code className={styles.mono}>{shortId(address)}</code></CopyValue>;
 }
 
 /** Where a row comes from: a trade's origin, a venue swap's pool, or the address a payment went to. */
@@ -631,7 +631,6 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
   profile: TraderProfile | null;
   sellReturn?: SellReturn;
 }>) {
-  const onInspect = useTradeInspector();
   const supply = useContext(ChartMarketCapSupply);
   return <CompactTradeRow
     figures={{
@@ -646,8 +645,8 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
     sellReturn={sellReturn}
     wallet={row.actor}
     timestampMs={row.timestampMs}
-    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly onInspect={onInspect} />}
-    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact iconOnly onInspect={onInspect} />}
+    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly />}
+    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact iconOnly />}
     digest={row.digest}
     explorer={explorer}
   />;

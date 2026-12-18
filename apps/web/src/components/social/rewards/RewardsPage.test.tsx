@@ -98,7 +98,7 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
     assert.equal(pending.querySelectorAll('a, button').length, 0);
     if (loadingMore) {
       assert.equal(container.querySelectorAll('.panel a').length, 1, "loaded payouts stay visible while more arrive");
-      assert.equal(container.querySelector<HTMLButtonElement>('button[aria-busy="true"]')!.disabled, true);
+      assert.equal(container.querySelector('.scroller')?.getAttribute("aria-busy"), "true", "the bounded list says it is busy; there is no Load more button");
     }
     assert.doesNotMatch(container.textContent!, /Loading payouts/);
   }
@@ -165,7 +165,7 @@ test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {
   const html = page();
   assert.doesNotMatch(html, /See all|Latest|Back to Portfolio/);
-  assert.match(text(html), /Received ≈ \$21\.23 At today’s prices Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel Last 18 h ago · 6 payouts \+\$17\.80 USDC ≈ \$17\.80/);
+  assert.match(text(html), /Received ≈ \$21\.23 Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel 18 h ago · 6 payouts \+\$17\.80 USDC/);
   assert.doesNotMatch(html, /Round 6<\/b>/, "collapsed histories do not block asynchronous scroll restoration");
   // Two coins: both start collapsed, each a button that controls its region.
   assert.equal([...html.matchAll(/aria-expanded="false"/g)].length, 2);
@@ -201,7 +201,13 @@ test("a single coin starts collapsed and opens its waiting share and payout hist
   assert.doesNotMatch(html, /hidden=""[^>]*role="region"/);
   assert.match(
     text(html),
-    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago .*Load more payouts \(1\)/,
+    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago/,
+  );
+  assert.doesNotMatch(text(html), /Load more/, "more rounds load as the bounded list's end nears, not from a button");
+  assert.match(html, /class="scroller"/);
+  assert.match(
+    html,
+    /class="part">\+\$2\.10<span class="unit">/,
   );
   assert.equal([...html.matchAll(/>Round \d+<\/b>/g)].length, 5);
   const lumen = sample.coins[1]!;
@@ -296,4 +302,13 @@ test("reward rows keep the shared grid", () => {
     /grid-template-columns: 40px minmax\(0, 1fr\) minmax\(84px, auto\) 18px;/,
   );
   assert.match(css, /\.panel \{ overflow: hidden; padding: 0 0 13px 54px; \}/);
+});
+
+test("an open coin's rounds never pan sideways: a round bleeds left only, into room its list makes", () => {
+  const css = readFileSync(new URL("./Rewards.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.section \.panel \.scroller \{ margin-left: -8px; padding-left: 8px; \}/);
+  const round = /\.section \.panel \.row\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.match(round, /margin-left: -8px;/);
+  assert.match(round, /padding: 6px 0 6px 8px;/);
+  assert.doesNotMatch(css, /\.row\.c \{[^}]*margin-(inline|right)/, "a round wider than its list scrolls sideways");
 });
