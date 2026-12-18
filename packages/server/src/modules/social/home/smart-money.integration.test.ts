@@ -80,12 +80,34 @@ test(
         leaders.wallets.map((w: { wallet: string; callsign: string | null }) => [w.wallet, w.callsign]),
         [[activityWallets.public, "maya"], [activityWallets.private, null], [activityWallets.late, null]],
       );
-      const withoutWallet = ({ wallet, ...row }: { wallet: string }) => { void wallet; return row; };
-      // The same record on a wallet in no link table reads exactly the same.
-      await admin.query("UPDATE social_smart_positions SET actor=$1 WHERE actor=$2", [activityWallets.anonymous, activityWallets.late]);
-      const beside = await read("leaderboard=1");
-      assert.deepEqual(withoutWallet(beside.wallets[2]), withoutWallet(leaders.wallets[2]));
-      await admin.query("UPDATE social_smart_positions SET actor=$1 WHERE actor=$2", [activityWallets.late, activityWallets.anonymous]);
+      // One record answers the same in every mode, whichever unnamed wallet holds it: only the address differs.
+      await admin.query("UPDATE social_smart_positions SET realised=CASE actor WHEN $1 THEN 30e18 ELSE 29e18 END WHERE actor=ANY($2)",
+        [activityWallets.private, [activityWallets.private, activityWallets.late]]);
+      const answers = async (wallet: string) => {
+        const queries = ["leaderboard=1", "positions=900:40:0:0", "wallet=" + wallet, "wallet=" + wallet + "&outcome=all", "wallet=" + wallet + "&outcome=loss",
+          "coin=" + encodeURIComponent(activityAssets.coin) + "&from_ms=" + (now - 180000) + "&to_ms=" + now];
+        const pages = [];
+        for (const query of queries) pages.push(await read(query));
+        assert.equal(pages[1].trades.length, 1);
+        assert.ok(pages[5].trades.some((trade: { wallet: string }) => trade.wallet === wallet));
+        return JSON.stringify(pages).replaceAll(wallet, "the wallet");
+      };
+      const hold = async (from: string, to: string) => {
+        await admin.query("UPDATE social_smart_positions SET actor=$2 WHERE actor=$1", [from, to]);
+        await admin.query("UPDATE social_smart_trades SET actor=$2 WHERE actor=$1", [from, to]);
+      };
+      for (const linked of [activityWallets.private, activityWallets.late]) {
+        await admin.query(
+          `INSERT INTO social_smart_trades
+          VALUES ('900:40:0:0',ARRAY[900,40,0,0],$1,$2,$3,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18)`,
+          [linked, activityAssets.coin, now - 120000],
+        );
+        const own = await answers(linked);
+        await hold(linked, activityWallets.anonymous);
+        assert.equal(own, await answers(activityWallets.anonymous));
+        await hold(activityWallets.anonymous, linked);
+        await admin.query("DELETE FROM social_smart_trades WHERE activity_id='900:40:0:0'");
+      }
       assert.equal(leaders.wallets[0].wins, 31);
       assert.equal(leaders.wallets[0].losses, 0);
       assert.deepEqual(leaders.trades, []);

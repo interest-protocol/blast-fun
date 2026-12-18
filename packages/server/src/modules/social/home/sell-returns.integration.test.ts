@@ -47,6 +47,13 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
       sellReturns: { [first.position]: gain, [second.position]: loss },
     });
     for (const n of [3, 4, 5]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile: null, sellReturn: loss }, "every unnamed wallet answers alike");
+    const batched = [];
+    for (const [n, wallet] of [[3, activityWallets.anonymous], [4, activityWallets.private], [5, activityWallets.late]] as const) {
+      const position = `170:0:${n}:0`;
+      batched.push(JSON.stringify(await batch([{ address: wallet, timestampMs, position }])).replaceAll(wallet, "the wallet").replaceAll(position, "the sale"));
+    }
+    assert.ok(batched[0]!.includes(loss.proceedsAtoms));
+    assert.deepEqual(batched.slice(1), [batched[0], batched[0]]);
     assert.deepEqual(await tape("170:0:9:0"), { profile: null }, "hidden coin");
     for (const n of [6, 7, 8]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile }, "buy, migrated swap or unknown");
     assert.deepEqual((await batch([{ ...first, timestampMs: now }, { ...second, address: activityWallets.anonymous }])).sellReturns, {});
