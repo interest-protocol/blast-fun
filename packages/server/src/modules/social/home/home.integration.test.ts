@@ -1550,7 +1550,7 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     assert.equal((await traders("?window=1h&window=24h")).status, 400);
   }));
 
-test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name, handle and wallet search keep their ranks", { skip }, () =>
+test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name and handle search keep their ranks; a wallet finds no one", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
     // 121 named public accounts: quiet000 to quiet119 bought inside the 24 h window (quiet000 most recently), quiet120 two days ago.
     const accounts = Array.from({ length: 121 }, (_, i) => ({ account_id: uuid(1000 + i), callsign: `quiet${String(i).padStart(3, "0")}`, display_name: `Quiet Trader ${i}`, wallet: hex((10000 + i).toString(16)) }));
@@ -1588,15 +1588,15 @@ test("Traders: the window's most recently active named accounts are the candidat
       assert.deepEqual([page.total, page.global_total, keysOf(page.traders), page.traders[0]?.rank], [1, 100, ["c:quiet098"], 1]);
       assert.doesNotMatch(JSON.stringify(page.traders), new RegExp(`account_id|did:privy|${accounts[98].wallet}`, "i"));
     }
+    // A wallet finds no candidate, whole or in part: wallet links are private.
+    for (const search of [accounts[98].wallet, accounts[98].wallet.slice(0, 12)]) {
+      assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
+    }
     // Past the cap, and outside the window: not candidates.
     for (const search of ["@quiet099", "@quiet120"]) assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
     const noMatches = await ok<HomeTradersPage>(await traders("?search=%25_"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([noMatches.total, noMatches.traders, noMatches.page], [0, [], 1]);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accounts[98].account_id]);
-    // Nor does a wallet find it, whole or in part: wallet links are private.
-    for (const search of [accounts[98].wallet, accounts[98].wallet.slice(0, 12)]) {
-      assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
-    }
     const privatePage = await ok<HomeTradersPage>(await traders("?search=@quiet098"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([privatePage.total, privatePage.traders], [0, []], "a cached financial read cannot reveal an opted-out account");
     await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [accounts[97].account_id]);
