@@ -112,15 +112,16 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   const shown = chips(doc);
   assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
   assert.ok(shown[2]?.startsWith("1D"));
-  assert.equal(shown.slice(3).join(" "), "1W+8.10% Launch0.00%");
+  // 1M has no return figure yet: its tile is the range shortcut alone.
+  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M Launch0.00%");
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
 test("missing returns keep their chart shortcuts available", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": null });
   assert.deepEqual(chips(doc).slice(0, 2), ["1h+1.20%", "6h—"]);
-  assert.equal(chips(paint())[4], "Launch—");
-  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 5);
+  assert.equal(chips(paint())[5], "Launch—");
+  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 6);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 
-export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "all"] as const;
+/** The chart's ranges, as tiles under the plot. 30d has no return figure yet, so its tile is the shortcut alone. */
+export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "all"] as const;
 export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number], number | null>>>;
 
 /** An unsupported window has no figure. A null reading shows a dash. Both keep the shortcut usable. */

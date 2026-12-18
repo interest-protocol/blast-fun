@@ -839,6 +839,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
 | `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
+| `seg-chart-intervals-toolbar` | Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -1456,11 +1457,12 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
 
-The market cap stays in USD.
+`size` follows the row it sits in: `sm` on the desktop chart toolbar.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-currency` | Price in USD or SUI | both |
+| `coin-currency-toolbar` | On the desktop chart toolbar (36 px) | desktop |
 | `coin-no-rate` | USD unavailable | both |
 
 ### SellBurnTag

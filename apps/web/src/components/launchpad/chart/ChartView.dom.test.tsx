@@ -516,6 +516,20 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
   }
 }
 
+/** The phone's time sheet holds no trader layers; desktop has no time menu at all, only the row's intervals and the tiles. */
+async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement | null, phone: boolean) {
+  if (!phone) {
+    assert.equal(time, null);
+    assert.equal(container.querySelectorAll('[aria-label="Candle interval"] button').length, 7);
+    return;
+  }
+  await act(async () => time!.click());
+  const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
+  assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
+  const close = [...menu.querySelectorAll("button")].find(b => b.textContent === "Done")!;
+  await act(async () => close.click());
+}
+
 for (const phone of [false, true]) test(`coin overlays open under Traders only on ${phone ? "phone" : "desktop"}`, async t => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
@@ -542,13 +556,9 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
     await render(true);
-    const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]')!;
+    const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]');
     const traders = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
-    await act(async () => time.click());
-    const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
-    assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
-    const close = [...menu.querySelectorAll("button")].find(b => b.textContent === (phone ? "Done" : "Close"))!;
-    await act(async () => close.click());
+    await checkTimeControl(container, time, phone);
     await act(async () => traders.click());
     const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]'), "Dev switch");
     await render(false);
@@ -669,7 +679,7 @@ test("phone time control separates history from candle size in a sheet", async (
     }
     assert.deepEqual(picked, [
       { range: "1h", interval: "1m" }, { range: "6h", interval: "5m" },
-      { range: "24h", interval: "15m" }, { range: "7d", interval: "1h" },
+      { range: "24h", interval: "15m" }, { range: "7d", interval: "1h" }, { range: "30d", interval: "4h" },
     ]);
     picked.length = 0;
     assert.equal(container.querySelector('[aria-label="Chart range"]'), null);
@@ -686,6 +696,45 @@ test("phone time control separates history from candle size in a sheet", async (
     const done = [...sheet.querySelectorAll("button")].find(button => button.textContent === "Done")!;
     await act(async () => done.click());
     assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("a desktop coin chart keeps Live and all seven intervals on one row, off where the range cannot show them", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: false }));
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const picked: unknown[] = [];
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  const render = (controls: { interval: "1s" | "1m"; range: "live" | "1h" }) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+    <CoinPageRanges value={{}}>
+      <ChartView compact livePreset
+        source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+        state={{ key: `${controls.interval}|${controls.range}`, curve: { state: "loading" }, venue: null, migration: null }}
+        controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+        onControls={(choice, exact) => picked.push([choice, exact])} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges>
+  </AppRouterContext>));
+  const intervals = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')];
+  const live = () => container.querySelector<HTMLButtonElement>('[aria-label="Live, last 5 minutes"]')!;
+  try {
+    await render({ range: "1h", interval: "1m" });
+    assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");
+    assert.deepEqual(intervals().map(b => b.textContent + (b.disabled ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
+    assert.equal(live().getAttribute("aria-pressed"), "false");
+    await act(async () => live().click());
+    assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, undefined]);
+
+    await render({ range: "live", interval: "1s" });
+    assert.equal(live().getAttribute("aria-pressed"), "true");
+    assert.ok(intervals().every(b => !b.disabled), "every interval leaves Live");
+    assert.ok(container.querySelector('[aria-label="Candle interval"]')?.closest("[data-unset]"), "and none shows as picked");
+    await act(async () => intervals()[1]!.click());
+    assert.deepEqual(picked.pop(), [{ range: "all", interval: "5m" }, true], "for all history at the picked interval, taken as given");
   } finally {
     await act(async () => root.unmount());
     container.remove();
