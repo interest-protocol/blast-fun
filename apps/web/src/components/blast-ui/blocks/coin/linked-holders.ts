@@ -12,7 +12,13 @@ export const LINKED_BANDS = [500n, 1_500n] as const;
 export type LinkedState = "ok" | "watch" | "risk";
 
 /** The links read as a screen hands it to the blocks: the answer, or where it stands. */
-export type LinksRead = Readonly<{ links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void }>;
+export type LinksRead = Readonly<{
+  links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
+  /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
+  names?: ReadonlyMap<string, string>;
+  /** The coin's creator, tagged DEV on the map; null when unknown. */
+  dev?: string | null;
+}>;
 
 export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null }>;
 
@@ -55,6 +61,16 @@ export function linkedHeadline(links: CoinLinks): string {
   if (!top) return `No links found among the top ${links.holders.length} holders`;
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
   return `Possibly one owner holds ${bpsPercent(top.shareBps)} of supply${all}`;
+}
+
+/** The top holders in no group, and what they hold together: "64 top holders not linked hold 47.3%". */
+export function unlinkedLine(links: CoinLinks): string | null {
+  const loose = links.holders.filter((holder) => holder.cluster === null);
+  if (links.clusters.length === 0 || loose.length === 0) return null;
+  // From the balances, not the floored shares: 197 floors would lose up to 2%.
+  const held = loose.reduce((sum, holder) => sum + holder.balance, 0n);
+  const share = links.liveSupply > 0n ? (held * 10_000n) / links.liveSupply : 0n;
+  return `${countWords(loose.length, "top holder", "top holders")} not linked ${loose.length === 1 ? "holds" : "hold"} ${bpsPercent(share)}`;
 }
 
 /** Sold share of what was bought, for the aligned column; past 100% (coins that arrived by transfer, then sold) it reads "100%+". */

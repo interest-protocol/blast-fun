@@ -38,7 +38,7 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
   } else if (positions.status === "ready" && positions.value.positions.length) {
     content = <PositionsList classes={{ list: cx("backed-positions"), row: cx("backed-position") }} claims={claims} hidden={hidden} nowMs={now} positions={positions.value.positions} />;
   } else {
-    content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed icon={<HelmetMark />} title="No backed presales yet">Track the presales you join here.</EmptyState>;
+    content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed icon={<HelmetMark />} title="No backed presales yet" />;
   }
   return (
     <section aria-label="Your backed presales" aria-busy={pending || undefined} className={cx("backed-presales")}>

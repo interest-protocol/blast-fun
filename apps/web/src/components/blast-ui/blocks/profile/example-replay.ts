@@ -41,9 +41,9 @@ export const lossReplay = trade("kai", "FLAME", "Closed", walk(11, 60, 42_000, -
   [{ at: 1, side: "buy", usd: 120 }, { at: 22, side: "buy", usd: 60 }, { at: 40, side: "sell", usd: 50 }, { at: 59, side: "sell", usd: 38 }], 2 * HOUR);
 
 const days = [0, -1.2, 2.8, 1.9, 6.4, 5.1, 9.7, 12.4];
-/** The portfolio over 7 days, one coin unpriced: an approximate total. */
+/** The portfolio over 7 days, one coin unpriced: an approximate total, which names the coin and shows no return. */
 export const portfolioReplay: PnlReplay = {
-  kind: "portfolio", callsign: "kai", status: "7 days", endMs: END, approximate: true,
+  kind: "portfolio", callsign: "kai", status: "7 days", endMs: END, approximate: true, note: "Skips QSUI",
   line: days.map((pnl, i) => ({ at: END - (7 - i) * 24 * HOUR, value: pnl, pnl, pct: pnl / 40 * 100 })),
   marks: [
     { at: END - 6.5 * 24 * HOUR, side: "buy", symbol: "JOEY" },
@@ -51,6 +51,9 @@ export const portfolioReplay: PnlReplay = {
     { at: END - 3.2 * 24 * HOUR, side: "sell", symbol: "FLAME" },
     { at: END - 1.4 * 24 * HOUR, side: "buy", symbol: "ONE" },
   ],
-  total: "12.40", returnText: signedPct(12.4 / 40 * 100),
+  total: "12.40", returnText: null,
   facts: [["Realized", pnlFigure("4.10").text], ["Unrealized", pnlFigure("8.30").text], ["Best · $JOEY", pnlFigure("9.20").text]],
 };
+
+/** All time, six coins left out: two named, the rest counted, as the profile's badge says it. */
+export const skippedReplay: PnlReplay = { ...portfolioReplay, status: "All time", note: "Skips BCAT, NPCS and 4 more" };

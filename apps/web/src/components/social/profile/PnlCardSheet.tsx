@@ -117,7 +117,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     <p className={styles.pnlNote}>
       {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
       {card.values?.length ? "Line shows trading PnL over the selected period. " : null}
-      {video || recording ? "Download and Share give you the replay as a video. " : null}Share on X creates a public card link. Your portfolio settings stay the same.
+      {video || recording ? "Download and Share give you the replay as a video. " : null}Share on X creates a public card link.
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions image={image} video={video} recording={recording} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />

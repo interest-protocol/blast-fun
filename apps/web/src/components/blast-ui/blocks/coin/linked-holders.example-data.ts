@@ -16,7 +16,7 @@ export function linksFixture(groups: readonly (readonly number[])[], count = 80)
   const clusters: HolderCluster[] = groups.map((members, id) => {
     const balance = members.reduce((sum, member) => sum + holders[member]!.balance, 0n);
     return {
-      id, members: members.map((member) => holders[member]!.address), balance, shareBps: (balance * 10_000n) / SUPPLY,
+      id, members: members.map((member) => holders[member]!.address), balance, shareBps: (balance * 10_000n) / SUPPLY, grade: "strong",
       boughtMeme: balance + balance / 4n, boughtQuote: 2_100_000_000_000n, soldMeme: balance / 4n, soldBps: 2_000n,
     };
   });
@@ -24,11 +24,16 @@ export function linksFixture(groups: readonly (readonly number[])[], count = 80)
     kind: at % 3 === 0 ? "transfer" : at % 3 === 1 ? "gas" : "sent_for",
     from: holders[members[0]!]!.address, to: holders[member]!.address, count: 1 + at,
     amount: at % 3 === 1 ? 0n : holders[member]!.balance,
-    first: { digest: at % 3 === 0 ? null : DIGEST, checkpoint: 326_100_050 + at, txSlot: 7 },
-    last: { digest: DIGEST, checkpoint: 326_100_410 + at, txSlot: 3 },
+    first: { digest: at % 3 === 0 ? null : DIGEST, checkpoint: 326_100_050 + at, txSlot: 7, timestampMs: null },
+    last: { digest: DIGEST, checkpoint: 326_100_410 + at, txSlot: 3, timestampMs: 1_790_200_000_000 + at * 3_600_000 },
   })));
   const linked = clusters.reduce((sum, row) => sum + row.balance, 0n);
   return { coin: `${address(9)}::froggy::FROGGY`, liveSupply: SUPPLY, linkedShareBps: (linked * 10_000n) / SUPPLY, holders, clusters, links, checkpoint: 326_274_009, timestampMs: 1_790_235_061_218 };
 }
 
 export const LINKED_UNITS = { symbol: "FROGGY", decimals: 6 } as const;
+/** The catalog's dev: a member of the largest group. */
+export const LINKED_DEV = address(1);
+
+/** SuiNS names the screen would have resolved for a few linked wallets (the rest show short addresses). */
+export const LINKED_NAMES: ReadonlyMap<string, string> = new Map([[address(1), "crypt-willie.sui"], [address(4), "boogie.sui"]]);
