@@ -113,3 +113,16 @@ Turn things on in this order: run the migration, then set
 `BLAST_COIN_NAMES_READ=1`, then set the treasury, then set
 `NEXT_PUBLIC_BLAST_COIN_NAMES=1` on the web app. Nothing is sold while the
 read switch is off.
+
+### Before the next dev-to-main release
+
+Production recorded the Mayan bridge-out change as main's
+`0174_mayan_bridge_out`; dev carries the same change as
+`0175_mayan_bridge_out`, which production has never recorded. Once names
+(or promoted spots) are sold, running dev's 0175 on production fails: its
+reservation constraints end at `bridge_out` and Postgres checks them against
+the `coin_name` and `promote` rows. The release must reconcile the two before
+it migrates production, for example by recording 0175 in production's
+`mission_control_schema_migrations` with dev's checksum, with the owner's
+sign-off. `0221_sponsor_intents_restate` (dev) restores the full intent list
+after 0175 wherever 0175 does run.
