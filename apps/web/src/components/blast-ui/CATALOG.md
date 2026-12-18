@@ -766,6 +766,7 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-metric` | Selected range | both |
+| `coin-metric-compact` | Slim row under a chart | both |
 
 ### MoreButton
 
