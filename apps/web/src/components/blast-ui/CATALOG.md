@@ -2431,16 +2431,6 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 
-### PublicSchedule
-
-[blocks/profile/PublicSchedule.tsx](blocks/profile/PublicSchedule.tsx) · examples [blocks/profile/PublicSchedule.example.tsx](blocks/profile/PublicSchedule.example.tsx) · `/dev/ui#blocks/profile/PublicSchedule`
-
-Open an existing public detail without connecting a wallet.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `claims-schedule` | Public schedule lookup | both |
-
 ### RecordGroup
 
 [blocks/profile/RecordGroup.tsx](blocks/profile/RecordGroup.tsx) · examples [blocks/profile/RecordGroup.example.tsx](blocks/profile/RecordGroup.example.tsx) · `/dev/ui#blocks/profile/RecordGroup`

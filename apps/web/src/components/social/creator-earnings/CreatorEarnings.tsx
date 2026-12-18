@@ -1,14 +1,13 @@
 "use client";
 
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 
 import Link from "next/link";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CreatorEarningsSkeleton } from "./CreatorEarningsSkeleton";
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Tooltip, TooltipSurface } from "#web/components/blast-ui/Tooltip.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -48,25 +47,23 @@ function Amounts({
   row,
   hidden,
   estimated = false,
-  exact = false,
 }: Readonly<{
   amounts: { meme: string; quote: string };
   row: CreatorEarning;
   hidden: boolean;
   estimated?: boolean;
-  exact?: boolean;
 }>) {
   return (
     <span className={styles.amounts}>
       <span className="num">
         <span className={styles.quantity}>
-          {hidden ? "••••" : earningAmount(amounts.meme, estimated, exact)}
+          {hidden ? "••••" : earningAmount(amounts.meme, estimated)}
         </span>{" "}
         <span className={styles.symbol}>{row.symbol}</span>
       </span>
       <span className="num">
         <span className={styles.quantity}>
-          {hidden ? "••••" : earningAmount(amounts.quote, estimated, exact)}
+          {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
         </span>{" "}
         <span className={styles.symbol}>{row.quote_symbol}</span>
       </span>
@@ -147,33 +144,11 @@ function TradingFeeHelp({ symbol }: Readonly<{ symbol: string }>) {
   );
 }
 
-function DetailsToggle({
-  expanded,
-  detailsId,
-  label,
-  onClick,
-}: Readonly<{ expanded: boolean; detailsId: string; label: string; onClick: () => void }>) {
-  return (
-    <DisclosureButton variant="ghost" size="sm"
-      aria-controls={detailsId}
-      aria-expanded={expanded}
-      aria-label={label}
-      className={styles.disclosure}
-      onClick={onClick}
-      type="button"
-    >
-      Details
-    </DisclosureButton>
-  );
-}
-
 function Earning({
   row,
   claims,
   hidden,
 }: Readonly<{ row: CreatorEarning; claims: Claims; hidden: boolean }>) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
   return (
     <div className={styles.earning}>
       <Link className={styles.name} href={presalePath(row.presale_id)}>
@@ -209,62 +184,17 @@ function Earning({
             target={creatorTarget(row, "collect_fees")}
           />
         </EarningRow>
-        <EarningRow
-          label="Launch leftovers"
-          amount={
-            row.residuals ? (
-              <Amounts amounts={row.residuals} row={row} hidden={hidden} />
-            ) : (
-              <span className={styles.localState}>Nothing to claim</span>
-            )
-          }
-        >
-          {row.residuals ? (
+        {row.residuals ? (
+          <EarningRow label="Launch leftovers" amount={<Amounts amounts={row.residuals} row={row} hidden={hidden} />}>
             <EarningsAction
               ariaLabel={`Claim ${row.symbol} launch leftovers`}
               claims={claims}
               label="Claim"
               target={creatorTarget(row, "claim_residuals")}
             />
-          ) : null}
-        </EarningRow>
+          </EarningRow>
+        ) : null}
       </div>
-      <DetailsToggle
-        detailsId={detailsId}
-        expanded={expanded}
-        label={`${row.symbol} earnings details`}
-        onClick={() => setExpanded(!expanded)}
-      />
-      <Collapse id={detailsId} open={expanded}><div className={styles.details}>
-        <dl>
-          <div className={styles.feeShare}>
-            <dt>Fee share</dt>
-            <dd className="num">{row.fee_share_bps / 100}%</dd>
-          </div>
-          <div>
-            <dt>Collected</dt>
-            <dd>
-              <Amounts amounts={row.received} row={row} hidden={hidden} exact />
-            </dd>
-          </div>
-          {row.collect ? (
-            <div className={styles.precision}>
-              <dt>Fee estimate · full precision</dt>
-              <dd>
-                <Amounts amounts={row.collect} row={row} hidden={hidden} estimated exact />
-              </dd>
-            </div>
-          ) : null}
-          {row.residuals ? (
-            <div className={styles.precision}>
-              <dt>Exact launch leftovers</dt>
-              <dd>
-                <Amounts amounts={row.residuals} row={row} hidden={hidden} exact />
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </div></Collapse>
     </div>
   );
 }
@@ -274,8 +204,6 @@ function Allocation({
   claims,
   hidden,
 }: Readonly<{ row: CreatorVesting; claims: Claims; hidden: boolean }>) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
   const target: ClaimTarget = {
     key: `vesting:${row.schedule_id}`,
     kind: "claim_vesting",
@@ -311,34 +239,6 @@ function Allocation({
           )}
         </EarningRow>
       </div>
-      <DetailsToggle
-        detailsId={detailsId}
-        expanded={expanded}
-        label={`${row.symbol} allocation details`}
-        onClick={() => setExpanded(!expanded)}
-      />
-      <Collapse id={detailsId} open={expanded}><div className={styles.details}>
-        <dl>
-          <div>
-            <dt>Unlocked estimate · full precision</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.claimable, true, true)} {row.symbol}
-            </dd>
-          </div>
-          <div>
-            <dt>Claimed</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.claimed, false, true)} {row.symbol}
-            </dd>
-          </div>
-          <div>
-            <dt>Total allocation</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.total, false, true)} {row.symbol}
-            </dd>
-          </div>
-        </dl>
-      </div></Collapse>
     </div>
   );
 }

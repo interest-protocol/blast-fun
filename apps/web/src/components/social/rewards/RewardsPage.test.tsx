@@ -98,7 +98,7 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
     assert.equal(pending.querySelectorAll('a, button').length, 0);
     if (loadingMore) {
       assert.equal(container.querySelectorAll('.panel a').length, 1, "loaded payouts stay visible while more arrive");
-      assert.equal(container.querySelector<HTMLButtonElement>('button[aria-busy="true"]')!.disabled, true);
+      assert.equal(container.querySelector('.scroller')?.getAttribute("aria-busy"), "true", "the bounded list says it is busy; there is no Load more button");
     }
     assert.doesNotMatch(container.textContent!, /Loading payouts/);
   }
@@ -201,7 +201,13 @@ test("a single coin starts collapsed and opens its waiting share and payout hist
   assert.doesNotMatch(html, /hidden=""[^>]*role="region"/);
   assert.match(
     text(html),
-    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago .*Load more payouts \(1\)/,
+    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago/,
+  );
+  assert.doesNotMatch(text(html), /Load more/, "more rounds load as the bounded list's end nears, not from a button");
+  assert.match(html, /class="scroller"/);
+  assert.match(
+    html,
+    /class="part">\+\$2\.10<span class="unit">/,
   );
   assert.equal([...html.matchAll(/>Round \d+<\/b>/g)].length, 5);
   const lumen = sample.coins[1]!;

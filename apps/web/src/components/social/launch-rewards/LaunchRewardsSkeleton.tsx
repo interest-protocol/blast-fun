@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "../creator-earnings/CreatorEarnings.module.css";
 import own from "./LaunchRewards.module.css";
@@ -14,20 +12,6 @@ function Amounts() {
         <Text>0.123 SUI</Text>
       </span>
     </span>
-  );
-}
-
-/**
- * The shape of a launchpad row while its read is pending: the coin, then its first line — a
- * ledger's named figures, or a payout's amounts — two token amounts each. No controls: these rows
- * have none.
- */
-/** A pending row's wrapper: a named status, or silent when a busy control already announces the read. */
-function Pending({ label, silent, children }: Readonly<{ label: string; silent: boolean; children: ReactNode }>) {
-  return silent ? (
-    <div aria-hidden="true" className={styles.earning}>{children}</div>
-  ) : (
-    <div aria-busy="true" aria-label={label} className={styles.earning} role="status">{children}</div>
   );
 }
 
@@ -58,40 +42,20 @@ export function CreatorRightsSkeleton({ label, silent = false }: Readonly<{ labe
   );
 }
 
-export function LaunchRewardsSkeleton({
-  label,
-  line,
-  figures,
-  silent = false,
-}: Readonly<{ label: string; line: string; figures: readonly string[]; silent?: boolean }>) {
+/** A launch fee row while its read is pending: the coin, Earned, Claimed and Unclaimed in their columns, and Claim's place. */
+export function LaunchRewardsSkeleton({ label, silent = false }: Readonly<{ label: string; silent?: boolean }>) {
   return (
-    <Pending label={label} silent={silent}>
-      <div aria-hidden="true">
-        <CoinName />
-        <div className={styles.rows}>
-          <div className={styles.action}>
-            <span className={styles.label}>
-              <Text>{line}</Text>
-            </span>
-            <div className={styles.value}>
-              {figures.length === 0 ? (
-                <Amounts />
-              ) : (
-                <div className={own.ledger}>
-                  {figures.map((figure) => (
-                    <div key={figure}>
-                      <span className={own.figure}>
-                        <Text>{figure}</Text>
-                      </span>
-                      <Amounts />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+    <div aria-busy={silent ? undefined : true} aria-hidden={silent || undefined} aria-label={silent ? undefined : label} className={own.fee} role={silent ? undefined : "status"}>
+      <CoinName />
+      <div aria-hidden="true" className={own.figures}>
+        {["Earned", "Claimed", "Unclaimed"].map((figure) => (
+          <div data-figure={figure === "Unclaimed" ? "outstanding" : undefined} key={figure}>
+            <span className={own.figureLabel}><Text>{figure}</Text></span>
+            <Amounts />
           </div>
-        </div>
+        ))}
       </div>
-    </Pending>
+      <div className={own.feeClaim}><span className={styles.skeletonButton} aria-hidden="true" /></div>
+    </div>
   );
 }

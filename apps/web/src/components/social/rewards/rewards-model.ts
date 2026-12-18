@@ -38,6 +38,8 @@ export type RewardCoinView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  /** The quote coin's type, for its logo beside an amount. */
+  quoteType?: string;
   /** Published rounds, or null when the web records none (then only payouts are counted). */
   rounds: number | null;
   payouts: number;
@@ -58,6 +60,7 @@ export type RewardPayoutView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  quoteType?: string;
   round: number;
   amounts: RewardAmountsView;
   atMs: number;
@@ -72,6 +75,7 @@ type CoinMeta = Readonly<{
   iconUrl: string | null;
   saleDecimals: number;
   quoteSymbol: string;
+  quoteType: string;
   quoteDecimals: number;
   vaultId?: string;
 }>;
@@ -88,6 +92,7 @@ function metaOf(coin: SocialRewardCoin): CoinMeta {
     iconUrl: coin.icon_url || null,
     saleDecimals: coin.sale_decimals,
     quoteSymbol: coin.quote_symbol,
+    quoteType: coin.quote_type,
     quoteDecimals: coin.quote_decimals,
     ...(coin.presale_id === null ? { vaultId: coin.vault_id } : {}),
   };
@@ -157,6 +162,7 @@ export function rewardCoins(
       symbol: meta.symbol,
       iconUrl: meta.iconUrl,
       quoteSymbol: meta.quoteSymbol,
+      quoteType: meta.quoteType,
       rounds: coin.rounds,
       payouts: coin.payouts,
       received,
@@ -192,6 +198,7 @@ export function rewardPayouts(
         symbol: coin.symbol,
         iconUrl: coin.iconUrl,
         quoteSymbol: coin.quoteSymbol,
+        quoteType: coin.quoteType,
         round: Number(payout.round_number) + 1,
         amounts: {
           coin: units(payout.meme_amount, coin.saleDecimals),

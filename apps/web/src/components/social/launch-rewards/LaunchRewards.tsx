@@ -4,18 +4,15 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
 import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
-import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 
-import type { HolderPayout, PendingCreatorClaim, Share, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import type { PendingCreatorClaim, Share, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -24,7 +21,6 @@ import { ClaimButton } from "#web/components/social/claim/ClaimButton.tsx";
 
 import { browserMarketDependencies } from "../../launchpad/blast-infra-browser";
 import { shiftDecimal } from "../../launchpad/coin/coin-format";
-import { atLeastPow10, exactDecimal, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { describeReason } from "../../launchpad/coin/coin-view";
 import { LIFECYCLE_LABELS, quoteSymbol } from "../../launchpad/discovery/discovery-model";
 import { creatorCapsClaimTarget, launchClaimTarget, type ClaimTarget } from "../claim/claims";
@@ -32,7 +28,7 @@ import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "../creator-earnings/CreatorEarnings.module.css";
 import { earningAmount } from "../creator-earnings/earning-amount";
-import { readAccountCreatorClaimsPage, readHolderPayoutsPage, readLaunchFeesPage, readWalletCreatorClaimsPage } from "./launch-rewards-client";
+import { readAccountCreatorClaimsPage, readLaunchFeesPage, readWalletCreatorClaimsPage } from "./launch-rewards-client";
 import own from "./LaunchRewards.module.css";
 import { CreatorRightsSkeleton, LaunchRewardsSkeleton } from "./LaunchRewardsSkeleton";
 import { useWalletPages, type WalletPages } from "./use-wallet-pages";
@@ -46,16 +42,6 @@ function typeName(coinType: string): string {
 function amount(atoms: bigint, decimals: number | null, hidden: boolean): string {
   if (hidden) return "••••";
   return decimals === null ? NO_VALUE : earningAmount(shiftDecimal(atoms.toString(), -decimals));
-}
-
-/** A payout in a glance: whole amounts to 2 places, small ones to 4, rounded down, never "≈" (Jose: no decimal walls on Claims). */
-function payoutAmount(atoms: bigint, decimals: number | null, hidden: boolean): string {
-  if (hidden) return "••••";
-  if (decimals === null) return NO_VALUE;
-  const value = exactDecimal(shiftDecimal(atoms.toString(), -decimals));
-  if (value === null) return NO_VALUE;
-  if (!atLeastPow10(value, -4)) return "<0.0001";
-  return groupedExact(value, atLeastPow10(value, 0) ? 2 : 4, "floor");
 }
 
 function Pair({ meme, quote, row, hidden }: Readonly<{ meme: bigint; quote: bigint; row: Units; hidden: boolean }>) {
@@ -101,30 +87,6 @@ function LedgerClaim({
   );
 }
 
-/** One ledger's history behind Details: earned, claimed and unclaimed, in both coins. */
-function Ledger({
-  label,
-  share,
-  row,
-  hidden,
-}: Readonly<{ label: string; share: Readonly<{ meme: Share; quote: Share }>; row: Units; hidden: boolean }>) {
-  return (
-    <div className={own.ledgerBlock}>
-      <span className={styles.label}>{label}</span>
-      <dl className={own.ledger}>
-        {(["accrued", "claimed", "outstanding"] as const).map((figure) => (
-          <div key={figure}>
-            <dt>{FIGURES[figure]}</dt>
-            <dd>
-              <Pair meme={share.meme[figure]} quote={share.quote[figure]} row={row} hidden={hidden} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 /**
  * Whom a launch row's claims are for: the shared claim path and the wallet it signs with. A
  * ledger is claimable from here when its row is that wallet's, the wallet holds the launch's cap
@@ -146,23 +108,30 @@ function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: R
   return <LedgerClaim claims={claiming.claims} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}`} />;
 }
 
-/** What can be claimed from a ledger now: its unclaimed amounts, or that nothing is left. */
-function Unclaimed({ share, row, hidden }: Readonly<{ share: Readonly<{ meme: Share; quote: Share }>; row: Units; hidden: boolean }>) {
-  if (settled(share)) return <span className={styles.localState}>All claimed</span>;
-  return <Pair meme={share.meme.outstanding} quote={share.quote.outstanding} row={row} hidden={hidden} />;
+/** Both ledgers as one: before and after migration add up, as a trader reads their fees. Kept outside components for the bigint sums. */
+function combined(row: WalletLaunchReward): LedgerShare {
+  const add = (a: Share, b: Share | undefined): Share => b ? { accrued: a.accrued + b.accrued, claimed: a.claimed + b.claimed, outstanding: a.outstanding + b.outstanding } : a;
+  return { meme: add(row.curve.meme, row.vault?.meme), quote: add(row.curve.quote, row.vault?.quote) };
+}
+
+/** The ledger the one Claim takes next: the bonding curve's, then the migration vault's. Each is its own transaction. */
+function nextLedger(row: WalletLaunchReward): Readonly<{ share: LedgerShare; vault: boolean }> | null {
+  if (!settled(row.curve)) return { share: row.curve, vault: false };
+  if (row.vault && !settled(row.vault)) return { share: row.vault, vault: true };
+  return null;
 }
 
 /**
- * One launch's creator fees, read in a second: the coin, then per ledger what is unclaimed and its
- * Claim. Earned and claimed, the history, sit behind Details, as on Creator earnings. `wallet`
- * names the linked wallet the fees belong to when the reader has several.
+ * One launch's creator fees, read in a second: the coin, then Earned, Claimed and Unclaimed across
+ * the row, and one Claim. The curve and pool ledgers are summed; the explorer has the split.
+ * `wallet` names the linked wallet the fees belong to when the reader has several.
  */
 function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaunchReward; hidden: boolean; claiming: LaunchClaiming; wallet: string | null }>) {
   const units = unitsOf(row);
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
+  const total = combined(row);
+  const next = nextLedger(row);
   return (
-    <div className={styles.earning}>
+    <div className={own.fee}>
       <Link className={styles.name} href={coinPagePath(row.coin)}>
         <CoinMark coin={{ key: row.launchId, iconUrl: row.iconUrl ?? "", round: false, symbol: units.memeSymbol }} size={40} />
         <span>
@@ -173,66 +142,27 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
           </span>
         </span>
       </Link>
-      <div className={styles.rows}>
-        <div className={styles.action}>
-          <span className={styles.label}>{row.vault ? "Curve fees" : "Unclaimed"}</span>
-          <div className={styles.value}><Unclaimed share={row.curve} row={units} hidden={hidden} /></div>
-          {ledgerClaim(claiming, row, row.curve, false, units)}
-        </div>
-        {row.vault ? (
-          <div className={styles.action}>
-            <span className={styles.label}>Pool fees</span>
-            <div className={styles.value}><Unclaimed share={row.vault} row={units} hidden={hidden} /></div>
-            {ledgerClaim(claiming, row, row.vault, true, units)}
+      <dl className={own.figures}>
+        {(["accrued", "claimed", "outstanding"] as const).map((figure) => (
+          <div data-figure={figure} key={figure}>
+            <dt>{FIGURES[figure]}</dt>
+            <dd>
+              {figure === "outstanding" && next === null
+                ? <span className={styles.localState}>All claimed</span>
+                : <Pair meme={total.meme[figure]} quote={total.quote[figure]} row={units} hidden={hidden} />}
+            </dd>
           </div>
-        ) : null}
-      </div>
-      <DisclosureButton aria-controls={detailsId} aria-expanded={expanded} aria-label={`${units.memeSymbol} fee details`} className={own.detailsToggle} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">Details</DisclosureButton>
-      <Collapse id={detailsId} open={expanded}><div className={styles.details}>
-        <Ledger label={row.vault ? "Bonding curve, until migration" : "Bonding curve"} share={row.curve} row={units} hidden={hidden} />
-        {row.vault ? <Ledger label="Migration vault, since migration" share={row.vault} row={units} hidden={hidden} /> : null}
-      </div></Collapse>
+        ))}
+      </dl>
+      <div className={own.feeClaim}>{next ? ledgerClaim(claiming, row, next.share, next.vault, units) : null}</div>
     </div>
   );
 }
 
-/** How many of a launch's ledgers the reader can claim from here right now. */
+/** Whether the reader can claim a launch's fees from here right now: one coin is one thing to claim, whichever ledgers hold them. */
 function claimableLedgers(claiming: LaunchClaiming, row: WalletLaunchReward): number {
   if (claiming === null || row.entitledBy !== "curve_fee_cap") return 0;
-  return [row.curve, ...(row.vault ? [row.vault] : [])].filter((share) => !settled(share)).length;
-}
-
-/** A payout's sides that arrived with known units; a zero side, or one whose units are unknown, is left out rather than shown as a dash. */
-function paidSides(payout: HolderPayout, units: Units) {
-  return ([[payout.memeAmount, units.memeDecimals, units.memeSymbol], [payout.quoteAmount, units.quoteDecimals, units.quoteSymbol]] as const)
-    .filter(([atoms, decimals]) => atoms > 0n && decimals !== null);
-}
-
-/** One holder payout as a single line: the coin and round, then what arrived (a side that is zero is left out). */
-function Payout({ payout, hidden, wallet }: Readonly<{ payout: HolderPayout; hidden: boolean; wallet: string | null }>) {
-  const units = unitsOf(payout);
-  const sides = paidSides(payout, units);
-  return (
-    <div className={own.payout}>
-      <Link className={styles.name} href={coinPagePath(payout.coin)}>
-        <CoinMark coin={{ key: payout.launchId, iconUrl: "", round: false, symbol: units.memeSymbol }} size={34} />
-        <span>
-          <b>{units.memeSymbol}</b>
-          <span>
-            Round {payout.round.toString()} · <DateStamp at={payout.paidAtMs} label="payout time" />
-            {wallet ? <> · <span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
-          </span>
-        </span>
-      </Link>
-      <span className={styles.amounts}>
-        {sides.length === 0 ? <span className={styles.localState}>{NO_VALUE}</span> : sides.map(([atoms, decimals, symbol]) => (
-          <span className="num" key={symbol}>
-            <span className={styles.quantity}>+{payoutAmount(atoms, decimals, hidden)}</span> <span className={styles.symbol}>{symbol}</span>
-          </span>
-        ))}
-      </span>
-    </div>
-  );
+  return nextLedger(row) === null ? 0 : 1;
 }
 
 /** A wallet's list in its honest state: skeleton, rows or a retry. Its section shows one empty state for every wallet. */
@@ -249,7 +179,7 @@ function List<Row>({
   subject: string;
   errorTitle?: string;
   /** The pending row's shape, and the read's name for its status label. */
-  skeleton: Readonly<{ label: string; line: string; figures: readonly string[] }>;
+  skeleton: Readonly<{ label: string }>;
   more: () => void;
   retry: () => void;
   children: (row: Row) => ReactNode;
@@ -285,7 +215,7 @@ function List<Row>({
 const LISTS = {
   fees: {
     title: "Launch fees",
-    skeleton: { label: "Loading launch fees", line: "Unclaimed", figures: ["Unclaimed"] },
+    skeleton: { label: "Loading launch fees" },
     empty: { title: "No launch fees yet", hint: "Trading fees from your launches appear here." },
   },
   rights: {
@@ -294,24 +224,19 @@ const LISTS = {
     loading: "Loading creator caps",
     loadingMore: "Loading more creator caps",
   },
-  payouts: {
-    title: "Holder payouts",
-    skeleton: { label: "Loading holder payouts", line: "Received", figures: [] },
-    empty: { title: "No holder payouts yet", hint: "Payouts from eligible graduated coins appear here." },
-  },
 } as const;
 
 /** A section's one empty state, once every linked wallet's read has answered with no rows. */
-function ListEmpty({ list, rows }: Readonly<{ list: "fees" | "payouts"; rows: number | undefined }>) {
+function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: number | undefined }>) {
   if (rows !== 0) return null;
   const { title, hint } = LISTS[list].empty;
   return <EmptyState compact icon={<BoltIcon />} title={title}>{hint}</EmptyState>;
 }
 
 /** Reports a wallet's list to its section: rows read (for the one empty state) and, for fees, ledgers to claim now. */
-function ReportList({ part, address, rows, ready }: Readonly<{ part: "fees" | "payouts"; address: string; rows: number | undefined; ready?: number | undefined }>) {
+function ReportList({ part, address, rows, ready }: Readonly<{ part: "fees"; address: string; rows: number | undefined; ready?: number | undefined }>) {
   useClaimsReport(`${part}-rows:${address}`, rows);
-  return part === "fees" ? <ReportReady address={address} ready={ready} /> : null;
+  return <ReportReady address={address} ready={ready} />;
 }
 
 function ReportReady({ address, ready }: Readonly<{ address: string; ready: number | undefined }>) {
@@ -375,26 +300,6 @@ function WalletFees({
       <ReportList part="fees" address={address} rows={listRows(fees.state)} ready={ready} />
       <List pages={fees.state} subject={LISTS.fees.title} skeleton={LISTS.fees.skeleton} more={fees.more} retry={fees.retry}>
         {(row) => <LaunchFee key={row.launchId} row={row} hidden={hidden} claiming={claiming} wallet={wallet} />}
-      </List>
-    </>
-  );
-}
-
-function WalletPayouts({ address, heading, dependencies, active, hidden }: Readonly<{ address: string; heading: boolean; dependencies: MarketDataDependencies; active: boolean; hidden: boolean }>) {
-  const payouts = useWalletPages(readHolderPayoutsPage, (row) => row.position, address, dependencies, active);
-  const wallet = heading ? address : null;
-  return (
-    <>
-      <ReportList part="payouts" address={address} rows={listRows(payouts.state)} />
-      <List
-        pages={payouts.state}
-        subject={LISTS.payouts.title}
-        errorTitle="Couldn’t load holder payouts"
-        skeleton={LISTS.payouts.skeleton}
-        more={payouts.more}
-        retry={payouts.retry}
-      >
-        {(payout) => <Payout key={payout.position} payout={payout} hidden={hidden} wallet={wallet} />}
       </List>
     </>
   );
@@ -543,8 +448,8 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
 /**
  * The portfolio's launchpad rewards: for each linked wallet, the creator fees of the launches it
  * can claim for — the launch's `CurveFeeCap` as blast-infra follows it, so a cap moved to another
- * wallet moves the launch there — in both ledgers, and the holder payouts it received, each one
- * collapsed Claims section across every linked wallet. Read in the
+ * wallet moves the launch there — both ledgers summed, one collapsed Claims section across every linked wallet. Holder payouts
+ * are Holder rewards' (the same vault payouts), so they are not listed twice. Read in the
  * browser while signed in, through this app's private market routes; never in the server's HTML.
  * `addresses` null is a reader whose wallets are not known yet: both lists show as pending.
  * With `claims` (the shell's claim path), the rows of `claimWallet` — the Blast wallet, which
@@ -564,7 +469,7 @@ export function LaunchRewards({
   creatorWallet,
   children,
 }: Readonly<{
-  /** Sections the page shows between launch fees and holder payouts. */
+  /** Sections the page shows after launch fees. */
   children?: ReactNode;
   addresses: readonly string[] | null;
   active: boolean;
@@ -610,13 +515,6 @@ export function LaunchRewards({
         </FeesSection>
       ) : null}
       {children}
-      {pending || wallets.length > 0 ? (
-        <PayoutsSection pending={pending}>
-          {wallets.map((address) => (
-            <WalletPayouts key={address} address={address} heading={wallets.length > 1} dependencies={dependencies} active={active} hidden={hidden} />
-          ))}
-        </PayoutsSection>
-      ) : null}
     </>
   );
   // Alone (outside the Claims page), the sections still sum their wallets for one empty state.
@@ -631,17 +529,6 @@ function FeesSection({ pending, children }: Readonly<{ pending: boolean; childre
     <ClaimsSection id="fees" title={LISTS.fees.title} ready={pending ? undefined : ready}>
       {pending ? <LaunchRewardsSkeleton {...LISTS.fees.skeleton} /> : children}
       <ListEmpty list="fees" rows={pending ? undefined : rows} />
-    </ClaimsSection>
-  );
-}
-
-/** Holder payouts received across every linked wallet: history, nothing to claim. */
-function PayoutsSection({ pending, children }: Readonly<{ pending: boolean; children: ReactNode }>) {
-  const rows = useClaimsPartsTotal("payouts-rows:");
-  return (
-    <ClaimsSection id="payouts" title={LISTS.payouts.title}>
-      {pending ? <LaunchRewardsSkeleton {...LISTS.payouts.skeleton} /> : children}
-      <ListEmpty list="payouts" rows={pending ? undefined : rows} />
     </ClaimsSection>
   );
 }

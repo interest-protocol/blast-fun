@@ -16,6 +16,7 @@ import { PayoutSkeleton } from "./RewardsSkeleton";
 export { RewardsSkeleton } from "./RewardsSkeleton";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -25,6 +26,8 @@ import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { ChevIcon } from "../profile/ProfileIcons";
 import {
   amountsText,
@@ -34,7 +37,6 @@ import {
   grandText,
   masked,
   exactAmountsText,
-  moreText,
   payoutLabel,
   payoutSub,
   quoteText,
@@ -102,33 +104,54 @@ export function useRowContext(nowMs: number, hidden: boolean): RowContext {
   };
 }
 
-function Amounts({
-  amounts,
-  symbol,
-  quoteSymbol,
-  hidden,
-}: Readonly<{
-  amounts: RewardAmountsView;
-  symbol: string;
-  quoteSymbol: string;
-  hidden: boolean;
-}>) {
+/** Which coin an amount is in: its logo when Blast has one (the coin's own icon, a known quote's brand), else its ticker. */
+type AmountUnit = Readonly<{ id: string; symbol: string; iconUrl?: string | null; coinType?: string }>;
+
+function Unit({ unit }: Readonly<{ unit: AmountUnit }>) {
+  if (!unit.iconUrl && !coinBrand(unit.coinType)) return <> {unit.symbol}</>;
+  return (
+    <span className={styles.unit}>
+      <CoinArtwork coinType={unit.coinType} fallbackId={unit.id} src={unit.iconUrl ?? null} size={16} />
+      <span className="sr-only">{unit.symbol}</span>
+    </span>
+  );
+}
+
+/** An amount's number without the ticker the text helpers end it with: the logo stands in for it. */
+function figure(text: string, symbol: string): string {
+  return text.endsWith(` ${symbol}`) ? text.slice(0, -(symbol.length + 1)) : text;
+}
+
+/** "+1,254 [coin] · +$2.10 [quote]": each side's number then its logo; a zero side is left out; masked under the eye. */
+function AmountParts({ amounts, coin, quote, hidden }: Readonly<{ amounts: RewardAmountsView; coin: AmountUnit; quote: AmountUnit; hidden: boolean }>) {
+  if (hidden) return <>{masked("", true)}</>;
+  const parts = [
+    amounts.coin > 0 ? { key: "coin", text: figure(coinPart(amounts.coin, coin.symbol), coin.symbol), unit: coin } : null,
+    amounts.quote > 0 || amounts.coin === 0 ? { key: "quote", text: figure(quoteText(amounts.quote, quote.symbol), quote.symbol), unit: quote } : null,
+  ].filter((part) => part !== null);
+  return (
+    <span className={styles.parts}>
+      {parts.map((part, index) => (
+        <span className={styles.part} key={part.key}>
+          {index > 0 ? <span aria-hidden="true" className={styles.dot}>·</span> : null}+{part.text}
+          <Unit unit={part.unit} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function unitsOf(view: Readonly<{ sourceId: string; symbol: string; iconUrl: string | null; quoteSymbol: string; quoteType?: string }>) {
+  return {
+    coin: { id: view.sourceId, symbol: view.symbol, iconUrl: view.iconUrl },
+    quote: { id: `${view.sourceId}:quote`, symbol: view.quoteSymbol, coinType: view.quoteType },
+  };
+}
+
+function Amounts({ payout, hidden }: Readonly<{ payout: RewardPayoutView; hidden: boolean }>) {
   return (
     <span className={styles.v}>
-      <b className="num">
-        +
-        {masked(
-          amounts.coin === 0
-            ? quoteText(amounts.quote, quoteSymbol)
-            : coinPart(amounts.coin, symbol),
-          hidden,
-        )}
-      </b>
-      {amounts.coin > 0 && amounts.quote > 0 ? (
-        <span className={clsx("num", styles.muted)}>
-          +{masked(quoteText(amounts.quote, quoteSymbol), hidden)}
-        </span>
-      ) : null}
+      <b className="num"><AmountParts amounts={payout.amounts} hidden={hidden} {...unitsOf(payout)} /></b>
     </span>
   );
 }
@@ -169,12 +192,7 @@ export function PayoutRow({
         )}
         <span>{payoutSub(payout, ctx.nowMs)}</span>
       </span>
-      <Amounts
-        amounts={payout.amounts}
-        hidden={ctx.hidden}
-        quoteSymbol={payout.quoteSymbol}
-        symbol={payout.symbol}
-      />
+      <Amounts hidden={ctx.hidden} payout={payout} />
       <ExternalIcon />
     </a>
   );
@@ -224,7 +242,11 @@ export type CoinRounds = Readonly<{
   retry: () => void;
 }>;
 
-/** The rounds inside an open coin: five, then "Show 10 more"; new rows ease in, and the last batch takes the focus. */
+/**
+ * The rounds inside an open coin: five, then ten more each time the list's end scrolls into view,
+ * inside a list of bounded height so a long history never stretches the page (no Load more button).
+ * New rows ease in.
+ */
 function RoundsList({
   coin,
   rounds,
@@ -233,6 +255,12 @@ function RoundsList({
   const list = useRef<HTMLDivElement>(null);
   const before = useRef<number | null>(null);
   const left = coin.payouts - rounds.rows.length;
+  const busy = rounds.status === "loading" || rounds.loadingMore;
+  const canLoad = rounds.more && left > 0 && !busy && !rounds.pageError;
+  const end = useEndReached(canLoad ? () => {
+    before.current = rounds.rows.length;
+    rounds.loadMore();
+  } : null, rounds.rows.length, 96, `.${styles.scroller}`);
   useLayoutEffect(() => {
     const from = before.current;
     const el = list.current;
@@ -255,8 +283,7 @@ function RoundsList({
         ),
       );
     }
-    if (!(rounds.more && left > 0)) added[0]?.focus({ preventScroll: true });
-  }, [rounds.rows.length, rounds.more, left]);
+  }, [rounds.rows.length]);
   if (rounds.status === "error" && rounds.rows.length === 0) {
     return (
       <div role="alert">
@@ -269,32 +296,26 @@ function RoundsList({
   }
   return (
     <>
-      <div aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined} className={styles.list} ref={list}>
-        {rounds.rows.map((payout) => (
-          <PayoutRow ctx={ctx} inCoin key={payout.key} payout={payout} />
-        ))}
-        {rounds.status === "loading" || rounds.loadingMore ? (
+      <div aria-busy={busy || undefined} className={styles.scroller}>
+        <div className={styles.list} ref={list}>
+          {rounds.rows.map((payout) => (
+            <PayoutRow ctx={ctx} inCoin key={payout.key} payout={payout} />
+          ))}
+        </div>
+        {busy ? (
           <div aria-label="Loading payouts" role="status">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
               .slice(0, Math.min(Math.max(left, 1), rounds.loadingMore ? RW_MORE : RW_PAGE_N))
               .map((slot) => <PayoutSkeleton key={slot} />)}
           </div>
         ) : null}
+        <div aria-hidden="true" className={styles.end} ref={end} />
       </div>
-      {rounds.pageError ? <p className={styles.panelNote} role="alert">More payouts couldn’t load. Try loading them again.</p> : null}
-      {rounds.more && left > 0 ? (
-        <Button
-          className={styles.more}
-          aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined}
-          disabled={rounds.status === "loading" || rounds.loadingMore}
-          onClick={() => {
-            before.current = rounds.rows.length;
-            rounds.loadMore();
-          }}
-          size="sm"
-        >
-          {moreText(left)}
-        </Button>
+      {rounds.pageError ? (
+        <div role="alert">
+          <p className={styles.panelNote}>More payouts couldn’t load.</p>
+          <Button className={styles.more} onClick={rounds.loadMore} size="sm">Try again</Button>
+        </div>
       ) : null}
     </>
   );
@@ -352,7 +373,7 @@ export function CoinGroup({
           {showHistorySummary ? <span>{coinSub(coin, ctx.nowMs)}</span> : null}
         </span>
         <span className={styles.v}>
-          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num">{value.top}</b>
+          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num"><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></b>
           {value.bottom ? <span className={clsx("num", styles.muted)}>{value.bottom}</span> : null}
         </span>
       </DisclosureButton>

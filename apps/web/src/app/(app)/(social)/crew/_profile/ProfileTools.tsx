@@ -13,7 +13,6 @@ const Vesting = lazy(() => import("./ProfileVesting.tsx"));
 const Presales = lazy(() => import("./ProfilePresales.tsx"));
 const Theses = lazy(() => import("./ProfileTabs.tsx").then(m => ({ default: m.ProfileTheses })));
 const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
-const Wallet = lazy(() => import("#web/components/social/settings/WalletCard.tsx").then(m => ({ default: m.SettingsWalletCard })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
 const Invites = lazy(() => import("#web/components/social/referrals/InvitesPage.tsx").then(m => ({ default: m.InvitesPage })));
 const Claims = lazy(() => import("#web/app/(app)/(social)/claims/ClaimsScreen.tsx").then(m => ({ default: m.ClaimsScreen })));
@@ -48,7 +47,7 @@ export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool
           {tool === "#history" ? <History nowMs={nowMs} address={address} /> : null}
           {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}
-          {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}
+          {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /></> : null}
           {tool === "#invites" ? <Invites embedded /> : null}
           {tool === "#vesting" ? <Vesting /> : null}
           {tool === "#claims" ? <Claims embedded nowMs={nowMs} /> : null}

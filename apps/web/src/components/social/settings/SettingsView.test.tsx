@@ -8,8 +8,6 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, type SocialSettingsResponse } from "@
 import { LinkWalletSheet } from "./LinkWalletSheet";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 
-import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { WalletCardView } from "./WalletCard";
 
 const SETTINGS: SocialSettingsResponse = {
   privacy: "public",
@@ -57,7 +55,7 @@ function view(props: Partial<SettingsViewProps> = {}): string {
 }
 
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
-const ORDER = ["Appearance", "Notifications", "Transactions", "Privacy", "Wallets", "Account"];
+const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Privacy", "Account"];
 const switches = (html: string) =>
   [...html.matchAll(/<button(?=[^>]*aria-checked="(true|false)")(?=[^>]*aria-label="([^"]+)")(?=[^>]*role="switch")/g)].map((match) => [match[2], match[1]]);
 
@@ -85,7 +83,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
   assert.match(html, /<select aria-label="Explorer"[^>]*><option value="devxplorer">DevXplorer<\/option><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><option value="tide">tide<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
-  const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Account<"));
+  const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Appearance<"));
   assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "External wallet", "Link a Sui wallet"]);
   assert.match(wallets, /0x3f9a8c21…e7b1c21d/);
   assert.match(wallets, /0x88e1d0a4…35c907af/);
@@ -180,48 +178,6 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
   assert.match(sheet(null), /aria-busy="true"[^>]*>.*Finding Sui wallets/);
   assert.match(sheet([]), /Install a Sui wallet to link it/);
   assert.doesNotMatch(sheet([]), /class="btn btn-line wallet"/);
-});
-
-test("R3-33-AC-11 (Settings board): Your wallet — the total, two balance lines, then Deposit and Withdraw; hidden amounts; loading; a failed read", () => {
-  const card = (props: Partial<Parameters<typeof WalletCardView>[0]>) =>
-    renderToStaticMarkup(
-      <WalletCardView coins={FIXTURE_COINS} hidden={false} onDeposit={noop} onWithdraw={noop} pins={[]} value={12480.22} {...props} />,
-    );
-  const html = card({});
-  assert.match(html, /<h2 class="title">Your wallet<\/h2><span class="num total">\$12,480\.22<\/span><div class="rows">/);
-  // The address row and the rows' editorial notes are gone (FEATURE-MAP-R3 §14.2).
-  assert.doesNotMatch(html, /Blast wallet on Sui|0x3f9a8c21|Ready to commit|Swapped to USDC when you blast|Copy address/);
-  // Two balance lines only — USDC and SUI, the coins you blast with. They are not controls: the
-  // card's own Deposit, Withdraw and Bridge sit right under them (Jose, 2026-12-17).
-  const rows = [...html.matchAll(/data-list-row="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(rows, ["usdc", "sui"]);
-  assert.doesNotMatch(html, /aria-haspopup/);
-  const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  assert.equal(words, "Your wallet $12,480.22 USDC Stablecoin $860.00 860 USDC SUI Sui ecosystem $1,410.34 412.38 SUI Deposit Withdraw", "the name over its category, the value over the amount");
-  // The board's actions: the shared primary Deposit and secondary Withdraw, each with its icon.
-  assert.match(html, /data-ui-variant="primary"[^>]*><svg[^>]*>.*?<\/svg>Deposit<\/button><button[^>]*data-ui-variant="secondary"[^>]*><svg[^>]*>.*?<\/svg>Withdraw<\/button>/);
-  // A wallet without a price for every holding shows no total (never an estimate).
-  assert.doesNotMatch(card({ value: null }), /class="num total"/);
-  // A favourite leads, as in every list of your coins.
-  assert.match(card({ pins: ["sui"] }), /data-list-row="sui".*data-list-row="usdc"/);
-  assert.equal((card({ hidden: true }).match(/••••/g) ?? []).length, 5, "the total and every amount and value masked");
-  const loading = card({ coins: null });
-  assert.match(loading, /aria-busy="true"/);
-  assert.equal((loading.match(/class="pulse"/g) ?? []).length, 2);
-  assert.doesNotMatch(loading, /class="num total"/);
-  assert.match(card({ coins: null, failed: true, onRetry: noop }), /Your wallet could not load\. Nothing changed\. Code: service_unavailable\..*Try again/);
-});
-
-test("Settings board: the wallet card's geometry and plain balance lines (no fill, border or chevron)", () => {
-  const card = readFileSync(new URL("./WalletCard.module.css", import.meta.url), "utf8");
-  assert.match(card, /\.card \{ display: flex; flex-direction: column; gap: 12px; padding: 18px; \}/);
-  assert.match(card, /\.title \{ margin: 0; font-size: 15px; font-weight: 650;/);
-  assert.match(card, /\.total \{ font-family: var\(--display\); font-size: 30px; font-weight: 650;[^}]*letter-spacing: -\.03em; font-variant-numeric: tabular-nums;/);
-  assert.match(card, /\.rows \{ display: flex; flex-direction: column; gap: 6px; \}/);
-  assert.match(card, /\.actions \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); gap: 8px; \}/);
-  const row = readFileSync(new URL("../coins/CoinRow.module.css", import.meta.url), "utf8");
-  assert.doesNotMatch(row.replace(/\/\*[\s\S]*?\*\//g, ""), /background:|border:|box-shadow:|chevron/);
-  assert.match(row, /grid-template-columns: 30px minmax\(0, 1fr\) auto;[^}]*gap: 10px;[^}]*min-height: 44px;/);
 });
 
 test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, radius 7, chip on ink-2, 12px bold", () => {
