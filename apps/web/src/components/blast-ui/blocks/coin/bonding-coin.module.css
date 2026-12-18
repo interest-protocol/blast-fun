@@ -1282,7 +1282,7 @@
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  row-gap: .375rem;
+  row-gap: .5rem;
 }
 .page[data-coin-page] .checkRows > [data-check="top10"] dd { font-size: 1.25rem; font-weight: 650; }
 .page[data-coin-page] .checkRows > [data-check="top10"] > .supplyCell { grid-column: 1 / -1; line-height: 0; }
