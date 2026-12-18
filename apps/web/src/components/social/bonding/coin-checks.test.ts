@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { frameHealth } from "./coin-checks.ts";
+import { checkStatsOf, frameHealth, largestStat } from "./coin-checks.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import { checkStatsOf, largestStat } from "./CoinChecks.tsx";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 

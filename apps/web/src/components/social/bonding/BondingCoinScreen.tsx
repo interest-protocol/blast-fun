@@ -13,7 +13,8 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { CoinCheckVerdict, CoinChecks, checkStatsOf, type CheckSource } from "./CoinChecks.tsx";
+import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
+import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
@@ -120,7 +121,7 @@ import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { ABSENT, type ActivityTab, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -1298,8 +1299,11 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const source = useBondingCheckSource(view, page, poolKey, expected);
-  if (!view.identity.coinType) return null;
-  return <CoinChecks source={source} coinType={view.identity.coinType} expected={expected} units={{ symbol: view.identity.symbol, decimals: view.memeDecimals }} />;
+  const coinType = view.identity.coinType ?? "";
+  const { rowRef, read } = useCheckLinks(coinType, expected);
+  if (!coinType || !source) return null;
+  return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType}
+    linked={{ read, rowRef, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
 /** The Checks verdict beside Buy, from the card's own source: same reads, no request of its own. */
@@ -1307,9 +1311,8 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const source = useBondingCheckSource(view, page, poolKey, expected);
-  // The slot is drawn even before the coin is known, so Buy and Sell never move when it is.
-  if (!view.identity.coinType) return <CheckVerdict verdict={null} />;
-  return <CoinCheckVerdict source={source} coinType={view.identity.coinType} expected={expected} />;
+  // Drawn even before the coin is known (a null verdict is the dash), so Buy and Sell never move.
+  return <CheckVerdict verdict={useCheckVerdict(source, view.identity.coinType ?? "", expected)} />;
 }
 
 /** The Holders tab with its List/Map switch; the map reads only once chosen. */

@@ -19,7 +19,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChecksPanel, CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
@@ -90,7 +90,9 @@ import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState,
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
-import { CoinCheckVerdict, CoinChecks, type CheckSource } from "#web/components/social/bonding/CoinChecks.tsx";
+import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
+import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -1480,11 +1482,15 @@ function useSaleCheckSource(sale: Sale): CheckSource | null {
 }
 
 function SaleChecks({ sale, ticker }: Readonly<{ sale: Sale; ticker: string }>) {
-  return <CoinChecks source={useSaleCheckSource(sale)} coinType={sale.sale_token} expected={null} units={{ symbol: ticker, decimals: sale.sale_decimals ?? null }} />;
+  const source = useSaleCheckSource(sale);
+  const { rowRef, read } = useCheckLinks(sale.sale_token, null);
+  if (!source) return null;
+  return <ChecksPanel stats={checkStatsOf(source)} coinType={sale.sale_token}
+    linked={{ read, rowRef, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
 }
 
 function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
-  return <CoinCheckVerdict source={useSaleCheckSource(sale)} coinType={sale.sale_token} expected={null} />;
+  return <CheckVerdict verdict={useCheckVerdict(useSaleCheckSource(sale), sale.sale_token, null)} />;
 }
 
 function TradingSale(props: TradingProps) {
