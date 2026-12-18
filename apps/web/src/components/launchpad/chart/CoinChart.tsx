@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
+import { IntervalPrefetch } from "./interval-prefetch";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
@@ -84,6 +85,28 @@ export function CoinChart({
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
 
+  // The intervals beside the shown one, read in the background once the chart has settled, so pressing one plots at once.
+  const [prefetch] = useState(() => new IntervalPrefetch());
+  const warmNeighbours = useEffectEvent(() => {
+    const route = { ...source, venuePoolKey, migration: committed ?? known.current };
+    prefetch.warm(controls, (next, now) => readChartSnapshot(route, next, dependencies, now), Date.now());
+  });
+  const shownKey = chartKey(controls);
+  const live = controls.range === "live";
+  useEffect(() => {
+    if (!compact || !ready || live) return;
+    // After the shown interval's own reads, and when the main thread is free (Safari has no idle callback).
+    let idle: number | undefined;
+    const timer = setTimeout(() => {
+      if (typeof requestIdleCallback === "function") idle = requestIdleCallback(() => warmNeighbours(), { timeout: 2_000 });
+      else warmNeighbours();
+    }, 1_500);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [compact, ready, live, shownKey]);
+
   const change = (choice: ChartControls) => {
     clear();
     entryRange.picked();
@@ -94,6 +117,15 @@ export function CoinChart({
     stream.current = null;
     handoff.current = undefined;
     const next = commit(choice, true, overview ?? controls);
+    const route = { ...source, venuePoolKey, migration: committed ?? known.current };
+    const seed = prefetch.take(next, Date.now());
+    // A background read of this interval seeds the plot; the stream's first fence refreshes it if trades landed since.
+    if (seed && coversRoute(seed, chartPoolKeys(route, next, seed.readAt), committed ?? known.current, route)) {
+      handoff.current = seed;
+      setState(chartFromSnapshot(route, next, seed));
+      setRequestAt(seed.readAt);
+      return;
+    }
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 
