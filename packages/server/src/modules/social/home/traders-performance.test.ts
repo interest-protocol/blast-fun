@@ -180,7 +180,7 @@ test("the leaderboard's ledger reads the replica, and only visibility reads the 
   assert.deepEqual(roles("visibility"), ["primary"], "who shares a portfolio is still asked of the primary");
   assert.deepEqual(roles("ledger"), ["replica"], "the indexed history never touches the primary");
   assert.deepEqual(roles("period"), ["replica"], "the period guard moved with the ledger it guards");
-  assert.equal(statements.filter((entry) => entry.startsWith("primary:")).length, 1, "the portfolios read asks the primary one statement; accounts, people and the wallet search are its own");
+  assert.equal(statements.filter((entry) => entry.startsWith("primary:")).length, 1, "the portfolios read asks the primary one statement; accounts and people are its own");
 });
 
 test("candidates are the window's most recently active named accounts, 100 by default, so pricing stays bounded as every account turns public (0211)", async () => {
@@ -204,7 +204,6 @@ test("ranking among candidates beyond the default cap; every page/search retains
   const base = f.db.read.bind(f.db);
   const db: ReadableDatabase = { async read(sql, args) {
     if (sql.includes("AS coins_total")) return { rows: [], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
-    if (sql.includes("FROM social_wallet_owners WHERE")) return { rows: (args?.[1] === "wallet" ? [{ account_id: f.ids[111] }] : []) as never, rowCount: 1, command: "SELECT", oid: 0, fields: [] };
     return base(sql, args);
   } };
   const context = { nowMs: 1000, hiddenKinds: [], terms: null, candidates: 125, portfolios: { db, wallets: f.wallets, cache: { read: async () => values, clear() {} } } };
@@ -215,8 +214,8 @@ test("ranking among candidates beyond the default cap; every page/search retains
   assert.deepEqual(second.traders.map((row) => row.rank), Array.from({ length: 20 }, (_, i) => i + 21));
   const named = await readHomeTraders(db, "24h", context, { search: "@TRADER110", page: 1, limit: 5 });
   assert.deepEqual(named.traders.map((row) => row.rank), [15], "name matches are ranked globally");
-  const wallet = await readHomeTraders(db, "24h", context, { search: "wallet", page: 1, limit: 5 });
-  assert.deepEqual(wallet.traders.map((row) => row.rank), [14]);
+  const wallet = await readHomeTraders(db, "24h", context, { search: "0x", page: 1, limit: 5 });
+  assert.deepEqual(wallet.traders, [], "a wallet search finds no account");
   const tail = await readHomeTraders(db, "24h", context, { search: "", page: Number.MAX_SAFE_INTEGER, limit: 20 });
   assert.deepEqual([tail.page, tail.traders.length, tail.traders[0]?.rank], [7, 4, 121]);
 });

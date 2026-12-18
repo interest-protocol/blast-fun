@@ -346,7 +346,9 @@ export type RankedTradersPage = Readonly<{ rows: readonly RankedTraderRow[]; tot
 /**
  * `$1` the search term (lowercased, '' for none), `$2` the handle (the term without '@'). Ranks
  * every listed account by its stored figure (ties share a rank, then account id orders them) on
- * the narrow columns, and filters by identity or a linked wallet.
+ * the narrow columns, and filters by the account's published identity only. Never by a linked
+ * wallet: a wallet search would tell anyone which account owns an address (and a substring match
+ * would spell an account's address out one character at a time).
  */
 const MATCHED_WITH = `WITH listed AS (
     SELECT t.account_id, t.pnl_usd, t.value_usd, t.computed_ms, i.callsign, i.display_name, i.x_handle,
@@ -355,15 +357,11 @@ const MATCHED_WITH = `WITH listed AS (
     JOIN social_accounts a ON a.account_id = t.account_id
     JOIN social_account_identities i ON i.account_id = t.account_id
     WHERE t.state = 'ranked' AND ${LISTABLE_ACCOUNT_SQL}
-  ), wallet_hits AS (
-    -- One scan of the owners view (it ranks claimants by address, so a per-row lookup would repeat it).
-    SELECT DISTINCT o.account_id FROM social_wallet_owners o WHERE $1 <> '' AND strpos(lower(o.address), $1) > 0
   ), matched AS (
     SELECT l.* FROM listed l
     WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
       -- A bare '@' is no handle: it matches no callsign rather than every one.
       OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
-      OR l.account_id IN (SELECT h.account_id FROM wallet_hits h)
   )`;
 
 /** `$3` limit, `$4` offset: the filtered list's page, with its holdings read for the page's rows only. */
