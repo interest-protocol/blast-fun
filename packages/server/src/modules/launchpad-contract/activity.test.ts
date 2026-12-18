@@ -267,6 +267,14 @@ test("request paths take bounded limits and only their own list's cursor", () =>
   const activity = encodeCursor(activityCursor(LAUNCH), [], [pad(12), pad(1), pad(3), pad(1)]);
   const bidders = encodeCursor(biddersCursor(LAUNCH), [], [pad(9), pad(1), pad(4)]);
   assert.equal(classifiedActivityPath(LAUNCH, {}), `/v1/launches/${LAUNCH}/activity?view=classified&limit=25`);
+  assert.equal(classifiedActivityPath(LAUNCH, { walletLabels: true, labelReasons: true }),
+    `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&wallet_labels=true&label_reasons=true`);
+  assert.throws(() => classifiedActivityPath(LAUNCH, { labelReasons: true }), CursorError);
+  // A row's reasons are admitted (this client reads them on dev's web); the page still parses.
+  const body = captured("v1-activity-classified.json");
+  const buy = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "curve_buy")!;
+  const reasons = { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "10000" }] };
+  assert.deepEqual(parseClassifiedActivityPage(CAPTURED, { ...body, activity: [{ ...buy, labels: ["whale"], label_reasons: reasons }] }).activity[0]!.labels, ["whale"]);
   assert.equal(
     classifiedActivityPath(LAUNCH, { limit: "100", cursor: activity }),
     `/v1/launches/${LAUNCH}/activity?view=classified&limit=100&cursor=${activity}`,

@@ -309,12 +309,11 @@ async function selectLiveTraders(db: ReadableDatabase, window: HomeV1Window, spa
   if (query.search) {
     const term = query.search.toLowerCase();
     const handle = term.replace(/^@/, "");
-    const wallets = await step("search_wallets", () => context.portfolios.db.read<{ account_id: string }>(`SELECT DISTINCT account_id::text AS account_id
-      FROM social_wallet_owners WHERE account_id = ANY($1::uuid[]) AND strpos(lower(address), $2) > 0`, [accountIds, term]));
-    const walletMatches = new Set(wallets.rows.map((row) => row.account_id));
+    // The published identity only. Never a linked wallet: wallet links are private, and a
+    // substring match would spell an account's address out a character at a time.
     matches = ranked.filter((trader) => trader.actor.type === "account" && (
       trader.actor.display_name?.toLowerCase().includes(term) || trader.actor.callsign.toLowerCase().includes(handle) ||
-      trader.actor.x_handle?.toLowerCase().includes(handle) || walletMatches.has(accountByKey.get(trader.key)!)
+      trader.actor.x_handle?.toLowerCase().includes(handle)
     ));
   }
   const total = matches.length;
@@ -356,7 +355,7 @@ export function traderCoinsOf(sides: readonly SideRow[], facts: ReadonlyMap<stri
     .sort((a, b) => b.latest_ms - a.latest_ms || (a.presale_id < b.presale_id ? -1 : 1));
 }
 
-/** Validated server pagination and literal, case-insensitive identity/wallet search. */
+/** Validated server pagination and literal, case-insensitive search of the published identity. */
 export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & { window: HomeV1Window } {
   for (const key of ["window", "search", "page", "limit"]) {
     socialSingle(params, key);

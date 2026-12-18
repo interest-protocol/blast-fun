@@ -32,6 +32,15 @@ confirmed failure, an expired unsubmitted sponsor reservation, or proof that
 another finalized transaction consumed the exact wallet gas-object reference.
 The history search is bounded; absence of proof keeps the checkpoint pending.
 
+Reset abandons a draft with `PUT /api/social/me/launches/{id}`
+`{ abandon: true, creation_stamp?, version? }`. Every draft write is
+version-guarded, and so is this one when the client names `version`, the draft
+version it last saw: if another tab has saved since, the same statement that
+would abandon the row keeps it, and the answer is `409 draft_conflict` with
+the saved draft (and its version) in `error.draft`. A body without `version`,
+as older clients send, abandons whatever version is current. A draft whose
+coin is on chain is refused with `409 draft_published` either way.
+
 Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual
 mainnet publication still require an explicit launch from the user.

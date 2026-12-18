@@ -419,7 +419,7 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
     // Keep its place in the page so a new kind cannot break trade reads or pagination.
     return { position, ...stamp, kind: "unrecognized", source: null, actor: null, lifecycle: null, amounts: {} };
   }
-  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels"]);
+  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels", "label_reasons"]);
   const rules = KIND_RULES[kind];
   const source = sourceOf(kind, row.source, `${field}.source`);
   const actor = nullable(row.actor, (value) => matching(value, SUI_OBJECT_ID_PATTERN, `${field}.actor`, "an address"));
@@ -497,12 +497,14 @@ export function pageParams(request: LaunchPageRequest, shape: CursorShape, bound
 /** The classified activity page's path; a bad limit or another list's cursor is a CursorError. */
 export function classifiedActivityPath(
   launchId: string,
-  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean }>,
+  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean; labelReasons?: boolean }>,
   bounds: Readonly<{ default: number; max: number }> = LAUNCH_PAGE,
 ): string {
   launchPath(launchId);
   const params = pageParams(request, activityCursor(launchId), bounds);
+  if (request.labelReasons && !request.walletLabels) throw new CursorError("label_reasons requires wallet_labels");
   if (request.walletLabels) params.set("wallet_labels", "true");
+  if (request.labelReasons) params.set("label_reasons", "true");
   return `${launchPath(launchId)}/activity?view=classified&${params.toString()}`;
 }
 
@@ -525,7 +527,7 @@ export function biddersPath(
 /** Reads one classified activity page from blast-infra, validated, with its provenance. */
 export function readClassifiedActivity(
   launchId: string,
-  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean }>,
+  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean; labelReasons?: boolean }>,
   dependencies: MarketDataDependencies,
   bounds?: Readonly<{ default: number; max: number }>,
 ): Promise<RoutedRead<V1Answer<ClassifiedActivityPage>>> {
