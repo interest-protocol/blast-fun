@@ -1251,6 +1251,7 @@ The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten l
 | `coin-risk-card` | Risk check: clean | both |
 | `coin-risk-card-mixed` | Risk check: mixed, other quote coin | both |
 | `coin-risk-card-risky` | Risk check: risky, dev sold, few facts | both |
+| `coin-risk-card-services` | Risk check: Top 10 leaves out service wallets | both |
 | `coin-risk-card-no-top10` | Risk check: Top 10 not measured | both |
 | `coin-share-open-risk` | Share button with the risk check | both |
 
@@ -1407,6 +1408,7 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-holders-signals` | Tagged and untagged positions | both |
 | `coin-holders` | Accounted position | both |
 | `coin-holders-vested` | Locked recipient | both |
+| `coin-holders-services` | Service wallets tagged among positions | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
@@ -1521,6 +1523,16 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | --- | --- | --- |
 | `sell-burn-tag` | Sell burn with its total | both |
 | `sell-burn-tag-fraction` | Fractional rate, supply not read yet | both |
+
+### ServiceTag
+
+[blocks/coin/ServiceTag.tsx](blocks/coin/ServiceTag.tsx) · examples [blocks/coin/ServiceTag.example.tsx](blocks/coin/ServiceTag.example.tsx) · `/dev/ui#blocks/coin/ServiceTag`
+
+The holder rows' service-wallet pill.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `service-tag` | Every service kind, its name on hover | both |
 
 ### SupplyBar
 

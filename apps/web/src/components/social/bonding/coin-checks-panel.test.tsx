@@ -142,3 +142,12 @@ test("a Mixed or Risky chip names the check that made it so; Clean names none", 
   const chip = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={{ state: "risk", word: "Risky", spoken: "Risky on top 10", cause: "Top 10" }} />)).window.document;
   assert.equal(chip.querySelector("[data-check-verdict]")?.textContent, "RiskyTop 10");
 });
+
+// Top 10 that leaves out service wallets says so in its label, and the label explains which; without
+// the read's flag the row reads exactly as before.
+test("Top 10's label states that service wallets are left out only when the read says so", () => {
+  const ruled = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true });
+  assert.equal(row(ruled, "Top 10 excl. service wallets"), "Top 10 excl. service wallets22%Top 10 holders own 22%, service wallets left out");
+  assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange/);
+  assert.equal(row(panel({ ...CLEAN, top10Bps: 2_200 }), "Top 10"), "Top 1022%Top 10 holders own 22%");
+});

@@ -1,4 +1,5 @@
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
+import { TOP10_SERVICES_WORD } from "../home/coin-stats.ts";
 import { BAR, CHIP } from "./coin-share-card.ts";
 
 export type RiskState = "ok" | "watch" | "risk";
@@ -20,8 +21,8 @@ export type CoinRiskModel = Readonly<{
   /** The coin still fills its curve: the supply Top 10 is measured against includes the curve's unsold coins. */
   curveIncluded: boolean;
   verdict: Readonly<{ word: string; state: RiskState; spoken: string }>;
-  /** The ten largest wallets' share: the card's headline and its bar. */
-  top10: Readonly<{ bps: number; text: string; state: RiskState }> | null;
+  /** The ten largest wallets' share: the card's headline and its bar. `excludesServices`: service wallets are left out, and the label says so. */
+  top10: Readonly<{ bps: number; text: string; state: RiskState; excludesServices?: true }> | null;
   /** The other judged checks: Largest holder, Dev, Snipers. */
   checks: readonly CoinRiskFact[];
   /** Holders, market cap, liquidity, burned: whichever the page has. */
@@ -47,6 +48,17 @@ function fit(text: string, size: number, width: number) {
   return Math.min(size, width / Math.max(1, text.length * .62));
 }
 
+type Top10 = NonNullable<CoinRiskModel["top10"]>;
+
+/** Above the headline: Top 10, naming the service wallets it leaves out when it does. */
+function top10Label(top10: Top10) {
+  return top10.excludesServices ? TOP10_SERVICES_WORD : "Top 10 hold";
+}
+
+function top10Said(top10: Top10) {
+  return `Top 10 hold ${top10.text}${top10.excludesServices ? ", service wallets left out" : ""}`;
+}
+
 /** Everything the risk artwork writes, laid out: the component only draws it. */
 export function riskCardText(model: CoinRiskModel) {
   const ticker = model.symbol.length <= 16 ? "$" + model.symbol : "$" + model.symbol.slice(0, 14) + "…";
@@ -65,12 +77,12 @@ export function riskCardText(model: CoinRiskModel) {
     fill: check.state ? RISK_PAINT[check.state] : ink.ink,
   }));
   const label = ["Blast risk check", ticker, model.quote ? "paired with " + model.quote : "", model.verdict.spoken,
-    top10 ? "Top 10 hold " + top10.text : "", ...model.checks.map(check => check.label + " " + check.value),
+    top10 ? top10Said(top10) : "", ...model.checks.map(check => check.label + " " + check.value),
     ...model.facts.map(fact => fact.label + " " + fact.value)].filter(Boolean).join(", ");
   return {
     ticker, name, label, headline, facts, checks,
     verdict: top10 ? { text: verdict, x: CHIP.right - verdictWidth, width: verdictWidth, tint: RISK_PAINT[model.verdict.state] } : null,
-    headlineLabel: top10 ? "Top 10 hold" : "Risk check",
+    headlineLabel: top10 ? top10Label(top10) : "Risk check",
     headlineFill: RISK_PAINT[top10?.state ?? model.verdict.state],
     headlineSize: Math.min(128, 1300 / Math.max(3, headline.length)),
     tickerSize: Math.min(44, 460 / (ticker.length + (model.quote ? model.quote.length + 3 : 0))),

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { coinChecks, coinRiskModel, dockVerdictState, type DockVerdict } from "./coin-risk.ts";
+import { checkLabel, coinChecks, coinRiskModel, dockVerdictState, type DockVerdict } from "./coin-risk.ts";
 
 const share: CoinShareModel = {
   coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
@@ -91,5 +91,20 @@ describe("dockVerdictState: the dock's verdict column moves Buy and Sell at most
   it("shows a verdict as soon as there is one", () => {
     assert.equal(dockVerdictState(risky, "ready", "loading"), risky);
     assert.equal(dockVerdictState(risky, "ready", "failed"), risky);
+  });
+});
+
+describe("Top 10 that leaves out service wallets", () => {
+  it("says so in the risk card's headline label and spoken label, and in the Checks label", () => {
+    const top10 = { ...share10(2_550), excludesServices: true as const };
+    const model = coinRiskModel({ share, checks: coinChecks({ top10 }), holders: null, liquidity: null, burned: null });
+    assert.ok(model);
+    assert.equal(model.top10?.excludesServices, true);
+    const text = riskCardText(model);
+    assert.equal(text.headlineLabel, "Top 10 excl. service wallets");
+    assert.match(text.label, /Top 10 hold 25\.5%, service wallets left out/);
+    assert.equal(checkLabel("top10", top10), "Top 10 excl. service wallets");
+    assert.equal(checkLabel("top10", share10(2_550)), "Top 10");
+    assert.equal(checkLabel("largest", top10), "Largest holder");
   });
 });

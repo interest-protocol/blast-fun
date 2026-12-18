@@ -24,6 +24,20 @@ export const STAT_WORD: Readonly<Record<StatKey, string>> = {
   pros: "Pros",
 };
 
+/**
+ * Top 10 when it leaves out the wallets blast-infra lists as services (`top10_excludes_services`).
+ * A label with room states the rule and its explanation names them; a compact cell (Home's card, the
+ * List, the dock's cause) keeps "Top 10" and carries the rule in its spoken words and hover title.
+ */
+export const TOP10_SERVICES_WORD = "Top 10 excl. service wallets";
+export const TOP10_NOTE = "Share of supply held by the ten largest holders";
+export const TOP10_SERVICES_NOTE = "Ten largest holders’ share, leaving out Blast, burn, router, exchange, bridge, gas and payout wallets";
+
+/** A stat's label where the row has room for the rule: Top 10 names what it leaves out. */
+export function statLabel(key: StatKey, stat: Pick<CoinStat, "excludesServices"> | undefined): string {
+  return key === "top10" && stat?.excludesServices ? TOP10_SERVICES_WORD : STAT_WORD[key];
+}
+
 export type CoinStat = Readonly<{
   /** As shown: "4.1K", "+$18K", "22%", "<0.1%". */
   text: string;
@@ -54,6 +68,8 @@ export type CoinStat = Readonly<{
    * nothing (trader-arcade BULL-1). A sort still compares it: it ranks under every real share.
    */
   zero?: true;
+  /** Top 10 only: the share leaves out service wallets (Blast's own, burn, routers, exchanges), so its label says so (`statLabel`). */
+  excludesServices?: true;
 }>;
 
 export type CoinStats = Readonly<Partial<Record<StatKey, CoinStat>>>;

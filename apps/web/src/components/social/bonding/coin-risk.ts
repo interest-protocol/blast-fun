@@ -1,4 +1,4 @@
-import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { STAT_WORD, statLabel, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -30,6 +30,11 @@ export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
 export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };
+
+/** A check's label in a row with room: Top 10 states what it leaves out (`statLabel`). */
+export function checkLabel(key: CheckKey, stat: CoinStat): string {
+  return key === "largest" ? CHECK_WORD.largest : statLabel(key, stat);
+}
 
 export const VERDICT: Readonly<Record<RiskState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
 
@@ -164,7 +169,7 @@ export function coinRiskModel(input: Readonly<{
     url: share.url,
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     verdict: { word: VERDICT[checks.worst], state: checks.worst, spoken: checks.spoken },
-    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok" } : null,
+    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
     checks: others,
     facts,
   };

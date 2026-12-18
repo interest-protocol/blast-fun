@@ -3,6 +3,7 @@ import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/ca
 import * as Chart from "./Chart.dev.tsx";
 import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
+import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
 import * as Markets from "./Markets.dev.tsx";
 import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
@@ -42,6 +43,14 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "coin-activity-holders", title: "Coin activity, holders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="holders" /></div> },
     { id: "coin-activity-top", title: "Coin activity, top traders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="top" /></div> },
     { id: "coin-activity-posts", title: "Coin activity, posts", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="posts" /></div> },
+  ]),
+  ...screen("HolderServices", "HolderServices.dev.tsx", [
+    { id: "holder-services-coin", title: "Coin facts, Checks and Holders: service wallets tagged, Top 10 leaves them out", frame: "both", height: 900, render: () => <CoinHolderServices excluded services /> },
+    { id: "holder-services-coin-tags-only", title: "Coin facts, Checks and Holders: service wallets tagged, Top 10 still counts them", frame: "both", height: 900, render: () => <CoinHolderServices excluded={false} services /> },
+    { id: "holder-services-coin-none", title: "Coin facts, Checks and Holders: no service data (today)", frame: "both", height: 900, render: () => <CoinHolderServices excluded={false} services={false} /> },
+    { id: "holder-services-sale", title: "Sale holders: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderServices services /> },
+    { id: "holder-services-sale-table", title: "Sale holders table: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderTableServices services /> },
+    { id: "holder-services-sale-none", title: "Sale holders: no service data (today)", frame: "both", height: 900, render: () => <SaleHolderServices services={false} /> },
   ]),
   ...screen("Chart", "Chart.dev.tsx", [
     { id: "chart-opening-history", title: "Chart opening history", frame: "phone", render: () => <Chart.OpeningHistory /> },

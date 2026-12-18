@@ -59,14 +59,19 @@ export type CheckSource = Readonly<{
  * largest). A holder is a wallet, or an account that shares its wallets with all of them summed,
  * which is why the row says holder and not wallet.
  * No holder rows is no holder data: the row says so and is never drawn as 0%.
+ *
+ * A wallet blast-infra lists as a service (a burn address, Blast's own, a router) is skipped, as the
+ * Top 10 figure skips it: it holds the coin but is no trader's position, so it is never "Largest".
  */
 export function largestStat(holders: HomeCoin["top_holders"]): CoinStat {
-  const top = holders.holders[0];
+  const top = holders.holders.find((holder) => !holder.service);
+  const skipped = top !== holders.holders[0];
   const share = top?.share_bps;
-  if (share == null) return { text: "", value: 0, none: true, say: "No holder data for this coin yet" };
-  if (share === 0) return { text: "0%", value: 0, zero: true, say: "The largest holder owns less than 0.01%" };
+  if (share == null) return { text: "", value: 0, none: true, say: top || !skipped ? "No holder data for this coin yet" : "Only service wallets among the largest holders" };
+  const who = skipped ? "The largest holder outside service wallets" : "The largest holder";
+  if (share === 0) return { text: "0%", value: 0, zero: true, say: `${who} owns less than 0.01%` };
   const text = shareText(share) ?? "";
-  return { text, value: share, say: `The largest holder owns ${text}` };
+  return { text, value: share, say: `${who} owns ${text}` };
 }
 
 /**

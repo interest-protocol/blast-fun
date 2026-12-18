@@ -5,6 +5,7 @@ import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopo
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { describeTag } from "./wallet-tags.ts";
+import { ServiceTag } from "./ServiceTag.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -117,6 +118,7 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
       </KitButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
+      <ServiceTag service={row.service} />
       <WalletTags tags={tags} locked={locked} />
       {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
         {entryLabel(row)}

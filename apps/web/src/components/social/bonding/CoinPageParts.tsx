@@ -23,7 +23,8 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { CHECK_WORD, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { CHECK_WORD, checkLabel, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { TOP10_NOTE, TOP10_SERVICES_NOTE } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -240,16 +241,17 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{facts}{cap && holder}</>;
 }
 
-export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
+export function Fact({ label, children, timing, linkHolders, note }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
-  const name = label === "Top 10" ? <Explained note="Share of supply held by the ten largest holders">{label}</Explained> : label;
+  const explained = note ?? (label === "Top 10" ? TOP10_NOTE : undefined);
+  const name = explained ? <Explained note={explained}>{label}</Explained> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
 }
 
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
-export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming }>;
+export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming; /** What the label means, opened from it. */ note?: string }>;
 
 /** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
@@ -290,7 +292,7 @@ export function MarketOverview({
   if (available.length === 0) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
+      {available.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -413,7 +415,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
     </div>
     <dl className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt>{CHECK_WORD[key]}</dt>
+        <dt>{stat.excludesServices ? <Explained note={TOP10_SERVICES_NOTE}>{checkLabel(key, stat)}</Explained> : CHECK_WORD[key]}</dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
             phone, where there is no hover at all. A reason short and certain enough to be the
