@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -11,7 +12,6 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -75,7 +75,7 @@ function WalletList({ address, heading, read, state = LOADING, update }: Readonl
 
   const refreshButton = <Button disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="sm" variant="ghost">Refresh</Button>;
   if (state.status === "empty" || listEmpty(state)) return null;
-  if (state.status === "loading") return <PendingPanel label="Loading your launches" />;
+  if (state.status === "loading") return <LaunchRowsSkeleton />;
   if (state.status === "unavailable") {
     return <p className={styles.note} role="alert">
       Couldn’t load your launches{heading ? <> for {shortId(address)}</> : null}: {state.reason}.
@@ -95,6 +95,24 @@ function WalletList({ address, heading, read, state = LOADING, update }: Readonl
         <KitButton loading={loadingMore} loadingLabel="Loading more launches" onClick={() => void more()} variant="text">Load more launches</KitButton>
       ) : null}
     </>
+  );
+}
+
+/** Launch rows before their read: mark, ticker, name line and stage in the row's own grid, so rows land in place. */
+function LaunchRowsSkeleton({ count = 3 }: Readonly<{ count?: number }>) {
+  return (
+    <SkeletonRegion className={styles.list} label="Loading your launches" listPending>
+      {Array.from({ length: count }, (_, row) => (
+        <div aria-hidden="true" className={styles.row} key={row}>
+          <SkeletonBox className={styles.markSkeleton} />
+          <span className={styles.identity}>
+            <span className={styles.ticker}><SkeletonText>TICKER</SkeletonText></span>
+            <span className={styles.sub}><SkeletonText>Coin name · 2 d ago</SkeletonText></span>
+          </span>
+          <span className={styles.stage}><SkeletonText>Graduated</SkeletonText></span>
+        </div>
+      ))}
+    </SkeletonRegion>
   );
 }
 
@@ -131,12 +149,13 @@ function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string
  * its coin. With several wallets the rows say which wallet, and the reader sees one empty state,
  * never one per wallet. Read in the browser, the reader's own: never in the server's HTML.
  */
-export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ addresses: readonly string[]; read?: Read }>) {
+export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ /** null while the reader's wallets are still being read. */ addresses: readonly string[] | null; read?: Read }>) {
   const [states, setStates] = useState<Readonly<Record<string, SectionState<ViewList>>>>({});
   const update = useCallback<Update>((address, next) => {
     setStates((current) => ({ ...current, [address]: next(current[address] ?? LOADING) }));
   }, []);
   // One empty state for the reader, once every wallet's read answered with no launches.
+  if (addresses === null) return <div className={styles.launches}><LaunchRowsSkeleton /></div>;
   const empty = addresses.every((address) => listEmpty(states[address]));
   return (
     <div className={styles.launches}>

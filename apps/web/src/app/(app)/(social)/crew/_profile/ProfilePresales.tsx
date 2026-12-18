@@ -16,7 +16,7 @@ import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { PositionsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
 import { WatchlistCard } from "#web/components/social/watchlist/WatchlistCard.tsx";
 import { CallsList, CreatedPresalesList } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { RecordGroup } from "#web/components/blast-ui/blocks/profile/RecordGroup.tsx";
@@ -31,7 +31,8 @@ function OtherBackings({ nowMs, wallet }: Readonly<{ nowMs: number; wallet?: str
   const me = useMePresales(true, true, wallet);
   const hidden = useAmountsHidden();
   if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
-  if (me.status !== "ready") return <PendingPanel label="Reading backed presales" />;
+  // The same rows Backed shows for the active wallet while it reads.
+  if (me.status !== "ready") return <PresaleRowsSkeleton />;
   return <PositionsList hidden={hidden} nowMs={nowMs} positions={me.value.positions} />;
 }
 

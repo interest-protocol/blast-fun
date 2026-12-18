@@ -1,7 +1,7 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { rows, row, now } from "../vesting/example-data.ts";
-import { VestingRecord } from "./VestingRecord.tsx";
+import { VestingRecord, VestingRecordSkeleton } from "./VestingRecord.tsx";
 
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const named = (digit: string) => "0x" + digit.repeat(64);
@@ -31,5 +31,7 @@ const examples: KitExample[] = [
     render: () => <VestingRecord rows={created} now={now} wallet={me} receiving={false} name={name} /> },
   { id: "profile-vesting-history", title: "Past schedules: paid out and cancelled", frame: "both", height: 460,
     render: () => <VestingRecord rows={history} now={now} wallet={me} receiving={false} name={name} /> },
+  { id: "profile-vesting-loading", title: "Loading: schedule rows in the real row's shape", frame: "both", height: 380,
+    render: () => <VestingRecordSkeleton /> },
 ];
 export default examples;

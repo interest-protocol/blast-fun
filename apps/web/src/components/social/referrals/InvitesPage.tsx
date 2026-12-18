@@ -14,6 +14,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
@@ -27,6 +28,7 @@ import styles from "./InvitesPage.module.css";
 const UNAVAILABLE = "Referral payments couldn’t load";
 const LINK_UNAVAILABLE = "Your invite link couldn’t load";
 const noToken = async () => null;
+const noCopy = async () => false;
 const noSubscription = () => () => {};
 const browserOrigin = () => window.location.origin;
 const siteOrigin = () => SITE_ORIGIN;
@@ -35,7 +37,23 @@ export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean 
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
   let content;
   if (sessionPending) {
-    content = <PendingPanel framed label="Loading referral payments" />;
+    // The signed-in page in skeleton: its three sections where they will be, so nothing moves when the session answers.
+    content = (
+      <div aria-busy="true" className={styles.layout}>
+        <section className={styles.inviteLink}>
+          <h2 className={styles.heading}>Your invite link</h2>
+          <LinkControls url={null} />
+        </section>
+        <section>
+          <h2 className={styles.heading}>Payments</h2>
+          <PendingPanel framed label="Loading referral payments" />
+        </section>
+        <section aria-hidden="true">
+          <h2 className={styles.heading}>People you invited</h2>
+          <PendingPanel framed label="Loading people you invited" />
+        </section>
+      </div>
+    );
   } else if (!signedIn) {
     content = <EmptyState action={<SignInLink variant="primary" />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
@@ -93,10 +111,10 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
         </EmptyState>
       );
     }
-    return <PendingPanel framed label="Loading your invite link" />;
   }
 
-  const url = new URL(referralPath(link.data.referral_code ?? callsign), origin).href;
+  // Until the link arrives the field is a skeleton and both actions stand still, disabled, in their real sizes.
+  const url = link.data ? new URL(referralPath(link.data.referral_code ?? callsign), origin).href : null;
 
   function reportLinkError(message: string, code: string) {
     toast(message, {
@@ -106,6 +124,7 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
   }
 
   async function copy() {
+    if (!url) return false;
     try {
       await navigator.clipboard.writeText(url);
       return true;
@@ -116,6 +135,7 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
   }
 
   async function share() {
+    if (!url) return;
     if (typeof navigator.share !== "function") {
       if (await copy()) toast("Invite link copied");
       return;
@@ -129,9 +149,15 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
     }
   }
 
+  return <LinkControls url={url} onCopy={copy} onShare={() => void share()} />;
+}
+
+/** The link field and its two actions. Without a link yet: a skeleton field and the same actions, disabled, so nothing moves when it arrives. */
+function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: string | null; onCopy?: () => Promise<boolean>; onShare?: () => void }>) {
   return (
-    <div className={styles.linkControls}>
-      <TextArea
+    <div aria-busy={url ? undefined : true} className={styles.linkControls}>
+      {url ? null : <span className="sr-only" role="status">Loading your invite link</span>}
+      {url ? <TextArea
         aria-label="Your invite link"
         className={styles.linkField}
         onFocus={(event) => event.currentTarget.select()}
@@ -139,10 +165,10 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
         resize="none"
         rows={2}
         value={url}
-      />
+      /> : <SkeletonBox className={styles.linkFieldSkeleton} />}
       <div className={styles.linkActions}>
-        <CopyButton label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
-        <Button onClick={() => void share()} variant="primary">Share link</Button>
+        <CopyButton disabled={!url} label="Copy invite link" onCopy={onCopy} size="md" variant="secondary">Copy</CopyButton>
+        <Button disabled={!url} onClick={onShare} variant="primary">Share link</Button>
       </div>
     </div>
   );

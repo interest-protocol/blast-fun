@@ -488,12 +488,13 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const curveSale = trade.kind === "trade_sell" && trade.venue === "blast_curve" && event !== BALANCE_EVENT_SLOT && part === "0";
     // A card can pop without taking the tape, including the viewer's own sale or a
     // second coin selling in the same frame. The tape deduplicates reads by cursor.
-    if (curveSale && trade.actor) wantTapeName(trade.cursor, trade.actor, undefined, true);
+    // A provisional trade's row is not committed yet, so the reader cannot name it; its committed hint can.
+    if (curveSale && trade.actor && !trade.provisional) wantTapeName(trade.cursor, trade.actor, undefined, true);
     push(row, {
       ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell",
       physical: curveSale || trade.fees !== undefined,
       // An activity hint is the indexer's own row, so its cursor is one the reader can be asked about.
-      indexed: true,
+      indexed: !trade.provisional,
     });
   });
   useEffect(() => {

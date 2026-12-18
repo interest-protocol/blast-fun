@@ -2304,6 +2304,7 @@ One line of account history, shown rather than told: the coin's mark, what happe
 | `history-trades` | Trading activity | both |
 | `history-movement` | Sent and received | both |
 | `history-rewards` | Reward and presale claim | both |
+| `history-loading` | Loading: rows in the real row's shape | both |
 
 ### PnlCardButton
 
@@ -2470,6 +2471,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-vesting-hidden` | Hidden balances | both |
 | `profile-vesting-created` | Created schedules: you, an account, a SuiNS name, a wallet | both |
 | `profile-vesting-history` | Past schedules: paid out and cancelled | both |
+| `profile-vesting-loading` | Loading: schedule rows in the real row's shape | both |
 
 ### identity-actions
 
