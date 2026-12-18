@@ -610,11 +610,11 @@ export const SUPERSEDED_OPEN_LIMIT = 16;
 export const SUPERSEDED_SETTLED_LIMIT = 32;
 
 export type SupersededStep = "publish_coin" | "create_launch" | "payment";
-export type SupersededReason = "failed" | "route_expired" | "unrouted" | "first_buy_changed" | "reopened" | "abandoned" | "refunded" | "payment_renewed";
+export type SupersededReason = "failed" | "route_expired" | "unrouted" | "expired" | "first_buy_changed" | "reopened" | "abandoned" | "refunded" | "payment_renewed";
 export type SupersededFee = "wallet" | "sponsored" | "worker";
 export type SupersededOutcome = "open" | "void" | "landed" | "adopted";
-/** Why `savedPlan` let a stored step go: `failed` cannot land; the other two may. */
-export type LaunchReplacement = Readonly<{ digest: string; reason: "failed" | "route_expired" | "unrouted" }>;
+/** Why `savedPlan` let a stored step go: `failed` cannot land; the others may. Nothing returns `expired` yet. */
+export type LaunchReplacement = Readonly<{ digest: string; reason: "failed" | "route_expired" | "unrouted" | "expired" }>;
 
 export type SupersededPlan = Readonly<{
   draftId: string;
