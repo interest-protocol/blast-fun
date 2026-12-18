@@ -5,7 +5,7 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   border-block-start: 1px solid var(--hair);
-  padding-block-start: .5rem;
+  padding-block-start: 0;
   container-type: inline-size;
 }
 .returns [data-direction="up"] { color: var(--up); }
