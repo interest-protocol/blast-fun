@@ -174,6 +174,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     for (const wallet of wallets) await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, id, since]);
   }
   await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);
+  // Accounts are born with a visible portfolio since 0211; Leo's is hidden in SQL to keep the read gate covered.
+  await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [A.leo]);
 
   const replicaPool = createRuntimePool(urlAs(database.url, "blast_replica"), POOL, "social-market-replica");
   const webPool = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "social-market-web");

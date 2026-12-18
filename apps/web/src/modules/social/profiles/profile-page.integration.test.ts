@@ -311,10 +311,9 @@ test("UI-06: the profile carries verified and portfolio_public; a member without
   await withFixture(async ({ admin, get, follow }) => {
     const kai = await ok<SocialProfile>(await get("/api/social/profiles/kai"), "profile-response");
     // kai's X account is linked in the feed story (OA-8: verified means X linked).
-    assert.deepEqual([kai.verified, kai.private, kai.portfolio_public], [true, false, false]);
-    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
-    assert.equal((await ok<SocialProfile>(await get("/api/social/profiles/kai"), "profile-response")).portfolio_public, true);
-    // Private wins over the switch.
+    // Every live account's portfolio is public (0211).
+    assert.deepEqual([kai.verified, kai.private, kai.portfolio_public], [true, false, true]);
+    // A private row (only a closed account has one now) shows no portfolio.
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
     assert.equal((await ok<SocialProfile>(await get("/api/social/profiles/kai"), "profile-response")).portfolio_public, false);
 

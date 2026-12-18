@@ -212,6 +212,7 @@ async function verifyPortfolio(call: SocialCall, curvePnl = false): Promise<void
     assert.equal((await call(path, "GET", undefined, "browser", false)).status, 401, path);
     assert.equal((await call(path, "GET", undefined, "ssr-read")).status, 404, path);
   }
+  // Every live account's portfolio is public (0211): anyone reads it, shared at the edge.
   for (const suffix of ["portfolio", "pnl"]) {
     const response = await call(
       `profiles/retained_pilot/${suffix}`,
@@ -220,9 +221,9 @@ async function verifyPortfolio(call: SocialCall, curvePnl = false): Promise<void
       "browser",
       false,
     );
-    assert.equal(response.status, 403);
-    assert.equal((await response.json()).error.code, "portfolio_private");
-    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.status, 200, suffix);
+    assert.equal("error" in (await response.json()), false, suffix);
+    assert.equal(response.headers.get("cache-control"), "public, s-maxage=10", suffix);
   }
   const followingBody = JSON.stringify({ mode: "coins", window: "24h" });
   const following = await call("me/home/following", "POST", followingBody);
