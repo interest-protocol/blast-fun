@@ -1,6 +1,6 @@
 import { exactAtoms, exactDecimal, exactText, multiplyExact, numShortExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { coinPagePath, shortCoinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -70,6 +70,6 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     progress: input.progress,
     sellBurnBps: curveSellBurnBps(page, input.lifecycle),
     note: shortNote(input.description),
-    url: new URL(coinPagePath(coinType), SITE_ORIGIN).href,
+    url: new URL(shortCoinPagePath(page.launchId) ?? coinPagePath(coinType), SITE_ORIGIN).href,
   };
 }
