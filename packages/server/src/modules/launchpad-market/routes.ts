@@ -37,6 +37,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /coins/{coin_type}`                      | `/v1/coins/{coin_type}`                    | `launchpad_market_coin`     |
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
+ * | `GET /coins/{coin_type}/links`                | `/v1/coins/{coin_type}/links`              | `launchpad_market_links`    |
  * | `GET /launches/{launch_id}/activity`          | `/v1/launches/{launch_id}/activity`        | `launchpad_market_activity` |
  * | `GET /pools/{blast_curve, cetus or bluefin}/{pool_id}` | `/v1/pools/{venue}/{pool_id}`     | `launchpad_market_pool`     |
  * | `GET /pools/{venue}/{pool_id}/candles`        | `/v1/pools/{venue}/{pool_id}/candles`      | `launchpad_market_candles`  |
@@ -72,7 +73,8 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * server's key is 502, never the key or the upstream's own words. A 200 is
  * public on the CDN briefly (`MARKET_CACHE_CONTROL`), a candle page wholly
  * before blast-infra's committed checkpoint longer
- * (`SETTLED_CANDLES_CACHE_CONTROL`), and a wallet's reads and a recipient's
+ * (`SETTLED_CANDLES_CACHE_CONTROL`), a coin's linked holders a minute
+ * (`LINKS_CACHE_CONTROL`: blast-infra's heaviest read, at most two at once there), and a wallet's reads and a recipient's
  * creator claims never: they are a reader's own page. Everything else is `private, no-store`.
  *
  * A read a live hint caused names the hint's checkpoint (`at`, every route
@@ -92,6 +94,8 @@ const STATUS_FIELDS = new Set(["checkpoint", "timestamp_ms", "lag_ms", "cursor",
 export const MARKET_CACHE_CONTROL = "public, max-age=0, s-maxage=5, stale-while-revalidate=5";
 /** A candle page that ends before blast-infra's committed checkpoint: settled history, kept 5 minutes, served stale up to an hour. */
 export const SETTLED_CANDLES_CACHE_CONTROL = "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
+/** A coin's linked holders: the CDN serves one read a minute per coin, stale a minute more while it refreshes. */
+export const LINKS_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=60";
 
 /** The most a relayed body may hold: a full candle page is well under it. */
 export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
@@ -99,6 +103,7 @@ export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
 export type MarketRouteName =
   | "coin"
   | "holders"
+  | "links"
   | "activity"
   | "pool"
   | "candles"
@@ -118,6 +123,7 @@ export type MarketRouteName =
 export const MARKET_ROUTE_BUCKETS: Readonly<Record<MarketRouteName, LaunchpadMarketRateBucket>> = Object.freeze({
   coin: "launchpad_market_coin",
   holders: "launchpad_market_holders",
+  links: "launchpad_market_links",
   activity: "launchpad_market_activity",
   pool: "launchpad_market_pool",
   candles: "launchpad_market_candles",
@@ -346,6 +352,10 @@ export function marketCoinPath(coinType: string): string {
   return `/v1/coins/${coinType}`;
 }
 
+export function marketLinksPath(coinType: string): string {
+  return `${marketCoinPath(coinType)}/links`;
+}
+
 export function marketHoldersPath(coinType: string, limitValue: string | undefined, cursor: string | undefined): string {
   const path = marketCoinPath(coinType);
   const limit = number(limitValue, LIMIT, "limit") ?? 25;
@@ -358,12 +368,13 @@ export function marketHoldersPath(coinType: string, limitValue: string | undefin
   return `${path}/holders?${search.toString()}`;
 }
 
-/** A coin's routes: its summary (the page's live market cap, volume and holder count) and its holder snapshot. */
+/** A coin's routes: its summary (the page's live market cap, volume and holder count), its holder snapshot and its linked holders. */
 function coinRoute(coinType: string, sub: string | undefined, params: URLSearchParams): Matched | null {
   if (sub === undefined) {
     return { route: "coin", path: () => (query(params, []), marketCoinPath(coinType)), cache: shortCache };
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
+  if (sub === "links") return { route: "links", path: () => (query(params, []), marketLinksPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
     route: "holders",
