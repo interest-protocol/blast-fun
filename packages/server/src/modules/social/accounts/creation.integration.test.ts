@@ -800,8 +800,8 @@ test("launch-code and creator recruits remain in the combined count when social 
 test("invitees are owner-only, bounded, deduplicated and paged with private per-person accounting", { skip }, async () => {
   await withDatabase(async (fixture) => {
     for (let n = 0; n < 51; n++) {
-      await fixture.admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, referrer_account_id, privacy)
-        VALUES ($1, $2, $3, $4, $5, $6)`, [uuid(0x8000 + n), did(`list-${n}`), `invited_member_${n}`, `Invitee ${n}`, EXISTING.id, n === 0 ? "private" : "public"]);
+      await fixture.admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, referrer_account_id, privacy, sharing_since)
+        VALUES ($1, $2, $3, $4, $5, $6, NULL)`, [uuid(0x8000 + n), did(`list-${n}`), `invited_member_${n}`, `Invitee ${n}`, EXISTING.id, n === 0 ? "private" : "public"]);
     }
     const avatar = "https://pbs.twimg.com/profile_images/new_normal.jpg";
     await fixture.admin.query("UPDATE social_accounts SET x_avatar_url = $1, x_handle = 'new_invitee_x' WHERE account_id = $2", [avatar, uuid(0x8000)]);

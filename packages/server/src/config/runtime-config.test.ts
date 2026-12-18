@@ -215,3 +215,11 @@ test("Home pool-sides reads use a bounded per-process limit", () => {
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: " 3 " }).homePoolSidesReads, 3);
   assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: "0" }), /BLAST_HOME_POOL_SIDES_READS must be an integer from 1 to 16/);
 });
+
+test("Home traders price at most a bounded number of candidates per window", () => {
+  assert.equal(parseRuntimeConfig(base).homeTraderCandidates, 100);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: "250" }).homeTraderCandidates, 250);
+  for (const value of ["0", "1001", "x"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: value }), /BLAST_HOME_TRADER_CANDIDATES/);
+  }
+});

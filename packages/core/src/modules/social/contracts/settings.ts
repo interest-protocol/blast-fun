@@ -15,12 +15,12 @@ import { SOCIAL_PRIVACY } from "./me.ts";
  * `schemas/settings-request.schema.json` and
  * `schemas/settings-response.schema.json`.
  *
- * - `private: true` makes the account private and clears `sharing_since`.
- * - `private: false` on a private account makes it public and starts sharing
- *   at the server's time; on a public account it changes nothing.
- * - `public_portfolio` (OA-10) lets others read the portfolio through
- *   `GET /api/social/profiles/{callsign}/portfolio`, which also requires a
- *   public account. Off by default.
+ * - Every account and portfolio is public (Jose, 2026-12-18: wallets and
+ *   trades are onchain), so there is no privacy or portfolio switch. Older
+ *   pages still send `private` and `public_portfolio`; they are accepted and
+ *   ignored. The answer still carries `privacy` (always "public"),
+ *   `sharing_since_ms` and `public_portfolio` (always true) for pages already
+ *   open.
  * - `commit_too_coin_type` is the coin a hold-to-commit pays with: a canonical
  *   coin type, or null for each sale's own quote coin (the default). A hold
  *   never pays with another coin when this one is not held.
@@ -201,9 +201,10 @@ const notificationPreferencesSchema = z.strictObject(Object.fromEntries(
 const notificationChangesSchema = notificationPreferencesSchema.partial();
 
 export const socialSettingsRequestSchema = z.strictObject({
+  // Ignored: every account is public (0211); older pages still send these.
   private: z.boolean().optional(),
-  commit_too_coin_type: z.xor([z.null(), financialCoinTypeSchema]).optional(),
   public_portfolio: z.boolean().optional(),
+  commit_too_coin_type: z.xor([z.null(), financialCoinTypeSchema]).optional(),
   explorer: socialExplorerSchema.optional(),
   sound: z.boolean().optional(),
   blast_mode_confirm_actions: z.boolean().optional(),
@@ -213,7 +214,7 @@ export const socialSettingsRequestSchema = z.strictObject({
   notifications: notificationChangesSchema.optional(),
 }).meta({
   title: "Social settings update",
-  description: "PUT /api/social/me/settings body. Closed; send only the fields that changed. commit_too_coin_type null means each sale's own quote coin; private or public_portfolio before onboarding is 409 onboarding_required; sound is a choice, so only a boolean (never null) is accepted; shell takes any of the shell preferences, and trade_presets takes all four amounts of both sides at once.",
+  description: "PUT /api/social/me/settings body. Closed; send only the fields that changed. private and public_portfolio are accepted and ignored: every account is public, and older pages still send them. commit_too_coin_type null means each sale's own quote coin; sound is a choice, so only a boolean (never null) is accepted; shell takes any of the shell preferences, and trade_presets takes all four amounts of both sides at once.",
 });
 
 export type SocialSettingsRequest = Readonly<z.infer<typeof socialSettingsRequestSchema>>;

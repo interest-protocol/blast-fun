@@ -362,8 +362,8 @@ test(
     assert.equal((await publicCardImageResponse(later.cardId, dependencies, "card")).status, 200);
     assert.equal(lookups.mock.callCount(), beforePublishedLookup + 1, "and is served once published");
     await admin.query(
-      `INSERT INTO social_accounts (account_id, profile_id, deleted_at, privacy)
-       SELECT gen_random_uuid(), profile_id, now(), 'private' FROM mission_control_cards WHERE card_id = $1`,
+      `INSERT INTO social_accounts (account_id, profile_id, deleted_at, privacy, sharing_since, portfolio_public)
+       SELECT gen_random_uuid(), profile_id, now(), 'private', NULL, false FROM mission_control_cards WHERE card_id = $1`,
       [record.cardId],
     );
     assert.equal((await publicCardImageResponse(record.cardId, dependencies, "card")).status, 404);

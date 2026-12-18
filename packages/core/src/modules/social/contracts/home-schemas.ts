@@ -417,6 +417,14 @@ export const homePositionHolderSchema = z.strictObject({
     .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)])
     .describe("With exits=1: the dollars those sales brought, each at its own time; null exactly when sold_atoms is.")
     .optional(),
+  bought_usd: z
+    .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)])
+    .describe("With buys=1: the dollars the holder paid for every buy and presale claim, each at its own time; \"0.00\" when it never bought, null when any buy is unpriced or its history cannot be read.")
+    .optional(),
+  first_buy_ms: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe("With buys=1: when the holder first bought or claimed the coin, in milliseconds; null when it never did or bought_usd is null.")
+    .optional(),
   basis_usd: portfolioBasisUsdSchema,
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,

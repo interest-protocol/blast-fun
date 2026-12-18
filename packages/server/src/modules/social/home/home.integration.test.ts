@@ -275,8 +275,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
   ];
   for (const [callsign, id, wallets, privacy, sharing] of people) {
     await admin.query(
-      `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, x_avatar_url, privacy, sharing_since, onboarded_at)
-       VALUES ($1, $2, $3, $4, $5, $3, NULL, $6, $7, $8)`,
+      // Portfolios hidden in SQL (accounts are born visible since 0211), so Maya's below is the one shown.
+      `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, x_avatar_url, privacy, sharing_since, onboarded_at, portfolio_public)
+       VALUES ($1, $2, $3, $4, $5, $3, NULL, $6, $7, $8, false)`,
       [id, did(callsign), callsign, `Name ${callsign}`, `x-${callsign}`, privacy, sharing, since],
     );
     for (const wallet of wallets) await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, id, since]);
@@ -1536,20 +1537,20 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     assert.equal((await traders("?window=1h&window=24h")).status, 400);
   }));
 
-test("Traders: global pages and literal name, handle and wallet search include 121 inactive accounts", { skip }, () =>
+test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name, handle and wallet search keep their ranks", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
+    // 121 named public accounts: quiet000 to quiet119 bought inside the 24 h window (quiet000 most recently), quiet120 two days ago.
     const accounts = Array.from({ length: 121 }, (_, i) => ({ account_id: uuid(1000 + i), callsign: `quiet${String(i).padStart(3, "0")}`, display_name: `Quiet Trader ${i}`, wallet: hex((10000 + i).toString(16)) }));
     await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
       SELECT account_id::uuid, 'did:privy:' || callsign, callsign, display_name, 'x-' || callsign, 'x' || callsign, 'public', to_timestamp($2 / 1000.0), to_timestamp($2 / 1000.0), true
-      FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, callsign text, display_name text)`, [JSON.stringify(accounts), now - DAY]);
+      FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, callsign text, display_name text)`, [JSON.stringify(accounts), now - 3 * DAY]);
     await admin.query(`INSERT INTO social_account_wallets (account_id, address, verified_at)
-      SELECT account_id::uuid, wallet, to_timestamp($2 / 1000.0) FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, wallet text)`, [JSON.stringify(accounts), now - DAY]);
+      SELECT account_id::uuid, wallet, to_timestamp($2 / 1000.0) FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, wallet text)`, [JSON.stringify(accounts), now - 3 * DAY]);
     await admin.query(`INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms)
       SELECT wallet, $2 FROM jsonb_to_recordset($1::jsonb) AS r(wallet text)`, [JSON.stringify(accounts), now]);
-    // Each inactive wallet has one verified $1 purchase outside the activity window,
-    // still held at cost. A bare balance without a purchase cannot establish zero PnL.
+    // Each wallet has one verified $1 purchase, still held at cost (a bare balance without a purchase cannot establish zero PnL).
     await seedChainRead(admin, {
-      activity: accounts.map(({ wallet }) => buy(wallet, QUIET, 1, now - 2 * DAY)),
+      activity: accounts.map(({ wallet }, i) => buy(wallet, QUIET, 1, i === 120 ? now - 2 * DAY : now - 2 * HOUR - i * 1000)),
       coin_balances: accounts.map(({ wallet }) => ({ coin_type: coinOf(P.quiet, "QUIET"), owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
       prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
     });
@@ -1560,25 +1561,32 @@ test("Traders: global pages and literal name, handle and wallet search include 1
     const warmStart = performance.now();
     const second = await ok<HomeTradersPage>(await traders("?limit=50&page=2"), "home-traders-page", "public, s-maxage=10");
     const warmMs = performance.now() - warmStart;
-    const third = await ok<HomeTradersPage>(await traders("?limit=50&page=3&window=1h"), "home-traders-page", "public, s-maxage=10");
-    assert.deepEqual([first.total, first.global_total, first.traders.length, second.traders.length, third.traders.length], [122, 122, 50, 50, 22]);
-    assert.equal(new Set([...first.traders, ...second.traders, ...third.traders].map((row) => row.key)).size, 122);
-    assert.ok(third.traders.every((row) => row.events_total === 0 && row.rank === 1));
-    for (const search of ["Quiet Trader 120", "@QUIET120", "@xquiet120", accounts[120].wallet.toUpperCase()]) {
+    // Maya (active minutes ago) and the 99 most recently active quiet accounts: 100 candidates, every one priced.
+    assert.deepEqual([first.total, first.global_total, first.traders.length, second.traders.length], [100, 100, 50, 50]);
+    const keys = new Set([...first.traders, ...second.traders].map((row) => row.key));
+    assert.equal(keys.size, 100);
+    assert.ok(keys.has("c:maya") && keys.has("c:quiet098") && !keys.has("c:quiet099") && !keys.has("c:quiet120"));
+    assert.ok(second.traders.every((row) => row.rank === 1));
+    // The hour's window has Maya alone: the quiet accounts last traded two hours ago.
+    const hour = await ok<HomeTradersPage>(await traders("?window=1h"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([hour.global_total, keysOf(hour.traders)], [1, ["c:maya"]]);
+    for (const search of ["Quiet Trader 98", "@QUIET098", "@xquiet098", accounts[98].wallet.toUpperCase()]) {
       const page = await ok<HomeTradersPage>(await traders(`?search=${encodeURIComponent(search)}`), "home-traders-page", "public, s-maxage=10");
-      assert.deepEqual([page.total, page.global_total, keysOf(page.traders), page.traders[0]?.rank], [1, 122, ["c:quiet120"], 1]);
-      assert.doesNotMatch(JSON.stringify(page.traders), new RegExp(`account_id|did:privy|${accounts[120].wallet}`, "i"));
+      assert.deepEqual([page.total, page.global_total, keysOf(page.traders), page.traders[0]?.rank], [1, 100, ["c:quiet098"], 1]);
+      assert.doesNotMatch(JSON.stringify(page.traders), new RegExp(`account_id|did:privy|${accounts[98].wallet}`, "i"));
     }
+    // Past the cap, and outside the window: not candidates.
+    for (const search of ["@quiet099", "@quiet120"]) assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
     const noMatches = await ok<HomeTradersPage>(await traders("?search=%25_"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([noMatches.total, noMatches.traders, noMatches.page], [0, [], 1]);
-    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accounts[120].account_id]);
-    const privatePage = await ok<HomeTradersPage>(await traders(`?search=${accounts[120].wallet}`), "home-traders-page", "public, s-maxage=10");
-    assert.deepEqual([privatePage.total, privatePage.global_total, privatePage.traders], [0, 121, []], "a cached financial read cannot reveal an opted-out account");
-    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [accounts[119].account_id]);
-    const neverSharing = await ok<HomeTradersPage>(await traders("?search=@quiet119"), "home-traders-page", "public, s-maxage=10");
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accounts[98].account_id]);
+    const privatePage = await ok<HomeTradersPage>(await traders(`?search=${accounts[98].wallet}`), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([privatePage.total, privatePage.traders], [0, []], "a cached financial read cannot reveal an opted-out account");
+    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [accounts[97].account_id]);
+    const neverSharing = await ok<HomeTradersPage>(await traders("?search=@quiet097"), "home-traders-page", "public, s-maxage=10");
     assert.equal(neverSharing.total, 0);
     for (const bad of ["?page=0", "?limit=51", "?search=a&search=b"]) assert.equal((await traders(bad)).status, 400);
-    console.log(`Global leaderboard 122 accounts: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
+    console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
 
 test("The thread: participants grouped, mixed directions visible, the events beneath, keyset pages without repeats", { skip }, () =>

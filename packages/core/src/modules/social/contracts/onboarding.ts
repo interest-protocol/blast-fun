@@ -16,9 +16,9 @@ import { SOCIAL_PRIVACY } from "./me.ts";
  * changes nothing; a follow the account removed is never re-added.
  * JSON Schema: `schemas/onboarding-shown-response.schema.json`.
  *
- * `POST /api/social/onboarding/complete { private }`: finishes onboarding.
- * `private: false` makes the account public and starts sharing at the
- * server's time; `private: true` makes it private with no sharing start. If
+ * `POST /api/social/onboarding/complete {}`: finishes onboarding. Every
+ * account is public, so the account keeps sharing since it was created; a
+ * `private` field from an older page is ignored. If
  * the shown step never ran, it runs first in the same transaction. An
  * account that already finished keeps its state and gets it back unchanged.
  * JSON Schemas: `schemas/onboarding-complete-request.schema.json` and
@@ -57,11 +57,9 @@ export type SocialOnboardingShownResponse = Readonly<{
   follows: Readonly<z.infer<typeof socialOnboardingShownResponseSchema>["follows"]>;
 }>;
 
-export const socialOnboardingCompleteRequestSchema = z.strictObject({
-  private: z.boolean(),
-}).meta({
+export const socialOnboardingCompleteRequestSchema = z.object({}).meta({
   title: "Onboarding completion",
-  description: "POST /api/social/onboarding/complete body. Closed. private: false starts sharing at the server's time; private: true shares nothing.",
+  description: "POST /api/social/onboarding/complete body. Empty: every account is public. Unknown fields (an older page's private) are ignored.",
 });
 
 export type SocialOnboardingCompleteRequest = Readonly<z.infer<typeof socialOnboardingCompleteRequestSchema>>;

@@ -18,7 +18,7 @@ import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-co
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, CONSENT_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -175,6 +175,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     for (const wallet of wallets) await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, id, since]);
   }
   await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);
+  // Accounts are born with a visible portfolio since 0211; Leo's is hidden in SQL to keep the read gate covered.
+  await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [A.leo]);
 
   const replicaPool = createRuntimePool(urlAs(database.url, "blast_replica"), POOL, "social-market-replica");
   const webPool = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "social-market-web");
@@ -473,7 +475,7 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: every holder carries its basis by the portfolio's rule; a holder is named only when its account shares its portfolio", { skip }, () =>
-  withFixture(async ({ admin, now, holders }) => {
+  withFixture(async ({ admin, now, holders, replica }) => {
     // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
     const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address" && holder.actor.address === W.anon).map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
@@ -494,6 +496,37 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
     const anon = byKey.get(W.anon)!;
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
+    // buys=1: every claim and buy at its own dollars. Maya paid $40 + $20 + $4; the whale's transfer in was not bought.
+    const bought = async () => Object.fromEntries((await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&buys=1`), "home-holders-page", "public, s-maxage=10"))
+      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.bought_usd, holder.first_buy_ms]]));
+    // Maya's first is her claim, two days ago; the whale's its buy (its later ones are past the watermark).
+    assert.deepEqual(await bought(), { [W.anon]: ["1500.00", now - 90 * MINUTE], maya: ["64.00", now - 2 * DAY], [W.leo]: [null, null] });
+    assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
+    // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers,
+    // and a replica that lags the other way does not hide her.
+    const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === CONSENT_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
+    const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary }))
+      .holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    const withdrawn = await mayaFrom(replica, noSharing);
+    assert.deepEqual([withdrawn.basis_usd, withdrawn.average_entry_usd, withdrawn.bought_usd, withdrawn.first_buy_ms], [null, null, null, null]);
+    assert.deepEqual([(await mayaFrom(noSharing, replica)).bought_usd], ["64.00"]);
+    // The primary failing withholds the accounts' figures; the page of balances still answers.
+    const down: ReadableDatabase = { read: () => Promise.reject(new Error("primary down")) };
+    const unreachable = await mayaFrom(replica, down);
+    assert.deepEqual([unreachable.balance, unreachable.basis_usd, unreachable.bought_usd], ["1350000000000", null, null]);
+    // A claim paid by a commitment stamped at no dollars would read as free: unknown instead.
+    const freeRider = hex("bb07");
+    await seedChainRead(admin, {
+      activity: [
+        row("presale_commit", freeRider, now - 3 * HOUR, { checkpoint: 59_001, quote_amount: "1000000", usd_value: "0" }),
+        row("presale_claim", freeRider, now - 2 * HOUR, { checkpoint: 59_002, coin_amount: "25000000000", quote_refund: "0" }),
+      ],
+      coin_balances: [{ coin_type: ORBIT, owner: freeRider, balance: "25000000000", updated_checkpoint: 50_000 }],
+    });
+    assert.deepEqual((await bought())[freeRider], [null, null]);
+    // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
+    assert.deepEqual((await bought()).maya, [null, null]);
 
     // Kai: named in the feed, two wallets, portfolio not shared. Each wallet is its own unnamed holder with its own
     // figures; no answer sums them, names them or carries his why.
@@ -632,6 +665,22 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     };
     assert.equal("average_buy_usd" in await cached(), false);
     assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    const buys = async (suffix: string, trading = true) => {
+      const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10${suffix}`, trading), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map(holder => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+        "bought_usd" in holder || "first_buy_ms" in holder ? [holder.bought_usd, holder.first_buy_ms] : "absent"]));
+    };
+    assert.deepEqual(await buys("&buys=1"), {
+      [trader]: ["10.00", now - 9 * HOUR], // a sale changes nothing bought
+      [keeper]: ["4.00", now - 8 * HOUR],
+      maya: ["2.00", now - 8 * HOUR], // bought on one wallet, sold from the other: one holder
+      leo: [null, null], // keeps his portfolio private
+      [gifted]: ["0.00", null], // a transfer in was not bought
+    });
+    assert.ok(Object.values(await buys("")).every(value => value === "absent"), "a reader that did not ask never sees them");
+    assert.ok(Object.values(await buys("&buys=1", false)).every(value => Array.isArray(value) && value[0] === null && value[1] === null), "trading hidden: no buys");
+    assert.equal((await cached("&buys=1")).bought_usd, "2.00");
+    assert.equal("bought_usd" in await cached(), false, "the cache keeps the two shapes apart");
     assert.equal((await cached("&holder_wallet=1")).holder_wallet, W.mayaA);
     assert.equal("holder_wallet" in await cached(), false);
     const named = await cachedOk(await cachedHolders(plain + "&holder_wallet=1"));
@@ -682,6 +731,10 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.deepEqual((await figures())[keeper], unknown);
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - HOUR), A.maya]);
     assert.equal((await prices()).maya, null, "the buy predates public sharing");
+    assert.deepEqual((await buys("&buys=1")).maya, [null, null], "so does what she paid");
+    // A buy stamped at no dollars is taken for unpriced, as the average buy takes it.
+    await seedChainRead(admin, { activity: [onCurve(now - 3 * HOUR, "buy", gifted, 1, 57_014, { usd_value: "0" })] });
+    assert.deepEqual((await buys("&buys=1"))[gifted], [null, null]);
     // A trade the indexer could not resolve.
     await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
     assert.deepEqual((await figures()).maya, unknown);

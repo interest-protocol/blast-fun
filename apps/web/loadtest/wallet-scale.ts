@@ -52,8 +52,8 @@ async function seed() {
   if (httpMode) await admin.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
   for (let start = 1; start <= 50_000; start += 1000) {
     await admin.query(
-      `INSERT INTO social_accounts(account_id,privy_did,callsign,privacy,onboarded_at)
-      SELECT ${accountSql("n")}, 'did:privy:load-'||n, 'scale_'||n, 'private', now()
+      `INSERT INTO social_accounts(account_id,privy_did,callsign,privacy,sharing_since,onboarded_at)
+      SELECT ${accountSql("n")}, 'did:privy:load-'||n, 'scale_'||n, 'private', NULL, now()
       FROM generate_series($1::int,$2::int) n`,
       [start, start + 999],
     );

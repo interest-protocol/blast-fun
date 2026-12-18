@@ -168,8 +168,15 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   // A wallet's commitments to a presale, which its claim prices.
   const walletKey = (row: CostBasisRow) => `${saleOf(row)}|${row.actor}`;
   const claimTokens = (row: CostBasisRow) => {
-    const tokens = atomsOf(row.coin_amount) ?? 0n;
+    const tokens = atomsOf(row.coin_amount);
+    if (tokens === null) {
+      // The indexer always names a claim's tokens; without them what the claim delivered is unknown.
+      coin(row.asset_id).purchased = null;
+      return;
+    }
     if (tokens === 0n) return; // a refund only (a cancelled sale): nothing acquired
+    // A wallet claims a sale once (the presale's `Claimed` takes its whole commitment out of
+    // `remaining_commitments`), so pricing the claim from every commitment counts each dollar once.
     const commit = commitments.get(walletKey(row));
     const refund = atomsOf(row.quote_refund) ?? 0n;
     // The commitments' USD that bought the tokens: the share not refunded.
@@ -204,7 +211,12 @@ export function createBasisAccumulator(observer?: BasisObserver) {
 
   const buyTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
-    if (tokens === null || tokens === 0n) return;
+    if (tokens === null) {
+      // A buy of unknown size still spent money: the total paid is unknown, never the rest alone.
+      coin(row.asset_id).purchased = null;
+      return;
+    }
+    if (tokens === 0n) return;
     acquire(coin(row.asset_id), tokens, usdOf(row.usd_value), true);
   };
 
@@ -277,6 +289,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
         state.unknown = true;
         state.realised = null;
         state.exits = null; // it may have been a sale
+        state.purchased = null; // or a buy
         break;
       }
       case "presale_commit": {

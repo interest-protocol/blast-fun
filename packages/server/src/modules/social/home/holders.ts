@@ -8,6 +8,7 @@ import {
   HOME_COIN_ALL_TRADERS_PARAM,
   HOME_COIN_INSIGHTS_PARAM,
   HOME_HOLDER_AVERAGE_BUY_PARAM,
+  HOME_HOLDER_BUYS_PARAM,
   HOME_HOLDER_WALLET_PARAM,
   HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDER_WHY_PARAM,
@@ -38,9 +39,11 @@ import {
   COST_BASIS_KINDS,
   COST_BASIS_ROWS_PER_WALLET,
   coinBasisFigures,
+  coinBoughtUsd,
   coinExitFigures,
   costBasisBook,
   isAccounted,
+  type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
@@ -83,8 +86,7 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  * - **Thesis.** A named holder's `why`: its latest active why on one of its
  *   own posts about the coin (a commit, claim or trade the naming rule
  *   attributes to it now), as its theses and the coin's discussion count
- *   them. Public social state, so it is shown whether or not the account
- *   shares its portfolio; a wallet no account names has none. With `why=1` it
+ *   them. Only a named row carries one; an unnamed wallet has none. With `why=1` it
  *   also answers the post that why is on, when it was written and that post's
  *   rockets, so the row can carry a why the way the coin's theses do.
  */
@@ -116,6 +118,11 @@ export function parseHoldersExits(params: URLSearchParams): boolean {
 /** `why`, at most once and only `1`: add the why's post, time and rockets. */
 export function parseHoldersWhy(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_WHY_PARAM), HOME_HOLDER_WHY_PARAM) !== null;
+}
+
+/** `buys`, at most once and only `1`: add what each holder paid for its buys (`bought_usd`) and when it first bought (`first_buy_ms`). */
+export function parseHoldersBuys(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_BUYS_PARAM), HOME_HOLDER_BUYS_PARAM) !== null;
 }
 
 export function parseHolderWallet(params: URLSearchParams): boolean {
@@ -158,10 +165,23 @@ assertChainReadThroughViews(COIN_SQL);
 
 type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
-/** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
+/** $1 account ids: those that share their portfolio. Read on the primary, inside `CONSENT_SQL`. */
+const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
+  WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
+
+/** $1 account ids, $2 the clock: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key), named by then. */
 const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
   FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w)`)}) n
   WHERE n.named_from_ms <= $2::bigint AND n.account_id = ANY($1::uuid[])`;
+
+/**
+ * $1 account ids, $2 the clock: the sharing accounts (`SHARING_SQL`) with each wallet they name and since when
+ * (`ACCOUNT_WALLETS_SQL`), a sharing account naming none on a row of null address. One statement on the
+ * primary, so consent and the wallets and history it covers come from one snapshot: a read during a privacy
+ * change never pairs an old naming date with a newer permission.
+ */
+export const CONSENT_SQL = `SELECT s.account_id, n.address, n.named_from_ms FROM (${SHARING_SQL}) s
+  LEFT JOIN (${ACCOUNT_WALLETS_SQL}) n ON n.account_id = s.account_id`;
 
 /**
  * $1 account ids, $2 the sale (null for a standalone vault coin), $3 the coin, $4 the kinds the request hides:
@@ -312,6 +332,13 @@ export type HoldersReadContext = Readonly<{
   trackedPoolMarket?: typeof readTrackedPoolMarket;
   /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
   exits?: boolean;
+  /** Add each holder's bought dollars and first buy (`HOME_HOLDER_BUYS_PARAM`). */
+  buys?: boolean;
+  /**
+   * The primary, where a withdrawn portfolio is recorded first: who shares is read here, so a replica that has
+   * not seen the withdrawal yet can never publish the figures. Absent, the read's own database answers it.
+   */
+  primary?: ReadableDatabase;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   averageBuy?: boolean;
@@ -323,21 +350,51 @@ export type HoldersReadContext = Readonly<{
   boundedRead?: BoundedRead;
 }>;
 
+type AccountWallet = Readonly<{ account_id: string; address: string }>;
+type ConsentRow = Readonly<{ account_id: string; address: string | null; named_from_ms: string | null }>;
+
+/** `CONSENT_SQL`'s rows as the sharing accounts and the wallets they name, each with when it was named. */
+function consentOf(rows: readonly ConsentRow[]) {
+  const named = rows.flatMap(({ account_id, address, named_from_ms }) => (address === null || named_from_ms === null ? [] : [{ account_id, address, named_from_ms }]));
+  return { sharing: new Set(rows.map((row) => row.account_id)), accountWallets: { rows: named } };
+}
+
+/** Each account's wallets as one comparable key. */
+function walletKeys(wallets: readonly AccountWallet[]): ReadonlyMap<string, string> {
+  const of = new Map<string, string[]>();
+  for (const { account_id, address } of wallets) of.set(account_id, [...(of.get(account_id) ?? []), address]);
+  return new Map([...of].map(([account, addresses]) => [account, addresses.sort().join(",")]));
+}
+
 /**
- * Each holder's wallets: a named account's named wallets (the holding one at
- * least; `readTopHolders` names only accounts that share their portfolio), an
+ * Each answered holder's wallets: a sharing account's named wallets, an
  * unnamed wallet itself. A wallet listed as a holder of its own (not named
- * now) keeps its own rows.
+ * now) keeps its own rows. An account's wallets are the ones the primary names
+ * now (`accountWallets`), never the replica's grouping alone, so a wallet just
+ * unlinked never lends its history to its former account. The shown balance
+ * and rank come from the replica's grouping (`shownWallets`): an account whose
+ * two sets differ, or that the primary names no wallet of, is absent, so its
+ * figures never describe other wallets than its balance. An account that keeps
+ * its portfolio private is never a row: `readTopHolders` lists its wallets
+ * unnamed, each with its own figures.
  */
-function walletsOfHolders(
-  rows: readonly HolderRow[],
-  accountWallets: readonly Readonly<{ account_id: string; address: string }>[],
+export function walletsOfHolders(
+  rows: readonly Pick<HolderRow, "who" | "account_id" | "wallet">[],
+  shared: ReadonlySet<string>,
+  accountWallets: readonly AccountWallet[],
+  shownWallets: readonly AccountWallet[],
 ): ReadonlyMap<string, ReadonlySet<string>> {
+  const named = walletKeys(accountWallets);
+  const shown = walletKeys(shownWallets);
   const walletsOf = new Map<string, Set<string>>();
-  for (const row of rows) walletsOf.set(row.who, new Set([row.wallet]));
+  for (const row of rows) {
+    if (row.account_id === null) walletsOf.set(row.who, new Set([row.wallet]));
+    else if (shared.has(row.account_id) && named.has(row.account_id) && named.get(row.account_id) === shown.get(row.account_id)) walletsOf.set(row.who, new Set());
+  }
   for (const row of accountWallets) {
     if (!walletsOf.has(`w:${row.address}`)) walletsOf.get(`a:${row.account_id}`)?.add(row.address);
   }
+  for (const [who, wallets] of walletsOf) if (wallets.size === 0) walletsOf.delete(who);
   return walletsOf;
 }
 
@@ -347,11 +404,70 @@ type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
 
+/** A public position today does not grant attribution of an acquisition made before linking or sharing. */
+function acquiredBeforeNaming(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, kinds: readonly string[]) {
+  return holder.account_id !== null && fills.some(fill =>
+    kinds.includes(fill.kind) && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)));
+}
+
 function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, decimals: number) {
-  // A public position today does not grant attribution of a buy made before linking or sharing.
-  if (holder.account_id !== null && fills.some(fill =>
-    fill.kind === "trade_buy" && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)))) return null;
+  if (acquiredBeforeNaming(holder, fills, namedFrom, ["trade_buy"])) return null;
   return averageBuyUsd(fills, decimals);
+}
+
+const ACQUISITION_KINDS = ["trade_buy", "presale_claim"];
+/** The rows that paid for an acquisition: a claim spends commitments made before it. */
+const PAYING_KINDS = [...ACQUISITION_KINDS, "presale_commit"];
+const UNKNOWN_BUYS = Object.freeze({ bought_usd: null, first_buy_ms: null });
+
+/** When the holder first bought or claimed tokens of the coin; null when it never did. A refund-only claim delivered nothing. */
+export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amount" | "timestamp_ms">[]): number | null {
+  let first: number | null = null;
+  for (const fill of fills) {
+    if (!ACQUISITION_KINDS.includes(fill.kind) || !fill.coin_amount || !/^[1-9][0-9]*$/.test(fill.coin_amount)) continue;
+    const at = Number(fill.timestamp_ms);
+    if (first === null || at < first) first = at;
+  }
+  return first;
+}
+
+type PayingFill = Pick<HolderFill, "kind" | "coin_amount" | "actor" | "presale_id" | "asset_id">;
+
+/** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
+function deliveredClaim(fill: PayingFill) {
+  return fill.kind === "presale_claim" && fill.coin_amount !== null && /^[1-9][0-9]*$/.test(fill.coin_amount);
+}
+
+/** A wallet's commitments to a sale and the claim they pay, keyed as the cost book keys them. */
+const saleWalletKey = (fill: PayingFill) => `${fill.presale_id ?? fill.asset_id}|${fill.actor}`;
+
+/**
+ * The rows that paid for what the holder holds: its buys, its claims that delivered tokens, and the
+ * commitments of the same wallet and sale as such a claim. A refund-only claim, and a commitment it fully
+ * refunded, acquired nothing, so neither decides the naming or the free-buy check.
+ */
+export function payingFills<F extends PayingFill>(fills: readonly F[]): readonly F[] {
+  const claimed = new Set(fills.filter(deliveredClaim).map(saleWalletKey));
+  return fills.filter(fill => fill.kind === "trade_buy" || deliveredClaim(fill) || (fill.kind === "presale_commit" && claimed.has(saleWalletKey(fill))));
+}
+
+/** A buy, or a commitment that paid for a claim, stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
+function boughtForNothing(paying: readonly HolderFill[]) {
+  return paying.some(fill => fill.kind !== "presale_claim" && exactDecimal(fill.usd_value)?.n === 0n);
+}
+
+/**
+ * `buys=1`: the dollars paid for every buy and claim (`coinBoughtUsd`, the book the basis is read from, so a
+ * holder whose figures are private or unknown answers null here too) and the first of them. Both null while
+ * buys or claims are hidden, when a buy is stamped at no dollars, or when an acquisition or a commitment that
+ * paid for one predates the account's naming. The first is the first ever, not the start of the current holding.
+ */
+function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
+  if (!context.buys) return {};
+  if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
+    || boughtForNothing(payingFills(fills)) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, PAYING_KINDS)) return UNKNOWN_BUYS;
+  const bought = coinBoughtUsd(book, key);
+  return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
 }
 
 function buyFields(context: HoldersReadContext, row: HolderRow, ledgers: HolderLedgers | null, namedFrom: ReadonlyMap<string, number>, decimals: number) {
@@ -463,13 +579,22 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const page = holders.get(coin.coin_type) ?? [];
   const rows = page.slice(0, limit);
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
-  const [people, accountWallets, whys] = await Promise.all([
+  // Consent and the wallets it covers come from one place, the primary. Either failing withholds the accounts'
+  // figures (no one shares, no wallet is named) and the page of balances and ranks still answers.
+  // The replica's grouping, which the balances and ranks were read by, is compared with the primary's.
+  const primary = context.primary ?? db;
+  const attributable = accountIds.length > 0 && ledgerKey !== null;
+  const [people, consent, shownWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
-    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
+    attributable
+      ? primary.read<ConsentRow>(CONSENT_SQL, [accountIds, bounds.clockMs]).catch(() => null)
+      : null,
+    attributable ? db.read<AccountWallet>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
-  const walletsOf = walletsOfHolders(rows, accountWallets?.rows ?? []);
+  const { sharing, accountWallets } = consentOf(consent?.rows ?? []);
+  const walletsOf = walletsOfHolders(rows, sharing, accountWallets.rows, shownWallets?.rows ?? []);
   const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
   const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
     ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) }
@@ -482,7 +607,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.
   const key = presaleId ?? coin.coin_type;
-  const namedFrom = new Map((accountWallets?.rows ?? []).map(wallet => [wallet.address, Number(wallet.named_from_ms)]));
+  const namedFrom = new Map(accountWallets.rows.map(wallet => [wallet.address, Number(wallet.named_from_ms)]));
   const sellsShown = !context.hiddenKinds.includes("trade_sell");
   const positions = rows.map((row): HomeHolderPosition => {
     const book = bookOf(row);
@@ -494,7 +619,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       // wallet and the current named-wallet association (a named row shares its portfolio).
       // Tracked pools expose only the largest balances. A second wallet could be missing.
       ...(context.holderWallet && !coin.tracked_pool_only && row.account_id && row.single_wallet && walletsOf.has(row.who)
-        && accountWallets?.rows.some(w => w.account_id === row.account_id && w.address === row.wallet)
+        && accountWallets.rows.some(w => w.account_id === row.account_id && w.address === row.wallet)
         ? { holder_wallet: row.wallet } : {}),
       balance: row.balance,
       share_bps: shareBps(row.balance, supply),
@@ -505,6 +630,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
       ...figures,
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
+      ...boughtFields(context, row, book, ledgers?.rows.get(row.who) ?? [], namedFrom, key),
     };
   });
   return {

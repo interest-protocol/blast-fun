@@ -177,7 +177,8 @@ test("T-018-AC-1 (AC-107): identity and private for a visitor and a signed-in ca
     const kai = await ok<SocialProfile>(visitorResponse, "profile-response");
     assert.deepEqual({ ...kai, as_of: null }, {
       callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: "kai_x", verified: true, private: false,
-      portfolio_public: false, as_of: null,
+      // Every live account's portfolio is public (0211).
+      portfolio_public: true, as_of: null,
     });
     for (const authorization of [bearer("did:privy:feed-story-nova"), bearer("did:privy:feed-story-kai"), "Bearer not-a-token"]) {
       const signedIn = await profile("kai", { authorization });
@@ -193,7 +194,7 @@ test("T-018-AC-1 (AC-107): identity and private for a visitor and a signed-in ca
     const orbit = await ok<SocialProfile>(await profile("orbit"), "profile-response");
     assert.deepEqual({ ...orbit, as_of: null }, {
       callsign: "orbit", display_name: "Orbit", avatar_url: "https://cdn.blast.fun/avatars/orbit.png", x_handle: "orbit_x",
-      verified: true, private: false, portfolio_public: false, as_of: null,
+      verified: true, private: false, portfolio_public: true, as_of: null,
     });
     // User text is returned as stored.
     assert.equal((await ok<SocialProfile>(await profile("mallory"), "profile-response")).display_name, FEED_STORY_MARKUP);

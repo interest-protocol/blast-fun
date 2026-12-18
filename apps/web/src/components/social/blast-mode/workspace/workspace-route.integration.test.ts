@@ -79,7 +79,7 @@ before(async () => {
   // Reset only this disposable fixture's test state so focused retries reuse it.
   await admin.query("TRUNCATE social_blast_workspace_writers, social_blast_workspaces, mission_control_rate_limit_windows");
   for (let n = 1; n <= 13; n++) {
-    await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign, sound, privacy, explorer) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING", [id(n), did(n), `workspace_${n}`, n === 13 ? true : null, n === 13 ? "private" : "public", n === 13 ? "suivision" : "suiscan"]);
+    await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign, sound, privacy, explorer, sharing_since) VALUES ($1, $2, $3, $4, $5, $6, NULL) ON CONFLICT DO NOTHING", [id(n), did(n), `workspace_${n}`, n === 13 ? true : null, n === 13 ? "private" : "public", n === 13 ? "suivision" : "suiscan"]);
   }
 });
 after(async () => { await web?.end(); await admin?.end(); });
