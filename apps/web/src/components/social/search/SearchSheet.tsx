@@ -19,7 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
-import { px, signPct, personName } from "@blast/core/web/format.ts";
+import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
 import { CloseIcon, COIN_VERIFIED_LABEL, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
@@ -52,6 +52,7 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
+  searchedAddress,
   isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
@@ -90,23 +91,26 @@ type Read = Readonly<{ term: string; peopleOnly: boolean; answer: SocialSearchRe
 function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnly: boolean) {
   const coinType = peopleOnly ? null : exactCoinSearchTerm(raw);
   const coinOnly = coinType !== null;
+  // A pasted address is longer than a search term may be: it has no presales or people to ask
+  // for, only its wallet row (`searchGroups`) and any coin it names.
+  const noAnswer = coinOnly || searchedAddress(raw) !== null;
   const term = coinType ?? normalizeSearchQuery(raw) ?? raw;
   const [read, setRead] = useState<Read>(() => ({ term, peopleOnly, answer: client.remembered(term), coins: peopleOnly ? [] : client.rememberedCoins(term), failed: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    const rememberedAnswer = coinOnly ? null : client.remembered(term);
+    const rememberedAnswer = noAnswer ? null : client.remembered(term);
     const rememberedCoins = peopleOnly ? [] : client.rememberedCoins(term);
-    const remembered = (coinOnly || rememberedAnswer !== null) && rememberedCoins !== null;
+    const remembered = (noAnswer || rememberedAnswer !== null) && rememberedCoins !== null;
     const run = async () => {
       const [answer, coins] = await Promise.all([
-        coinOnly ? null : rememberedAnswer ?? client.search(term, controller.signal),
+        noAnswer ? null : rememberedAnswer ?? client.search(term, controller.signal),
         rememberedCoins ?? client.coins(term, controller.signal),
       ]);
       if (controller.signal.aborted) return;
       const error = client.failure(term, peopleOnly ? "people" : "all");
-      setRead({ term, peopleOnly, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
+      setRead({ term, peopleOnly, answer, coins, failed: (!noAnswer && answer === null) || Boolean(error), error });
     };
     const cancelRead = remembered ? null : scheduleDelay(() => void run(), term === "" ? 0 : DEBOUNCE_MS);
     if (remembered) void run();
@@ -114,9 +118,9 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
       controller.abort();
       cancelRead?.();
     };
-  }, [client, term, coinOnly, active, attempt, peopleOnly]);
+  }, [client, term, noAnswer, active, attempt, peopleOnly]);
   const settled = read.term === term && read.peopleOnly === peopleOnly;
-  const loading = !settled || (!read.failed && (read.coins === null || (!coinOnly && read.answer === null)));
+  const loading = !settled || (!read.failed && (read.coins === null || (!noAnswer && read.answer === null)));
   const failed = settled && read.failed;
   const ready = active && !loading;
   const answered = !loading && !failed;
@@ -317,7 +321,8 @@ export function SearchSheet() {
       if (row.href) openCoinPage(row.href);
       return;
     }
-    pick(row);
+    if (row.kind === "wallet") close();
+    else pick(row);
     router.push(searchHref(row));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -387,6 +392,17 @@ export function SearchSheet() {
               {row.presale.verified_team ? <CoinVerifiedMark /> : null}
             </b>
             <span>{row.presale.symbol} · {PHASE_LABEL[row.presale.phase]}</span>
+          </span>
+        </Link>
+      );
+    }
+    if (row.kind === "wallet") {
+      return (
+        <Link key={row.key} {...common} href={searchHref(row)} onClick={close}>
+          <PersonAvatar person={{ callsign: row.address, avatar_url: null }} size={34} />
+          <span className={styles.t}>
+            <b><span className="nm">{shortAddress(row.address)}</span></b>
+            <span>Wallet profile</span>
           </span>
         </Link>
       );
