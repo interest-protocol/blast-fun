@@ -9,7 +9,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -42,7 +42,7 @@ import {
 import { tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
-import { readPriceHistories } from "@blast/server/modules/social/prices/history.ts";
+import { readPriceHistories, TRACKING_STARTS } from "@blast/server/modules/social/prices/history.ts";
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
@@ -207,9 +207,6 @@ export type FactsRow = Readonly<{
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
-const TRACKING_STARTS = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
-  "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
-
 function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
   const clock = `${params.add(0)}::bigint`;
   const windowFrom = `${params.add(0)}::bigint`;
@@ -1175,7 +1172,6 @@ async function readSparks(db: ReadableDatabase, facts: readonly FactsRow[], cloc
     presaleId: row.presale_id,
     coinType: row.coin_type,
     launchedMs: row.launched_ms === null ? null : Number(row.launched_ms),
-    trackingStartMs: TRACKING_STARTS.get(row.coin_type),
   }));
   const histories = await readPriceHistories(db, keys, { window: "24h", clockMs, points: HOME_SPARK_POINTS });
   return new Map(histories.map((history) => [history.presale_id ?? history.coin_type, history.points]));
