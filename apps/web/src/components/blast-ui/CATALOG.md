@@ -979,7 +979,7 @@ A running or finished airdrop, read in order: how much has gone out of the total
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-What the airdrop costs, read in order: the total sent first, then how many wallets and the network gas, then (behind Details) transactions, wallet approvals and the Blast fee, which is none.
+What the airdrop costs: the total sent first, then every fact in one short list (wallets, transactions, wallet approvals when an external wallet asks, network gas and the Blast fee, which is none).
 
 | Example | Title | Frame |
 | --- | --- | --- |
