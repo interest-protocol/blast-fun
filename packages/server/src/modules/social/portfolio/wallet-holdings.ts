@@ -104,12 +104,23 @@ export async function readChainHoldings(db: ReadableDatabase, wallets: readonly 
   return holdingsOf(rows);
 }
 
-/** `balances` (atoms by coin type, from the fullnode) as holdings; zero balances are left out. */
+/**
+ * At most this many coin types are valued per address, so an address airdropped thousands of spam
+ * coins costs one bounded read. SUI and USDC are always kept.
+ */
+const FULLNODE_HOLDINGS_LIMIT = 250;
+
+/**
+ * `balances` (atoms by coin type, from the fullnode) as holdings. Zero balances are left out, and so
+ * is a coin with no price that Blast did not launch: an airdropped spam coin's name is often a link.
+ */
 export async function readFullnodeHoldings(db: ReadableDatabase, owner: string, balances: ReadonlyMap<string, bigint>): Promise<readonly WalletHolding[]> {
-  const held = [...balances].filter(([, atoms]) => atoms > 0n).map(([coin_type, atoms]) => ({ coin_type, balance: atoms.toString() }));
+  const cash = (type: string) => type === PORTFOLIO_COIN_TYPES.sui || type === PORTFOLIO_COIN_TYPES.usdc ? 0 : 1;
+  const held = [...balances].filter(([, atoms]) => atoms > 0n).sort(([a], [b]) => cash(a) - cash(b)).slice(0, FULLNODE_HOLDINGS_LIMIT)
+    .map(([coin_type, atoms]) => ({ coin_type, balance: atoms.toString() }));
   if (held.length === 0) return [];
   const { rows } = await db.read<Row>(FULLNODE_HOLDINGS_SQL, [JSON.stringify(held), DISPLAY_QUOTE_TYPES, owner]);
-  return holdingsOf(rows).holdings;
+  return holdingsOf(rows).holdings.filter((coin) => coin.price !== null || coin.presale_id !== null || coin.launch_id !== undefined);
 }
 
 function holdingsOf(rows: readonly Row[]): WalletHoldings {

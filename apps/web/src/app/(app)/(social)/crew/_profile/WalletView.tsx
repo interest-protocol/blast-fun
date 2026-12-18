@@ -40,6 +40,12 @@ function WalletByline({ address, callsign }: Readonly<{ address: string; callsig
   </>;
 }
 
+/** A held coin's row. Its cost lives in the PnL above, so the gain cell points there. */
+function holding(coin: PortfolioCoin, hidden: boolean) {
+  const row = position(coin, hidden);
+  return hidden ? row : { ...row, gainMissing: { note: "This wallet’s gains are in its PnL above." } };
+}
+
 /** Everything the wallet holds now, SUI and stablecoins included, valued as a profile's positions are. */
 function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly PortfolioCoin[] | null | undefined; hidden: boolean; retry: () => void }>) {
   const preferences = usePositionPreferences();
@@ -47,7 +53,7 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
   if (coins === null) return <ProfileListNote>
     <DiagnosticText message={diagnosticMessage("Holdings could not load.")} /> <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton>
   </ProfileListNote>;
-  return <PositionList {...preferences} coins={coins.map((coin) => position(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
+  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
 }
 
 /** The record, holdings and sales. Sales wait for the record so a failed page makes one read, not two. */

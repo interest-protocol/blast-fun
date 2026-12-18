@@ -26,11 +26,13 @@ export type SocialWalletPageRouteDependencies = Readonly<{
 }>;
 
 /**
- * $1 the address: the callsign the feed's naming rule gives it now (a public, sharing account), or
- * null. Nothing here says whether any other account holds the address.
+ * $1 the address: the callsign the feed's naming rule gives it now (a public, sharing account),
+ * if that account also shows its portfolio; else null. A page that sets holdings beside a name only
+ * names an account that shows its holdings. Nothing here says whether any other account holds it.
  */
 const OWNER_SQL = `SELECT i.callsign FROM (${namedWalletsOfSql("ARRAY[$1::text]")}) n
     JOIN social_account_identities i ON i.account_id = n.account_id
+    JOIN social_accounts a ON a.account_id = n.account_id AND a.portfolio_public
     WHERE n.address = $1 AND n.named_from_ms <= extract(epoch FROM now()) * 1000 AND i.callsign IS NOT NULL
     LIMIT 1`;
 
@@ -45,6 +47,9 @@ export async function readWalletPnl(db: ReadableDatabase, address: string, nowMs
   return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs);
 }
 
+/** Short enough that a slow node holds the page's headline back by at most this long. */
+const FULLNODE_DEADLINE_MS = 2_000;
+
 /**
  * What the address holds now, from the fullnode, valued as the portfolio values a holding. The
  * page's PnL carries the cost side, so a row here has no basis of its own. Null when the fullnode
@@ -52,7 +57,7 @@ export async function readWalletPnl(db: ReadableDatabase, address: string, nowMs
  */
 export async function readWalletCoins(db: ReadableDatabase, fullnode: CoinsFullnode, address: string, nowMs: number): Promise<PortfolioCoin[] | null> {
   try {
-    const holdings = await readFullnodeHoldings(db, address, await readOwnerBalances(fullnode, address));
+    const holdings = await readFullnodeHoldings(db, address, await readOwnerBalances(fullnode, address, FULLNODE_DEADLINE_MS));
     return holdings.map((coin) => ({
       coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.icon_url,
       presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,
@@ -86,7 +91,10 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, no
           ]);
           return { address, callsign, pnl, coins };
         }, {}, { sampleRate: 0.1 });
-        return context.json(body);
+        const response = context.json(body);
+        // Unknown holdings are not cached, so Try again asks the fullnode again.
+        if (body.coins === null) response.headers.set("Cache-Control", "no-store");
+        return response;
       },
     ),
   });

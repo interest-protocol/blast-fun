@@ -159,16 +159,22 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
   }));
 
 test("every address shows what it holds; only a public, sharing account's wallet names it", { skip }, () =>
-  withRoute(async (read) => {
+  withRoute(async (read, admin) => {
     const stranger = await page(await read(STRANGER));
     assert.deepEqual(stranger.coins?.map((coin) => [coin.symbol, coin.balance, coin.value_usd]), [
       // By value: $500 of AGED, $10 of USDC, $7.50 of SUI.
       ["AGED", "1000000000000", "500.00"], ["USDC", "10000000", "10.00"], ["SUI", "2500000000", "7.50"],
     ]);
-    // Kai is public and sharing: named, with the same chain figures any wallet has.
+    // Kai is public, sharing and shows its portfolio: named, with the same chain figures any wallet has.
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
     const kai = await page(await read(W.kai));
     assert.equal(kai.callsign, "kai");
     assert.ok(kai.pnl.totals && kai.coins?.length);
+    // With its portfolio switched off, the account is not named beside its holdings.
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
+    const off = await page(await read(W.kai));
+    assert.equal(off.callsign, null);
+    assert.equal(off.coins?.length, 2);
     // Ghost is private, Late public but not sharing, and two accounts claim the contested address:
     // each reads exactly like an address no account holds, figures and all, naming nobody.
     for (const address of [W.ghost, W.late, CONTESTED]) {

@@ -13,6 +13,7 @@ import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
 const ORIGIN = "https://blast.fun";
 const ADDRESS = `0x${"3c".repeat(32)}`;
 const NOW = 1_790_000_000_000;
+const SPAM = `0x${"5e".repeat(32)}::spam::SPAM`;
 
 /** One balance per coin type; `listBalances` lists them, `getBalance` reads SUI and USDC exactly. */
 function fullnode(balances: Readonly<Record<string, string>> | "down"): CoinsFullnode {
@@ -50,6 +51,11 @@ function route(callsign: string | null, node: CoinsFullnode, reads: string[] = [
       owner: ADDRESS, status: "ready", checkpoint: null, timestamp_ms: null, coin_type: PORTFOLIO_COIN_TYPES.sui, balance: "2500000000",
       name: "Sui", symbol: "SUI", decimals: 9, icon_url: null, presale_id: null, launch_id: null, verified_team: null,
       usd_price: "3", as_of_ms: String(NOW), missing_curve: false, price_unavailable: false,
+    }, {
+      // An airdropped coin with no price that Blast did not launch: left out.
+      owner: ADDRESS, status: "ready", checkpoint: null, timestamp_ms: null, coin_type: SPAM, balance: "1",
+      name: "Claim at spam.example", symbol: "SPAM", decimals: 0, icon_url: null, presale_id: null, launch_id: null, verified_team: null,
+      usd_price: null, as_of_ms: null, missing_curve: false, price_unavailable: true,
     }] : sql.includes("blast_pnl_receipt_coverage) r")
       // PnL holdings with no receipts yet: stale, so the record is unknown rather than read.
       ? [{ owner: ADDRESS, status: "stale", checkpoint: null, timestamp_ms: null, coin_type: null, balance: null }]
@@ -67,7 +73,7 @@ const read = (address: string, routes: ReturnType<typeof route>) =>
 test("every address answers its figures and holdings; a public, sharing account's adds only its callsign", async () => {
   for (const callsign of [null, "kai"]) {
     const reads: string[] = [];
-    const response = await read(ADDRESS, route(callsign, fullnode({ [PORTFOLIO_COIN_TYPES.sui]: "2500000000" }), reads));
+    const response = await read(ADDRESS, route(callsign, fullnode({ [PORTFOLIO_COIN_TYPES.sui]: "2500000000", [SPAM]: "1" }), reads));
     const body: unknown = await response.json();
     assert.equal(response.status, 200, JSON.stringify(body));
     assert.match(response.headers.get("cache-control") ?? "", /public/);
@@ -84,6 +90,7 @@ test("a fullnode failure leaves the holdings unknown and the rest of the page an
   const page = socialWalletPageSchema.parse(await response.json());
   assert.equal(response.status, 200);
   assert.equal(page.coins, null);
+  assert.equal(response.headers.get("cache-control"), "no-store", "Try again must reach the fullnode");
 });
 
 test("anything other than a whole address is an invalid parameter", async () => {
