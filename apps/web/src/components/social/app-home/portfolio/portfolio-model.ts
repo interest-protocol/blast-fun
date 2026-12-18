@@ -3,6 +3,7 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
+import { exactNumber, exactText } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -72,11 +73,13 @@ export function liveCoin(coin: PortfolioCoin, price: number | undefined): Portfo
   const snapshot = coin.value_usd_exact == null ? null : Number(coin.value_usd_exact);
   if (snapshot !== null && Math.abs(value - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
   const dollars = value.toFixed(2);
+  const exact = exactNumber(value);
   const cost = knownCost(coin);
   return {
     ...coin,
     value_usd: dollars,
-    value_usd_exact: value.toFixed(20).replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, "$1"),
+    // The digits the number prints as: its binary expansion can fall just short of a milestone and lose a tenth.
+    value_usd_exact: exact && exactText(exact),
     // Measured from the cost as shown. The percent is read from the exact cost (`coinGain`), never from these cents.
     pnl_usd: cost === null ? null : (value - cost).toFixed(2),
     pnl_multiple: null,
