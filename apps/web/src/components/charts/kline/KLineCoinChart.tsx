@@ -140,7 +140,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
-  // Each indicator pane adds its height under the price, so turning one on grows the plot and never shrinks the candles.
+  // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
+  // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
   const plotHeight = plotHeightFor(floorVolume, mobile) + indicatorRoom(indicators);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
@@ -350,7 +351,20 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [latestAvailable, marks.high, marks.low, theme, marketCap]);
 
   useChartVolume(chart, host, layout, theme);
-  useChartIndicators(chart, host, indicators, theme);
+  // Arrow keys step the readout without moving the library's crosshair, so the pane legends read the stepped bar from here.
+  const stepped = useRef<() => number | null>(() => null);
+  useLayoutEffect(() => {
+    stepped.current = () => stepping ? view.hovered.get() : null;
+  }, [stepping, view]);
+  useChartIndicators(chart, host, indicators, { theme, precision, stepped });
+  useEffect(() => {
+    if (!stepping || indicators.length === 0) return;
+    // The first step landed before this subscribed: redraw once for it, then on every step.
+    chart.current?.resize();
+    const unsubscribe = view.hovered.subscribe(() => chart.current?.resize());
+    // Leaving the keyboard hands the legends back to the crosshair.
+    return () => { unsubscribe(); chart.current?.resize(); };
+  }, [stepping, indicators, view]);
 
   // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
@@ -544,17 +558,20 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
  * panes. A pane names itself and its values at its top left; lines over the price stay unlabelled so the readout keeps
  * its corner. One colour per line: ink and muted for the first average set, the info blue for the second.
  */
-function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], theme: number) {
+type IndicatorScale = Readonly<{ theme: number; precision: number; stepped: RefObject<() => number | null> }>;
+
+function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped }: IndicatorScale) {
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || on.length === 0) return;
     const colors = palette(element);
-    const line = (color: string) => ({ color, size: 1, smooth: false });
+    const line = (color: string, dashed = false) => ({ color, size: 1, smooth: false, style: dashed ? "dashed" as const : "solid" as const, dashedValue: [4, 3] });
+    // Bands are dashed, so with averages on too every line still reads as its own.
     const lines: Record<ChartIndicatorId, ReturnType<typeof line>[]> = {
       MA: [line(colors.ink2), line(colors.muted)],
       EMA: [line(colors.info), line(faded(colors.info, .6))],
-      BOLL: [line(colors.muted), line(colors.ink2), line(colors.muted)],
+      BOLL: [line(colors.muted, true), line(colors.ink2, true), line(colors.muted, true)],
       MACD: [line(colors.ink2), line(colors.info)],
       RSI: [line(colors.info)],
     };
@@ -564,10 +581,12 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       const pane = item.kind === "pane";
       const id = `blast-${item.id}`;
       ids.push(id);
+      // MACD is in the price's unit, so it takes the price's digits (a coin under a cent would otherwise read 0); RSI is 0–100.
+      const digits = item.id === "MACD" ? precision : 2;
       current.createIndicator({
-        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: [...item.params],
+        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: [...item.params], ...(pane ? { precision: digits } : {}),
         styles: { lines: lines[item.id], bars: [{ upColor: faded(colors.up, .5), downColor: faded(colors.down, .5), noChangeColor: faded(colors.muted, .5) }] },
-        createTooltipDataSource: pane ? paneLegend(item, lines[item.id].map(({ color }) => color), colors.muted) : emptyLegend,
+        createTooltipDataSource: pane ? paneLegend(item, { colors: lines[item.id].map(({ color }) => color), muted: colors.muted, digits, stepped }) : emptyLegend,
       }, !pane);
       if (pane) current.setPaneOptions({ id: `pane_${item.id}`, height: INDICATOR_PANE, minHeight: Math.round(INDICATOR_PANE * .7) });
     }
@@ -576,7 +595,7 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       for (const id of ids) current.removeIndicator({ id });
       current.resize();
     };
-  }, [chart, host, on, theme]);
+  }, [chart, host, on, theme, precision, stepped]);
 }
 
 const emptyLegend = () => ({ name: "", calcParamsText: "", features: [], legends: [] });
@@ -591,16 +610,20 @@ const PANE_FIGURES: Partial<Record<ChartIndicatorId, readonly (readonly [string,
  * A pane's legend: its name and settings ("RSI 14"), then each figure's value on the hovered bar or, at rest, the latest.
  * Too few candles for a value says so, rather than leaving an empty pane that looks broken.
  */
-function paneLegend(item: (typeof CHART_INDICATORS)[number], colors: readonly string[], muted: string) {
+function paneLegend(item: (typeof CHART_INDICATORS)[number], { colors, muted, digits, stepped }: Readonly<{ colors: readonly string[]; muted: string; digits: number; stepped: RefObject<() => number | null> }>) {
   const figures = PANE_FIGURES[item.id] ?? [];
-  return ({ indicator, crosshair }: IndicatorCreateTooltipDataSourceParams<unknown>) => {
+  return ({ chart, indicator, crosshair }: IndicatorCreateTooltipDataSourceParams<unknown>) => {
     const result = indicator.result as readonly (Readonly<Record<string, unknown>> | undefined)[];
-    const row = result[crosshair.dataIndex ?? result.length - 1] ?? {};
+    // The library sets the crosshair's bar on hover and the latest bar at rest; a keyboard step names its own.
+    const at = stepped.current();
+    const bar = at === null ? crosshair.dataIndex : chart.getDataList().findIndex(({ timestamp }) => timestamp === at);
+    const row = result[bar ?? -1] ?? {};
     const name = `${item.id} ${item.params.join(" ")}`;
     const values = figures.map(([key, label], index) => {
       const value = row[key];
-      const color = colors[Math.min(index, colors.length - 1)] ?? muted;
-      return typeof value === "number" && Number.isFinite(value) ? { title: { text: label ? `${label} ` : "", color }, value: { text: value.toFixed(2), color } } : null;
+      // Lines take their own colour; the histogram's bars are up or down, so its figure stays muted.
+      const color = colors[index] ?? muted;
+      return typeof value === "number" && Number.isFinite(value) ? { title: { text: label ? `${label} ` : "", color }, value: { text: value.toFixed(digits), color } } : null;
     });
     const legends = values.every(value => value === null) ? [{ title: { text: "", color: muted }, value: { text: "Not enough candles yet", color: muted } }] : values.filter(value => value !== null);
     return { name, calcParamsText: "", features: [], legends };
