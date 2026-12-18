@@ -1033,10 +1033,18 @@ test("reset cannot abandon a draft whose coin is already on chain", { skip }, ()
     assert.equal(await read(false), undefined);
     await refusal(await abandon(), 409, "draft_published");
     await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { abandon: true } }), testClient()), 409, "draft_published");
+    // A versioned abandon is refused the same way, at the current version or a stale one: the coin comes first.
+    for (const version of [draft.version, draft.version + 1]) {
+      await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
+        method: "PUT", json: { abandon: true, creation_stamp: draft.creation_stamp, version },
+      }), testClient()), 409, "draft_published");
+    }
 
     // The database guard alone, as a request that raced the check would meet it: both statements keep the row.
     for (const stamp of [draft.creation_stamp, undefined]) {
-      assert.equal(await withTransaction(admin, (tx) => abandonLaunchDraft(tx.forModule("social"), KAI.id, id, stamp, { recipient: true, hiddenQuotes: [] })), false);
+      for (const version of [undefined, draft.version]) {
+        assert.equal(await withTransaction(admin, (tx) => abandonLaunchDraft(tx.forModule("social"), KAI.id, id, stamp, { recipient: true, hiddenQuotes: [] }, version)), false);
+      }
     }
     assert.equal(await abandoned(), null);
   }));
@@ -1084,6 +1092,54 @@ test("reset still abandons a launch whose first wallet step never landed, and re
     status = "failed";
     await ok(await abandonSponsored());
     assert.notEqual(await abandoned(sponsored), null);
+  }));
+
+test("abandon with the version a tab saw keeps a draft saved since; an older client without one still abandons", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make();
+    const abandon = (id: string, json: Record<string, unknown>) => routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { abandon: true, ...json },
+    }), testClient());
+    const rename = async (seen: LaunchDraftResponse, name: string) => ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(seen.draft_id), {
+      method: "PUT", json: { version: seen.version, draft: { ...seen.draft, name } },
+    }), testClient()));
+    const abandoned = async (id: string) => (await admin.query("SELECT abandoned_at FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].abandoned_at;
+
+    // Another tab saved since this one last saw the draft: the newer work stays and comes back with its version.
+    const id = uuid(0x145);
+    const seen = await finishedDraft(routes, png, id);
+    const newer = await rename(seen, "Pip Revised");
+    assert.equal(newer.version, seen.version + 1);
+    for (const json of [{ creation_stamp: seen.creation_stamp, version: seen.version }, { version: seen.version }]) {
+      const error = await refusal(await abandon(id, json), 409, "draft_conflict");
+      const kept = error.draft as LaunchDraftResponse;
+      assert.equal(kept.version, newer.version);
+      assert.equal(kept.draft.name, "Pip Revised");
+      assert.equal(await abandoned(id), null, JSON.stringify(json));
+    }
+
+    // The version this tab saw is still the current one: abandoned, and a retry still answers abandoned.
+    const current = { creation_stamp: newer.creation_stamp, version: newer.version };
+    assert.deepEqual(await ok(await abandon(id, current)), { abandoned: true });
+    assert.notEqual(await abandoned(id), null);
+    assert.deepEqual(await ok(await abandon(id, current)), { abandoned: true });
+    await refusal(await routes.draft.GET(request(KAI.did, path(id)), testClient()), 404, "not_found");
+
+    // An older client sends no version: whatever version is current is abandoned, as before.
+    const legacy = uuid(0x146);
+    const old = await finishedDraft(routes, png, legacy);
+    await rename(old, "Pip From Another Tab");
+    assert.deepEqual(await ok(await abandon(legacy, { creation_stamp: old.creation_stamp })), { abandoned: true });
+    assert.notEqual(await abandoned(legacy), null);
+
+    // A version that cannot be a stored draft's is refused before any write.
+    const shapes = uuid(0x147);
+    const shaped = await finishedDraft(routes, png, shapes);
+    for (const version of [0, -1, 1.5, "2", null, 2_147_483_648]) {
+      await refusal(await abandon(shapes, { creation_stamp: shaped.creation_stamp, version }), 400, "invalid_request");
+    }
+    await refusal(await abandon(shapes, { creation_stamp: shaped.creation_stamp, version: shaped.version, draft: shaped.draft }), 400, "invalid_request");
+    assert.equal(await abandoned(shapes), null);
   }));
 
 test("a failed first wallet step can return a reloaded bonding draft to editing", { skip }, () =>
