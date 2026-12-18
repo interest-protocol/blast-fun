@@ -32,6 +32,8 @@ import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/
 import type { LaunchStepPlan } from "@blast/server/modules/social/launch/store.ts";
 import { createPostQuantumPublisher, readWorkerHandoff, readWorkerPublication } from "./post-quantum.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
+import { socialTradeChain, socialTradeQuoteKey, socialTradeRouter } from "@blast/server/modules/social/trades/runtime.ts";
 
 const RULES_TTL_MS = 60_000;
 
@@ -227,6 +229,8 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         return { reservation_id: sponsored.reservation_id, transaction_bytes: sponsored.transaction_bytes };
       },
       database,
+      // Pay-any-coin for `create_launch`: the trade routes' router, mainnet node and quote key.
+      routedPayment: { router: () => socialTradeRouter(), chain: socialTradeChain, quoteKey: () => socialTradeQuoteKey(), blastWallet: blastWalletOf },
     });
   });
 }

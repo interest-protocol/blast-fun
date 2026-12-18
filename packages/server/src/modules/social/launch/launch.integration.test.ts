@@ -12,7 +12,7 @@ import { SimulationError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
-import { toBase64, toHex } from "@mysten/sui/utils";
+import { normalizeStructTag, toBase64, toHex } from "@mysten/sui/utils";
 import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -43,6 +43,9 @@ import { migrationManifest } from "../../../../../core/test/fixtures/modules/lau
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { uuid } from "../../../../../core/test/kit.ts";
+import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
+import { balanceKey, replayRouter, TEST_BLAST_FEE } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
+import { launchTradeChain, routedQuote } from "../../../../test/fixtures/modules/social/launch/routed-fixtures.ts";
 
 /**
  * `/launch`'s draft routes over migration 0148 as the web runtime role
@@ -2533,4 +2536,115 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
     assert.deepEqual(executions, ["publication", "refund"]);
     assert.deepEqual(await ok(await attempt()), { refunded: true });
     assert.deepEqual(executions, ["publication", "refund"]);
+  }));
+
+test("a Blast wallet pays its first buy from another coin; other steps and wallets cannot, and an expired unsubmitted plan is replaced", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const usdc = normalizeStructTag(CREATE_QUOTE_TYPE);
+    const sui = normalizeStructTag(CREATE_SUI_QUOTE_TYPE);
+    const wal = normalizeStructTag(`0x${"a".repeat(64)}::wal::WAL`);
+    const rules = { ...RULES, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], cetus_tiers: { ...RULES.cetus_tiers, [CREATE_QUOTE_TYPE]: [[200, 10_000] as [number, number]] } };
+    const key = tradeQuoteKey("social-launch-routed-test-pepper-0123456789");
+    let now = Date.now();
+    let blast: string | null = KAI.wallet;
+    const balances: Record<string, bigint> = {};
+    // A fresh chain per read, so each one sees the balances as the test has set them.
+    let chain = launchTradeChain();
+    const currentChain = () => (chain = launchTradeChain({ balances: { ...balances } }));
+    const quoteId = async (inCoin = wal) => sealTradeQuote(key, await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now }));
+    const sponsoredKinds: Transaction[] = [];
+    const statusAsks: boolean[] = [];
+    let reservations = 0;
+    const budget = 100_000_000n;
+    const routes = make({
+      rules: async () => rules,
+      routedPayment: { router: () => replayRouter(undefined, TEST_BLAST_FEE).router, quoteKey: () => key, blastWallet: async () => blast, now: () => now, chain: currentChain },
+      async sponsorCreation({ sender, transaction }) {
+        sponsoredKinds.push(transaction);
+        const cosigned = new Transaction();
+        cosigned.setSender(sender);
+        cosigned.setGasOwner(MIRA.wallet);
+        cosigned.setGasPrice(1_000 + reservations);
+        cosigned.setGasBudget(1_000_000n);
+        cosigned.setGasPayment([{ objectId: OBJECT("f1"), version: "7", digest: DIGEST }]);
+        return { reservation_id: uuid(0x900 + ++reservations), transaction_bytes: toBase64(await cosigned.build()) };
+      },
+      // The production mapping for a sponsored plan nobody submitted: revoking it fails it.
+      publicationStatus: async (_saved, _creator, _accountKey, revoke = false) => {
+        statusAsks.push(revoke);
+        return revoke ? "failed" : "pending";
+      },
+      preparePublication: async (transaction) => {
+        transaction.setGasBudget(budget);
+        return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST };
+      },
+    });
+    const coin = { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } };
+    const registration = { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } };
+
+    const id = uuid(0x140);
+    const draft = await finishedDraft(routes, png, id, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
+    const publish = (json: Record<string, unknown>) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, creator: KAI.wallet, fee: "sponsored", ...json },
+    }), testClient());
+
+    // A quote is for the creation step only.
+    const early = await refusal(await publish({ step: "publish_coin", first_buy_quote_id: await quoteId() }), 400, "invalid_request");
+    assert.equal(early.field, "first_buy_quote_id");
+    await ok<LaunchPublishPlan>(await publish({ step: "publish_coin" }));
+    await refusal(await publish({ step: "register_currency", coin: registration, fee_quote_id: await quoteId() }), 400, "invalid_request");
+    await ok<LaunchPublishPlan>(await publish({ step: "register_currency", coin: registration }));
+
+    // Another wallet of the account, or none, cannot route.
+    blast = MIRA.wallet;
+    const external = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 400, "invalid_request");
+    assert.deepEqual([external.field, external.reason], ["creator", "blast_wallet_only"]);
+    blast = KAI.wallet;
+
+    // The quote's input is what is weighed, read from the trade chain.
+    const routed = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 409, "insufficient_first_buy");
+    assert.equal(routed.payment_coin, wal);
+    const quoted = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: wal, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+    balances[balanceKey(KAI.wallet, wal)] = quoted.amountIn;
+
+    const first = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }));
+    const firstReservation = first.steps[0].sponsorship?.reservation_id;
+    assert.ok(firstReservation);
+    const built = sponsoredKinds.at(-1)!.getData();
+    assert.ok(built.commands.some((command) => command.MoveCall?.function === "confirm_swap_v3"), "the swap is in the sponsored transaction");
+    assert.ok(built.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
+    assert.ok(!JSON.stringify(built.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
+    assert.ok(chain.log.some((entry) => entry.kind === "simulate"), "the whole step was dry-run before it was sponsored");
+    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; plan: LaunchPublishPlan } }>(
+      "SELECT publication->'steps'->'create_launch' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
+    assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
+
+    // Before its quote expires the plan is the answer, with or without a quote, and nothing is revoked.
+    statusAsks.length = 0;
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })), first);
+    assert.deepEqual(statusAsks, [false]);
+
+    // After it, the unsubmitted plan is revoked and a fresh quote builds the next one.
+    now += 21_000;
+    statusAsks.length = 0;
+    const next = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }));
+    assert.deepEqual(statusAsks, [true]);
+    assert.notEqual(next.steps[0].sponsorship?.reservation_id, firstReservation);
+    assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
+    assert.equal((await storedStep()).plan.steps[0].sponsorship?.reservation_id, next.steps[0].sponsorship?.reservation_id);
+
+    // A wallet-paid creation that routes from SUI keeps that SUI and the step's gas.
+    const walletId = uuid(0x141);
+    const walletDraft = await finishedDraft(routes, png, walletId, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
+    const walletPublish = (json: Record<string, unknown>) => routes.publish.POST(request(KAI.did, path(walletId, "/publish"), {
+      method: "POST", json: { version: walletDraft.version, creator: KAI.wallet, fee: "wallet", ...json },
+    }), testClient());
+    await ok<LaunchPublishPlan>(await walletPublish({ step: "publish_coin" }));
+    await ok<LaunchPublishPlan>(await walletPublish({ step: "register_currency", coin: registration }));
+    const fromSui = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: sui, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+    balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget - 1n;
+    await refusal(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }), 409, "insufficient_gas");
+    balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget;
+    const paid = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }));
+    assert.equal(paid.steps[0].sponsorship, undefined);
   }));
