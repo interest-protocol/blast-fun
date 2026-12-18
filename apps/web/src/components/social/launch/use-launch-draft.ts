@@ -32,6 +32,7 @@ import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -271,7 +272,13 @@ export function useFreshLaunchReset(api: Api): () => void {
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;
-        const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
+        // A held save conflict resets over the newer save, as its banner offers; otherwise a draft saved since is kept.
+        const answer = await abandonUnlessSavedSince((version) => draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp, version)), old.saveConflict ? undefined : old.version);
+        if (answer.status === "refused" && answer.code === "draft_conflict") {
+          if (scope()) await reloadAfterAbandonConflict({ symbol: old.draft.symbol, blankId, stillCurrent: scope, toast, read: () => draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId)),
+            open: (body) => { reopenLiveLaunchDraft({ ...old, saveConflict: false, staleDraft: false, dirty: false }, blankId); return adoptLaunchDraft(body, "read"); } });
+          return;
+        }
         // The coin landed after this page last read the draft: its launch stays, and retrying cannot change that.
         if (answer.status === "refused" && answer.code === "draft_published") {
           if (!scope()) return;

@@ -59,9 +59,9 @@ export function fetchLaunchDrafts(options: LaunchApiOptions): Promise<LaunchApiR
   return call(options, draftPath(SOCIAL_LAUNCH_DRAFTS_PATH), { method: "GET" }, launchDraftListSchema);
 }
 
-export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string) {
+export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string, version?: number) {
   return call(options, draftPath(socialLaunchDraftPath(draftId)), {
-    method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}) },
+    method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}), ...(version ? { version } : {}) },
   }, launchDraftAbandonedSchema);
 }
 
