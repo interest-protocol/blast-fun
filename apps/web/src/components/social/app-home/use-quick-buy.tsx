@@ -21,6 +21,9 @@ import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignIn
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
+import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
+import { amountWithSymbol } from "../coins/pay-route";
+import type { TradeKit } from "../trade/trade-kit";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
@@ -44,7 +47,7 @@ function warmCurveBuy() {
 
 /** Only an affordable, signing row with a known balance can preload its route code. */
 export function quickBuyPill(buy: RowBuy | null) {
-  if (!buy || !buy.pill.enough || buy.pill.held == null || !buy.pill.signs) return buy?.pill ?? null;
+  if (!buy || (!buy.pill.enough && !buy.pill.routes) || buy.pill.held == null || !buy.pill.signs) return buy?.pill ?? null;
   return { ...buy.pill, onIntent: buy.route === "curve" ? warmCurveBuy : warmTrade };
 }
 
@@ -66,6 +69,27 @@ function quickBuyError(id: string, text: string, code: string) {
 function shortPillError(buy: RowBuy) {
   if (Number(buy.pill.amount) > 0) quickBuyError("quick-buy-amount", `Not enough ${buy.pill.coin}.`, "insufficient_balance");
   else quickBuyError("quick-buy-amount", "Set a Quick Buy amount.", "invalid_amount");
+}
+
+/**
+ * A ⚡ on a pool coin whose Quick Buy coin was short: read the wallet again, then pay the Quick Buy
+ * coin after all, or the other base coin at the router's price for the Quick Buy amount, or open
+ * the trade sheet on the one coin that could pay.
+ */
+async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): Promise<QuickBuyOutcome> {
+  if (!kit?.signedIn || !job.isCurrentViewer()) return { kind: "fallback" };
+  try {
+    const wallet = await readQuickWallet(kit, buy);
+    if ("failed" in wallet) return { kind: "failed", message: wallet.failed };
+    const plan = await quickBaseRoute(kit, buy, wallet, (coin, atoms) => reviewAction(buy, coin, atoms));
+    if (plan.kind === "failed" || plan.kind === "review") return plan;
+    if (plan.kind === "direct") return await quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress);
+    const { coin, atoms } = plan;
+    const outcome = await quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms });
+    return outcome.kind === "ok" ? { ...outcome, paid: amountWithSymbol(atoms, coin.decimals, coin.symbol) } : outcome;
+  } catch {
+    return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again." };
+  }
 }
 
 /**
@@ -110,6 +134,12 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       quickBuyError(`quick-buy:${job.key}`, "Quick Buy unavailable. Use Swap.", "quick_buy_unavailable");
       return;
     }
+    if (outcome.kind === "review") {
+      // Only a coin a tap cannot route on its own could pay: the trade sheet shows the route first.
+      kitToast({ tone: "neutral", text: outcome.message, wrapText: true }, { id: `quick-buy:${job.key}` });
+      if (!run("openTrade", encodeTradeAction(outcome.action)) && job.href) router.push(job.href);
+      return;
+    }
     if (outcome.kind === "failed" || outcome.kind === "cancelled") {
       kitToast({ tone: outcome.kind === "failed" ? "err" : "neutral", text: outcome.message }, { id: `quick-buy:${job.key}` });
       return;
@@ -122,9 +152,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       top: job.source === "board",
       status: outcome.sent ? "pending" : "confirmed",
       digest: outcome.digest,
-      paid: `${job.buy.amount} ${job.buy.pill.coin}`,
+      paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
     });
-  }, [dispatch, showReceipt]);
+  }, [dispatch, showReceipt, run, router]);
 
   // A wallet that checks out (a background recheck, or a link made elsewhere) retires any reconnect
   // or sign-in-again notice: it no longer describes the trader's wallet.
@@ -195,6 +225,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       signedIn: viewer.signedIn,
       busy: quickBuys.read().busy.has(coin.key) || active.current.has(key),
       enough: buy.pill.enough,
+      routes: buy.pill.routes === true,
       join: buy.route === "join",
       walletPending,
       wallet: Boolean(walletAddress),
@@ -240,10 +271,10 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (!walletAddress) return;
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer() };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer(), href: coin.href };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
-      void quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress).then((outcome) => onSettled(job, outcome));
+      void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));
       return;
     }
     setJobs((current) => [...current, job]);

@@ -76,7 +76,8 @@ const routes: readonly PrivateRouteContract[] = [
     id: "social.launch.publish",
     method: "POST",
     path: SOCIAL_LAUNCH_PUBLISH_PATH,
-    maxBodyBytes: 4096,
+    // `LAUNCH_PUBLISH_BODY_LIMIT_BYTES`: room for two sealed trade quote ids on `create_launch`.
+    maxBodyBytes: 12_288,
     resourceClass: "provider-heavy",
     workBudgetMs: 120_000,
   },

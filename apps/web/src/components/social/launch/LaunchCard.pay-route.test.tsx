@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import type { SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+
+const { document } = installTestDom();
+const { LaunchCard } = await import("./LaunchCard");
+const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
+
+test("a Blast wallet short of its first buy reviews the swap's two amounts; any other wallet keeps “Add X to continue”", async (t) => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { SUI_COIN_TYPE, USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
+  const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
+  const { SocialViewerProvider } = await import("../SignInGate");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient({ queries: { retryDelay: 0 } });
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6_500, pool_fee_meme_bps: 5_000, pool_fee_quote_bps: 1_500,
+    quotes: [CREATE_SUI_QUOTE_TYPE, USDC_COIN_TYPE], cetus_tiers: {}, bluefin_options: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 },
+  };
+  const base = initialLaunchState({ rules, publish: { available: true, reasons: [] } });
+  const address = "0x" + "1".repeat(64);
+  let sui = 30_000_000_000n;
+  const quotes: SocialTradeQuoteRequest[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://blast.fun");
+    if (url.pathname.endsWith("/trades/quote")) {
+      const body = JSON.parse(String(init?.body)) as SocialTradeQuoteRequest;
+      quotes.push(body);
+      // SUI at $2.50: 400 SUI atoms per USDC atom.
+      return Response.json(fixtureRoutedQuote(body, { num: 1n, den: 400n }, { nowMs: Date.now() }));
+    }
+    const coin = url.searchParams.get("balance_coin");
+    if (coin === SUI_COIN_TYPE) return Response.json({ address, coin_type: coin, atoms: String(sui), as_of_ms: 1 });
+    if (coin === USDC_COIN_TYPE) return Response.json({ address, coin_type: coin, atoms: "0", as_of_ms: 1 });
+    if (url.pathname.endsWith("/me/wallet") && !url.search) {
+      const wallet = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
+      return Response.json({
+        ...wallet, address,
+        coins: wallet.coins.map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : held),
+      });
+    }
+    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+  });
+  const token = async () => "token";
+  const draft = { ...base.draft, name: "Pip", symbol: "PIP", quote_type: USDC_COIN_TYPE, first_buy: 50 };
+  async function show(change: Partial<typeof base> = {}) {
+    const state = {
+      ...base, accountId: "creator", draftId: "draft", phase: "ready" as const, networkFees: "wallet" as const, selfAddress: address,
+      draft, logoUrl: "https://example.com/logo.png", ...change,
+    };
+    launchStore.reset(state);
+    await rerender();
+  }
+  async function rerender() {
+    await act(async () => {
+      const live = launchStore.get();
+      root.render(withQueryClient(client,
+        <SocialViewerProvider signedIn getAccessToken={token}>
+          <LaunchCard form={{ state: live, issues: issuesOf(live), rules: live.rules! }} onLogo={() => undefined} />
+        </SocialViewerProvider>,
+      ));
+    });
+    await act(async () => settleQueries(client));
+  }
+  /** The review's plan answered (past its debounce and its quote), or the state that never got there. */
+  async function planned() {
+    try {
+      await waitFor(() => { const route = launchStore.get().payRoute; return route && route.status !== "loading"; }, "the launch payment plan", 10_000);
+    } catch (error) {
+      const { payRoute, walletSigner } = launchStore.get();
+      throw new Error(`${(error as Error).message}: ${JSON.stringify({ payRoute: payRoute?.status ?? null, walletSigner, quotes: quotes.length, text: container.textContent })}`);
+    }
+    await rerender();
+  }
+  const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
+
+  // A wallet session (or an unknown signer) keeps today's way: add the coin.
+  for (const walletSigner of ["wallet", null] as const) {
+    await show({ walletSigner });
+    assert.equal(button().textContent, "Add funds");
+    assert.match(container.textContent!, /Add 50 USDC to continue/);
+    assert.equal(container.querySelector("[data-routed]"), null);
+  }
+  assert.equal(quotes.length, 0, "only a Blast wallet is quoted");
+
+  await show({ walletSigner: "privy" });
+  assert.match(container.textContent!, /Getting swap quotes…/);
+  await planned();
+  const routed = container.querySelector('[aria-label="Paid with other coins"]');
+  assert.ok(routed, "the review shows the swap");
+  assert.match(routed.textContent!.replace(/\u00a0/g, " "), /^First buy20\.\d+ SUI → 50 USDC$/);
+  assert.doesNotMatch(container.textContent!, /Add 50 USDC to continue/);
+  assert.notEqual(button().textContent, "Add funds");
+  assert.match(container.textContent!, /Unused gas and swap change stay in your wallet/);
+  assert.equal(quotes.length, 1);
+  assert.equal(quotes[0]!.in_coin, SUI_COIN_TYPE);
+  assert.equal(quotes[0]!.out_coin, USDC_COIN_TYPE);
+  assert.ok(quotes[0]!.amount_out !== undefined && BigInt(quotes[0]!.amount_out) >= 50_000_000n, "asked exact-out for at least the first buy");
+
+  // Too little SUI beside gas: the refusal names the figures, and adding funds stays the way on.
+  sui = 5_000_000_000n;
+  client.clear();
+  await show({ walletSigner: "privy" });
+  await planned();
+  assert.equal(button().textContent, "Add funds");
+  // Nothing was pressed, so the card never says "Nothing was sent"; its code line names the refusal.
+  assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Add 50 USDC to continue\./);
+  assert.match(container.textContent!, /Code: insufficient_balance\./);
+  assert.doesNotMatch(container.textContent!, /Nothing was sent/);
+
+  // Creator fees to an X account: the server needs that launch's digest and refuses a swap, so the card keeps today's way.
+  sui = 30_000_000_000n;
+  client.clear();
+  const asked = quotes.length;
+  await show({ walletSigner: "privy", draft: { ...draft, creator_fee_recipient: "@alice" } });
+  assert.equal(button().textContent, "Add funds");
+  assert.match(container.textContent!, /Add 50 USDC to continue/);
+  assert.equal(quotes.length, asked, "no quote for a launch the server would refuse");
+
+  // While a press is on its way the card holds its quotes.
+  await show({ walletSigner: "privy", sheetOpen: true, publishError: null });
+  assert.equal(launchStore.get().payRoute, undefined);
+  assert.equal(quotes.length, asked);
+
+  // A paused launch whose fresh quote is over 3% dearer than its press goes back to the figures.
+  const pressed = {
+    fee: "none" as const, firstBuy: "routed" as const, spentSui: 19_000_000_000n,
+    routes: [{ leg: "first_buy" as const, field: "first_buy_quote_id" as const, pay: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, amountIn: 19_000_000_000n,
+      lands: { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 }, need: 50_000_000n, minOut: 50_000_000n, quoteId: "q1.pressed_quote_aaaaaa", expiresAtMs: 1 }],
+  };
+  await show({ walletSigner: "privy", publishing: true, pressedRoute: pressed, publishError: "Launching was cancelled in your wallet." });
+  await planned();
+  assert.equal(launchStore.get().reviewAgain, true);
+  await show({ walletSigner: "privy", publishing: true, pressedRoute: { ...pressed, routes: [{ ...pressed.routes[0]!, amountIn: 20_000_000_000n }] }, publishError: "Launching was cancelled in your wallet." });
+  await planned();
+  assert.notEqual(launchStore.get().reviewAgain, true, "within 3% of the press, it resumes as pressed");
+});

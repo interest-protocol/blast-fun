@@ -588,6 +588,8 @@ export type TradeAction = Readonly<{
   pay?: "sui" | "usdc";
   /** Home's quick buy: the saved max slippage, in basis points. */
   slippageBps?: number;
+  /** The wallet coin a Buy pays with (its wallet key), when the ⚡'s own coin is short and only this one covers. */
+  payKey?: string;
 }>;
 
 export function encodeTradeAction(action: TradeAction): string {
@@ -616,11 +618,12 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
 }
 
 /** Home's quick-buy extras on a Buy: each kept only when valid. */
-function quickBuyOf(value: Record<string, unknown>): Pick<TradeAction, "amount" | "pay" | "slippageBps"> {
+function quickBuyOf(value: Record<string, unknown>): Pick<TradeAction, "amount" | "pay" | "slippageBps" | "payKey"> {
   const amount = typeof value.amount === "string" && /^\d{1,12}(\.\d{1,9})?$/.test(value.amount) ? value.amount : undefined;
   const pay = value.pay === "sui" || value.pay === "usdc" ? value.pay : undefined;
   const slippage = Number.isSafeInteger(value.slippageBps) ? value.slippageBps as number : 0;
-  return { ...(amount ? { amount } : {}), ...(pay ? { pay } : {}), ...(slippage > 0 && slippage <= 5_000 ? { slippageBps: slippage } : {}) };
+  const payKey = typeof value.payKey === "string" && value.payKey.length > 0 && value.payKey.length <= 512 ? value.payKey : undefined;
+  return { ...(amount ? { amount } : {}), ...(pay ? { pay } : {}), ...(slippage > 0 && slippage <= 5_000 ? { slippageBps: slippage } : {}), ...(payKey ? { payKey } : {}) };
 }
 
 function optional(value: unknown, type: "string" | "boolean"): boolean {
@@ -636,7 +639,7 @@ export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: str
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */
 export function salePair(action: TradeAction): SwapPair {
   const key = saleKey(action);
-  return action.side === "sell" ? { in: key, out: "usdc" } : { in: action.pay ?? "usdc", out: key };
+  return action.side === "sell" ? { in: key, out: "usdc" } : { in: action.payKey ?? action.pay ?? "usdc", out: key };
 }
 
 /**

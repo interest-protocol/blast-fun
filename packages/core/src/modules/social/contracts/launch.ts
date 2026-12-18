@@ -39,6 +39,14 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  *   the same two codes. A step already saved for this version is answered
  *   from the draft before either check, so a retry never refuses bytes the
  *   creator can still submit.
+ *   `create_launch` also takes optional `fee_quote_id` and
+ *   `first_buy_quote_id` (sealed `POST /api/social/trades/quote` ids) from
+ *   the account's Blast wallet: the step swaps the quoted coin into the
+ *   creation fee's SUI and the first buy's quote coin inside the same
+ *   transaction. With a SUI quote coin both amounts are SUI, so one quote
+ *   pays both: `first_buy_quote_id` when there is a first buy (its minimum
+ *   covers the fee and the first buy), else `fee_quote_id`. Every other step,
+ *   and any other wallet, is `400 invalid_request`. The response is unchanged.
  * - `POST /api/social/me/launches/{id}/published` `{ launch_id }`: records
  *   the launch the draft became; once only.
  * - With `launch_recovery=1` a draft answers `recovery` and the list answers
@@ -82,6 +90,13 @@ export const socialLaunchDraftPublishedPath = (id: string): string => `${socialL
 
 /** A save body is at most 16 KiB (32 recipients with labels fit in about 6 KiB). */
 export const LAUNCH_DRAFT_BODY_LIMIT_BYTES = 16 * 1_024;
+/** A publish body is at most 12 KiB: two sealed trade quote ids of up to 3,000 characters each fit with room to spare. */
+export const LAUNCH_PUBLISH_BODY_LIMIT_BYTES = 12 * 1_024;
+/** The optional pay-any-coin fields of a `create_launch` publish body: sealed trade quote ids. */
+export const LAUNCH_PUBLISH_QUOTE_FIELDS = ["fee_quote_id", "first_buy_quote_id"] as const;
+export type LaunchPublishQuoteField = (typeof LAUNCH_PUBLISH_QUOTE_FIELDS)[number];
+/** A quote id's shape; whether it opens, and for whom, is the server's to judge. */
+export const launchPublishQuoteIdSchema = z.string().regex(/^q1\.[A-Za-z0-9_-]{16,2997}$/);
 /** The editable draft quota and maximum recent draft results. */
 export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
