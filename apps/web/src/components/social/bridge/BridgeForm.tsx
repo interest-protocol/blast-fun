@@ -70,7 +70,7 @@ import { BridgeQuoteLoading, BridgeQuoteSummary, type BridgeQuoteDetails } from 
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { clearEvmSubmission, evmSubmission, readEvmSubmission, withEvmSubmissionLock } from "./evm-submission.ts";
 import { BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
-import { isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
+import { announceSendRecords, isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
 import { SourceTokenPicker } from "./SourceTokenPicker.tsx";
 import { readSolanaSubmission, solanaSubmissionSignature, withSolanaSubmissionLock } from "./solana-submission.ts";
 import type { SourceKind } from "./source-wallets.ts";
@@ -556,7 +556,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   // Only the person can say what their wallet did. The lock refuses while a card still waits on that wallet.
   // The amount clears, so another send is typed again and a double press cannot make one.
   const checkedWallet = (address: string, saved: string) => run(() => withEvmSubmissionLock(address, async () => {
-    if (readEvmSubmission(address) !== saved) return;
+    // A newer send than the card shows (another tab's, its storage event not here yet): keep it held and draw it now.
+    if (readEvmSubmission(address) !== saved) return announceSendRecords();
     clearEvmSubmission(address);
     onSent();
   }));
