@@ -2178,13 +2178,14 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     assert.equal(oneRow?.top_holders.share_bps, 3_000);
     const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
     assert.deepEqual([oneStats?.top10_bps, oneStats?.dev], [3_000, null], "an ecosystem coin: Top 10 of the node supply, no dev");
-    // Its holders list (the coin page's Holders panel) has the same holders and shares, not a 404.
+    // Its holders list (the coin page's Holders panel) is not a 404 and keeps the listed service wallets:
+    // they hold the coin (as blast-infra's holder list has them); only the concentration figures leave them out.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["3000000000", 2_000], ["1500000000", 1_000]]);
-    // Until the reader may read the services view (today in production), the reads are as before: the treasury counts.
+    assert.deepEqual(oneHolders.holders.map((holder) => holder.balance), ["4500000000", "3000000000", "1500000000", "1000000000"]);
+    // Until the reader may read the services view (today in production), the figures are as before: the treasury counts.
     await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
-    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(unlisted.holders.map((holder) => holder.balance), ["4500000000", "3000000000", "1500000000", "1000000000"]);
+    const unlisted = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}`), "home-coins-page");
+    assert.deepEqual(unlisted.coins[0]?.top_holders.holders.map((holder) => holder.share_bps)[0], 3_000, "the treasury, 4.5 of 15, is the largest again");
     await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");

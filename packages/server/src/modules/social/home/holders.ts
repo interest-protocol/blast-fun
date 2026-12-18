@@ -54,7 +54,7 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  * (`HomeHoldersPage`, `contracts/coin-market.ts`).
  *
  * - **Holders** are Home's (`readTopHolders`): `chain_read_v1.coin_balances`
- *   now, the sale's object, pools and listed service wallets left out. An account that shares its
+ *   now, the sale's object and pools left out. An account that shares its
  *   portfolio is one holder, its named wallets summed; every other wallet is
  *   a holder of its own.
  * - **Basis** is the portfolio's rule (`portfolio/cost-basis.ts`, R3-32: the
@@ -574,7 +574,9 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    readTopHolders(db, [facts], bounds, holderPageSize(limit, context.afterRank), context.afterRank, true),
+    // The list keeps listed service wallets (they hold the coin, and blast-infra's holder list keeps them too);
+    // only the concentration figures (Top 10, Largest) leave them out.
+    readTopHolders(db, [facts], { ...bounds, hasWalletServices: false }, holderPageSize(limit, context.afterRank), context.afterRank, true),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
