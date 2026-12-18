@@ -413,19 +413,21 @@ function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
   if (!coin.sale) return <span className={styles.figs} />;
   const exactAmount = (atoms: string) => {
     const amount = exactAtoms(atoms, coin.quote.decimals);
-    return amount === null ? "Unavailable" : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
+    return amount === null ? null : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
   };
+  const raised = exactAmount(coin.sale.raised);
+  const target = exactAmount(coin.sale.raise_target);
   return (
     <span className={styles.figs}>
       <span className={styles.figTop}>
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
-        <CopyValue
+        {raised === null ? (sale.raised ?? "—") : <CopyValue
           label="amount raised"
-          value={exactAmount(coin.sale.raised)}
-          description={`Target ${exactAmount(coin.sale.raise_target)}`}
+          value={raised}
+          description={target === null ? undefined : `Target ${target}`}
         >
           {sale.raised ?? "—"}
-        </CopyValue>
+        </CopyValue>}
       </span>
       <span className={styles.figSub}>of {sale.target ?? "an unknown target"}</span>
     </span>

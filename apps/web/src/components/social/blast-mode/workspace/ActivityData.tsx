@@ -446,7 +446,8 @@ function ActivityAmount({ quote }: Readonly<{ quote: HomeActivityStreamEvent["qu
     return (
       <CopyValue
         label="USD at event"
-        value={`${quote.usd} USD${quote.usd_complete ? "" : " priced subtotal"} · ${exactQuote}`}
+        value={`${quote.usd} USD`}
+        description={`${quote.usd_complete ? "" : "Priced subtotal · "}${exactQuote}`}
       >
         {quote.usd_complete ? usdFigure(quote.usd, quote.atoms) : partialUsdFigure(quote.usd, quote.atoms)}
       </CopyValue>

@@ -10,4 +10,4 @@
 .now { position: absolute; width: 0.5625rem; height: 0.5625rem; background: var(--pink); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .dates { position: absolute; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; color: var(--muted); font-size: 0.625rem; pointer-events: none; }
 @media (pointer: coarse) { .markTrigger { min-width: 44px; min-height: 44px; } }
-.markTrigger:focus-visible { outline: .125rem solid var(--focus-color); border-radius: 50%; }
+.markTrigger:focus-visible { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: .125rem; border-radius: 50%; }

@@ -357,7 +357,7 @@ function HoldingRow({
           <dt>Share</dt>
           <dd>
             <CopyValue
-                label={`${holding.symbol} share of supply`}
+                label={`${holding.symbol} share of holdings`}
                 value={`${(holding.share_bps / 100).toFixed(2)}%`}
               >
                 {shareText(holding.share_bps)}

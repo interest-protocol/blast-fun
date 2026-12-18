@@ -162,21 +162,16 @@ export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
   hidden: boolean;
   showThesis: boolean;
 }>) {
+  // The marker's face is the trigger, not the glass note, so it keeps its own fill.
+  const face = mark.person
+    ? <Avatar callsign={mark.person.callsign ?? mark.who} src={mark.person.avatar_url} size={26} />
+    : <span className={styles.wallet} />;
+  const thesis = mark.why && showThesis ? <span className={styles.thesis} aria-hidden="true" /> : null;
   return (
     <KitPopover>
       <KitPopoverTrigger className={styles.markTrigger} openOnHover aria-label={`Funding commitment: ${markText(mark, hidden)}`}>
-        {mark.person ? (
-          <Avatar
-            callsign={mark.person.callsign ?? mark.who}
-            src={mark.person.avatar_url}
-            size={26}
-          />
-        ) : (
-          <span className={styles.wallet} />
-        )}
-        {mark.why && showThesis ? (
-          <span className={styles.thesis} aria-hidden="true" />
-        ) : null}
+        {face}
+        {thesis}
       </KitPopoverTrigger>
       <KitPopoverNote side="top" align="start">{markText(mark, hidden)}</KitPopoverNote>
     </KitPopover>
