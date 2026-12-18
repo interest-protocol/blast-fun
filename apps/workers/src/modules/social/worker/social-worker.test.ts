@@ -95,6 +95,29 @@ test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the default worker registers w
   }
 });
 
+test("SOCIAL_NOTIFY_COIN_ACTIONS=1 adds the coin action steps after the existing notification steps, and transfers only with SOCIAL_NOTIFY_TRANSFERS=1", async () => {
+  const { openSocialWorker } = await import("./main.ts");
+  const base = {
+    BLAST_SOCIAL_ENABLED: "true",
+    WATCHER_DATABASE_URL: "postgresql://blast_watcher:unused@127.0.0.1:9/none",
+    BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: "0".repeat(64),
+    SOCIAL_NOTIFY_COIN_ACTIONS: "1",
+  };
+  const notifySteps = async (environment: Record<string, string>) => {
+    const { worker, close } = openSocialWorker(environment, { log: () => undefined });
+    try {
+      return worker.steps.filter((step) => step.startsWith("notify-"));
+    } finally {
+      await close();
+    }
+  };
+  const existing = ["notify-curve-trades", "notify-graduations", "notify-bond-buyers", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls"];
+  const coin = ["notify-coin-trades", "notify-coin-graduations", "notify-launch-actions", "notify-vesting"];
+  assert.deepEqual(await notifySteps(base), [...existing, ...coin, "notify-retention"]);
+  assert.deepEqual(await notifySteps({ ...base, SOCIAL_NOTIFY_TRANSFERS: "1" }), [...existing, ...coin, "notify-transfers", "notify-retention"]);
+});
+
 test("team mode: BLAST_SOCIAL_ENABLED=team runs the worker as true (it serves no pages); other spellings stay disabled", async () => {
   const { runSocialWorker } = await import("./main.ts");
   for (const flag of [undefined, "false", "TRUE", "TEAM", "team "]) {

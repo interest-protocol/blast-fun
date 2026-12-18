@@ -1,4 +1,4 @@
-import { bxUsd, dollarsText, fillPercent, px, qm, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
+import { atomsValue, bxUsd, countWords, dollarsText, fillPercent, px, qm, qty, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { saleLifecycleAt } from "@blast/core/modules/social/contracts/presales.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
@@ -153,13 +153,88 @@ function fillLines(row: NotificationRow, name: string, youHave: string | null): 
   return { title, sub: [youHave ?? filled, left].filter(Boolean).join(" · ") };
 }
 
+/** A figure the write recorded as text, or null. */
+function text(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/** `atoms` of a coin with `decimals` (`18,400`, `2.1M`), or null when the write could not record either. */
+function amountOf(atoms: unknown, decimals: unknown): string | null {
+  const value = typeof decimals === "number" ? atomsValue(text(atoms), decimals) : null;
+  return value === null || !Number.isFinite(value) || value <= 0 ? null : qty(value);
+}
+
+/** An amount of the row's coin with its symbol (`2.1M MRDN`), or null. */
+function coinAmount(row: NotificationRow): string | null {
+  const amount = amountOf(row.data.m, row.data.md);
+  if (amount === null) return null;
+  return row.coin_symbol ? `${amount} ${row.coin_symbol}` : amount;
+}
+
+/** The creator fees a claim took (`12.5 SUI`), or null when the write could not record them. */
+function feesOf(row: NotificationRow): string | null {
+  const fees = amountOf(row.data.q, row.data.qd);
+  const symbol = text(row.data.qs);
+  return fees && symbol ? `${fees} ${symbol}` : fees;
+}
+
+/**
+ * Who acted on a coin: the person by their first name while the naming rule
+ * names them, else the coin's dev (a coin's follower gets its dev's actions
+ * whether or not the dev has a public Blast account), else the person
+ * followed: anything else reached the reader through an account follow.
+ */
+function coinActor(row: NotificationRow): string {
+  if (row.callsign) return first(row.display_name, row.callsign);
+  return row.data.dev === true ? "The dev" : "Someone you follow";
+}
+
+/** A coin trade: "bought" or "sold", in dollars at the trade's own time when the write had them. */
+function coinTradeTitle(row: NotificationRow, who: string, name: string): string {
+  const usd = text(row.data.usd) === null ? null : Number(row.data.usd);
+  const verb = row.data.side === "sell" ? "sold" : "bought";
+  const amount = usd !== null && Number.isFinite(usd) && usd > 0 ? `${bxUsd(usd)} of ` : "";
+  return `${who} ${verb} ${amount}${name}`;
+}
+
+/** What somebody did with a coin (`data.action`; none is a trade). What moved is its amount, else the coin. */
+function coinActionTitle(row: NotificationRow, who: string, name: string): string {
+  const what = coinAmount(row) ?? name;
+  switch (row.data.action) {
+    case "launch":
+      return `${who} launched ${name}`;
+    case "creator_fees": {
+      const fees = feesOf(row);
+      return fees ? `${who} claimed ${fees} in creator fees from ${name}` : `${who} claimed creator fees from ${name}`;
+    }
+    case "creator_caps":
+      return `${who} claimed the creator caps of ${name}`;
+    case "vest":
+      return `${who} locked ${what} in vesting`;
+    case "vest_claim":
+      return `${who} claimed ${what} from vesting`;
+    case "airdrop":
+      return `${who} airdropped ${what} to ${typeof row.data.n === "number" ? countWords(row.data.n, "wallet", "wallets") : "wallets"}`;
+    case "transfer":
+      return `${who} sent ${what} to another wallet`;
+    default:
+      return coinTradeTitle(row, who, name);
+  }
+}
+
+/**
+ * Something a person the reader follows, or a coin the reader follows, did
+ * (`follow`). On a coin: their why carries the second line when they wrote
+ * one; otherwise a named dev's row says whose dev they are, because a coin's
+ * follower may not know them.
+ */
 function followLines(row: NotificationRow, name: string, nowMs: number): NotificationLines {
   const usd = typeof row.data.usd === "string" && row.data.usd !== "" ? Number(row.data.usd) : null;
   const who = first(row.display_name, row.callsign);
   if (row.launch_id) {
-    const verb = row.data.side === "sell" ? "sold" : "bought";
-    const amount = usd !== null && Number.isFinite(usd) && usd > 0 ? `${bxUsd(usd)} of ` : "";
-    return { title: `${who} ${verb} ${amount}${name}`, sub: row.why ? `“${row.why}”` : "" };
+    const title = coinActionTitle(row, coinActor(row), name);
+    if (row.why) return { title, sub: `“${row.why}”` };
+    return { title, sub: row.callsign && row.data.dev === true && row.data.action !== "launch" ? `${name}’s dev` : "" };
   }
   // Dollars at the commit's own time, shared with the tape and ticker's grammar (R3-05).
   const title = usd !== null && Number.isFinite(usd) ? `${who} blasted ${bxUsd(usd)} into ${name}` : `${who} blasted into ${name}`;
