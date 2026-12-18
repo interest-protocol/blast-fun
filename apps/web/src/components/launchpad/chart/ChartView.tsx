@@ -442,7 +442,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
   const { controls, unitChoice } = view;
   const { range, interval } = controls;
   return <>
-    <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open}
+    <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open} data-interval-menu=""
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
       {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
@@ -463,7 +463,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         </fieldset>
         <fieldset>
           <legend>Candle size</legend>
-          <div className={styles.choices}>
+          <div className={styles.choices} data-interval-choices="">
             {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={interval === choice}
               onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</KitButton>)}
           </div>
@@ -1111,7 +1111,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   const live = controls.range === "live";
   const items = (every ? CHART_INTERVALS : offered).map(value => ({ value, label: value, disabled: every && !live && !shown.has(value) }));
   // In Live no interval is chosen, so no segment shows as picked.
-  return <span className={styles.intervalPicker} data-every={every || undefined} data-unset={live || undefined}>
+  return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
     <Seg aria-label="Candle interval" size={every ? "sm" : "lg"} tight items={items} value={controls.interval}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
@@ -1124,7 +1124,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
 function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartControls; onControls: (next: ChartControls, exact?: boolean) => void }>) {
   const live = controls.range === "live";
   const shown = new Set<string>(rangeIntervals(controls.range));
-  return <SelectField aria-label="Candle interval" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
+  return <SelectField aria-label="Candle interval" data-interval-menu="" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
     onChange={(event) => {
       const interval = CHART_INTERVALS.find(choice => choice === event.currentTarget.value);
       if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);
