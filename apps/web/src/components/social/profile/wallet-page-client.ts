@@ -16,7 +16,7 @@ export function walletPageQuery(address: string) {
     queryKey: queryKeys.wallets.read(address, "page"),
     queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPage(address, signal)),
     staleTime: PUBLIC_STALE_MS,
-    refetchInterval: (query) => query.state.data?.pnl ? 60_000 : false,
+    refetchInterval: (query) => query.state.data?.pnl && query.state.status !== "error" ? 60_000 : false,
     retry: false,
   });
 }

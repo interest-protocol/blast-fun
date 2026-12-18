@@ -60,12 +60,14 @@ export function createSocialWalletPageRoute({ kit, identity, chain, now = Date.n
       { name: SOCIAL_WALLET_PAGE_ROUTE, auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
       async (context) => {
         const address = walletAddressParameter(context.request);
-        const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage> => {
+        // A refusal is the intended answer, so it is thrown outside the timing and never counts as an error.
+        const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage | null> => {
           const owner = await readWalletOwner(identity(), address);
           if (owner.callsign !== null) return { address, callsign: owner.callsign, pnl: null };
-          if (owner.linked) throw new SocialRouteError("portfolio_private");
+          if (owner.linked) return null;
           return { address, callsign: null, pnl: await readWalletPnl(chain(), address, now()) };
         }, {}, { sampleRate: 0.1 });
+        if (body === null) throw new SocialRouteError("portfolio_private");
         return context.json(body);
       },
     ),
