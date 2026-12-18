@@ -43,9 +43,14 @@ test("Vesting loads as its Schedules list: the heading and the loaded schedule r
 
 test("Presale claims load as claim rows: the row's mark, two lines and a Claim-sized block, in the Claims list's classes", () => {
   const skeleton = renderToStaticMarkup(<ClaimRowsSkeleton classes={{ list: "claimsList", row: "claimsRow" }} />);
-  assert.equal(skeleton.match(/class="posRow claimsRow" data-compact=""/g)?.length, 2);
+  assert.equal(skeleton.match(/class="posRow claimsRow" data-compact="true"/g)?.length, 2);
   assert.match(skeleton, /class="pfList claimsList"/);
-  assert.match(skeleton, /class="posTop"><span class="mk skeleton"><\/span><span class="t"><b>/);
-  assert.match(skeleton, /class="skeleton claimSkeleton"/);
+  assert.match(skeleton, /class="posTop"><span aria-hidden="true" class="[^"]*markSkeleton"><\/span><span class="t"><b>/);
+  assert.match(skeleton, /class="[^"]*claimSkeleton"/);
+  assert.doesNotMatch(skeleton, /class="stepper"/, "a phone row has no stepper");
   assert.match(skeleton, /aria-label="Loading your holdings"/);
+  // A wide row carries the sale's stepper, as the loaded desktop row does.
+  const wide = renderToStaticMarkup(<ClaimRowsSkeleton compact={false} />);
+  assert.doesNotMatch(wide, /data-compact/);
+  assert.equal(wide.match(/<ol class="stepper">/g)?.length, 2);
 });

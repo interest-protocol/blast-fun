@@ -40,6 +40,8 @@
 .figures dd {
   margin: 0;
   min-width: 0;
+  /* One line height for every figure, so the larger Unclaimed shares Earned's and Claimed's baseline. */
+  line-height: 1.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
