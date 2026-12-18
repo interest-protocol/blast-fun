@@ -417,7 +417,7 @@ type Kind = "wins" | "losses";
  * Appends an older page without repeating a trade. A repeated cursor, or a page
  * with nothing new (a cycle), ends the history rather than loading forever.
  */
-function older(
+function appendOlder(
   page: Pick<SmartMoneyPage, "next" | "trades">,
   next: Pick<SmartMoneyPage, "next" | "trades">,
 ) {
@@ -519,7 +519,7 @@ export function History({
           ...prev,
           [filter]: {
             ...next,
-            ...older(page, next),
+            ...appendOlder(page, next),
           },
         }));
         setMore("ready");
