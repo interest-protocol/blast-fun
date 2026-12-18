@@ -57,16 +57,31 @@
 }
 
 /* Claim keeps its column whether or not there is one, so rows with and without it line up. */
+.feeClaim {
+  position: relative;
+  min-width: 0;
+}
+
+/* "1 of 2" hangs under Claim without growing the cell, so Claim stays put when it appears. */
 .feeClaim small {
-  display: block;
-  margin-block-start: 0.25rem;
+  position: absolute;
+  inset: 100% 0 auto;
+  margin-block-start: 0.125rem;
   color: var(--muted);
   font-size: 0.75rem;
   text-align: center;
 }
 
-.feeClaim {
-  min-width: 0;
+/* The sub line is one line whatever its length, so rows keep one height with or without a wallet tag. */
+.sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Earned and Claimed are always in view on wide screens: the label is plain text there, the toggle is for phones. */
+.more {
+  display: none;
 }
 
 .feeClaim > div {
@@ -79,8 +94,60 @@
 }
 
 @media (max-width: 760px) {
+  /* First read: what is waiting and Claim. Earned and Claimed open under it on a tap. */
   .fee {
     grid-template-columns: minmax(0, 1fr) 6.25rem;
+    row-gap: 0.5rem;
+    align-items: start;
+  }
+
+  /* Claim holds the top right; "1 of 2" sits under it in the flow so it never covers the amounts. */
+  .feeClaim {
+    align-self: start;
+  }
+
+  .feeClaim small {
+    position: static;
+    display: block;
+  }
+
+  .figures > [data-figure="outstanding"] {
+    order: -1;
+  }
+
+  .figures:not([data-open]) > :not([data-figure="outstanding"]) {
+    display: none;
+  }
+
+  .figures > :not([data-figure="outstanding"]) dd {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+
+  /* The Unclaimed label becomes its own toggle; its words keep the row's left edge. */
+  .wideLabel {
+    display: none;
+  }
+
+  .more {
+    display: inline-flex;
+    margin-inline-start: -0.5rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .more * {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .more > svg {
+    margin-inline-start: 0.25rem;
+  }
+
+  /* Figures and "All claimed" share the right edge with Claim. */
+  .figures dd {
+    text-align: end;
   }
 
   /* Three narrow columns would break amounts apart: on phones each figure is a line, label left, amounts right. */

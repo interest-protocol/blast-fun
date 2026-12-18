@@ -1,5 +1,7 @@
 "use client";
 
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { AmountUnit } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -42,6 +44,9 @@ function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residu
   };
 }
 
+/** The quotes Blast has logos for, by the symbol the earnings read carries. */
+const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
+
 function Amounts({
   amounts,
   row,
@@ -58,14 +63,14 @@ function Amounts({
       <span className="num">
         <span className={styles.quantity}>
           {hidden ? "••••" : earningAmount(amounts.meme, estimated)}
-        </span>{" "}
-        <span className={styles.symbol}>{row.symbol}</span>
+        </span>
+        <AmountUnit unit={{ id: row.presale_id, symbol: row.symbol, iconUrl: row.icon_url || null }} />
       </span>
       <span className="num">
         <span className={styles.quantity}>
           {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
-        </span>{" "}
-        <span className={styles.symbol}>{row.quote_symbol}</span>
+        </span>
+        <AmountUnit unit={{ id: row.vault_id, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
       </span>
     </span>
   );

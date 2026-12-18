@@ -154,9 +154,9 @@ test("OA-46: a coin's line counts rounds, and payouts only when not every round 
     ],
     new Map(),
   );
-  assert.equal(coinSub(kstl!, NOW), "Last 6 h ago · 12 payouts");
-  assert.equal(coinSub(lumn!, NOW), "Last 1 d ago · 7 payouts · 28 rounds");
-  assert.equal(coinSub(unknown!, NOW), "Last 2 d ago · 1 payout");
+  assert.equal(coinSub(kstl!, NOW), "6 h ago · 12 payouts");
+  assert.equal(coinSub(lumn!, NOW), "1 d ago · 7 payouts");
+  assert.equal(coinSub(unknown!, NOW), "2 d ago · 1 payout");
 });
 
 test("OA-45: paid and waiting coins are drawn; owed amounts split by delivery", () => {

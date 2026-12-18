@@ -26,8 +26,7 @@ import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
-import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import { AmountUnit as AmountUnitMark, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { ChevIcon } from "../profile/ProfileIcons";
 import {
   amountsText,
@@ -104,18 +103,7 @@ export function useRowContext(nowMs: number, hidden: boolean): RowContext {
   };
 }
 
-/** Which coin an amount is in: its logo when Blast has one (the coin's own icon, a known quote's brand), else its ticker. */
-type AmountUnit = Readonly<{ id: string; symbol: string; iconUrl?: string | null; coinType?: string }>;
-
-function Unit({ unit }: Readonly<{ unit: AmountUnit }>) {
-  if (!unit.iconUrl && !coinBrand(unit.coinType)) return <> {unit.symbol}</>;
-  return (
-    <span className={styles.unit}>
-      <CoinArtwork coinType={unit.coinType} fallbackId={unit.id} src={unit.iconUrl ?? null} size={16} />
-      <span className="sr-only">{unit.symbol}</span>
-    </span>
-  );
-}
+type AmountUnit = AmountUnitCoin;
 
 /** An amount's number without the ticker the text helpers end it with: the logo stands in for it. */
 function figure(text: string, symbol: string): string {
@@ -134,7 +122,7 @@ function AmountParts({ amounts, coin, quote, hidden }: Readonly<{ amounts: Rewar
       {parts.map((part, index) => (
         <span className={styles.part} key={part.key}>
           {index > 0 ? <span aria-hidden="true" className={styles.dot}>·</span> : null}+{part.text}
-          <Unit unit={part.unit} />
+          <AmountUnitMark unit={part.unit} />
         </span>
       ))}
     </span>
@@ -414,10 +402,10 @@ export function SummaryFigures({
       <div className={styles.fig}>
         <span>Received</span>
         <b className="num">{masked(grandText(coins), hidden)}</b>
-        <em>{anyUsd(coins) ? "At today’s prices" : "Prices not known yet"}</em>
+        {anyUsd(coins) ? null : <em>Prices not known yet</em>}
       </div>
       {last ? (
-        <div className={styles.fig}>
+        <div className={styles.fig} data-secondary="">
           <span>Last payout</span>
           <b>{whenText(last.atMs, nowMs)}</b>
           <em>{`${last.name} · Round ${last.round}`}</em>

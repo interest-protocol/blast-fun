@@ -10,12 +10,14 @@ import { watchClaimSettlement } from "#web/components/social/claim/claim-settlem
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from "react";
 
 import type { PendingCreatorClaim, Share, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { AmountUnit, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ClaimButton } from "#web/components/social/claim/ClaimButton.tsx";
 
@@ -48,19 +50,26 @@ function Pair({ meme, quote, row, hidden }: Readonly<{ meme: bigint; quote: bigi
   return (
     <span className={styles.amounts}>
       <span className="num">
-        <span className={styles.quantity}>{amount(meme, row.memeDecimals, hidden)}</span> <span className={styles.symbol}>{row.memeSymbol}</span>
+        <span className={styles.quantity}>{amount(meme, row.memeDecimals, hidden)}</span><AmountUnit unit={row.memeUnit} />
       </span>
       <span className="num">
-        <span className={styles.quantity}>{amount(quote, row.quoteDecimals, hidden)}</span> <span className={styles.symbol}>{row.quoteSymbol}</span>
+        <span className={styles.quantity}>{amount(quote, row.quoteDecimals, hidden)}</span><AmountUnit unit={row.quoteUnit} />
       </span>
     </span>
   );
 }
 
-type Units = Readonly<{ memeSymbol: string; memeDecimals: number | null; quoteSymbol: string; quoteDecimals: number | null }>;
+type Units = Readonly<{ memeSymbol: string; memeDecimals: number | null; quoteSymbol: string; quoteDecimals: number | null; memeUnit: AmountUnitCoin; quoteUnit: AmountUnitCoin }>;
 
-function unitsOf(row: Readonly<{ coin: string; quote: string; memeDecimals: number | null; quoteDecimals: number | null }> & Partial<{ symbol: string | null }>): Units {
-  return { memeSymbol: row.symbol ?? typeName(row.coin), memeDecimals: row.memeDecimals, quoteSymbol: quoteSymbol(row.quote), quoteDecimals: row.quoteDecimals ?? createQuoteOf(row.quote)?.decimals ?? null };
+function unitsOf(row: Readonly<{ coin: string; quote: string; memeDecimals: number | null; quoteDecimals: number | null }> & Partial<{ symbol: string | null; iconUrl: string | null }>): Units {
+  const memeSymbol = row.symbol ?? typeName(row.coin);
+  const quote = quoteSymbol(row.quote);
+  return {
+    memeSymbol, memeDecimals: row.memeDecimals, quoteSymbol: quote, quoteDecimals: row.quoteDecimals ?? createQuoteOf(row.quote)?.decimals ?? null,
+    // Logos stand in for tickers, one width each, so the figures line up.
+    memeUnit: { id: row.coin, symbol: memeSymbol, iconUrl: row.iconUrl ?? null, coinType: row.coin },
+    quoteUnit: { id: row.quote, symbol: quote, coinType: row.quote },
+  };
 }
 
 /** The words for a share's three figures, the same on the coin page's fees. */
@@ -129,23 +138,32 @@ function nextLedger(row: WalletLaunchReward): Readonly<{ share: LedgerShare; vau
 function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaunchReward; hidden: boolean; claiming: LaunchClaiming; wallet: string | null }>) {
   const units = unitsOf(row);
   const total = combined(row);
+  const [open, setOpen] = useState(false);
+  const figuresId = useId();
   const next = nextLedger(row);
   return (
     <div className={own.fee}>
       <Link className={styles.name} href={coinPagePath(row.coin)}>
-        <CoinMark coin={{ key: row.launchId, iconUrl: row.iconUrl ?? "", round: false, symbol: units.memeSymbol }} size={40} />
+        <CoinMark coin={{ key: row.launchId, coinType: row.coin, iconUrl: row.iconUrl ?? "", round: false, symbol: units.memeSymbol }} size={40} />
         <span>
           <b>{row.name ?? "Unnamed coin"}</b>
-          <span>
-            {units.memeSymbol} · {LIFECYCLE_LABELS[row.lifecycle]}
+          <span className={own.sub}>
+            {LIFECYCLE_LABELS[row.lifecycle]}
             {wallet ? <> · <span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
           </span>
         </span>
       </Link>
-      <dl className={own.figures}>
+      {/* On phones Unclaimed leads and Earned and Claimed wait behind a tap; desktop shows all three across the row. */}
+      <dl className={own.figures} data-open={open || undefined} id={figuresId}>
         {(["accrued", "claimed", "outstanding"] as const).map((figure) => (
           <div data-figure={figure} key={figure}>
-            <dt>{FIGURES[figure]}</dt>
+            <dt>
+              <span className={figure === "outstanding" ? own.wideLabel : undefined}>{FIGURES[figure]}</span>
+              {/* On phones the Unclaimed label is the tap that opens Earned and Claimed under it. */}
+              {figure === "outstanding" ? <DisclosureButton aria-controls={figuresId} aria-expanded={open} className={own.more} onClick={() => setOpen((value) => !value)} size="sm" variant="ghost">
+                {FIGURES.outstanding}<span className="sr-only">, show earned and claimed</span>
+              </DisclosureButton> : null}
+            </dt>
             <dd>
               {figure === "outstanding" && next === null
                 ? <span className={styles.localState}>All claimed</span>

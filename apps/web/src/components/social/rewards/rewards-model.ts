@@ -346,14 +346,12 @@ export function payoutLabel(
   return `${payout.name}, round ${payout.round}: ${masked(exactAmountsText(payout.amounts, payout.symbol, payout.quoteSymbol), hidden)}, ${whenText(payout.atMs, nowMs)}. ${payout.selfClaimed ? "Claimed by your wallet" : "Sent by Blast"}. Opens the transaction on ${explorer}`;
 }
 
-/** A collapsed coin's line (the gate's `rwCoinHTML`): `Last 6 h ago · 12 rounds`, `· 7 payouts` when not every round paid. */
+/** A collapsed coin's line: `6 h ago · 12 payouts`. Rounds show when the coin opens. */
 export function coinSub(coin: RewardCoinView, nowMs: number): string {
   if (coin.payouts === 0) return "Awaiting first payout";
   const payouts = `${coin.payouts} ${coin.payouts === 1 ? "payout" : "payouts"}`;
-  if (coin.rounds === null)
-    return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}`;
-  const rounds = `${coin.rounds} ${coin.rounds === 1 ? "round" : "rounds"}`;
-  return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}${coin.payouts !== coin.rounds ? ` · ${rounds}` : ""}`;
+  // One short line: when, then how many. Rounds show when the coin opens.
+  return `${whenText(coin.lastMs, nowMs)} · ${payouts}`;
 }
 
 /** A collapsed coin's value: dollars when known, else its coin amount; and the coin amount under it. */

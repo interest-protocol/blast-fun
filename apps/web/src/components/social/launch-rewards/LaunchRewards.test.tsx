@@ -75,15 +75,27 @@ async function mount(answer: Answer, t: test.TestContext, options: MountOptions 
 test("a graduated launch's creator fees are one row: Earned, Claimed and Unclaimed, both ledgers summed; payouts live in Holder rewards", async (t) => {
   const words = await mount("migrated", t);
   // Curve 9,800 FROGGY + 0.349 SUI and vault 50 FROGGY + 0.025 SUI unclaimed read as one total.
-  assert.match(words, /FroggyFROGGY · GraduatedEarned14,450 FROGGY0\.635 SUIClaimed4,600 FROGGY0\.261 SUIUnclaimed9,850 FROGGY0\.374 SUI/);
+  assert.match(words, /FroggyGraduatedEarned14,450 FROGGY0\.635 SUIClaimed4,600 FROGGY0\.261 SUIUnclaimed(?:Unclaimed, show earned and claimed)?9,850 FROGGY0\.374 SUI/);
   // No ledger split, no Details, and no second list of the payouts Holder rewards already shows.
   assert.doesNotMatch(words, /Curve fees|Pool fees|Bonding curve|Migration vault|Details|Holder payouts/);
   assert.doesNotMatch(words, /40000000 atoms/);
 });
 
+test("on phones Earned and Claimed wait behind a tap on Unclaimed; the toggle names what it opens", async (t) => {
+  await mount("migrated", t);
+  const toggle = document.querySelector<HTMLButtonElement>("dt button[aria-controls]")!;
+  assert.equal(toggle.textContent, "Unclaimed, show earned and claimed");
+  const figures = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(figures.hasAttribute("data-open"), false);
+  await act(async () => toggle.click());
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(figures.hasAttribute("data-open"), true);
+});
+
 test("before migration a launch has only its curve's ledger; the eye masks every amount", async (t) => {
   const words = await mount("live", t);
-  assert.match(words, /FROGGY · LiveEarned14,000 FROGGY0\.41 SUIClaimed0 FROGGY0 SUIUnclaimed14,000 FROGGY0\.41 SUI/);
+  assert.match(words, /LiveEarned14,000 FROGGY0\.41 SUIClaimed0 FROGGY0 SUIUnclaimed(?:Unclaimed, show earned and claimed)?14,000 FROGGY0\.41 SUI/);
   const masked = await mount("migrated", t, { hidden: true });
   assert.doesNotMatch(masked, /9,850|14,450/);
   assert.match(masked, /••••/);
@@ -109,7 +121,7 @@ test("while the reader's wallets are unknown the fees list is pending, shaped li
 
 test("with several wallets each row names its wallet in one section; empty is never said while a wallet's read failed", async (t) => {
   const words = await mount("migrated", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });
-  assert.match(words, /FROGGY · Graduated · wallet 0xa1a1…a1a1/);
+  assert.match(words, /Graduated · wallet 0xa1a1…a1a1/);
   assert.equal(document.querySelectorAll("details").length, 1, "one Launch fees section, not one per wallet");
   // The second wallet's read fails here: one empty wallet is not "no launch fees".
   const partial = await mount("empty", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });

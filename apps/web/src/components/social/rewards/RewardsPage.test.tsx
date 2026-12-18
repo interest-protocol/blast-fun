@@ -165,7 +165,7 @@ test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {
   const html = page();
   assert.doesNotMatch(html, /See all|Latest|Back to Portfolio/);
-  assert.match(text(html), /Received ≈ \$21\.23 At today’s prices Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel Last 18 h ago · 6 payouts \+\$17\.80 USDC/);
+  assert.match(text(html), /Received ≈ \$21\.23 Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel 18 h ago · 6 payouts \+\$17\.80 USDC/);
   assert.doesNotMatch(html, /Round 6<\/b>/, "collapsed histories do not block asynchronous scroll restoration");
   // Two coins: both start collapsed, each a button that controls its region.
   assert.equal([...html.matchAll(/aria-expanded="false"/g)].length, 2);

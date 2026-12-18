@@ -971,6 +971,17 @@ A coin's split as a ring beside its legend: one ring for a curve coin's supply, 
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
 
+### AmountUnit
+
+[blocks/coin/AmountUnit.tsx](blocks/coin/AmountUnit.tsx) · examples [blocks/coin/AmountUnit.example.tsx](blocks/coin/AmountUnit.example.tsx) · `/dev/ui#blocks/coin/AmountUnit`
+
+The coin after an amount as its 16px logo: the coin's own icon, a known quote's brand, else the same generated mark its row shows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `amount-unit-brands` | Known quotes: SUI and USDC logos | both |
+| `amount-unit-generated` | No logo: the coin's generated mark | both |
+
 ### BondSummary
 
 [blocks/coin/BondSummary.tsx](blocks/coin/BondSummary.tsx) · examples [blocks/coin/BondSummary.example.tsx](blocks/coin/BondSummary.example.tsx) · `/dev/ui#blocks/coin/BondSummary`
