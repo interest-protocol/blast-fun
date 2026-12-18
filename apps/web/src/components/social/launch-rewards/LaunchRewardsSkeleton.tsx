@@ -5,10 +5,10 @@ import own from "./LaunchRewards.module.css";
 function Amounts() {
   return (
     <span className={styles.amounts}>
-      <span>
+      <span className="num">
         <Text>123.456 COIN</Text>
       </span>
-      <span>
+      <span className="num">
         <Text>0.123 SUI</Text>
       </span>
     </span>
@@ -47,14 +47,14 @@ export function LaunchRewardsSkeleton({ label, silent = false }: Readonly<{ labe
   return (
     <div aria-busy={silent ? undefined : true} aria-hidden={silent || undefined} aria-label={silent ? undefined : label} className={own.fee} role={silent ? undefined : "status"}>
       <CoinName />
-      <div aria-hidden="true" className={own.figures}>
+      <dl aria-hidden="true" className={own.figures}>
         {["Earned", "Claimed", "Unclaimed"].map((figure) => (
           <div data-figure={figure === "Unclaimed" ? "outstanding" : undefined} key={figure}>
-            <span className={own.figureLabel}><Text>{figure}</Text></span>
-            <Amounts />
+            <dt><Text>{figure}</Text></dt>
+            <dd><Amounts /></dd>
           </div>
         ))}
-      </div>
+      </dl>
       <div className={own.feeClaim}><span className={styles.skeletonButton} aria-hidden="true" /></div>
     </div>
   );

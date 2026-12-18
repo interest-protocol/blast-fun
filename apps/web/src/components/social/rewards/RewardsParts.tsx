@@ -216,12 +216,7 @@ function WaitRow({
       <span className={styles.t}>
         <b>
           Waiting{" "}
-          <span className="num">
-            {masked(
-              amountsText(amounts, coin.symbol, coin.quoteSymbol),
-              ctx.hidden,
-            )}
-          </span>
+          <span className="num"><AmountParts amounts={amounts} hidden={ctx.hidden} {...unitsOf(coin)} /></span>
         </b>
         <span>{waitReason(kind)}</span>
       </span>

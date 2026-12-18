@@ -75,19 +75,26 @@
     grid-template-columns: minmax(0, 1fr) 6.25rem;
   }
 
+  /* Three narrow columns would break amounts apart: on phones each figure is a line, label left, amounts right. */
   .figures {
     grid-column: 1 / -1;
     grid-row: 2;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .figures > div {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  .figures dd :global(.num) {
+    justify-content: flex-end;
   }
 
   .feeClaim {
     grid-column: 2;
     grid-row: 1;
   }
-}
-
-/* The pending row's figure label takes the loaded label's type, so nothing moves when figures land. */
-.figureLabel {
-  color: var(--muted);
-  font-size: 0.75rem;
 }
