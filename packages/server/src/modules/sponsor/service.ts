@@ -73,8 +73,13 @@ import {
 export const SPONSOR_KIND_MAX_BYTES = 16 * 1_024;
 /** The smallest gas budget the route reserves, in MIST. */
 export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
-/** The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`. */
-export const SPONSOR_DEFAULT_MAX_GAS_MIST = 50_000_000n;
+/**
+ * The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`: 0.1 SUI. The
+ * cap holds the gross cost (computation + storage before the rebate), and an
+ * aggregator route split over six or more pools rewrites enough large pool
+ * objects to pass 50,000,000 even though the rebate returns nearly all of it.
+ */
+export const SPONSOR_DEFAULT_MAX_GAS_MIST = 100_000_000n;
 /**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
@@ -107,7 +112,7 @@ export type SponsorConfig = Readonly<{
 /**
  * The sponsor settings, parsed once at boot: null while
  * `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers `service_unavailable`);
- * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 50,000,000;
+ * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 100,000,000;
  * at least 2,000,000), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
  * An invalid value throws, naming the variable and never repeating its value.
  */
@@ -263,11 +268,7 @@ function transactionData(
  * Steps 8 and 9: the simulation's verdict and the gas budget. An abort is
  * `dry_run_failed`, naming a presale-package abort through the SDK's one map
  * or `external_abort` (CL-19); a cost above the cap is `gas_cap_exceeded`.
- * A kind the server built and trusts is held to the cap net of its storage
- * rebate, which is what the sponsor pays: a multi-hop swap rewrites large pool
- * objects and is refunded nearly all of that storage. Every other kind is held
- * to its gross cost. Budget = ceil((computation + storage) × 1.2), within
- * [2,000,000, cap]; the simulation already passed at the cap.
+ * Budget = ceil((computation + storage) × 1.2), within [2,000,000, cap].
  */
 function refuseSimulation(
   failure: SponsorSimulationFailure,
@@ -324,8 +325,7 @@ function gasBudget(
     refuseSimulation(simulation.failure, cost, presalePackages, cap);
   }
   const netStorage = simulation.gasUsed.storageCost - (simulation.gasUsed.storageRebate ?? 0n);
-  const charged = clientBuilt ? cost : simulation.gasUsed.computationCost + netStorage;
-  if (charged > cap || (clientBuilt && netStorage > SPONSOR_MAX_NET_STORAGE_MIST))
+  if (cost > cap || (clientBuilt && netStorage > SPONSOR_MAX_NET_STORAGE_MIST))
     throw new PresaleRouteError("dry_run_failed", {
       extra: { move_abort: null, reason: "gas_cap_exceeded" },
     });
