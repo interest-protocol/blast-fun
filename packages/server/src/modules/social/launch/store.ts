@@ -962,20 +962,25 @@ type AdoptionDecision = "launch" | "coin" | "recorded" | "landed" | "defer";
  */
 function adoptionOf(history: AdoptableRow, draft: LockedDraft | undefined, landed: LandedPlan, deployment: DeploymentIdentity | null): AdoptionDecision {
   const coin = safeCoinType(landed.coin_type);
-  if (history.step === "create_launch") {
-    if (!draft || !coin || !landed.launch_id) return "landed";
-    if (draft.published_launch_id === landed.launch_id) return "recorded";
-    if (draft.published_launch_id !== null || draft.coin_type !== coin || draft.creator_x_subject !== null || draft.publication?.postQuantum) return "landed";
-    if (!deployment) return "defer";
-    return sameDeployment(history, deployment) ? "launch" : "landed";
-  }
-  if (history.step !== "publish_coin" || history.reason !== "abandoned") return "landed";
+  if (!draft || !coin) return "landed";
+  const decision = history.step === "create_launch" ? creationAdoption(draft, coin, landed.launch_id) : coinAdoption(history, draft, coin, landed.ticket_id);
+  if (decision !== "launch" && decision !== "coin") return decision;
   if (!deployment) return "defer";
-  if (!draft || !coin || !landed.ticket_id) return "landed";
-  const first = draft.publication?.steps.publish_coin;
-  if (!draft.abandoned && draft.coin_type === coin && first?.digest === history.digest) return "recorded";
-  if (!draft.abandoned || draft.coin_type !== null || draft.published_launch_id !== null || first?.digest !== history.digest || draft.publication?.postQuantum) return "landed";
-  return sameDeployment(history, deployment) ? "coin" : "landed";
+  return sameDeployment(history, deployment) ? decision : "landed";
+}
+
+function creationAdoption(draft: LockedDraft, coin: string, launchId: string | null): AdoptionDecision {
+  if (!launchId) return "landed";
+  if (draft.published_launch_id === launchId) return "recorded";
+  if (draft.published_launch_id !== null || draft.coin_type !== coin) return "landed";
+  return draft.creator_x_subject !== null || draft.publication?.postQuantum ? "landed" : "launch";
+}
+
+function coinAdoption(history: AdoptableRow, draft: LockedDraft, coin: string, ticketId: string | null): AdoptionDecision {
+  if (history.step !== "publish_coin" || history.reason !== "abandoned" || !ticketId) return "landed";
+  if (draft.publication?.steps.publish_coin?.digest !== history.digest || draft.publication.postQuantum) return "landed";
+  if (!draft.abandoned) return draft.coin_type === coin ? "recorded" : "landed";
+  return draft.coin_type === null && draft.published_launch_id === null ? "coin" : "landed";
 }
 
 /** The lineage check of `publicationCoinOf`: a null fingerprint or core package matches no deployment. */
@@ -1007,23 +1012,27 @@ export async function adoptLandedPlan(social: ModuleTransaction<"social">, diges
   if (history.outcome === "adopted") return { outcome: "unchanged", row };
   const decision = adoptionOf(history, draft, landed, deployment);
   if (decision === "defer") return { outcome: "unchanged", row };
-  if (decision === "landed") return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
-  if (decision === "recorded") {
-    await markAdopted(social, history.digest, landed);
-    if (history.step === "create_launch") await voidOpenCreations(social, history.draft_id, history.account_id, history.digest);
-    return { outcome: "adopted", row };
+  const attached = decision === "landed" ? null : await attach(social, decision, history, draft!, landed);
+  if (attached) return { outcome: "adopted", row: toRow(attached) };
+  return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+}
+
+/** Writes an adoption to the locked draft and its history row; null when the draft no longer takes it. */
+async function attach(social: ModuleTransaction<"social">, decision: "launch" | "coin" | "recorded", history: AdoptableRow, draft: RawRow, landed: LandedPlan): Promise<RawRow | null> {
+  if (decision === "coin") {
+    const { rows } = await social.write<RawRow>(TABLE, UNABANDON_SQL, [history.draft_id, history.account_id, safeCoinType(landed.coin_type)]);
+    if (rows[0]) await markAdopted(social, history.digest, landed);
+    return rows[0] ?? null;
   }
   if (decision === "launch") {
     const taken = await social.read(`SELECT 1 FROM ${TABLE} WHERE published_launch_id = $1`, [landed.launch_id]);
-    if (taken.rows.length > 0) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
-    const { rows: published } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [history.draft_id, history.account_id, landed.launch_id]);
-    if (!published[0]) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
-    return { outcome: "adopted", row: toRow(await adoptCreation(social, published[0], history, landed)) };
+    if (taken.rows.length > 0) return null;
+    const { rows } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [history.draft_id, history.account_id, landed.launch_id]);
+    return rows[0] ? adoptCreation(social, rows[0], history, landed) : null;
   }
-  const { rows: back } = await social.write<RawRow>(TABLE, UNABANDON_SQL, [history.draft_id, history.account_id, safeCoinType(landed.coin_type)]);
-  if (!back[0]) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+  if (history.step === "create_launch") return adoptCreation(social, draft, history, landed);
   await markAdopted(social, history.digest, landed);
-  return { outcome: "adopted", row: toRow(back[0]) };
+  return draft;
 }
 
 /**

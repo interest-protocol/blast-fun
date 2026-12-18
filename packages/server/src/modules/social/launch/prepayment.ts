@@ -137,6 +137,9 @@ async function confirmPayment(context: Write, draft: PrepaidDraft, current: Prep
   }
 }
 
+/** Only a failure the node reported rules the worker's bytes out; an expired gas reference proves nothing about them. */
+const workerAtRefund = (receipt: object | null): RefundedWorker => (receipt ? "failed" : "unknown");
+
 /** Only server-built, persisted digests are accepted. A timeout is never proof
  * that money moved or permission to replace a transaction. */
 export async function settlePrepayment(context: Write, draft: PrepaidDraft, publisher: PostQuantumPublisher, signal: AbortSignal, canPublish?: () => Promise<boolean>) {
@@ -159,7 +162,7 @@ export async function settlePrepayment(context: Write, draft: PrepaidDraft, publ
   const publication = { digest: saved.digest, transaction: saved.plan.steps[0].transaction };
   const existing = await publisher.read(publication.digest, signal);
   if (existing?.$kind === "FailedTransaction" || (!existing && await publisher.expiredWithoutExecution(publication, signal))) {
-    return settleRefund(context, draft, current, terms, publisher, signal, existing ? "failed" : "unknown");
+    return settleRefund(context, draft, current, terms, publisher, signal, workerAtRefund(existing));
   }
   if (!existing && canPublish && !await canPublish()) throw new SocialRouteError("publish_unavailable");
   const published = existing?.$kind === "Transaction" ? existing.Transaction : await publisher.execute(publication, signal);

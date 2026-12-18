@@ -844,6 +844,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return launched;
   }
 
+  /** Refuses a publish whose draft an earlier approval already launched. A fresh browser asks for the coin first, so that step looks too. */
+  async function assertNotLaunched(context: Context, row: LaunchDraftRow, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<void> {
+    if (step !== "create_launch" && (step !== "publish_coin" || row.coinType === null)) return;
+    if (await resolveSupersededCreation(context, row)) throw new SocialRouteError("draft_published");
+  }
+
   /**
    * A publish refused because the draft is already a launch names that launch
    * to a client that reads it (`LAUNCH_RECOVERY_CAPABILITY`), which records it
@@ -1577,10 +1583,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
-        // A fresh browser asks for the coin first, so a launch already created is found there too.
-        if ((step === "create_launch" || (step === "publish_coin" && row.coinType !== null)) && await resolveSupersededCreation(context, row)) {
-          throw new SocialRouteError("draft_published");
-        }
+        await assertNotLaunched(context, row, step);
         const { routing, buildRouting, retained } = await stepRouting(context, { row, creator, step, fee, draft, rules: current, quotes, issueCount: issues.length });
         const reusable = reusablePlan(retained, deployment, fingerprint);
         if (reusable) return context.json(reusable);
