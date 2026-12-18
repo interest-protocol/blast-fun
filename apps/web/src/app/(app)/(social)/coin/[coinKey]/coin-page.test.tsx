@@ -223,7 +223,7 @@ test("the same launch URL renders every lifecycle as one page", async () => {
   }
   const meta = await generateMetadata(params(COIN_FIXTURE.launchId));
   const canonical = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
-  assert.equal(meta.title, "FROGGY");
+  assert.deepEqual(meta.title, { absolute: "FROGGY | Blast" });
   assert.equal(meta.alternates?.canonical, canonical);
   assert.equal(meta.openGraph?.title, "Froggy (FROGGY)");
   assert.equal(meta.openGraph?.url, `https://www.blast.fun${canonical}`);
@@ -362,7 +362,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     ]);
     assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
     assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");
-    assert.equal((await generateMetadata(input)).title, "BLAST");
+    assert.deepEqual((await generateMetadata(input)).title, { absolute: "BLAST | Blast" });
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
     else process.env.BLAST_TRADING_ENABLED = previous;
