@@ -112,6 +112,12 @@ export const SOCIAL_ERRORS = {
   // A launch's creator caps: the launch names another recipient, or its caps were already claimed.
   not_creator_recipient: { status: 403, retryAfter: false },
   creator_caps_claimed: { status: 409, retryAfter: false },
+  // Theses on a listed coin (`contracts/coin-theses.ts`): only a holder or past trader with a callsign posts, never
+  // from wallets still syncing; 3 per account per coin per 24 h, and a per-coin hourly cap.
+  not_eligible: { status: 403, retryAfter: false },
+  position_syncing: { status: 503, retryAfter: true },
+  thesis_limit: { status: 429, retryAfter: false },
+  coin_busy: { status: 429, retryAfter: true },
   quote_busy: { status: 503, retryAfter: true },
   rate_limited: { status: 429, retryAfter: true },
   service_unavailable: { status: 503, retryAfter: true },
@@ -223,6 +229,10 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   bridge_fee_changed: "Circle’s fee changed. Check the new fee and try again.",
   not_creator_recipient: "This launch's creator rights belong to another account or wallet.",
   creator_caps_claimed: "This launch's creator rights were already claimed.",
+  not_eligible: "Only holders and past traders of this coin can post a thesis.",
+  position_syncing: "Your wallets are still syncing.",
+  thesis_limit: "You can post 3 theses on a coin a day.",
+  coin_busy: "This coin is getting a lot of theses. Try again shortly.",
   quote_busy: "Quotes are busy. Try again shortly.",
   rate_limited: "Too many requests. Try again later.",
   service_unavailable: "The service is temporarily unavailable.",

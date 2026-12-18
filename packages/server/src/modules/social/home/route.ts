@@ -411,7 +411,7 @@ function withoutDexSwaps(value: AppHome): AppHome {
   return { ...value, columns };
 }
 
-async function cachedResponse<T>(
+export async function cachedResponse<T>(
   ctx: SocialRequestContext,
   cache: ReadCache<T> | undefined,
   key: string,
