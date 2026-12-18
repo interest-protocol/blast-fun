@@ -40,6 +40,6 @@ test("a tag reads only its own reasons", () => {
 test("Smart Money states the rule its read sent, and the generic line without one", () => {
   assert.equal(describeTag("smart-money", undefined, { basis: "realized", cutoff: 10 }).detail, "Top 10 by realized profit on Blast, in profit only.");
   assert.equal(describeTag("smart-money", undefined, { basis: "net", cutoff: 50 }).detail, "Top 50 by net realized profit on Blast, in profit only.");
-  assert.equal(describeTag("smart-money").detail, "Profitable across Blast.");
+  assert.equal(describeTag("smart-money").detail, "Top trader on Blast.");
   assert.equal(describeTag("whale", undefined, { basis: "realized", cutoff: 10 }).detail, describeTag("whale").detail);
 });

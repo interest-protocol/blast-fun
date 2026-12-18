@@ -17,11 +17,10 @@ export const WALLET_TAG_NAMES: Readonly<Record<WalletTag, string>> = {
   "smart-money": "Smart Money",
 };
 
-const GENERIC: Readonly<Record<WalletTag, string>> = {
+const GENERIC: Readonly<Record<Exclude<WalletTag, "smart-money">, string>> = {
   deployer: "This wallet launched the coin.",
   whale: "A trade met Blast’s large-trade size, or the wallet held a large share of the coin’s supply when it traded.",
   sniper: "This wallet’s first buy came soon after public trading opened.",
-  "smart-money": "Profitable across Blast.",
 };
 
 export type TagDescription = Readonly<{ name: string; detail: string; facts: readonly string[] }>;
@@ -49,6 +48,7 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
       facts.push(`First buy ${reason.value} s after trading opened${paid} · sniper window ${reason.cutoff} s`);
     }
   }
-  const detail = tag === "smart-money" && smartRule ? smartMoneyRule(smartRule).long : GENERIC[tag];
+  // One Smart Money description everywhere (tags, Holders, chart hints): smartMoneyRule, from the read's stamp.
+  const detail = tag === "smart-money" ? smartMoneyRule(smartRule).long : GENERIC[tag];
   return { name: WALLET_TAG_NAMES[tag], detail, facts };
 }
