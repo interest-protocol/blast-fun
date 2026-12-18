@@ -99,14 +99,14 @@ const CAUSE_WORD: Readonly<Record<CheckKey, string>> = { top10: "Top 10", larges
 export type DockVerdict = Readonly<{ state: RiskState; word: string; spoken: string; cause: string | null }>;
 
 /**
- * The verdict beside Buy. The card's own verdict appears with the card, and the card coming into view
- * is what starts the linked-wallets read; the bar is on screen long before that. So while that read
- * has not been made, the bar says only Risky, the one word an unread check cannot overturn, and
- * otherwise waits, rather than show Clean and turn Risky once the reader scrolls to the card.
+ * The verdict beside Buy. While the linked-wallets read has not answered, the bar says only Risky,
+ * the one word an unread check cannot overturn, and otherwise waits, rather than show Clean and turn
+ * Risky a moment later.
  */
 export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): DockVerdict | null {
-  const verdict = shownVerdict(checks, linked);
-  if (!checks || !verdict || (linked === undefined && verdict.state !== "risk")) return null;
+  const waiting = linked === undefined || linked === "loading";
+  const verdict = shownVerdict(checks, waiting ? undefined : linked);
+  if (!checks || !verdict || (waiting && verdict.state !== "risk")) return null;
   if (verdict.state === "ok") return { ...verdict, cause: null };
   // What made it Mixed or Risky: the checks at that state, the first named and the rest counted.
   const causes = [

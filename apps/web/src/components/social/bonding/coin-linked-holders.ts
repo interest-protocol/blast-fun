@@ -15,9 +15,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 /**
  * A coin's possibly linked holders for its page. One read (`/api/launchpad/market/coins/<coin>/links`,
  * cached a minute on the CDN and the origin) serves the Checks row, the Holders map and any map
- * button; it runs only while one of them is in view or open. A caller passing `enabled: false`
- * (the verdict beside Buy) still sees that read: its answer, and whether it is in flight. The
- * blocks that show it are in `blast-ui/blocks/coin/LinkedWallets.tsx`.
+ * button, and the verdict beside Buy starts it once without polling (`poll: false`); the card's row
+ * and the map poll while in view or open. The blocks that show it are in
+ * `blast-ui/blocks/coin/LinkedWallets.tsx`.
  */
 
 const LINKS_MS = 60_000;

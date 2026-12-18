@@ -123,11 +123,16 @@ test("before the linked read the bar says only Risky, and with no verdict it dra
   assert.equal(dockVerdict(mixed, "ok")?.word, "Mixed");
   assert.equal(dockVerdict(coinChecks({ top10: { text: "41%", value: 4_100, say: "" } }), undefined)?.word, "Risky");
   assert.equal(renderToStaticMarkup(<CheckVerdict verdict={null} />), "");
+  // A Risky coin says so while the read is still in flight; anything milder waits for it.
+  assert.equal(dockVerdict(coinChecks({ top10: { text: "41%", value: 4_100, say: "" } }), "loading")?.word, "Risky");
+  const pending = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict="pending" />)).window.document.querySelector("[data-check-verdict]");
+  assert.equal(pending?.textContent, "", "the room is held empty, with no dash");
+  assert.equal(pending?.getAttribute("aria-hidden"), "true");
 });
 
 test("a Mixed or Risky chip names the check that made it so; Clean names none", () => {
   const top10 = { text: "41%", value: 4_100, say: "" };
-  const devSold = { text: "Sold", value: 0, say: "", sold: true };
+  const devSold = { text: "Sold", value: 0, say: "", sold: true as const };
   assert.equal(dockVerdict(coinChecks({ top10 }), "ok")?.cause, "Top 10");
   assert.equal(dockVerdict(coinChecks({ top10, dev: devSold }), "ok")?.cause, "Top 10 +1");
   const linkedRisk = coinChecks({ top10: { text: "10%", value: 1_000, say: "" } }, [{ name: "possibly linked wallets", state: "risk" }]);

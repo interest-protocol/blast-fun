@@ -78,15 +78,16 @@
 .checkRows > div[data-state="watch"] dd { color: var(--warn); }
 .checkRows > div[data-state="risk"] dd { color: var(--down); }
 /* The verdict beside Buy: the card's badge at the dock's height, the word over the check that made
-   it so, in a column before Buy and Sell. With no verdict the chip is not drawn. */
+   it so, in a fixed column before Buy and Sell so a changing cause never moves them. */
 .dockVerdict {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
   min-block-size: 2.75rem; padding-inline: .5rem; border: 0; line-height: 1.15;
   font-family: inherit; font-size: .8125rem; cursor: pointer;
 }
 .dockCause { font-size: .75rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.dockVerdict[data-check-verdict="pending"] { cursor: default; }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
-.tradeDock:has(> .dockVerdict) { grid-template-columns: minmax(4.5rem, auto) repeat(2, minmax(0, 1fr)); }
+.tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 .tradeDock > .dockVerdict { width: 100%; }
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1025,7 +1026,7 @@
     align-items: center;
     gap: .5rem;
   }
-  .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: 4.5rem repeat(2, minmax(0, 1fr)); }
+  .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
   .dockDetails {
     display: inline-flex;
     align-items: center;

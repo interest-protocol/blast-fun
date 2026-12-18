@@ -1474,7 +1474,8 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
 /**
  * The Checks card's source on a graduated sale: the reads the sale's market already makes (Home's
  * row with its trader stats, the pool market, the pool's frame), so the card's figures add no
- * request. Its linked-wallets and New-to-Blast rows read only while they are in view.
+ * request. Its New-to-Blast row reads only while in view; the linked-wallets read starts once for the
+ * verdict beside Buy and polls while its row is in view.
  */
 function useSaleCheckSource(sale: Sale): CheckSource | null {
   const { coin, market, stats } = useSaleMarketReads(sale);
