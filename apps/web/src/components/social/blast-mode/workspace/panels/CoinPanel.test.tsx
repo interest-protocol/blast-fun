@@ -1491,10 +1491,10 @@ test("the redesigned panel names the venue, keeps exact figures inspectable, and
     assert.equal(trades.length, 2);
     assert.match(trades[0]!.textContent!, /Mara Lin.*Buy.*\$120.*1m/);
     assert.doesNotMatch(trades[0]!.textContent!, /56,123 KSTL/, "the quantity is inspectable, not a second line");
-    assert.ok(trades[0]!.querySelector('[aria-label="Copy full activity amount: 120 USDC · $120.00 · 56,123 KSTL"]'));
+    assert.ok(trades[0]!.querySelector('[aria-label="Copy full activity amount: 120 USDC. $120.00 · 56,123 KSTL"]'));
     assert.match(trades[1]!.textContent!, /0xabab…abab.*Sell.*120 USDC/);
     assert.ok(trades[1]!.querySelector(`[aria-label="Copy full wallet address: ${wallet.address}"]`));
-    assert.ok(trades[1]!.querySelector('[aria-label="Copy full activity amount: 120 USDC · USD unavailable · 56,123 KSTL"]'));
+    assert.ok(trades[1]!.querySelector('[aria-label="Copy full activity amount: 120 USDC. USD unavailable · 56,123 KSTL"]'));
     assert.ok(trades[0]!.querySelector('time[datetime="2026-09-25T12:00:00.000Z"]'));
 
   } finally {

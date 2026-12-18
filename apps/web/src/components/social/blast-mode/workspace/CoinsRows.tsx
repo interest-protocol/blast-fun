@@ -382,7 +382,7 @@ function CoinPrice({ coin, facts }: Readonly<{ coin: HomeCoin; facts: ReturnType
       </span>}
       {facts.change && bps !== null ? (
         <span className={styles.figSub} data-direction={bps > 0 ? "up" : bps < 0 ? "down" : "flat"}>
-          <CopyValue label="24 hour change in basis points" value={String(bps)}>
+          <CopyValue label="24h change" value={`${bps > 0 ? "+" : ""}${(bps / 100).toFixed(2)}%`}>
             {facts.change.text}
           </CopyValue>
         </span>
@@ -420,8 +420,9 @@ function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
       <span className={styles.figTop}>
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
         <CopyValue
-          label="Presale funding"
-          value={`Raised ${exactAmount(coin.sale.raised)}. Target ${exactAmount(coin.sale.raise_target)}.`}
+          label="amount raised"
+          value={exactAmount(coin.sale.raised)}
+          description={`Target ${exactAmount(coin.sale.raise_target)}`}
         >
           {sale.raised ?? "—"}
         </CopyValue>

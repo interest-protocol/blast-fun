@@ -428,8 +428,9 @@ function ActivityFigures({ event, nowMs }: Readonly<{ event: HomeActivityStreamE
       </span>
       <span className={rowStyles.figSub}>
         <CopyValue
-          label="event time and transaction"
-          value={`${at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")} · ${event.digest ?? "Transaction unavailable"}`}
+          label="event time"
+          value={at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}
+          description={event.digest ? `Transaction ${event.digest}` : "Transaction unavailable"}
         >
           <time dateTime={at}>{bxAgo(event.occurred_at_ms, nowMs)}</time>
         </CopyValue>

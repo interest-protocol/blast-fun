@@ -25,7 +25,7 @@ function Fact({ label, children, tone }: Readonly<{
   return <div><dt>{label}</dt><dd data-tone={tone}>{children ?? NO_VALUE}</dd></div>;
 }
 
-function InspectFact({ label, value }: Readonly<{ label: string; value: string | null }>) {
+function CopyFact({ label, value }: Readonly<{ label: string; value: string | null }>) {
   return <Fact label={label}>
     {value && <CopyValue value={value} label={label}>
       <span className={styles.singleLine}>{value}</span>
@@ -75,10 +75,10 @@ export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false
       </div>
       <Collapse id={id + "-details"} open={open}>
         <dl className={styles.facts}>
-          <InspectFact label="Exchange rate" value={rate} />
+          <CopyFact label="Exchange rate" value={rate} />
           <Fact label="Price impact" tone={impact?.tone}>{impact?.value}</Fact>
           {slippageControl ? null : <Fact label="Max slippage">{slippage}</Fact>}
-          <InspectFact label="Route" value={route} />
+          <CopyFact label="Route" value={route} />
           {extra.map(({ label, value }) => <Fact key={label} label={label}>{value}</Fact>)}
         </dl>
         {slippageControl ? <div className={styles.settings}><span aria-hidden="true">Max slippage</span>{slippageControl}</div> : null}

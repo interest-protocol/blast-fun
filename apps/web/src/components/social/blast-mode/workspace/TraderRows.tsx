@@ -357,8 +357,8 @@ function HoldingRow({
           <dt>Share</dt>
           <dd>
             <CopyValue
-                label={`${holding.symbol} holdings share in basis points`}
-                value={String(holding.share_bps)}
+                label={`${holding.symbol} share of supply`}
+                value={`${(holding.share_bps / 100).toFixed(2)}%`}
               >
                 {shareText(holding.share_bps)}
               </CopyValue>
@@ -405,7 +405,7 @@ function AssetAdd({
   );
 }
 
-/** The row's PnL: signed, its sign the direction and colour repeating it; the exact dollars inspect. */
+/** The row's PnL: signed, its sign the direction and colour repeating it; a press copies the exact dollars. */
 function RowPnl({
   value,
   hidden,

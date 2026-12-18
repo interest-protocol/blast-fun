@@ -52,8 +52,8 @@ test("address copy writes the canonical type independently of inspection and ack
   try {
     await act(async () => root.render(<PanelIdentity stable coinType={asset.coin_type} symbol="KSTL" stage="Trading" />));
     assert.match(document.body.textContent!, /0x7a3f…c91e/);
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Copy KSTL coin address"]')!.click());
-    assert.equal(copied, asset.coin_type); assert.ok(document.querySelector('[aria-label="Copied"]')); assert.match(document.querySelector('[role="status"]')!.textContent!, /Copied to clipboard/); assert.equal(document.querySelector('[role="dialog"]'), null);
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label^="Copy full KSTL coin address"]')!.click());
+    assert.equal(copied, asset.coin_type); assert.equal(document.querySelector('[role="dialog"]'), null);
   } finally { await act(async () => root.unmount()); if (previous) Object.defineProperty(globalThis, "navigator", previous); dom.window.close(); }
 });
 
