@@ -1705,9 +1705,11 @@ test("A backend that refuses the version gets the reset once more without it, an
   await page.press();
   await waitFor(() => bodies.length === 2, "the abandon went out again");
   assert.deepEqual(bodies, [{ abandon: true, version: typed().version }, { abandon: true }]);
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  // Let the retried answer settle: flush pending microtasks inside act.
+  for (let turn = 0; turn < 5; turn += 1) await act(async () => { await Promise.resolve(); });
+  assert.notEqual(launchStore.get().draftId, typed().draftId, "the reset opened a fresh draft");
   const entry = sonner.getToasts().at(-1);
-  assert.ok(!entry || entry.id === before || !/couldn’t sync/.test(await newestToastText(t)), "no failure is reported for a reset that worked");
+  assert.ok(!entry || entry.id === before || !/couldn’t sync|not reset/.test(await newestToastText(t)), "no failure is reported for a reset that worked");
   assert.equal(bodies.length, 2, "and no third request");
 });
 
