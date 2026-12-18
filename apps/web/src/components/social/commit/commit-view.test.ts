@@ -6,7 +6,7 @@ import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { isCommitSaleRead } from "./commit-client";
-import { HOLD_COIN_NO_PRICE, quickInput } from "./commit-input";
+import { heldDirectInput, heldPayPlan, heldQuoteCoin } from "./commit-input";
 import { fundedPaymentInput } from "./commit-payment";
 import {
   COMMIT_COIN_DECIMALS,
@@ -159,14 +159,16 @@ test("a purchase hold cannot spend at an indexed price that expires before relea
   const read = commitSaleOf(detail, { suiUsd: null }, START);
   const viewer = commitViewerOf({ wallet: held, sale: read, entry: null, allowlist: null });
   const cached = { detail, sale: read, wallet: held, viewer, blockers: [], proof: null };
-  const fresh = quickInput(commitFactsAt(cached, START), 100, START, null);
-  assert.equal(fresh && "input" in fresh && fresh.input.typed, "400");
-  assert.deepEqual(quickInput(commitFactsAt(cached, START + 2_000), 100, START + 2_000, null), {
-    refusal: HOLD_COIN_NO_PRICE,
-  });
+  const typedAt = (facts: typeof cached, nowMs: number) => {
+    const at = commitFactsAt(facts, nowMs);
+    const quote = heldQuoteCoin(at)!;
+    const plan = heldPayPlan(at, 100, quote, []);
+    return plan.pay === "direct" ? heldDirectInput(at, quote, plan.atoms, nowMs).typed : plan.pay;
+  };
+  assert.equal(typedAt(cached, START), "400");
+  assert.equal(typedAt(cached, START + 2_000), "unvalued", "an expired rate sizes nothing");
   const independentlyPriced = { ...cached, wallet: wallet([coin(quoteType, "COIN", 6, "900000000", "0.50")]) };
-  const repriced = quickInput(commitFactsAt(independentlyPriced, START + 2_000), 100, START + 2_000, null);
-  assert.equal(repriced && "input" in repriced && repriced.input.typed, "200");
+  assert.equal(typedAt(independentlyPriced, START + 2_000), "200");
 });
 
 test("§4: an allowlisted sale publishes no minimum and no wallet cap", () => {

@@ -22,7 +22,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { coinGain, coinUnits, estimateBasis } from "../desktop/desktop-home-model.ts";
-import { buySigns, payAtoms, type RowBuy } from "../phone-home-model.ts";
+import { buySigns, payAtoms, quickBuyEnough, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. */
 export type LivePrices = ReadonlyMap<string, number>;
@@ -226,7 +226,7 @@ export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, ba
   const { action, spend: { pay, amount } } = quickBuyAction(plan.route, tradeCoin, quick);
   const want = payAtoms(amount, pay);
   const held = balances?.[pay];
-  const enough = held === undefined || want === null || BigInt(held) >= want;
+  const enough = quickBuyEnough(plan.route, held, want);
   return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], enough, signs: buySigns(plan.route) } };
 }
 

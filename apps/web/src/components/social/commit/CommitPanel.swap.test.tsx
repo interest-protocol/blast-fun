@@ -65,6 +65,8 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   assert.equal(sent[0]!.quoteAtoms, "49750000");
   assert.match(sent[0]!.swapQuoteId!, /^q1\./);
   assert.equal(sent[0]!.paymentSymbol, "WAL");
+  assert.match(sent[0]!.paymentAtoms ?? "", /^[1-9]\d*$/, "a routed dialog order carries the quote's input atoms for the Paid toast");
+  assert.equal(sent[0]!.paymentDecimals, WAL.decimals);
   available = false;
   await type("30");
   assert.equal(buy().disabled, true, "changing the amount invalidates the old executable quote immediately");
