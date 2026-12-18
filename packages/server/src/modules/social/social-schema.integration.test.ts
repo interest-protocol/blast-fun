@@ -652,7 +652,7 @@ test("T-001-AC-6: the replica role reads the feed's joins and writes nothing", {
   }
 });
 
-test("UI-13: 0064 keeps one notification per recipient and source; only a follow names an actor", { skip }, async () => {
+test("UI-13: 0064 keeps one notification per recipient and source; only a follow names an actor, and since 0213 need not", { skip }, async () => {
   const { admin, drop } = await freshDatabase();
   try {
     const kai = await insertNewAccount(admin, 64, "notify_kai");
@@ -667,7 +667,8 @@ test("UI-13: 0064 keeps one notification per recipient and source; only a follow
     assert.equal((await insert("follow:1:2:0:0", "follow", mira)).rowCount, 1);
     assert.equal((await insert("follow:1:2:0:0", "follow", mira)).rowCount, 0, "a rerun inserts nothing");
     await assert.rejects(insert("funded:x", "funded", mira), { code: "23514", constraint: "social_notifications_follow_actor" });
-    await assert.rejects(insert("follow:9", "follow", null), { code: "23514", constraint: "social_notifications_follow_actor" });
+    // Since 0213 a follow may name nobody: a followed coin's news whose actor the naming rule does not name.
+    assert.equal((await insert("follow:9", "follow", null)).rowCount, 1);
     await assert.rejects(insert("Bad key", "funded", null), { code: "23514" });
     await assert.rejects(insert("x:1", "mention", null), { code: "23514" });
     const indexes = await rows<{ indexname: string }>(admin, "SELECT indexname FROM pg_indexes WHERE tablename = 'social_notifications' ORDER BY 1");
@@ -1152,6 +1153,8 @@ test("0097 (OA-25 Q16): one snapshot per account and UTC day, a valued day final
     // stays visible, cleared when the switch goes off or the account goes private, for every writer.
     const since = async () => (await rows<{ since: Date | null }>(admin, "SELECT portfolio_public_since AS since FROM social_accounts WHERE account_id = $1", [owner]))[0]!.since;
     const set = (assignments: string) => admin.query(`UPDATE social_accounts SET ${assignments} WHERE account_id = $1`, [owner]);
+    // Accounts are born with a visible portfolio since 0211; the trigger is exercised from a hidden one.
+    await set("portfolio_public = false");
     assert.equal(await since(), null);
     await set("portfolio_public = true");
     const first = await since();
@@ -1877,7 +1880,7 @@ test("UI-12 (0072): one star per account and presale; search finds public accoun
     const renamedAccount = await insertProfileAccount(admin, 73, renamed);
     await admin.query("UPDATE social_accounts SET display_name = 'New Name' WHERE account_id = $1", [renamedAccount]);
     const hidden = await insertNewAccount(admin, 74, "hidden_74");
-    await admin.query("UPDATE social_accounts SET privacy = 'private' WHERE account_id = $1", [hidden]);
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [hidden]);
     const search = () => rows<{ callsign: string; display_name: string | null; haystack: string }>(
       admin, "SELECT callsign, display_name, haystack FROM social_account_search ORDER BY callsign, haystack",
     );
@@ -1889,7 +1892,7 @@ test("UI-12 (0072): one star per account and presale; search finds public accoun
       { callsign: "renamed_73", display_name: "New Name", haystack: "renamed_73 old name" },
     ]);
     // A member who goes private leaves search with every row.
-    await admin.query("UPDATE social_accounts SET privacy = 'private' WHERE account_id = $1", [renamedAccount]);
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [renamedAccount]);
     assert.deepEqual((await search()).map((row) => row.callsign), ["crew_72", "kai_72"]);
 
     const replica = createRuntimePool(urlAs(url, "blast_replica"), { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 1, statementTimeoutMs: 5_000 }, "ui12-schema-replica");

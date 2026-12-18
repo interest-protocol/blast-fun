@@ -946,7 +946,8 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
   assert.match(html, /https:\/\/example.com\/cover.webp/);
   assert.match(html, /href="https:\/\/example.com\/docs"/);
   const icons = ["Website", "Docs", "Audit", "X", "Telegram"].map(label => {
-    const icon = document.querySelector(`a[aria-label="${label}"] svg`);
+    // The name says where the link goes too: "Website: example.com/website".
+    const icon = document.querySelector(`a[aria-label="${label}: example.com/${label.toLowerCase()}"] svg`);
     assert.ok(icon, label + " has an accessible link with an icon");
     return icon.innerHTML;
   });

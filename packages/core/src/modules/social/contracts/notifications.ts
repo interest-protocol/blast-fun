@@ -25,12 +25,13 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * | kind | source | switch |
  * | --- | --- | --- |
  * | `fill` | a followed or backed sale passes a backer milestone (`participant_milestones`) or 80% of its target | `almost_full` |
- * | `follow` | an account the recipient follows commits, named by the naming rule | `people_you_follow` |
+ * | `follow` | an account the recipient follows, or the dev of a coin the recipient follows, acts: a trade, a launch, a creator fee or cap claim, a vesting or vesting claim, an airdrop or transfer (`data.action`). One row per event however many follows reach it | `people_you_follow` |
  * | `claim` | a backed sale migrates (tokens) or is cancelled (refunds), not yet claimed | `claims_open` |
  * | `funded` | a backed sale is funded | `funded` |
  * | `soon` | a followed sale opens within the hour (`opens_soon`); a backed open sale closes within the hour (`last_hour`) | `opens_soon`, `last_hour` |
  * | `unlock` | a backed sale's team vesting starts within the lead time | `unlocks` |
  * | `call_up` | a sale the recipient called (a named commit, OA-9) trades past +50%, +100%, +200%, +500% or +1,000% over its entry price, the highest threshold crossed and only once each | `call_moves` |
+ * | `graduated` | a coin's curve fills and it trades on a pool: everyone who bought it on its curve and everyone following it, once each | `funded` |
  */
 
 export const NOTIFICATION_KINDS = [
@@ -46,7 +47,9 @@ export const NOTIFICATION_KINDS = [
 
 /**
  * The kinds V2 writes and reads. Curve coins: `follow` and `graduated` (Jose,
- * 2026-12-11). Presales tell their backers whether they succeeded or failed
+ * 2026-12-11). Every other coin action (sells, launches, creator claims,
+ * vesting, airdrops; Jose, 2026-12-18) is a `follow` too, so no tab open on an
+ * older bundle meets a kind it cannot parse. Presales tell their backers whether they succeeded or failed
  * (Jose, 2026-12-17): `funded`, and `claim` for tokens or a refund. The other
  * presale kinds (`fill`, `soon`, `unlock`) are not generated, and neither is
  * `call_up`, whose entry price came from a sale's claims; rows written before

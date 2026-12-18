@@ -8,10 +8,10 @@ export async function seedLargeLists(admin: Pool): Promise<void> {
   await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, 'did:privy:scale-hub', 'hub')", [HUB]);
   // Bounded batches also bound the callsign trigger's transaction advisory locks.
   for (let start = 1; start <= SIZE; start += 1_000) {
-    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy)
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, sharing_since)
       SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
         'did:privy:scale-' || n, 'person' || n, 'Person ' || n,
-        CASE WHEN n % 10 = 0 THEN 'private' ELSE 'public' END
+        CASE WHEN n % 10 = 0 THEN 'private' ELSE 'public' END, NULL
       FROM generate_series($1::int, $2::int) n`, [start, Math.min(start + 999, SIZE)]);
   }
   await admin.query(`INSERT INTO social_follows (follower_account_id, target_kind, target_id, source, created_at)

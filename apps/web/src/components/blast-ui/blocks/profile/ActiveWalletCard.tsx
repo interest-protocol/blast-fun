@@ -1,11 +1,10 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { EyeIcon, EyeOffIcon, WalletIcon } from "../../Icons.tsx";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { Switch } from "../../kit/Switch.tsx";
 import styles from "./ActiveWalletCard.module.css";
 
 export type WalletHolding = Readonly<{
@@ -17,28 +16,6 @@ export type WalletHolding = Readonly<{
   /** Its dollar value ("$2.10"); left out when unpriced. */
   value?: string | null;
 }>;
-
-/** Whether visitors see this portfolio on the profile: the Settings privacy switch, where the owner looks at it. */
-export type PortfolioVisibility = Readonly<{
-  /** Null while the setting loads. */
-  on: boolean | null;
-  busy?: boolean;
-  /** A private account hides everything: the switch is off and says why. */
-  locked?: boolean;
-  onChange(on: boolean): void;
-}>;
-
-function VisibilitySwitch({ visibility }: Readonly<{ visibility: PortfolioVisibility }>) {
-  const labelId = useId();
-  // A switch that cannot move reads as broken: a private account says what hides the portfolio instead.
-  if (visibility.locked) return <span className={styles.visibility}>Hidden from visitors: private account</span>;
-  return (
-    <span className={styles.visibility}>
-      <span id={labelId}>Visitors see portfolio</span>
-      <Switch aria-labelledby={labelId} busy={visibility.busy} checked={visibility.on === true} disabled={visibility.on === null} onCheckedChange={visibility.onChange} size="sm" />
-    </span>
-  );
-}
 
 function Holdings({ holdings }: Readonly<{ holdings: readonly WalletHolding[] }>) {
   if (!holdings.length) return null;
@@ -60,7 +37,7 @@ function Holdings({ holdings }: Readonly<{ holdings: readonly WalletHolding[] }>
  * active wallet should never feel like an afterthought). First its value, second which wallet it
  * is and how to fund it, third what it holds. Nothing folds away: the eye hides amounts in place.
  */
-export function ActiveWalletCard({ address, value, approx = false, today, holdings, actions, hidden = false, onHide, visibility }: Readonly<{
+export function ActiveWalletCard({ address, value, approx = false, today, holdings, actions, hidden = false, onHide }: Readonly<{
   address: string;
   /** The wallet's value ("$3.82"), or null while unknown. */
   value: string | null;
@@ -75,8 +52,6 @@ export function ActiveWalletCard({ address, value, approx = false, today, holdin
   hidden?: boolean;
   /** The eye beside the value: hide or show amounts everywhere. */
   onHide?: () => void;
-  /** The owner's show-or-hide switch for visitors. */
-  visibility?: PortfolioVisibility;
 }>) {
   return (
     <section aria-label="Active wallet" className={styles.card}>
@@ -96,7 +71,6 @@ export function ActiveWalletCard({ address, value, approx = false, today, holdin
         {today ? <span className={styles.today}><span className={styles.todayLabel}>24h</span> <span data-tone={today.tone ?? undefined}>{today.text}</span></span> : null}
       </div>
       <Holdings holdings={holdings} />
-      {visibility ? <div className={styles.foot}><VisibilitySwitch visibility={visibility} /></div> : null}
     </section>
   );
 }

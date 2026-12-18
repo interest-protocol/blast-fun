@@ -192,9 +192,9 @@ async function settingsBody(response: Response): Promise<SocialSettingsResponse>
   return body as SocialSettingsResponse;
 }
 
-/** A settings body with the settings UI-07 (and R3-12's sound switch, not chosen: OA-33) added at their defaults. */
+/** A settings body with the settings UI-07 (and R3-12's sound switch, not chosen: OA-33) added at their defaults; every portfolio is public (0211). */
 function withDefaults(core: Pick<SocialSettingsResponse, "privacy" | "sharing_since_ms">): SocialSettingsResponse {
-  return { ...core, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
+  return { ...core, commit_too_coin_type: null, public_portfolio: true, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
 }
 
 async function refusal(response: Response, status: number, code: string): Promise<void> {
@@ -221,74 +221,46 @@ async function namedIds(db: ReadableDatabase, accountId: string): Promise<string
   return (await personEntriesOf(db, [accountId], PAGE)).map((entry) => entry.entryId).sort();
 }
 
-test("T-016-AC-1, AC-2 (AC-024, AC-025): going private unnames everything; going public names only later actions", { skip }, () =>
-  withDatabase(async ({ admin, db, route, me }) => {
+test("0211: every account is public; settings accept and ignore private and public_portfolio from older pages and never move the sharing start", { skip }, () =>
+  withDatabase(async ({ admin, db, route }) => {
     const { id, did } = ACCOUNTS.onboarded;
     const w = ACCOUNTS.onboarded.wallet;
-    const sharedEarlier = [commit(Date.parse("2026-03-02T00:00:00Z"), w), commit(Date.parse("2026-04-01T00:00:00Z"), w)];
-    await seedChainRead(admin, { activity: sharedEarlier });
-    assert.deepEqual(await namedIds(db, id), sharedEarlier.map(entryId).sort());
+    const shared = [commit(Date.parse("2026-03-02T00:00:00Z"), w), commit(Date.parse("2026-04-01T00:00:00Z"), w)];
+    await seedChainRead(admin, { activity: shared });
+    assert.deepEqual(await namedIds(db, id), shared.map(entryId).sort());
+    const before = await stored(admin, id);
+    const beforeExtras = await storedExtras(admin, id);
+    const current = withDefaults({ privacy: "public", sharing_since_ms: Date.parse(SHARING_SINCE) });
 
-    // AC-1: private sets privacy and clears sharing_since; the next uncached read names nothing.
-    const privateBody = await settingsBody(await route.PUT(put(did, { private: true }), testClient()));
-    assert.deepEqual(privateBody, withDefaults({ privacy: "private", sharing_since_ms: null }));
-    assert.deepEqual(await stored(admin, id), { privacy: "private", sharing_since: null, explorer: "suiscan" });
-    assert.deepEqual(await namedIds(db, id), []);
-    // `me` reads the same state.
-    const meAccount = ((await (await me.GET(new Request(`${ORIGIN}/api/social/me`, {
-      headers: { authorization: `Bearer ${token(did)}` },
-    }), testClient())).json()) as { account: { privacy: string; sharing_since_ms: number | null } }).account;
-    assert.equal(meAccount.privacy, "private");
-    assert.equal(meAccount.sharing_since_ms, null);
+    // Production pages still send the removed switches: 200 with the stored settings, nothing changes.
+    for (const body of [{ private: true }, { private: false }, { public_portfolio: false }, { public_portfolio: true }, { private: true, public_portfolio: false }]) {
+      assert.deepEqual(await settingsBody(await route.PUT(put(did, body), testClient())), current, JSON.stringify(body));
+      assert.equal(validator.validate("settings-request", body).valid, true, JSON.stringify(body));
+    }
+    assert.deepEqual(await stored(admin, id), before);
+    assert.deepEqual(await storedExtras(admin, id), beforeExtras);
+    assert.deepEqual(await namedIds(db, id), shared.map(entryId).sort());
+    // They stay booleans.
+    for (const body of [{ private: "yes" }, { private: null }, { public_portfolio: "yes" }, { public_portfolio: null }]) {
+      await refusal(await route.PUT(put(did, body), testClient()), 400, "invalid_request");
+    }
 
-    // An action while private.
-    const whilePrivate = commit(Date.now() - 1_000, w);
-    await seedChainRead(admin, { activity: [whilePrivate] });
-
-    // AC-2: public again starts sharing at the server's time.
-    const before = Date.now();
-    const publicBody = await settingsBody(await route.PUT(put(did, { private: false }), testClient()));
-    const after = Date.now();
-    assert.equal(publicBody.privacy, "public");
-    assert.ok(publicBody.sharing_since_ms !== null);
-    assert.ok(publicBody.sharing_since_ms >= before - 1_000 && publicBody.sharing_since_ms <= after + 1_000);
-    const since = publicBody.sharing_since_ms;
-    const sinceStored = (await stored(admin, id)).sharing_since;
-    assert.ok(sinceStored);
-
-    // A commit timed just before the new sharing_since stays unnamed; a later one is named.
-    const justBefore = commit(since - 1, w);
-    const later = commit(since + 1, w);
-    await seedChainRead(admin, { activity: [justBefore, later] });
-    assert.deepEqual(await namedIds(db, id), [entryId(later)]);
-
-    // Re-sending private:false, or changing only another setting, leaves sharing_since unchanged.
-    const again = await settingsBody(await route.PUT(put(did, { private: false }), testClient()));
-    assert.equal(again.sharing_since_ms, since);
-    const explorerOnly = await settingsBody(await route.PUT(put(did, { explorer: "suivision" }), testClient()));
-    assert.deepEqual(explorerOnly, { ...withDefaults({ privacy: "public", sharing_since_ms: since }), explorer: "suivision" });
-    const both = await settingsBody(await route.PUT(put(did, { private: false, explorer: "suiscan" }), testClient()));
-    assert.deepEqual(both, withDefaults({ privacy: "public", sharing_since_ms: since }));
-    assert.deepEqual(await stored(admin, id), { privacy: "public", sharing_since: sinceStored, explorer: "suiscan" });
-    assert.deepEqual(await namedIds(db, id), [entryId(later)]);
-
-    // An empty body changes nothing and answers the stored settings.
-    assert.deepEqual(await settingsBody(await route.PUT(put(did, {}), testClient())), both);
-
-    // A public account that never shared (sharing_since null) stays unshared on private:false.
-    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [ACCOUNTS.busy.id]);
-    const unshared = await settingsBody(await route.PUT(put(ACCOUNTS.busy.did, { private: false }), testClient()));
-    assert.deepEqual(unshared, withDefaults({ privacy: "public", sharing_since_ms: unshared.sharing_since_ms }));
+    // Beside another setting they are still ignored; privacy and the sharing start never move.
+    const explorerOnly = await settingsBody(await route.PUT(put(did, { private: true, public_portfolio: false, explorer: "suivision" }), testClient()));
+    assert.deepEqual(explorerOnly, { ...current, explorer: "suivision" });
+    assert.deepEqual(await stored(admin, id), { ...before, explorer: "suivision" });
+    assert.deepEqual(await storedExtras(admin, id), { ...beforeExtras, explorer: "suivision" });
+    // An empty body answers the stored settings.
+    assert.deepEqual(await settingsBody(await route.PUT(put(did, {}), testClient())), explorerOnly);
   }));
 
-test("T-016-AC-3 (AC-027, AC-126): existing callsigns can change privacy without onboarding; the 31st update in ten minutes is rate limited", { skip }, () =>
+test("T-016-AC-3 (AC-027, AC-126): existing callsigns can change settings without onboarding; the 31st update in ten minutes is rate limited", { skip }, () =>
   withDatabase(async ({ admin, route }) => {
     const fresh = ACCOUNTS.fresh;
-    assert.equal((await settingsBody(await route.PUT(put(fresh.did, { private: true }), testClient()))).privacy, "private");
-    const publicSettings = await settingsBody(await route.PUT(put(fresh.did, { private: false }), testClient()));
-    assert.equal(publicSettings.privacy, "public");
-    assert.ok(publicSettings.sharing_since_ms !== null);
-    assert.equal((await settingsBody(await route.PUT(put(fresh.did, { private: true, explorer: "suivision" }), testClient()))).explorer, "suivision");
+    const early = await settingsBody(await route.PUT(put(fresh.did, { explorer: "suivision" }), testClient()));
+    assert.equal(early.privacy, "public");
+    assert.equal(early.public_portfolio, true);
+    assert.equal(early.explorer, "suivision");
 
     // AC-126: social_account_update allows 30 per 10 minutes per account; refusals count too.
     const busy = ACCOUNTS.busy.did;
@@ -321,17 +293,17 @@ test("T-016: closed body, sign-in and account are required", { skip }, () =>
   withDatabase(async ({ admin, route }) => {
     const { id, did } = ACCOUNTS.onboarded;
     const before = await stored(admin, id);
-    await refusal(await route.PUT(put(did, { private: "yes" }), testClient()), 400, "invalid_request");
-    await refusal(await route.PUT(put(did, { private: null }), testClient()), 400, "invalid_request");
-    await refusal(await route.PUT(put(did, { private: true, privacy: "private" }), testClient()), 400, "invalid_request");
+    await refusal(await route.PUT(put(did, { explorer: "nope" }), testClient()), 400, "invalid_request");
+    await refusal(await route.PUT(put(did, { sound: null }), testClient()), 400, "invalid_request");
+    await refusal(await route.PUT(put(did, { explorer: "suivision", privacy: "public" }), testClient()), 400, "invalid_request");
     // AC-093: the removed Default amount is an unknown key now.
     await refusal(await route.PUT(put(did, { commit_too_amount_usd: "50" }), testClient()), 400, "invalid_request");
     await refusal(await route.PUT(put(did, [true]), testClient()), 400, "invalid_request");
     await refusal(await route.PUT(put(did, "{not json"), testClient()), 400, "invalid_request");
-    await refusal(await route.PUT(put(did, { private: true }, "text/plain"), testClient()), 400, "invalid_request");
+    await refusal(await route.PUT(put(did, { explorer: "suivision" }, "text/plain"), testClient()), 400, "invalid_request");
     await refusal(await route.PUT(put(did, JSON.stringify({ explorer: "1".repeat(5_000) })), testClient()), 413, "body_too_large");
-    await refusal(await route.PUT(put(null, { private: true }), testClient()), 401, "unauthorized");
-    await refusal(await route.PUT(put(NOBODY_DID, { private: true }), testClient()), 409, "account_required");
+    await refusal(await route.PUT(put(null, { explorer: "suivision" }), testClient()), 401, "unauthorized");
+    await refusal(await route.PUT(put(NOBODY_DID, { explorer: "suivision" }), testClient()), 409, "account_required");
     assert.deepEqual(await stored(admin, id), before);
   }));
 
@@ -347,19 +319,19 @@ async function storedExtras(admin: Pool, accountId: string): Promise<StoredExtra
   return result.rows[0]!;
 }
 
-test("UI-07 (OA-10, OA-11): GET reads every setting; PUT stores public portfolio, explorer and any notification switches", { skip }, () =>
+test("UI-07 (OA-10, OA-11): GET reads every setting; PUT stores explorer and any notification switches", { skip }, () =>
   withDatabase(async ({ admin, url, route, web }) => {
     const { id, did } = ACCOUNTS.onboarded;
-    // Defaults: portfolio private, Suiscan, every switch on, and no preferences row yet.
+    // Defaults: portfolio public (0211), Suiscan, every switch on, and no preferences row yet.
     const initial = await settingsBody(await route.GET(get(did), testClient()));
     assert.deepEqual(initial, withDefaults({ privacy: "public", sharing_since_ms: Date.parse(SHARING_SINCE) }));
-    assert.deepEqual(await storedExtras(admin, id), { portfolio_public: false, explorer: "suiscan", preference_rows: 0 });
+    assert.deepEqual(await storedExtras(admin, id), { portfolio_public: true, explorer: "suiscan", preference_rows: 0 });
 
-    const opened = await settingsBody(await route.PUT(put(did, { public_portfolio: true, explorer: "suivision" }), testClient()));
+    const opened = await settingsBody(await route.PUT(put(did, { explorer: "suivision" }), testClient()));
     assert.equal(opened.public_portfolio, true);
     assert.equal(opened.explorer, "suivision");
     assert.deepEqual(opened.notifications, DEFAULT_NOTIFICATION_PREFERENCES);
-    assert.equal(opened.sharing_since_ms, Date.parse(SHARING_SINCE), "opening the portfolio does not touch sharing");
+    assert.equal(opened.sharing_since_ms, Date.parse(SHARING_SINCE), "another setting does not touch sharing");
 
     // One switch changes; the other six keep their value (on), and the row appears.
     const quiet = await settingsBody(await route.PUT(put(did, { notifications: { almost_full: false } }), testClient()));
@@ -402,15 +374,14 @@ test("UI-07 (OA-10, OA-11): GET reads every setting; PUT stores public portfolio
     }
   }));
 
-test("UI-07: existing callsigns can change portfolio visibility without onboarding; malformed settings are invalid_request", { skip }, () =>
+test("UI-07: existing callsigns can change explorer and notifications without onboarding; malformed settings are invalid_request", { skip }, () =>
   withDatabase(async ({ admin, route }) => {
     const fresh = ACCOUNTS.fresh;
-    const early = await settingsBody(await route.PUT(put(fresh.did, { public_portfolio: true, explorer: "suivision", notifications: { funded: false } }), testClient()));
+    const early = await settingsBody(await route.PUT(put(fresh.did, { explorer: "suivision", notifications: { funded: false } }), testClient()));
     assert.equal(early.public_portfolio, true);
     assert.equal(early.explorer, "suivision");
     assert.equal(early.notifications.funded, false);
-    await settingsBody(await route.PUT(put(fresh.did, { public_portfolio: false }), testClient()));
-    assert.deepEqual(await storedExtras(admin, fresh.id), { portfolio_public: false, explorer: "suivision", preference_rows: 1 });
+    assert.deepEqual(await storedExtras(admin, fresh.id), { portfolio_public: true, explorer: "suivision", preference_rows: 1 });
 
     const { id, did } = ACCOUNTS.onboarded;
     const before = await storedExtras(admin, id);
@@ -429,7 +400,7 @@ test("UI-07: existing callsigns can change portfolio visibility without onboardi
     }
     assert.deepEqual(await storedExtras(admin, id), before);
     // The published request schema agrees with the route on each shape.
-    assert.equal(validator.validate("settings-request", { public_portfolio: true, explorer: "suiscan", notifications: { opens_soon: false } }).valid, true);
+    assert.equal(validator.validate("settings-request", { explorer: "suiscan", notifications: { opens_soon: false } }).valid, true);
     assert.equal(validator.validate("settings-request", { notifications: { sales: false } }).valid, false);
     assert.equal(validator.validate("settings-request", { explorer: "etherscan" }).valid, false);
 
@@ -463,7 +434,7 @@ test("R3-12 with OA-33 (0093, 0099): an account's sound is null until it chooses
     assert.equal(await soundOf(id), false);
     assert.equal((await settingsBody(await route.PUT(put(did, { sound: true }), testClient()))).sound, true);
 
-    // A device choice is not a privacy choice: accepted before onboarding.
+    // A device choice: accepted before onboarding.
     assert.equal(await soundOf(ACCOUNTS.fresh.id), null);
     assert.equal((await settingsBody(await route.PUT(put(ACCOUNTS.fresh.did, { sound: false }), testClient()))).sound, false);
     assert.equal(await soundOf(id), true, "one account's switch never touches another's");

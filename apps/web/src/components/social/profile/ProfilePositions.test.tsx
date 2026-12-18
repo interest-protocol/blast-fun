@@ -91,16 +91,16 @@ async function openResults(panel: HTMLElement) {
 }
 const coinRow = (sheet: HTMLElement, symbol: string) => [...sheet.querySelectorAll("li")].find(row => row.querySelector("b")?.textContent === symbol);
 
-async function closedResults(t: TestContext, complete: boolean, owner?: string) {
+async function closedResults(t: TestContext, owner?: string) {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const sheet = await openResults(await mount(<AssetResults assets={PROFILE_PNL.assets} complete={complete} owner={owner} />, t));
+  const sheet = await openResults(await mount(<AssetResults assets={PROFILE_PNL.assets} owner={owner} />, t));
   await act(async () => button(sheet, /^Closed$/)!.click());
   return sheet;
 }
 
 test("the owner's closed coin shows its figures on the row and can make a coin card", async (t) => {
-  const own = await closedResults(t, true, "kai");
+  const own = await closedResults(t, "kai");
   assert.doesNotMatch(own.textContent!, /KSTL/);
   const lumn = coinRow(own, "LUMN")!;
   assert.ok(lumn, "the closed coin is listed");
@@ -110,15 +110,19 @@ test("the owner's closed coin shows its figures on the row and can make a coin c
   assert.ok(lumn.querySelector('[aria-label="Coin card for LUMN"]'));
 });
 
-test("only the owner with complete history gets coin cards", async (t) => {
-  const visitor = await closedResults(t, true);
+test("only the owner gets coin cards", async (t) => {
+  const visitor = await closedResults(t);
   assert.equal(coinRow(visitor, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
 });
 
-test("a verified exit survives missing account history, without a coin card", async (t) => {
-  const partial = await closedResults(t, false, "kai");
-  assert.ok(coinRow(partial, "LUMN"));
-  assert.equal(coinRow(partial, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
+test("one unknown coin no longer hides the Card on the coins whose figures are known", async (t) => {
+  const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
+  const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const known = PROFILE_PNL.assets[0]!;
+  const unknown = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
+  const sheet = await openResults(await mount(<AssetResults assets={[known, unknown]} owner="kai" />, t));
+  assert.ok(coinRow(sheet, known.symbol)!.querySelector(`[aria-label="Coin card for ${known.symbol}"]`));
+  assert.equal(coinRow(sheet, unknown.symbol)!.querySelector('[aria-label^="Coin card"]'), null);
 });
 
 test("coin results keep verified zeroes and show a dash for unknown amounts", async (t) => {
@@ -126,11 +130,11 @@ test("coin results keep verified zeroes and show a dash for unknown amounts", as
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
   const uncertain = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
-  const sheet = await openResults(await mount(<AssetResults assets={[asset, uncertain]} complete={false} owner="kai" />, t));
+  const sheet = await openResults(await mount(<AssetResults assets={[asset, uncertain]} owner="kai" />, t));
   const kstl = coinRow(sheet, "KSTL")!;
   assert.ok(kstl.querySelector('[aria-label="Realized $0.00"]'), "a verified zero stays a zero");
   assert.ok(kstl.querySelector('[aria-label="Unrealized —"]'), "an unknown amount keeps its column with a dash");
-  assert.equal(sheet.querySelector('[aria-label^="Coin card"]'), null);
+  assert.equal(sheet.querySelector('[aria-label^="Coin card"]'), null, "a coin with an unknown figure gets no card");
   await act(async () => button(sheet, /^Open$/)!.click());
   assert.equal(coinRow(sheet, "LUMN"), undefined);
   await act(async () => button(sheet, /^Closed$/)!.click());
