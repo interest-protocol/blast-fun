@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { GAP, MERGE_BARS, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -345,4 +345,18 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
+});
+
+test("a dev pin sits on the floor under its candle, lifts over a candle that reaches the floor, or stays off", () => {
+  const height = 300, floor = height - DEV_PIN - 4;
+  assert.equal(devPinTop({ x: 50, top: 40, bottom: 120 }, height), floor, "clear of the candle: on the floor");
+  const lifted = devPinTop({ x: 50, top: 180, bottom: 290 }, height, 24)!;
+  assert.ok(lifted + DEV_PIN < 180, "lifted wholly above the candle's high");
+  assert.ok(lifted >= 24, "below the top inset");
+  assert.equal(devPinTop({ x: 50, top: 30, bottom: 290 }, height, 24), null, "a candle spanning the plot leaves no room: no pin");
+  // The pin never covers its candle, wherever the candle falls.
+  for (let top = 0; top < height; top += 7) for (let bottom = top; bottom <= height; bottom += 11) {
+    const y = devPinTop({ x: 0, top, bottom }, height, 10);
+    if (y !== null) assert.ok(y + DEV_PIN <= top || y >= bottom, `${top}-${bottom} → ${y}`);
+  }
 });

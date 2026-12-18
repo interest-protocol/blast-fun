@@ -18,6 +18,7 @@ import { ChartTouchInspection, useChartInspection } from "#web/components/charts
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { AllTimeHigh, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -74,6 +75,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   }, client);
   const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
+  // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does.
+  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : null, poolKey, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);
@@ -208,6 +211,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     onRefresh={() => void stream.current?.refresh()}
   /></div>;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
-  const content = live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
+  const content = live && coinType ? <ChartCoin.Provider value={coinType}><AllTimeHigh value={allTimeHigh}>{view}</AllTimeHigh></ChartCoin.Provider> : view;
   return frame(<ChartTouchInspection value={inspectTouch}>{content}</ChartTouchInspection>);
 }

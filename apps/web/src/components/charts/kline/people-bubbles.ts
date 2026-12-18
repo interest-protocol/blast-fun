@@ -176,6 +176,21 @@ function priority(person: Person): number {
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
 export type BarSpan = Readonly<{ x: number; top: number; bottom: number }>;
+
+/** A dev pin's size in px (its 1.25rem circle) and the room it keeps from its candle and the plot's floor. */
+export const DEV_PIN = 20;
+const PIN_GAP = 2;
+
+/**
+ * A dev pin's top in px: on the plot's floor under its candle, lifted over a candle that reaches the floor, or
+ * null when it meets the candle and no room is left above it, so a pin never covers a candle.
+ */
+export function devPinTop(span: BarSpan, height: number, topInset = 0): number | null {
+  const floor = height - DEV_PIN - 4;
+  if (span.bottom + PIN_GAP <= floor) return floor;
+  const lifted = span.top - PIN_GAP - DEV_PIN;
+  return lifted >= topInset ? lifted : null;
+}
 type Placed = Readonly<{ person: Person; point: BarSpan }>;
 export type Bubble =
   | Readonly<{ kind: "person"; key: string; person: Person; x: number; y: number }>

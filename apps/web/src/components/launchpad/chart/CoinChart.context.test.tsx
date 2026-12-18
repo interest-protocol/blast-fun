@@ -57,7 +57,7 @@ async function openTraderCard(container: HTMLElement, crowded: boolean) {
   const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Overlays, all venues"]');
   assert.ok(trigger);
   await act(async () => trigger.click());
-  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Wallet bubbles"]'), "trader bubbles");
+  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Traders per candle"]'), "trader bubbles");
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");

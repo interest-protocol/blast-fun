@@ -4,7 +4,6 @@ import { useId, useState } from "react";
 import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
-import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
@@ -22,7 +21,7 @@ type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number }>;
 
-type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles" | "My trades";
+type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "My trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
 export type KeyLine = Toggle & Readonly<{ id: string; label: string; hint: string }>;
 
@@ -31,7 +30,7 @@ const keyNames: Record<ChoiceTitle, readonly [string, string]> = {
   "Smart Money": ["Smart Money buy", "Smart Money sell"],
   "Top Traders": ["Top trader buy", "Top trader sell"],
   "Large trades": ["Whale buy", "Whale sell"],
-  "Wallet bubbles": ["Buying wallet", "Selling wallet"],
+  "Traders per candle": ["Buying wallet", "Selling wallet"],
   "Trade markers": ["Buy marker", "Sell marker"],
   "Average entry & exit": ["Average entry", "Average exit"],
   "My trades": ["Your buy", "Your sell"],
@@ -51,8 +50,8 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
   if (title === "Trade markers") return <svg className={styles.arrow} viewBox="0 0 16 16">
     <path d={side === "buy" ? "M8 14V2M3 7l5-5 5 5" : "M8 2v12m5-5-5 5-5-5"} />
   </svg>;
-  if (title === "Wallet bubbles" || title === "Average entry & exit" || title === "My trades") {
-    return <span className={title === "Wallet bubbles" ? styles.wallet : styles.line} />;
+  if (title === "Traders per candle" || title === "Average entry & exit" || title === "My trades") {
+    return <span className={title === "Traders per candle" ? styles.wallet : styles.line} />;
   }
   return <SignalGlyph name={title} side={side} />;
 }
@@ -144,7 +143,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   </div>;
 }
 
-// A selected group always needs an output. Wallet bubbles and developer trades are independent.
+// A selected group always needs an output. Traders per candle and developer trades are independent.
 function linkedDisplays(levels: Levels | null): Levels | null {
   if (!levels) return null;
   const { groups, averages } = levels;
@@ -190,7 +189,7 @@ export type Overlays = Readonly<{
   reset?: () => void;
 }>;
 
-/** One panel for trade markers, wallet bubbles, reference lines and averages. Opening it never changes the chart. */
+/** One panel for trade markers, traders per candle, reference lines and averages. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { levels, hideAll, reset } = overlays;
   const [info, setInfo] = useState(false);
@@ -205,10 +204,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     if (open) setInfo(false);
   }
   const label = allVenues ? "Overlays, all venues" : "Overlays";
-  // A phone's chart row is tight: the icon carries the same name to assistive tech and in the sheet's title.
-  const trigger = phone
-    ? <IconButton tone="matte" size="lg" className={className} aria-label={label} title="Overlays"><PeopleIcon /></IconButton>
-    : <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
+  // The word names the menu on every layout: a lone people icon read as a profile or follow button.
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = !info && (hideAll || reset) ? <div className={styles.footer}>
     {hideAll && <KitButton size="sm" variant="text" onClick={hideAll}>Hide all</KitButton>}
@@ -247,8 +244,8 @@ function TraderChoices({ info, dev, levels, wallets, allVenues, size, own, lines
     </>}
     <h3>Display</h3>
     {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}
-    <Choice info={info} title="Wallet bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
-    {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
     {levels?.averages && <Choice info={info} title="Average entry & exit" setting={levels.averages} hint="Volume-weighted buys and sells for the selected groups and venues. The chart range does not change the sample." />}
+    {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
+    <Choice info={info} title="Traders per candle" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
   </div>;
 }
