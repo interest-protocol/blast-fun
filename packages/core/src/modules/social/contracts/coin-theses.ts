@@ -80,7 +80,7 @@ export type CoinThesisSharedStamp = Readonly<z.infer<typeof coinThesisSharedStam
 /** What a client shows for a private stamp, which carries nothing else. */
 export const COIN_THESIS_POSITION_PRIVATE_COPY = "Position private";
 
-/** A thesis can go from `shared` to `private` between two reads: the newer read replaces the older stamp. */
+/** A thesis can go from `shared` to `private` and back between reads: the newer read replaces the older stamp. */
 export const coinThesisStampSchema = z.discriminatedUnion("position", [
   coinThesisSharedStampSchema,
   z.strictObject({ position: z.literal("private") }),

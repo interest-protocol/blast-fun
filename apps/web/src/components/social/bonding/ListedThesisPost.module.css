@@ -1,6 +1,6 @@
-/* A listed coin's thesis box: the line to write, then the position it will carry. Every state, a visitor's
-   included, keeps the same height, so the theses under it stay put. */
-.box { display: grid; align-content: center; gap: 0.5rem; min-height: 4.5rem; margin: 0 0 0.75rem; }
+/* A listed coin's thesis box: the line to write, the position it will carry, then what posting shows. Every state,
+   a visitor's included, keeps the same height, so the theses under it stay put. */
+.box { display: grid; align-content: center; gap: 0.5rem; min-height: 5.75rem; margin: 0 0 0.75rem; }
 .gate { justify-self: start; }
 
 .row { display: flex; align-items: flex-end; gap: 0.5rem; min-width: 0; }

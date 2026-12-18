@@ -52,7 +52,7 @@ test("no position is called a past trader's only when the stamp says so", () => 
   assert.deepEqual(stampLive(positionOf(thesisStamp(0, { eligibility: null })), { state: "back_in" }), { text: "Back in", tone: "up" });
 });
 
-test("a thesis a newer read answers as private loses its figures in every copy, and never gets them back", () => {
+test("a thesis a newer read answers as private loses its figures in every older copy, which waits for its own read to show them again", () => {
   const shared = thesisRow(1, "mika");
   const other = thesisRow(2, "dizzy");
   const hidden = { ...shared, stamp: PRIVATE_STAMP, live: null };

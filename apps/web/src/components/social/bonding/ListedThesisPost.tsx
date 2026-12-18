@@ -4,7 +4,7 @@ import { useId, useState, type MouseEvent } from "react";
 import clsx from "clsx";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { COIN_THESES_PER_ACCOUNT_DAY, COIN_THESIS_POSITION_PRIVATE_COPY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
+import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
 import { WHY_MAX_CODE_POINTS, validateWhy, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
@@ -112,6 +112,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
     onSuccess: (result) => { if (result.status === "ok") void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }); },
   }, client);
   const hint = useId();
+  const disclosure = useId();
   const checked = text.trim() === "" ? null : validateWhy(text);
   const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : failure;
 
@@ -127,7 +128,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className={styles.row}>
-        <TextArea aria-describedby={hint} aria-invalid={problem ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
+        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
           disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={`Your thesis on $${symbol}`} resize="none" rows={1} value={text}
           onChange={(event) => { onText(event.target.value); setFailure(null); }}
           onKeyDown={(event) => {
@@ -137,10 +138,13 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
           }} />
         <KitButton type="submit" size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>Post</KitButton>
       </div>
-      <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
-        <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} position={position} />}</span>
-        {text ? <Counter text={text} /> : null}
-      </p>
+      <div>
+        <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
+          <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} position={position} />}</span>
+          {text ? <Counter text={text} /> : null}
+        </p>
+        <p className={styles.hint} id={disclosure}>{DISCLOSURE}</p>
+      </div>
     </form>
   );
 }
@@ -149,9 +153,12 @@ function Counter({ text }: Readonly<{ text: string }>) {
   return <span className={styles.counter} aria-live="off">{whyLength(text.normalize("NFC").trim())}/{WHY_MAX_CODE_POINTS}</span>;
 }
 
+/** What any post tells other people, private position or not. */
+const DISCLOSURE = "Posting shows that you hold or have traded this coin.";
+
 /** The position the thesis will carry for good, before it is posted. */
 function PostingAs({ position, hidden }: Readonly<{ position: ThesisPosition; hidden: boolean }>) {
-  if (position.kind === "private") return <>Posting as <b>{COIN_THESIS_POSITION_PRIVATE_COPY}</b></>;
+  if (position.kind === "private") return <>Your position stays private.</>;
   if (position.kind === "none") return <>Posting as <b>No position{position.traded ? " · Traded before" : null}</b></>;
   return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(position)} inline />}</b></>;
 }
@@ -166,7 +173,10 @@ function BoxSkeleton() {
   return (
     <SkeletonRegion className={styles.box} label="Checking your position">
       <div aria-hidden="true" className={styles.row}><span className={styles.fieldSkeleton} /></div>
-      <p aria-hidden="true" className={styles.hint}><SkeletonText>Posting as Held 1.2% · $4.3K</SkeletonText></p>
+      <div aria-hidden="true">
+        <p className={styles.hint}><SkeletonText>Posting as Held 1.2% · $4.3K</SkeletonText></p>
+        <p className={styles.hint}><SkeletonText>{DISCLOSURE}</SkeletonText></p>
+      </div>
     </SkeletonRegion>
   );
 }

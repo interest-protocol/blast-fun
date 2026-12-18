@@ -34,7 +34,7 @@ export const THESES: readonly CoinThesis[] = [
   thesisRow(2, "aleksandra_kwhitfie", { name: "Aleksandra Konstantinopoulou-Whitfield", verified: true, hoursAgo: 5, text: "Volume comes back on every dip and the team shipped staking on time. Holding until the pool doubles, then I take half off.", stamp: thesisStamp(124_000_000), live: { state: "added", change_pct: 38 } }),
   thesisRow(3, "dizzy", { hoursAgo: 9, text: "Great team, quiet month. Trimmed into strength.", stamp: thesisStamp(800_000, { price_usd: null }), live: { state: "sold", change_pct: 40 }, earlier_count: 1 }),
   thesisRow(4, "longest_name_1234567", { hoursAgo: 14, text: "Thesis played out.", stamp: thesisStamp(1_320_000), live: { state: "exited" } }),
-  thesisRow(5, "tinybag", { name: "Tiny Bag", hoursAgo: 26, text: "Watching this one.", stamp: thesisStamp(1_050), live: { state: "wallets_changed" } }),
+  thesisRow(5, "reserved", { name: "Reserved", verified: true, hoursAgo: 26, text: "Not sharing my size on this one.", stamp: PRIVATE_STAMP, live: null }),
   thesisRow(6, "quietly", { name: "Quietly", hoursAgo: 49, text: "Too early to call it. Waiting for the next unlock.", stamp: thesisStamp(24_000_000), live: null }),
   thesisRow(7, "returner", { name: "Returner", verified: true, hoursAgo: 80, text: "Sold too soon last time. Not again.", stamp: thesisStamp(0), live: { state: "back_in" } }),
   thesisRow(8, "onlooker", { name: "Onlooker", hoursAgo: 200, text: "Took profit at the top. I would buy again under $200K.", stamp: thesisStamp(0), live: null }),
