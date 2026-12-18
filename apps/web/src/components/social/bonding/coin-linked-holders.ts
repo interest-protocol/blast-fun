@@ -4,6 +4,8 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { readCoinLinks, type CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
+import type { V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -32,7 +34,7 @@ function canonicalAddress(value: string | null): string | null {
 }
 
 /** The wallets the map names: members of the four largest groups (the coloured ones), then the dev if it is mapped. */
-function namedWallets(links: CoinLinks | undefined, dev: string | null): string[] {
+function namedWallets(links: CoinLinks | null | undefined, dev: string | null): string[] {
   if (!links) return [];
   const groups = [...links.clusters].sort((a, b) => (b.balance > a.balance ? 1 : b.balance < a.balance ? -1 : a.id - b.id)).slice(0, 4);
   const wallets = groups.flatMap((cluster) => cluster.members).slice(0, NAMED_MAX);
@@ -59,24 +61,29 @@ function useLinkedNames(addresses: readonly string[], enabled: boolean): Readonl
   }));
 }
 
+/** The links, or null when the engine has no such coin (404: a presale coin with no Blast launch). Anything else is a failure to retry. */
+export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks | null {
+  if (answer.status !== "unavailable") {
+    if (answer.data.kind === "answer") return answer.data.value;
+    if (answer.data.httpStatus === 404 && answer.data.error.code === "not_found") return null;
+  }
+  throw new Error("Linked holders unavailable");
+}
+
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const read = useQuery({
     enabled,
     queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,
-    queryFn: async () => {
-      const answer = await readCoinLinks(coinType, dependencies);
-      if (answer.status === "unavailable" || answer.data.kind !== "answer") throw new Error("Linked holders unavailable");
-      return answer.data.value;
-    },
+    queryFn: async () => coveredLinks(await readCoinLinks(coinType, dependencies)),
     staleTime: LINKS_MS,
     retry: false,
-    refetchInterval: (query) => (enabled && poll ? pollInterval(LINKS_MS, query) : false),
+    refetchInterval: (query) => (enabled && poll && query.state.data !== null ? pollInterval(LINKS_MS, query) : false),
   }, useAppQueryClient());
   const dev = canonicalAddress(creator);
   const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retry: () => void read.refetch() };
+  return { links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**

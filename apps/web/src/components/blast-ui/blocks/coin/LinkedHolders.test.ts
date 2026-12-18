@@ -102,6 +102,7 @@ test("history: counted while it reads, quiet when fresh, dated when old; no verd
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");
   assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), undefined);
+  assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "failed", "a coin never checked gets no clean verdict");
 });
 
 test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {

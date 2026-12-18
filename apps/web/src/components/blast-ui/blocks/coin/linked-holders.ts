@@ -16,6 +16,8 @@ export type LinkedState = "ok" | "watch" | "risk";
 /** The links read as a screen hands it to the blocks: the answer, or where it stands. */
 export type LinksRead = Readonly<{
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
+  /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
+  uncovered?: boolean;
   /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
   names?: ReadonlyMap<string, string>;
   /** The coin's creator, tagged DEV on the map; null when unknown. */
@@ -42,7 +44,8 @@ export function linkedState(links: CoinLinks): LinkedState {
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | undefined {
   // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
   if (read.links) return read.links.balanceHistory === "none" ? undefined : linkedState(read.links);
-  if (read.failed) return "failed";
+  // Not covered is not checked either, so the verdict waits for it the same way.
+  if (read.failed || read.uncovered) return "failed";
   return read.pending ? "loading" : undefined;
 }
 
