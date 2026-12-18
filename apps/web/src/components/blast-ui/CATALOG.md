@@ -1156,6 +1156,20 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### CoinRiskCard
+
+[blocks/coin/CoinRiskCard.tsx](blocks/coin/CoinRiskCard.tsx) · examples [blocks/coin/CoinRiskCard.example.tsx](blocks/coin/CoinRiskCard.example.tsx) · `/dev/ui#blocks/coin/CoinRiskCard`
+
+The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten largest wallets' share as the headline and as a bar of the supply, the other checks under it, the page's holders, market cap, liquidity and burn beside it, and a QR to the coin.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-risk-card` | Risk check: clean | both |
+| `coin-risk-card-mixed` | Risk check: mixed, other quote coin | both |
+| `coin-risk-card-risky` | Risk check: risky, dev sold, few facts | both |
+| `coin-risk-card-no-top10` | Risk check: Top 10 not measured | both |
+| `coin-share-open-risk` | Share button with the risk check | both |
+
 ### CoinShareCard
 
 [blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`

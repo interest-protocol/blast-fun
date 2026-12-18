@@ -49,6 +49,8 @@ import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.t
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
+import { coinChecks, coinRiskModel } from "./coin-risk.ts";
+import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -858,6 +860,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
+  const checks = useCoinCheckStats(view.identity.coinType, live.stats);
+  const risk = share && checks ? coinRiskModel({ share, checks: coinChecks(checks.stats), holders: shownHolders(stats, view.coin?.stats.holders), liquidity: checks.liquidity, burned: burnedText(view, graduated) }) : null;
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -871,7 +875,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           </>}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
-          share={share} />}
+          share={share} risk={risk} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
@@ -922,8 +926,8 @@ function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | nul
   });
 }
 
-function CoinActions({ links, callsign, share }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null }>) {
-  return <CoinProjectLinks links={links} share={share}>
+function CoinActions({ links, callsign, share, risk }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null }>) {
+  return <CoinProjectLinks links={links} share={share} risk={risk}>
     {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
   </CoinProjectLinks>;
 }
@@ -932,8 +936,8 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
   return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
 
-function CoinHeaderMetadata({ page, view, details, expected, share }: Readonly<{
-  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null;
+function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null;
 }>) {
   const launcher = launchWallet(page);
   const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
@@ -951,7 +955,7 @@ function CoinHeaderMetadata({ page, view, details, expected, share }: Readonly<{
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
-    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} /></>;
+    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} risk={risk} /></>;
 }
 
 function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
@@ -1283,16 +1287,38 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
-  const market = useHomeCoinMarket(view.identity.coinType, null);
+  const checks = useCoinCheckStats(view.identity.coinType, live.stats);
+  if (!checks) return null;
+  return <ChecksPanel buyerCheck={<BuyerCheck coinType={checks.coinType} />} stats={checks.stats} />;
+}
+
+
+/**
+ * The Checks panel's figures, which the risk card restates: Home's read of the coin with its newest
+ * frame laid over (`frameHealth`), through Home's own builders, plus the pool's liquidity.
+ * Every figure rides the page's one Home read, so the panel and the card cost no request of their own.
+ */
+function useCoinCheckStats(coinType: string | null, streamed: LiveCoinStats | null) {
+  const { coin, stats } = useHomeCoin(coinType, streamed);
+  const market = useHomeCoinMarket(coinType, null);
   if (!coin) return null;
   const health = frameHealth(stats, traderHealthOf(undefined, "24h", undefined, false, coin));
   const liquidity = market.liquidityUsd === null ? undefined
     : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
-  // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return <ChecksPanel buyerCheck={<BuyerCheck coinType={coin.coin_type} />} stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
+  return {
+    coinType: coin.coin_type,
+    // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
+    stats: coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }),
+    liquidity: liquidity?.text ?? null,
+  };
 }
 
+/** Supply burned so far, as Tokenomics writes it; null when nothing is burned or the page cannot tell. */
+function burnedText(view: View, graduated: boolean): string | null {
+  const { burned } = burnFigures(view.fresh, view.economics?.inputs, view.inputs, graduated);
+  if (burned === null || burned <= ZERO || view.memeDecimals === null) return null;
+  return compactTradeValue({ n: burned, scale: view.memeDecimals }, view.identity.symbol);
+}
 
 function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
   const { totalSupplyAtoms, feeRate } = market ?? {};
