@@ -1,7 +1,6 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { InspectValue } from "../../InspectValue.tsx";
 import { PageHeader } from "../../PageHeader.tsx";
 import { CoinProjectLinks } from "./CoinMetadataRow.tsx";
 import { ExampleSheet } from "./CoinTerminal.example.client.tsx";
@@ -39,7 +38,7 @@ function CompactHeader({ coin }: Readonly<{ coin: HeaderCase }>) {
         </>}
         price={<div className={styles.marketPriceRow}><div className={styles.marketPrice}>
           <div className={styles.quote}>
-            <span className={styles.quoteLabel} data-cap-label=""><InspectValue label="Market cap" value="Price × coins in circulation">Market cap</InspectValue></span>
+            <span className={styles.quoteLabel} data-cap-label="">Market cap</span>
             <strong>{waiting ? "—" : "$48.4K"}</strong>
           </div>
           <span className={styles.capPrice}><span>Price </span><strong>{waiting ? "—" : "$0.0₄484"}</strong></span>
