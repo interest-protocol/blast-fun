@@ -7,21 +7,8 @@ import { CoinMark } from "../../CoinMark.tsx";
 import { Disclosure } from "../../Disclosure.tsx";
 import { DiagnosticText } from "../../DiagnosticText.tsx";
 import { AlertCircleIcon, CheckIcon } from "../../Icons.tsx";
-import type { CoinNameIssue } from "@blast/core/modules/social/contracts/coin-names.ts";
 import styles from "./CoinNameForm.module.css";
-
-/** Where the rules a buyer agrees to live. */
-export const COIN_NAME_RULES_URL = "https://docs.blast.fun/launchpad/coin-names/";
-
-/** What a name problem means to the buyer, in one short sentence. */
-export function coinNameIssueText(issue: CoinNameIssue, ticker: string): string {
-  switch (issue) {
-    case "invalid": return "Use lowercase letters and numbers, up to 20.";
-    case "not_ticker": return `Start with ${ticker.toLowerCase()}.`;
-    case "reserved": return "That name is reserved.";
-    case "blocked": return "That name isn’t allowed.";
-  }
-}
+import { COIN_NAME_RULES_URL } from "./coin-name-text.ts";
 
 /** `unchecked`: the check failed, so Pay stays on and the server checks the name when paying. */
 export type CoinNameAvailability = "checking" | "available" | "taken" | "unchecked" | null;

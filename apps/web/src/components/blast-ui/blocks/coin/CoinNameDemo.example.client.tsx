@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { coinNameIssue, tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { CoinNameControl } from "./CoinNameControl.tsx";
-import { CoinNameForm, coinNameIssueText, type CoinNameAvailability } from "./CoinNameForm.tsx";
+import { CoinNameForm, type CoinNameAvailability } from "./CoinNameForm.tsx";
+import { coinNameIssueText } from "./coin-name-text.ts";
 
 /** NOGAS as it is on blast.fun: its real logo and ticker. */
 const NOGAS = {

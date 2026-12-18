@@ -40,7 +40,10 @@ function priceText(offer: CoinNameOffer) {
   return `${formatAmountShort(BigInt(offer.price_units), COIN_NAME_USDC_DECIMALS)} USDC`;
 }
 
-type Phase = Readonly<{ busy: false; error: string } | { busy: true; step: string } | { busy: false; bought: CoinNameRecord }>;
+/** `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render). */
+type Phase = Readonly<{ busy: false; error: string } | { busy: true; step: string } | { busy: false; bought: CoinNameRecord; until: string }>;
+
+const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAvailability {
   const settled = useDebouncedValue(name, 400);
@@ -106,7 +109,9 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
     } else if (outcome.error.includes("coin_name_price_changed")) {
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     }
-    setPhase({ busy: false, ...outcome });
+    setPhase("bought" in outcome
+      ? { busy: false, bought: outcome.bought, until: outcome.bought.ends_at_ms === null ? "" : UNTIL.format(outcome.bought.ends_at_ms) }
+      : { busy: false, error: outcome.error });
   }
 
   const record = "bought" in phase ? phase.bought : null;
@@ -120,7 +125,7 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       busy: phase.busy, step: phase.busy ? phase.step : "", error: !phase.busy && "error" in phase ? phase.error : "",
       onPay: () => void pay(),
       bought: record ? {
-        until: record.ends_at_ms === null ? "" : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(record.ends_at_ms),
+        until: "until" in phase ? phase.until : "",
         onCopy: () => void navigator.clipboard.writeText(coinNameUrl(shown))
           .then(() => toast("Copied coin link", { sub: `blast.fun/coin/${shown}` }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
       } : null,

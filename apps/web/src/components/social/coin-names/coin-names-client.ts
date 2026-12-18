@@ -11,7 +11,7 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 import type { SponsoredTransaction } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 
-import { coinNameIssueText } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
+import { coinNameIssueText } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
 
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
 
