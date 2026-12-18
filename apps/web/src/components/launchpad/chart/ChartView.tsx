@@ -771,20 +771,15 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
   const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const coin = useContext(ChartCoin);
-  const levels = useTradeLevels({ coin, expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
-    quoteType: source.quoteType, curve: !!source.curvePoolKey && view.shown("curve"),
-    venue: view.shown("venue") ? view.venuePoolKey?.split(":")[0] : null,
+  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
-  const smart = levels?.groups?.smart.levels;
-  const top = levels?.groups?.top.levels;
-  const large = levels?.result?.levels;
+  const groups = levels?.result?.levels;
   const averages = levels?.averages.on;
   const focus = levels?.focus;
-  const plotted = useMemo(() => [...smart ?? [], ...top ?? [], ...large ?? []]
+  const plotted = useMemo(() => (groups ?? [])
     .filter(level => averages || level.marks?.length)
-    .map(level => ({ ...level, hideLine: !averages, dim: !!focus && (level.group ?? "Large") !== focus })),
-  [smart, top, large, averages, focus]);
+    .map(level => ({ ...level, hideLine: !averages, dim: !!focus && level.group !== focus })),
+  [groups, averages, focus]);
   return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 
@@ -920,12 +915,12 @@ function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues, si
   const settings = useContext(LevelControls);
   const groups = settings?.groups;
   function hideAll() {
-    for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, groups?.top, settings?.averages]) layer?.toggle(false);
+    for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, settings?.averages]) layer?.toggle(false);
   }
   // Each layer back to where a first visit starts it: trader layers on at desktop widths and off on a phone; lines, averages and your trades on.
   function reset() {
     const desktop = !phone;
-    for (const layer of [traders, dev, groups?.smart, groups?.top, groups?.marks]) layer?.toggle(desktop);
+    for (const layer of [traders, dev, groups?.smart, groups?.marks]) layer?.toggle(desktop);
     for (const layer of [own, ...Object.values(keyLevels.switches)]) layer.toggle(true);
     settings?.toggle(false);
     settings?.averages.toggle(true);

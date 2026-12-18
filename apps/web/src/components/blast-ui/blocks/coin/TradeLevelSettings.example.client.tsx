@@ -23,20 +23,20 @@ export function LevelsExample({ sparse = false, empty = false, lines: ids = ["at
   const all = [useLine("ath"), useLine("graduation"), useLine("entry")];
   const [dev, showDev] = useState(true);
   const [wallets, showWallets] = useState(false);
-  const large = useExampleGroup(!empty);
-  const smart = useExampleGroup(!empty);
-  const top = useExampleGroup(!sparse && !empty);
+  const whale = useExampleGroup(!empty);
+  const smart = useExampleGroup(!sparse && !empty);
   const [average, setAverage] = useState(true);
   const [marks, setMarks] = useState(!empty);
-  const levels = [{ side: "buy", count: 6, label: "$18.2K" }, { side: "sell", count: 4, label: "$24.9K" }] as const;
+  const levels = [
+    { group: "Whale", side: "buy", count: 6, label: "$18.2K" }, { group: "Whale", side: "sell", count: 4, label: "$24.9K" },
+    { group: "Smart Money", side: "buy", count: 3, label: "$13.8K" },
+  ] as const;
   const result = sparse ? { sample: 57, levels: levels.slice(0, 1) } : { sample: 100, levels };
   return <TradersMenu phone={phone} dev={{ on: dev, toggle: showDev }} wallets={{ on: wallets, toggle: showWallets }}
     size={{ value: size, set: setSize }} own={{ on: own, toggle: showOwn }} lines={all.filter(line => ids.includes(line.id))}
     hideAll={() => { showDev(false); showWallets(false); showOwn(false); for (const line of all) line.toggle(false); }}
     reset={() => { showDev(true); showWallets(!phone); showOwn(true); setAverage(true); setSize(DEFAULT_MIN_TRADE); for (const line of all) line.toggle(true); }}
-    levels={{ averages: { on: average, toggle: setAverage }, ...large, pending: false, result, groups: {
-      smart: { ...smart, wallets: 12, levels: result.levels },
-      top: { ...top, wallets: 2, levels: sparse ? [] : [{ side: "buy", count: 4, label: "$13.8K" }] },
-      marks: { on: marks, toggle: setMarks }, loading: false,
+    levels={{ averages: { on: average, toggle: setAverage }, ...whale, pending: false, result, groups: {
+      smart, marks: { on: marks, toggle: setMarks },
     } }} />;
 }

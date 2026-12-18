@@ -156,6 +156,8 @@ for (const { title, scenario } of cases) {
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
       // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
       if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
+      // So is the chart's Whale and Smart Money trade tape.
+      if (url.pathname.endsWith("/trades")) return Response.json({ provenance, trades: [] });
       assert.ok(url.pathname.endsWith("/candles"), url.pathname);
       const interval = url.searchParams.get("interval");
       if (scenario === "expiredSeed" && refreshing) {
@@ -278,6 +280,8 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
       // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
       if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
+      // So is the chart's Whale and Smart Money trade tape.
+      if (url.pathname.endsWith("/trades")) return Response.json({ provenance, trades: [] });
       const venue = url.pathname.includes("/cetus/");
       pools.push(venue ? "venue" : "curve");
       if (stage === "retry" && !venue && pools.length === 2) return new Response(null, { status: 503 });

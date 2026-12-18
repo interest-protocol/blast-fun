@@ -4,12 +4,15 @@ import { numberDecimal, readableUsdWhole } from "#web/lib/market-format.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
 
-export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate"> & Partial<Pick<PoolTrade, "timestampMs" | "trader">>;
+export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale" | "topTrader"> & Partial<Pick<PoolTrade, "timestampMs" | "trader">>;
 export const LEVEL_WINDOW = 100;
 type Side = "buy" | "sell";
+/** Blast's indexer labels each trade; the chart follows its labels (docs/design-system/BLAST-DESIGN-SYSTEM.md#one-concept-one-icon-one-name). */
+const GROUPS = [["Whale", "whale"], ["Smart Money", "topTrader"]] as const;
+type Group = (typeof GROUPS)[number][0];
 export type TradeLevel = Readonly<{
   side: Side; count: number; value: number; label: string;
-  group?: "Smart" | "Top 10%";
+  group?: Group;
   hideLine?: boolean;
   dim?: boolean;
   marks?: readonly {
@@ -28,19 +31,13 @@ export type LevelMarket = Readonly<{
   showMarks?: boolean;
 }>;
 
-function average(side: Side, trades: Trade[], market: LevelMarket): TradeLevel[] {
-  if (trades.length < 2) return [];
-  // Stable sort breaks ties in favour of the newer fill. Rank in the pool's quote coin.
-  const count = Math.max(2, Math.ceil(trades.length / 10));
-  const top = trades.sort((a, b) => {
-    const diff = b.quoteAmount - a.quoteAmount;
-    return diff === 0n ? 0 : diff > 0n ? 1 : -1;
-  }).slice(0, count);
-  const quote = top.reduce((total, row) => total + row.quoteAmount, 0n);
-  const tokens = top.reduce((total, row) => total + row.memeAmount, 0n);
-  const average = scaledLevel(side, count, quote, tokens, market);
+/** One group's volume-weighted average on one side; a lone labelled fill still gets its level. */
+function average(side: Side, group: Group, trades: readonly Trade[], market: LevelMarket): TradeLevel[] {
+  const quote = trades.reduce((total, row) => total + row.quoteAmount, 0n);
+  const tokens = trades.reduce((total, row) => total + row.memeAmount, 0n);
+  const average = scaledLevel(side, trades.length, quote, tokens, market).map(level => ({ ...level, group }));
   if (!market.showMarks) return average;
-  const marks = top.flatMap(({ timestampMs, trader, quoteAmount, memeAmount }) =>
+  const marks = trades.flatMap(({ timestampMs, trader, quoteAmount, memeAmount }) =>
     timestampMs === undefined ? [] : scaledLevel(side, 1, quoteAmount, memeAmount, market)
       .map(({ value }) => ({ timestampMs, value, quote: quoteAmount, meme: memeAmount, ...(trader && { trader }) })));
   return average.map(level => ({ ...level, marks }));
@@ -50,7 +47,7 @@ export function canPriceLevels(market: LevelMarket): market is LevelMarket & { m
   return market.memeDecimals !== null && market.quoteDecimals !== null && (!market.marketCap || !!market.quoteUsd);
 }
 
-export function scaledLevel(side: Side, count: number, quote: bigint, tokens: bigint, market: LevelMarket): TradeLevel[] {
+function scaledLevel(side: Side, count: number, quote: bigint, tokens: bigint, market: LevelMarket): TradeLevel[] {
   if (!tokens || !quote || !canPriceLevels(market)) return [];
   // Sum atoms before conversion. Apply exactly the candle scale, including the current supply for market cap.
   const units = poolPrices(market.memeDecimals, market.quoteDecimals, market.quoteUsd);
@@ -74,9 +71,12 @@ export function withLevelHistory(history: readonly Trade[], checkpoint: number, 
   return [...live.filter(row => Number(row.cursor.split(":")[0]) > checkpoint), ...history];
 }
 
-/** The chart's newest-first tape, independent of candle zoom, marker visibility and Trades filters. */
+/**
+ * The chart's newest-first tape, independent of candle zoom, marker visibility and Trades filters. Each group averages
+ * the fills the indexer labelled for it, so a trade carrying both labels counts in both.
+ */
 export function tradeLevels(rows: readonly Trade[], market: LevelMarket) {
-  const sides: Record<Side, Trade[]> = { buy: [], sell: [] };
+  const tape: Trade[] = [];
   const seen = new Set<string>();
   if (!canPriceLevels(market)) {
     return { sample: 0, levels: [] };
@@ -84,8 +84,10 @@ export function tradeLevels(rows: readonly Trade[], market: LevelMarket) {
   for (const row of rows) {
     if (!eligible(row) || seen.has(row.cursor)) continue;
     seen.add(row.cursor);
-    sides[row.side].push(row);
+    tape.push(row);
     if (seen.size === LEVEL_WINDOW) break;
   }
-  return { sample: seen.size, levels: [...average("buy", sides.buy, market), ...average("sell", sides.sell, market)] };
+  const levels = GROUPS.flatMap(([group, label]) => (["buy", "sell"] as const).flatMap(side =>
+    average(side, group, tape.filter(row => row.side === side && row[label]), market)));
+  return { sample: seen.size, levels };
 }
