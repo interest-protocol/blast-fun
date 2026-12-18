@@ -23,6 +23,7 @@ import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
+import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
@@ -31,7 +32,6 @@ export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
 /** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 const RESET_SYNC_ADVICE = "The old draft may return when you reopen Launch.";
-export const COIN_STAYS_ADVICE = "Finish its launch from Review.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 

@@ -11,7 +11,7 @@ import { shortAddress, shortCoinType } from "@blast/core/web/format.ts";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { dismissLaunchRefund, launchRecoveryNotices, launchRefundNotice, type LaunchRecoveryNotice, type LaunchState } from "./launch-store";
 import { lcx } from "./lcx";
-import { COIN_STAYS_ADVICE } from "./use-launch-draft";
+import { COIN_STAYS_ADVICE } from "./launch-review-model";
 
 /** An amount and its unit never wrap apart. */
 const NBSP = "\u00a0";
