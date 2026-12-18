@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { homeTradersPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { account, board, clockMs } from "./example-board.ts";
+import {
+  account,
+  accountScore,
+  board,
+  clockMs,
+} from "./example-board.ts";
 import {
   STALE_PNL_MS,
+  accountPlayer,
   compactPnl,
   leaderOf,
   money,
@@ -47,4 +53,38 @@ test("a zero is never signed", () => {
   assert.equal(money("-0.00"), "$0.00");
   assert.equal(compactPnl("-0.00"), "$0.00");
   assert.equal(money("-0.01"), "−$0.01");
+});
+
+test("an account sums its shared wallets' scores and keeps only a fresh, public figure", () => {
+  const scores = [
+    accountScore,
+    { ...accountScore, realizedUsd: null, buys: 4, sells: 3, wins: 2, losses: 0 },
+    { ...accountScore, realizedUsd: "-0.22", smart: false },
+  ];
+  const mira = accountPlayer(board.traders[0]!, scores, clockMs)!;
+  assert.deepEqual(mira, {
+    wallet: null,
+    callsign: "mira",
+    name: "Mira",
+    avatarUrl: null,
+    smart: true,
+    realizedUsd: "654",
+    buys: 10,
+    sells: 7,
+    wins: 4,
+    losses: 2,
+    rank: 1,
+    pnlUsd: "1654321.22",
+  });
+  assert.equal(accountPlayer(board.traders[0]!, [], clockMs), undefined);
+  const unranked = account(9, "nobody", "5.00", { rank: null });
+  assert.equal(accountPlayer(unranked, scores, clockMs)!.rank, 0);
+  const stale = account(5, "late", "9.00", {
+    pnl_as_of_ms: clockMs - STALE_PNL_MS - 1,
+  });
+  assert.equal(accountPlayer(stale, scores, clockMs)!.pnlUsd, null);
+  const hidden = account(5, "shy", "9.00", {
+    portfolio: { public: false, value_usd: null, pnl_usd: "9.00" },
+  });
+  assert.equal(accountPlayer(hidden, scores, clockMs)!.pnlUsd, null);
 });

@@ -6,7 +6,13 @@ const examples: KitExample[] = [
     id: "leaderboard-trades",
     title: "Wallet with no realized sales",
     frame: "both",
-    render: () => <ExampleHistory />,
+    render: () => <ExampleHistory state="wallet" />,
+  },
+  {
+    id: "leaderboard-trades-account",
+    title: "Account’s closed trades",
+    frame: "both",
+    render: () => <ExampleHistory state="account" />,
   },
 ];
 export default examples;
