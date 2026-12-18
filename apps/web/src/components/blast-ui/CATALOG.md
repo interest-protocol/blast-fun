@@ -799,6 +799,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
+| `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -1181,6 +1182,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
 | `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
+| `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
 
 ### CoinTradeCard

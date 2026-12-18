@@ -61,3 +61,8 @@
 .seg.seg[data-i="6"] {
   --i: 6;
 }
+
+/* Many short labels in one row: each segment as wide as its label. */
+.seg.seg.tight > button {
+  padding-inline: .5rem;
+}

@@ -433,11 +433,12 @@
   /* The controls sit on their own line right above the plot, under the header band. */
   :global([data-coin-page]) .compactHead:has([data-range-tools]) { justify-content: flex-start; }
   :global([data-coin-page]) .compactTools[data-range-tools] .intervalPicker { flex: none; }
+  /* If the controls ever outgrow the line, the row wraps rather than clip its start. */
   :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
     gap: .5rem;
     align-items: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
