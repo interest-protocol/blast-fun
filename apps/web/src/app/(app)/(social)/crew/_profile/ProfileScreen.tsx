@@ -249,12 +249,12 @@ function AccountCheck() {
 }
 
 /** A private account (or a wallet one keeps private): the page says so instead of showing nothing. */
-export function PrivateNote({ title = "This account is private", children = <>Their actions don&apos;t appear on Blast.</> }: Readonly<{ title?: string; children?: ReactNode }>) {
+export function PrivateNote({ title = "This account is private", children }: Readonly<{ title?: string; children?: ReactNode }>) {
   return (
     <section className={clsx("k-card", styles.privateNote)}>
       <span className={styles.ico}><LockIcon /></span>
       <b>{title}</b>
-      <span>{children}</span>
+      <span>{children ?? <>Their actions don&apos;t appear on Blast.</>}</span>
     </section>
   );
 }

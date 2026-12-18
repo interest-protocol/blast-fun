@@ -1,8 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
@@ -11,6 +9,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileBoard, ProfileIdentity, ProfileListNote, ProfileSections, ProfileSectionTitle } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
@@ -34,6 +33,14 @@ function WalletByline({ address }: Readonly<{ address: string }>) {
   </>;
 }
 
+/** A wallet a public account names: its figures live on that profile, under that account's own settings. */
+function OwnedNote({ callsign }: Readonly<{ callsign: string }>) {
+  return <ProfileListNote>
+    This wallet belongs to @{callsign}.{" "}
+    <KitButtonLink href={`/@${callsign}`} size="sm" variant="text">Open profile</KitButtonLink>
+  </ProfileListNote>;
+}
+
 function isPrivate(error: unknown) {
   return error instanceof PublicError && error.code === "portfolio_private";
 }
@@ -55,18 +62,14 @@ function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: strin
 }
 
 /**
- * `/wallet/<address>`: any wallet on Blast. An address an account names opens that account's
+ * `/wallet/<address>`: any wallet on Blast. An address an account names links to that account's
  * profile, whose own settings decide what a visitor sees. A wallet an account keeps private says so
  * without naming it. Any other wallet shows its PnL in Blast coins, by coin, and its sales.
  */
 export function WalletView({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
-  const router = useRouter();
   const enabled = useHydrated();
   const query = useQuery({ ...walletPageQuery(address), enabled }, useAppQueryClient());
   const callsign = query.data?.callsign ?? null;
-  useEffect(() => {
-    if (callsign) router.replace(`/@${callsign}`);
-  }, [callsign, router]);
   const closed = query.isError && isPrivate(query.error);
   const short = shortAddress(address);
   return <>
@@ -79,7 +82,7 @@ export function WalletView({ address, nowMs }: Readonly<{ address: string; nowMs
       />}
       label={`Wallet ${short}`}
     >
-      {callsign ? <ProfileListNote>Opening @{callsign}’s profile…</ProfileListNote>
+      {callsign ? <OwnedNote callsign={callsign} />
         : closed ? <PrivateNote title="This wallet is private">Its owner keeps their portfolio private on Blast.</PrivateNote>
           : <WalletRecord address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />}
     </ProfileBoard>
