@@ -58,6 +58,10 @@ test("a file replaces the rows and its amounts decide the mode", () => {
   const listed = { rows: rows([A, "100"]), mode: "listed" as const, amount: "" };
   const loaded = applyLoad(listed, rowsFromText(`${A},7\n${b},7`, 5).rows);
   assert.deepEqual([loaded.mode, loaded.amount, loaded.rows.length], ["same", "7", 2]);
+  assert.equal(applyLoad(listed, rowsFromText(`address\n${A}\n${b}`, 5).rows).mode, "same", "a file of addresses alone is a same-amount airdrop");
+  assert.equal(applyLoad(listed, rowsFromText(`${A},7\n${b},9`, 5).rows).mode, "listed");
+  const blank = { rows: rows([""]), mode: "listed" as const, amount: "" };
+  assert.equal(applyPaste(blank, 0, rowsFromText(`${A}\n${b}`, 5).rows).mode, "same", "so is a list of addresses pasted into an empty list");
 });
 
 test("before a coin is chosen an amount only has to be a positive number", () => {

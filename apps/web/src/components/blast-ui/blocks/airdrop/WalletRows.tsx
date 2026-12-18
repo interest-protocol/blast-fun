@@ -64,11 +64,12 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
   return (
     <div className={styles.rows} data-amounts={amounts || undefined}>
       <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
-      <div className={styles.rowHead} aria-hidden="true">
-        <span className={styles.rowIndex}>#</span>
-        <span>Wallet address</span>
-        {amounts ? <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span> : null}
-      </div>
+      {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
+      {amounts ? (
+        <div className={styles.rowHead} aria-hidden="true">
+          <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span>
+        </div>
+      ) : null}
       <ol className={styles.rowList} aria-label="Wallets">
         {shown.map((row, index) => (
           <Row
