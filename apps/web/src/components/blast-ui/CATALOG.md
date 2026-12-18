@@ -2488,7 +2488,7 @@ The shared Profile identity, account menu and active section.
 | `profile-board-owner` | Owner with a claim | both |
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
-| `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-private` | Visitor with a long name, nothing listed yet | both |
 | `profile-board-wallet` | Wallet page: address byline, no account | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |

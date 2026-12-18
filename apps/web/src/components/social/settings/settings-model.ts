@@ -95,7 +95,6 @@ export type SettingsPatch = Readonly<{
   commit_too_coin_type?: string | null;
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
-  blast_mode_confirm_actions?: boolean;
   withdrawal_undo?: boolean;
   notifications?: Partial<Record<NotificationPreferenceKey, boolean>>;
 }>;
@@ -114,7 +113,6 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),
     ...(patch.withdrawal_undo === undefined ? {} : { withdrawal_undo: patch.withdrawal_undo }),
-    ...(patch.blast_mode_confirm_actions === undefined ? {} : { blast_mode_confirm_actions: patch.blast_mode_confirm_actions }),
     notifications: { ...settings.notifications, ...patch.notifications },
   };
 }

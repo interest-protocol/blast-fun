@@ -32,8 +32,8 @@ import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
- * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme, naming people on the tape), Notifications (eight switches, celebrations), Transactions,
- * Wallets and Account. Presentational:
+ * Settings (FEATURE-MAP §7) as the Settings board draws it: Wallets, Appearance (theme, naming people on the tape), Notifications, Transactions
+ * and Account. Presentational:
  * the screen (`SettingsScreen`) owns the data and the saves, and the
  * development fixture renders the same view with the design's sample account.
  *
@@ -81,7 +81,7 @@ export type SettingsViewProps = Readonly<{
   loggingOut?: boolean;
 }>;
 
-function Group({ id, title, children, note, busy }: Readonly<{ id: string; title: string; children: ReactNode; note?: string; busy?: boolean }>) {
+function Group({ id, title, children, busy }: Readonly<{ id: string; title: string; children: ReactNode; busy?: boolean }>) {
   const phone = usePhoneLayout();
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -100,7 +100,6 @@ function Group({ id, title, children, note, busy }: Readonly<{ id: string; title
       <div className={clsx("card", styles.box)} data-surface="">
         {children}
       </div>
-      {note ? <p className={styles.note}>{note}</p> : null}
     </>
   );
   return (
@@ -143,12 +142,12 @@ function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: Re
   );
 }
 
-/** A switch row: 60px under Appearance and Notifications, 68px (`tall`) where a line sits under the title. */
-function SwitchRow(props: Readonly<{ title: string; sub?: string; on: boolean | null; onChange(on: boolean): void; busy: boolean; disabled?: boolean; tall?: boolean }>) {
+/** A switch row, 60px, under Appearance and Notifications. */
+function SwitchRow(props: Readonly<{ title: string; on: boolean | null; onChange(on: boolean): void; busy: boolean }>) {
   return (
-    <div aria-busy={props.busy || undefined} className={clsx(styles.row, props.tall && styles.tall)}>
-      <Text sub={props.sub} title={props.title} />
-      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} disabled={props.disabled} label={props.title} on={props.on} onChange={props.onChange} />}
+    <div aria-busy={props.busy || undefined} className={styles.row}>
+      <Text title={props.title} />
+      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} label={props.title} on={props.on} onChange={props.onChange} />}
     </div>
   );
 }
@@ -293,7 +292,6 @@ export function SettingsView(input: SettingsViewProps) {
       </Group>
 
       <TransactionSettings props={props} busy={busy} />
-
 
       {mode === "error" ? (
         <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>

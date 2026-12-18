@@ -111,9 +111,9 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
-/** Visitors see mutual follows. The owner's visibility is a switch on their Portfolio tab, not a status beside the counts. */
+/** Visitors see mutual follows; the owner sees none. */
 function ActivityStatus({ own, profile }: Readonly<{ own: boolean; profile: ProfileScreenProfile }>) {
-  return own || profile.private ? null : <Mutuals callsign={profile.callsign} />;
+  return own ? null : <Mutuals callsign={profile.callsign} />;
 }
 
 function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
@@ -201,7 +201,7 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
       {/* The owner's profile is their portfolio: History, Presales and Theses are pages in the profile menu, not tabs inside it. */}
       {own && !data.preview ? <OwnPortfolio holdings={loading ? null : holdingsFor(profile, data, pnl)} /> : <ProfileTabs
         callsign={profile.callsign}
-        trades={{ pnl, shared: true, hidden }}
+        trades={{ pnl, hidden }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}
         loading={loading}
