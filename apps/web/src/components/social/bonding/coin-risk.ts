@@ -52,16 +52,20 @@ export type CoinChecks = Readonly<{
  * have a figure: with nothing measured there is no word at all, because "Clean" over a coin nobody
  * has looked at is a lie told confidently.
  */
-export function coinChecks(stats: CoinStats): CoinChecks | null {
+export function coinChecks(stats: CoinStats, extra: readonly Readonly<{ name: string; state: RiskState }>[] = []): CoinChecks | null {
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
     return stat ? [{ key, stat, state: bandOf(key, stat) }] : [];
   });
   if (rows.length === 0) return null;
-  const judged = rows.filter((row) => row.state !== undefined);
+  // Checks drawn outside the stats (possibly linked wallets) count once they have a band.
+  const judged = [
+    ...rows.flatMap((row) => (row.state === undefined ? [] : [{ name: STAT_WORD[row.key].toLowerCase(), state: row.state }])),
+    ...extra,
+  ];
   const states = judged.map((row) => row.state);
   const worst: RiskState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return { rows, worst, spoken: worst ? `${VERDICT[worst]} on ${listed(judged.map((row) => STAT_WORD[row.key].toLowerCase()))}` : "" };
+  return { rows, worst, spoken: worst ? `${VERDICT[worst]} on ${listed(judged.map((row) => row.name))}` : "" };
 }
 
 /** A check's value as the card writes it: "Sold" for a dev who sold, nothing for an unmeasured one. */

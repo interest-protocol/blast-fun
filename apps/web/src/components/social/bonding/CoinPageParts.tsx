@@ -376,6 +376,12 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
+import type { RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+
+export type CheckState = RiskState;
+/** The linked row: its band, or its read still in flight or failed; undefined before it is read. */
+export type LinkedCheckState = CheckState | "loading" | "failed" | undefined;
+
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
  * of them.
@@ -388,14 +394,25 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
  * hold reads before anything else.
  */
-export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
-  const checks = coinChecks(stats);
+export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
+  stats: CoinStats; buyerCheck?: ReactNode;
+  /**
+   * The possibly-linked row and its band, which counts toward the verdict once it has a figure. While
+   * its read is in flight the verdict waits, so it never shows OK and then turns to Risk.
+   */
+  linkedCheck?: Readonly<{ state: LinkedCheckState; row: ReactNode }>;
+}>) {
+  const linked = linkedCheck?.state;
+  const banded = linked === "ok" || linked === "watch" || linked === "risk" ? [{ name: "possibly linked wallets", state: linked }] : [];
+  const checks = coinChecks(stats, banded);
   if (!checks) return null;
   const { rows, worst, spoken } = checks;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span role="group" aria-label={spoken} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {/* An unread check could still be the risk, so no OK over it: a failed read shows no verdict
+          unless another row already says Risk. */}
+      {worst && linked !== "loading" && (linked !== "failed" || worst === "risk") ? <span role="group" aria-label={`${spoken}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
@@ -406,6 +423,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
         {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
+      {linkedCheck?.row}
       {buyerCheck}
     </dl>
   </section>;
