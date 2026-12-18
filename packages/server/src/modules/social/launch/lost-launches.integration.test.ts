@@ -11,6 +11,7 @@ import type { Pool } from "pg";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { OperatorAuthenticator } from "@blast/server/modules/mission-control/operator/auth.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { uuid } from "../../../../../core/test/kit.ts";
 import { LostLaunchRefusal, recoverLostLaunches, type LostLaunchTerminal } from "./lost-launches.ts";
 
@@ -76,7 +77,7 @@ test("a lost launch is listed without a write, and attached only by its typed co
     const lost = await seed(admin, 0x910, { coin: coinType("10"), launches: [id("110")] });
     const raced = await seed(admin, 0x911, { coin: coinType("11"), launches: [id("111")] });
     const before = await rowsOf(admin);
-    const why = "the only launch of its coin, by its creator on this deployment";
+    const why = "the only launch of its coin, by its creator on this deployment; first buy shown is unverified";
 
     const dry = await recover(admin, false, silent);
     assert.deepEqual(dry.lines, [
@@ -101,7 +102,7 @@ test("a lost launch is listed without a write, and attached only by its typed co
     ]);
     const { rows } = await admin.query("SELECT draft_id::text, version, published_launch_id FROM social_launch_drafts ORDER BY draft_id");
     assert.deepEqual(rows, [{ draft_id: lost, version: 3, published_launch_id: id("110") }, { draft_id: raced, version: 3, published_launch_id: null }]);
-    assert.deepEqual(await logOf(admin), [{ operator_id: OPERATOR_ID, action: "launch.recover_lost", target: lost, after: { published_launch_id: id("110") } }]);
+    assert.deepEqual(await logOf(admin), [{ operator_id: OPERATOR_ID, action: "launch.recover_lost", target: lost, after: { published_launch_id: id("110"), note: "first buy shown is unverified" } }]);
   }));
 
 test("a draft with no certain launch of its own is skipped with the reason", { skip }, () =>
@@ -116,13 +117,19 @@ test("a draft with no certain launch of its own is skipped with the reason", { s
     await add(0x925, "ambiguous: its coin has 2 launches", { coin: coinType("25"), launches: [id("125"), id("225")] });
     await add(0x926, "ambiguous: another draft holds its coin", { coin: coinType("26"), launches: [id("126")] });
     await add(0x927, "ambiguous: another draft holds its coin", { coin: coinType("26") });
-    await add(0x928, "its coin has no indexed launch", { coin: coinType("28") });
     await add(0x929, "an X recipient or post-quantum launch is verified by its own creation", { coin: coinType("29"), launches: [id("129")], subject: "1893456789012345679" });
     await add(0x92a, "an X recipient or post-quantum launch is verified by its own creation", { coin: coinType("2a"), launches: [id("12a")], postQuantum: true });
+    const unlaunched = [await seed(admin, 0x928, { coin: coinType("28") }), await seed(admin, 0x92b, { coin: coinType("2b") })];
     const before = await rowsOf(admin);
     const { lines, result } = await recover(admin, true, typing("unused"));
+    assert.deepEqual(lines.slice(expected.size), [
+      "2 drafts skipped: its coin has no indexed launch.",
+      `${TARGET}: ${expected.size + 2} unfinished drafts with a coin, 0 to attach, ${expected.size + 2} skipped.`,
+      "Nothing was written.",
+    ]);
+    assert.equal(lines.some((text) => unlaunched.some((draftId) => text.includes(draftId))), false, "drafts not launched yet are only counted");
     for (const [draftId, reason] of expected) assert.equal(lines.find((text) => text.startsWith(draftId))?.split("  ")[2], `skip: ${reason}`);
-    assert.deepEqual(result, { matched: 0, attached: 0, skipped: expected.size });
+    assert.deepEqual(result, { matched: 0, attached: 0, skipped: expected.size + 2 });
     assert.deepEqual([await rowsOf(admin), await logOf(admin)], [before, []]);
   }));
 
@@ -150,6 +157,22 @@ test("the command lists by default, refuses --execute without a terminal, and pr
     assert.equal((await cli([], { BLAST_OPERATOR_TOKEN: "wrong-token-that-is-long-enough-to-check" })).code, 1);
     const unreachable = await cli([], { DATABASE_URL: "postgresql://someone:hunter2secret@127.0.0.1:1/none" });
     assert.equal(unreachable.code, 1);
-    for (const { stdout, stderr } of [dry, refused, unreachable]) assert.doesNotMatch(stdout + stderr, /hunter2secret|postgres(ql)?:\/\/|disposable-test|lost-launch-integration-token/);
+    assert.match(unreachable.stderr, /The recovery is unavailable\. /, "an outage has no Postgres code");
+
+    // A role without the projection's grant is told apart from an outage by its code alone.
+    await admin.query("REVOKE USAGE ON SCHEMA chain_read_v1 FROM blast_web");
+    const denied = await cli([], { DATABASE_URL: urlAs(url, "blast_web") });
+    assert.deepEqual([denied.code, denied.stdout, denied.stderr.trim()], [1, "", "The recovery is unavailable (Postgres 42501). Run the dry run again to see what is left."]);
+
+    // The dry run's transaction is READ ONLY: a projection that writes when it is read is refused by the database.
+    await admin.query(`CREATE TABLE lost_probe (launcher TEXT);
+      CREATE FUNCTION lost_probe(launcher TEXT) RETURNS TEXT LANGUAGE sql VOLATILE AS 'INSERT INTO lost_probe VALUES ($1) RETURNING launcher';
+      ALTER VIEW chain_read_v1.coins RENAME TO indexed_coins;
+      CREATE VIEW chain_read_v1.coins AS SELECT coin_type, public.lost_probe(launcher) AS launcher FROM chain_read_v1.indexed_coins`);
+    const writing = await cli([]);
+    assert.deepEqual([writing.code, writing.stdout], [1, ""]);
+    assert.match(writing.stderr, /\(Postgres 25006\)/);
+    assert.equal((await admin.query("SELECT 1 FROM lost_probe")).rowCount, 0);
+    for (const { stdout, stderr } of [dry, refused, unreachable, denied, writing]) assert.doesNotMatch(stdout + stderr, /hunter2secret|postgres(ql)?:\/\/|disposable-test|lost-launch-integration-token/);
     assert.deepEqual([await rowsOf(admin), await logOf(admin)], [before, []]);
   }));

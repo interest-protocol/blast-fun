@@ -44,10 +44,15 @@ assertChainReadThroughViews(DRAFTS_SQL);
 
 type Verdict = Readonly<{ launchId: string }> | Readonly<{ skip: string }>;
 
+/** Most drafts skipped are simply not launched yet, so they are counted rather than listed. */
+const NOT_LAUNCHED = "its coin has no indexed launch";
+/** The amount that executed is recorded nowhere this reads: the draft keeps the one it shows. */
+const FIRST_BUY_NOTE = "first buy shown is unverified";
+
 /** The launch a draft lost, or why none is attached. The last two checks are adoption's own. */
 export function judgeLostDraft(draft: LostDraft, deployment: DeploymentIdentity): Verdict {
   const [launchId] = draft.launches;
-  if (!launchId) return { skip: "its coin has no indexed launch" };
+  if (!launchId) return { skip: NOT_LAUNCHED };
   if (draft.held_by) return { skip: `its launch is already attached to draft ${draft.held_by}` };
   if (draft.launches.length > 1) return { skip: `ambiguous: its coin has ${draft.launches.length} launches` };
   if (draft.coin_drafts > 0) return { skip: "ambiguous: another draft holds its coin" };
@@ -83,15 +88,17 @@ export class LostLaunchRefusal extends Error {
 }
 
 const line = (draft: LostDraft, verdict: Verdict, verb: string): string =>
-  `${draft.draft_id}  ${draft.coin_type}  ${"skip" in verdict ? `skip: ${verdict.skip}` : `${verb} ${verdict.launchId}: the only launch of its coin, by its creator on this deployment`}`;
+  `${draft.draft_id}  ${draft.coin_type}  ${"skip" in verdict ? `skip: ${verdict.skip}` : `${verb} ${verdict.launchId}: the only launch of its coin, by its creator on this deployment; ${FIRST_BUY_NOTE}`}`;
 
-/** Prints one line per unfinished draft and the totals; with `execute` and the typed confirmation, attaches the matches. */
+/** Prints one line per unfinished draft whose coin has launched, a count of the others and the totals; with `execute` and the typed confirmation, attaches the matches. */
 export async function recoverLostLaunches(run: LostLaunchRun): Promise<Readonly<{ matched: number; attached: number; skipped: number }>> {
   const { pool, print, deployment } = run;
   if (run.execute && !run.terminal.interactive) throw new LostLaunchRefusal("--execute needs a terminal to confirm in. Nothing was read or written.");
   const drafts = await readLostDrafts(pool);
   const judged = drafts.map((draft) => ({ draft, verdict: judgeLostDraft(draft, deployment) }));
-  for (const { draft, verdict } of judged) print(line(draft, verdict, "would attach"));
+  const launched = judged.filter(({ verdict }) => !("skip" in verdict && verdict.skip === NOT_LAUNCHED));
+  for (const { draft, verdict } of launched) print(line(draft, verdict, "would attach"));
+  if (launched.length < judged.length) print(`${judged.length - launched.length} drafts skipped: ${NOT_LAUNCHED}.`);
   const matches = judged.flatMap(({ draft, verdict }) => ("launchId" in verdict ? [{ draft, launchId: verdict.launchId }] : []));
   const matched = matches.length;
   print(`${run.target}: ${drafts.length} unfinished drafts with a coin, ${matched} to attach, ${drafts.length - matched} skipped.`);
@@ -136,6 +143,6 @@ async function attachLostLaunch(social: ModuleTransaction<"social">, match: Read
   if (verdict.launchId !== match.launchId) return { skip: "it changed since it was listed" };
   const outcome = await recordLaunchPublished(social, accountId, draftId, match.launchId);
   if (outcome.kind !== "recorded") return { skip: "it changed since it was listed" };
-  await appendSocialOperatorLog(social, operator, { action: "launch.recover_lost", target: draftId, before: { published_launch_id: null }, after: { published_launch_id: match.launchId } }, "one-off recovery of launches lost before 0218");
+  await appendSocialOperatorLog(social, operator, { action: "launch.recover_lost", target: draftId, before: { published_launch_id: null }, after: { published_launch_id: match.launchId, note: FIRST_BUY_NOTE } }, "one-off recovery of launches lost before 0218");
   return verdict;
 }

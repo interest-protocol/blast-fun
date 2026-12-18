@@ -80,15 +80,17 @@ by coin in the chain projection and attaches each to its draft. Only Jose runs
 it, from `packages/server`, with the `social:operator` credentials:
 
 ```text
-npm run social:recover-lost-launches               # dry run: READ ONLY, one line per draft
+npm run social:recover-lost-launches               # dry run: READ ONLY, one line per draft whose coin launched
 npm run social:recover-lost-launches -- --execute  # writes after a typed confirmation
 ```
 
 It attaches a launch only when it is the one launch of the draft's coin, made by
 the draft's wallet on the current deployment, and held by no other draft. It
 skips everything else with the reason. It never signs or sends, and
-`--execute` refuses without a terminal. The draft keeps the first buy it shows:
-the amount that executed is not recorded anywhere for these.
+`--execute` refuses without a terminal. The draft keeps the first buy it shows,
+which each line calls unverified: the amount that executed is not recorded
+anywhere for these. A failure names its Postgres code: `42501` is a missing grant
+on `chain_read_v1`.
 
 A refunded post-quantum publishing fee unwinds the draft in the transaction that
 records the refund: it is editable again at the next version, and the daily slot

@@ -4,8 +4,8 @@
 //   npm run social:recover-lost-launches              (dry run: reads, writes nothing)
 //   npm run social:recover-lost-launches -- --execute (asks for a typed confirmation)
 //
-// It prints one line per draft that holds a coin and no launch: what it would
-// attach, or why it skips it. The dry run is one READ ONLY transaction. It never
+// It prints one line per draft without a launch whose coin has one: what it
+// would attach, or why it skips it; the other drafts are counted. The dry run is one READ ONLY transaction. It never
 // asks a node, signs or sends. `--execute` refuses without a terminal, and
 // writes only after the phrase it prints, naming the database and the number of
 // drafts, is typed back. Each draft is its own transaction with one
@@ -43,6 +43,15 @@ async function ask(question: string): Promise<string> {
   }
 }
 
+/** A database failure's SQLSTATE, e.g. `42501` for a missing grant on the projection; null for an outage. */
+function postgresCode(error: unknown): string | null {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    const { code } = cause as { code?: unknown };
+    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+  }
+  return null;
+}
+
 let pool: ReturnType<typeof createPool> | null = null;
 
 try {
@@ -62,8 +71,10 @@ try {
     terminal: { interactive: process.stdin.isTTY === true && process.stdout.isTTY === true, ask }, print: (text) => console.log(text),
   });
 } catch (error) {
-  // A driver error can quote its connection: only our own words are printed.
-  console.error(error instanceof LostLaunchRefusal || error instanceof OperatorError ? error.message : "The recovery is unavailable. Run the dry run again to see what is left.");
+  // A driver error can quote its connection: only our own words and the Postgres code are printed.
+  const code = postgresCode(error);
+  console.error(error instanceof LostLaunchRefusal || error instanceof OperatorError ? error.message
+    : `The recovery is unavailable${code ? ` (Postgres ${code})` : ""}. Run the dry run again to see what is left.`);
   process.exitCode = 1;
 } finally {
   await pool?.end();
