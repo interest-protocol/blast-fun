@@ -7,7 +7,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { roundedShortfall } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import { walletCoinViews } from "../coins/coin-model";
+import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { walletQuery } from "../queries";
 import { useSocialViewer } from "../SignInGate";
 import { useQuoteUsd } from "../prices/use-quote-usd";
@@ -211,71 +211,85 @@ const QUOTE_FAILED: LaunchPayRefusal = { refusal: "Couldn’t get a swap quote."
  * the new figures to these.
  */
 function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, check: boolean) {
-  const available = sui.status === "ready" ? sui.atoms : null;
-  const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  // A launch on its way holds the quotes its press made; the card quotes again only once it stops.
-  const pressing = state.sheetOpen && !state.publishError;
-  const wanted = check && !pressing && launchRoutes(state) && directShortfall(state, costs, available, other) !== null;
-  const base = wanted ? payRouteBase(state, costs, available, other) : null;
+  const { available, other, base } = payRouteAsk(state, costs, sui, quote, check);
   const { getAccessToken } = useSocialViewer();
   const client = useAppQueryClient();
   const wallet = useQuery({ ...walletQuery(getAccessToken ?? noToken), enabled: base !== null && !!getAccessToken }, client);
   const quoteUsd = Number(useQuoteUsd(base !== null ? state.draft.quote_type : null));
   const coins = useMemo(() => (wallet.data?.coins && wallet.data.address === state.selfAddress ? walletCoinViews(wallet.data) : null), [wallet.data, state.selfAddress]);
-  const key = base !== null && coins ? JSON.stringify([base, coins.map((coin) => `${coin.coinType}:${coin.atoms}`).sort()]) : null;
-  const needsPlan = key !== null && state.payRoute?.key !== key;
-  const inflight = useRef<Readonly<{ key: string; stop: () => void }> | null>(null);
+  const key = payRouteKey(base, coins);
+  const wantsPlan = planWanted(state, key);
   const latest = useRef({ state, costs, coins, available, other, quoteUsd, getAccessToken });
   useEffect(() => {
     latest.current = { state, costs, coins, available, other, quoteUsd, getAccessToken };
   });
   useEffect(() => {
-    if (inflight.current && (inflight.current.key !== key || needsPlan)) {
-      inflight.current.stop();
-      inflight.current = null;
-    }
-    if (!needsPlan || key === null || base === null) return;
+    if (!wantsPlan || key === null || base === null) return;
     const controller = new AbortController();
     launchStore.set({ payRoute: { base, key, status: "loading" } });
-    const timer = setTimeout(() => {
-      const { costs, coins, available, other, quoteUsd, getAccessToken, state } = latest.current;
-      if (!costs || !coins || available === null || !state.rules || !getAccessToken) {
-        // Nothing to quote with yet: a refusal the creator can retry, never a plan left loading.
-        if (inflight.current?.key === key) inflight.current = null;
-        if (launchStore.get().payRoute?.key === key) launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(QUOTE_FAILED) } });
-        return;
-      }
-      const quoteCoin = quotePayCoin(costs);
-      const read: TradeQuoteRead = tradeQuoteReader((body, signal) => requestTradeQuote({ getAccessToken, signal }, body));
-      void planLaunchPay({
-        coins: withExactBalances(coins, [{ coin: SUI_PAY_COIN, atoms: available }, ...(other === null ? [] : [{ coin: quoteCoin, atoms: other }])]),
-        quoteCoin, fee: BigInt(state.rules.creation_fee), buy: costs.buy, gas: costs.gas,
-        prices: { quote: quoteUsd > 0 ? quoteUsd : null }, read, signal: controller.signal,
-      }).catch((): LaunchPayRefusal => QUOTE_FAILED).then((result) => {
-        if (controller.signal.aborted || launchStore.get().payRoute?.key !== key) return;
-        if (inflight.current?.key === key) inflight.current = null;
-        if (!("plan" in result)) {
-          launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(result) } });
-          return;
-        }
-        // A resumed launch quoted over 3% off its press goes back to the figures before it goes on.
-        launchStore.set({ payRoute: { base, key, status: "ready", plan: result.plan }, ...(pressedDrift(launchStore.get(), result.plan, latest.current.costs) ? { reviewAgain: true } : {}) });
-      });
-    }, PLAN_DEBOUNCE_MS);
-    inflight.current = {
-      key,
-      stop: () => {
-        clearTimeout(timer);
-        controller.abort();
-        const stored = launchStore.get().payRoute;
-        if (stored?.key === key && stored.status === "loading") launchStore.set({ payRoute: undefined });
-      },
+    const timer = setTimeout(() => planPayRoute(base, key, latest.current, controller.signal), PLAN_DEBOUNCE_MS);
+    // Another key, a press, an answer or unmounting: the pending plan stops, and never stays loading.
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      const stored = launchStore.get().payRoute;
+      if (stored?.key === key && stored.status === "loading") launchStore.set({ payRoute: undefined });
     };
-  }, [key, base, needsPlan]);
-  useEffect(() => () => {
-    inflight.current?.stop();
-    inflight.current = null;
-  }, []);
+  }, [key, base, wantsPlan]);
+}
+
+/** The balances a review's plan reads, and what it is made for: null when no plan is wanted. */
+function payRouteAsk(state: LaunchState, costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, check: boolean) {
+  const available = sui.status === "ready" ? sui.atoms : null;
+  const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
+  // A launch on its way holds the quotes its press made; the card quotes again only once it stops.
+  const pressing = state.sheetOpen && !state.publishError;
+  const wanted = check && !pressing && launchRoutes(state) && directShortfall(state, costs, available, other) !== null;
+  return { available, other, base: wanted ? payRouteBase(state, costs, available, other) : null };
+}
+
+/** The plan's key: what it is made for, and every coin the wallet holds. */
+function payRouteKey(base: string | null, coins: readonly WalletCoinView[] | null): string | null {
+  return base !== null && coins ? JSON.stringify([base, coins.map((coin) => `${coin.coinType}:${coin.atoms}`).sort()]) : null;
+}
+
+/** A plan is wanted until this key's answer arrives: its own "loading" never ends the request. */
+function planWanted(state: LaunchState, key: string | null): boolean {
+  return key !== null && (state.payRoute?.key !== key || state.payRoute.status === "loading");
+}
+
+type PlanInputs = Readonly<{
+  state: LaunchState; costs: Costs; coins: readonly WalletCoinView[] | null; available: bigint | null; other: bigint | null;
+  quoteUsd: number; getAccessToken: ReturnType<typeof useSocialViewer>["getAccessToken"];
+}>;
+
+/**
+ * Plans the review's payment for `key` from the latest inputs. The abort signal is the only staleness guard:
+ * every real invalidation (key change, press, unmount) aborts through the effect's cleanup, and an outside
+ * clear of `payRoute` mid-load ("Review again") must still receive this answer, or the card stays loading.
+ */
+function planPayRoute(base: string, key: string, inputs: PlanInputs, signal: AbortSignal): void {
+  const { costs, coins, available, other, quoteUsd, getAccessToken, state } = inputs;
+  if (!costs || !coins || available === null || !state.rules || !getAccessToken) {
+    // Nothing to quote with yet: a refusal the creator can retry, never a plan left loading.
+    if (!signal.aborted) launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(QUOTE_FAILED) } });
+    return;
+  }
+  const quoteCoin = quotePayCoin(costs);
+  const read: TradeQuoteRead = tradeQuoteReader((body, signal) => requestTradeQuote({ getAccessToken, signal }, body));
+  void planLaunchPay({
+    coins: withExactBalances(coins, [{ coin: SUI_PAY_COIN, atoms: available }, ...(other === null ? [] : [{ coin: quoteCoin, atoms: other }])]),
+    quoteCoin, fee: BigInt(state.rules.creation_fee), buy: costs.buy, gas: costs.gas,
+    prices: { quote: quoteUsd > 0 ? quoteUsd : null }, read, signal,
+  }).catch((): LaunchPayRefusal => QUOTE_FAILED).then((result) => {
+    if (signal.aborted) return;
+    if (!("plan" in result)) {
+      launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(result) } });
+      return;
+    }
+    // A resumed launch quoted over 3% off its press goes back to the figures before it goes on.
+    launchStore.set({ payRoute: { base, key, status: "ready", plan: result.plan }, ...(pressedDrift(launchStore.get(), result.plan, costs) ? { reviewAgain: true } : {}) });
+  });
 }
 
 // React may not have painted a query invalidation or editor change yet.
