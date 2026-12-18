@@ -154,6 +154,17 @@ export type RuntimeConfig = Readonly<{
    * role does the same without a deploy here.
    */
   homeNetFromSides: boolean;
+  /**
+   * `BLAST_HOME_TRADERS_INFRA_RANK`, off unless `1` or `true`: the Home PnL board (and Home's pro traders) rank
+   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing or empty the board keeps its
+   * stored ranking (`social_trader_pnl`).
+   */
+  homeTradersInfraRank: boolean;
+  /**
+   * `BLAST_SMART_MONEY_INFRA_RANK`, off unless `1` or `true`: Smart Money's `smart` is blast-infra's realized
+   * rank (`SMART_MONEY_RANK_CUTOFF`) instead of the worker's positive net. Missing views keep the worker's rule.
+   */
+  smartMoneyInfraRank: boolean;
   /** Concurrent uncached App Home threshold builds in this API process. */
   homeFilteredBuilds: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
@@ -252,6 +263,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
+    homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
+    smartMoneyInfraRank: switchFromEnvironment(environment, "BLAST_SMART_MONEY_INFRA_RANK", false),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
     defillama: defillamaSettings(environment, deployment),

@@ -202,6 +202,20 @@ test("Home's net from pool sides is on by default; BLAST_HOME_NET_FROM_SIDES=0 f
   assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "off" }), /^Error: BLAST_HOME_NET_FROM_SIDES must be 1, true, 0 or false\.$/);
 });
 
+test("the board's and Smart Money's blast-infra ranking switches are off by default, on with 1 or true, and a typo stops boot", () => {
+  for (const [name, field] of [["BLAST_HOME_TRADERS_INFRA_RANK", "homeTradersInfraRank"], ["BLAST_SMART_MONEY_INFRA_RANK", "smartMoneyInfraRank"]] as const) {
+    assert.equal(parseRuntimeConfig({ ...base, [name]: undefined })[field], false, name);
+    assert.equal(parseRuntimeConfig({ ...base, [name]: "" })[field], false, name);
+    assert.equal(parseRuntimeConfig({ ...base, [name]: "1" })[field], true, name);
+    assert.equal(parseRuntimeConfig({ ...base, [name]: " TRUE " })[field], true, name);
+    assert.equal(parseRuntimeConfig({ ...base, [name]: "0" })[field], false, name);
+    assert.throws(() => parseRuntimeConfig({ ...base, [name]: "off" }), new RegExp(`^Error: ${name} must be 1, true, 0 or false\\.$`));
+  }
+  // Each switch is independent.
+  const board = parseRuntimeConfig({ ...base, BLAST_HOME_TRADERS_INFRA_RANK: "1" });
+  assert.deepEqual([board.homeTradersInfraRank, board.smartMoneyInfraRank], [true, false]);
+});
+
 test("filtered App Home builds are bounded per process", () => {
   assert.equal(parseRuntimeConfig(base).homeFilteredBuilds, 1);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: " 2 " }).homeFilteredBuilds, 2);

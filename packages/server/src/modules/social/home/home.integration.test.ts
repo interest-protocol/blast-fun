@@ -1,7 +1,7 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import type { Pool } from "pg";
 
@@ -11,7 +11,7 @@ import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-ve
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, createAccountPnlRank, dropAccountPnlRank, seedAccountPnlRank, seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -47,7 +47,8 @@ import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.t
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
-import { createTraderPnlRefresher, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { createTraderPnlRefresher, readInfraProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -159,6 +160,10 @@ type Fixture = Readonly<{
   holders(query: string): Promise<Response>;
   discussion(query: string): Promise<Response>;
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
+  /** The traders route with `BLAST_HOME_TRADERS_INFRA_RANK` on. */
+  tradersInfra(query?: string): Promise<Response>;
+  /** The primary as the API reads it (`blast_web`). */
+  web: ReadableDatabase;
   /** The leaderboard's refresher over the fixture's databases, as the leased API process runs it. */
   traderPnl(now: () => number, rows?: TraderPnlDependencies["rows"]): TraderPnlRefresher;
   following(callsign: string | null, body: unknown, query?: string): Promise<Response>;
@@ -177,8 +182,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  // Each test database starts with an empty stored ranking.
+  // Each test database starts with an empty stored ranking, and without blast-infra's.
   resetTraderRankingReadiness();
+  resetAccountPnlRankProbe();
   const now = options.nowMs ?? Date.now();
   checkpoint = 50_000;
   const mayaBuy1 = buy(W.mayaA, ORBIT, 40, now - 50 * MINUTE);
@@ -347,6 +353,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     };
     const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
+    const infraBoard = createSocialHomeRoutes({ ...common, kit: kitWith(true), infraRank: { board: true } });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
     const discoverWith = (visible: typeof all, tradeHidden: typeof hidden): Fixture["discover"] => (query = "", options = {}) =>
@@ -372,6 +379,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       holders: (query) => all.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       discussion: (query) => all.DISCUSSION(get(`/api/social/home/discussion${query}`), testClient()),
       traders: (query = "", options = {}) => (options.trades === false ? hidden : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      tradersInfra: (query = "") => infraBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      web: autocommitReader(webPool, "social"),
       traderPnl: (clock, rows) => createTraderPnlRefresher({
         rows,
         replica: () => replica,
@@ -1749,6 +1758,177 @@ test("Traders: the stored ranking serves a 5,000-account board's pages and searc
     const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
     const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
     console.log(`Traders leaderboard, ${count} stored accounts, ${timings.length} reads (pages and searches): p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms (route, local disposable PostgreSQL)`);
+    assert.ok(p95 < 500, `p95 ${p95}ms`);
+  }));
+
+/** `social.account_pnl_rank` lines for one test (the suite turns metrics off), and the warn lines beside them. */
+function captureRankMetrics(t: TestContext): { metrics: () => Record<string, unknown>[]; warnings: () => Record<string, unknown>[] } {
+  const info: string[] = [];
+  const warn: string[] = [];
+  const previous = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => { process.env.MISSION_CONTROL_METRICS = previous; });
+  t.mock.method(console, "info", (line: string) => { info.push(String(line)); });
+  t.mock.method(console, "warn", (line: string) => { warn.push(String(line)); });
+  const parse = (lines: string[]) => lines.flatMap((line) => {
+    try {
+      const value = JSON.parse(line) as Record<string, unknown>;
+      return value.metric === "social.account_pnl_rank" ? [value] : [];
+    } catch { return []; }
+  });
+  return { metrics: () => parse(info), warnings: () => parse(warn) };
+}
+
+/** A page without its read's wall-clock lag, to compare two reads of one board. */
+const withoutLag = (page: HomeTradersPage) => ({ ...page, as_of: { ...page.as_of, lag_ms: 0 } });
+
+/** The board's stored ranking for the fixture's public accounts: everyone ranked $1 apart, maya with holdings. */
+async function storeFixtureRanking(admin: Pool, now: number): Promise<void> {
+  await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+    SELECT a.account_id, 'ranked', (10 - row_number() OVER (ORDER BY a.account_id))::numeric, CASE WHEN a.account_id = $2::uuid THEN 12.34 END, '[]',
+      CASE WHEN a.account_id = $2::uuid THEN 3 ELSE 0 END, '', $1::bigint, $1::bigint
+    FROM social_accounts a`, [now, A.maya]);
+}
+
+test("Traders, blast-infra's ranking switched on but its view absent: the stored ranking serves, the same page, and the fallback is reported", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    for (const query of ["?limit=50", "?search=@leo", "?limit=2&page=2"]) {
+      const stored = await ok<HomeTradersPage>(await traders(query), "home-traders-page", "public, s-maxage=10");
+      const infra = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual(withoutLag(infra), withoutLag(stored), query);
+    }
+    assert.ok((await traders("?limit=50")).ok);
+    // One line per probe (30 s), not per request; the switched-off route never probes.
+    assert.deepEqual(metrics().map(({ surface, outcome, reason }) => ({ surface, outcome, reason })),
+      [{ surface: "board", outcome: "fallback", reason: "view_missing" }]);
+  }));
+
+test("Traders on blast-infra's ranking: listed accounts ranked among themselves by total, ties kept, searched and paged; holdings from the stored rows; a dropped view falls back", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, web, now }) => {
+    const { metrics, warnings } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    // The account join is on `account_id::text`: infra's entity for an account is its lowercase uuid.
+    assert.equal((await admin.query<{ id: string }>("SELECT account_id::text AS id FROM social_accounts WHERE account_id = $1", [A.maya])).rows[0]!.id, A.maya);
+    const asOf = now - 45_000;
+    await seedAccountPnlRank(admin, [
+      // Two listed accounts tie on infra's unrounded figure (they print the same cents).
+      { entity: A.maya, realized_usd: "300.004", unrealized_usd: "199.999", wallets: [W.mayaA, W.mayaB], as_of_ms: asOf },
+      { entity: A.leo, realized_usd: "500.003", wallets: [W.leo], as_of_ms: asOf },
+      // Incomplete: served as it is, ranked by its figure.
+      { entity: A.jules, realized_usd: "40", unrealized_usd: "60", complete: false, wallets: [W.jules], as_of_ms: asOf },
+      { entity: A.satoshi, realized_usd: "-50.5", wallets: [W.satoshi], as_of_ms: asOf },
+      // Outrank everyone but are not shown, and leave no gap: an unlisted account, a lone wallet, and an
+      // account infra still lists that is private here.
+      { entity: A.late, listed: false, realized_usd: "10000", wallets: [W.late], as_of_ms: asOf },
+      { entity: W.anon, entity_kind: "wallet", realized_usd: "9000", wallets: [W.anon], as_of_ms: asOf },
+      { entity: A.priv, realized_usd: "8000", wallets: [W.priv], as_of_ms: asOf },
+    ]);
+    const page = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(page.traders.map((row) => [row.key, row.rank, row.portfolio.pnl_usd, row.pnl_as_of_ms]), [
+      ["c:maya", 1, "500.00", asOf],
+      ["c:leo", 1, "500.00", asOf],
+      ["c:jules", 3, "100.00", asOf],
+      ["c:satoshi", 4, "-50.50", asOf],
+    ]);
+    assert.deepEqual([page.total, page.global_total, page.page], [4, 4, 1]);
+    // Holdings and value are the stored row's; an account with none there has none.
+    const [maya, leo] = page.traders;
+    assert.deepEqual([maya!.portfolio.value_usd, maya!.holdings, maya!.holdings_total], ["12.34", [], 3]);
+    await admin.query("DELETE FROM social_trader_pnl WHERE account_id = $1", [A.leo]);
+    const bare = await ok<HomeTradersPage>(await tradersInfra("?search=@leo"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([bare.traders[0]!.portfolio.value_usd, bare.traders[0]!.holdings, bare.traders[0]!.holdings_total, bare.traders[0]!.rank], [null, [], 0, leo!.rank]);
+    // Search keeps the board's rank and today's four matches; a page past the end is the last page.
+    const searches: readonly [string, string[]][] = [
+      ["?search=Name%20jules", ["c:jules"]], ["?search=%40SATOSHI", ["c:satoshi"]], [`?search=${W.mayaB.slice(-6).toUpperCase()}`, ["c:maya"]],
+      ["?search=%40priv", []], ["?search=%40ben", []],
+    ];
+    for (const [query, keys] of searches) {
+      const found = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual([keysOf(found.traders), found.global_total], [keys, 4], query);
+    }
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?search=Name%20jules"), "home-traders-page", "public, s-maxage=10")).traders[0]!.rank, 3);
+    const second = await ok<HomeTradersPage>(await tradersInfra("?limit=3&page=2"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([second.page, keysOf(second.traders)], [2, ["c:satoshi"]]);
+    const past = await ok<HomeTradersPage>(await tradersInfra("?limit=3&page=9"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([past.page, keysOf(past.traders)], [2, ["c:satoshi"]]);
+    // Home's pro traders on the same basis: the listed accounts in profit, best first.
+    assert.deepEqual(await readInfraProfitableTraders(web, 1_000), [A.maya, A.leo, A.jules]);
+    // An account closed here leaves on the next read, though infra still lists it.
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [A.satoshi]);
+    const closed = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([keysOf(closed.traders), closed.global_total], [["c:maya", "c:leo", "c:jules"], 3]);
+    // The switched-off route still serves the stored ranking.
+    const stored = await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.notDeepEqual(keysOf(stored.traders), keysOf(closed.traders));
+    assert.deepEqual(metrics().map(({ surface, outcome, age_ms }) => ({ surface, outcome, age_ms })), [{ surface: "board", outcome: "infra", age_ms: 45_000 }]);
+    assert.deepEqual(warnings(), []);
+
+    // A writer more than five minutes behind is still served, with the stale alert.
+    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", wallets: [W.mayaA], as_of_ms: now - 6 * MINUTE }]);
+    resetAccountPnlRankProbe();
+    const old = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(old.traders.map((row) => [row.key, row.pnl_as_of_ms]), [["c:maya", now - 6 * MINUTE]]);
+    assert.deepEqual(metrics().slice(1).map(({ outcome, age_ms }) => ({ outcome, age_ms })), [{ outcome: "infra", age_ms: 6 * MINUTE }, { outcome: "stale", age_ms: 6 * MINUTE }]);
+    assert.deepEqual(warnings().map(({ surface, outcome, age_ms }) => ({ surface, outcome, age_ms })), [{ surface: "board", outcome: "stale", age_ms: 6 * MINUTE }]);
+
+    // Infra rolls back while this process still holds a fresh probe: the read fails, this request is the stored ranking's.
+    await dropAccountPnlRank(admin);
+    const after = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(withoutLag(after), withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10")));
+    assert.deepEqual(metrics().at(-1), { ...metrics().at(-1), surface: "board", outcome: "fallback", reason: "view_missing" });
+    // And until the next probe it stays there without trying the view again.
+    const count = metrics().length;
+    await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.equal(metrics().length, count);
+  }));
+
+test("Traders on blast-infra's ranking: a view with no listed account yet keeps the stored ranking", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [{ entity: W.anon, entity_kind: "wallet", realized_usd: "9000", wallets: [W.anon], as_of_ms: now }]);
+    assert.deepEqual(withoutLag(await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")),
+      withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10")));
+    assert.deepEqual(metrics().map(({ outcome, reason }) => ({ outcome, reason })), [{ outcome: "fallback", reason: "empty" }]);
+  }));
+
+test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone wallets serve pages and searches inside the latency budget", { skip }, () =>
+  withFixture(async ({ admin, tradersInfra, now }) => {
+    const count = 5_000;
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'did:privy:load' || n, 'load' || n, 'Load ' || n, 'x-load' || n, 'xload' || n,
+        'public', now(), now(), true FROM generate_series(1, $1::int) n`, [count]);
+    await admin.query(`INSERT INTO social_account_wallets (account_id, address, verified_at)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(900000 + n), 64, '0'), now() FROM generate_series(1, $1::int) n`, [count]);
+    await createAccountPnlRank(admin);
+    await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
+        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
+      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint
+      FROM (
+        SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0')) AS entity, 'account' AS kind, (n - $1::int / 2)::numeric AS figure FROM generate_series(1, $1::int) n
+        UNION ALL SELECT '0x' || lpad(to_hex(2000000 + n), 64, '0'), 'wallet', (n % 7000 - 3500)::numeric FROM generate_series(1, 20000) n
+      ) e`, [count, now]);
+    const timings: number[] = [];
+    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77", `?search=${(900000 + 1234).toString(16)}`];
+    let first: HomeTradersPage | undefined;
+    for (let round = 0; round < 10; round += 1) {
+      for (const query of queries) {
+        const start = performance.now();
+        const page = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+        timings.push(performance.now() - start);
+        first ??= page;
+      }
+    }
+    assert.equal(first!.global_total, count);
+    assert.deepEqual([first!.traders[0]!.rank, first!.traders[0]!.key], [1, `c:load${count}`]);
+    const sorted = [...timings].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
+    const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms (route, local disposable PostgreSQL)`);
     assert.ok(p95 < 500, `p95 ${p95}ms`);
   }));
 

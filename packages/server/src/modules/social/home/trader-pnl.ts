@@ -385,17 +385,19 @@ function cents(value: string): string {
   return value.includes(".") ? value : `${value}.00`;
 }
 
-/** A page of the stored ranking; a page past the end is the last page, as the live read served it. */
-export async function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+type PageStatements = Readonly<{ ranked: string; counts: string }>;
+
+/** A page of a ranking; a page past the end is the last page, as the live read served it. */
+async function readRankingPage(db: ReadableDatabase, statements: PageStatements, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
   const term = query.search.toLowerCase();
   const handle = term.replace(/^@/, "");
-  const read = (page: number) => db.read<RankedRow>(RANKED_SQL, [term, handle, query.limit, (page - 1) * query.limit]);
+  const read = (page: number) => db.read<RankedRow>(statements.ranked, [term, handle, query.limit, (page - 1) * query.limit]);
   let page = query.page;
   let result = await read(page);
   let total: number;
   let globalTotal: number;
   if (result.rows.length === 0) {
-    const counts = (await db.read<{ total: number; global_total: number }>(COUNTS_SQL, [term, handle])).rows[0]!;
+    const counts = (await db.read<{ total: number; global_total: number }>(statements.counts, [term, handle])).rows[0]!;
     total = counts.total;
     globalTotal = counts.global_total;
     const last = Math.max(1, Math.ceil(total / query.limit));
@@ -414,6 +416,70 @@ export async function readRankedTraders(db: ReadableDatabase, query: Readonly<{ 
       holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: Number(row.computed_ms),
     })),
   };
+}
+
+/** A page of the stored ranking. */
+export function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  return readRankingPage(db, { ranked: RANKED_SQL, counts: COUNTS_SQL }, query);
+}
+
+/**
+ * blast-infra's ranking (`chain_read_v1.account_pnl_rank`, `BLAST_HOME_TRADERS_INFRA_RANK`) with the
+ * stored ranking's search and paging: infra's listed accounts that are listable here right now (infra's
+ * `listed` is up to 30 s old, so a closed account leaves on the next read), ranked among themselves by
+ * infra's `total_rank` (ties share a rank, the first is 1: unlisted accounts and lone wallets ranked
+ * above leave no gap). The entity of an account row is its id as lowercase text; a wallet's is an
+ * address, so `entity` is never cast to uuid. Figures are infra's, at its market cut (`as_of_ms`, served
+ * as `computed_ms`); holdings stay the refresher's (`social_trader_pnl`), none when it holds no row.
+ * `complete = false` rows are served as they are: infra keeps their priced part or last figure.
+ */
+const INFRA_MATCHED_WITH = `WITH listed AS (
+    SELECT a.account_id, r.total_usd, r.total_rank, r.as_of_ms, i.callsign, i.display_name, i.x_handle,
+      rank() OVER (ORDER BY r.total_rank) AS rank
+    FROM chain_read_v1.account_pnl_rank r
+    JOIN social_accounts a ON a.account_id::text = r.entity
+    JOIN social_account_identities i ON i.account_id = a.account_id
+    WHERE r.entity_kind = 'account' AND r.listed AND ${LISTABLE_ACCOUNT_SQL}
+  ), wallet_hits AS (
+    SELECT DISTINCT o.account_id FROM social_wallet_owners o WHERE $1 <> '' AND strpos(lower(o.address), $1) > 0
+  ), matched AS (
+    SELECT l.* FROM listed l
+    WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
+      OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
+      OR l.account_id IN (SELECT h.account_id FROM wallet_hits h)
+  )`;
+
+const INFRA_RANKED_WITH = `${INFRA_MATCHED_WITH}, page AS (
+    SELECT m.* FROM matched m ORDER BY m.total_rank, m.account_id LIMIT $3::int OFFSET $4::int
+  )
+  SELECT p.account_id::text AS account_id, p.rank::int AS rank, round(p.total_usd, 2)::text AS pnl_usd, h.value_usd::text AS value_usd,
+    coalesce(h.holdings, '[]'::jsonb) AS holdings, coalesce(h.holdings_total, 0) AS holdings_total, p.as_of_ms::text AS computed_ms,
+    (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total
+  FROM page p LEFT JOIN social_trader_pnl h ON h.account_id = p.account_id`;
+
+const INFRA_RANKED_SQL = `SELECT ranked.* FROM (${INFRA_RANKED_WITH}) AS ranked ORDER BY ranked.rank, ranked.account_id::uuid`;
+const INFRA_COUNTS_SQL = `SELECT counts.* FROM (${INFRA_MATCHED_WITH}
+  SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
+assertChainReadThroughViews(INFRA_RANKED_SQL);
+assertChainReadThroughViews(INFRA_COUNTS_SQL);
+
+/** A page of blast-infra's ranking, as `readRankedTraders` serves the stored one. Throws while the view is unavailable. */
+export function readInfraRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  return readRankingPage(db, { ranked: INFRA_RANKED_SQL, counts: INFRA_COUNTS_SQL }, query);
+}
+
+const INFRA_PROFITABLE_SQL = `SELECT a.account_id::text AS account_id
+  FROM chain_read_v1.account_pnl_rank r
+  JOIN social_accounts a ON a.account_id::text = r.entity
+  JOIN social_account_identities i ON i.account_id = a.account_id
+  WHERE r.entity_kind = 'account' AND r.listed AND r.total_usd > 0 AND ${LISTABLE_ACCOUNT_SQL}
+  ORDER BY r.total_rank, a.account_id LIMIT $1::int`;
+assertChainReadThroughViews(INFRA_PROFITABLE_SQL);
+
+/** Home's pro traders on blast-infra's ranking: its listed accounts in profit (total basis, as the board), best first. */
+export async function readInfraProfitableTraders(db: ReadableDatabase, limit: number): Promise<readonly string[]> {
+  const { rows } = await db.read<{ account_id: string }>(INFRA_PROFITABLE_SQL, [limit]);
+  return rows.map((row) => row.account_id);
 }
 
 const READINESS_SQL = `SELECT count(*)::int AS listable, count(*) FILTER (WHERE t.account_id IS NULL)::int AS missing,

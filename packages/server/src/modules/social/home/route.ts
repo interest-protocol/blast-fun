@@ -116,6 +116,12 @@ export type SocialHomeRouteDependencies = Readonly<{
   filteredBuilds?: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`: accounts the traders leaderboard prices per window (`HomeTradersContext.candidates`). */
   traderCandidates?: number;
+  /**
+   * blast-infra's all-time PnL ranking (`home/account-pnl-rank.ts`), each surface behind its switch, both
+   * off by default: `board` `BLAST_HOME_TRADERS_INFRA_RANK` (the traders board and Home's pro traders),
+   * `smartMoney` `BLAST_SMART_MONEY_INFRA_RANK` (what `smart` means in the Smart Money route).
+   */
+  infraRank?: Readonly<{ board?: boolean; smartMoney?: boolean }>;
 }>;
 
 /**
@@ -293,7 +299,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const { window, ...query } = parseTradersQuery(new URL(ctx.request.url).searchParams);
-      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates }, query));
+      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.infraRank?.board }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);
@@ -352,7 +358,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
       if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
-        () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
+        () => readSmartMoney(database(), ledgerDatabase(), query, { infraRank: dependencies.infraRank?.smartMoney, nowMs: now() }), { fresh: true });
     }),
     TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());

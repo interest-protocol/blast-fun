@@ -39,13 +39,15 @@ function cohort(group: "smart" | "top") {
 // Use the same public wallet boundary, reconciliation checks and worker cut as
 // the leaderboard. A loss elsewhere can disqualify Smart Money but never
 // changes a wallet's realized rank on this coin. Include full exits.
-export const LEVEL_OUTPUT = `, winners AS (
+// `smart` is whether a `scores` row `s` is Smart Money (`smart-money.ts` `smartSql`).
+export function levelOutput(smart: string): string {
+  return `, winners AS (
     SELECT h.actor, row_number() OVER (ORDER BY h.realised DESC, h.actor) AS place,
       count(*) OVER () AS population
     FROM holdings h JOIN scores s USING (actor)
     WHERE h.coin_type=$1 AND h.complete AND h.realised>0 AND h.sells>0
   ), members AS MATERIALIZED (
-    SELECT s.actor, coalesce(s.net>0,false) AS smart, coalesce(w.place <= (w.population+9)/10,false) AS top
+    SELECT s.actor, ${smart} AS smart, coalesce(w.place <= (w.population+9)/10,false) AS top
     FROM scores s LEFT JOIN winners w USING(actor)
   ), fills AS MATERIALIZED (
     SELECT t.*, m.smart, m.top FROM candidates t JOIN members m USING(actor)
@@ -57,3 +59,4 @@ export const LEVEL_OUTPUT = `, winners AS (
   ) AS levels FROM cut WHERE (SELECT count(*) FROM candidates) <= ${MAX_FILLS}
     AND (SELECT count(*) FROM scoped_positions) <= ${MAX_POSITIONS}
     AND NOT EXISTS (SELECT FROM chain_read_v1.coin_unavailable WHERE coin_type=$1 AND scope='balances')`;
+}

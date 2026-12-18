@@ -538,6 +538,32 @@ suppress the address.
    and verify coverage again. To roll back, remove API consumers and stop
    the new worker before reverting the app migration and then the view.
 
+### blast-infra's ranking switches
+
+Two switches, both off by default, move the Home PnL board and Smart Money onto blast-infra's all-time
+ranking (`chain_read_v1.account_pnl_rank` and `chain_read_v1.account_pnl_rank_wallets`). Set them in the
+Render dashboard for the backend API and redeploy; `0` (or unset) turns each back off, and a value other
+than `1`, `true`, `0` or `false` stops boot.
+
+| Variable | On (`1`) |
+| --- | --- |
+| `BLAST_HOME_TRADERS_INFRA_RANK` | `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by `total_rank`, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's; holdings stay the stored rows'. Home's pro traders and Blast mode's Top traders filter (the board's first ten) follow it. |
+| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills, the chart filter and the `levels` Smart Money group) marks a wallet whose ranked entity has `realized_rank <= 10` and positive realized USD (`SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. Trades, figures and visibility stay the worker's. |
+
+Each page says which Smart Money rule it applied: `smartRule` is `{ "basis": "net", "cutoff": 50 }` on the
+worker's leaderboard read (the best 50 by positive net), `{ "basis": "net", "cutoff": null }` on its other
+reads (any positive net), or `{ "basis": "realized", "cutoff": 10 }` on every read on infra's ranking. Read
+the rule from there rather than hard-coding it.
+
+While a view is missing, unreadable or (for the board) has no listed account, each surface serves today's
+answer. A process checks this every 30 s; a read that finds the views gone falls back for that request and
+until the next check. Watch `social.account_pnl_rank`:
+
+- `surface` (`board`, `smart_money`) and `outcome`: `infra` (with `age_ms`, how far infra's latest market cut
+  is behind), `fallback` (with `reason`: `view_missing`, `no_privilege`, `empty`, `read_failed`), or `stale`.
+- `outcome=stale` means infra's ranking is more than 5 minutes behind. Its last figures are still served, and
+  the same line is written at warn level. Alert on any `stale`, and on `fallback` while a switch is on.
+
 ## Post-quantum launch payments
 
 Deploy the additive API first. Clients that send `prepay: true` on the
