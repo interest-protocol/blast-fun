@@ -764,13 +764,26 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
     assert.match(html, /Dev\. This wallet launched the coin\./);
-    assert.match(html, /Whale\. This trade met/);
-    assert.match(html, /Sniper\. This wallet bought/);
+    assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
+    assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     const unknown = render({ compact, activity: history });
     assert.doesNotMatch(unknown, /Dev\.|data-wallet-label="deployer"/);
     assert.match(unknown, /data-wallet-label="whale".*data-wallet-label="sniper"/);
   }
+});
+
+test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff it met", () => {
+  const state = activity("migrated");
+  const row = state.view!.rows.find((item) => item.kind === "venue_sell")!;
+  const tagged = {
+    ...row,
+    labels: ["whale"] as const,
+    labelReasons: { whale: [{ rule: "trade_usd" as const, value: "12400.5", cutoff: "10000" }] },
+  };
+  const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows: [tagged] } } });
+  assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);
+  assert.doesNotMatch(html, /large-trade size/);
 });
 
 test("trade columns use exact USDC fills and keep events separate", () => {

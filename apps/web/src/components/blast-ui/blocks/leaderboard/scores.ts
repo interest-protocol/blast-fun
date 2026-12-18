@@ -4,9 +4,10 @@ import type {
   SmartMoneyScore,
   SmartMoneyFill,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type {
-  HomeTrader,
-  HomeTraderHolding,
+import {
+  hasPublicPnl,
+  type HomeTrader,
+  type HomeTraderHolding,
 } from "@blast/core/modules/social/contracts/home.ts";
 import Decimal from "decimal.js";
 
@@ -15,6 +16,23 @@ export type Player = SmartMoneyScore & {
   realizedUsd: string;
   rank: number;
 };
+/**
+ * A ranked account across the wallets it shares. It never carries an address,
+ * and nothing derived from it may show how many wallets it shares.
+ */
+export type AccountPlayer = Omit<Player, "wallet" | "callsign"> & {
+  wallet: null;
+  callsign: string;
+  name: string;
+  /** The board figure; null when hidden or stale. */
+  pnlUsd: string | null;
+};
+/** Whose trades a history or card shows: one public wallet, or an account. */
+export type Owner = Player | AccountPlayer;
+export const isAccount = (p: Owner): p is AccountPlayer => p.wallet === null;
+// Wallets start with 0x, so an account's id never collides with one.
+export const ownerId = (p: Owner) => p.wallet ?? "@" + p.callsign;
+export const SCORE_LABEL = "PnL, all time";
 /** A board row's account as the public profile names it. */
 export type Account = Readonly<{
   name: string;
@@ -47,23 +65,6 @@ export function shownHoldings(trader: HomeTrader): readonly HomeTraderHolding[] 
   return (trader.holdings_public ?? trader.portfolio.public)
     ? (trader.holdings ?? [])
     : [];
-}
-
-/**
- * A wallet score from the account's drill-down, ranked as its account (0 when
- * the account has no rank, which the trade views leave out).
- */
-export function walletPlayers(
-  scores: readonly SmartMoneyScore[],
-  rank: number,
-): Player[] {
-  return scores
-    .flatMap((s) =>
-      s.wallet
-        ? [{ ...s, wallet: s.wallet, realizedUsd: s.realizedUsd ?? "0", rank }]
-        : [],
-    )
-    .sort((a, b) => b.sells - a.sells);
 }
 
 export const STALE_PNL_MS = 15 * 60_000;
@@ -104,8 +105,42 @@ export function tied(trader: HomeTrader, traders: readonly HomeTrader[]) {
   );
 }
 
-export const nameOf = (p: Player, suiName?: string | null, compact = false) =>
-  p.callsign
+/**
+ * The account behind a board row, summed across the wallet scores its
+ * drill-down read returned; undefined without a callsign or any score.
+ */
+export function accountPlayer(
+  t: HomeTrader,
+  scores: readonly SmartMoneyScore[],
+  clockMs: number,
+): AccountPlayer | undefined {
+  const account = accountOf(t);
+  if (!account.callsign || !scores.length) return;
+  const sum = (k: "buys" | "sells" | "wins" | "losses") =>
+    scores.reduce((n, s) => n + s[k], 0);
+  return {
+    wallet: null,
+    callsign: account.callsign,
+    name: account.name,
+    avatarUrl: account.avatarUrl,
+    smart: scores.some((s) => s.smart),
+    realizedUsd: scores
+      .reduce((n, s) => n.plus(s.realizedUsd ?? 0), new Decimal(0))
+      .toFixed(),
+    buys: sum("buys"),
+    sells: sum("sells"),
+    wins: sum("wins"),
+    losses: sum("losses"),
+    rank: t.rank ?? 0,
+    pnlUsd:
+      hasPublicPnl(t) && !pnlAsOf(t.pnl_as_of_ms, clockMs)
+        ? t.portfolio.pnl_usd
+        : null,
+  };
+}
+
+export const nameOf = (p: Owner, suiName?: string | null, compact = false) =>
+  isAccount(p) || p.callsign
     ? "@" + p.callsign
     : (suiName ??
       (compact ? shortAddress(p.wallet, 4, 3) : shortAddress(p.wallet)));

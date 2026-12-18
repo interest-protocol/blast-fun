@@ -1306,12 +1306,11 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
-/** The Checks verdict beside Buy, from the card's own source: same reads, no request of its own. */
+/** The Checks verdict beside Buy, from the card's own source; it starts the card's linked-wallets read (`useCheckVerdict`). */
 function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const source = useBondingCheckSource(view, page, poolKey, expected);
-  // Drawn even before the coin is known (a null verdict is the dash), so Buy and Sell never move.
   return <CheckVerdict verdict={useCheckVerdict(source, view.identity.coinType ?? "", expected)} />;
 }
 

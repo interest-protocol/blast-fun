@@ -631,9 +631,9 @@ function optional(value: unknown, type: "string" | "boolean"): boolean {
 }
 
 /** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
-export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number }> | null {
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number; payKey?: string }> | null {
   const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
-  return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}) } : null;
+  return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}), ...(action.payKey ? { payKey: action.payKey } : {}) } : null;
 }
 
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */

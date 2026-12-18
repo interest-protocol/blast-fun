@@ -114,18 +114,30 @@ test("the verdict beside Buy waits for the linked read as the card does, and nam
   assert.equal(button?.getAttribute("aria-label"), "Checks: Mixed on top 10 and largest holder");
 });
 
-// The bar is on screen before the card, and the card coming into view starts the linked read. Until
-// that read is made, a word short of Risky could still be overturned, so the bar waits -- in a slot
-// that keeps its size, so Buy and Sell never move under the thumb.
-test("before the linked read the bar says only Risky, and its slot keeps its size either way", () => {
+// The bar starts the linked read itself. Until it answers, a word short of Risky could still be
+// overturned, so the bar waits, and with no word it draws no chip: Buy and Sell take the row.
+test("before the linked read the bar says only Risky, and with no verdict it draws no chip", () => {
   const mixed = coinChecks({ top10: { text: "38%", value: 3_893, say: "" } });
   assert.equal(dockVerdict(mixed, undefined), null);
   assert.equal(dockVerdict(mixed, "loading"), null);
   assert.equal(dockVerdict(mixed, "ok")?.word, "Mixed");
   assert.equal(dockVerdict(coinChecks({ top10: { text: "41%", value: 4_100, say: "" } }), undefined)?.word, "Risky");
-  const waiting = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={null} />)).window.document.querySelector("[data-check-verdict]");
-  assert.equal(waiting?.tagName, "SPAN", "no control while there is nothing to open");
-  assert.equal(waiting?.getAttribute("aria-hidden"), "true");
-  assert.equal(waiting?.getAttribute("data-state"), "none");
-  assert.equal(waiting?.textContent, "\u2014");
+  assert.equal(renderToStaticMarkup(<CheckVerdict verdict={null} />), "");
+  // A Risky coin says so while the read is still in flight; anything milder waits for it.
+  assert.equal(dockVerdict(coinChecks({ top10: { text: "41%", value: 4_100, say: "" } }), "loading")?.word, "Risky");
+  const pending = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict="pending" />)).window.document.querySelector("[data-check-verdict]");
+  assert.equal(pending?.textContent, "", "the room is held empty, with no dash");
+  assert.equal(pending?.getAttribute("aria-hidden"), "true");
+});
+
+test("a Mixed or Risky chip names the check that made it so; Clean names none", () => {
+  const top10 = { text: "41%", value: 4_100, say: "" };
+  const devSold = { text: "Sold", value: 0, say: "", sold: true as const };
+  assert.equal(dockVerdict(coinChecks({ top10 }), "ok")?.cause, "Top 10");
+  assert.equal(dockVerdict(coinChecks({ top10, dev: devSold }), "ok")?.cause, "Top 10 +1");
+  const linkedRisk = coinChecks({ top10: { text: "10%", value: 1_000, say: "" } }, [{ name: "possibly linked wallets", state: "risk" }]);
+  assert.equal(dockVerdict(linkedRisk, "risk")?.cause, "Linked");
+  assert.equal(dockVerdict(coinChecks({ top10: { text: "10%", value: 1_000, say: "" } }), "ok")?.cause, null);
+  const chip = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={{ state: "risk", word: "Risky", spoken: "Risky on top 10", cause: "Top 10" }} />)).window.document;
+  assert.equal(chip.querySelector("[data-check-verdict]")?.textContent, "RiskyTop 10");
 });

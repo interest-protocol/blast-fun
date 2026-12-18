@@ -234,7 +234,18 @@ test("only classified public wallets get tags, with one icon per signal", () => 
     { actor: "a", timestampMs: 30, labels: ["whale", "sniper"] }, { actor: "a", timestampMs: 20, labels: ["whale"] }, { actor: null, timestampMs: 10, labels: ["sniper"] },
     { actor: "c", timestampMs: 40, labels: ["sniper"] }, { actor: "d", timestampMs: 50 },
   ]);
-  assert.deepEqual([...tags], [["a", new Map([["smart-money", 0], ["whale", 30], ["sniper", 30]])], ["c", new Map([["sniper", 40]])]]);
+  assert.deepEqual([...tags], [["a", new Map([["smart-money", { at: 0 }], ["whale", { at: 30 }], ["sniper", { at: 30 }]])], ["c", new Map([["sniper", { at: 40 }]])]]);
+});
+
+test("a holder tag keeps the engine's reasons from the latest trade that earned it", () => {
+  const older = { whale: [{ rule: "trade_usd" as const, value: "20000", cutoff: "10000" }] };
+  const newer = { whale: [{ rule: "holding_bps" as const, value: "412", cutoff: "300", balance: "412", liveSupply: "10000" }] };
+  const tags = holderTags([], [
+    { actor: "a", timestampMs: 20, labels: ["whale"], labelReasons: older },
+    { actor: "a", timestampMs: 30, labels: ["whale"], labelReasons: newer },
+    { actor: "a", timestampMs: 10, labels: ["whale"] },
+  ]);
+  assert.deepEqual(tags.get("a")?.get("whale"), { at: 30, reasons: newer });
 });
 
 test("only a measured positive launcher balance is pinned, regardless of the current rank", () => {
