@@ -22,7 +22,8 @@ import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
-import { ListedTheses, listedRows, useListedTheses } from "./ListedTheses.tsx";
+import { ListedTheses, useListedTheses } from "./ListedTheses.tsx";
+import { withPosted } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -68,19 +69,15 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
  * Until the theses read answers, and whenever it doesn't (a 404 included), the tab is the holder theses alone.
  */
 function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
-  const client = useAppQueryClient();
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
   const read = useListedTheses(coinType);
   const holders = useHolderTheses(coinType);
   // Hold the panel for the first answer only: a failing read must not keep the holder theses waiting.
   if (read.isPending && read.failureCount === 0) return <PendingPanel label="Loading theses" />;
   if (!read.data) return <HolderThesesView coinType={coinType} read={holders} />;
-  const rows = listedRows(read, posted);
+  const rows = withPosted(read.data.pages.flatMap((page) => page.theses), posted);
   return <>
-    <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => {
-      setPosted((current) => [thesis, ...current]);
-      void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }, { cancelRefetch: false });
-    }} />
+    <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => setPosted((current) => [thesis, ...current])} />
     {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={posted} read={read} /> : null}
     <HolderThesesView coinType={coinType} read={holders} after={rows.length > 0} empty="No theses yet" />
   </>;

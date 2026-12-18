@@ -14,7 +14,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { usePoolActivity } = await import("./PoolActivity.tsx");
 
-type Reply = Readonly<{ status?: number; body: unknown }>;
+type Reply = Readonly<{ status?: number; body: unknown; pending?: boolean }>;
 type Routes = Readonly<{ theses?: Reply; author?: Reply; eligibility?: Reply; holders?: Reply; post?: Reply }>;
 
 const SALE = `0x${"5".repeat(64)}`;
@@ -42,6 +42,7 @@ async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = fa
     requests.push(route ?? url.pathname);
     if (route === "post") bodies.push(JSON.parse(String(init?.body)));
     const reply = { holders: { body: HOLDERS }, ...routes }[route as keyof Routes] ?? NOT_SERVED;
+    if (reply.pending) return new Promise<Response>(() => {});
     return Response.json(reply.body, { status: reply.status ?? 200 });
   });
   const container = document.createElement("div");
@@ -77,7 +78,6 @@ test("while the routes answer 404 the tab is today's holder theses, with one qui
 
   for (const signedIn of [true, false]) {
     const dark = await tab(t, {}, { signedIn });
-    assert.equal(text(dark.container.querySelector("[data-list-pending]")), text(dark.container), "only today's loading panel first");
     await settled(dark.container);
     assert.equal(markup(dark.container), expected);
     assert.equal(dark.container.querySelector("form, textarea, [role=alert]"), null);
@@ -97,6 +97,14 @@ test("while the routes answer 404 the tab is today's holder theses, with one qui
     assert.equal(markup(dark.container), expected);
     assert.deepEqual([...dark.requests].sort(), ["holders", "theses"], "one list request, no eligibility, no retry");
   }
+});
+
+test("the first load shows today's loading panel and nothing else", async (t) => {
+  const pending = { body: null, pending: true };
+  const today = await tab(t, { holders: pending }, { sale: true });
+  const listed = await tab(t, { theses: pending }, { signedIn: true });
+  assert.ok(listed.container.querySelector("[data-list-pending]"));
+  assert.equal(markup(listed.container), markup(today.container));
 });
 
 test("a 404 with no holder theses reads as it does today", async (t) => {

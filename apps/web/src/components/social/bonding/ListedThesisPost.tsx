@@ -66,7 +66,7 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
   if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
   if (!eligibility.data?.stamp) return null;
   return (
-    <Composer stamp={eligibility.data.stamp} symbol={symbol} text={text} onText={setText}
+    <Composer coinType={coinType} stamp={eligibility.data.stamp} symbol={symbol} text={text} onText={setText}
       post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
       onPosted={(thesis) => { setText(""); onPosted(thesis); }}
       // The position moved since it was read: show what stops them now.
@@ -93,7 +93,8 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
   return <p className={styles.note} role="status">{copy}</p>;
 }
 
-function Composer({ stamp, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+function Composer({ coinType, stamp, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+  coinType: string;
   stamp: NonNullable<CoinThesisEligibility["stamp"]>;
   symbol: string;
   text: string;
@@ -104,7 +105,11 @@ function Composer({ stamp, symbol, text, onText, post, onPosted, onRefused }: Re
 }>) {
   const { amountsHidden } = useShellPrefs();
   const [failure, setFailure] = useState<string | null>(null);
-  const write = useMutation({ mutationFn: post }, useAppQueryClient());
+  const client = useAppQueryClient();
+  const write = useMutation({
+    mutationFn: post,
+    onSuccess: (result) => { if (result.status === "ok") void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }); },
+  }, client);
   const hint = useId();
   const checked = text.trim() === "" ? null : validateWhy(text);
   const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : failure;

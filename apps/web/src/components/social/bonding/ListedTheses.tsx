@@ -16,7 +16,7 @@ import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/pan
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
-import { stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+import { stampAmount, stampFigures, stampLive } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
 /**
@@ -44,11 +44,6 @@ const rowsOf = (pages: readonly CoinThesesPage[]) => pages.flatMap((page) => pag
 function readAt({ data, dataUpdatedAt }: Pick<ThesesRead, "data" | "dataUpdatedAt">): number {
   const asOf = data?.pages[0]?.as_of;
   return asOf ? asOf.timestamp_ms + asOf.lag_ms : dataUpdatedAt;
-}
-
-/** The theses with this visit's own posts, and whether there are any. */
-export function listedRows(read: ThesesRead, posted: readonly CoinThesis[]): readonly CoinThesis[] {
-  return withPosted(rowsOf(read.data?.pages ?? []), posted);
 }
 
 type Coin = Readonly<{ coinType: string; symbol: string }>;
