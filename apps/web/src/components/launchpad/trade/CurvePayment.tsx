@@ -241,6 +241,7 @@ export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | u
     const next = nextMissingPayCoin(missing, amount);
     if (next !== missing) setMissing(next);
   }
+  // Syncs Buy's external controller store, not parent React state: there is nothing to lift.
   useEffect(() => {
     if (entered) enterPrefillAmount(buy, entered.amount);
   }, [buy, entered]);
