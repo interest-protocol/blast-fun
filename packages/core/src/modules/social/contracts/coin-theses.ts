@@ -56,8 +56,13 @@ const decimal = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
 const millis = z.number().int().nonnegative();
 const coinType = z.string().regex(/^0x[0-9a-f]{64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/);
 
-export const coinThesisStampSchema = z.strictObject({
-  eligibility: z.enum(["holds", "traded"]),
+/**
+ * A stamp with its figures. `eligibility` is null for a balance of 0 with no known trade: clients show no label for it.
+ * `balance_atoms` of `"0"` is a real position of 0.
+ */
+export const coinThesisSharedStampSchema = z.strictObject({
+  position: z.literal("shared"),
+  eligibility: z.enum(["holds", "traded"]).nullable(),
   as_of_checkpoint: millis,
   as_of_ms: millis,
   balance_atoms: atoms,
@@ -70,6 +75,16 @@ export const coinThesisStampSchema = z.strictObject({
   sold_usd: decimal.nullable(),
   realized_usd: decimal.nullable(),
 });
+export type CoinThesisSharedStamp = Readonly<z.infer<typeof coinThesisSharedStampSchema>>;
+
+/** What a client shows for a private stamp, which carries nothing else. */
+export const COIN_THESIS_POSITION_PRIVATE_COPY = "Position private";
+
+/** A thesis can go from `shared` to `private` between two reads: the newer read replaces the older stamp. */
+export const coinThesisStampSchema = z.discriminatedUnion("position", [
+  coinThesisSharedStampSchema,
+  z.strictObject({ position: z.literal("private") }),
+]);
 export type CoinThesisStamp = Readonly<z.infer<typeof coinThesisStampSchema>>;
 
 /** The largest `change_pct` answered; a bigger move reads as this. */
@@ -78,7 +93,7 @@ export const COIN_THESIS_CHANGE_PCT_MAX = 9_999;
 /**
  * The author's position now against the stamp, from their current linked wallets: null while any of
  * them syncs, or for a stamp of 0 they still don't hold. `wallets_changed`: the linked set differs from
- * the one stamped. `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
+ * the one stamped. Always null for a private stamp, but null does not mean private. `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
  */
 export const coinThesisLiveSchema = z.union([
   z.strictObject({ state: z.enum(["still_holds", "exited", "back_in", "wallets_changed"]) }),
@@ -105,6 +120,7 @@ export const coinThesesPageSchema = z.strictObject({
 });
 export type CoinThesesPage = Readonly<z.infer<typeof coinThesesPageSchema>>;
 
+/** `stamp` is what a post would carry, null only when not `eligible`. `reason` says whether the caller may post, never what to label them. */
 export const coinThesisEligibilitySchema = z.strictObject({
   coin_type: coinType,
   eligible: z.boolean(),

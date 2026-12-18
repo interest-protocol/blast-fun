@@ -1,4 +1,4 @@
-import type { CoinThesesPage, CoinThesis, CoinThesisEligibility, CoinThesisReason, CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
+import type { CoinThesesPage, CoinThesis, CoinThesisEligibility, CoinThesisReason, CoinThesisSharedStamp, CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
 import type { HomeHolderPosition, HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 
 export const LISTED_COIN = `0x${"c4".repeat(32)}::manifest::MANIFEST`;
@@ -7,13 +7,16 @@ const HOUR = 3_600_000;
 const AS_OF = { checkpoint: 326_274_009, timestamp_ms: THESES_NOW, lag_ms: 0 };
 
 /** 1B supply at $0.000347 a token: 1% is $3.5K. */
-export function thesisStamp(tokens: number, overrides: Partial<CoinThesisStamp> = {}): CoinThesisStamp {
+export function thesisStamp(tokens: number, overrides: Partial<CoinThesisSharedStamp> = {}): CoinThesisSharedStamp {
   return {
-    eligibility: tokens > 0 ? "holds" : "traded", as_of_checkpoint: 326_200_000, as_of_ms: THESES_NOW - 2 * HOUR,
+    position: "shared", eligibility: tokens > 0 ? "holds" : "traded", as_of_checkpoint: 326_200_000, as_of_ms: THESES_NOW - 2 * HOUR,
     balance_atoms: (BigInt(tokens) * 10n ** 9n).toString(), decimals: 9, supply_atoms: (10n ** 18n).toString(), price_usd: "0.000347",
     basis_complete: false, avg_entry_usd: null, bought_usd: null, sold_usd: null, realized_usd: null, ...overrides,
   };
 }
+
+/** A stamp with no figures. */
+export const PRIVATE_STAMP: CoinThesisStamp = { position: "private" };
 
 export function thesisRow(id: number, callsign: string, overrides: Partial<CoinThesis> & Readonly<{ name?: string; verified?: boolean; hoursAgo?: number }> = {}): CoinThesis {
   const { name = null, verified = false, hoursAgo = id, ...row } = overrides;

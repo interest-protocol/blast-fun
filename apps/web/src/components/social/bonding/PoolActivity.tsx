@@ -23,7 +23,7 @@ import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
 import { ListedTheses, useListedTheses } from "./ListedTheses.tsx";
-import { holderFigures, withPosted } from "./thesis-stamp.ts";
+import { holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import styles from "./ListedTheses.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -77,7 +77,8 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
   const [slow, setSlow] = useState(false);
   const [holdersOnly, setHoldersOnly] = useState(false);
-  const read = useListedTheses(coinType);
+  const onRead = (theses: readonly CoinThesis[]) => setPosted((current) => withPrivate(current, theses));
+  const read = useListedTheses(coinType, { onRead });
   const holders = useHolderTheses(coinType);
   const waiting = !read.data;
   // A recheck clears the read's own error and count, so an answer since this visit began counts too.
@@ -93,10 +94,14 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
   if (yields && reading && !holdersOnly) setHoldersOnly(true);
   if (holdersOnly || yields) return <HolderThesesView coinType={coinType} read={holders} />;
   if (!read.data) return <PendingPanel label="Loading theses" />;
-  const rows = withPosted(read.data.pages.flatMap((page) => page.theses), posted);
+  const served = read.data.pages.flatMap((page) => page.theses);
+  // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
+  const pending = unserved(posted, served);
+  if (pending.length < posted.length) setPosted(pending);
+  const rows = withPosted(served, pending);
   return <>
     <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => setPosted((current) => [thesis, ...current])} />
-    {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={posted} read={read} /> : null}
+    {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={pending} read={read} onRead={onRead} /> : null}
     <HolderThesesView coinType={coinType} read={holders} after={rows.length > 0} empty="No theses yet" />
   </>;
 }

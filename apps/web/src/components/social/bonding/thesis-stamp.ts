@@ -1,4 +1,4 @@
-import { COIN_THESIS_REFUSAL_COPY, type CoinThesis, type CoinThesisLive, type CoinThesisRefusal, type CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
+import { COIN_THESIS_POSITION_PRIVATE_COPY, COIN_THESIS_REFUSAL_COPY, type CoinThesesPage, type CoinThesis, type CoinThesisLive, type CoinThesisRefusal, type CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { exactAtoms, exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { servedUsd, shortDollars } from "@blast/core/lib/format.ts";
@@ -20,25 +20,22 @@ function stampShare(balance: bigint, supply: string | null): string | null {
 
 /** A position as the rows and the box draw it, whatever the API calls its parts. */
 export type ThesisPosition =
-  | Readonly<{ kind: "held" | "none"; atoms: string; decimals: number; supply: string | null; priceUsd: string | null; asOfMs: number }>
+  | Readonly<{ kind: "held" | "none"; traded: boolean; atoms: string; decimals: number; supply: string | null; priceUsd: string | null; asOfMs: number }>
   /** No size is shown: neither "No position" nor a missing price. */
   | Readonly<{ kind: "private" }>;
 
-/**
- * The one reader of the API's stamp. A thesis without one is private; the final stamp contract will say how it marks
- * a private position, and only this function changes for it.
- */
-export function positionOf(stamp: CoinThesisStamp | null): ThesisPosition {
-  if (stamp === null) return { kind: "private" };
+/** The one reader of the API's stamp. */
+export function positionOf(stamp: CoinThesisStamp): ThesisPosition {
+  if (stamp.position === "private") return { kind: "private" };
   return {
-    kind: stamp.balance_atoms === "0" ? "none" : "held", atoms: stamp.balance_atoms, decimals: stamp.decimals,
+    kind: stamp.balance_atoms === "0" ? "none" : "held", traded: stamp.eligibility === "traded", atoms: stamp.balance_atoms, decimals: stamp.decimals,
     supply: stamp.supply_atoms, priceUsd: stamp.price_usd, asOfMs: stamp.as_of_ms,
   };
 }
 
 /** The size the thesis was posted from: share of supply and value, or words when there are neither. */
 export function stampFigures(position: ThesisPosition): StampFigures {
-  if (position.kind === "private") return { words: "Position private" };
+  if (position.kind === "private") return { words: COIN_THESIS_POSITION_PRIVATE_COPY };
   if (position.kind === "none") return { words: "No position" };
   const balance = BigInt(position.atoms);
   const share = stampShare(balance, position.supply);
@@ -68,11 +65,11 @@ const LIVE: Readonly<Record<CoinThesisLive["state"], (pct: string) => StampLive>
   wallets_changed: () => ({ text: "Wallets changed" }),
 };
 
-/** What became of the position since; a thesis posted without one says why its author could post, a private one nothing. */
+/** What became of the position since; one posted by a past trader says so, a private one nothing. */
 export function stampLive(position: ThesisPosition, live: CoinThesisLive | null): StampLive | null {
   if (position.kind === "private") return null;
   if (live) return LIVE[live.state]("change_pct" in live ? groupDigits(String(live.change_pct)) : "");
-  return position.kind === "none" ? { text: "Traded before" } : null;
+  return position.kind === "none" && position.traded ? { text: "Traded before" } : null;
 }
 
 /** Why the viewer can't post, naming the coin. */
@@ -94,13 +91,29 @@ function onePerAuthor(theses: readonly CoinThesis[]): readonly CoinThesis[] {
   return theses.filter(({ author }) => !seen.has(author.callsign) && seen.add(author.callsign));
 }
 
+/** The viewer's posts no page has reached. A page with the post, or a later one of theirs, has: its stamp is the current one. */
+export function unserved(posted: readonly CoinThesis[], theses: readonly CoinThesis[]): readonly CoinThesis[] {
+  return posted.filter((thesis) => !theses.some((row) => row.author.callsign === thesis.author.callsign && row.created_at_ms >= thesis.created_at_ms));
+}
+
+/** `theses` with the ones a newer read answered as private made so, or the same array when there are none. */
+export function withPrivate(theses: readonly CoinThesis[], newer: readonly CoinThesis[]): readonly CoinThesis[] {
+  const hidden = new Map(newer.filter(({ stamp }) => stamp.position === "private").map((thesis) => [thesis.thesis_id, thesis.stamp]));
+  if (!theses.some(({ thesis_id: id, stamp }) => stamp.position === "shared" && hidden.has(id))) return theses;
+  return theses.map((thesis) => ({ ...thesis, ...(hidden.has(thesis.thesis_id) && { stamp: hidden.get(thesis.thesis_id)!, live: null }) }));
+}
+
+/** The same for a cached read's pages. */
+export function pagesWithPrivate(pages: readonly CoinThesesPage[], newer: readonly CoinThesis[]): readonly CoinThesesPage[] {
+  const next = pages.map((page) => ({ page, theses: withPrivate(page.theses, newer) }));
+  return next.some(({ page, theses }) => theses !== page.theses) ? next.map(({ page, theses }) => ({ ...page, theses: [...theses] })) : pages;
+}
+
 function mergePosted(theses: readonly CoinThesis[], posted: readonly CoinThesis[]): readonly CoinThesis[] {
-  const missing = posted.filter((thesis) => !theses.some((row) => row.thesis_id === thesis.thesis_id));
+  const missing = unserved(posted, theses);
   const newest = missing[0];
   if (!newest) return theses;
   const before = theses.find((row) => row.author.callsign === newest.author.callsign);
-  // The page already shows a later thesis of theirs, posted from another tab.
-  if (before && before.created_at_ms > newest.created_at_ms) return theses;
   const earlier = missing.length - 1 + (before ? (before.earlier_count ?? 0) + 1 : 0);
   return [{ ...newest, earlier_count: earlier }, ...theses.filter((row) => row !== before)];
 }

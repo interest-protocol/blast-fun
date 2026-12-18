@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import type { CoinThesesPage, CoinThesis, CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
+import type { CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import { HOLDERS, LISTED_COIN, THESES, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -36,7 +36,7 @@ const PATHS: Readonly<Record<string, keyof Routes>> = {
 const routeOf = (url: URL) => (url.searchParams.has("author") ? "author" : PATHS[url.pathname]);
 
 /** The Theses tab over the app's own query client (its retries and rechecks included) and these answers. */
-async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false, seed }: Readonly<{ signedIn?: boolean; sale?: boolean; seed?: CoinThesesPage }> = {}) {
+async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false } = {}) {
   const requests: string[] = [];
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -54,7 +54,6 @@ async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = fa
   const root = createRoot(container);
   // The app's retry policy, without its backoff.
   const client = makeQueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
-  if (seed) client.setQueryData(queryKeys.home.coinTheses(LISTED_COIN), { pages: [seed], pageParams: [null] });
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
@@ -239,7 +238,7 @@ test("a past trader sees the stamp their thesis will carry", async (t) => {
 });
 
 test("a private position is posted as one", async (t) => {
-  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds", null) } }, { signedIn: true });
+  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds", PRIVATE_STAMP) } }, { signedIn: true });
   const form = await waitFor(() => container.querySelector("form"), "the box");
   assert.equal(text(form.querySelector("p")), "Posting as Position private");
   await act(async () => { container.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
@@ -247,14 +246,98 @@ test("a private position is posted as one", async (t) => {
 });
 
 test("a private row keeps the stamp's two lines, with nothing behind a tap", async (t) => {
-  // Seeded past the API's schema, which has no private stamp yet.
-  const hidden = { ...thesisRow(2, "reserved", { live: { state: "still_holds" } }), stamp: null } as unknown as CoinThesis;
-  const { container } = await tab(t, {}, { seed: thesesPage([thesisRow(1, "mika"), hidden, thesisRow(3, "returner", { stamp: thesisStamp(0), live: null })]) });
+  const rows = [thesisRow(1, "mika"), thesisRow(2, "reserved", { stamp: PRIVATE_STAMP, live: null }), thesisRow(3, "returner", { stamp: thesisStamp(0), live: null }),
+    thesisRow(4, "newcomer", { stamp: thesisStamp(0, { eligibility: null }), live: null })];
+  const { container } = await tab(t, { theses: { body: thesesPage(rows) } });
   await settled(container);
   const stamps = rowsOf(container).map((row) => row.querySelector<HTMLElement>(".stamp")!);
-  assert.deepEqual(stamps.map(text), ["Position when posted: 1.2%$4.3KStill holds", "Position when posted: Position private", "Position when posted: No positionTraded before"]);
-  assert.deepEqual(stamps.map((stamp) => stamp.tagName), ["BUTTON", "SPAN", "BUTTON"]);
-  assert.deepEqual(stamps.map((stamp) => stamp.childElementCount), [3, 3, 3], "the live line keeps its slot");
+  assert.deepEqual(stamps.map(text), ["Position when posted: 1.2%$4.3KStill holds", "Position when posted: Position private", "Position when posted: No positionTraded before", "Position when posted: No position"]);
+  assert.deepEqual(stamps.map((stamp) => stamp.tagName), ["BUTTON", "SPAN", "BUTTON", "BUTTON"]);
+  assert.deepEqual(stamps.map((stamp) => stamp.childElementCount), [3, 3, 3, 3], "the live line keeps its slot");
+});
+
+test("a zero position with no known trade says only that", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("traded", thesisStamp(0, { eligibility: null })) } }, { signedIn: true });
+  const form = await waitFor(() => container.querySelector("form"), "the box");
+  assert.equal(text(form.querySelector("p")), "Posting as No position");
+});
+
+const MIKA = thesisRow(1, "mika", { hoursAgo: 2, earlier_count: 1 });
+const MIKA_OLDER = thesisRow(21, "mika", { hoursAgo: 60, text: "Pool depth doubled.", stamp: thesisStamp(9_800_000) });
+const hide = (row: typeof MIKA) => ({ ...row, stamp: PRIVATE_STAMP, live: null });
+const stampsIn = (container: HTMLElement) => [...rowsOf(container)[0]!.querySelectorAll(".stamp")].map(text);
+const PRIVATE_LINE = "Position when posted: Position private";
+
+test("a refetch that says private replaces the figures: the row, its open popover and the earlier rows", async (t) => {
+  const routes: Routes = { theses: { body: thesesPage([MIKA]) }, author: { body: thesesPage([MIKA, MIKA_OLDER]) } };
+  const { container, client } = await tab(t, routes);
+  await settled(container);
+  await act(async () => button(container, "1 earlier")!.click());
+  await waitFor(() => stampsIn(container).length === 2, "the earlier row");
+  await act(async () => rowsOf(container)[0]!.querySelector<HTMLElement>("button.stamp")!.click());
+  await waitFor(() => /12\.4M MANIFEST/.test(text(document.body)), "the open facts");
+
+  routes.theses = { body: thesesPage([hide(MIKA)]) };
+  routes.author = { body: thesesPage([hide(MIKA), hide(MIKA_OLDER)]) };
+  await act(async () => client.refetchQueries({ queryKey: queryKeys.home.coinTheses(LISTED_COIN) }));
+  await waitFor(() => stampsIn(container).every((stamp) => stamp === PRIVATE_LINE), "both stamps private");
+  assert.equal(stampsIn(container).length, 2);
+  await waitFor(() => !/12\.4M|9\.8M|\$4\.3K/.test(text(document.body)), "no figure left, in the popover either");
+});
+
+test("an author's own list that says private also corrects the row above it", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage([MIKA]) }, author: { body: thesesPage([hide(MIKA), MIKA_OLDER]) } });
+  await settled(container);
+  assert.match(stampsIn(container)[0]!, /1\.2%/);
+  await act(async () => button(container, "1 earlier")!.click());
+  await waitFor(() => stampsIn(container)[0] === PRIVATE_LINE, "the row");
+  assert.match(stampsIn(container)[1]!, /0\.9%/, "the older one is still shared");
+});
+
+test("a thesis read as private stays so when it moves under a newer one", async (t) => {
+  const routes: Routes = { theses: { body: thesesPage([MIKA]) }, author: { body: thesesPage([MIKA, MIKA_OLDER]) } };
+  const { container, client } = await tab(t, routes);
+  await settled(container);
+  await act(async () => button(container, "1 earlier")!.click());
+  await waitFor(() => stampsIn(container).length === 2, "the earlier row");
+  await act(async () => button(container, "1 earlier")!.click());
+  const refetchList = () => act(async () => client.refetchQueries({ queryKey: queryKeys.home.coinTheses(LISTED_COIN), exact: true }));
+  routes.theses = { body: thesesPage([hide(MIKA)]) };
+  await refetchList();
+  await waitFor(() => stampsIn(container)[0] === PRIVATE_LINE, "the row");
+  routes.theses = { body: thesesPage([thesisRow(30, "mika", { hoursAgo: 1, earlier_count: 2 })]) };
+  routes.author = { body: null, after: new Promise<void>(() => {}) };
+  await refetchList();
+  await act(async () => (await waitFor(() => button(container, "2 earlier"), "the newer row")).click());
+  assert.equal(stampsIn(container)[1], PRIVATE_LINE, "before its own list is read again");
+});
+
+test("a posted thesis takes the page's stamp, and a page that drops it later does not bring the old one back", async (t) => {
+  const created = thesisRow(99, "jose", { hoursAgo: 0, text: "Adding here.", earlier_count: undefined });
+  const routes: Routes = { ...holding(), theses: { body: thesesPage([MIKA]) }, post: { status: 201, body: created } };
+  const { container, client, count } = await tab(t, routes, { signedIn: true });
+  await waitFor(() => container.querySelector("textarea"), "the box");
+  routes.eligibility = { body: thesisEligibility("holds", PRIVATE_STAMP) };
+  await write(container, "Adding here.");
+  await waitFor(() => /1\.2%/.test(stampsIn(container)[0]!) && /Adding here/.test(text(rowsOf(container)[0])), "the posted row");
+  await waitFor(() => /Position private/.test(text(container.querySelector("form"))), "the box read again");
+  assert.equal(count("eligibility"), 2);
+  const refetch = () => act(async () => client.refetchQueries({ queryKey: queryKeys.home.coinTheses(LISTED_COIN) }));
+  routes.theses = { body: thesesPage([hide(created), MIKA]) };
+  await refetch();
+  await waitFor(() => stampsIn(container)[0] === PRIVATE_LINE, "the page's stamp");
+  routes.theses = { body: thesesPage([MIKA]) };
+  await refetch();
+  await waitFor(() => rowsOf(container).length === 1, "the thesis gone");
+  assert.doesNotMatch(text(container), /Adding here/);
+});
+
+test("a thesis posted as private shows no figures", async (t) => {
+  const created = hide(thesisRow(99, "jose", { hoursAgo: 0, text: "Adding here.", earlier_count: undefined }));
+  const { container } = await tab(t, { ...holding(), eligibility: { body: thesisEligibility("traded", PRIVATE_STAMP) }, post: { status: 201, body: created } }, { signedIn: true });
+  await write(container, "Adding here.");
+  await waitFor(() => /Adding here/.test(text(rowsOf(container)[0])), "the new row");
+  assert.deepEqual(stampsIn(container), [PRIVATE_LINE]);
 });
 
 test("hidden amounts hide the position in the box", async (t) => {

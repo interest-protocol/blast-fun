@@ -4,7 +4,7 @@ import { useId, useState, type MouseEvent } from "react";
 import clsx from "clsx";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
+import { COIN_THESES_PER_ACCOUNT_DAY, COIN_THESIS_POSITION_PRIVATE_COPY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
 import { WHY_MAX_CODE_POINTS, validateWhy, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
@@ -65,13 +65,13 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
   const refusal = refusalOf(eligibility.data, eligibility.error);
   if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
-  if (!eligibility.data) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
+  if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   return (
     <Composer coinType={coinType} position={positionOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText}
       post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
       onPosted={(thesis) => { setText(""); onPosted(thesis); }}
-      // The position moved since it was read: show what stops them now.
-      onRefused={() => void client.invalidateQueries({ queryKey: eligibilityKey })} />
+      // Either answer is newer than the position the box shows.
+      onAnswered={() => void client.invalidateQueries({ queryKey: eligibilityKey })} />
   );
 }
 
@@ -94,7 +94,7 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
   return <p className={styles.note} role="status">{copy}</p>;
 }
 
-function Composer({ coinType, position, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+function Composer({ coinType, position, symbol, text, onText, post, onPosted, onAnswered }: Readonly<{
   coinType: string;
   position: ThesisPosition;
   symbol: string;
@@ -102,7 +102,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   onText: (text: string) => void;
   post: (text: string) => Promise<ApiResult<CoinThesis>>;
   onPosted: (thesis: CoinThesis) => void;
-  onRefused: () => void;
+  onAnswered: () => void;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const [failure, setFailure] = useState<string | null>(null);
@@ -119,8 +119,8 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
     if (!checked?.ok || write.isPending) return;
     setFailure(null);
     const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
+    if (result.status === "ok" || (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing"))) onAnswered();
     if (result.status === "ok") return onPosted(result.body);
-    if (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing")) onRefused();
     setFailure(postFailureMessage(result));
   }
 
@@ -151,8 +151,8 @@ function Counter({ text }: Readonly<{ text: string }>) {
 
 /** The position the thesis will carry for good, before it is posted. */
 function PostingAs({ position, hidden }: Readonly<{ position: ThesisPosition; hidden: boolean }>) {
-  if (position.kind === "private") return <>Posting as <b>Position private</b></>;
-  if (position.kind === "none") return <>Posting as <b>No position · Traded before</b></>;
+  if (position.kind === "private") return <>Posting as <b>{COIN_THESIS_POSITION_PRIVATE_COPY}</b></>;
+  if (position.kind === "none") return <>Posting as <b>No position{position.traded ? " · Traded before" : null}</b></>;
   return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(position)} inline />}</b></>;
 }
 

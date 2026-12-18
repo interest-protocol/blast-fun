@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { bxAgo, personName } from "@blast/core/lib/format.ts";
 import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -17,26 +17,42 @@ import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
-import { positionOf, stampAmount, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
+import { pagesWithPrivate, positionOf, stampAmount, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
 /**
  * A listed coin's theses, one row per author, or every thesis of one `author`. A 404 (the coin is not listed, or the
  * backend does not serve theses yet) is final: no retry, and a tab opened again keeps that answer. An outage is asked
- * again on the next visit, never on a timer: this visit has settled on the holder theses.
+ * again on the next visit, never on a timer: this visit has settled on the holder theses. `onRead` gets each page read.
  */
-export function useListedTheses(coinType: string, options: Readonly<{ author?: string; enabled?: boolean }> = {}) {
-  const { author, enabled = true } = options;
+export function useListedTheses(coinType: string, { author, onRead }: Readonly<{ author?: string; onRead?: OnRead }> = {}) {
+  const client = useAppQueryClient();
   return useInfiniteQuery({
     queryKey: queryKeys.home.coinTheses(coinType, author),
-    queryFn: ({ pageParam, signal }) => fetchCoinTheses(coinType, signal, { author, before: pageParam ?? undefined }),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await fetchCoinTheses(coinType, signal, { author, before: pageParam ?? undefined });
+      hideCached(client, coinType, page.theses);
+      onRead?.(page.theses);
+      return page;
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
-    enabled,
     refetchInterval: false,
     retryOnMount: (query) => healsByItself(query.state.error),
     refetchOnReconnect: (query) => query.state.status !== "error",
-  }, useAppQueryClient());
+  }, client);
+}
+
+type OnRead = (theses: readonly CoinThesis[]) => void;
+
+/** The list and an author's own list are cached apart: a thesis one of them reads as private is private in the others too. */
+function hideCached(client: QueryClient, coinType: string, theses: readonly CoinThesis[]): void {
+  for (const { queryKey, state } of client.getQueryCache().findAll({ queryKey: queryKeys.home.coinTheses(coinType) })) {
+    const data = state.data as InfiniteData<CoinThesesPage, string | null> | undefined;
+    const pages = data && pagesWithPrivate(data.pages, theses);
+    // No fresher for it: the rest of that read is as old as it was.
+    if (data && pages !== data.pages) client.setQueryData(queryKey, { ...data, pages }, { updatedAt: state.dataUpdatedAt });
+  }
 }
 
 type ThesesRead = ReturnType<typeof useListedTheses>;
@@ -50,11 +66,12 @@ function readAt({ data, dataUpdatedAt }: Pick<ThesesRead, "data" | "dataUpdatedA
 }
 
 type Coin = Readonly<{ coinType: string; symbol: string }>;
+/** The viewer's posts no page has yet, and what tells them of a page an author's list reads. */
+type Posted = Readonly<{ posted: readonly CoinThesis[]; onRead: OnRead }>;
 
 /** Each author's newest thesis, the position it was posted from on the right edge. */
-export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Readonly<{
+export function ListedTheses({ coinType, symbol, rows, posted, read, onRead }: Coin & Posted & Readonly<{
   rows: readonly CoinThesis[];
-  posted: readonly CoinThesis[];
   read: ThesesRead;
 }>) {
   return (
@@ -62,7 +79,7 @@ export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Re
       <ThesisList label="Theses">
         {rows.map((thesis) => (
           <li key={thesis.author.callsign}>
-            <ListedThesis coinType={coinType} symbol={symbol} thesis={thesis} posted={posted} nowMs={readAt(read)} />
+            <ListedThesis coinType={coinType} symbol={symbol} thesis={thesis} posted={posted} onRead={onRead} nowMs={readAt(read)} />
           </li>
         ))}
       </ThesisList>
@@ -80,7 +97,7 @@ function MoreTheses({ read }: Readonly<{ read: ThesesRead }>) {
   );
 }
 
-function ListedThesis({ coinType, symbol, thesis, posted, nowMs }: Coin & Readonly<{ thesis: CoinThesis; posted: readonly CoinThesis[]; nowMs: number }>) {
+function ListedThesis({ coinType, symbol, thesis, posted, onRead, nowMs }: Coin & Posted & Readonly<{ thesis: CoinThesis; nowMs: number }>) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const { author, earlier_count: earlier = 0 } = thesis;
@@ -98,7 +115,7 @@ function ListedThesis({ coinType, symbol, thesis, posted, nowMs }: Coin & Readon
           <DisclosureButton aria-controls={panel} aria-expanded={open} className={styles.toggle} onClick={() => setOpen(!open)} size="sm" variant="ghost">
             {earlier} earlier
           </DisclosureButton>
-          <div hidden={!open} id={panel}>{open ? <EarlierTheses coinType={coinType} symbol={symbol} newest={thesis} posted={posted} /> : null}</div>
+          <div hidden={!open} id={panel}>{open ? <EarlierTheses coinType={coinType} symbol={symbol} newest={thesis} posted={posted} onRead={onRead} /> : null}</div>
         </div>
       ) : null}
     />
@@ -126,8 +143,8 @@ function factsOf(position: ThesisPosition, symbol: string) {
 }
 
 /** The author's older theses, each with its own stamp in the columns above it. Read only once opened. */
-function EarlierTheses({ coinType, symbol, newest, posted }: Coin & Readonly<{ newest: CoinThesis; posted: readonly CoinThesis[] }>) {
-  const read = useListedTheses(coinType, { author: newest.author.callsign });
+function EarlierTheses({ coinType, symbol, newest, posted, onRead }: Coin & Posted & Readonly<{ newest: CoinThesis }>) {
+  const read = useListedTheses(coinType, { author: newest.author.callsign, onRead });
   if (read.isPending) return <EarlierSkeleton rows={Math.min(newest.earlier_count ?? 1, 3)} />;
   if (!read.data) return (
     <div className={styles.failed} role="status">

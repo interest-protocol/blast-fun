@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COIN_THESIS_REASONS, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
-import { thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holderFigures, positionOf, refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+import { PRIVATE_STAMP, thesesPage, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { holderFigures, pagesWithPrivate, positionOf, refusalCopy, stampAmount, stampFigures, stampLive, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 
 test("a stamp reads its share of supply and its value from atoms, exactly", () => {
   assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000))), { share: "1.2%", value: "$4.3K", muted: false });
@@ -25,7 +25,7 @@ test("dust under 0.01% of supply is named and muted; nothing held says so", () =
 });
 
 test("a private position has its own words, no figures and no live line", () => {
-  const position = positionOf(null);
+  const position = positionOf(PRIVATE_STAMP);
   assert.deepEqual(stampFigures(position), { words: "Position private" });
   assert.equal(stampLive(position, { state: "still_holds" }), null);
   assert.equal(stampLive(position, null), null, "not a past trader's \"Traded before\"");
@@ -44,6 +44,33 @@ test("every live line has its words and its one colour", () => {
   assert.deepEqual(line({ state: "wallets_changed" }), { text: "Wallets changed" });
   assert.equal(line(null), null);
   assert.deepEqual(line(null, 0), { text: "Traded before" });
+});
+
+test("no position is called a past trader's only when the stamp says so", () => {
+  assert.equal(stampLive(positionOf(thesisStamp(0, { eligibility: null })), null), null);
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(0, { eligibility: null }))), { words: "No position" });
+  assert.deepEqual(stampLive(positionOf(thesisStamp(0, { eligibility: null })), { state: "back_in" }), { text: "Back in", tone: "up" });
+});
+
+test("a thesis a newer read answers as private loses its figures in every copy, and never gets them back", () => {
+  const shared = thesisRow(1, "mika");
+  const other = thesisRow(2, "dizzy");
+  const hidden = { ...shared, stamp: PRIVATE_STAMP, live: null };
+  assert.deepEqual(withPrivate([shared, other], [hidden]), [hidden, other]);
+  assert.deepEqual(withPrivate([hidden], [shared]), [hidden]);
+  const same = [shared, other];
+  assert.equal(withPrivate(same, [thesisRow(3, "quiet")]), same, "untouched without one");
+  const pages = [thesesPage([other]), thesesPage([shared])];
+  assert.deepEqual(pagesWithPrivate(pages, [hidden]).map((page) => page.theses), [[other], [hidden]]);
+  assert.equal(pagesWithPrivate(pages, [other]), pages);
+  assert.deepEqual(withPosted([hidden, other], [shared]), [hidden, other], "the page's stamp, not the posted one");
+});
+
+test("a post is let go once a page has it, or a later one of its author's", () => {
+  const post = thesisRow(5, "mika", { hoursAgo: 2 });
+  assert.deepEqual(unserved([post], [thesisRow(1, "mika", { hoursAgo: 9 }), thesisRow(2, "dizzy", { hoursAgo: 1 })]), [post]);
+  assert.deepEqual(unserved([post], [post]), []);
+  assert.deepEqual(unserved([post], [thesisRow(6, "mika", { hoursAgo: 1 })]), []);
 });
 
 test("every refusal names the coin and never a placeholder", () => {
