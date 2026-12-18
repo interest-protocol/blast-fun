@@ -125,7 +125,7 @@ test(
       await admin.query("INSERT INTO presale_embedded_wallets (privy_did,address) VALUES ('did:privy:unknown',$1)", [
         wallet,
       ]);
-      assert.deepEqual((await read(tags)).trades, []);
+      assert.deepEqual((await read(tags)).trades.map((t) => [t.side, t.callsign]), [["sell", null], ["buy", null]], "an unnamed wallet's fills are listed");
 
       // The final token balance alone cannot see both transfers.
       const moved = hex(4);
