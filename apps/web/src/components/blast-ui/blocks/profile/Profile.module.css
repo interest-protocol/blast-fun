@@ -166,7 +166,7 @@ a.prow:active { background: var(--hair); }
 /* The small Claim's box: its 2rem height (44px on touch) and the width of "Claim" in it. */
 /* Compound selectors: they outrank the shared skeleton box's radius whichever sheet loads first. */
 .posTop > .markSkeleton { flex: none; width: 2rem; height: 2rem; border-radius: var(--rd-l); }
-.posRow > .claimSkeleton { flex: none; width: 3.625rem; height: 2rem; border-radius: var(--rd-m); }
+.posRow > .claimSkeleton { flex: none; width: 3.5rem; height: 2rem; border-radius: var(--rd-m); }
 @media (pointer: coarse) { .posRow > .claimSkeleton { height: 44px; } }
 @keyframes profile-pulse { 50% { opacity: .55; } }
 
