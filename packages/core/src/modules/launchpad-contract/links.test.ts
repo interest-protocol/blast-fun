@@ -56,7 +56,7 @@ test("a link kind or grade added upstream later is read around, not a failed ans
 test("a proof's time is optional, so the engine can add it without breaking this reader", () => {
   assert.equal(parseCoinLinks(COIN, BODY).links[0]!.last.timestampMs, null);
   const timed = copy();
-  (timed.links[0] as Record<string, unknown>).last = { ...(timed.links[0] as Record<string, Record<string, unknown>>).last, timestamp_ms: 1_790_235_061_218 };
+  (timed.links[0] as Record<string, unknown>).last = { ...(timed.links[0] as unknown as Record<string, Record<string, unknown>>).last, timestamp_ms: 1_790_235_061_218 };
   assert.equal(parseCoinLinks(COIN, timed).links[0]!.last.timestampMs, 1_790_235_061_218);
 });
 
