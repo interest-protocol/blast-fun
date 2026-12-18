@@ -61,7 +61,7 @@ function useLinkedNames(addresses: readonly string[], enabled: boolean): Readonl
   }));
 }
 
-/** The links, or null when the engine has no such coin (404: a presale coin with no Blast launch). Anything else is a failure to retry. */
+/** The links, or null when the engine has no such coin (404: a presale coin with no Blast launch, or a launch not indexed yet, so it keeps polling). Anything else is a failure to retry. */
 export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks | null {
   if (answer.status !== "unavailable") {
     if (answer.data.kind === "answer") return answer.data.value;
@@ -78,7 +78,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     queryFn: async () => coveredLinks(await readCoinLinks(coinType, dependencies)),
     staleTime: LINKS_MS,
     retry: false,
-    refetchInterval: (query) => (enabled && poll && query.state.data !== null ? pollInterval(LINKS_MS, query) : false),
+    refetchInterval: (query) => (enabled && poll ? pollInterval(LINKS_MS, query) : false),
   }, useAppQueryClient());
   const dev = canonicalAddress(creator);
   const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);

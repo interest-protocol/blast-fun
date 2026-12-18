@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readCoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { coveredLinks } from "./coin-linked-holders.ts";
 
@@ -24,4 +27,14 @@ test("every other refusal, outage or broken answer stays a failure with Retry", 
   }
   await assert.rejects(read(404, "<html>not found</html>"), /Linked holders unavailable/);
   await assert.rejects(read(200, { provenance: {} }), /Linked holders unavailable/);
+});
+
+test("the Checks row offers Retry only after a real failure", () => {
+  const row = (state: { failed: boolean; uncovered: boolean }) => renderToStaticMarkup(createElement(LinkedCheckRow, {
+    read: { links: null, updatedAt: null, pending: false, retry: () => undefined, ...state }, units: { symbol: "NOGAS", decimals: 9 },
+  }));
+  const uncovered = row({ failed: false, uncovered: true });
+  assert.match(uncovered, /Not available for this coin yet/);
+  assert.doesNotMatch(uncovered, /<button|Retry/);
+  assert.match(row({ failed: true, uncovered: false }), /<button[^>]*>.*Retry/);
 });
