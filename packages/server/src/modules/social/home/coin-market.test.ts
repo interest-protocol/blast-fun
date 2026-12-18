@@ -169,6 +169,10 @@ test("a commitment pays only for a claim of the same wallet and sale that delive
     fill("presale_claim", "0xc", null), fill("trade_buy", "0xc", "5"),
   ];
   assert.deepEqual(payingFills(fills).map((f) => `${f.kind}:${f.actor}:${f.presale_id}`), ["presale_commit:0xb:0xsale", "presale_claim:0xb:0xsale", "trade_buy:0xc:0xsale"]);
+  // A row with no sale is keyed by its coin, as the book keys it; a commitment after the claim still counts (the cautious side).
+  const curve = (kind: string, coin_amount: string | null) => ({ kind, actor: "0xd", coin_amount, presale_id: null, asset_id: "0xcoin" }) as Parameters<typeof payingFills>[0][number];
+  assert.deepEqual(payingFills([curve("presale_claim", "7"), curve("presale_commit", null)]).map((f) => f.kind), ["presale_claim", "presale_commit"]);
+  assert.deepEqual(payingFills([curve("presale_commit", null), { ...curve("presale_claim", "7"), asset_id: "0xelse" }]).map((f) => f.kind), ["presale_claim"]);
 });
 
 test("the first buy is the earliest buy or claim that delivered tokens", () => {

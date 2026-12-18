@@ -17,6 +17,7 @@ import {
   type HomeHolderPosition,
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { atomsOf } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { activityOfAnyEntrySql, addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -170,7 +171,7 @@ const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_account
   WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
 /** $1 account ids, $2 the clock: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key), named by then. */
-const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
+export const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
   FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w)`)}) n
   WHERE n.named_from_ms <= $2::bigint AND n.account_id = ANY($1::uuid[])`;
 
@@ -336,9 +337,11 @@ export type HoldersReadContext = Readonly<{
   buys?: boolean;
   /**
    * The primary, where a withdrawn portfolio is recorded first: who shares is read here, so a replica that has
-   * not seen the withdrawal yet can never publish the figures. Absent, the read's own database answers it.
+   * not seen the withdrawal yet can never publish the figures. Production passes it (the route's
+   * `ledgerDatabase`); only a test that reads one database leaves it out. Resolved inside the guarded read, so
+   * a primary that cannot be reached withholds the figures rather than failing the page.
    */
-  primary?: ReadableDatabase;
+  primary?: () => ReadableDatabase;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   averageBuy?: boolean;
@@ -435,7 +438,7 @@ type PayingFill = Pick<HolderFill, "kind" | "coin_amount" | "actor" | "presale_i
 
 /** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
 function deliveredClaim(fill: PayingFill) {
-  return fill.kind === "presale_claim" && fill.coin_amount !== null && /^[1-9][0-9]*$/.test(fill.coin_amount);
+  return fill.kind === "presale_claim" && (atomsOf(fill.coin_amount) ?? 0n) > 0n;
 }
 
 /** A wallet's commitments to a sale and the claim they pay, keyed as the cost book keys them. */
@@ -582,12 +585,11 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   // Consent and the wallets it covers come from one place, the primary. Either failing withholds the accounts'
   // figures (no one shares, no wallet is named) and the page of balances and ranks still answers.
   // The replica's grouping, which the balances and ranks were read by, is compared with the primary's.
-  const primary = context.primary ?? db;
   const attributable = accountIds.length > 0 && ledgerKey !== null;
   const [people, consent, shownWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
     attributable
-      ? primary.read<ConsentRow>(CONSENT_SQL, [accountIds, bounds.clockMs]).catch(() => null)
+      ? optionalSource("home_holders_consent", () => (context.primary?.() ?? db).read<ConsentRow>(CONSENT_SQL, [accountIds, bounds.clockMs]), null)
       : null,
     attributable ? db.read<AccountWallet>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
