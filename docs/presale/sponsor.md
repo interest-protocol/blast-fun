@@ -87,7 +87,7 @@ After step 5 the route answers only 200 or `execution_unconfirmed`. A submission
 | Variable | Meaning |
 | --- | --- |
 | `PRESALE_SPONSOR_ADDRESS` | The sponsor's address (its address balance pays the gas). Required. |
-| `PRESALE_SPONSOR_MAX_GAS_MIST` | The per-transaction cap. Default 100,000,000 (0.1 SUI); at least 2,000,000. Must not exceed the service's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST`. |
+| `PRESALE_SPONSOR_MAX_GAS_MIST` | The per-transaction cap. Default 500,000,000 (0.5 SUI); at least 2,000,000. Must not exceed the service's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST`. |
 | `PRESALE_SPONSOR_SWAP_TARGETS` | The Cetus swap targets the commit intent sponsors (T-015). |
 | `PRESALE_GAS_POOL_URL`, `PRESALE_GAS_POOL_TOKEN` | The sponsor service's base URL (http or https) and bearer token (its `GAS_STATION_AUTH`). |
 
