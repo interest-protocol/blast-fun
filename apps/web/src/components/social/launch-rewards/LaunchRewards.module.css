@@ -64,18 +64,7 @@
 
 /* Claim keeps its column whether or not there is one, so rows with and without it line up. */
 .feeClaim {
-  position: relative;
   min-width: 0;
-}
-
-/* "1 of 2" hangs under Claim without growing the cell, so Claim stays put when it appears. */
-.feeClaim small {
-  position: absolute;
-  inset: 100% 0 auto;
-  margin-block-start: 0.125rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-align: end;
 }
 
 /* The sub line is one line whatever its length, so rows keep one height with or without a wallet tag. */
@@ -107,14 +96,9 @@
     align-items: start;
   }
 
-  /* Claim holds the top right; "1 of 2" sits under it in the flow so it never covers the amounts. */
+  /* Claim holds the top right, level with the coin's name. */
   .feeClaim {
     align-self: start;
-  }
-
-  .feeClaim small {
-    position: static;
-    display: block;
   }
 
   .figures > [data-figure="outstanding"] {
@@ -155,16 +139,11 @@
     margin-inline-start: 0.25rem;
   }
 
-  /* Every phone row keeps one rhythm: the name is one line and Claim's cell always holds room for
-     "1 of 2", so the coin-to-Unclaimed gap is the same with or without the note or a long name. */
+  /* Every phone row keeps one rhythm: the name is one line, so a long name never pushes Unclaimed down. */
   .fee > a b {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .feeClaim {
-    min-height: calc(max(44px, 2.75rem) + 1.25rem);
   }
 
   /* Figures and "All claimed" share the right edge with Claim. */

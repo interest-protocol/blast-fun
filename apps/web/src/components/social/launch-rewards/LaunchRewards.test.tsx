@@ -152,12 +152,13 @@ test("LP-12: the Blast wallet claims a launch's fees in place with one Claim, cu
   await mount("migrated", t, { claims, claimWallet: WALLET });
   const buttons = [...document.querySelectorAll<HTMLButtonElement>("button[data-claim]")];
   assert.deepEqual(buttons.map((button) => [button.dataset.claim, button.getAttribute("aria-label")]), [
-    ["claim_launch_fees", "Claim FROGGY creator fees from the bonding curve"],
+    ["claim_launch_fees", "Claim FROGGY creator fees from the bonding curve, step 1 of 2"],
   ]);
   // One coin with fees waiting is one thing to claim, whichever ledgers hold them.
   assert.match(document.body.textContent ?? "", /1\u00a0to claim/);
-  // Unclaimed sums both ledgers, but Claim takes the curve's first: the row says it is one of two.
-  assert.match(document.body.textContent ?? "", /Claim1 of 2/);
+  // Unclaimed sums both ledgers, but Claim takes the curve's first: the button says it is one of two.
+  assert.equal(buttons[0]!.textContent, "Claim 1/2");
+  assert.doesNotMatch(document.body.textContent ?? "", /1 of 2/);
   await act(async () => buttons[0]!.click());
   assert.equal(ran.length, 1);
   assert.equal(ran[0]!.kind, "claim_launch_fees");

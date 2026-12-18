@@ -80,12 +80,13 @@ function LedgerClaim({
   claims,
   target,
   ariaLabel,
-}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string }>) {
+  label = "Claim",
+}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string; label?: string }>) {
   const view = claims.view(target.key, undefined, target.collection?.received);
   return (
     <div className={styles.control}>
       <div aria-live="polite">
-        <ClaimButton ariaLabel={ariaLabel} claims={claims} label="Claim" small target={target} />
+        <ClaimButton ariaLabel={ariaLabel} claims={claims} label={label} small target={target} />
       </div>
       {view.state === "failed" ? (
         <p className={styles.refusal} role="alert">
@@ -110,11 +111,22 @@ function settled(share: LedgerShare): boolean {
   return share.meme.outstanding === 0n && share.quote.outstanding === 0n;
 }
 
-function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: Readonly<{ meme: Share; quote: Share }>, vault: boolean, units: Units): ReactNode {
+/**
+ * Which of two claims this press is, when a coin's fees sit before and after bonding: the curve's
+ * first ("1/2"), then the vault's ("2/2") right after the first lands. Each is its own transaction.
+ */
+function claimStep(claiming: LaunchClaiming, row: WalletLaunchReward, next: Readonly<{ vault: boolean }>): "1/2" | "2/2" | null {
+  if (claiming === null || !row.vault || settled(row.vault)) return null;
+  if (!next.vault) return "1/2";
+  return claiming.claims.view(`launch-fees:${row.launchId}`).state === "done" ? "2/2" : null;
+}
+
+function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: Readonly<{ meme: Share; quote: Share }>, vault: boolean, units: Units, step: "1/2" | "2/2" | null = null): ReactNode {
   if (claiming === null || row.entitledBy !== "curve_fee_cap" || settled(share)) return null;
   const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? units.memeSymbol }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
   const ledger = vault ? "migration vault" : "bonding curve";
-  return <LedgerClaim claims={claiming.claims} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}`} />;
+  const of = step ? `, step ${step.replace("/", " of ")}` : "";
+  return <LedgerClaim claims={claiming.claims} label={step ? `Claim ${step}` : "Claim"} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}${of}`} />;
 }
 
 /** Both ledgers as one: before and after migration add up, as a trader reads their fees. Kept outside components for the bigint sums. */
@@ -173,9 +185,8 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
         ))}
       </dl>
       <div className={own.feeClaim}>
-        {next ? ledgerClaim(claiming, row, next.share, next.vault, units) : null}
-        {/* Fees from before and after bonding are two transactions: say so when Claim takes only the first. */}
-        {claiming && next && !next.vault && row.vault && !settled(row.vault) ? <small>1 of 2</small> : null}
+        {/* Fees from before and after bonding are two transactions: the button says which one this is. */}
+        {next ? ledgerClaim(claiming, row, next.share, next.vault, units, claimStep(claiming, row, next)) : null}
       </div>
     </div>
   );
