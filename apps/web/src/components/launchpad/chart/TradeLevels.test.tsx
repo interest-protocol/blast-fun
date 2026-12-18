@@ -10,7 +10,7 @@ installTestDom();
 const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { labelStart, levelLabels } = await import("../../charts/kline/level-study.ts");
+const { keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
 const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
@@ -63,6 +63,47 @@ test("the labels separate at identical levels without moving the price or clampi
   assert.ok(b.center - a.center >= 20);
   assert.deepEqual(levelLabels(pair, () => -1, 190), []);
   assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
+});
+
+test("a key level's name is blocked space, so an average's label starts after it on the same row", () => {
+  const names = [{ value: 100, label: "ATH", text: "$21K" }, { value: 50, label: "Your entry", text: "$8.6K" }];
+  const pixel = (value: number) => 300 - value * 2;
+  const boxes = keyNameBoxes(names, pixel, 300, text => text.length * 6);
+  // ATH's line at y 100: its name sits just over it, from the left edge.
+  assert.deepEqual(boxes[0], { top: 85, bottom: 97, right: 22 });
+  const blocked = nameBlocks(boxes, 95);
+  assert.ok(Math.max(...blocked) === 22 && Math.min(...blocked) === 0);
+  assert.ok(labelStart(400, 90, blocked, 4) > 22, "the label starts past the name");
+  assert.deepEqual(nameBlocks(boxes, 150), [], "a label on another row is not blocked");
+  // A level beyond the view is named at the edge with its value; that whole text is the box.
+  assert.equal(keyLevelName(-10, 300, { label: "ATH", value: "$21K" }).text, "ATH $21K ↑");
+  assert.deepEqual(keyNameBoxes([{ value: 200, label: "ATH", text: "$21K" }], pixel, 300, text => text.length * 6)[0], { top: 4, bottom: 16, right: 4 + 60 });
+});
+
+test("averages lead the display: on until the viewer turns them off", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  const read = () => host.querySelector("output")?.textContent;
+  function Probe() {
+    return <output>{String(useTradeLevels({ ...native, expected: null, pool: "blast_curve:0x1" })?.averages.on)}</output>;
+  }
+  try {
+    for (const key of ["average-levels", "large-trades"]) localStorage.removeItem("blast.coin-chart." + key);
+    await act(async () => root.render(withQueryClient(client, <Probe />)));
+    assert.equal(read(), "true", "a first visit shows averages");
+    await act(async () => root.unmount());
+    localStorage.setItem("blast.coin-chart.average-levels", "off");
+    const again = createRoot(host);
+    await act(async () => again.render(withQueryClient(client, <Probe />)));
+    assert.equal(read(), "false", "a viewer's off is kept");
+    await act(async () => again.unmount());
+  } finally {
+    localStorage.removeItem("blast.coin-chart.average-levels");
+    client.clear();
+    host.remove();
+  }
 });
 
 test("the stream follows only this pool, carries its recovery checkpoint and unsubscribes", () => {

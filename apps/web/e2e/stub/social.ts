@@ -32,7 +32,7 @@ export function socialRoutes(): Route[] {
     {
       method: "GET", path: `/api/social/profiles/${VIEWER.callsign}`, handle: () => {
         const { callsign, display_name, avatar_url, x_handle, verified } = viewerAccount();
-        return json({ callsign, display_name, avatar_url, x_handle, verified, private: false, portfolio_public: false, as_of: asOf() });
+        return json({ callsign, display_name, avatar_url, x_handle, verified, private: false, portfolio_public: true, as_of: asOf() });
       },
     },
     {

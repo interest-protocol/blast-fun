@@ -39,10 +39,10 @@ export function createSocialOnboardingRoutes(
       POST: kit.route(
         { name: SOCIAL_ONBOARDING_COMPLETE_ROUTE, auth: "account", account: "required", bucket: "social_account_update", cache: "private" },
         async (context) => {
-          const { private: makePrivate } = await readSocialJsonWithSchema(context.request, socialOnboardingCompleteRequestSchema);
+          await readSocialJsonWithSchema(context.request, socialOnboardingCompleteRequestSchema);
           const accountId = context.account!.account_id;
           const state = await context.transaction(
-            (social) => completeOnboarding(social, accountId, makePrivate, { createId }),
+            (social) => completeOnboarding(social, accountId, { createId }),
             { label: "social.onboarding_complete" },
           );
           return context.json(state);

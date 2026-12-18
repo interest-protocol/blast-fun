@@ -839,6 +839,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
 | `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
+| `seg-chart-intervals-toolbar` | Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -1089,6 +1090,19 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
+### CheckVerdict
+
+[blocks/coin/CheckVerdict.tsx](blocks/coin/CheckVerdict.tsx) · examples [blocks/coin/CheckVerdict.example.tsx](blocks/coin/CheckVerdict.example.tsx) · `/dev/ui#blocks/coin/CheckVerdict`
+
+The Checks verdict as one word beside Buy, in the Checks card's own badge (`.verdict`), so the word and its colour mean the same in both places.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `check-verdict-clean` | Checks verdict beside Buy: clean | both |
+| `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
+| `check-verdict-risky` | Checks verdict beside Buy: risky | both |
+| `check-verdict-waiting` | No verdict yet: the slot keeps its size | both |
+
 ### CoinAge
 
 [blocks/coin/CoinAge.tsx](blocks/coin/CoinAge.tsx) · examples [blocks/coin/CoinAge.example.tsx](blocks/coin/CoinAge.example.tsx) · `/dev/ui#blocks/coin/CoinAge`
@@ -1239,6 +1253,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
+| `coin-terminal-verdict` | Docked trade bar with the Checks verdict beside Buy | both |
 | `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
@@ -1460,11 +1475,12 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
 
-The market cap stays in USD.
+`size` follows the row it sits in: `sm` on the desktop chart toolbar.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-currency` | Price in USD or SUI | both |
+| `coin-currency-toolbar` | On the desktop chart toolbar (36 px) | desktop |
 | `coin-no-rate` | USD unavailable | both |
 
 ### SellBurnTag
@@ -2413,7 +2429,7 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
-| `active-wallet-card-private` | Active wallet: a private account hides the portfolio | both |
+| `active-wallet-card-private` | Active wallet: amounts hidden on this device | both |
 | `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
 | `active-wallet-card-loading` | Active wallet: balances still reading | both |
 
@@ -2563,7 +2579,7 @@ The shared Profile identity, account menu and active section.
 | `profile-board-owner` | Owner with a claim | both |
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
-| `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-private` | Visitor with a long name, nothing listed yet | both |
 | `profile-board-wallet` | Wallet page: address byline, no account | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |

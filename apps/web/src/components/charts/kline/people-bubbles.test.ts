@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { GAP, MERGE_BARS, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -345,4 +345,31 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
+});
+
+test("a dev pin sits on the floor under its candles, lifts over candles that reach the floor, or stays off", () => {
+  const height = 300, floor = height - DEV_PIN - 4;
+  const at = (top: number, bottom: number, x = 50) => ({ x, top, bottom });
+  assert.equal(devPinTop([at(40, 120)], 50, height), floor, "clear of the candle: on the floor");
+  const lifted = devPinTop([at(180, 290)], 50, height, 24)!;
+  assert.ok(lifted + DEV_PIN < 180, "lifted wholly above the candle's high");
+  assert.ok(lifted >= 24, "below the top inset");
+  assert.equal(devPinTop([at(30, 290)], 50, height, 24), null, "a candle spanning the plot leaves no room: no pin");
+  // A neighbour the 20px pin overlaps counts too, a candle farther away does not.
+  assert.ok(devPinTop([at(40, 120), at(150, 290, 58)], 50, height)! + DEV_PIN < 150, "lifted over a tall neighbour");
+  assert.equal(devPinTop([at(40, 120), at(150, 290, 80)], 50, height), floor, "a candle clear of the pin leaves it on the floor");
+  // The pin never covers a candle it spans, wherever the candles fall.
+  let seed = 3;
+  const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+  for (let round = 0; round < 500; round++) {
+    const spans = Array.from({ length: 5 }, (_, i) => {
+      const top = random() * height;
+      return at(top, top + random() * (height - top), 30 + i * (4 + random() * 12));
+    });
+    const y = devPinTop(spans, 54, height, 10, 2);
+    if (y === null) continue;
+    for (const span of spans.filter(span => Math.abs(span.x - 54) < DEV_PIN / 2 + 2 + 2)) {
+      assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
+    }
+  }
 });

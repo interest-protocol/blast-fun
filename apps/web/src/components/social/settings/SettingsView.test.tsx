@@ -40,12 +40,9 @@ function view(props: Partial<SettingsViewProps> = {}): string {
       onLinkWallet={noop}
       onLogOut={noop}
       onNotification={noop}
-      onPrivate={noop}
-      onPublicPortfolio={noop}
       onRetry={noop}
       onSignIn={noop}
       onTransactionDelay={noop}
-      onBlastConfirmation={noop}
       settings={SETTINGS}
       wallets={WALLETS}
       {...props}
@@ -54,7 +51,7 @@ function view(props: Partial<SettingsViewProps> = {}): string {
 }
 
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
-const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Privacy", "Account"];
+const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Account"];
 const switches = (html: string) =>
   [...html.matchAll(/<button(?=[^>]*aria-checked="(true|false)")(?=[^>]*aria-label="([^"]+)")(?=[^>]*role="switch")/g)].map((match) => [match[2], match[1]]);
 
@@ -62,23 +59,18 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   const html = view();
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
-    // Appearance names people on the tape; the rest are notifications, then the device and privacy switches.
+    // Appearance names people on the tape; the rest are notifications, then the transaction delay.
     ["Show trader names", "true"],
-    ["People you follow", "true"],
+    ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
     ["Celebrations", "true"],
     ["Transaction delay", "false"],
-    ["Confirm Blast mode trades", "false"],
-    ["Public portfolio", "false"],
-    ["Private account", "false"],
   ]);
   // The board's Theme row: its label, then the shared segmented control.
   assert.match(html, /<b>Theme<\/b><\/span><div aria-label="Theme" class="seg" role="group">/);
-  assert.match(html, /<b>Confirm Blast mode trades<\/b><span>Review before every buy and sell<\/span>/);
-  assert.match(html, /<b>Public portfolio<\/b><span>Only you can see it<\/span>/);
-  assert.match(html, /<b>Private account<\/b><span>Your blasts and claims appear to followers<\/span>/);
-  assert.match(html, /<p class="note">Onchain data is public\. A private account can still appear by wallet address in theses about big moves, without your name\.<\/p>/);
+  // Everything is public and Blast mode is gone: no privacy group, no trade confirmation.
+  assert.doesNotMatch(html, /Public portfolio|Private account|Confirm Blast mode trades|>Privacy</);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
   assert.match(html, /<select aria-label="Explorer"[^>]*><option value="devxplorer">DevXplorer<\/option><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><option value="tide">tide<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
@@ -99,16 +91,6 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.equal(html.includes("aria-busy"), false);
 });
 
-test("UI-07 (§7): the switches' lines follow their state; privacy is available with a callsign", () => {
-  const on = view({ settings: { ...SETTINGS, privacy: "private", public_portfolio: true } });
-  assert.match(on, /Blast never shows your name on your actions/);
-  assert.match(on, /Anyone can see your balances and holdings/);
-  assert.deepEqual(switches(on).slice(-3), [["Confirm Blast mode trades", "false"], ["Public portfolio", "true"], ["Private account", "true"]]);
-  const early = view({ callsign: null });
-  assert.match(early, /<button(?=[^>]*aria-label="Private account")(?=[^>]*role="switch")(?=[^>]*disabled="")/);
-  assert.match(early, /<button(?=[^>]*aria-label="Public portfolio")(?=[^>]*role="switch")(?=[^>]*disabled="")/);
-});
-
 test("Settings offers unlink for every linked wallet, never the Blast wallet, on an active account", () => {
   const props = { onUnlinkWallet: noop };
   const labels = [...view(props).matchAll(/aria-label="(Unlink [^"]+)"/g)].map((match) => match[1]);
@@ -122,7 +104,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 5);
+  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 3);
   assert.match(loading, /skeleton fieldSize/);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button type="button"[^>]*>Try again<\/button>/);
@@ -132,25 +114,25 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
 
 test("persisted settings appear independently of wallet balances, and known wallets are available during the Settings read", () => {
   const accountKnown = view({ mode: "loading", settings: null, accountReady: true });
-  assert.doesNotMatch(accountKnown, /aria-label="Confirm Blast mode trades"/);
+  assert.doesNotMatch(accountKnown, /aria-label="Transaction delay"/);
   assert.match(accountKnown, /aria-label="Copy full Blast wallet address/);
   assert.match(accountKnown, /aria-label="Log out @kaimoreno"[^>]*type="button"/);
   assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
 
-  const settingsReady = view({ holdCoins: "pending", settings: { ...SETTINGS, blast_mode_confirm_actions: true } });
-  assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Confirm Blast mode trades")(?=[^>]*role="switch")/);
+  const settingsReady = view({ holdCoins: "pending", settings: { ...SETTINGS, withdrawal_undo: true } });
+  assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Transaction delay")(?=[^>]*role="switch")/);
   assert.match(settingsReady, /<span aria-hidden="true" class="skeleton fieldSize"/);
 });
 
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 7);
-  assert.ok(switches(html).some(([name]) => name === "Private account"));
+  assert.equal(switches(html).length, 5);
+  assert.ok(!switches(html).some(([name]) => name === "Private account"));
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
   assert.doesNotMatch(html, /Log out|0x3f9a8c21/);
-  assert.match(html, /Wallets|Private account/);
+  assert.match(html, /Wallets/);
   const noAccount = view({ mode: "no-account" });
   assert.match(noAccount, /<b class="danger">Log out<\/b>/);
   assert.doesNotMatch(noAccount, /kaimoreno|0x3f9a8c21|0x88e1d0a4/);
@@ -195,13 +177,6 @@ test("the transaction delay is off without an explicit account opt-in, independe
   }
 });
 
-test("account Settings offers optional Blast Mode confirmation and never shows an unknown read as off", () => {
-  assert.match(view(), /aria-checked="false" aria-label="Confirm Blast mode trades"/);
-  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="true" aria-label="Confirm Blast mode trades"/);
-  assert.doesNotMatch(view({ mode: "loading", settings: null }), /aria-label="Confirm Blast mode trades"/);
-  assert.doesNotMatch(view({ mode: "error", settings: null }), /aria-label="Confirm Blast mode trades"/);
-});
-
 test("Hold pays with: the stored coin once the wallet is read, a placeholder while it reads, never a guess when it fails", () => {
   const sui = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
   const lp = `0x${"a".repeat(64)}::lp::LP<0x2::sui::SUI>`;
@@ -215,12 +190,9 @@ test("failed account settings never invent notification or privacy switch values
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
   assert.deepEqual(states, ["Show trader names", "Celebrations"]);
-  assert.match(html, /Your privacy preference could not load/);
-  assert.match(html, /Your portfolio visibility could not load/);
   // Every switch whose stored value failed to load says so rather than
-  // showing a default: the three notification switches and the five transaction and
-  // privacy rows. An exact count, so a switch that starts inventing a value
+  // showing a default: the three notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 5);
   assert.match(html, /Copy full Blast wallet address/);
 });

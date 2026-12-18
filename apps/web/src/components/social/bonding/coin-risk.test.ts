@@ -40,6 +40,12 @@ describe("coinRiskModel", () => {
     assert.equal(model?.facts[0]?.value, "1,284");
   });
 
+  it("lists the largest holder among the judged checks, after Top 10", () => {
+    const model = coinRiskModel({ share, checks: coinChecks({ top10: share10(3_000), largest: share10(1_600) }), holders: null, liquidity: null, burned: null });
+    assert.deepEqual(model?.verdict, { word: "Risky", state: "risk", spoken: "Risky on top 10 and largest holder" });
+    assert.deepEqual(model?.checks, [{ label: "Largest holder", value: "16%", state: "risk" }]);
+  });
+
   it("makes no card without a verdict", () => {
     assert.equal(coinRiskModel({ share, checks: coinChecks({ liq: { text: "$9K", value: 9_000, say: "" } }), holders: 3, liquidity: "$9K", burned: null }), null);
   });

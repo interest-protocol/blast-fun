@@ -32,7 +32,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS }: { initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType }: { initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -56,6 +56,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     quote={{ symbol: "USDC", decimals: 6 }}
     initialControls={initialControls}
     live
+    {...coinType ? { coinType } : {}}
     uncovered={<p>The earlier sale chart</p>}
     frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
@@ -87,6 +88,21 @@ test("a sale pool the market read does not know keeps the sale's earlier chart a
   const chart = await mount(t, () => Response.json({ error: { code: "not_found" } }, { status: 404 }));
   assert.match(chart.text(), /The earlier sale chart/);
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
+});
+
+for (const known of [true, false]) test(`a sale's live pool chart reads the coin's lifetime high ${known ? "once its chart answers" : "never for a pool the market read does not know"}`, async (t) => {
+  const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
+  const intervals: (string | null)[] = [];
+  await mount(t, (path, url) => {
+    const interval = url.searchParams.get("interval");
+    if (path === CANDLE_PATH) intervals.push(interval);
+    // The daily read gets one day's candle, as the market read answers it.
+    const day = 86_400_000;
+    const page = interval === "1d" ? { ...fresh, interval, candles: [{ ...fresh.candles[0], interval, bucket_start: Math.floor(AT / day) * day }] } : fresh;
+    return known && path === CANDLE_PATH ? Response.json(page) : Response.json({ error: { code: "not_found" } }, { status: 404 });
+  }, { coinType: "test::coin::KSTL" });
+  if (known) assert.deepEqual(intervals.filter(interval => interval === "1d"), ["1d"], "one daily read for the ATH line");
+  else assert.equal(intervals.length, 1, "an unknown pool is asked for once, with no lifetime read");
 });
 
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {

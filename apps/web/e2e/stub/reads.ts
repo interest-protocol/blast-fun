@@ -261,7 +261,7 @@ export function readRoutes(): Route[] {
     // Settings: public, the first explorer, sound on, every notification switch on.
     {
       method: "GET", path: "/api/social/me/settings", handle: signedIn(() => json(checked(socialSettingsResponseSchema, {
-        privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false, explorer: SOCIAL_EXPLORERS[0], sound: true,
+        privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: true, explorer: SOCIAL_EXPLORERS[0], sound: true,
         blast_mode_confirm_actions: true, notifications: DEFAULT_NOTIFICATION_PREFERENCES,
       }))),
     },
