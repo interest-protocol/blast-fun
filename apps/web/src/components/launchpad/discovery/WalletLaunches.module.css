@@ -82,3 +82,6 @@
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;
   }
 }
+
+/* The loading row's mark: the 40px CoinMark the loaded row draws. */
+.markSkeleton { inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--rd-m); flex-shrink: 0; }

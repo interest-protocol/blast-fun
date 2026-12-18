@@ -19,3 +19,7 @@
   .explorer { width: 2.5rem; height: 2.5rem; }
   .row { grid-template-columns: auto minmax(0, 1fr) auto 2.5rem; column-gap: 0.5rem; }
 }
+
+/* The loading list: the loaded list has no box of its own, and each row keeps the real row's grid. */
+.list { display: block; }
+.tileSkeleton { width: 2rem; height: 2rem; border-radius: var(--rd-s); }
