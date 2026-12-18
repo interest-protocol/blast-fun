@@ -230,7 +230,7 @@
 .section .panel .row.c > svg:last-child { justify-self: center; }
 
 /* An open coin's rounds scroll inside a bounded list, and the next page loads as its end nears. */
-.scroller { max-height: 20rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.scroller { max-height: 20rem; overflow-y: auto; scrollbar-width: thin; }
 .end { height: 1px; }
 
 /* An amount's number then its coin's logo, in place of the ticker. */

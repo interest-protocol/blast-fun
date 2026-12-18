@@ -13,7 +13,6 @@ import {
   coinTotalText,
   coinValue,
   grandText,
-  moreText,
   payoutLabel,
   payoutSub,
   payoutToast,
@@ -77,8 +76,6 @@ test("OA-45: times, quotes and both parts read as the gate's", () => {
     waitReason("unpayable"),
     "Couldn’t be sent automatically. Claim it yourself.",
   );
-  assert.equal(moreText(7), "Load more payouts (7)");
-  assert.equal(moreText(23), "Load more payouts (10)");
 });
 
 test("OA-45: a dollar figure only where the coin's and its quote's prices are both known", () => {
@@ -317,7 +314,8 @@ test("quote-only rewards use quote prices and amounts when the sale token has no
   assert.equal(amountsText(view!.received, "KSTL", "USDC"), "+$1.25 USDC");
   assert.deepEqual(coinValue(view!, false), {
     top: "+$1.25 USDC",
-    bottom: "≈ $1.25",
+    // Dollars on top already: no second line repeating them.
+    bottom: "",
   });
 });
 

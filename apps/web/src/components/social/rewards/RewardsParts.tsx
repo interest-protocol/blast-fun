@@ -255,7 +255,7 @@ function RoundsList({
   const end = useEndReached(canLoad ? () => {
     before.current = rounds.rows.length;
     rounds.loadMore();
-  } : null, rounds.rows.length, 96, `.${styles.scroller}`);
+  } : null, rounds.rows.length, 96, `.${styles.scroller}`, true);
   useLayoutEffect(() => {
     const from = before.current;
     const el = list.current;

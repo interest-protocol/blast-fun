@@ -362,9 +362,11 @@ export function coinValue(
   hidden: boolean,
 ): Readonly<{ top: string; bottom: string }> {
   const amount = masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden);
+  // Dollars only (USDC, no coin side) already read as dollars on top: no second line saying the same.
+  const dollarsOnly = coin.received.coin === 0 && coin.quoteSymbol === "USDC";
   return {
     top: amount,
-    bottom: coin.usd !== null ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
+    bottom: coin.usd !== null && !dollarsOnly ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
   };
 }
 
@@ -373,10 +375,6 @@ export function coinTotalText(coin: RewardCoinView, hidden: boolean): string {
   return `Received ${masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden)}`;
 }
 
-/** "Show 10 more" while rows are left. */
-export function moreText(left: number): string {
-  return `Load more payouts (${Math.min(left, RW_MORE)})`;
-}
 
 /** The toast when a payout arrives (the gate's `rwReceive`). */
 export function payoutToast(

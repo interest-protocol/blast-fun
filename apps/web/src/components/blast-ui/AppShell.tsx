@@ -170,7 +170,7 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
 
 /** A profile fills the column itself (the 2026-12-11 board), as do these pages. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
+  return pathname === "/launch" || pathname === "/settings" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {

@@ -82,7 +82,6 @@ Jose, 2026-11-26: its own **Bridge** button, beside Deposit and Withdraw.
 - Places, all opening the coin sheet on the new `bridge` screen through a
   new shell action `openBridge` (`firstScreen("bridge")` in `coin-model.ts`):
   - Header wallet controls on desktop and mobile.
-  - Settings wallet card (`WalletCard.tsx`, `onBridge`).
   - A coin's screen in the sheet (`CoinSheet.tsx` `quietActs`), beside
     Deposit and Withdraw.
   - The Fund screen (`depositScreen(true)`, opened by `openFund`): today it is

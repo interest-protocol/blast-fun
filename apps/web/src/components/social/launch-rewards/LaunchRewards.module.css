@@ -57,6 +57,14 @@
 }
 
 /* Claim keeps its column whether or not there is one, so rows with and without it line up. */
+.feeClaim small {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 .feeClaim {
   min-width: 0;
 }

@@ -154,7 +154,11 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
           </div>
         ))}
       </dl>
-      <div className={own.feeClaim}>{next ? ledgerClaim(claiming, row, next.share, next.vault, units) : null}</div>
+      <div className={own.feeClaim}>
+        {next ? ledgerClaim(claiming, row, next.share, next.vault, units) : null}
+        {/* Fees from before and after bonding are two transactions: say so when Claim takes only the first. */}
+        {claiming && next && !next.vault && row.vault && !settled(row.vault) ? <small>1 of 2</small> : null}
+      </div>
     </div>
   );
 }
