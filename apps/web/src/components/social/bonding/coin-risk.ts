@@ -1,4 +1,4 @@
-import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -30,6 +30,22 @@ export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
 export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };
+
+/** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
+export const LARGEST_SERVICES_WORD = "Largest excl. service wallets";
+export const LARGEST_SERVICES_NOTE = "Largest holder’s share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
+
+/** A check's label in a row with room: Top 10 and Largest state what they leave out. */
+export function checkLabel(key: CheckKey, stat: CoinStat): string {
+  if (key !== "largest") return statLabel(key, stat);
+  return stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD.largest;
+}
+
+/** What a check's label opens when it leaves service wallets out; nothing otherwise. */
+export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+  if (!stat.excludesServices) return undefined;
+  return key === "largest" ? LARGEST_SERVICES_NOTE : TOP10_SERVICES_NOTE;
+}
 
 export const VERDICT: Readonly<Record<RiskState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
 
@@ -164,7 +180,7 @@ export function coinRiskModel(input: Readonly<{
     url: share.url,
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     verdict: { word: VERDICT[checks.worst], state: checks.worst, spoken: checks.spoken },
-    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok" } : null,
+    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
     checks: others,
     facts,
   };

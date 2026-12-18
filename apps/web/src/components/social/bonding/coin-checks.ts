@@ -59,14 +59,26 @@ export type CheckSource = Readonly<{
  * largest). A holder is a wallet, or an account that shares its wallets with all of them summed,
  * which is why the row says holder and not wallet.
  * No holder rows is no holder data: the row says so and is never drawn as 0%.
+ *
+ * `excludesServices` is the read's `top10_excludes_services`: Largest follows Top 10's rule, so the
+ * two never disagree. With it, a wallet blast-infra lists as a service (a burn address, Blast's own,
+ * a router) is skipped, and the figure says so (`excludesServices`, its label through `checkLabel`).
+ * Without it, tagged holders still count, as they do in Top 10.
  */
-export function largestStat(holders: HomeCoin["top_holders"]): CoinStat {
-  const top = holders.holders[0];
-  const share = top?.share_bps;
-  if (share == null) return { text: "", value: 0, none: true, say: "No holder data for this coin yet" };
-  if (share === 0) return { text: "0%", value: 0, zero: true, say: "The largest holder owns less than 0.01%" };
+export function largestStat(holders: HomeCoin["top_holders"], excludesServices = false): CoinStat {
+  const ranked = excludesServices ? holders.holders.filter((holder) => !holder.service) : holders.holders;
+  const share = ranked[0]?.share_bps;
+  if (share == null) return { text: "", value: 0, none: true, say: noLargest(holders.holders.length, ranked.length) };
+  const rule = excludesServices ? { excludesServices: true as const } : {};
+  const who = excludesServices ? "The largest holder outside service wallets" : "The largest holder";
+  if (share === 0) return { text: "0%", value: 0, zero: true, say: `${who} owns less than 0.01%`, ...rule };
   const text = shareText(share) ?? "";
-  return { text, value: share, say: `The largest holder owns ${text}` };
+  return { text, value: share, say: `${who} owns ${text}`, ...rule };
+}
+
+/** Why Largest has no figure: no holder data, or only service wallets among the largest. */
+function noLargest(listed: number, counted: number): string {
+  return listed > 0 && counted === 0 ? "Only service wallets among the largest holders" : "No holder data for this coin yet";
 }
 
 /**
@@ -82,5 +94,5 @@ export function checkStatsOf({ coin, streamed, liquidityUsd }: CheckSource): Che
   const usd = Number(liquidityUsd);
   const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders) };
+  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true) };
 }

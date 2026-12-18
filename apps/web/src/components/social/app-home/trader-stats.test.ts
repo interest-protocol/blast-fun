@@ -4,7 +4,7 @@ import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { CARD_STAT_KEYS, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { CARD_STAT_KEYS, shareText, shownStats, statLabel, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
 import { liveFigures, type LiveFigures } from "./app-home-model.ts";
@@ -376,4 +376,30 @@ test("trader stats: a 1m net is unknown once a slice it counted leaves, until a 
   const read = (asOf: number) => ({ trader_stats: { top10_bps: null, dev: null, net_usd: "-20.00", net_as_of_ms: asOf }, sale: null, lifecycle: "bonding", activity: { window: "1m", to_ms: asOf } }) as const;
   assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 12_000) as never).netUsd, -20, "a count made after it left");
   assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 9_000) as never).netUsd ?? null, null, "a count from before it left still holds it");
+});
+
+test("trader stats: Top 10 states it leaves out service wallets only when the read says so, and a frame's figure keeps the rule", () => {
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00", net_as_of_ms: NOW };
+  const plain = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("plain", { venue: "cetus", trader_stats: stats })) }).top10;
+  assert.equal(plain?.excludesServices, undefined);
+  assert.equal(plain?.say, "Top 10 holders own 31%");
+  assert.equal(statLabel("top10", plain), "Top 10", "without the flag the label is today's");
+
+  const ruled = coin("ruled", { venue: "cetus", trader_stats: { ...stats, top10_excludes_services: true } });
+  const read = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, ruled) }).top10;
+  assert.equal(read?.text, "31%");
+  assert.equal(read?.excludesServices, true);
+  assert.equal(read?.say, "Top 10 holders own 31%, service wallets left out");
+  assert.equal(statLabel("top10", read), TOP10_SERVICES_WORD);
+  assert.equal(statLabel("dev", read), "Dev", "only Top 10 carries the rule");
+
+  const frame = laneStat(homeLaneStatSchema.parse({ k: 7, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {}, t10: 2_200 }));
+  assert.ok(frame);
+  const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, ruled) }).top10;
+  assert.equal(live?.text, "22%", "the frame's figure wins");
+  assert.equal(live?.excludesServices, true, "the server's rule stays with it");
+
+  const missing = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("none", { venue: "cetus", trader_stats: { ...stats, top10_bps: null, top10_excludes_services: true } })) }).top10;
+  assert.equal(missing?.none, true);
+  assert.equal(missing?.excludesServices, undefined, "no figure, no rule to state");
 });

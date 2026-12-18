@@ -5,6 +5,7 @@ import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopo
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { describeTag } from "./wallet-tags.ts";
+import { ServiceTag } from "./ServiceTag.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -105,6 +106,15 @@ function entryLabel(row: HolderRow) {
   return row.share && row.share + " of supply";
 }
 
+/** The line under the name on a phone: what the wallet is, then its entry or share. */
+function EntryLine({ row, hidden }: Readonly<{ row: HolderRow; hidden: boolean }>) {
+  if (hidden && !row.service) return null;
+  return <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
+    <ServiceTag service={row.service} />
+    {!hidden && <span className={styles.entryShare}>{entryLabel(row)}</span>}
+  </span>;
+}
+
 function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   symbol?: string; smartRule?: SmartMoneyRule; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
   row: HolderRow; tags?: ReadonlyMap<HolderTag, HolderTagSeen>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
@@ -120,10 +130,11 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
       </KitButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
+      {/* Beside the name where the row has room; on a phone it moves to the line under the name
+          (`entryLine`), so the short address stays whole. Only one of the two is ever displayed. */}
+      {row.service && <span className={styles.serviceBeside}><ServiceTag service={row.service} /></span>}
       <WalletTags tags={tags} smartRule={smartRule} locked={locked} />
-      {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
-        {entryLabel(row)}
-      </span>}
+      <EntryLine row={row} hidden={hidden} />
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
     <td data-concentrated={row.concentrated || undefined} className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>

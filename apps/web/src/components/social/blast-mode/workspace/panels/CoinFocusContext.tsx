@@ -35,6 +35,7 @@ import { useCoinRead, useCoinWalletRead } from "./use-coin-read";
 import type { CoinPanelProps } from "./CoinPanel";
 import type { CoinRecord } from "./coin-reads";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
+import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import styles from "./FocusPanel.module.css";
 import holderStyles from "./CoinHolders.module.css";
 
@@ -254,6 +255,7 @@ function HolderRow({ holder, decimals, symbol }: Readonly<{ holder: HomeHolderPo
     <td className={styles.holderWho}>
       <ActorAvatar identity={identity} size={26} />
       <b title={identity.kind === "account" ? hoverExcerpt(identity.name) : undefined}>{identity.kind === "account" ? identity.name : identity.short}</b>
+      <ServiceTag service={holder.service} />
       {tag && <span className={styles.relation}>{tag}</span>}
     </td>
     <td className={styles.holderPosition}>

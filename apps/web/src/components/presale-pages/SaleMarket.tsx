@@ -48,6 +48,7 @@ import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.t
 import { allChartInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
+import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
@@ -116,7 +117,7 @@ function HolderIdentity({ holder }: Readonly<{ holder: HomeHolder }>) {
   );
 }
 
-function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
+export function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
   const [page, setPage] = useState(1);
   const holders = coin.top_holders.holders.slice(0, HOME_MAX_HOLDERS);
   const pages = Math.max(1, Math.ceil(holders.length / PAGE_SIZE));
@@ -167,6 +168,7 @@ function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
                   {start + index + 1}
                 </span>
                 <HolderIdentity holder={holder} />
+                <ServiceTag service={holder.service} />
               </td>
               <td className={cx("sale-holder-balance", "num")}>
                 <span
@@ -303,6 +305,7 @@ function PoolOverview({ coin, market, live, timing, tradeId, volume }: Readonly<
     liquidity: depth == null ? undefined : readableUsd(depth),
     volume, buyers: coin?.activity?.buyers, holders: live?.holders ?? coin?.holders,
     top: live?.health?.top10Bps ?? coin?.trader_stats?.top10_bps,
+    topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
     fdv: fdv == null ? undefined : readableUsd(fdv), holdersFirst: phone,
   });
   return <>

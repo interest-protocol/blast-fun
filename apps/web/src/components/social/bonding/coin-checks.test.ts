@@ -83,3 +83,34 @@ test("pool liquidity is drawn only when the read has a number for it", () => {
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: "11000.00" }).liq?.text, "$11K");
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).liq, undefined);
 });
+
+// A burn address or Blast's own wallet holds the coin but is no trader's position: Largest skips it,
+// as the Top 10 figure does, so a burn wallet never reads as the coin's largest holder.
+test("the largest holder skips service wallets only under Top 10's rule, and says so", () => {
+  const holder = fixtureMarket(1).top_holders.holders[0]!;
+  const burn = { ...holder, share_bps: 4_000, service: { kind: "service", name: "Burn address" } };
+  const trader = { ...holder, actor: { type: "address" as const, address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" }, share_bps: 900 };
+  const skipped = largestStat({ holders: [burn, trader], share_bps: 4_900 }, true);
+  assert.equal(skipped.text, "9%");
+  assert.equal(skipped.excludesServices, true);
+  assert.equal(skipped.say, "The largest holder outside service wallets owns 9%");
+  const only = largestStat({ holders: [burn], share_bps: 4_000 }, true);
+  assert.equal(only.none, true);
+  assert.equal(only.say, "Only service wallets among the largest holders");
+  // Tags alone (no `top10_excludes_services`): Top 10 still counts services, so Largest does too.
+  const tagged = largestStat({ holders: [burn, trader], share_bps: 4_900 });
+  assert.equal(tagged.text, "40%");
+  assert.equal(tagged.excludesServices, undefined);
+  assert.equal(tagged.say, "The largest holder owns 40%");
+});
+
+test("the Checks card's Top 10 states the rule when the read leaves service wallets out, also under a live frame", () => {
+  const ruled = saleCoin({ trader_stats: { top10_bps: 3_893, dev: null, net_usd: null, net_as_of_ms: null, top10_excludes_services: true } });
+  assert.equal(checkStatsOf({ coin: ruled, streamed: null, liquidityUsd: null }).top10?.excludesServices, true);
+  assert.equal(checkStatsOf({ coin: ruled, streamed: null, liquidityUsd: null }).largest?.excludesServices, true, "Largest follows the same rule");
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).largest?.excludesServices, undefined);
+  const live = checkStatsOf({ coin: ruled, streamed: stats({ top10Bps: 2_100 }), liquidityUsd: null }).top10;
+  assert.equal(live?.text, "21%");
+  assert.equal(live?.excludesServices, true);
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).top10?.excludesServices, undefined);
+});
