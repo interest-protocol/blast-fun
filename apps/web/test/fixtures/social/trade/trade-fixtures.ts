@@ -40,9 +40,10 @@ const symbolOf = (coinType: string) => coinType.split("::").at(-1) ?? "";
 /** Kai's sample Blast wallet. `fee: "sponsored"` is an embedded wallet; `"wallet"` a Slush session. */
 export function fixtureWallet(
   fee: "sponsored" | "wallet" = "sponsored",
-  atoms: Readonly<{ usdc?: bigint; kstl?: bigint; lumn?: bigint }> = {},
+  atoms: Readonly<{ usdc?: bigint; sui?: bigint; kstl?: bigint; lumn?: bigint }> = {},
 ): SocialWallet {
   const usdc = atoms.usdc ?? 860_000_000n;
+  const sui = atoms.sui ?? 412_380_000_000n;
   const kstl = atoms.kstl ?? 600_000_000_000_000n;
   const lumn = atoms.lumn ?? 100_000_000_000_000n;
   const coin = (symbol: string, held: bigint, price: string, value: string, presaleId: string) => ({
@@ -63,7 +64,7 @@ export function fixtureWallet(
     fee,
     coins: [
       { coin_type: FIXTURE_USDC, symbol: "USDC", name: "USD Coin", decimals: 6, atoms: usdc.toString(), usd_price: "1", value_usd: dollars(usdc), icon_url: null, presale: null },
-      { coin_type: FIXTURE_SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: "412380000000", usd_price: "3.42", value_usd: "1410.34", icon_url: null, presale: null },
+      { coin_type: FIXTURE_SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: sui.toString(), usd_price: "3.42", value_usd: sui === 412_380_000_000n ? "1410.34" : dollars(sui * 342n / 100_000n), icon_url: null, presale: null },
       ...(kstl > 0n ? [coin("KSTL", kstl, "0.0021", dollars((kstl * 21n) / 10_000_000n), `0x${"a".repeat(64)}`)] : []),
       ...(lumn > 0n ? [coin("LUMN", lumn, "0.0013", dollars((lumn * 13n) / 10_000_000n), `0x${"b".repeat(64)}`)] : []),
     ],

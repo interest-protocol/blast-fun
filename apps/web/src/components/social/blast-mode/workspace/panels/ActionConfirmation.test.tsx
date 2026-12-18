@@ -14,8 +14,16 @@ import {
   FIXTURE_USDC,
   fixtureCoinType,
   fixtureTradeQuote,
-  fixtureWallet,
+  fixtureWallet as fixtureWalletWithSui,
 } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { SUI_FEE_RESERVE_ATOMS } from "#web/components/social/coins/coin-model.ts";
+
+
+/**
+ * The fixture wallet with SUI at its gas reserve: Blast mode's pay coin then defaults to USDC, the
+ * routing order's next coin (SUI → USDC → largest balance), which these panel tests pay with.
+ */
+const fixtureWallet = (...[fee, atoms = {}]: Parameters<typeof fixtureWalletWithSui>) => fixtureWalletWithSui(fee, { sui: SUI_FEE_RESERVE_ATOMS, ...atoms });
 
 const coinAccessToken = async () => "fixture-token";
 

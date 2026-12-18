@@ -13,12 +13,15 @@ import { PUBLIC_BASE_COINS, walletCoinViews, type WalletCoinView } from "#web/co
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
 import { ECOSYSTEM_COIN_VIEWS, tradableCoinView } from "#web/components/social/coins/swap-model.ts";
 import { useSwapPickerHoldings } from "#web/components/social/coins/use-wallet.ts";
+import { swapPayDefault } from "#web/components/social/coins/pay-default.ts";
 import styles from "./CoinTrade.module.css";
 import { counterFacts, type Choice } from "./counter-facts";
 
 /**
- * The payment (buy) or receive (sell) coin. Until the person picks one, it is the first base coin that is not the
- * coin being traded, so a USDC panel opens paying with SUI rather than on a USDC-for-USDC pair (audit Buy/Sell).
+ * The payment (buy) or receive (sell) coin, never the coin being traded. Until the person picks one, a buy pays
+ * with the routing order's first wallet coin (SUI above its gas reserve, USDC, then the largest priced balance;
+ * the first base coin until the wallet is read) and a sell receives the first base coin, so a USDC panel never
+ * opens on a USDC-for-USDC pair (audit Buy/Sell).
  */
 export function useCoinCounter(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string) {
   const [choices,setChoices]=useState<Partial<Record<"buy"|"sell",Choice>>>({});
@@ -26,12 +29,18 @@ export function useCoinCounter(side:"buy"|"sell",wallet:SocialWallet|null,coinTy
     const page=await fetchListedTradeCoins({q,cursor},signal);
     return {coins:page.coins.map(tradableCoinView),nextCursor:page.next_cursor};
   },[]);
-  const choice=choices[side] ?? {coin:PUBLIC_BASE_COINS.find(coin=>coin.coinType !== coinType) ?? PUBLIC_BASE_COINS[0]!};
+  const choice=choices[side] ?? {coin:counterDefault(side,wallet,coinType)};
   return {choice,facts:counterFacts(choice,wallet),listCoins,
     pick:(coin:WalletCoinView)=>{
       const next={coin};
       setChoices(current=>({...current,[side]:next}));
     }};
+}
+
+/** The counter coin before a pick: see `useCoinCounter`. */
+export function counterDefault(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string):WalletCoinView {
+  if(side === "buy") return swapPayDefault(walletCoinViews(wallet),coinType);
+  return PUBLIC_BASE_COINS.find(coin=>coin.coinType !== coinType) ?? PUBLIC_BASE_COINS[0]!;
 }
 
 export function CoinCounterPicker({active=true,side,counter,wallet,hidden,disabled,onChange}:Readonly<{

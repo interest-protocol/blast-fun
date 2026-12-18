@@ -1,3 +1,6 @@
+import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
+
 import { KEEPER_GAS_ATOMS, LIMIT_MIN_USD, type DcaOrderRequest, type LimitOrderRequest, type OrderFee } from "./aftermath-orders.ts";
 
 /**
@@ -76,6 +79,40 @@ export function spendUsd(market: OrderMarket, side: OrderSide, amount: bigint): 
 
 /** SUI the order takes beyond what it spends: the keeper's gas, once per limit order or per DCA trade. */
 export const keeperSui = (trades: number) => KEEPER_GAS_ATOMS * BigInt(Math.max(trades, 1));
+
+/** About 0.03 SUI kept back for the network fee whenever an order or its swap pays in SUI. */
+export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
+
+/** A buy in SUI keeps back the keeper's gas (`keeper`, null when the order pays in another coin) and the network fee, so Max still places. */
+export function orderSpendable(side: OrderSide, balance: bigint | null, keeper: bigint | null): bigint | null {
+  if (balance === null || side === "sell" || keeper === null) return balance;
+  const reserve = keeper + ORDER_NETWORK_FEE_ATOMS;
+  return balance > reserve ? balance - reserve : 0n;
+}
+
+/** The coin a buy swaps from, or null to pay with the order's own quote coin: the person's pick, else the routed default. */
+export function orderPayChoice(ownType: string, picked: WalletCoinView | null, routedDefault: WalletCoinView | null): WalletCoinView | null {
+  const chosen = picked ?? routedDefault;
+  return chosen && !sameCoinType(chosen.coinType, ownType) ? chosen : null;
+}
+
+/** The placed toast's line: after a swap, both sides of it first (`Paid 25 SUI → 50.12 USDC.`). */
+export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteSymbol" | "quoteDecimals">): string {
+  if (swapped === null) return "It shows under Your orders.";
+  const paid = routedPaidText({ atoms: paidAtoms, decimals: pay.decimals, symbol: pay.symbol }, { atoms: swapped, decimals: market.quoteDecimals, symbol: market.quoteSymbol });
+  return `Paid ${paid}. It shows under Your orders.`;
+}
+
+/**
+ * The paid coin's own check while it is swapped into the quote coin first: a typed amount above
+ * what may go is refused with the figures, SUI's kept gas included. Null when it fits.
+ */
+export function swapPayProblem(amount: bigint, balance: bigint, spendable: bigint | null, pay: Readonly<{ symbol: string; decimals: number }>): string | null {
+  const limit = spendable ?? balance;
+  if (amount <= limit) return null;
+  if (limit >= balance) return `Not enough ${pay.symbol} for this amount.`;
+  return `Not enough ${pay.symbol}: up to ${amountWithSymbol(limit, pay.decimals, pay.symbol)} can go, ${amountWithSymbol(balance - limit, pay.decimals, pay.symbol)} stays for gas.`;
+}
 
 export type LimitDraft = Readonly<{
   side: OrderSide;

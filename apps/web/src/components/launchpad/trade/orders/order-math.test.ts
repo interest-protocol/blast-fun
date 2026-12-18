@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, parseCap, rateAt, type OrderMarket } from "./order-math.ts";
+import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapPayProblem, type OrderMarket } from "./order-math.ts";
+import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { routedPaidText } from "#web/components/social/coins/pay-route.ts";
 
 // A coin at $13.7K: 0.0000005 SUI per token, SUI at $0.56.
 const market: OrderMarket = {
@@ -72,4 +74,34 @@ test("only Aftermath's order calls may be signed", () => {
   assert.equal(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.dca[1]!)]), null);
   assert.match(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.limit[1]!)])!, /create_order_with_integrator_fee/);
   assert.equal(unexpectedCommand("limit", [redeem, { $kind: "TransferObjects" }]), "TransferObjects");
+});
+
+test("a typed SUI amount swapped into the quote coin keeps the keeper's gas and the network fee back, with the figures", () => {
+  const keeper = 20_000_000n;
+  const balance = 5n * SUI;
+  const spendable = orderSpendable("buy", balance, keeper)!;
+  assert.equal(spendable, balance - keeper - 30_000_000n);
+  assert.equal(orderSpendable("sell", balance, keeper), balance);
+  assert.equal(orderSpendable("buy", 10_000_000n, keeper), 0n);
+  const pay = { symbol: "SUI", decimals: 9 };
+  assert.equal(swapPayProblem(spendable, balance, spendable, pay), null);
+  assert.equal(swapPayProblem(balance, balance, spendable, pay), "Not enough SUI: up to 4.95\u00a0SUI can go, 0.05\u00a0SUI stays for gas.");
+  assert.equal(swapPayProblem(11n, 10n, null, { symbol: "DEEP", decimals: 6 }), "Not enough DEEP for this amount.");
+});
+
+test("an order pays with the person's pick, else the routed default, else its own quote coin", () => {
+  const view = (coinType: string, symbol: string): WalletCoinView => ({ key: coinType, coinType, symbol, name: symbol, decimals: 9, atoms: 1n, amount: 0, price: 1, value: null, iconUrl: null, round: true, presale: null });
+  const usdc = view("0x" + "c".repeat(64) + "::usdc::USDC", "USDC");
+  const own = view("0x2::sui::SUI", "SUI");
+  assert.equal(orderPayChoice(market.quoteType, null, null), null);
+  assert.equal(orderPayChoice(market.quoteType, null, usdc), usdc);
+  assert.equal(orderPayChoice(market.quoteType, own, usdc), null, "picking the quote coin pays it, over the default");
+});
+
+test("a placed order's toast states the swap that funded it", () => {
+  const usdcMarket = { quoteSymbol: "USDC", quoteDecimals: 6 };
+  const paid = routedPaidText({ atoms: 25n * SUI, decimals: 9, symbol: "SUI" }, { atoms: 50_120_000n, decimals: 6, symbol: "USDC" });
+  assert.equal(placedSub({ symbol: "SUI", decimals: 9 }, 25n * SUI, 50_120_000n, usdcMarket), `Paid ${paid}. It shows under Your orders.`);
+  assert.match(paid, /SUI → 50\.12\u00a0USDC$/);
+  assert.equal(placedSub({ symbol: "USDC", decimals: 6 }, 50_000_000n, null, usdcMarket), "It shows under Your orders.");
 });

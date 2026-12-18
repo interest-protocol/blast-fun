@@ -2,6 +2,10 @@ import { SELL_PRESETS, selectedSellPreset, sellPresetAmount, tokenAmountAtoms } 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { amountInAtoms, type TradeFacts } from "./trade-model";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { exactDecimal } from "@blast/core/web/exact-amount.ts";
+import { SUI_FEE_RESERVE_ATOMS, walletCoinViews } from "#web/components/social/coins/coin-model.ts";
+import { counterDefault } from "./CoinCounterPicker";
 import { DEFAULT_TRADE_PRESETS, readTradePresets, isTradePresetSelected, tradePresetDraft, validateTradePresets } from "./trade-presets";
 
 const facts: TradeFacts = { signedIn: true, symbol: "TEST", coinType: "0x2::test::TEST", decimals: 9, price: null, usdc: 1_000_000_000n, usdcDecimals: 6, held: 1234567890123456789n, heldHint: true };
@@ -61,4 +65,31 @@ test("both tickets use exact 25/50/75/Max amounts, including dust, and Max follo
       }
     }
   }
+});
+
+test("Max with SUI as the pay coin keeps the gas reserve; another pay coin spends all of it", () => {
+  const sui = { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9, balance: 3_000_000_000n, price: exactDecimal("2.5") };
+  const max = tradePresetDraft("buy", "max", { ...facts, counter: sui })!;
+  assert.equal(amountInAtoms(max, { ...facts, counter: sui }), 3_000_000_000n - SUI_FEE_RESERVE_ATOMS);
+  assert.equal(amountInAtoms(max, { ...facts, counter: { ...sui, balance: SUI_FEE_RESERVE_ATOMS } }), 0n, "SUI at the reserve has nothing to pay with");
+  const usdc = { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6, balance: 5_000_000n, price: exactDecimal("1") };
+  assert.equal(amountInAtoms(tradePresetDraft("buy", "max", { ...facts, counter: usdc })!, { ...facts, counter: usdc }), 5_000_000n);
+});
+
+test("Blast mode's pay coin defaults to SUI, then USDC, then the largest priced balance, never the traded coin", () => {
+  const DEEP = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
+  const row = (coin_type: string, symbol: string, decimals: number, atoms: string, usd_price: string | null) => ({
+    coin_type, symbol, name: symbol, decimals, atoms, usd_price, icon_url: null, presale: null,
+    value_usd: usd_price === null ? null : (Number(atoms) / 10 ** decimals * Number(usd_price)).toFixed(2),
+  });
+  const wallet = (...coins: ReturnType<typeof row>[]) => ({ coins, as_of_ms: 0 }) as unknown as Parameters<typeof counterDefault>[1];
+  const all = wallet(row(USDC_COIN_TYPE, "USDC", 6, "50000000", "1"), row(SUI_COIN_TYPE, "SUI", 9, "4000000000", "2.5"), row(DEEP, "DEEP", 6, "900000000", "0.2"));
+  assert.equal(walletCoinViews(all).length, 3);
+  assert.equal(counterDefault("buy", all, facts.coinType!).symbol, "SUI");
+  assert.equal(counterDefault("buy", all, SUI_COIN_TYPE).symbol, "USDC", "never the traded coin");
+  const lowSui = wallet(row(SUI_COIN_TYPE, "SUI", 9, String(SUI_FEE_RESERVE_ATOMS), "2.5"), row(DEEP, "DEEP", 6, "900000000", "0.2"));
+  assert.equal(counterDefault("buy", lowSui, facts.coinType!).symbol, "DEEP", "SUI at its reserve is skipped");
+  assert.equal(counterDefault("buy", null, facts.coinType!).symbol, "USDC", "before the wallet is read, as before");
+  assert.equal(counterDefault("buy", null, USDC_COIN_TYPE).symbol, "SUI");
+  assert.equal(counterDefault("sell", all, facts.coinType!).symbol, "USDC", "a sell still receives the first base coin");
 });

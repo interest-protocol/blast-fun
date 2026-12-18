@@ -6,6 +6,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote } from "@blast/core/modules/social/contracts/trades.ts";
 
 import { exactDecimal as decimalOf } from "@blast/core/web/exact-amount.ts";
+import { SUI_FEE_RESERVE_ATOMS } from "#web/components/social/coins/coin-model.ts";
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import {
   amountInAtoms,
@@ -80,9 +81,10 @@ test("workspace counterassets retain USD input, exact presets and real quote uni
   const facts = { ...KAI, counter };
   assert.equal(tradeRequest(typed("buy", "10"), facts)?.amount_in, "4000000000");
   assert.equal(tradeRequest(typed("buy", "10"), facts)?.in_coin, counter.coinType);
-  assert.equal(amountInAtoms({side:"buy",typed:"",mode:"all"}, facts), counter.balance);
+  // SUI pays everything but its gas reserve.
+  assert.equal(amountInAtoms({side:"buy",typed:"",mode:"all"}, facts), counter.balance - SUI_FEE_RESERVE_ATOMS);
   assert.equal(tradeRequest(typed("buy", "10"), {...facts,counter:{...counter,price:null}}), null);
-  assert.equal(amountInAtoms({side:"buy",typed:"",mode:"half"}, {...facts,counter:{...counter,price:null}}), counter.balance/2n);
+  assert.equal(amountInAtoms({side:"buy",typed:"",mode:"half"}, {...facts,counter:{...counter,price:null}}), (counter.balance - SUI_FEE_RESERVE_ATOMS)/2n);
   assert.equal(tradeRequest(typed("sell", "10"),facts)?.out_coin,counter.coinType);
   const nonbase={...counter,coinType:fixtureCoinType("OTHER"),symbol:"OTHER",decimals:3};
   const sell=typed("sell","10");
@@ -244,10 +246,11 @@ test("preset USD display follows the current spend asset and fresh facts without
   const initial={...KAI,counter:{coinType:SOCIAL_TRADE_BASE_COINS.usdc,symbol:"USDC",decimals:6,balance:860_000000n,price:decimalOf("1")}};
   const max=presetDraft("max","buy",initial);
   const sui={...initial,counter:{coinType:SOCIAL_TRADE_BASE_COINS.sui,symbol:"SUI",decimals:9,balance:2_000000000n,price:decimalOf("2.5")}};
-  assert.equal(fieldValue(max,sui),"5");
-  assert.equal(amountInAtoms(max,sui),2_000000000n);
+  // SUI's Max keeps the 0.02 SUI gas reserve: 1.98 SUI at $2.50.
+  assert.equal(fieldValue(max,sui),"4.95");
+  assert.equal(amountInAtoms(max,sui),2_000000000n - SUI_FEE_RESERVE_ATOMS);
   assert.equal(fieldValue(max,{...sui,counter:{...sui.counter,price:null}}),"");
-  assert.equal(amountInAtoms(max,{...sui,counter:{...sui.counter,price:null}}),2_000000000n);
-  assert.equal(fieldValue({...max,mode:"half"},sui),"2.5");
+  assert.equal(amountInAtoms(max,{...sui,counter:{...sui.counter,price:null}}),2_000000000n - SUI_FEE_RESERVE_ATOMS);
+  assert.equal(fieldValue({...max,mode:"half"},sui),"2.47");
   assert.equal(fieldValue({...max,mode:"typed",typed:"860"},sui),"860");
 });
