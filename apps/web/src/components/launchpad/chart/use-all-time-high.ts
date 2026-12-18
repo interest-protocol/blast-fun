@@ -44,7 +44,10 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
 
 /**
  * The same high for a chart of one venue pool with no curve (a sale's live pool), read with that chart's own pool
- * reader and shared under the same key. Null for no coin.
+ * reader and shared under the same key, which the header reads and raises. Null for no coin.
+ *
+ * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or a sale's live
+ * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
  */
 export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
   const { data } = useQuery({

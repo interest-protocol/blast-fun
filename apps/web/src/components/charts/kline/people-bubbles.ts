@@ -182,13 +182,15 @@ export const DEV_PIN = 20;
 const PIN_GAP = 2;
 
 /**
- * A dev pin's top in px: on the plot's floor under its candle, lifted over a candle that reaches the floor, or
- * null when it meets the candle and no room is left above it, so a pin never covers a candle.
+ * A dev pin's top in px at column `x`: on the plot's floor under its candles, lifted over candles that reach the
+ * floor, or null when no room is left above them. Every candle the 20px pin spans counts, its neighbours' too, so a
+ * pin never covers a candle.
  */
-export function devPinTop(span: BarSpan, height: number, topInset = 0): number | null {
+export function devPinTop(spans: readonly BarSpan[], x: number, height: number, topInset = 0, halfBar = 0): number | null {
+  const under = spans.filter(span => Math.abs(span.x - x) < DEV_PIN / 2 + halfBar + PIN_GAP);
   const floor = height - DEV_PIN - 4;
-  if (span.bottom + PIN_GAP <= floor) return floor;
-  const lifted = span.top - PIN_GAP - DEV_PIN;
+  if (under.every(span => span.bottom + PIN_GAP <= floor)) return floor;
+  const lifted = Math.min(...under.map(span => span.top)) - PIN_GAP - DEV_PIN;
   return lifted >= topInset ? lifted : null;
 }
 type Placed = Readonly<{ person: Person; point: BarSpan }>;

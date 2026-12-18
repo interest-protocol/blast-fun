@@ -32,7 +32,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, barPeople, devPinTop, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, barPeople, DEV_PIN, devPinTop, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -235,12 +235,16 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
           if (span && span.x >= 0 && span.x < size.width) pinMap.set(span.x, { span, vest: signal.kind === "vest" || !!pinMap.get(span.x)?.vest });
         }
       }
-      // On the price pane's floor, over the faint volume; lifted over a candle that reaches the floor, or left off.
+      // On the price pane's floor, over the faint volume; lifted over candles that reach the floor, or left off.
+      const halfBar = target.getBarSpace().halfGapBar;
       const pins = [...pinMap.values()].flatMap(({ span, vest }) => {
-        const y = devPinTop(span, size.height, topInset);
+        const y = devPinTop(visible, span.x, size.height, topInset, halfBar);
         return y === null ? [] : [{ x: span.x, y, vest }];
       });
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
+      // A lifted pin sits where a bubble over the candle would: the bubbles keep clear of it as of a signal mark.
+      const floor = size.height - DEV_PIN - 4;
+      const taken = [...signalStore?.getSnapshot() ?? [], ...pins.filter(pin => pin.y !== floor).map(pin => ({ x: pin.x, y: pin.y + DEV_PIN / 2, hit: DEV_PIN }))];
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || halfBar < 3 ? 1 : undefined, spans: visible, pins: taken, halfBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
