@@ -1,7 +1,7 @@
 import { readAccountAddresses } from "@blast/server/modules/social/accounts/read-wallet-addresses.ts";
 import { timed } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { SOCIAL_PUBLIC_PORTFOLIO_HISTORY_ROUTE, SOCIAL_PUBLIC_PORTFOLIO_ROUTE } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { PORTFOLIO_BASIS_EXACT_PARAM, SOCIAL_PUBLIC_PORTFOLIO_HISTORY_ROUTE, SOCIAL_PUBLIC_PORTFOLIO_ROUTE } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { portfolioHistoryRange, readPortfolioHistory } from "@blast/server/modules/social/portfolio/trend.ts";
 import { profileCallsignParameter } from "@blast/server/modules/social/profiles/route.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -67,6 +67,7 @@ export function createSocialPublicPortfolioRoute(dependencies: SocialPublicPortf
             accountId: owner.account_id,
             addresses,
             now,
+            includeExactBasis: new URL(context.request.url).searchParams.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1",
             // 0097's CHECK makes it present whenever the portfolio is public; were it missing, the history would start now.
             trendPublicSinceMs: owner.portfolio_public_since_ms === null ? now() : Number(owner.portfolio_public_since_ms),
           });
