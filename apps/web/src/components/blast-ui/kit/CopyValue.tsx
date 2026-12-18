@@ -26,7 +26,7 @@ export function CopyValue({
 }>) {
   const toast = useToast();
   function copy() {
-    const failed = () => toast("Couldn’t copy. Select the text instead.", { id: COPY_TOAST, tone: "error", life: 5000 });
+    const failed = () => toast("Couldn’t copy. Select the text instead.", { id: COPY_TOAST, tone: "error", life: 5000, sub: value });
     try {
       navigator.clipboard.writeText(copyValue ?? value).then(() => toast(`Copied ${label}`, { id: COPY_TOAST, sub: [value, description].filter(Boolean).join(" · ") }), failed);
     } catch {

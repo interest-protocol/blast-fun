@@ -63,5 +63,5 @@ test("the toast carries the note and the exact copy; a blocked clipboard says so
   assert.deepEqual(toasts.at(-1), ["Copied SUI amount", "0.5 SUI · Trade fee · 0.003 SUI", undefined]);
   blocked = true;
   await act(async () => button.click());
-  assert.deepEqual(toasts.at(-1), ["Couldn’t copy. Select the text instead.", undefined, "error"]);
+  assert.deepEqual(toasts.at(-1), ["Couldn’t copy. Select the text instead.", "0.5 SUI", "error"]);
 });
