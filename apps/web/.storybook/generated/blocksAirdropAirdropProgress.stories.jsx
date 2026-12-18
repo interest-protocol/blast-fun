@@ -1,0 +1,7 @@
+import examples from "../../src/components/blast-ui/blocks/airdrop/AirdropProgress.example.tsx";
+export default { title: "Blocks/airdrop/AirdropProgress", argTypes: {"example":{"control":"select","options":["airdrop-progress-running","airdrop-progress-done","airdrop-progress-stuck","airdrop-progress-many"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_airdrop_progress_running = { name: "Progress: approving, sending, waiting", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-progress-running"}, parameters: {"exampleId":"airdrop-progress-running","blastFrame":"both"}, render };
+export const Story_airdrop_progress_done = { name: "Progress: every wallet paid", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-progress-done"}, parameters: {"exampleId":"airdrop-progress-done","blastFrame":"both"}, render };
+export const Story_airdrop_progress_stuck = { name: "Progress: one failed, one not confirmed", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-progress-stuck"}, parameters: {"exampleId":"airdrop-progress-stuck","blastFrame":"both"}, render };
+export const Story_airdrop_progress_many = { name: "Progress: 20 transactions, the rest behind All transactions", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-progress-many"}, parameters: {"exampleId":"airdrop-progress-many","blastFrame":"both"}, render };

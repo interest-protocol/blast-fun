@@ -1,0 +1,8 @@
+import examples from "../../src/components/blast-ui/blocks/airdrop/AirdropSummary.example.tsx";
+export default { title: "Blocks/airdrop/AirdropSummary", argTypes: {"example":{"control":"select","options":["airdrop-summary-empty","airdrop-summary-estimating","airdrop-summary-ready","airdrop-summary-short","airdrop-summary-long"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_airdrop_summary_empty = { name: "Summary before a coin or list", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-summary-empty"}, parameters: {"exampleId":"airdrop-summary-empty","blastFrame":"both"}, render };
+export const Story_airdrop_summary_estimating = { name: "Summary: gas being estimated", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-summary-estimating"}, parameters: {"exampleId":"airdrop-summary-estimating","blastFrame":"both"}, render };
+export const Story_airdrop_summary_ready = { name: "Summary: 1,240 wallets, approvals in an external wallet", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-summary-ready"}, parameters: {"exampleId":"airdrop-summary-ready","blastFrame":"both"}, render };
+export const Story_airdrop_summary_short = { name: "Summary: the wallet holds less than the total", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-summary-short"}, parameters: {"exampleId":"airdrop-summary-short","blastFrame":"both"}, render };
+export const Story_airdrop_summary_long = { name: "Summary: a long total and symbol", tags: ["blast-both"], globals: {}, args: {"example":"airdrop-summary-long"}, parameters: {"exampleId":"airdrop-summary-long","blastFrame":"both"}, render };

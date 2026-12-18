@@ -1,0 +1,10 @@
+import examples from "../../src/components/blast-ui/kit/KitButton.example.tsx";
+export default { title: "Components/KitButton", argTypes: {"example":{"control":"select","options":["kitbutton-launch","kitbutton-line","kitbutton-variants","kitbutton-xl-done","kitbutton-busy","kitbutton-done","kitbutton-disabled"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_kitbutton_launch = { name: "Primary link with hotkey (Launch)", tags: ["blast-desktop"], globals: {}, args: {"example":"kitbutton-launch"}, parameters: {"exampleId":"kitbutton-launch","blastFrame":"desktop"}, render };
+export const Story_kitbutton_line = { name: "Line, extra small, with hotkey (Swap)", tags: ["blast-desktop"], globals: {}, args: {"example":"kitbutton-line"}, parameters: {"exampleId":"kitbutton-line","blastFrame":"desktop"}, render };
+export const Story_kitbutton_variants = { name: "Default, primary, line, text", tags: ["blast-both"], globals: {}, args: {"example":"kitbutton-variants"}, parameters: {"exampleId":"kitbutton-variants","blastFrame":"both"}, render };
+export const Story_kitbutton_xl_done = { name: "Extra large with icon (Done)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"kitbutton-xl-done"}, parameters: {"exampleId":"kitbutton-xl-done","blastFrame":"phone"}, render };
+export const Story_kitbutton_busy = { name: "Busy", tags: ["blast-both"], globals: {}, args: {"example":"kitbutton-busy"}, parameters: {"exampleId":"kitbutton-busy","blastFrame":"both"}, render };
+export const Story_kitbutton_done = { name: "Done (green check)", tags: ["blast-both"], globals: {}, args: {"example":"kitbutton-done"}, parameters: {"exampleId":"kitbutton-done","blastFrame":"both"}, render };
+export const Story_kitbutton_disabled = { name: "Unavailable (focusable)", tags: ["blast-both"], globals: {}, args: {"example":"kitbutton-disabled"}, parameters: {"exampleId":"kitbutton-disabled","blastFrame":"both"}, render };

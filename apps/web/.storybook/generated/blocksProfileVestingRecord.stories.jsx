@@ -1,0 +1,8 @@
+import examples from "../../src/components/blast-ui/blocks/profile/VestingRecord.example.tsx";
+export default { title: "Blocks/profile/VestingRecord", argTypes: {"example":{"control":"select","options":["profile-vesting-ready","profile-vesting-hidden","profile-vesting-created","profile-vesting-history","profile-vesting-loading"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_profile_vesting_ready = { name: "Available and upcoming", tags: ["blast-both"], globals: {}, args: {"example":"profile-vesting-ready"}, parameters: {"exampleId":"profile-vesting-ready","blastFrame":"both"}, render };
+export const Story_profile_vesting_hidden = { name: "Hidden balances", tags: ["blast-both"], globals: {}, args: {"example":"profile-vesting-hidden"}, parameters: {"exampleId":"profile-vesting-hidden","blastFrame":"both"}, render };
+export const Story_profile_vesting_created = { name: "Created schedules: you, an account, a SuiNS name, a wallet", tags: ["blast-both"], globals: {}, args: {"example":"profile-vesting-created"}, parameters: {"exampleId":"profile-vesting-created","blastFrame":"both"}, render };
+export const Story_profile_vesting_history = { name: "Past schedules: paid out and cancelled", tags: ["blast-both"], globals: {}, args: {"example":"profile-vesting-history"}, parameters: {"exampleId":"profile-vesting-history","blastFrame":"both"}, render };
+export const Story_profile_vesting_loading = { name: "Loading: schedule rows in the real row's shape", tags: ["blast-both"], globals: {}, args: {"example":"profile-vesting-loading"}, parameters: {"exampleId":"profile-vesting-loading","blastFrame":"both"}, render };

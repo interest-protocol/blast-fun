@@ -8,6 +8,7 @@ const examples: KitExample[] = [
     <CheckVerdict verdict={{ state: "watch", word: "Mixed", spoken: "Mixed on top 10, largest holder and possibly linked wallets", cause: "Top 10" }} /> },
   { id: "check-verdict-risky", title: "Checks verdict beside Buy: risky", frame: "both", render: () =>
     <CheckVerdict verdict={{ state: "risk", word: "Risky", spoken: "Risky on top 10 and largest holder", cause: "Top 10 +1" }} /> },
+  { id: "check-verdict-waiting", title: "Checks still reading: the chip's room is held empty", frame: "both", render: () => <CheckVerdict verdict="pending" /> },
 ];
 
 export default examples;

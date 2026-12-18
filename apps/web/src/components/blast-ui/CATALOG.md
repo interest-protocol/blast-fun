@@ -1126,6 +1126,7 @@ The Checks verdict as one word beside Buy, in the Checks card's own badge (`.ver
 | `check-verdict-clean` | Checks verdict beside Buy: clean | both |
 | `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
 | `check-verdict-risky` | Checks verdict beside Buy: risky | both |
+| `check-verdict-waiting` | Checks still reading: the chip's room is held empty | both |
 
 ### CoinAge
 

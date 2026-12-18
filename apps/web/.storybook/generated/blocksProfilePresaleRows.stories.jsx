@@ -1,0 +1,12 @@
+import examples from "../../src/components/blast-ui/blocks/profile/PresaleRows.example.tsx";
+export default { title: "Blocks/profile/PresaleRows", argTypes: {"example":{"control":"select","options":["presale-mark-status","presales-backed","presales-hidden","presales-created","presales-no-calls","presales-no-created","presales-reads-error","presales-reads-loading","presale-claims-loading"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_presale_mark_status = { name: "Presale icon and status", tags: ["blast-both"], globals: {}, args: {"example":"presale-mark-status"}, parameters: {"exampleId":"presale-mark-status","blastFrame":"both"}, render };
+export const Story_presales_backed = { name: "Backed presale", tags: ["blast-both"], globals: {}, args: {"example":"presales-backed"}, parameters: {"exampleId":"presales-backed","blastFrame":"both"}, render };
+export const Story_presales_hidden = { name: "Amounts hidden", tags: ["blast-both"], globals: {}, args: {"example":"presales-hidden"}, parameters: {"exampleId":"presales-hidden","blastFrame":"both"}, render };
+export const Story_presales_created = { name: "Created presale", tags: ["blast-both"], globals: {}, args: {"example":"presales-created"}, parameters: {"exampleId":"presales-created","blastFrame":"both"}, render };
+export const Story_presales_no_calls = { name: "No public activity", tags: ["blast-both"], globals: {}, args: {"example":"presales-no-calls"}, parameters: {"exampleId":"presales-no-calls","blastFrame":"both"}, render };
+export const Story_presales_no_created = { name: "No created presales", tags: ["blast-both"], globals: {}, args: {"example":"presales-no-created"}, parameters: {"exampleId":"presales-no-created","blastFrame":"both"}, render };
+export const Story_presales_reads_error = { name: "Presale reads error", tags: ["blast-both"], globals: {}, args: {"example":"presales-reads-error"}, parameters: {"exampleId":"presales-reads-error","blastFrame":"both"}, render };
+export const Story_presales_reads_loading = { name: "Presale reads loading", tags: ["blast-both"], globals: {}, args: {"example":"presales-reads-loading"}, parameters: {"exampleId":"presales-reads-loading","blastFrame":"both"}, render };
+export const Story_presale_claims_loading = { name: "Presale claims loading", tags: ["blast-both"], globals: {}, args: {"example":"presale-claims-loading"}, parameters: {"exampleId":"presale-claims-loading","blastFrame":"both"}, render };

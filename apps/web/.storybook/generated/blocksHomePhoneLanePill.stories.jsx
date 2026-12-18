@@ -1,0 +1,6 @@
+import examples from "../../src/components/blast-ui/blocks/home/phone/LanePill.example.tsx";
+export default { title: "Blocks/home/phone/LanePill", argTypes: {"example":{"control":"select","options":["lane-pill","lane-pill-graduated-fresh","lane-pill-arrivals"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_lane_pill = { name: "Lane pill over Launches, New chosen, as on the board", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"lane-pill"}, parameters: {"exampleId":"lane-pill","blastFrame":"phone"}, render };
+export const Story_lane_pill_graduated_fresh = { name: "Graduated chosen, unseen coins on New (dot)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"lane-pill-graduated-fresh"}, parameters: {"exampleId":"lane-pill-graduated-fresh","blastFrame":"phone"}, render };
+export const Story_lane_pill_arrivals = { name: "Coins landing on New: its label glows on each", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"lane-pill-arrivals"}, parameters: {"exampleId":"lane-pill-arrivals","blastFrame":"phone"}, render };

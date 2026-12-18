@@ -1,0 +1,6 @@
+import examples from "../../src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.example.tsx";
+export default { title: "Blocks/home/wallet/PhoneWalletSheet", argTypes: {"example":{"control":"select","options":["wallet-phone","wallet-phone-full","wallet-phone-small"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_wallet_phone = { name: "Phone wallet sheet: total, SUI and USDC, Deposit, Withdraw, Bridge", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"wallet-phone"}, parameters: {"exampleId":"wallet-phone","blastFrame":"phone"}, render };
+export const Story_wallet_phone_full = { name: "Phone wallet sheet: ten coins, one with no price — the list scrolls, the sheet does not", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"wallet-phone-full"}, parameters: {"exampleId":"wallet-phone-full","blastFrame":"phone"}, render };
+export const Story_wallet_phone_small = { name: "Phone wallet sheet: one coin — the sheet hugs it", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"wallet-phone-small"}, parameters: {"exampleId":"wallet-phone-small","blastFrame":"phone"}, render };

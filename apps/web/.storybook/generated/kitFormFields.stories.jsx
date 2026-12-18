@@ -1,0 +1,14 @@
+import examples from "../../src/components/blast-ui/kit/FormFields.example.tsx";
+export default { title: "Components/FormFields", argTypes: {"example":{"control":"select","options":["fields-text","fields-amount","fields-disabled","fields-invalid","fields-textarea","fields-inline","fields-toolbar","fields-well","fields-select","fields-file","fields-radio"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_fields_text = { name: "Search", tags: ["blast-both"], globals: {}, args: {"example":"fields-text"}, parameters: {"exampleId":"fields-text","blastFrame":"both"}, render };
+export const Story_fields_amount = { name: "Amount", tags: ["blast-both"], globals: {}, args: {"example":"fields-amount"}, parameters: {"exampleId":"fields-amount","blastFrame":"both"}, render };
+export const Story_fields_disabled = { name: "Disabled", tags: ["blast-both"], globals: {}, args: {"example":"fields-disabled"}, parameters: {"exampleId":"fields-disabled","blastFrame":"both"}, render };
+export const Story_fields_invalid = { name: "Invalid", tags: ["blast-both"], globals: {}, args: {"example":"fields-invalid"}, parameters: {"exampleId":"fields-invalid","blastFrame":"both"}, render };
+export const Story_fields_textarea = { name: "Description", tags: ["blast-both"], globals: {}, args: {"example":"fields-textarea"}, parameters: {"exampleId":"fields-textarea","blastFrame":"both"}, render };
+export const Story_fields_inline = { name: "Price currency", tags: ["blast-both"], globals: {}, args: {"example":"fields-inline"}, parameters: {"exampleId":"fields-inline","blastFrame":"both"}, render };
+export const Story_fields_toolbar = { name: "Chart currency", tags: ["blast-both"], globals: {}, args: {"example":"fields-toolbar"}, parameters: {"exampleId":"fields-toolbar","blastFrame":"both"}, render };
+export const Story_fields_well = { name: "Chart interval", tags: ["blast-both"], globals: {}, args: {"example":"fields-well"}, parameters: {"exampleId":"fields-well","blastFrame":"both"}, render };
+export const Story_fields_select = { name: "Currency", tags: ["blast-both"], globals: {}, args: {"example":"fields-select"}, parameters: {"exampleId":"fields-select","blastFrame":"both"}, render };
+export const Story_fields_file = { name: "Upload", tags: ["blast-both"], globals: {}, args: {"example":"fields-file"}, parameters: {"exampleId":"fields-file","blastFrame":"both"}, render };
+export const Story_fields_radio = { name: "Select one", tags: ["blast-both"], globals: {}, args: {"example":"fields-radio"}, parameters: {"exampleId":"fields-radio","blastFrame":"both"}, render };

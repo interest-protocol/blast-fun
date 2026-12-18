@@ -1,0 +1,6 @@
+import examples from "../../src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.example.tsx";
+export default { title: "Blocks/home/portfolio/PortfolioWallet", argTypes: {"example":{"control":"select","options":["portfolio-wallet","portfolio-wallet-unavailable","portfolio-wallet-down"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_portfolio_wallet = { name: "Phone wallet money (board)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"portfolio-wallet"}, parameters: {"exampleId":"portfolio-wallet","blastFrame":"phone"}, render };
+export const Story_portfolio_wallet_unavailable = { name: "Unknown portfolio value with funding actions", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"portfolio-wallet-unavailable"}, parameters: {"exampleId":"portfolio-wallet-unavailable","blastFrame":"phone"}, render };
+export const Story_portfolio_wallet_down = { name: "Phone wallet money, a down day, no USDC and an unpriced coin", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"portfolio-wallet-down"}, parameters: {"exampleId":"portfolio-wallet-down","blastFrame":"phone"}, render };

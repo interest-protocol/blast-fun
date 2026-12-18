@@ -1,0 +1,10 @@
+import examples from "../../src/components/blast-ui/blocks/coin/FeeDestinations.example.tsx";
+export default { title: "Blocks/coin/FeeDestinations", argTypes: {"example":{"control":"select","options":["coin-fees-fetching","coin-fees-retry","coin-fees-allocated","coin-fees-before-pool","coin-fees-waiting","coin-fees-partial","coin-fees-missing-unit"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_coin_fees_fetching = { name: "Loading totals", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-fetching"}, parameters: {"exampleId":"coin-fees-fetching","blastFrame":"both"}, render };
+export const Story_coin_fees_retry = { name: "Retry totals", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-retry"}, parameters: {"exampleId":"coin-fees-retry","blastFrame":"both"}, render };
+export const Story_coin_fees_allocated = { name: "Where fees went", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-allocated"}, parameters: {"exampleId":"coin-fees-allocated","blastFrame":"both"}, render };
+export const Story_coin_fees_before_pool = { name: "Curve only", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-before-pool"}, parameters: {"exampleId":"coin-fees-before-pool","blastFrame":"both"}, render };
+export const Story_coin_fees_waiting = { name: "No trades yet", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-waiting"}, parameters: {"exampleId":"coin-fees-waiting","blastFrame":"both"}, render };
+export const Story_coin_fees_partial = { name: "Pool read pending", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-partial"}, parameters: {"exampleId":"coin-fees-partial","blastFrame":"both"}, render };
+export const Story_coin_fees_missing_unit = { name: "Missing token precision", tags: ["blast-both"], globals: {}, args: {"example":"coin-fees-missing-unit"}, parameters: {"exampleId":"coin-fees-missing-unit","blastFrame":"both"}, render };

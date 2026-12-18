@@ -1,0 +1,7 @@
+import examples from "../../src/components/blast-ui/blocks/profile/ActiveWalletCard.example.tsx";
+export default { title: "Blocks/profile/ActiveWalletCard", argTypes: {"example":{"control":"select","options":["active-wallet-card","active-wallet-card-private","active-wallet-card-unpriced","active-wallet-card-loading"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_active_wallet_card = { name: "Active wallet: value, 24h move and holdings", tags: ["blast-both"], globals: {}, args: {"example":"active-wallet-card"}, parameters: {"exampleId":"active-wallet-card","blastFrame":"both"}, render };
+export const Story_active_wallet_card_private = { name: "Active wallet: amounts hidden on this device", tags: ["blast-both"], globals: {}, args: {"example":"active-wallet-card-private"}, parameters: {"exampleId":"active-wallet-card-private","blastFrame":"both"}, render };
+export const Story_active_wallet_card_unpriced = { name: "Active wallet: a coin without a price", tags: ["blast-both"], globals: {}, args: {"example":"active-wallet-card-unpriced"}, parameters: {"exampleId":"active-wallet-card-unpriced","blastFrame":"both"}, render };
+export const Story_active_wallet_card_loading = { name: "Active wallet: balances still reading", tags: ["blast-both"], globals: {}, args: {"example":"active-wallet-card-loading"}, parameters: {"exampleId":"active-wallet-card-loading","blastFrame":"both"}, render };

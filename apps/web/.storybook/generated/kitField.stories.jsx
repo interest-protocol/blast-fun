@@ -1,0 +1,8 @@
+import examples from "../../src/components/blast-ui/kit/Field.example.tsx";
+export default { title: "Components/Field", argTypes: {"example":{"control":"select","options":["field-trade-presets","field-range-desktop","field-search-desktop","field-amount-send","field-amount-quote"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_field_trade_presets = { name: "Toolbar amount presets", tags: ["blast-both"], globals: {}, args: {"example":"field-trade-presets"}, parameters: {"exampleId":"field-trade-presets","blastFrame":"both"}, render };
+export const Story_field_range_desktop = { name: "Labelled fields (Min and Max)", tags: ["blast-desktop"], globals: {}, args: {"example":"field-range-desktop"}, parameters: {"exampleId":"field-range-desktop","blastFrame":"desktop"}, render };
+export const Story_field_search_desktop = { name: "Field with icon and hotkey (search)", tags: ["blast-desktop"], globals: {}, args: {"example":"field-search-desktop"}, parameters: {"exampleId":"field-search-desktop","blastFrame":"desktop"}, render };
+export const Story_field_amount_send = { name: "Amount with presets (send)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"field-amount-send"}, parameters: {"exampleId":"field-amount-send","blastFrame":"phone"}, render };
+export const Story_field_amount_quote = { name: "Quoted amount that fits (a short and a 17-digit quote)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"field-amount-quote"}, parameters: {"exampleId":"field-amount-quote","blastFrame":"phone"}, render };

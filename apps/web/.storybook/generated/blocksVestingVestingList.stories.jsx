@@ -1,0 +1,15 @@
+import examples from "../../src/components/blast-ui/blocks/vesting/VestingList.example.tsx";
+export default { title: "Blocks/vesting/VestingList", argTypes: {"example":{"control":"select","options":["vesting-explore","vesting-explore-names","vesting-explore-claim","vesting-coin-claim","vesting-shield","vesting-receiving","vesting-public","vesting-hidden","vesting-history","vesting-created","vesting-stream","vesting-unknown"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_vesting_explore = { name: "Explore schedules", tags: ["blast-both"], globals: {}, args: {"example":"vesting-explore"}, parameters: {"exampleId":"vesting-explore","blastFrame":"both"}, render };
+export const Story_vesting_explore_names = { name: "Public names and self lock", tags: ["blast-both"], globals: {}, args: {"example":"vesting-explore-names"}, parameters: {"exampleId":"vesting-explore-names","blastFrame":"both"}, render };
+export const Story_vesting_explore_claim = { name: "Explore as recipient", tags: ["blast-both"], globals: {}, args: {"example":"vesting-explore-claim"}, parameters: {"exampleId":"vesting-explore-claim","blastFrame":"both"}, render };
+export const Story_vesting_coin_claim = { name: "Coin panel with claim and recipient", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-claim"}, parameters: {"exampleId":"vesting-coin-claim","blastFrame":"both"}, render };
+export const Story_vesting_shield = { name: "Irrevocable", tags: ["blast-both"], globals: {}, args: {"example":"vesting-shield"}, parameters: {"exampleId":"vesting-shield","blastFrame":"both"}, render };
+export const Story_vesting_receiving = { name: "Available to claim", tags: ["blast-both"], globals: {}, args: {"example":"vesting-receiving"}, parameters: {"exampleId":"vesting-receiving","blastFrame":"both"}, render };
+export const Story_vesting_public = { name: "Public schedules", tags: ["blast-both"], globals: {}, args: {"example":"vesting-public"}, parameters: {"exampleId":"vesting-public","blastFrame":"both"}, render };
+export const Story_vesting_hidden = { name: "Hidden balances", tags: ["blast-both"], globals: {}, args: {"example":"vesting-hidden"}, parameters: {"exampleId":"vesting-hidden","blastFrame":"both"}, render };
+export const Story_vesting_history = { name: "Canceled and closed", tags: ["blast-both"], globals: {}, args: {"example":"vesting-history"}, parameters: {"exampleId":"vesting-history","blastFrame":"both"}, render };
+export const Story_vesting_created = { name: "Outgoing wallet and future release", tags: ["blast-both"], globals: {}, args: {"example":"vesting-created"}, parameters: {"exampleId":"vesting-created","blastFrame":"both"}, render };
+export const Story_vesting_stream = { name: "Streaming and fully unlocked", tags: ["blast-both"], globals: {}, args: {"example":"vesting-stream"}, parameters: {"exampleId":"vesting-stream","blastFrame":"both"}, render };
+export const Story_vesting_unknown = { name: "Unknown dev and decimals", tags: ["blast-both"], globals: {}, args: {"example":"vesting-unknown"}, parameters: {"exampleId":"vesting-unknown","blastFrame":"both"}, render };

@@ -1,0 +1,9 @@
+import examples from "../../src/components/blast-ui/kit/KitToast.example.tsx";
+export default { title: "Components/KitToast", argTypes: {"example":{"control":"select","options":["toast-bought-phone","toast-bought-desktop","toast-remind-phone","toast-failed","toast-failed-long-desktop","toast-failed-long-phone"]}} };
+const render = ({ example }) => examples.find(x => x.id === example).render();
+export const Story_toast_bought_phone = { name: "Bought toast, phone", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"toast-bought-phone"}, parameters: {"exampleId":"toast-bought-phone","blastFrame":"phone"}, render };
+export const Story_toast_bought_desktop = { name: "Bought toast, desktop", tags: ["blast-desktop"], globals: {}, args: {"example":"toast-bought-desktop"}, parameters: {"exampleId":"toast-bought-desktop","blastFrame":"desktop"}, render };
+export const Story_toast_remind_phone = { name: "Reminder toast, phone", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"toast-remind-phone"}, parameters: {"exampleId":"toast-remind-phone","blastFrame":"phone"}, render };
+export const Story_toast_failed = { name: "Failed toast", tags: ["blast-both"], globals: {}, args: {"example":"toast-failed"}, parameters: {"exampleId":"toast-failed","blastFrame":"both"}, render };
+export const Story_toast_failed_long_desktop = { name: "Failed toast, long, desktop", tags: ["blast-desktop"], globals: {}, args: {"example":"toast-failed-long-desktop"}, parameters: {"exampleId":"toast-failed-long-desktop","blastFrame":"desktop"}, render };
+export const Story_toast_failed_long_phone = { name: "Failed toast, long, phone", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"toast-failed-long-phone"}, parameters: {"exampleId":"toast-failed-long-phone","blastFrame":"phone"}, render };
