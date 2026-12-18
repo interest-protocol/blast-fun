@@ -5,8 +5,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
-import { smartMoneyRule } from "./smart-money-rule.ts";
-import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { describeTag } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
@@ -23,17 +22,14 @@ const tradeTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 type Wallet = (address: string) => ReactNode;
 const copyWallet: Wallet = address => <CopyAddress inline value={address} copyLabel="Copy address" />;
 
-/**
- * `wallet` draws a fill's wallet; the chart passes one that also links its explorer page.
- * `smartRule` is the rule the trader read tagged Smart Money by; absent is the original net-profit rule.
- */
-export function TraderSignals({ marks, onInspect, wallet = copyWallet, smartRule }: Readonly<{ marks: readonly SignalMark[]; onInspect?: () => void; wallet?: Wallet; smartRule?: SmartMoneyRule }>) {
+/** `wallet` draws a fill's wallet; the chart passes one that also links its explorer page. */
+export function TraderSignals({ marks, onInspect, wallet = copyWallet }: Readonly<{ marks: readonly SignalMark[]; onInspect?: () => void; wallet?: Wallet }>) {
   return <div className={styles.layer}>
-    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} onInspect={onInspect} wallet={wallet} smartRule={smartRule} />)}
+    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} onInspect={onInspect} wallet={wallet} />)}
   </div>;
 }
 
-function Signal({ mark, onInspect, wallet, smartRule }: Readonly<{ mark: SignalMark; onInspect?: () => void; wallet: Wallet; smartRule?: SmartMoneyRule }>) {
+function Signal({ mark, onInspect, wallet }: Readonly<{ mark: SignalMark; onInspect?: () => void; wallet: Wallet }>) {
   const hydrated = useHydrated();
   if (!hydrated) return null;
   const { fills, x, y, hit } = mark;
@@ -51,7 +47,7 @@ function Signal({ mark, onInspect, wallet, smartRule }: Readonly<{ mark: SignalM
     </KitPopoverTrigger>
     <KitPopoverNote label={trades.join(", ")}>
       <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>
-        {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} wallet={wallet} smartRule={smartRule} />)}
+        {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} wallet={wallet} />)}
       </div>
     </KitPopoverNote>
   </KitPopover>;
@@ -64,17 +60,13 @@ function dollars(value: number | null | undefined) {
   return value > 0 && value < .01 ? "<$0.01" : usdText.format(value);
 }
 
-/** What each group means, in a line, where the marker is read. Smart Money's comes from the read. */
-const GROUP_HINTS: Readonly<Record<Exclude<SignalFill["group"], "Smart Money">, string>> = {
-  "Top Traders": "Top 10% by profit on this coin",
-  "Large trades": "Top 10% by size of the latest 100 swaps",
+/** What each group means, in a line, where the marker is read. */
+const GROUP_HINTS: Readonly<Record<SignalFill["group"], string>> = {
+  "Smart Money": describeTag("smart-money").detail,
+  Whale: describeTag("whale").detail,
 };
 
-function groupHint(name: SignalFill["group"], smartRule?: SmartMoneyRule) {
-  return name === "Smart Money" ? smartMoneyRule(smartRule).short : GROUP_HINTS[name];
-}
-
-function Breakdown({ fills, wallet, smartRule }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet; smartRule?: SmartMoneyRule }>) {
+function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet }>) {
   const name = fills[0].group;
   return (["buy", "sell"] as const).map(side => {
     const rows = fills.filter(fill => fill.side === side).sort((a, b) => b.timestampMs - a.timestampMs);
@@ -82,7 +74,7 @@ function Breakdown({ fills, wallet, smartRule }: Readonly<{ fills: SignalMark["f
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
       <strong><SignalGlyph name={name} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
-      <span className={styles.hint}>{groupHint(name, smartRule)}</span>
+      <span className={styles.hint}>{GROUP_HINTS[name]}</span>
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>
         <dl className={styles.figures}>

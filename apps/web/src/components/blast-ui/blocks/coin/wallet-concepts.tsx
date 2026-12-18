@@ -27,7 +27,7 @@ export function WalletConceptIcon({ concept, name }: Readonly<{ concept: WalletC
 }
 
 /** The chart's signal groups. Each is a concept: its disc carries the concept's glyph and hue. */
-export type SignalName = "Dev" | "Smart Money" | "Top Traders" | "Large trades";
+export type SignalName = "Dev" | "Smart Money" | "Whale";
 type Side = "buy" | "sell" | "both";
 
 /** Knock-outs on the 24-unit disc centred on (13, 16); the buy/sell badge takes the top right, so nothing ends there. */
@@ -37,10 +37,7 @@ function Emblem({ name }: Readonly<{ name: SignalName }>) {
       return <path transform="translate(-.6 4) scale(.91)" d="M5 15h1a8 8 0 0 1 5-7.4V12h1.7V6.8a1 1 0 0 1 1-1h.6a1 1 0 0 1 1 1V12H17V7.6a8 8 0 0 1 5 7.4h1v2a43 43 0 0 1-18 0Z" />;
     case "Smart Money":
       return <><path d="M5.6 21.4 9.6 17l3 2.6 3-3.4" fill="none" stroke="var(--card)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /><circle cx="16.4" cy="15.4" r="2.3" /></>;
-    case "Top Traders":
-      // Retired with the Top Traders layer (merged into Smart Money); the crown is for leaderboard ranks only.
-      return <path transform="translate(-.6 4) scale(.91)" d="M5 8.5 10 12l4-6.5 4 6.5 5-3.5-2.4 8h-13Zm3 9.7h12v1.9H8Z" />;
-    case "Large trades":
+    case "Whale":
       return <path transform="translate(-.6 4) scale(.91)" d="M14 12C16 8 19 7 24 7c-1 6-4 8-8 9v4h-4v-4c-4-1-7-3-8-9 5 0 8 1 10 5Z" />;
   }
 }

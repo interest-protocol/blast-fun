@@ -297,6 +297,12 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
+  const reviewAgain = Boolean(state.reviewAgain && state.publishError);
+  // Back to the card for new figures: the press's plan is let go, and the card quotes again.
+  const reviewFigures = () => {
+    if (running) return;
+    launchStore.set({ sheetOpen: false, reviewAgain: false, pressedRoute: undefined, payRoute: undefined });
+  };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
@@ -305,7 +311,9 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
       <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
-        onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
+        // Figures that moved go back to the card, which quotes them again, before the same step resumes.
+        reviewAgain={reviewAgain}
+        onLaunch={sheetAction(state, reviewAgain, close, reviewFigures, onLaunch)}
         // Not widened to "cannot proceed": inside an open sheet
         // `canStartAnotherLaunchDraft` already requires a failure
         // (`!sheetOpen || publishError !== null`), so the two conditions pick
@@ -380,14 +388,28 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
-  recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
+/** What the paused sheet's button does: close for a save conflict, back to new figures, or resume. */
+function sheetAction(state: LaunchState, reviewAgain: boolean, close: () => void, reviewFigures: () => void, onLaunch: () => void): (() => void) | undefined {
+  if (state.saveConflict) return close;
+  if (reviewAgain) return reviewFigures;
+  return state.selfAddress ? onLaunch : undefined;
+}
+
+/** The paused sheet's action: back to the draft, back to new figures, a gas recheck, or resume. */
+function resumeLabel(returnToDraft: boolean, reviewAgain: boolean, recheck: boolean): string {
+  if (returnToDraft) return "Back to draft";
+  if (reviewAgain) return "Review again";
+  return recheck ? "Recheck gas budget" : "Resume launching";
+}
+
+function LaunchSheetFooter({ done, error, recheck, reviewAgain = false, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
+  recheck: boolean; reviewAgain?: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
   onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
 }>) {
   return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <KitButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="xl" variant="primary"><ViewCoinLabel /></KitButtonLink>
-      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
+      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{resumeLabel(returnToDraft, reviewAgain, recheck)}</KitButton> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
       <KitButton className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="default">{resetLabel}</KitButton>

@@ -54,7 +54,10 @@ export function levelLabels(levels: readonly TradeLevel[], pixel: (price: number
   const placed: typeof visible = [];
   for (const level of visible) {
     const shared = level.group && placed.find(other => other.group && other.value === level.value && other.side === level.side);
-    if (shared) shared.both = true;
+    if (shared) {
+      shared.both = true;
+      if (!level.dim) shared.dim = false;
+    }
     else placed.push(level);
   }
   // Work up from the bottom after the forward pass, so a cluster at either edge fits.
@@ -109,13 +112,13 @@ function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof lev
 }
 
 /** No price figures: the study can never squeeze the candles or expand a manual zoom. */
-function prefixFor(both: boolean | undefined, group: string | undefined, levels: readonly TradeLevel[]) {
+function prefixFor(both: boolean | undefined, group: string | undefined) {
   if (both) return "Both";
-  return group ?? (levels.some(level => level.group) ? "Large" : "Avg");
+  return group ?? "Avg";
 }
 
 /** Only the pointed-at level's name is drawn (dimmed levels never are): the lines alone stay on the plot at rest. */
-function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
+export function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
   if (pointed === null) return [];
   const at = pixel(pointed);
   return labels.filter(label => !label.dim && Math.abs(label.y - at) <= 1);
@@ -168,7 +171,7 @@ export function registerLevelStudy() {
       for (const { side, center, label, group, both, y } of pointedLabels(labels, indicator.extendData.hovered?.() ?? null, value => yAxis.convertToPixel(value))) {
         if (!center || !budget) continue;
         const color = side === "buy" ? colors.up : colors.down;
-        const prefix = prefixFor(both, group, levels);
+        const prefix = prefixFor(both, group);
         const text = prefix + " " + side + "  " + label;
         const width = Math.ceil(ctx.measureText(text).width) + 14;
         const blocked = visible.filter(bar => bar.high <= center + 12 && bar.low >= center - 12)

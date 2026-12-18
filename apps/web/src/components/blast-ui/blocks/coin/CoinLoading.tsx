@@ -7,22 +7,26 @@ import pending from "./CoinLoading.module.css";
 
 /** Reserve the market and execution columns without a quote, account or action. */
 export function CoinLoading() {
+  // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
+  // jump sideways when the screen replaces this skeleton.
   return (
-    <SkeletonRegion className={styles.page} label="Opening coin">
-      <div className={styles.layout}>
-        <div className={styles.market}>
-          <div className={pending.identity}>
-            <SkeletonBox className={pending.logo} round />
-            <SkeletonBox className={pending.name} />
+    <div className={styles.page} data-coin-page="">
+      <SkeletonRegion label="Opening coin">
+        <div className={styles.layout}>
+          <div className={styles.market}>
+            <div className={pending.identity}>
+              <SkeletonBox className={pending.logo} round />
+              <SkeletonBox className={pending.name} />
+            </div>
+            <SkeletonBox className={pending.chart} />
+            <SkeletonBox className={pending.activity} />
           </div>
-          <SkeletonBox className={pending.chart} />
-          <SkeletonBox className={pending.activity} />
+          <div className={styles.aside}>
+            <SkeletonBox className={pending.trade} />
+          </div>
         </div>
-        <div className={styles.aside}>
-          <SkeletonBox className={pending.trade} />
-        </div>
-      </div>
-    </SkeletonRegion>
+      </SkeletonRegion>
+    </div>
   );
 }
 

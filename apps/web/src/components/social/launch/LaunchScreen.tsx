@@ -295,9 +295,10 @@ function usePublishingWallet({ status, account }: LaunchEditorProps["accountStat
   const identity = useActiveWallet(status === "ready" && context.publish.available);
   const selfAddress = identity.wallet?.address ?? null;
   const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
+  const signer = verified ? identity.wallet?.signer ?? null : null;
   useLayoutEffect(() => {
-    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
-  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null, walletSigner: signer });
+  }, [verified, selfAddress, signer, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
   return identity;
 }
 

@@ -139,7 +139,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const { promise: pending } = Promise.withResolvers<void>();
   function Pending(): never { throw pending; }
   const sources = history();
-  const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart" }] as const;
+  const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart Money" }] as const;
   const show = (loading: boolean, marketCap = false) => act(async () => root.render(
     <Suspense fallback="Loading">
       <ChartLevels value={levels}>
@@ -195,17 +195,17 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   dom.document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const show = (group: "Smart Money" | "Top Traders") => act(async () => root.render(
+  const show = (group: "Smart Money" | "Whale") => act(async () => root.render(
     <TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "buy", fills: [
       { group: "Smart Money", side: "buy", timestampMs: 120001 }, { group, side: "sell", timestampMs: 120002 },
     ] }]} />,
   ));
-  await show("Top Traders");
+  await show("Whale");
   const button = container.querySelector('[aria-label^="Smart Money · Buy"]');
-  assert.match(button?.getAttribute("aria-label") ?? "", /^Smart Money · Buy · .+, Top Traders · Sell$/);
+  assert.match(button?.getAttribute("aria-label") ?? "", /^Smart Money · Buy · .+, Whale · Sell$/);
   const sell = () => container.querySelector('[data-signal="Smart Money"] [stroke="var(--coin-chart-down)"]');
   assert.equal(sell(), null);
-  assert.ok(container.querySelector('circle[data-signal="Top Traders"]'));
+  assert.ok(container.querySelector('circle[data-signal="Whale"]'));
   await show("Smart Money");
   assert.ok(sell());
 });
