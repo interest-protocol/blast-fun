@@ -83,7 +83,7 @@ export function sizedLevels(levels: readonly TradeLevel[], min: MinTradeSize, un
     marks: level.marks.flatMap((mark): Mark[] => {
       const detail = tradeFigures(mark.quote, mark.meme, null, units);
       if (clearsMinimum({ usd: detail.usd, side: level.side }, min)) return [{ ...mark, detail }];
-      hidden.push(hiddenKey(mark.timestampMs, level.side));
+      hidden.push(hiddenKey(mark.timestampMs, level.side, mark.quote));
       return [];
     }),
   });

@@ -14,11 +14,12 @@ type Sized = Readonly<{ usd: number | null; side: "buy" | "sell"; dev?: boolean;
 
 /**
  * Whether a trade clears the size filter. A dev sell always shows, whatever its size, and so do the viewer's own
- * trades; a trade whose dollar size is unknown cannot be shown to clear a minimum, so only All draws it.
+ * trades. A trade whose dollar size is unknown (no rate yet, or a source without one) is drawn: the filter hides
+ * only what it can show is small, so the note never counts a trade "under $10" that nobody measured.
  */
 export function clearsMinimum({ usd, side, dev, own }: Sized, min: MinTradeSize): boolean {
-  if (min === 0 || own || (dev && side === "sell")) return true;
-  return usd !== null && usd >= min;
+  if (min === 0 || own || (dev && side === "sell") || usd === null) return true;
+  return usd >= min;
 }
 
 /** The trades that clear `min`, and the ids of those left off, so the chart can say how many it hid. */
@@ -28,13 +29,16 @@ export function filterPersonTrades(trades: readonly PersonTrade[], min: MinTrade
   for (const trade of trades) {
     const mine = trade.address !== null && own.has(trade.address.toLowerCase());
     if (clearsMinimum({ usd: trade.usd, side: trade.side, dev: trade.labels.includes("deployer"), own: mine }, min)) shown.push(trade);
-    else hidden.push(hiddenKey(trade.timestampMs, trade.side));
+    else hidden.push(hiddenKey(trade.timestampMs, trade.side, trade.quote));
   }
   return { shown, hidden };
 }
 
-/** One hidden trade, keyed by time and side so a trade both the tape and a trader group report counts once. */
-export const hiddenKey = (timestampMs: number, side: "buy" | "sell") => `${timestampMs}:${side}`;
+/**
+ * One hidden trade, keyed by time, side and quote atoms, so a trade both the tape and a trader group report counts
+ * once while two trades in the same checkpoint (one timestamp) still count twice.
+ */
+export const hiddenKey = (timestampMs: number, side: "buy" | "sell", quote?: bigint | null) => `${timestampMs}:${side}:${quote ?? ""}`;
 
 /** "31 trades under $10 hidden": nothing when none are. */
 export function hiddenText(count: number, min: MinTradeSize): string | null {

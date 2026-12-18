@@ -1,10 +1,10 @@
-import { createContext } from "react";
+import { createContext, useEffect } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { highestPrice } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
-import type { ChartControls } from "./chart-model";
+import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
@@ -13,11 +13,12 @@ const LIFETIME: ChartControls = { range: "all", interval: "1d" };
  * The highest price in a lifetime read, in quote atoms per coin atom. A pool that failed, or a page cut short
  * by its limit, cannot prove a lifetime high, so the answer is null rather than the high of what arrived.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">): string | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): string | null {
+  const request = chartRequest(LIFETIME, now);
   const highs: string[] = [];
   for (const [, read] of snapshot.pools) {
     if (read.section.state === "empty") continue;
-    if ((read.section.state !== "available" && read.section.state !== "stale") || !read.page || read.page.truncated) return null;
+    if ((read.section.state !== "available" && read.section.state !== "stale") || !read.page || pageTruncated(read.page, request)) return null;
     for (const candle of read.page.candles) highs.push(candle.high);
   }
   return highestPrice(highs);
@@ -30,7 +31,10 @@ export function useAllTimeHigh(coinType: string, source: ChartSource | null, dep
   const { data } = useQuery({
     queryKey: allTimeHighKey(coinType),
     enabled: !!source?.curvePoolKey,
-    queryFn: async () => lifetimeHigh(await readChartSnapshot(source!, LIFETIME, dependencies, Date.now())),
+    queryFn: async () => {
+      const now = Date.now();
+      return lifetimeHigh(await readChartSnapshot(source!, LIFETIME, dependencies, now), now);
+    },
     // The chart folds newer highs in from its own candles, so the daily read can be minutes old.
     staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false,
   }, useAppQueryClient());
@@ -44,6 +48,21 @@ export function useAllTimeHigh(coinType: string, source: ChartSource | null, dep
 export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
   const { data } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
   return data as string | null | undefined;
+}
+
+/**
+ * Raises the shared high when the live price passes it, so the header and the chart's ATH line read one value: a
+ * spike after the daily read answered shows in both, and stays after the price falls back.
+ */
+export function useRaiseAllTimeHigh(coinType: string | null, price: string | null | undefined) {
+  const client = useAppQueryClient();
+  useEffect(() => {
+    if (!coinType || !price) return;
+    const key = allTimeHighKey(coinType);
+    const known = client.getQueryData<string | null>(key);
+    // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
+    if (known && highestPrice([known, price]) !== known) client.setQueryData(key, price);
+  }, [client, coinType, price]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */

@@ -19,13 +19,13 @@ test("a fresh chart hides trades under $10 and remembers only sizes it offers", 
   assert.deepEqual([minTradeLabel(0), minTradeLabel(50)], ["All", "$50"]);
 });
 
-test("dev sells and the viewer's own trades always show; an unknown size clears only All", () => {
+test("dev sells, the viewer's own trades and trades of unknown size always show", () => {
   assert.equal(clearsMinimum({ usd: 9.99, side: "buy" }, 10), false);
   assert.equal(clearsMinimum({ usd: 10, side: "buy" }, 10), true);
   assert.equal(clearsMinimum({ usd: 0.01, side: "sell", dev: true }, 500), true, "a dev sell of any size");
   assert.equal(clearsMinimum({ usd: 0.01, side: "buy", dev: true }, 10), false, "dev dust buys are what the filter hides");
   assert.equal(clearsMinimum({ usd: 0.01, side: "buy", own: true }, 500), true);
-  assert.equal(clearsMinimum({ usd: null, side: "buy" }, 1), false);
+  assert.equal(clearsMinimum({ usd: null, side: "buy" }, 500), true, "an unmeasured trade is never counted as small");
   assert.equal(clearsMinimum({ usd: null, side: "buy" }, 0), true);
 });
 
@@ -33,9 +33,10 @@ test("the filter reports how many trades it hid, counting each once", () => {
   const mine = trade(1, "buy", { address: ME.toUpperCase().replace("0X", "0x") });
   const dev = trade(2, "sell", { labels: ["deployer"] });
   const { shown, hidden } = filterPersonTrades([trade(5), trade(20), mine, dev, trade(null)], 10, new Set([ME]));
-  assert.deepEqual(shown.map(row => row.usd), [20, 1, 2]);
-  assert.equal(hidden.length, 2);
-  assert.equal(hiddenText(hidden.length, 10), "2 trades under $10 hidden");
+  assert.deepEqual(shown.map(row => row.usd), [20, 1, 2, null]);
+  assert.equal(hidden.length, 1);
+  assert.equal(hiddenText(hidden.length, 10), "1 trade under $10 hidden");
+  assert.equal(hiddenText(2, 10), "2 trades under $10 hidden");
   assert.equal(hiddenText(1, 50), "1 trade under $50 hidden");
   assert.equal(hiddenText(0, 10), null);
   assert.equal(hiddenText(4, 0), null, "All hides nothing");

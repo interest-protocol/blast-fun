@@ -438,17 +438,19 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [graduationAt, theme]);
 
   const keyLevels = useContext(KeyLevels);
+  // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
+  const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
   const levelLines = useMemo(() => {
-    if (memeDecimals === null || !bars.length) return [];
+    if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
     const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
     return keyLevels.flatMap(({ id, price }) => {
       let value = Number(scale.price(price));
       // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
-      if (id === "ath") value = Math.max(value, ...bars.map(bar => bar.high));
+      if (id === "ath") value = Math.max(value, barsHigh);
       return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label: KEY_LEVEL_LABELS[id], value: format(value) } }] : [];
     });
-  }, [keyLevels, bars, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
+  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
   const anchor = bars[0]?.timestamp;
   useLayoutEffect(() => {
     const current = chart.current;

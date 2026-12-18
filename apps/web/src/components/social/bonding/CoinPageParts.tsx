@@ -229,17 +229,22 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{facts}{cap && holder}</>;
 }
 
+/** A holder count that opens the page's Holders tab. */
+export function HoldersShortcut({ count }: Readonly<{ count: string }>) {
+  return <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + count + " holders"} onClick={event => {
+    const root = event.currentTarget.closest("[data-coin-page], main");
+    const tab = root?.querySelector<HTMLElement>('[role="tab"][aria-controls$="-holders-panel"]');
+    tab?.click();
+    tab?.focus({ preventScroll: true });
+    tab?.scrollIntoView({ block: "center" });
+  }}>{count}</KitButton>;
+}
+
 export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
   const name = label === "Top 10" ? <InspectValue label="Top 10 concentration" value="Share of supply held by the ten largest holders">{label}</InspectValue> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
-    {holders ? <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + children + " holders"} onClick={event => {
-      const root = event.currentTarget.closest("[data-coin-page], main");
-      const tab = root?.querySelector<HTMLElement>('[role="tab"][aria-controls$="-holders-panel"]');
-      tab?.click();
-      tab?.focus({ preventScroll: true });
-      tab?.scrollIntoView({ block: "center" });
-    }}>{children}</KitButton> : children}
+    {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
 }
 
