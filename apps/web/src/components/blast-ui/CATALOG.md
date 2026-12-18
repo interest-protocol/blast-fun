@@ -1503,7 +1503,7 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
 
-`size` follows the row it sits in: `sm` on the desktop chart toolbar.
+The market cap stays in USD.
 
 | Example | Title | Frame |
 | --- | --- | --- |

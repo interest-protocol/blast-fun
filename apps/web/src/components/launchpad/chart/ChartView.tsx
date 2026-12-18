@@ -745,10 +745,10 @@ function useKeyLevels(view: ChartViewControls) {
   return { lines, shown, switches };
 }
 
-function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
-  expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void; phone: boolean;
+function ExpandChartButton({ expanded, trigger, toggle }: Readonly<{
+  expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void;
 }>) {
-  return <IconButton ref={trigger} tone="matte" size={phone ? "lg" : "sm"} className={styles.expand}
+  return <IconButton ref={trigger} tone="matte" size="sm" className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -839,7 +839,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
         <PageChartTools page={pageRanges} phone={phone} indicators={indicators}
-          expand={<ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}>
+          expand={<ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
           <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
             size={minTrade} own={own} keyLevels={keyLevels} />
@@ -863,8 +863,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
  */
 function PageChartTools({ page, phone, indicators, expand, children }: Readonly<{ page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
   if (!page) return children;
-  if (phone) return <><PriceCurrencySelect size="md" />{expand}{children}</>;
-  return <><PriceCurrencySelect size="sm" /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
+  if (phone) return <><PriceCurrencySelect size="sm" mark />{expand}{children}</>;
+  return <><PriceCurrencySelect size="sm" mark /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
 }
 
 /** What the chart draws besides the candles, as the toolbar's menus set it. */

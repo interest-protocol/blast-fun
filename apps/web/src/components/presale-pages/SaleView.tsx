@@ -1477,13 +1477,13 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
  * request. Its New-to-Blast row reads only while in view; the linked-wallets read starts once for the
  * verdict beside Buy and polls while its row is in view.
  */
-function useSaleCheckSource(sale: Sale): CheckSource | null {
-  const { coin, market, stats } = useSaleMarketReads(sale);
-  return coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null;
+function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
+  const { coin, market, stats, query } = useSaleMarketReads(sale);
+  return { source: coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
-  const source = useSaleCheckSource(sale);
+  const { source } = useSaleCheckSource(sale);
   const { rowRef, read, open, onOpenChange } = useCheckLinks(sale.sale_token, null, creator);
   if (!source) return null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={sale.sale_token}
@@ -1491,7 +1491,8 @@ function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: st
 }
 
 function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
-  return <CheckVerdict verdict={useCheckVerdict(useSaleCheckSource(sale), sale.sale_token, null)} />;
+  const { source, loading } = useSaleCheckSource(sale);
+  return <CheckVerdict verdict={useCheckVerdict(source, loading, sale.sale_token, null)} />;
 }
 
 function TradingSale(props: TradingProps) {

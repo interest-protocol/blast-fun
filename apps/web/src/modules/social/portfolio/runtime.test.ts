@@ -83,6 +83,7 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
     "/api/social/me/portfolio",
     "/api/social/me/portfolio/coins",
     "/api/social/me/portfolio/history",
+    "/api/social/me/portfolio/position",
     "/api/social/profiles/:callsign/pnl",
     "/api/social/profiles/:callsign/portfolio",
     "/api/social/profiles/:callsign/portfolio/history",
@@ -98,7 +99,7 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
   assert.match(ownHandler, /portfolioWallets\(wallets, accountId, params\)/);
   assert.match(ownHandler, /auth: "account", account: "required"/);
   assert.match(ownHandler, /wallets\.wallets\(accountId\)/);
-  assert.equal([...ownHandler.matchAll(/addressesOf\((?:context\.)?account\.account_id, params\)/g)].length, 3);
+  assert.equal([...ownHandler.matchAll(/addressesOf\((?:context\.)?account\.account_id, params\)/g)].length, 4);
   // OA-10: the public read is GET only, names an account by callsign alone (never a wallet or an
   // account id), never reads the caller, and refuses unless the owner opted in and is public.
   await assertApiAllow("/api/social/profiles/kai_9/portfolio", "GET, HEAD, OPTIONS");
