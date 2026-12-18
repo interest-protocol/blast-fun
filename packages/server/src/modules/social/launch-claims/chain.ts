@@ -2,17 +2,18 @@ import { defineBlastDeployment, launchpadDeployment, type BlastDeploymentInput }
 import { decodeLaunchObject, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { decodeVaultObject } from "@interest-protocol/blast-sdk/vault";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, type TransactionResult } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { LaunchClaimKind } from "@blast/core/modules/social/contracts/launch-claims.ts";
+import type { LaunchClaimLeg } from "@blast/core/modules/social/claims/identity.ts";
 import { launchClaimEvents, type LaunchClaimEvent, type LaunchClaimPackages } from "@blast/core/modules/social/claims/launch-events.ts";
 
 /**
  * The launch claim's view of Sui (LP-12), on the released Blast deployment: the launch and its
  * live `CurveFeeCap` as the chain holds them, the claim's transaction kind built with the SDK
- * (`LaunchpadTransactions.claimCreatorFees`, `LaunchpadTransactions.claimOwnerBalances`), its dry
- * run and, once it executed, what it did. No call shape or event layout lives here. Nothing
+ * (`LaunchpadTransactions.claimCreatorFees`, `LaunchpadTransactions.claimOwnerBalances`, or both
+ * composed from the SDK's calls in one transaction), its dry run and, once it executed, what it did. No call shape or event layout lives here. Nothing
  * here signs.
  */
 
@@ -21,8 +22,8 @@ export type LaunchClaimFailure = Readonly<{ moveAbort: string | null; reason: st
 
 export type LaunchClaimSimulation = Readonly<{ status: "success" }> | Readonly<{ status: "failure"; failure: LaunchClaimFailure }>;
 
-/** What the claim pays and its kind to sign, once the chain showed it is the participant's to make. */
-export type LaunchClaimTarget = Readonly<{ kindBytes: Uint8Array; memeType: string; quoteType: string }>;
+/** What the claim pays, the ledgers it takes and its kind to sign, once the chain showed it is the participant's to make. */
+export type LaunchClaimTarget = Readonly<{ kindBytes: Uint8Array; memeType: string; quoteType: string; legs: readonly LaunchClaimLeg[] }>;
 
 export type ExecutedLaunchClaim = Readonly<{
   success: boolean;
@@ -35,9 +36,10 @@ export type ExecutedLaunchClaim = Readonly<{
 export type LaunchClaimChain = Readonly<{
   packages: LaunchClaimPackages;
   /**
-   * The claim `kind` of `launchId` (with `vaultId` for the vault's) for `participant`, or null
-   * when there is none to make: not a launch of this deployment, a cap the participant does not
-   * hold, no vault of this launch, or nothing unclaimed in that ledger. A node failure rejects.
+   * The claim `kind` of `launchId` (with `vaultId` for the vault's or both) for `participant`, or
+   * null when there is none to make: not a launch of this deployment, a cap the participant does
+   * not hold, no vault of this launch, or nothing unclaimed in that ledger (in either, for both).
+   * A node failure rejects.
    */
   target(
     input: Readonly<{ launchId: string; kind: LaunchClaimKind; vaultId: string | null; participant: string }>,
@@ -83,6 +85,10 @@ async function holds(client: ClientWithCoreApi, capId: string, participant: stri
   return !!cap && !(cap instanceof Error) && cap.owner.$kind === "AddressOwner" && normalizeSuiAddress(cap.owner.AddressOwner) === normalizeSuiAddress(participant);
 }
 
+function withLeg(transaction: Transaction | null, leg: LaunchClaimLeg): Readonly<{ transaction: Transaction; legs: LaunchClaimLeg[] }> | null {
+  return transaction === null ? null : { transaction, legs: [leg] };
+}
+
 /** A decoded object, or null when it is not one of the package's (the SDK's decoder refuses it). */
 function decoded<T>(decode: () => T): T | null {
   try {
@@ -116,15 +122,23 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
     });
   }
 
-  /** The vault's claim, or null when the launch has not migrated, `vaultId` is not its vault, or it holds nothing for the creator. */
-  async function vaultClaim(launch: Launch, types: Types, vaultId: string | null, recipient: string, signal?: AbortSignal): Promise<Transaction | null> {
+  type Vault = ReturnType<typeof decodeVaultObject>;
+
+  /** The launch's own migration vault `vaultId`, or null when the launch has not migrated or it is not this launch's vault. */
+  async function launchVault(launch: Launch, types: Types, vaultId: string | null, signal?: AbortSignal): Promise<Vault | null> {
     if (launch.lifecycle !== "Migrated" || vaultId === null) return null;
     const object = await sharedObject(client, vaultId, signal);
     const vault = object && decoded(() => decodeVaultObject(object, launchpad.vault));
     if (!vault || vault.terms.origin !== launch.objectId ||
       normalizeStructTag(vault.terms.packageWitness) !== launchWitness ||
       vault.memeType !== types.memeType || vault.quoteType !== types.quoteType) return null;
-    if (vault.ownerMeme === 0n && vault.ownerQuote === 0n) return null;
+    return vault;
+  }
+
+  /** The vault's claim, or null when there is no such vault of the launch or it holds nothing for the creator. */
+  async function vaultClaim(launch: Launch, types: Types, vaultId: string | null, recipient: string, signal?: AbortSignal): Promise<Transaction | null> {
+    const vault = await launchVault(launch, types, vaultId, signal);
+    if (vault === null || (vault.ownerMeme === 0n && vault.ownerQuote === 0n)) return null;
     return transactions.claimOwnerBalances({
       ...types,
       vault: { objectId: vault.objectId, initialSharedVersion: vault.initialSharedVersion },
@@ -132,6 +146,39 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
       curveFeeCapId: launch.curveFeeCapId,
       recipient,
     });
+  }
+
+  /**
+   * Both ledgers in one transaction: the curve's `claim_creator_fees`, then `prove_owner` and the
+   * vault's `claim_owner_balances`, each only when its ledger holds something for the creator
+   * (a ledger with nothing aborts, and would take the other down with it). The cap goes in by
+   * reference to both; the launch is mutable when the curve is claimed in the same transaction.
+   * Null when the launch has no such vault or neither ledger holds anything.
+   */
+  async function allClaims(launch: Launch, types: Types, vaultId: string | null, recipient: string, signal?: AbortSignal): Promise<Readonly<{ transaction: Transaction; legs: LaunchClaimLeg[] }> | null> {
+    const vault = await launchVault(launch, types, vaultId, signal);
+    if (vault === null) return null;
+    const curve = launch.creatorMemeFees !== 0n || launch.creatorQuoteFees !== 0n;
+    const owner = vault.ownerMeme !== 0n || vault.ownerQuote !== 0n;
+    if (!curve && !owner) return null;
+    const transaction = new Transaction();
+    const launchRef = { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion };
+    const pay = (coins: TransactionResult) => transaction.transferObjects([coins[0]!, coins[1]!], recipient);
+    const legs: LaunchClaimLeg[] = [];
+    if (curve) {
+      pay(transaction.add(transactions.call.claimCreatorFees({ ...types, launch: launchRef, curveFeeCap: launch.curveFeeCapId })));
+      legs.push("curve");
+    }
+    if (owner) {
+      const proof = transaction.add(transactions.call.proveOwner({ ...types, launch: { ...launchRef, mutable: curve }, curveFeeCap: launch.curveFeeCapId }));
+      pay(transaction.add(transactions.vault.claimOwnerBalances({
+        ...types,
+        vault: { objectId: vault.objectId, initialSharedVersion: vault.initialSharedVersion },
+        proof,
+      })));
+      legs.push("vault");
+    }
+    return { transaction, legs };
   }
 
   async function target(
@@ -145,11 +192,13 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
     if (!(await holds(client, launch.curveFeeCapId, recipient, options.signal))) return null;
     const live = { ...launch, curveFeeCapId: launch.curveFeeCapId };
     const types = { memeType: normalizeStructTag(launch.memeType), quoteType: normalizeStructTag(launch.quoteType) };
-    const transaction = claim.kind === "claim_launch_fees"
-      ? curveClaim(live, types, recipient)
-      : await vaultClaim(live, types, claim.vaultId, recipient, options.signal);
-    if (transaction === null) return null;
-    return { kindBytes: await transaction.build({ client, onlyTransactionKind: true }), ...types };
+    const built: Readonly<{ transaction: Transaction; legs: LaunchClaimLeg[] }> | null = claim.kind === "claim_launch_all_fees"
+      ? await allClaims(live, types, claim.vaultId, recipient, options.signal)
+      : claim.kind === "claim_launch_fees"
+        ? withLeg(curveClaim(live, types, recipient), "curve")
+        : withLeg(await vaultClaim(live, types, claim.vaultId, recipient, options.signal), "vault");
+    if (built === null) return null;
+    return { kindBytes: await built.transaction.build({ client, onlyTransactionKind: true }), ...types, legs: built.legs };
   }
 
   return Object.freeze({

@@ -71,7 +71,7 @@
 .participants { grid-column:5; grid-row:1 / span 2; justify-self:end; position:relative; z-index:1; pointer-events:auto; margin:0; }
 .head[data-cols="search"],.head[data-cols="position"] { grid-template-columns:1.75rem minmax(0,1fr) minmax(0,max-content) 2.5rem; }
 /* A search or ecosystem row reads like a ranked row (36px mark, 56px row) and the whole row is its Add (live audit F8):
- * the button's layer covers the row, and the inspectable address stays above it. */
+ * the button's layer covers the row, and the copyable address stays above it. */
 .head[data-cols="search"] { grid-template-columns:2.25rem minmax(0,1fr) minmax(0,max-content) 2.5rem; }
 .head[data-cols="search"] > .tile { width:2.25rem; height:2.25rem; }
 .head[data-cols="search"] > .tile > * { width:100%; height:100%; }
@@ -163,7 +163,7 @@
 @media (hover:hover) and (pointer:fine) { .coinLink:hover { text-decoration:underline; text-underline-offset:0.1875rem; } }
 .note,.reason { margin:0; color:var(--muted); font-size:0.7188rem; line-height:1.5; overflow-wrap:anywhere; }
 
-/* Stacked figures widen their inspect target away from each other, never into the line beside them (Fable review B2). */
+/* Stacked figures widen their copy target away from each other, never into the line beside them (Fable review B2). */
 @media not (pointer:coarse) {
   .figTop :global(button)::after { bottom:0; }
   :is(.figSub,.t2) :global(button)::after { top:0; }
@@ -190,7 +190,7 @@
 /*
  * The app's global `button` minimum (2.8rem, app/globals.css) is a touch target.
  * On fine pointers the Data views draw every control at its own size, so an
- * inspect trigger or the "+" never stretches a row; coarse pointers keep 44px.
+ * copy target or the "+" never stretches a row; coarse pointers keep 44px.
  */
 @media (pointer:fine), (pointer:none) {
   :is(.discoveryControls,.controls,.listTools,.list,.searchSummary,.paused) button { min-width:0; min-height:0; }

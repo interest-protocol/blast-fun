@@ -1,7 +1,12 @@
 import { cache } from "react";
 import { parseCoinPageKey, type CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readCoinObjectPageFromBackend, readCoinTypePageFromBackend } from "#web/lib/backend-api/coin-page.ts";
+import {
+  readCoinObjectPageFromBackend,
+  readCoinTypePageFromBackend,
+  readSharedCoinObjectPage,
+  readSharedCoinTypePage,
+} from "#web/lib/backend-api/coin-page.ts";
 
 // Metadata and the page share one backend read for the request.
 const readObject = cache(readCoinObjectPageFromBackend);
@@ -17,12 +22,25 @@ export function parseCoinRouteKey(value: string): CoinPageKey | null {
   }
 }
 
-export async function readCoinRoute(key: CoinPageKey) {
-  if (key.kind === "launch-id") return readObject(key.launchId);
+export function readCoinRoute(key: CoinPageKey) {
+  return routeRead(key, readObject, readType);
+}
+
+/** The route's read for a shared copy (the unfurl image): no visitor's headers reach the backend. */
+export function readSharedCoinRoute(key: CoinPageKey) {
+  return routeRead(key, readSharedCoinObjectPage, readSharedCoinTypePage);
+}
+
+async function routeRead(
+  key: CoinPageKey,
+  object: typeof readCoinObjectPageFromBackend,
+  type: typeof readCoinTypePageFromBackend,
+) {
+  if (key.kind === "launch-id") return object(key.launchId);
   const poolCoin = indexedPoolCoin(key.coinType);
   if (poolCoin) {
     const { coinType, name, symbol, logoUrl } = poolCoin;
     return { kind: "generic", coinType, name, symbol, iconUrl: logoUrl } as const;
   }
-  return readType(key.coinType);
+  return type(key.coinType);
 }

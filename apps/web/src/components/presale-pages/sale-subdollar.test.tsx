@@ -109,7 +109,9 @@ test("a chart marker's tooltip keeps a tiny commit and leaves an unknown one out
     viewerEntry: null, overlays: { mine: false, following: false, big: false, thesis: true }, me: null, viewerCallsign: null,
   })[0]!;
   const tiny = mark("0.00");
-  assert.match(renderToStaticMarkup(<FundingMarker mark={tiny} hidden={false} showThesis />), /aria-label="Inspect full funding commitment:[^"]*&lt;\$0\.01/);
+  const marker = renderToStaticMarkup(<FundingMarker mark={tiny} hidden={false} showThesis />);
+  assert.match(marker, /aria-label="Funding commitment:[^"]*&lt;\$0\.01/);
+  assert.doesNotMatch(marker, /data-copy-value/, "a marker explains itself; it copies nothing");
   assert.equal(markText(tiny, false), `${tiny.who} \u00b7 <$0.01 \u00b7 In early`);
   assert.equal(markText(mark(null), false), `${tiny.who} \u00b7 In early`);
   assert.equal(markText(tiny, true), `${tiny.who} \u00b7 Amount hidden \u00b7 In early`);

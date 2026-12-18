@@ -21,7 +21,7 @@ import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import styles from "./SettingsView.module.css";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
@@ -209,7 +209,7 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
       </span>
       <span className={styles.text}>
         <b>{name}</b>
-        <InspectValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</InspectValue>
+        <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
         {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>

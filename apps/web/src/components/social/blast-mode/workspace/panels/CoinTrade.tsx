@@ -10,7 +10,7 @@ import { exactAtoms, exactText, groupedExact, type Exact } from "@blast/core/web
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchWalletBalance } from "#web/components/social/coins/coins-client.ts";
@@ -871,9 +871,9 @@ function exactTradeValue(
   const figure = short ? compactFigure(atoms, places) : null;
   if (short && (figure === null || `${figure} ${symbol}` === text)) return text;
   return (
-    <InspectValue value={text} label={label}>
+    <CopyValue value={text} label={label}>
       {figure === null ? text : `${figure} ${symbol}`}
-    </InspectValue>
+    </CopyValue>
   );
 }
 function CoinFeeConsent({

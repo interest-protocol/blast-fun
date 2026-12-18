@@ -42,7 +42,7 @@ test("compact summary exposes exact financial values and does not mount a commit
   const line = renderToStaticMarkup(<PresaleSummary detail={detail} now={Date.now()} />);
   assert.doesNotMatch(line, /<dl|<dt/);
   assert.match(line, /USDC per KSTL<\/button>/);
-  assert.match(line, /closes (?:<span[^>]*>)*<button[^>]*aria-label="Inspect full closing time: /);
+  assert.match(line, /closes (?:<span[^>]*>)*<button[^>]*aria-label="Copy full closing time: /);
 });
 
 test("the stage line and ring state what is known without rounding a nonzero raise to zero", () => {

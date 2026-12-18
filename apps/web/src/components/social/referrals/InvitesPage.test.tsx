@@ -36,15 +36,12 @@ test("referral amounts hide unavailable figures and copy readable amounts with t
   });
   const accounting = { assets: [usd, other, missing], as_of_ms: 1, share_bps: 3000 as const, pending_events: 0 };
   await act(async () => root.render(<ReferralAccounting accounting={accounting} compact />));
-  const first = container.querySelector<HTMLButtonElement>('button[aria-label="Inspect 1.234567 USD. 0xaaaa…aaaa::USD"]')!;
+  const first = container.querySelector<HTMLButtonElement>('button[aria-label="Copy 1.234567 USD. 0xaaaa…aaaa::USD"]')!;
   assert.ok(first);
-  assert.ok(container.querySelector('button[aria-label="Inspect 1.234567 usd. 0xbbbb…bbbb::USD"]'));
+  assert.ok(container.querySelector('button[aria-label="Copy 1.234567 usd. 0xbbbb…bbbb::USD"]'));
+  // One press copies: no box opens first.
   await act(async () => first.click());
-  const dialog = document.querySelector('[role="dialog"]');
-  assert.ok(dialog);
-  assert.doesNotMatch(dialog.textContent!, new RegExp(coinType));
-  const copy = dialog.querySelector<HTMLButtonElement>('button[aria-label="Copy full amount"]')!;
-  await act(async () => copy.click());
+  assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.deepEqual(copied, [`1.234567 USD\n${coinType}`]);
   const unavailable = [...container.querySelectorAll("dd")].filter((cell) => cell.textContent === "Amount unavailable");
   assert.equal(unavailable.length, 3);

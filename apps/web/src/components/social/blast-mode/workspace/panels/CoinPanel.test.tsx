@@ -204,7 +204,7 @@ test("one explicit valid coin action starts the shell send immediately once and 
     // Audit 21: Details reads the slippage limit; only Trade settings edits it.
     assert.equal(document.querySelector('select[aria-label="Slippage"]'), null);
     assert.match(document.body.textContent!, /Max slippage 0\.5% · change it in Trade settings/);
-    const inside = facts.querySelector<HTMLElement>('[aria-label="Inspect full available balance: 860 USDC"]')!;
+    const inside = facts.querySelector<HTMLElement>('[aria-label="Copy full available balance: 860 USDC"]')!;
     inside.focus();
     await act(async () => inside.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(details.getAttribute("aria-expanded"), "false");
@@ -215,7 +215,7 @@ test("one explicit valid coin action starts the shell send immediately once and 
     assert.match(facts.textContent!, /Available balance/);
     assert.ok(
       facts.querySelector(
-        '[aria-label="Inspect full available balance: 860 USDC"]',
+        '[aria-label="Copy full available balance: 860 USDC"]',
       ),
     );
     assert.match(facts.textContent!, /Estimated receive/);
@@ -232,7 +232,7 @@ test("one explicit valid coin action starts the shell send immediately once and 
     });
     assert.match(facts.textContent!, /Estimated receive••••/);
     assert.equal(
-      facts.querySelector('[aria-label^="Inspect full estimated receive"]'),
+      facts.querySelector('[aria-label^="Copy full estimated receive"]'),
       null,
     );
     await act(async () => {
@@ -881,7 +881,7 @@ test("fee payment requires explicit consent and hidden panels stop reads and sub
     );
     assert.ok(
       facts.querySelector(
-        '[aria-label="Inspect full network fee: 0.001234567 SUI"]',
+        '[aria-label="Copy full network fee: 0.001234567 SUI"]',
       ),
       "exact inspection receives the active offer without rounding",
     );
@@ -894,7 +894,7 @@ test("fee payment requires explicit consent and hidden panels stop reads and sub
     assert.match(facts.textContent!, /Network feePaid from your SUI.*••••/);
     assert.doesNotMatch(document.body.textContent!, /0.001234567|0.0021/);
     assert.equal(
-      facts.querySelector('[aria-label^="Inspect full network fee"]'),
+      facts.querySelector('[aria-label^="Copy full network fee"]'),
       null,
     );
     await act(async () => {
@@ -1479,7 +1479,7 @@ test("the redesigned panel names the venue, keeps exact figures inspectable, and
     await act(async () => root.render(<Subject />));
     assert.match(document.querySelector("header")!.textContent!, /KSTL.*Kestrel.*Trading on Cetus/);
     assert.deepEqual([...document.querySelectorAll('[role="tab"]')].map((button) => button.getAttribute("aria-label")), ["Chart", "Trades"]);
-    assert.ok(document.querySelector('[aria-label^="Inspect full observed USD price"][aria-label$=": 0.0021"]'), "the headline price keeps its exact observation");
+    assert.ok(document.querySelector('[aria-label^="Copy full USD price: 0.0021"]'), "the headline price keeps its exact observation");
     assert.match(document.body.textContent!, /\+12\.34% 24h/, "the move shows its window beside the percentage");
     assert.match(document.body.textContent!, /FDV \$2\.1M/);
     assert.doesNotMatch(document.body.textContent!, /Holders512/, "holders live in their own tab, not the hero");
@@ -1491,10 +1491,10 @@ test("the redesigned panel names the venue, keeps exact figures inspectable, and
     assert.equal(trades.length, 2);
     assert.match(trades[0]!.textContent!, /Mara Lin.*Buy.*\$120.*1m/);
     assert.doesNotMatch(trades[0]!.textContent!, /56,123 KSTL/, "the quantity is inspectable, not a second line");
-    assert.ok(trades[0]!.querySelector('[aria-label="Inspect full activity amount: 120 USDC · $120.00 · 56,123 KSTL"]'));
+    assert.ok(trades[0]!.querySelector('[aria-label="Copy full activity amount: 120 USDC. $120.00 · 56,123 KSTL"]'));
     assert.match(trades[1]!.textContent!, /0xabab…abab.*Sell.*120 USDC/);
-    assert.ok(trades[1]!.querySelector(`[aria-label="Inspect full wallet address: ${wallet.address}"]`));
-    assert.ok(trades[1]!.querySelector('[aria-label="Inspect full activity amount: 120 USDC · USD unavailable · 56,123 KSTL"]'));
+    assert.ok(trades[1]!.querySelector(`[aria-label="Copy full wallet address: ${wallet.address}"]`));
+    assert.ok(trades[1]!.querySelector('[aria-label="Copy full activity amount: 120 USDC. USD unavailable · 56,123 KSTL"]'));
     assert.ok(trades[0]!.querySelector('time[datetime="2026-09-25T12:00:00.000Z"]'));
 
   } finally {
@@ -1700,7 +1700,7 @@ test("missing holder counts retain a retry and count-change time does not imply 
   const root = createRoot(document.getElementById("mount")!);
   try {
     await act(async () => root.render(<QueryProvider client={client}><CoinPanel focus panel_id="A" asset={panel} coin_setup={panel.coin} onSetupChange={() => {}} effective_visibility reads={source} actions={{ trade: null, authenticated: false, actor_key: "guest", signIn() {} }} /></QueryProvider>));
-    assert.equal(document.querySelector('[aria-label="Inspect full holder count unavailable: No holder-count observation is available for this coin."]'), null);
+    assert.equal(document.querySelector('[aria-label="Copy full holder count unavailable: No holder-count observation is available for this coin."]'), null);
     // Audit 12: an unknown holder count keeps its slot, as a dash, beside its refresh.
     assert.match(document.querySelector('[aria-label="Selected market facts"]')!.textContent!, /FDV—unavailableHolders—unavailable/);
     assert.doesNotMatch(document.querySelector('[aria-label="Selected market facts"]')!.textContent!, /Time unknown/);
@@ -1768,21 +1768,21 @@ test("price and holder inspection distinguishes old observations from successful
   };
   const root = createRoot(document.getElementById("mount")!);
   const client = createTestQueryClient();
-  const inspector = (label: string) => document.querySelector(`[aria-label^="Inspect full ${label}"]`)!.getAttribute("aria-label")!;
+  const inspector = (label: string) => document.querySelector(`[aria-label^="Copy full ${label}"]`)!.getAttribute("aria-label")!;
   try {
     await act(async () => root.render(<QueryProvider client={client}><WorkspaceLiveProvider clock={time.clock}><CoinPanel focus panel_id="A" asset={panel} coin_setup={panel.coin} onSetupChange={() => {}} effective_visibility actions={{ trade: null, authenticated: false, actor_key: "guest", signIn() {} }} reads={reads} /></WorkspaceLiveProvider></QueryProvider>));
-    for (const label of ["observed USD price", "holder count observation"]) {
+    for (const label of ["USD price", "holder count"]) {
       assert.match(inspector(label), /2026-09-21T14:13:20.000Z/);
       assert.match(inspector(label), /Last checked 2027-01-15T08:00:00.000Z/);
     }
     await act(async () => time.advance(15_000));
-    assert.match(inspector("observed USD price"), /2026-09-21T14:13:20.000Z/);
-    assert.match(inspector("observed USD price"), /Last checked 2027-01-15T08:00:15.000Z/);
+    assert.match(inspector("USD price"), /2026-09-21T14:13:20.000Z/);
+    assert.match(inspector("USD price"), /Last checked 2027-01-15T08:00:15.000Z/);
     observation = null;
     await act(async () => time.advance(15_000));
-    assert.doesNotMatch(inspector("observed USD price"), /Observation time unavailable/);
-    assert.doesNotMatch(inspector("holder count observation"), /Observation time unavailable/);
-    assert.match(inspector("observed USD price"), /Last checked 2027-01-15T08:00:30.000Z/);
+    assert.doesNotMatch(inspector("USD price"), /Observation time unavailable/);
+    assert.doesNotMatch(inspector("holder count"), /Observation time unavailable/);
+    assert.match(inspector("USD price"), /Last checked 2027-01-15T08:00:30.000Z/);
   } finally {
     await act(async () => root.unmount());
     client.clear();

@@ -314,8 +314,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(document.querySelector('[role="dialog"]'), null);
   await act(async () => summary.click());
   assert.equal(summary.getAttribute("aria-expanded"), "true");
-  assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
-  assert.ok(row?.querySelector('[aria-label="Inspect full SUI amount: 2.5 SUI"]'));
+  assert.ok(row?.querySelector('[aria-label="Copy full ONE amount: 1.234567 ONE"]'));
+  assert.ok(row?.querySelector('[aria-label="Copy full SUI amount: 2.5 SUI"]'));
   // The trader's face opens the wallet on the explorer; the trade opens its transaction.
   assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);

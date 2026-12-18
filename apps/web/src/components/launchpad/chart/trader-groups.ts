@@ -26,7 +26,7 @@ export function traderLevels(cohort: TraderGroup, group: NonNullable<TradeLevel[
     if (!level) return [];
     const marks = recent.filter(row => row.side === side).flatMap(row => {
       const [point] = scaledLevel(side, 1, BigInt(row.quoteAmount), BigInt(row.amount), market);
-      return point ? [{ timestampMs: row.timestampMs, value: point.value }] : [];
+      return point ? [{ timestampMs: row.timestampMs, value: point.value, quote: BigInt(row.quoteAmount), meme: BigInt(row.amount) }] : [];
     });
     return [{ ...level, group, marks }];
   });

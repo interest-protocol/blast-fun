@@ -12,7 +12,13 @@ export type TradeLevel = Readonly<{
   group?: "Smart" | "Top 10%";
   hideLine?: boolean;
   dim?: boolean;
-  marks?: readonly { timestampMs: number; value: number; trader?: string | null }[];
+  marks?: readonly {
+    timestampMs: number; value: number; trader?: string | null;
+    /** The fill's atoms of the quote coin and of the coin. */
+    quote?: bigint; meme?: bigint;
+    /** The fill's figures as its card prints them (`trade-detail.ts`). */
+    detail?: Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
+  }[];
 }>;
 export type LevelMarket = Readonly<{
   memeDecimals: number | null;
@@ -36,7 +42,7 @@ function average(side: Side, trades: Trade[], market: LevelMarket): TradeLevel[]
   if (!market.showMarks) return average;
   const marks = top.flatMap(({ timestampMs, trader, quoteAmount, memeAmount }) =>
     timestampMs === undefined ? [] : scaledLevel(side, 1, quoteAmount, memeAmount, market)
-      .map(({ value }) => ({ timestampMs, value, ...(trader && { trader }) })));
+      .map(({ value }) => ({ timestampMs, value, quote: quoteAmount, meme: memeAmount, ...(trader && { trader }) })));
   return average.map(level => ({ ...level, marks }));
 }
 

@@ -18,7 +18,7 @@ import { ProfileBoard, ProfileIdentity, ProfileListNote, ProfileSections, Profil
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
+import { walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { useAmountsHidden } from "#web/components/social/profile/use-profile-data.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -76,13 +76,18 @@ function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: strin
 }
 
 /**
- * `/wallet/<address>`: any wallet on Blast, whoever holds it. What is on chain shows for every
+ * `/wallet/<address>`: a wallet's profile, whoever holds it. What is on chain shows for every
  * address: its PnL in Blast coins, what it holds now, and its sales. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
-export function WalletView({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
+export function WalletView({ address, initial, nowMs }: Readonly<{ address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
   const enabled = useHydrated();
-  const query = useQuery({ ...walletPageQuery(address), enabled }, useAppQueryClient());
+  const query = useQuery({
+    ...walletPageQuery(address),
+    enabled,
+    // The server's read, so the browser does not ask again on arrival.
+    ...(initial ? { initialData: initial, initialDataUpdatedAt: nowMs } : {}),
+  }, useAppQueryClient());
   const short = shortAddress(address);
   return <>
     <PageBack header />

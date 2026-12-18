@@ -211,12 +211,18 @@
 .section .head { color: var(--ink); }
 .section .head .t b { font-weight: 650; }
 .section .head .v b { color: var(--ink); }
-.section .panel { margin: 0 0 0.5rem 3.25rem; padding: 0; background: transparent; border-radius: 0; }
+.section .panel { margin: 0 0 0.5rem 3.25rem; padding: 0; overflow: visible; background: transparent; border-radius: 0; }
+/*
+ * Jose 2026-12-18 ("the rounds list scrolls sideways, I can't tap the transaction icon"): the rounds
+ * scroll inside `.scroller`, so a round wider than it pans sideways. The hover fill bleeds on the
+ * left only, into room the scroller makes for it; the explorer icon ends flush with the list.
+ */
+.section .panel .scroller { margin-left: -0.5rem; padding-left: 0.5rem; }
 .section .panel .row.c {
   grid-template-columns: minmax(0, 1fr) auto 1.125rem;
   min-height: 2.75rem;
-  margin-inline: -0.5rem;
-  padding: 0.375rem 0.5rem;
+  margin-left: -0.5rem;
+  padding: 0.375rem 0 0.375rem 0.5rem;
 }
 .section .panel .row.c .t { flex-direction: row; align-items: baseline; gap: 0.5rem; }
 .section .panel .row.c .t b { font-size: 0.875rem; font-weight: 550; color: var(--ink-2); }

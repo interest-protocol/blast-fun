@@ -4,7 +4,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -98,7 +98,7 @@ function TradeDetail({ trade, coin }: Readonly<{ trade: ChartTrade; coin: CoinRe
   return <li>
     <ActorCell identity={actorIdentity(actor)} showFollowing={false} />
     <p className={styles.tags}>{groups.map(group => group === "kol" ? "KOL" : group === "top" ? `Top trader #${pnlRank} · 24h PnL` : group === "mine" ? "Your trade" : group === "big" ? "Big trade" : "Following").join(" · ")}</p>
-    <p className={styles.tradeAmount}><strong className={buy ? styles.buy : styles.sell}>{buy ? "Buy" : "Sell"}</strong> {hidden ? "••••" : <InspectValue label="chart trade amount" value={amount.exact}>{amount.display}</InspectValue>}</p>
+    <p className={styles.tradeAmount}><strong className={buy ? styles.buy : styles.sell}>{buy ? "Buy" : "Sell"}</strong> {hidden ? "••••" : <CopyValue label="chart trade amount" value={amount.exact}>{amount.display}</CopyValue>}</p>
     <DateStamp at={event.occurred_at_ms} label="trade time" />
     {trade.thesis && <AuthoredPost post={trade.thesis} />}
     {!trade.thesis && event.has_why && <IntentLink className={styles.postLink} href={postPath(event.entry_id)}>Read thesis</IntentLink>}

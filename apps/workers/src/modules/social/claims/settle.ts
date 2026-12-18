@@ -95,7 +95,7 @@ assertChainReadThroughViews(SETTLE_BATCH_SQL);
 const EXPIRE_SQL = `UPDATE social_transactions t
   SET state = 'failed', failure_code = 'expired', settled_at_ms = GREATEST($3::bigint, t.created_at_ms)
   WHERE ((${OPEN_CLAIM}) OR (t.state='submitted' AND t.kind IN ('collect_fees','claim_residuals') AND t.digest IS NULL)
-      OR (t.state='submitted' AND t.kind IN ('claim_launch_fees','claim_launch_lp_fees'))) AND t.created_at_ms < $1
+      OR (t.state='submitted' AND t.kind IN ('claim_launch_fees','claim_launch_lp_fees','claim_launch_all_fees'))) AND t.created_at_ms < $1
     AND (t.digest IS NULL OR (t.created_at_ms < $2 AND (t.kind <> 'claim_vesting'
       OR NOT EXISTS (SELECT 1 FROM chain_read_v1.transaction_evidence e WHERE e.digest = t.digest))))`;
 assertChainReadThroughViews(EXPIRE_SQL);

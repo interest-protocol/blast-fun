@@ -157,7 +157,7 @@ test("held-coin Sell reuses absent, visible and retained panels without inventin
   const page = await mounted(actor("A"), async (input) => portfolioReply(input));
   try {
     await page.click("Portfolio coins section");
-    assert.ok(document.querySelector('[aria-label="Inspect full KSTL balance: 600,000.000000001 KSTL"]'));
+    assert.ok(document.querySelector('[aria-label="Copy full KSTL balance: 600,000.000000001 KSTL"]'));
     assert.doesNotMatch(document.body.textContent!, /600,000\.000000001 KSTL/);
     assert.match(document.body.textContent!, /1\u00a0base units/);
     assert.doesNotMatch(document.body.textContent!, /No fresh price/);
@@ -202,7 +202,7 @@ test("Portfolio presale controls and canonical Add restore without changing page
   try {
     await page.click("Portfolio presales section");
     assert.match(document.body.textContent!, /\$123 committed/);
-    assert.ok(document.querySelector('[aria-label="Inspect full SALE exact commitment: 123.450001 USDC"]'));
+    assert.ok(document.querySelector('[aria-label="Copy full SALE exact commitment: 123.450001 USDC"]'));
     await page.click("Open SALE in Focus");
     const id = page.store.getSnapshot().visible_order[0]!;
     assert.equal(page.store.getSnapshot().panels[id]?.active_namespace, "presale");
@@ -247,7 +247,7 @@ test("Portfolio search, amount hiding and later refresh failure preserve honest 
     fail = true;
     await page.click("Refresh coins");
     assert.match(document.body.textContent!, /Showing the previous result/);
-    assert.ok(document.querySelector('[aria-label="Inspect full KSTL balance: 600,000.000000001 KSTL"]'));
+    assert.ok(document.querySelector('[aria-label="Copy full KSTL balance: 600,000.000000001 KSTL"]'));
     const bytes = JSON.stringify(page.store.getSnapshot());
     assert.match(bytes, /KSTL/);
     assert.doesNotMatch(bytes, /600000000000001|value_usd|amountsHidden/);
@@ -394,17 +394,17 @@ test("quick Portfolio shows compact signed PnL with exact inspectors and removes
   try {
     await page.openPortfolio();
     const drawer = document.querySelector('[data-workspace-portfolio-drawer]')!;
-    const amount = drawer.querySelector<HTMLButtonElement>('[aria-label="Inspect full unrealized PnL amount: +$9,007,199,254,740,993.01"]');
-    const percent = drawer.querySelector<HTMLButtonElement>('[aria-label="Inspect full unrealized PnL return: +9,007,199,254,740,993.01%"]');
+    const amount = drawer.querySelector<HTMLButtonElement>('[aria-label="Copy full unrealized PnL amount: +$9,007,199,254,740,993.01"]');
+    const percent = drawer.querySelector<HTMLButtonElement>('[aria-label="Copy full unrealized PnL return: +9,007,199,254,740,993.01%"]');
     assert.equal(amount?.textContent, "+$9007.2T");
     assert.equal(percent?.textContent, "+9007.2T%");
     assert.equal(amount?.parentElement?.tagName, "SPAN");
     assert.equal(amount?.parentElement?.parentElement, percent?.parentElement?.parentElement, "inspectors stay inside the direct PnL grid spans");
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
-    assert.equal(drawer.querySelector('[aria-label*="Inspect full unrealized PnL"]'), null);
+    assert.equal(drawer.querySelector('[aria-label*="Copy full unrealized PnL"]'), null);
     assert.doesNotMatch(drawer.textContent!, /9007\.2|9,007,199/);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "shown"); notifyShellPrefs(); });
-    assert.ok(drawer.querySelector('[aria-label="Inspect full unrealized PnL amount: +$9,007,199,254,740,993.01"]'));
+    assert.ok(drawer.querySelector('[aria-label="Copy full unrealized PnL amount: +$9,007,199,254,740,993.01"]'));
   } finally { await page.dispose(); }
 });
 
@@ -461,7 +461,7 @@ test("portfolio separates sub-cent, zero and missing USD marks with exact inspec
     await page.click("Portfolio coins section");
     const rows = [...document.querySelectorAll("[data-workspace-portfolio]")];
     assert.match(rows[0]!.textContent!, /<\$0\.01/);
-    assert.ok(rows[0]!.querySelector('[aria-label="Inspect full KSTL USD value: $0.00000000000000000001"]'));
+    assert.ok(rows[0]!.querySelector('[aria-label="Copy full KSTL USD value: $0.00000000000000000001"]'));
     assert.match(rows[1]!.textContent!, /\$0\.00/);
     assert.doesNotMatch(rows[2]!.textContent!, /No fresh price|Unavailable/);
     assert.equal(rows[2]!.querySelector('[aria-label*="USD value"]'), null);

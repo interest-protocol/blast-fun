@@ -44,9 +44,12 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume.*Holders.*FDV.*\$53\.9K/);
-  // The board's row, in the board's order, with FDV last: Supply left it for the Tokenomics card.
-  assert.match(overview.textContent!, /Liquidity.*24h volume.*Buyers.*Holders.*Top.*FDV/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
+  // Liquidity, volume and holders ride the desktop header beside the cap; the row under the chart keeps the rest,
+  // with FDV last: Supply left it for the Tokenomics card.
+  assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^Liquidity.*24h volume.*Holders/);
+  assert.match(overview.textContent!, /^Buyers.*Top.*FDV/);
+  assert.doesNotMatch(overview.textContent!, /Liquidity|24h volume|Holders/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;
@@ -296,7 +299,7 @@ test("live fees separate the curve share from the projected pool share and its r
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -304,7 +307,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume.*FDV.*\$53\.9K/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture.*FDV.*\$53\.9K/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -320,7 +323,9 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // a dash in a cell that keeps its place; Holders, which the page's own read answers, stands. FDV
   // and Liquidity are gone entirely, being figures this state can never produce rather than ones
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
-  assert.equal(overview.textContent, "24h volume\u2014No figureBuyers\u2014No figureHolders212Top 10\u2014No figure");
+  // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212");
+  assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
@@ -372,7 +377,7 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*24h volume/);
+  assert.match(doc.body.textContent!, /Current pool price.*24h volume.*SUI.*Chart fixture/);
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
@@ -390,7 +395,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Chart fixture.*24h volume/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price.*24h volume.*TSUI.*Chart fixture/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
@@ -420,8 +425,9 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
+  // A charted desktop page carries the day's volume in its header, beside the cap.
   const overview = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
-    .querySelector('[aria-label="Market overview"]')!.textContent!;
+    .querySelector("[data-header-facts]")!.textContent!;
   seed(coin);
   assert.equal(marketVolume(coin).text, "$52.3K");
   assert.ok(overview().includes(`24h volume${marketVolume(coin).text}`), overview());
@@ -445,8 +451,9 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [each], missing: [], clock_ms: 1000, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1000, lag_ms: 0 }, pool_volumes: {} },
   );
+  // A charted desktop page carries the day's volume in its header, beside the cap.
   const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
-    .querySelector('[aria-label="Launch progress"]')!;
+    .querySelector("[data-header-facts]")!;
   const volume = () => [...progress().querySelectorAll("dt")].find((label) => label.textContent === "24h volume")?.parentElement;
   assert.equal(volume()?.dataset.timingState, "pending");
   seed(coin);

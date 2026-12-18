@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { z } from "zod";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
@@ -9,6 +10,9 @@ export function fetchWalletPage(address: string, signal?: AbortSignal) {
   return callSocialApi({ getAccessToken: async () => null, signal }, socialWalletPagePath(address), { method: "GET" },
     socialWalletPageSchema.refine((page) => page.address === address));
 }
+
+/** The answer as the browser's read parses it, so a server read can seed the same query. */
+export type WalletPageAnswer = z.infer<typeof socialWalletPageSchema>;
 
 /** The wallet page's one read, refreshed each minute; a failed read waits for Try again. */
 export function walletPageQuery(address: string) {

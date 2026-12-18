@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { bpsRatio } from "@blast/core/lib/bps.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { readablePrice } from "#web/lib/market-format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -148,10 +148,10 @@ function RaisedFigure({ sale, inline = false }: Readonly<{ sale: SocialPresaleDe
   const dollars = sale.quote_symbol.toUpperCase() === "USDC";
   const short = readableExact(parsed, sale.quote_decimals);
   return (
-    <InspectValue label="Raised" value={`${groupedExact(parsed, sale.quote_decimals)} ${sale.quote_symbol}`}>
+    <CopyValue label="Raised" value={`${groupedExact(parsed, sale.quote_decimals)} ${sale.quote_symbol}`}>
       {figure(dollars ? `$${short}` : short)}
       {dollars ? null : <span className={styles.raiseUnit}> {sale.quote_symbol}</span>}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -219,11 +219,11 @@ function SummaryPrice({
   if (price == null) return <span>price unavailable</span>;
   if (hidden) return <span>•••• {quoteSymbol} per {symbol}</span>;
   return (
-    <InspectValue
+    <CopyValue
       value={`${price} ${quoteSymbol} per ${symbol}`}
       label="Presale price"
     >
       {readablePrice(price)} {quoteSymbol} per {symbol}
-    </InspectValue>
+    </CopyValue>
   );
 }

@@ -314,7 +314,7 @@ test("refund recipient is separate and cannot cancel without verified key owners
   const { host } = await mountDetail(t, { wallet: otherWallet });
   assert.ok(
     host.querySelector(
-      `[aria-label="Inspect full beneficiary address: ${beneficiary}"]`,
+      `[aria-label="Copy full beneficiary address: ${beneficiary}"]`,
     ),
   );
   assert.doesNotMatch(
@@ -363,7 +363,7 @@ test("claim balances shorten decimals while inspection and review retain the exa
     },
   });
   const inspect = host.querySelector(
-    '[aria-label="Inspect full claimable amount: 123,456.123456789 TOKEN"]',
+    '[aria-label="Copy full claimable amount: 123,456.123456789 TOKEN"]',
   )!;
   assert.match(inspect.textContent!, /≈ 123,456\.12/);
   assert.doesNotMatch(inspect.textContent!, /123456789/);
@@ -376,7 +376,7 @@ test("claim balances shorten decimals while inspection and review retain the exa
   assert.match(review.textContent!, /123,456\.123456789/);
   assert.match(review.textContent!, /You receive/);
   assert.ok(review.querySelector('[aria-label="Close"]'));
-  assert.ok(review.querySelector(`[aria-label="Inspect full beneficiary address: ${beneficiary}"]`));
+  assert.ok(review.querySelector(`[aria-label="Copy full beneficiary address: ${beneficiary}"]`));
   assert.doesNotMatch(review.textContent!, /≈/);
 });
 
@@ -386,7 +386,7 @@ test("the primary balance and irrevocable policy are visible without opening met
     schedule: { ...baseSchedule, refund_recipient: null },
   });
   const amount = host.querySelector(
-    '[aria-label^="Inspect full claimable amount:"]',
+    '[aria-label^="Copy full claimable amount:"]',
   )!;
   assert.match(amount.textContent!, /≈ 10\.41M/);
   assert.doesNotMatch(amount.textContent!, /10,414,033/);
@@ -687,7 +687,7 @@ test("missing release data omits optional figures and chart while explaining the
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },
   });
   assert.ok(![...host.querySelectorAll("dt")].some(label => label.textContent === "Locked"));
-  assert.equal(host.querySelector('[aria-label^="Inspect full claimable amount:"]'), null);
+  assert.equal(host.querySelector('[aria-label^="Copy full claimable amount:"]'), null);
   assert.ok(![...host.querySelectorAll("h3")].some(heading => heading.textContent === "Release schedule"));
   assert.doesNotMatch(host.textContent!, /Release dates are unavailable|—/);
   assert.match(host.querySelector("#vesting-claim-explanation")!.textContent!, /release data is unavailable/);
@@ -743,7 +743,7 @@ test("one self-lock shows the full unlock once, keeps exact values and offers no
   assert.match(host.textContent!, /100%/);
   assert.doesNotMatch(host.textContent!, /Release schedule|View all|Next unlock|First release|Final release/);
   assert.equal(host.querySelector('progress, [aria-label^="Cumulative"]'), null);
-  assert.equal(host.querySelector('[aria-label="Inspect full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
+  assert.equal(host.querySelector('[aria-label="Copy full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
   assert.ok(host.querySelector('button[aria-label*="Copy creator and recipient address"]'));
   assert.ok([...host.querySelectorAll("button")].find(b => b.textContent === "Claim vested coins")?.disabled);
 });

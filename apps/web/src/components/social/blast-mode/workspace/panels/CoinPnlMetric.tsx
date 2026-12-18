@@ -1,7 +1,7 @@
 "use client";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinTypeIdentity } from "../panel-identities";
@@ -52,9 +52,9 @@ function PnlFigure({ result, value }: Readonly<{ result: NonNullable<ReturnType<
   const percent = shown.tone === "flat" ? shown.percent : result.percent;
   return (
     <span className={styles.pnl} data-direction={shown.tone}>
-      <InspectValue label="current unrealized PnL across linked wallets" value={`${result.amount}${result.percent ? ` (${result.percent})` : ""} · acquisition cost $${value.basis_usd}`}>
+      <CopyValue label="current unrealized PnL across linked wallets" value={`${result.amount}${result.percent ? ` (${result.percent})` : ""} · acquisition cost $${value.basis_usd}`}>
         {shown.amount}{percent && <span className={styles.pnlPercent}> {percent}</span>}
-      </InspectValue>
+      </CopyValue>
     </span>
   );
 }

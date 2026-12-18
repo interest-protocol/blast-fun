@@ -10,7 +10,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -90,9 +90,9 @@ function TokenAmount({
   const exact = `${atomsText(value, scale)} ${symbol}`;
   const short = `${formatAmountShort(value, scale)} ${symbol}`;
   return (
-    <InspectValue value={exact} label={label}>
+    <CopyValue value={exact} label={label}>
       {short}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -100,9 +100,9 @@ function HolderIdentity({ holder }: Readonly<{ holder: HomeHolder }>) {
   const actor = holder.actor;
   if (actor.type === "address") {
     return (
-      <InspectValue value={actor.address} label="holder wallet address">
+      <CopyValue value={actor.address} label="holder wallet address">
         {actor.short}
-      </InspectValue>
+      </CopyValue>
     );
   }
   return (
@@ -252,13 +252,13 @@ function PoolLiquidity({ usd, market, symbol }: Readonly<{ usd: string; market: 
   ] : [];
   return <dl className={cx("kv")}><div>
     <dt>Liquidity</dt>
-    <dd><InspectValue
+    <dd><CopyValue
       value={value}
       label="liquidity"
-      triggerLabel={`Inspect liquidity: ${value}`}
+      triggerLabel={`Copy liquidity: ${value}`}
       description={balances.map((balance) => balance.short).join(", ") || undefined}
       copyValue={[`$${usd}`, ...balances.map((balance) => balance.exact)].join("\n")}
-    >{value}</InspectValue></dd>
+    >{value}</CopyValue></dd>
   </div></dl>;
 }
 
@@ -317,7 +317,7 @@ type TerminalContent = CoinHeader & Readonly<{ overview: ReactNode; activity: Re
 
 function fdvFigure(fdv: string | null | undefined, loading: boolean) {
   if (fdv == null) return loading ? <SkeletonText>0000</SkeletonText> : null;
-  return <InspectValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</InspectValue>;
+  return <CopyValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</CopyValue>;
 }
 
 export function SaleMarketView({

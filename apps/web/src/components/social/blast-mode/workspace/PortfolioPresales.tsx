@@ -9,7 +9,7 @@ import { useEffect, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isValidStructTag } from "@mysten/sui/utils";
 import { RowsSkeleton } from "./RowsSkeleton";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden } from "../../profile/use-profile-data";
 import { positionView, rowMoney, type PositionView } from "../../profile/profile-model";
@@ -105,7 +105,7 @@ function PortfolioPresaleRow({ row, hidden, now, coins, referencesPending }: Rea
       <span className={styles.tile}><CoinMark coin={{ key: row.presale.presale_id, symbol: row.presale.symbol, iconUrl: row.presale.icon_url || null, round: true }} size={28} /></span>
       <span className={styles.text}>
         <span className={styles.t1}>
-          <InspectValue label={`${row.presale.symbol} presale identifier`} value={row.presale.presale_id}><strong>{row.presale.symbol}</strong></InspectValue>
+          <CopyValue label={`${row.presale.symbol} presale identifier`} value={row.presale.presale_id}><strong>{row.presale.symbol}</strong></CopyValue>
           {row.presale.verified_team ? <CoinVerifiedMark size="sm" /> : null}
         </span>
         <span className={styles.t2}><span className={styles.reason}>{positionState(row.status, row.presale.status, view)}</span></span>
@@ -115,7 +115,7 @@ function PortfolioPresaleRow({ row, hidden, now, coins, referencesPending }: Rea
           <span className={styles.figTop}>{figures.top}</span>
           <span className={styles.figSub} data-direction={figures.tone ?? undefined}>{figures.bottom}</span>
         </> : <>
-          <span className={styles.figTop}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${row.presale.symbol} exact commitment`} value={`${walletAmount(row.committed_atoms, row.presale.quote_decimals)} ${row.presale.quote_symbol}`}><span className={styles.mark}><QuoteMark symbol={row.presale.quote_symbol} /></span>{rowMoney(row.presale, row.committed_usd, row.committed_atoms)}</InspectValue>}</span>
+          <span className={styles.figTop}>{hidden ? HIDDEN_AMOUNT : <CopyValue label={`${row.presale.symbol} exact commitment`} value={`${walletAmount(row.committed_atoms, row.presale.quote_decimals)} ${row.presale.quote_symbol}`}><span className={styles.mark}><QuoteMark symbol={row.presale.quote_symbol} /></span>{rowMoney(row.presale, row.committed_usd, row.committed_atoms)}</CopyValue>}</span>
           {" "}<span className={styles.figSub}>committed</span>
         </>}
       </span>

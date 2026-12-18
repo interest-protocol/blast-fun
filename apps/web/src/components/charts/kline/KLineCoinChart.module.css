@@ -105,3 +105,7 @@
   z-index: 3;
 }
 .latest > * { box-shadow: var(--sh-pop); }
+
+/* Under the plot: the dev's vesting and transfers, and how many small trades the size filter left off. */
+.markerNotes { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-block-size: 1.75rem; }
+.hiddenTrades { display: inline-flex; align-items: center; gap: .25rem; margin: 0; color: var(--ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; }

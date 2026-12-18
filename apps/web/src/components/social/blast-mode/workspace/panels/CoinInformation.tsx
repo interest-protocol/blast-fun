@@ -1,5 +1,5 @@
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import type { HomeActivity } from "@blast/core/web/contracts/home.ts";
 import type { CoinAsset, CoinRecord } from "./coin-reads";
@@ -68,7 +68,7 @@ function ParticipantCount({ activity, loading, side }: Readonly<{
   const exact = count.toLocaleString("en-US");
   const compact = count.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
   if (exact === compact) return exact;
-  return <InspectValue label={side} value={exact}>{compact}</InspectValue>;
+  return <CopyValue label={side} value={exact}>{compact}</CopyValue>;
 }
 
 function CoinMetadata({ asset, coin, loading }: Readonly<{

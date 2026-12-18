@@ -303,3 +303,12 @@ test("reward rows keep the shared grid", () => {
   );
   assert.match(css, /\.panel \{ overflow: hidden; padding: 0 0 13px 54px; \}/);
 });
+
+test("an open coin's rounds never pan sideways: a round bleeds left only, into room its list makes", () => {
+  const css = readFileSync(new URL("./Rewards.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.section \.panel \.scroller \{ margin-left: -8px; padding-left: 8px; \}/);
+  const round = /\.section \.panel \.row\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.match(round, /margin-left: -8px;/);
+  assert.match(round, /padding: 6px 0 6px 8px;/);
+  assert.doesNotMatch(css, /\.row\.c \{[^}]*margin-(inline|right)/, "a round wider than its list scrolls sideways");
+});

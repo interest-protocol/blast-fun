@@ -146,7 +146,7 @@ test("the identity closes an elapsed open sale using the existing lifecycle dead
   const closed = document.querySelector('[data-notice="closed"]');
   assert.equal(closed?.textContent, "Closed 3 Oct ’26");
   assert.equal(closed?.querySelector("time")?.dateTime, "2026-10-03T17:59:59.999Z");
-  assert.equal(closed?.querySelector("button")?.getAttribute("aria-label"), "Inspect full presale closing time: 2026-10-03 17:59:59.999 UTC");
+  assert.equal(closed?.querySelector("button")?.getAttribute("aria-label"), "Copy full presale closing time: 2026-10-03 17:59:59.999 UTC");
   assert.equal(document.querySelector('[data-notice="settlement"]')?.textContent, "The result settles on chain shortly.");
 });
 

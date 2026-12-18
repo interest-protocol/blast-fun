@@ -12,7 +12,7 @@ export function TraderWallet({ address }: Readonly<{ address: string }>) {
   const explorer = useWalletExplorer(address);
   return <span className={styles.traderWallet}>
     <CopyAddress value={address} label="Wallet" copyLabel="Copy wallet address" />
-    <KitButtonLink href={walletPagePath(address)} size="xs" variant="text">Wallet page</KitButtonLink>
+    <KitButtonLink href={walletPagePath(address)} size="xs" variant="text">Profile</KitButtonLink>
     {explorer && <TransactionLink href={explorer.url} label={explorer.label} />}
   </span>;
 }
