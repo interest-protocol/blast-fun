@@ -9,7 +9,7 @@ const examples: KitExample[] = [
   { id: "asset-results-no-price", title: "PnL by coin: unpriced position", frame: "both", height: 120, render: () => <AssetResults assets={[
     { ...pnl.assets[0]!, basis_usd: null, total_usd: null, unrealized_usd: null },
     pnl.assets[1]!,
-  ]} /> },
+  ]} owner="kai" /> },
 ];
 
 export default examples;

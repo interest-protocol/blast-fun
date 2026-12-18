@@ -115,6 +115,16 @@ test("only the owner gets coin cards", async (t) => {
   assert.equal(coinRow(visitor, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
 });
 
+test("one unknown coin no longer hides the Card on the coins whose figures are known", async (t) => {
+  const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
+  const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const known = PROFILE_PNL.assets[0]!;
+  const unknown = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
+  const sheet = await openResults(await mount(<AssetResults assets={[known, unknown]} owner="kai" />, t));
+  assert.ok(coinRow(sheet, known.symbol)!.querySelector(`[aria-label="Coin card for ${known.symbol}"]`));
+  assert.equal(coinRow(sheet, unknown.symbol)!.querySelector('[aria-label^="Coin card"]'), null);
+});
+
 test("coin results keep verified zeroes and show a dash for unknown amounts", async (t) => {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
