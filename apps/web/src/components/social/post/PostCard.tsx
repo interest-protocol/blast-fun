@@ -274,6 +274,26 @@ function NewsLine({ body }: Readonly<{ body: PostBody }>) {
   return <p className={styles.sub}>{body.sub}{body.sub && closing ? " " : null}{closing}</p>;
 }
 
+/** The icons under a thesis; an item that renders nothing gets none. */
+function useThesisActions(post: PostView | null, onWhyDeleted: () => void) {
+  return usePostActions({
+    items: post ? postMenuItems(post) : [],
+    onWhyDeleted,
+    postId: post?.postId ?? "",
+    txDigest: post?.txDigest ?? null,
+    whyId: post?.whyId ?? null,
+  });
+}
+
+function verifiedOf(post: PostView) {
+  return post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true;
+}
+
+function ThesisCta({ item, nowMs, post }: Readonly<{ item: FeedItem; nowMs: number; post: PostView }>) {
+  if (post.cta?.kind === "buy") return <BuyCta cta={post.cta} />;
+  return post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
+}
+
 /**
  * Any feed item as a thesis (`ThesisPost`, the one thesis on every page): named commits, claims
  * and trades, anonymous big commits, calls and a presale's own news, with the rocket, Follow, the
@@ -296,13 +316,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
   });
   const moves = useCoinMoves(item.kind === "trade_buy");
   const post = postView(shown, viewer.callsign, moves);
-  const actions = usePostActions({
-    items: post ? postMenuItems(post) : [],
-    onWhyDeleted: () => why.set(null),
-    postId: post?.postId ?? "",
-    txDigest: post?.txDigest ?? null,
-    whyId: post?.whyId ?? null,
-  });
+  const actions = useThesisActions(post, () => why.set(null));
   if (!post) return null;
   const action = actionOf(post.body);
   const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
@@ -311,14 +325,13 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
       why.set(created);
     }} />
   ) : null;
-  const cta = post.cta?.kind === "buy" ? <BuyCta cta={post.cta} /> : post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
   return (
     <div className={clsx(styles.thesis, variant === "detail" && styles.detail)} data-entry-id={post.entryId} data-kind={item.kind}>
       <ThesisPost
         focusable
         avatar={<Lead post={post} />}
         author={<Author post={post} />}
-        verified={post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true}
+        verified={verifiedOf(post)}
         time={<Time nowMs={nowMs} post={post} />}
         tags={<Tags item={item} post={post} />}
         end={post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined}
@@ -339,7 +352,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
             <ThesisActions {...actions} />
           </>
         )}
-        buy={cta}
+        buy={<ThesisCta item={item} nowMs={nowMs} post={post} />}
       />
     </div>
   );
