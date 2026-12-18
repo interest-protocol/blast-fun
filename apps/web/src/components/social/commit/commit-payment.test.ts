@@ -9,10 +9,11 @@ import { FIXTURE_SUI, FIXTURE_USDC, fixtureRoutedQuote, fixtureTradeQuote, fixtu
 import { FEEL_HOLD_AMOUNTS_USD } from "#web/components/blast-feel/feel-hold.ts";
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { exactInRetry, exactOutAsk } from "../coins/pay-route";
+import { commitOffLine } from "@blast/core/web/contracts/commit.ts";
 import type { CommitBlastInput } from "./CommitPanel";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { createCommitQuotes } from "./commit-quote";
-import { HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, heldLadderUsd, heldQuoteCoin } from "./commit-input";
+import { HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, heldLadderUsd, heldQuoteCoin, holdOverCapText } from "./commit-input";
 import { paymentPreview, prepareCommitPayment, prepareLandingPayment } from "./commit-payment";
 import { commitSaleOf, commitViewerOf } from "./commit-view";
 import { judgeHeldBlast, sendHeldBlast } from "./use-held-blast";
@@ -59,7 +60,7 @@ test("held Blast routes from SUI exact-out: one atomic swap-and-USDC-purchase or
     assert.deepEqual([requests[0]!.amount_out, requests[0]!.amount_in], [exactOutAsk(100_000_000n, 50).toString(), undefined]);
     assert.equal(requests[0]!.amount_out, "100603017");
     // The sealed min_out (what lands) is the commitment, and covers the $100.
-    assert.deepEqual(sent, [{ payWith: "USDC", pay: 50.3015085, usd: 100.1, quote: 100.100001, why: "", swapQuoteId: "q1.fixture_route_50301508500", quoteAtoms: "100100001", paymentSymbol: "SUI" }]);
+    assert.deepEqual(sent, [{ payWith: "USDC", pay: 50.3015085, usd: 100.1, quote: 100.100001, why: "", swapQuoteId: "q1.fixture_route_50301508500", quoteAtoms: "100100001", paymentSymbol: "SUI", paymentAtoms: "50301508500", paymentDecimals: 9 }]);
     assert.ok(BigInt(sent[0]!.quoteAtoms!) >= 100_000_000n);
   } finally {
     kit.quotes.dispose();
@@ -133,6 +134,53 @@ test("a hold tries at most two quotes across its coins, and the sale's own refus
   } finally {
     closed.quotes.dispose();
   }
+});
+
+test("a hold at exactly the wallet's room refuses before any quote, in words that say why", async () => {
+  let asked = 0;
+  const capped = { ...facts, sale: { ...facts.sale!, walletCap: 100 } };
+  const kit = holdKit(async (request) => { asked += 1; return { status: "ok", httpStatus: 200, body: fixtureRoutedQuote(request, AT_TWO, { nowMs: STORY_NOW }) }; }, async () => capped);
+  try {
+    assert.deepEqual(await judgeHeldBlast(kit, TIDE.presaleId, 100, STORY_NOW), { refusal: holdOverCapText(100) });
+    assert.equal(asked, 0, "no quote is spent on a swap the cap would refuse");
+    assert.ok(!("refusal" in await judgeHeldBlast(kit, TIDE.presaleId, 50, STORY_NOW)));
+  } finally {
+    kit.quotes.dispose();
+  }
+});
+
+test("a quote that never answers ends at the per-quote cap, and no second coin starts once the budget is spent", async () => {
+  const rich = fixtureWallet("sponsored", { usdc: 0n });
+  const asked: string[] = [];
+  // The router hangs until the hold's own signal ends the request.
+  const kit = holdKit((request, signal) => {
+    asked.push(request.in_coin);
+    return new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  }, async () => ({ ...facts, wallet: rich }), walletCoinViews(rich));
+  const started = Date.now();
+  try {
+    // A 1.5 s release: the coins' budget is 0.5 s once the 1 s floor is kept, and the quote's cap is what is left.
+    const result = await judgeHeldBlast(kit, TIDE.presaleId, 100, STORY_NOW, 1_500);
+    assert.deepEqual(result, { refusal: "Couldn’t get a swap quote. Try again." });
+    assert.deepEqual(asked, [FIXTURE_SUI], "SUI's quote used the time; KSTL never started");
+    assert.ok(Date.now() - started < 2_500, `refused in ${Date.now() - started} ms`);
+  } finally {
+    kit.quotes.dispose();
+  }
+});
+
+test("a landing payment: the sale's own coin never swaps, a short-form coin type still matches, and a wallet short on the router's check is a balance refusal", async () => {
+  const funding = { ...input, typed: "50.3", why: "" };
+  const limits = { maxImpactBps: QUICK_COMMIT_MAX_IMPACT_BPS, quotesLeft: 2 };
+  let asked = 0;
+  const usdc = { ...sui, coinType: FIXTURE_USDC, symbol: "USDC", decimals: 6, atoms: 1_000_000_000n };
+  const counted: CommitKit["quotePayment"] = async (request, signal) => { asked += 1; return routed()(request, signal); };
+  assert.deepEqual(await prepareLandingPayment(funding, usdc, 100_000_000n, counted, () => STORY_NOW, limits), { refusal: commitOffLine(["swap_unavailable"]), kind: "route", quotes: 0 });
+  assert.equal(asked, 0);
+  const short: CommitKit["quotePayment"] = async (request) => ({ status: "ok", httpStatus: 200, body: { ...fixtureRoutedQuote(request, AT_TWO, { nowMs: STORY_NOW }), in_coin: "0x2::sui::SUI" } });
+  assert.ok("order" in await prepareLandingPayment(funding, sui, 100_000_000n, short, () => STORY_NOW, limits), "0x2::sui::SUI is SUI");
+  const refused: CommitKit["quotePayment"] = async (request) => ({ status: "ok", httpStatus: 200, body: { ...fixtureRoutedQuote(request, AT_TWO, { nowMs: STORY_NOW }), quote_id: null, offer_refused: "insufficient_balance" } });
+  assert.deepEqual(await prepareLandingPayment(funding, sui, 100_000_000n, refused, () => STORY_NOW, limits), { refusal: "Not enough to cover it", kind: "balance", quotes: 1 });
 });
 
 test("any held coin can pay into a sale quoted in a coin with no dollar rate: the swap's output is the commitment", async () => {

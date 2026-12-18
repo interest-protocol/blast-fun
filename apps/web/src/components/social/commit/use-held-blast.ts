@@ -12,7 +12,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 
 import type { WalletCoinView } from "../coins/coin-model";
 import { firstRoute, nothingCoversText, spendableAtoms, type PayNeed, type RouteAllowance, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
-import { commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, type HeldPayPlan, type HeldQuote } from "./commit-input";
+import { commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, holdOverCapText, type HeldPayPlan, type HeldQuote } from "./commit-input";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import { commitFactsAt, commitQuoteUsd, sourceThroughName } from "./commit-view";
@@ -156,7 +156,7 @@ async function readHeldCoins(kit: HeldKit, facts: CommitFacts): Promise<readonly
 async function warmHeldPayment(kit: HeldKit, presaleId: string): Promise<void> {
   const funding = await readHeldQuote(kit, presaleId, Date.now);
   const top = FEEL_HOLD_AMOUNTS_USD.at(-1);
-  if (funding && top !== undefined && heldPayPlan(funding.facts, top, funding.quote, undefined).pay === "unread") await readHeldCoins(kit, funding.facts);
+  if (funding && top !== undefined && heldPayPlan(funding.facts, top, funding.quote, undefined, Date.now()).pay === "unread") await readHeldCoins(kit, funding.facts);
 }
 
 /** The ladder's bound from cached reads only (`heldLadderUsd`); null while any of them is unread. */
@@ -173,10 +173,13 @@ export function heldAvailableUsd(kit: HeldKit, presaleId: string, nowMs: number)
   }
   const metadata = commitQuoteUsd(facts.sale, facts.viewer) === null ? kit.paymentCoin?.peek(type) ?? undefined : undefined;
   const coins = !kit.walletCoins ? [] : address ? kit.walletCoins.peek(address) ?? undefined : undefined;
-  return heldLadderUsd(facts, heldQuoteCoin(facts, exact, metadata), coins, FEEL_HOLD_AMOUNTS_USD);
+  return heldLadderUsd(facts, heldQuoteCoin(facts, exact, metadata), coins, FEEL_HOLD_AMOUNTS_USD, nowMs);
 }
 
-/** A routed coin's exact balance, read again at the release; what it can spend keeps SUI's gas reserve. */
+/**
+ * A routed coin's exact balance, read again at the release; what it can spend keeps SUI's gas reserve.
+ * These exact reads (and `readHeldQuote`'s) run under the balance reader's own limits, outside the release's 8 s quote budget.
+ */
 async function exactRouteCoin(kit: HeldKit, facts: CommitFacts, coin: WalletCoinView): Promise<WalletCoinView | null> {
   let atoms = coin.atoms;
   if (kit.inputBalance) {
@@ -224,11 +227,11 @@ function routeAttempt(kit: HeldKit, facts: CommitFacts, need: PayNeed, amountUsd
 }
 
 /** The plan once the wallet's other coins are read, which happens only when the sale's coin is short; null: unreadable. */
-async function readHeldPlan(kit: HeldKit, { facts, quote }: HeldFunding, amountUsd: number): Promise<HeldPayPlan | null> {
-  const plan = heldPayPlan(facts, amountUsd, quote, undefined);
+async function readHeldPlan(kit: HeldKit, { facts, quote }: HeldFunding, amountUsd: number, nowMs: number): Promise<HeldPayPlan | null> {
+  const plan = heldPayPlan(facts, amountUsd, quote, undefined, nowMs);
   if (plan.pay !== "unread") return plan;
   const coins = await readHeldCoins(kit, facts);
-  return coins === null ? null : heldPayPlan(facts, amountUsd, quote, coins);
+  return coins === null ? null : heldPayPlan(facts, amountUsd, quote, coins, nowMs);
 }
 
 /**
@@ -252,7 +255,7 @@ export async function judgeHeldBlast(
   const { facts, quote } = funding;
   const saleRefusal = heldSaleRefusal(facts, amountUsd, quote, now());
   if (saleRefusal !== null) return { refusal: saleRefusal };
-  const plan = await readHeldPlan(kit, funding, amountUsd);
+  const plan = await readHeldPlan(kit, funding, amountUsd, now());
   if (plan === null) return unreadable;
   switch (plan.pay) {
     case "direct": {
@@ -266,6 +269,8 @@ export async function judgeHeldBlast(
     }
     case "none":
       return { refusal: nothingCoversText(plan.need, plan.most), addFunds: true };
+    case "overCap":
+      return { refusal: holdOverCapText(plan.limitUsd) };
     default:
       return { refusal: HOLD_VALUE_UNKNOWN };
   }

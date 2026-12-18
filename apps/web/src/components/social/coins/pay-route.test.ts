@@ -68,9 +68,19 @@ test("SUI that covers only by eating the reserve is skipped; the next coin pays"
 
 test("a single coin must cover it; two that only cover together are not combined", () => {
   assert.deepEqual(routeCandidates([sui(2), deep(30)], NEED_USDC, 100), []);
-  // DEEP gives $6; SUI gives $4.95 once its reserve stays.
-  assert.deepEqual(mostRoutable([sui(2), deep(30)], USDC_COIN_TYPE), { usd: 6, symbol: "DEEP" });
-  assert.deepEqual(mostRoutable([sui(2)], USDC_COIN_TYPE), { usd: (2_000_000_000 - Number(SUI_FEE_RESERVE_ATOMS)) / 1e9 * 2.5, symbol: "SUI" });
+  // DEEP gives $6 and SUI $4.95 once its reserve stays; each less the 1% buffer, floored to cents.
+  assert.deepEqual(mostRoutable([sui(2), deep(30)], USDC_COIN_TYPE, 100), { usd: 5.94, symbol: "DEEP" });
+  assert.deepEqual(mostRoutable([sui(2)], USDC_COIN_TYPE, 100), { usd: 4.9, symbol: "SUI" });
+});
+
+test("when nothing covers, Most reads below the need: it takes the same buffer the candidates do", () => {
+  // 4.036 SUI keeps 4.016 to spend: $10.04, over the $10 asked, yet short of $10 grown 1%.
+  const close = [sui(4.036)];
+  assert.deepEqual(routeCandidates(close, NEED_USDC, 100), []);
+  const most = mostRoutable(close, USDC_COIN_TYPE, 100)!;
+  assert.equal(most.usd, 9.93);
+  assert.ok(most.usd < NEED_USDC.usd!);
+  assert.equal(nothingCoversText(NEED_USDC, most), "No single coin covers $10.00. Most: $9.93 in SUI. Nothing was sent.");
 });
 
 test("an unpriced need has no candidates", () => {
@@ -79,7 +89,11 @@ test("an unpriced need has no candidates", () => {
 
 test("the words state the figures", () => {
   assert.equal(routedPaidText({ atoms: 25_000_000_000n, decimals: 9, symbol: "SUI" }, { atoms: 50_120_000n, decimals: 6, symbol: "USDC" }), "25\u00a0SUI → 50.12\u00a0USDC");
-  assert.equal(nothingCoversText(NEED_USDC, { usd: 8.1, symbol: "SUI" }), "No single coin covers 10\u00a0USDC ($10.00). Most: $8.10 in SUI. Nothing was sent.");
+  // A dollar coin whose amount prints as its dollars says it once; any other coin, or a mismatch, keeps both.
+  assert.equal(nothingCoversText(NEED_USDC, { usd: 8.1, symbol: "SUI" }), "No single coin covers $10.00. Most: $8.10 in SUI. Nothing was sent.");
+  assert.equal(nothingCoversText({ ...NEED_USDC, atoms: 10_000_001n }, null), "No single coin covers $10.00. Nothing was sent.");
+  assert.equal(nothingCoversText({ ...NEED_USDC, usd: 9.98 }, null), "No single coin covers 10\u00a0USDC ($9.98). Nothing was sent.");
+  assert.equal(nothingCoversText({ coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9, atoms: 4_000_000_000n, usd: 10 }, null), "No single coin covers 4\u00a0SUI ($10.00). Nothing was sent.");
   assert.equal(nothingCoversText({ ...NEED_USDC, usd: null }, null), "No single coin covers 10\u00a0USDC. Nothing was sent.");
   assert.equal(routeImpactRefusal(420, 300, "DEEP"), "Paying with DEEP moves its price 4.2%, over the 3% limit. Nothing was sent.");
   assert.equal(routeImpactRefusal(300, 300, "DEEP"), null);
@@ -161,4 +175,10 @@ test("firstRoute counts the quotes each try used: a short balance is free, a nea
   assert.deepEqual(tried, ["SUI", "USDC"]);
   assert.deepEqual(allowances, [2, 2]);
   assert.deepEqual(result, { refusal: "retried USDC" });
+});
+
+test("a routed payment's words round its ragged amounts; the explorer keeps the exact figures", () => {
+  assert.equal(routedPaidText({ atoms: 23_538_446_844n, decimals: 9, symbol: "SUI" }, { atoms: 50_050_002n, decimals: 6, symbol: "USDC" }), "23.54\u00a0SUI → 50.05\u00a0USDC");
+  assert.equal(routedPaidText({ atoms: 18_400_123_456_789n, decimals: 9, symbol: "WAL" }, { atoms: 4_200n, decimals: 6, symbol: "USDC" }), "18,400\u00a0WAL → 0.0042\u00a0USDC");
+  assert.equal(routedPaidText({ atoms: 50n, decimals: 6, symbol: "DEEP" }, { atoms: 2_100_000_000_000_000n, decimals: 9, symbol: "LUMN" }), "<0.0001\u00a0DEEP → 2.1M\u00a0LUMN");
 });

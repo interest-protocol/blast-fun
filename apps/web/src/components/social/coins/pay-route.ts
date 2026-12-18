@@ -12,7 +12,7 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { atomsGrouped } from "@blast/core/web/format.ts";
+import { compareExact, exactAtoms, groupedExact, qtyExact, ZERO_EXACT, type Exact } from "@blast/core/web/exact-amount.ts";
 
 import { amountWith, SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "./coin-model";
 
@@ -133,12 +133,17 @@ export function routeCandidates(coins: readonly WalletCoinView[], need: PayNeed,
     || (normalizeStructTag(a.coin.coinType) < normalizeStructTag(b.coin.coinType) ? -1 : 1));
 }
 
-/** The single coin that could route the most dollars toward `needType`, for the refusal's "Most:". */
-export function mostRoutable(coins: readonly WalletCoinView[], needType: string, spentSui = 0n): Readonly<{ usd: number; symbol: string }> | null {
+/**
+ * The single coin that could route the most dollars toward `needType`, for the refusal's "Most:":
+ * what it can spend, less the same `bufferBps` `routeCandidates` grows the need by, floored to
+ * cents. So when no coin covers a need, "Most" always reads below it.
+ */
+export function mostRoutable(coins: readonly WalletCoinView[], needType: string, bufferBps: number, spentSui = 0n): Readonly<{ usd: number; symbol: string }> | null {
   let best: Readonly<{ usd: number; symbol: string }> | null = null;
   for (const coin of coins) {
     if (sameCoinType(coin.coinType, needType) || !canTrade(coin) || coin.price === null || !(coin.price > 0)) continue;
-    const usd = (Number(spendableAtoms(coin, spentSui)) / 10 ** coin.decimals) * coin.price;
+    const gross = (Number(spendableAtoms(coin, spentSui)) / 10 ** coin.decimals) * coin.price;
+    const usd = Math.floor(gross * (1 - bufferBps / 10_000) * 100) / 100;
     if (usd > 0 && (best === null || usd > best.usd)) best = { usd, symbol: coin.symbol };
   }
   return best;
@@ -146,9 +151,22 @@ export function mostRoutable(coins: readonly WalletCoinView[], needType: string,
 
 const dollars = (usd: number) => `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** An exact amount of a coin as a confirmation says it: `1,212.4 USDC`. */
+const CENT: Exact = { n: 1n, scale: 2 };
+const TEN_THOUSANDTH: Exact = { n: 1n, scale: 4 };
+
+/**
+ * A coin amount as a confirmation prints it, from its atoms, rounded as `coinQuantity` rounds:
+ * `23.54`, `18,400`, `2.1M`, `0.0042`, `<0.0001`. The explorer keeps the exact figures.
+ */
+function quantityText(atoms: bigint, decimals: number): string {
+  const value = exactAtoms(atoms, decimals) ?? ZERO_EXACT;
+  if (value.n === 0n || compareExact(value, CENT) >= 0) return qtyExact(value);
+  return compareExact(value, TEN_THOUSANDTH) < 0 ? "<0.0001" : groupedExact(value, 4);
+}
+
+/** An amount of a coin as a confirmation says it: `23.54 SUI`, `1,212.4 USDC`. */
 export function amountWithSymbol(atoms: bigint, decimals: number, symbol: string): string {
-  return amountWith(atomsGrouped(atoms, decimals), symbol);
+  return amountWith(quantityText(atoms, decimals), symbol);
 }
 
 type Amount = Readonly<{ atoms: bigint; decimals: number; symbol: string }>;
@@ -160,10 +178,17 @@ export function routedPaidText(paid: Amount, landed: Amount): string {
 
 /** No single coin covers the payment: what it needed, and the most one coin could give. */
 export function nothingCoversText(need: PayNeed, most: Readonly<{ usd: number; symbol: string }> | null): string {
-  const asked = amountWithSymbol(need.atoms, need.decimals, need.symbol);
-  const value = need.usd === null ? "" : ` (${dollars(need.usd)})`;
   const tail = most ? ` Most: ${dollars(most.usd)} in ${most.symbol}.` : "";
-  return `No single coin covers ${asked}${value}.${tail} Nothing was sent.`;
+  return `No single coin covers ${neededText(need)}.${tail} Nothing was sent.`;
+}
+
+/** `10 SUI ($34.20)`; a dollar coin whose amount prints as its dollars says it once: `$50.00`. */
+function neededText(need: PayNeed): string {
+  const asked = amountWithSymbol(need.atoms, need.decimals, need.symbol);
+  if (need.usd === null) return asked;
+  const value = dollars(need.usd);
+  const units = Number(need.atoms) / 10 ** need.decimals;
+  return sameCoinType(need.coinType, USDC_COIN_TYPE) && dollars(units) === value ? value : `${asked} (${value})`;
 }
 
 /** A routed quote's impact as a no-confirm path judges it: null when it may go, else the refusal with its figures. */

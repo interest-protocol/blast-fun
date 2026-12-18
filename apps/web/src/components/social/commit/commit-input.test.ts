@@ -5,7 +5,7 @@ import { KAI, STORY_NOW, TIDE, tideFacts } from "../../../../test/fixtures/socia
 import { FIXTURE_SUI, FIXTURE_USDC, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { SUI_FEE_RESERVE_ATOMS, walletCoinViews } from "../coins/coin-model";
 import { grossUp, nothingCoversText, payAtoms } from "../coins/pay-route";
-import { commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_ROUTE_BUFFER_BPS } from "./commit-input";
+import { commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, holdOverCapText, HOLD_ROUTE_BUFFER_BPS } from "./commit-input";
 
 const RUNGS = [50, 100, 500, 1000];
 /** Kai with no USDC: SUI ($1,410), KSTL ($1,260) and LUMN ($130) can each route into a USDC sale. */
@@ -56,12 +56,29 @@ test("nothing covers it: no route, and the refusal names the largest single coin
   assert.equal(plan.pay, "none");
   assert.ok(plan.pay === "none" && plan.most);
   assert.equal(plan.most.symbol, "SUI");
-  // SUI's figure keeps its gas reserve: 412.36 SUI at $3.42.
-  assert.equal(nothingCoversText(plan.need, plan.most), "No single coin covers 1,500\u00a0USDC ($1,500.00). Most: $1,410.27 in SUI. Nothing was sent.");
+  // SUI's figure keeps its gas reserve (412.36 SUI at $3.42 is $1,410.27) and takes the route's 0.8%, so it reads below the need.
+  assert.equal(nothingCoversText(plan.need, plan.most), "No single coin covers $1,500.00. Most: $1,398.98 in SUI. Nothing was sent.");
   const own = tideFacts({ viewer: { usdc: 60 } });
   const short = heldPayPlan(own, 100, heldQuoteCoin(own)!, []);
   assert.ok(short.pay === "none");
   assert.deepEqual(short.most, { usd: 60, symbol: "USDC" }, "the sale's own coin counts when it is the largest");
+});
+
+test("a routed hold that would fill the wallet's room exactly stops below it: exact-out lands a little over", () => {
+  const { facts: open, coins } = broke();
+  // The rungs sit on round caps: $100 of room, and a swap for $100 lands about 100.1.
+  const facts = { ...open, sale: { ...open.sale!, walletCap: 100 } };
+  const quote = heldQuoteCoin(facts)!;
+  assert.deepEqual(heldPayPlan(facts, 100, quote, coins), { pay: "overCap", limitUsd: 100 });
+  assert.equal(heldPayPlan(facts, 50, quote, coins).pay, "routed", "half the room leaves the swap space to land");
+  assert.equal(heldLadderUsd(facts, quote, coins, RUNGS), 50, "the ladder stops below the rung it couldn't land");
+  assert.equal(holdOverCapText(100), "A swap lands slightly over this sale’s $100 wallet limit. Hold for less or use the commit window. Nothing was sent.");
+  // Room is what is left: $60 committed of $160 leaves $100, and the words name the limit.
+  const partly = { ...facts, sale: { ...facts.sale, walletCap: 160 }, viewer: { ...facts.viewer, committed: 60 } };
+  assert.deepEqual(heldPayPlan(partly, 100, heldQuoteCoin(partly)!, coins), { pay: "overCap", limitUsd: 160 });
+  // The sale's own coin pays exactly, so it may fill the room to the atom.
+  const own = { ...tideFacts({ viewer: { usdc: 500 } }), sale: { ...TIDE, walletCap: 100 } };
+  assert.equal(heldPayPlan(own, 100, heldQuoteCoin(own)!, []).pay, "direct");
 });
 
 test("a coin already in the sale's coin never routes into itself, and an unpriced or untradable coin never routes", () => {

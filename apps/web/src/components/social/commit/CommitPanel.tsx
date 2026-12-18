@@ -67,6 +67,9 @@ export type CommitBlastInput = Readonly<{
   swapQuoteId?: string;
   quoteAtoms?: string;
   paymentSymbol?: string;
+  /** A routed payment's exact input, the swap quote's `amount_in`, in the paying coin's atoms. */
+  paymentAtoms?: string;
+  paymentDecimals?: number;
 }>;
 
 export type CommitDraft = Readonly<{ coinType: string; amount: string; why: string; paymentCoin?: WalletCoinView }>;

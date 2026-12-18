@@ -79,13 +79,13 @@ test("a homepage presale purchase confirms success through the real shell host, 
   });
   assert.equal(confirmed, true, "a visible purchase receives its persistent receipt");
   assert.equal(sonner.getToasts().length, before + 2, "each confirmed purchase shows one toast");
-  // A routed purchase says what left the wallet and what landed: the sealed min_out, not the amount asked.
-  await host.send(facts, { ...input, payWith: "TSUI", pay: 25, quote: 50, quoteAtoms: "50120000000", swapQuoteId: "q1.route", paymentSymbol: "SUI" }, { source: { entryId: "post", through: "Mira" } });
+  // A routed purchase says what left the wallet and what landed (the sealed min_out), from their atoms, rounded to read.
+  await host.send(facts, { ...input, payWith: "TSUI", pay: 23.538446844, quote: 50.050002345, quoteAtoms: "50050002345", swapQuoteId: "q1.route", paymentSymbol: "SUI", paymentAtoms: "23538446844", paymentDecimals: 9 }, { source: { entryId: "post", through: "Mira" } });
   assert.equal(sonner.getToasts().length, before + 3);
   const routedToast = sonner.getToasts().at(-1)!;
   assert.ok("jsx" in routedToast);
   const routed = renderToStaticMarkup(routedToast.jsx).replaceAll("&nbsp;", "\u00a0");
-  assert.match(routed, /Paid 25\u00a0SUI → 50\.12\u00a0TSUI · ALON presale · through Mira’s thesis/);
+  assert.match(routed, /Paid 23\.54\u00a0SUI → 50\.05\u00a0TSUI · ALON presale · through Mira’s thesis/);
   const refused = await host.send({ ...facts, blockers: ["presale_not_deployed"] }, input);
   assert.equal(refused.status, "refused");
   assert.equal(sonner.getToasts().length, before + 3, "a refusal must not show success");

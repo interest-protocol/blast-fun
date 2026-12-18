@@ -5,7 +5,7 @@ import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type SocialTr
 import { commitAmounts, commitRefusal, type CommitInput, type CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 
 import { PUBLIC_BASE_COINS, type WalletCoinView } from "../coins/coin-model";
-import { exactInRetry, exactOutAsk, routeImpactRefusal } from "../coins/pay-route";
+import { exactInRetry, exactOutAsk, routeImpactRefusal, sameCoinType } from "../coins/pay-route";
 import type { TradeQuoteRequester } from "../trades/trades-client.ts";
 import { tradeSide } from "../trade/trade-ticket.ts";
 import { isOffered } from "../trades/trade-quote-view";
@@ -23,7 +23,7 @@ export function saleQuoteCoin(sale: CommitSale, coins: readonly WalletCoinView[]
 
 /** True when paying with `coin` swaps it into the sale's quote coin first; one coin pays for one purchase. */
 export function routedPayment(sale: CommitSale, coin: WalletCoinView): boolean {
-  return coin.coinType !== saleQuoteCoin(sale).coinType;
+  return !sameCoinType(coin.coinType, saleQuoteCoin(sale).coinType);
 }
 
 /** The symbol a purchase pays in: the sale's own name for its quote coin, else the chosen coin's. */
@@ -39,7 +39,7 @@ export function fundedPaymentInput(input: CommitInput, atoms: string | null, dec
 
 function matchesPayment(input: CommitInput, coin: WalletCoinView, quote: SocialTradeQuote, nowMs: number): boolean {
   return isOffered(quote, nowMs) && quote.unavailable_reason === null && quote.offer_refused === null &&
-    quote.in_coin === coin.coinType && quote.out_coin === saleQuoteCoin(input.sale).coinType &&
+    sameCoinType(quote.in_coin, coin.coinType) && sameCoinType(quote.out_coin, saleQuoteCoin(input.sale).coinType) &&
     quote.side === tradeSide(quote.in_coin, quote.out_coin) && quote.slippage_bps === SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS &&
     quote.amount_in === parseAtoms(input.typed, coin.decimals)?.toString() && quote.min_out !== null && BigInt(quote.min_out) > 0n;
 }
@@ -98,7 +98,7 @@ async function routedPaymentQuote(input: CommitInput, coin: WalletCoinView, read
 function paymentOrder(input: CommitInput, coin: WalletCoinView, funded: CommitInput, quote: SocialTradeQuote | null): CommitBlastInput {
   const amounts = commitAmounts(funded);
   return { payWith: funded.sale.quoteCoin, pay: quote ? Number(input.typed) : amounts.pay, quote: amounts.quote, usd: amounts.usd, why: funded.why.trim(),
-    ...(quote ? { swapQuoteId: quote.quote_id!, quoteAtoms: quote.min_out!, paymentSymbol: coin.symbol } : {}) };
+    ...(quote ? { swapQuoteId: quote.quote_id!, quoteAtoms: quote.min_out!, paymentSymbol: coin.symbol, paymentAtoms: quote.amount_in!, paymentDecimals: coin.decimals } : {}) };
 }
 
 /**
@@ -135,7 +135,9 @@ export type LandedPayment = (Readonly<{ input: CommitInput; order: CommitBlastIn
 function landingCheck(quote: SocialTradeQuote | PaymentRefusal, input: CommitInput, coin: WalletCoinView, need: bigint, maxImpactBps: number, nowMs: number): SocialTradeQuote | PaymentRefusal | "short" {
   if ("refusal" in quote) return quote;
   const outType = saleQuoteCoin(input.sale).coinType;
-  if (!isOffered(quote, nowMs) || quote.unavailable_reason !== null || quote.offer_refused !== null || quote.in_coin !== coin.coinType || quote.out_coin !== outType ||
+  // The router says the wallet holds less than the swap's input: another coin may still pay.
+  if (quote.offer_refused === "insufficient_balance") return { refusal: "Not enough to cover it", kind: "balance" };
+  if (!isOffered(quote, nowMs) || quote.unavailable_reason !== null || quote.offer_refused !== null || !sameCoinType(quote.in_coin, coin.coinType) || !sameCoinType(quote.out_coin, outType) ||
     quote.side !== tradeSide(quote.in_coin, quote.out_coin) || quote.slippage_bps !== SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS ||
     !(BigInt(quote.amount_in ?? "0") > 0n) || !(BigInt(quote.amount_out ?? "0") > 0n) || !(BigInt(quote.min_out ?? "0") > 0n)) return SWAP_UNAVAILABLE();
   if (BigInt(quote.amount_in!) > coin.atoms) return { refusal: "Not enough to cover it", kind: "balance" };
@@ -163,6 +165,8 @@ export async function prepareLandingPayment(
   now: () => number,
   limits: Readonly<{ maxImpactBps: number; quotesLeft: number; signal?: AbortSignal }>,
 ): Promise<LandedPayment> {
+  // Only another coin lands through a swap; the sale's own coin pays directly (`prepareCommitPayment`).
+  if (!routedPayment(input.sale, coin)) return { ...SWAP_UNAVAILABLE(), quotes: 0 };
   const current = { ...input, nowMs: now() };
   const initialRefusal = commitRefusal(current);
   // Before the quote the amount is in the pay coin: the sale's bounds wait for the funded commitment.

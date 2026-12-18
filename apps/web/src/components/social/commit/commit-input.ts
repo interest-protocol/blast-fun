@@ -2,7 +2,7 @@ import { BLAST_TRADE_FEE_ESTIMATE_RATE } from "@blast/core/lib/blast-trade-fee.t
 import { commitOffLine } from "@blast/core/web/contracts/commit.ts";
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
 import { atomsText, atomsValue } from "@blast/core/web/format.ts";
-import { capLabel, commitRefusal, minimumLabel, payBalance, toAtoms, USED_ALLOCATION_MESSAGE, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
+import { capLabel, commitRefusal, minimumLabel, payBalance, toAtoms, USED_ALLOCATION_MESSAGE, walletRoom, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
 
 import { maxWithdrawAtoms, walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { mostRoutable, payAtoms, routeCandidates, type PayNeed, type RouteCandidate } from "../coins/pay-route";
@@ -47,6 +47,12 @@ export type HeldPayPlan =
   | Readonly<{ pay: "routed"; need: PayNeed; routes: readonly RouteCandidate[] }>
   /** No single coin covers `need`; `most` is the largest one, for the refusal. */
   | Readonly<{ pay: "none"; need: PayNeed; most: Readonly<{ usd: number; symbol: string }> | null }>
+  /**
+   * A coin covers it, but the wallet's room in the sale is too tight for a swap: an exact-out
+   * route lands a little over its need (`exactOutAsk`), which the cap would refuse.
+   * `limitUsd` is the wallet's limit in dollars, for the words.
+   */
+  | Readonly<{ pay: "overCap"; limitUsd: number }>
   /** The sale's coin is short and the wallet's other coins are not read yet. */
   | Readonly<{ pay: "unread" }>
   /** The sale's coin is short and has no dollar rate, so no swap into it can be sized or checked. */
@@ -57,20 +63,35 @@ export type HeldPayPlan =
  * coin the sale needs): the sale's own coin when it covers it; otherwise one
  * wallet coin swapped into it in the same transaction, sized so the whole
  * amount lands. Coins are never combined. `walletCoins` undefined: not read yet.
+ * `nowMs` reads the wallet's cap as the sale has it then.
  */
-export function heldPayPlan(facts: CommitFacts, amountUsd: number, quote: HeldQuote, walletCoins: readonly WalletCoinView[] | undefined): HeldPayPlan {
+export function heldPayPlan(facts: CommitFacts, amountUsd: number, quote: HeldQuote, walletCoins: readonly WalletCoinView[] | undefined, nowMs: number = Date.now()): HeldPayPlan {
   const direct = payAtoms(amountUsd, quote.usd, quote.coin.decimals);
   if (direct !== null && direct <= quote.coin.atoms) return { pay: "direct", coin: quote.coin, atoms: direct };
   const rate = facts.sale === null ? null : commitQuoteUsd(facts.sale, facts.viewer);
   const atoms = payAtoms(amountUsd, rate, quote.coin.decimals);
-  if (atoms === null || facts.sale === null) return { pay: "unvalued" };
+  if (atoms === null || rate === null || facts.sale === null) return { pay: "unvalued" };
   if (walletCoins === undefined) return { pay: "unread" };
   const need: PayNeed = { coinType: quote.coin.coinType, symbol: facts.sale.quoteCoin, decimals: quote.coin.decimals, atoms, usd: amountUsd };
   const routes = routeCandidates(walletCoins, need, HOLD_ROUTE_BUFFER_BPS);
-  if (routes.length > 0) return { pay: "routed", need, routes };
-  const routed = mostRoutable(walletCoins, need.coinType);
-  const own = quote.usd === null ? 0 : quote.coin.amount * quote.usd;
+  if (routes.length > 0) {
+    const room = walletRoom(facts.sale, facts.viewer, nowMs);
+    if (room !== null && overLands(atoms) > toAtoms(room, quote.coin.decimals)) return { pay: "overCap", limitUsd: (room + facts.viewer.committed) * rate };
+    return { pay: "routed", need, routes };
+  }
+  const routed = mostRoutable(walletCoins, need.coinType, HOLD_ROUTE_BUFFER_BPS);
+  // Floored to cents like the routed figure, so "Most" never rounds up to the amount asked.
+  const own = quote.usd === null ? 0 : Math.floor(quote.coin.amount * quote.usd * 100) / 100;
   return { pay: "none", need, most: own > (routed?.usd ?? 0) ? { usd: own, symbol: need.symbol } : routed };
+}
+
+/** The most an exact-out route may land for `need`: its 10 bps of re-route drift and a couple of atoms over. */
+const overLands = (need: bigint) => (need * 1_001n + 999n) / 1_000n + 2n;
+
+/** The release's words for `overCap`. */
+export function holdOverCapText(limitUsd: number): string {
+  const limit = `$${limitUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return `A swap lands slightly over this sale’s ${limit} wallet limit. Hold for less or use the commit window. Nothing was sent.`;
 }
 
 /**
@@ -78,13 +99,13 @@ export function heldPayPlan(facts: CommitFacts, amountUsd: number, quote: HeldQu
  * check. Null while it cannot say: the sale's coin is short of a rung and the
  * wallet's other coins are unread, or the sale's coin has no dollar rate.
  */
-export function heldLadderUsd(facts: CommitFacts, quote: HeldQuote | null, walletCoins: readonly WalletCoinView[] | undefined, rungs: readonly number[]): number | null {
+export function heldLadderUsd(facts: CommitFacts, quote: HeldQuote | null, walletCoins: readonly WalletCoinView[] | undefined, rungs: readonly number[], nowMs: number = Date.now()): number | null {
   if (quote === null) return null;
   let reach = 0;
   for (const rung of rungs) {
-    const { pay } = heldPayPlan(facts, rung, quote, walletCoins);
+    const { pay } = heldPayPlan(facts, rung, quote, walletCoins, nowMs);
     if (pay === "unread" || pay === "unvalued") return null;
-    if (pay === "none") break;
+    if (pay === "none" || pay === "overCap") break;
     reach = rung;
   }
   return reach;

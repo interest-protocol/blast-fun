@@ -13,7 +13,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { exactNumber } from "@blast/core/web/exact-amount.ts";
 import { useFeelSound } from "#web/components/blast-feel/index.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -482,18 +481,20 @@ function signerForWallet(wallet: SocialWallet | null, readEmbedded: (address: st
 /**
  * The success toast's line: what went in, to which sale, through whose post.
  * A routed purchase says what left the wallet and what landed, the sealed
- * commitment ("Paid 25 SUI → 50 USDC · PEPE presale", `routedPaidText`).
+ * commitment, from their atoms and rounded for reading ("Paid 23.54 SUI →
+ * 50.05 USDC · PEPE presale", `routedPaidText`); the explorer link has the
+ * exact figures.
  */
 export function contributionSub(
   receipt: ContributionReceipt,
   through: string | null,
-  input: Pick<CommitBlastInput, "pay" | "swapQuoteId" | "paymentSymbol">,
+  input: Pick<CommitBlastInput, "swapQuoteId" | "paymentSymbol" | "paymentAtoms" | "paymentDecimals">,
   landed: Readonly<{ atoms: bigint; decimals: number }>,
 ): string {
   const credit = through ? ` · through ${through}’s thesis` : "";
-  const paid = input.swapQuoteId && input.paymentSymbol ? exactNumber(input.pay) : null;
-  if (!paid || !input.paymentSymbol) return `${receipt.amount} ${receipt.currency} to the ${receipt.symbol} presale${credit}`;
-  const text = routedPaidText({ atoms: paid.n, decimals: paid.scale, symbol: input.paymentSymbol }, { ...landed, symbol: receipt.currency });
+  const { swapQuoteId, paymentSymbol, paymentAtoms, paymentDecimals } = input;
+  if (!swapQuoteId || !paymentSymbol || paymentAtoms === undefined || paymentDecimals === undefined) return `${receipt.amount} ${receipt.currency} to the ${receipt.symbol} presale${credit}`;
+  const text = routedPaidText({ atoms: BigInt(paymentAtoms), decimals: paymentDecimals, symbol: paymentSymbol }, { ...landed, symbol: receipt.currency });
   return `Paid ${text} · ${receipt.symbol} presale${credit}`;
 }
 

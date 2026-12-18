@@ -100,7 +100,7 @@ test("a held release uses the exact input balance even if the holdings view has 
     },
   };
   const judged = await judgeHeldBlast({ ...fake.kit, inputBalance }, TIDE.presaleId, 100, STORY_NOW);
-  assert.deepEqual(judged, { refusal: "No single coin covers 100\u00a0USDC ($100.00). Most: $95.24 in USDC. Nothing was sent.", addFunds: true });
+  assert.deepEqual(judged, { refusal: "No single coin covers $100.00. Most: $95.24 in USDC. Nothing was sent.", addFunds: true });
 });
 
 test("R3-13-AC-10: a sale that closed while held refuses at the release with its own copy, and writes nothing", async () => {
@@ -115,7 +115,7 @@ test("R3-13-AC-10: a sale that closed while held refuses at the release with its
 test("R3-13: the balance, the wallet cap and the blasting-off wall all refuse before anything is built", async () => {
   // The balance moved under the hold: re-checked at the release.
   const poorer = await hold(tideFacts({ viewer: { usdc: 60, sui: 0 } }), 100);
-  assert.equal(poorer.refusal, "No single coin covers 100\u00a0USDC ($100.00). Most: $60.00 in USDC. Nothing was sent.");
+  assert.equal(poorer.refusal, "No single coin covers $100.00. Most: $60.00 in USDC. Nothing was sent.");
   assert.equal(poorer.addFunds, true, "the toast offers Add funds");
   // The cap counts what the wallet already holds.
   const capped = await hold(tideFacts({ sale: { walletCap: 1_000 }, viewer: { committed: 950 } }), 100);
@@ -149,7 +149,7 @@ test("the sale's coin short and SUI covers it: one swap-and-commit order from SU
   assert.equal(fake.walletReads, 1);
   // Exact-out: 100 USDC grossed for the 0.5% slippage, plus 10 bps and an atom of re-route drift.
   assert.deepEqual([requests[0]?.amount_out, requests[0]?.amount_in], ["100603017", undefined]);
-  assert.deepEqual(fake.sent[0]?.input, { payWith: "USDC", pay: 50.3015085, usd: 100.1, quote: 100.100001, why: "", swapQuoteId: "q1.fixture_route_50301508500", quoteAtoms: "100100001", paymentSymbol: "SUI" });
+  assert.deepEqual(fake.sent[0]?.input, { payWith: "USDC", pay: 50.3015085, usd: 100.1, quote: 100.100001, why: "", swapQuoteId: "q1.fixture_route_50301508500", quoteAtoms: "100100001", paymentSymbol: "SUI", paymentAtoms: "50301508500", paymentDecimals: 9 });
 });
 
 test("the sale's coin covers it: the wallet's other coins are never read", async () => {
