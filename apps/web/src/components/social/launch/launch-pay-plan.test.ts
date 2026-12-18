@@ -58,7 +58,7 @@ function router(options: Quoting = {}) {
   const read: TradeQuoteRead = async (request) => {
     asked.push(request);
     const base = RATES[`${request.in_coin}>${request.out_coin}`];
-    if (!base) return { status: "ok", quote: { ...fixtureRoutedQuote(request, { num: 1n, den: 1n }, { nowMs: NOW }), unavailable_reason: "no_route", quote_id: null } };
+    if (!base) return { status: "ok", quote: { ...fixtureRoutedQuote(request, { num: 1n, den: 1n }, { nowMs: NOW }), unavailable_reason: "no_pool", quote_id: null } };
     const rate = options.worse ? { num: base.num * 10_000n, den: base.den * (10_000n + options.worse) } : base;
     // The near miss only on the exact-out ask: the exact-in retry lands what it says.
     const shortBps = request.amount_out !== undefined ? options.shortBps : undefined;

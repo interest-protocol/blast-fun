@@ -44,7 +44,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
       const wallet = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
       return Response.json({
         ...wallet, address,
-        coins: wallet.coins.map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : held),
+        coins: (wallet.coins ?? []).map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : held),
       });
     }
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
