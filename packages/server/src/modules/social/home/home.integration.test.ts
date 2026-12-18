@@ -2000,7 +2000,8 @@ test("Traders on blast-infra's ranking: nobody on the stored board is dropped; i
     await storeFixtureRanking(admin, now);
     await createAccountPnlRank(admin);
     const everyone = [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo];
-    const seed = (ids: readonly string[]) => seedAccountPnlRank(admin, ids.map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    // Infra refreshes as the clock moves: each ranking is cut at the time it is seeded.
+    const seed = (ids: readonly string[]) => seedAccountPnlRank(admin, ids.map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now + elapsed })));
     const read = async (route: typeof traders) => ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10");
     const last = () => { const { outcome, reason, missing } = metrics().at(-1)!; return [outcome, reason, missing]; };
     const onStored = async () => assert.deepEqual(withoutLag(await read(tradersInfra)), withoutLag(await read(traders)));
