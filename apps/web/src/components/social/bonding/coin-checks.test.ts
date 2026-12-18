@@ -7,7 +7,7 @@ import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fi
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
-  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null, ...health } } as LiveCoinStats);
+  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, ...health } } as LiveCoinStats);
 
 test("no frame and an empty health block both lay nothing over the read", () => {
   assert.deepEqual(frameHealth(null), {});
@@ -23,6 +23,17 @@ test("a null share is left out, so it cannot overwrite a figure the read answere
 
 // Zero is a figure. A coin whose snipers hold nothing is a fact worth drawing, and it must survive
 // a merge written with `&&` on a number.
+test("Top 25 comes from the frame, else the read, and never reads below its own Top 10", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 3_893, top25_bps: 5_210, dev: null, net_usd: null, net_as_of_ms: null } });
+  const top25 = (streamed: LiveCoinStats | null, from = coin) => checkStatsOf({ coin: from, streamed, liquidityUsd: null }).top25;
+  assert.equal(top25(null)?.text, "52%");
+  assert.equal(top25(stats({ top10Bps: 3_900, top25Bps: 5_400 }))?.text, "54%");
+  assert.equal(top25(stats({ top10Bps: 5_500 }))?.none, true, "a newer Top 10 above the read's Top 25 is two moments");
+  assert.equal(top25(null, saleCoin()), undefined, "a server that does not send it draws no line");
+  assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top25_bps: null } })?.none, true, "a read without a figure keeps the line");
+  assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top10_excludes_services: true } })?.say, "Top 25 holders own 52%, service wallets left out");
+});
+
 test("a share of zero is a share, and is carried", () => {
   assert.deepEqual(frameHealth(stats({ sniperBps: 0 })), { sniperBps: 0 });
 });

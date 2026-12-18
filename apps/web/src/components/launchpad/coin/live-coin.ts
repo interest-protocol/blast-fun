@@ -27,6 +27,8 @@ export type LiveWindow = Readonly<{
  */
 export type LiveHealth = Readonly<{
   top10Bps: number | null;
+  /** The 25 largest holders' share, the same wallets left out as `top10Bps`. */
+  top25Bps: number | null;
   devBps: number | null;
   devSold: boolean | null;
   sniperBps: number | null;
@@ -105,6 +107,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     progressBps: frame.progress_bps ?? null,
     health: {
       top10Bps: health?.top10_bps ?? null,
+      top25Bps: health?.top25_bps ?? null,
       devBps: health?.dev_bps ?? null,
       devSold: health?.dev_sold ?? null,
       sniperBps: health?.sniper_bps ?? null,

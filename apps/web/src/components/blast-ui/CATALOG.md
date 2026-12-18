@@ -1580,6 +1580,7 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+| `supply-bar-wider` | Top 10 bar with Top 25 past it (15%, 28%) | both |
 
 ### ThesisActions
 

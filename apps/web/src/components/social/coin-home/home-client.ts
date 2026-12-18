@@ -4,6 +4,7 @@ import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult 
 import { queryKeys } from "#web/lib/query/keys.ts";
 import {
   HOME_DEFAULT_WINDOW,
+  HOME_TOP25_PARAM,
   HOME_TRADERS_DEFAULT_QUERY,
   type HomeTradersQuery,
   SOCIAL_HOME_FOLLOWING_PATH,
@@ -82,7 +83,8 @@ export type HomeRowDetail = "market" | "row";
 
 export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, detail?: HomeRowDetail): Promise<HomeCoinsByIds> {
   const path = socialHomeCoinsPath(presaleIds, window, holderLimit);
-  const asked = detail === "row" ? withHomeRowDetails(path) : detail === "market" ? withHomeMarketDetails(path) : path;
+  // Only the coin pages read one coin at "row", and their Checks card shows Top 25 too.
+  const asked = detail === "row" ? `${withHomeRowDetails(path)}&${HOME_TOP25_PARAM}=1` : detail === "market" ? withHomeMarketDetails(path) : path;
   return readHomeJson<HomeCoinsByIds>(asked, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
 }
 

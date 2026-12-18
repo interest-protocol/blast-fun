@@ -46,6 +46,19 @@ test("a share of zero is drawn, not left blank", () => {
   assert.equal(row(panel({ ...CLEAN, top10Bps: 0 }), "Top 10"), "Top 100%Top 10 holders own less than 0.01%");
 });
 
+// Jose asked for both at a glance. Top 25 has no band on the board, so however high it runs it only informs.
+test("Top 25 sits under Top 10, keeps its line without a figure, and never moves the verdict", () => {
+  const drawn = (top25: CoinStat) => {
+    const stats: CheckStats = { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health: CLEAN, liquidity: LIQUIDITY }), top25 };
+    return new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
+  };
+  const doc = drawn({ text: "62%", value: 6_200, say: "Top 25 holders own 62%" });
+  assert.equal(doc.querySelector('[data-check="top10"] [data-top25]')?.textContent, "Top 2562%Top 25 holders own 62%");
+  assert.equal(verdict(doc), "Clean");
+  const waiting = drawn({ text: "", value: 0, none: true, say: "No Top 25 share for this coin yet" });
+  assert.equal(waiting.querySelector("[data-top25]")?.textContent, "Top 25—No Top 25 share for this coin yet");
+});
+
 // The board's bands: clean under 3%, mixed under 8%, risky at or above. Each case sits on an edge,
 // so a band that moves by one basis point changes a word here.
 test("the sniper bands, on their edges", () => {
