@@ -58,6 +58,8 @@ export type HolderFunder = Readonly<{
   address: string;
   /** The funder is itself one of the mapped holders. */
   isHolder: boolean;
+  /** Set when the engine lists the funder as a service (an exchange withdrawal, a bridge). */
+  service: WalletService | null;
   coinType: string;
   amount: bigint;
   digest: string;
@@ -269,12 +271,14 @@ function service(value: unknown, field: string): WalletService | null {
 
 function funder(value: unknown, field: string): HolderFunder | null {
   if (absent(value)) return null;
-  const body = contractObject(value, field, ["address", "holder", "coin_type", "amount", "digest", "checkpoint", "timestamp_ms"]);
+  // `service` arrives with PR B's regenerated answer; optional so the engine can ship it after this reader.
+  const body = contractObject(value, field, ["address", "holder", "coin_type", "amount", "digest", "checkpoint", "timestamp_ms"], ["service"]);
   const at = digest(body.digest, `${field}.digest`);
   if (at === null) throw new ContractViolation(`${field}.digest`, "must be a transaction digest");
   return {
     address: outsideAddress(body.address, `${field}.address`),
     isHolder: flag(body.holder, `${field}.holder`),
+    service: service(body.service, `${field}.service`),
     coinType: coinTypeOf(body.coin_type, `${field}.coin_type`),
     amount: parseAtomic(body.amount, `${field}.amount`, 64),
     digest: at,
