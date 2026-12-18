@@ -23,6 +23,7 @@ import styles from "./LinkedHolders.module.css";
 
 function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
   if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
+  if (read.uncovered) return <EmptyState title="Possibly linked wallets aren’t available for this coin yet" />;
   if (read.failed) {
     return <EmptyState role="alert" title="Possibly linked wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
   }
@@ -70,6 +71,8 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
     <dt>Possibly linked</dt>
     <dd>{links
       ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      : read.uncovered
+        ? <span className={styles.checkDetail}>Not available for this coin yet</span>
       : read.failed
         ? <BoardAction surface="plain" className={styles.trigger} onClick={read.retry}>Retry</BoardAction>
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>

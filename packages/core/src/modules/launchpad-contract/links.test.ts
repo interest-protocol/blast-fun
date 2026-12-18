@@ -34,9 +34,6 @@ test("answers that name the wrong coin, an unmapped member or a cross-cluster li
   const share = copy();
   share.holders[0]!.share_bps = "1501";
   refuse(share);
-  const extra = copy();
-  extra.surprise = true;
-  refuse(extra);
   const linked = copy();
   linked.linked_share_bps = "3241";
   refuse(linked);
@@ -114,6 +111,52 @@ test("an answer from before slice 2 still parses, with the new parts empty", () 
   assert.deepEqual(before.holders.map((holder) => [holder.funder, holder.service]), before.holders.map(() => [null, null]));
 });
 
+test("a capped answer says what it left out; one from before the cap left out nothing", () => {
+  const before = parseCoinLinks(TWO_COIN, two());
+  assert.deepEqual([before.linksOmitted, before.mediumGroupsOmitted], [0, 0]);
+  const whole = parseCoinLinks(TWO_COIN, { ...two(), links_omitted: 0, medium_groups_omitted: 0 });
+  assert.deepEqual([whole.linksOmitted, whole.mediumGroupsOmitted], [0, 0]);
+  const body = two();
+  // Groups come in the engine's order, and a size cap can cut the transfers in below 100.
+  const capped = parseCoinLinks(TWO_COIN, { ...body, medium_groups: [...body.medium_groups].reverse(), inflows_truncated: true, links_omitted: 12, medium_groups_omitted: 340 });
+  assert.deepEqual([capped.linksOmitted, capped.mediumGroupsOmitted, capped.inflowsTruncated], [12, 340, true]);
+  assert.equal(capped.mediumGroups.length, before.mediumGroups.length);
+  const one = parseCoinLinks(TWO_COIN, { ...two(), links_omitted: 5, medium_groups_omitted: null });
+  assert.deepEqual([one.linksOmitted, one.mediumGroupsOmitted], [5, 0], "each is read alone; null is none, like the other later keys");
+  for (const wrong of [-1, 1.5, "3", true]) {
+    assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), links_omitted: wrong }), /links_omitted/);
+    assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), medium_groups_omitted: wrong }), /medium_groups_omitted/);
+  }
+});
+
+/** The body with a key no reader knows on every object in it; `coins` maps coin types, so only its values get one. */
+function withLaterKeys(value: unknown, isMap = false): unknown {
+  if (Array.isArray(value)) return value.map((each) => withLaterKeys(each));
+  if (value === null || typeof value !== "object") return value;
+  const entries = Object.entries(value).map(([key, each]) => [key, withLaterKeys(each, key === "coins")]);
+  return Object.fromEntries(isMap ? entries : [...entries, ["a_later_key", { nested: true }]]);
+}
+
+test("a key the engine adds later is ignored at the top level and in every nested object", () => {
+  const top = { ...two(), a_later_key: 7 };
+  assert.deepEqual(parseCoinLinks(TWO_COIN, top), parseCoinLinks(TWO_COIN, two()));
+  assert.deepEqual(parseCoinLinks(TWO_COIN, withLaterKeys(two())), parseCoinLinks(TWO_COIN, two()));
+  assert.deepEqual(parseCoinLinks(COIN, withLaterKeys(BODY)), parseCoinLinks(COIN, BODY), "the answer from before slice 2 too");
+});
+
+test("ignoring later keys never excuses a known one that is missing or wrong", () => {
+  const missing = withLaterKeys(two()) as Loose;
+  delete missing.live_supply;
+  assert.throws(() => parseCoinLinks(TWO_COIN, missing), /live_supply: is required/);
+  const nested = withLaterKeys(two()) as Loose;
+  delete nested.links[0].first.checkpoint;
+  assert.throws(() => parseCoinLinks(TWO_COIN, nested), /checkpoint: is required/);
+  const wrong = withLaterKeys(two()) as Loose;
+  wrong.holders[0].balance = 5;
+  assert.throws(() => parseCoinLinks(TWO_COIN, wrong), ContractViolation);
+  assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), coverage: [] }), /coverage: must be an object/);
+});
+
 test("a relation, link kind or service kind added later is read around, not a failed answer", () => {
   const later = two();
   later.medium_groups.push({ ...later.medium_groups[0], id: 99, relation: "a_later_relation" });
@@ -123,6 +166,7 @@ test("a relation, link kind or service kind added later is read around, not a fa
   const links = parseCoinLinks(TWO_COIN, later);
   assert.equal(links.mediumGroups.length, (SLICE_TWO.medium_groups as unknown[]).length);
   assert.equal(links.links.length, (SLICE_TWO.links as unknown[]).length);
+  assert.deepEqual([links.linksOmitted, links.mediumGroupsOmitted], [1, 1], "what it could not word counts as not listed");
   assert.deepEqual(links.holders.find((holder) => holder.address === labelled.address)!.service, { kind: "service", name: "Somewhere" });
 });
 
@@ -139,7 +183,6 @@ test("slice 2 rows that break the contract are refused", () => {
   refuse((body) => { body.inflows[0].to = outsider; });
   refuse((body) => { body.links[0].coin_type = "0x2::sui::SUI"; });
   refuse((body) => { body.links[0].first = { ...body.links[0].first, digest: null, tx_slot: null }; });
-  refuse((body) => { body.coverage.surprise = 1; });
   refuse((body) => { body.coverage.balance_history = "partial"; });
   refuse((body) => { body.holders.find((holder: Loose) => holder.funder !== null).funder.digest = null; });
   refuse((body) => {
