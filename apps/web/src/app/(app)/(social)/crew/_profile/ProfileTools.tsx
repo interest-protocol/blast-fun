@@ -2,7 +2,6 @@
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 import { VestingRecordSkeleton } from "#web/components/blast-ui/blocks/profile/VestingRecord.tsx";
