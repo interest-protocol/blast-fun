@@ -190,6 +190,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `thesis-action-icons` | Thesis actions | both |
 | `replay-control-icons` | Replay controls | both |
 
 ### LinkWalletMenuItem
@@ -1323,6 +1324,19 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | `coin-signals-smart` | Smart Money buy and sell | both |
 | `coin-signals-top` | Top trader buy and sell | both |
 | `coin-signals-large` | Large buy and sell | both |
+
+### ThesisActions
+
+[blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
+
+A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `thesis-actions-reader` | Someone else's thesis: copy link, transaction, report | both |
+| `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
+| `thesis-actions-own` | Your own thesis: delete takes two taps | both |
+| `thesis-actions-no-tx` | No transaction, no words: copy link only | both |
 
 ### ThesisPost
 

@@ -1,0 +1,14 @@
+/*
+ * A thesis's own actions on its last line beside the rocket (`ThesisActions`): copy link, transaction, report or delete.
+ * The rocket's height and grey glyph, so the row reads as one set of quiet controls.
+ */
+.actions { display: inline-flex; align-items: center; }
+[data-blast-ui] .icon { --s: 2.5rem; --ic: 1.1875rem; color: var(--muted); }
+@media (hover: hover) { [data-blast-ui] .icon:hover { color: var(--ink); } }
+/* The bin's first tap: red until the second tap deletes, the blur cancels or four seconds pass. */
+[data-blast-ui] .armed, [data-blast-ui] .armed:hover { color: var(--down); }
+/* Phones: 44px targets, as the rocket's. */
+@media (pointer: coarse) { [data-blast-ui] .icon { --s: 44px; } }
+/* The narrowest phones keep the actions and the buy on one line: narrower faces, a 44px hit area kept by the kit's `.hit`. */
+@media (max-width: 360px) { [data-blast-ui] .icon { --s: 2.25rem; } }
+@media (prefers-reduced-motion: reduce) { [data-blast-ui] .icon:active { transform: none; opacity: .7; } }

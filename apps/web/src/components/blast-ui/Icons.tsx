@@ -219,6 +219,28 @@ export const ExternalIcon = (p: IconProps) => (
     <path d="M7 17 17 7M9 7h8v8" />
   </LineIcon>
 );
+/** "Copy link to thesis": two chain links. */
+export const LinkIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M10 14a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4L11.5 6" />
+    <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.5 4.5 0 0 0 6.4 6.4l1.3-1.2" />
+  </LineIcon>
+);
+
+/** "Report thesis": a flag. */
+export const FlagIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </LineIcon>
+);
+
+/** "Delete this thesis": a bin. */
+export const TrashIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+  </LineIcon>
+);
 /** "Copy" (Sale and Blast mode boards): two stacked sheets. */
 /** "Disconnect" (the Wallets menu): an arrow leaving a door. */
 export const DisconnectIcon = (p: IconProps) => (
