@@ -146,7 +146,7 @@ test("Buyers counts the wallets that bought, not the ones that sold", () => {
 });
 
 // Breakage 3: Top drawn from the dev's share. Both are basis points through one formatter.
-test("Top 10 is the ten largest wallets' share, not the dev's", () => {
+test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
   assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
@@ -264,7 +264,7 @@ test("the bands and their words, on the edges", () => {
 // The verdict names the checks it is drawn from, so a trader is never left asking which ones.
 test("the verdict is spoken with the checks it covers, not their number", () => {
   const spoken = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label");
-  assert.equal(spoken(paint()), "Risky on top 10, largest wallet and dev");
+  assert.equal(spoken(paint()), "Risky on top 10, largest holder and dev");
   assert.doesNotMatch(spoken(paint()) ?? "", /\d+ checks?/);
 });
 
@@ -275,7 +275,7 @@ test("a check with no figure shows a dash or its short answer, not an empty cell
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
   assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
   assert.equal(verdictOf(doc), "Clean");
-  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10 and largest wallet");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10 and largest holder");
   const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(empty, "Largest wallet"), "Largest wallet\u2014No holder data for this coin yet");
+  assert.equal(checkRow(empty, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
 });

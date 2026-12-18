@@ -403,7 +403,7 @@ export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
 }>) {
   const { checks, verdict } = judgedChecks(stats, linkedCheck?.state);
   if (!checks) return null;
-  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks" id="coin-checks-card" tabIndex={-1}>
+  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
       {verdict ? <span role="group" aria-label={verdict.spoken} className={styles.verdict} data-state={verdict.state}>{verdict.word}</span> : null}

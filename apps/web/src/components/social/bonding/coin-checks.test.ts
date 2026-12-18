@@ -47,7 +47,7 @@ const saleCoin = (patch: Partial<HomeCoin> = {}): HomeCoin => ({
   ...patch,
 });
 
-test("a graduated sale's row draws Top 10, the largest wallet, and no dev wallet as a fact, not a risk", () => {
+test("a graduated sale's row draws Top 10, the largest holder, and no dev wallet as a fact, not a risk", () => {
   const coin = saleCoin();
   const top = coin.top_holders.holders[0]!;
   const stats = checkStatsOf({ coin: { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...top, share_bps: 1_488 }, ...coin.top_holders.holders.slice(1)] } }, streamed: null, liquidityUsd: null });
@@ -60,7 +60,7 @@ test("a graduated sale's row draws Top 10, the largest wallet, and no dev wallet
 
 // "No holder data" is a missing figure. The holder health read answers 0 for a Blast coin no wallet
 // holds, and drawn as 0% that is the cleanest Top 10 a coin can have: a claim nobody measured.
-test("a row with no holders shows Top 10 and the largest wallet as unavailable, never 0%", () => {
+test("a row with no holders shows Top 10 and the largest holder as unavailable, never 0%", () => {
   const stats = checkStatsOf({ coin: saleCoin({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 0, dev: null, net_usd: null, net_as_of_ms: null } }), streamed: null, liquidityUsd: null });
   assert.equal(stats.top10?.none, true);
   assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");

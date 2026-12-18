@@ -69,6 +69,7 @@
 .checksHead h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
 .verdict { border-radius: var(--rd-m); padding: .125rem .5rem; font-size: .75rem; font-weight: 650; background: var(--chip); color: var(--ink-2); }
 .verdict[data-state="ok"] { color: var(--up); }
+.verdict[data-state="watch"] { color: var(--warn); }
 .verdict[data-state="risk"] { color: var(--down); }
 .checkRows { display: grid; gap: .5rem; margin: 0; }
 .checkRows > div { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
@@ -76,15 +77,17 @@
 .checkRows dd { margin: 0; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .checkRows > div[data-state="watch"] dd { color: var(--warn); }
 .checkRows > div[data-state="risk"] dd { color: var(--down); }
-/* The verdict beside Buy: the card's badge at the dock's height, its own grid column before Buy and Sell. */
+/* The verdict beside Buy: the card's badge at the dock's height, in a fixed column before Buy and
+   Sell, so the word arriving or changing never moves them. */
 .dockVerdict {
   display: inline-flex; align-items: center; justify-content: center;
-  min-block-size: 2.75rem; padding-inline: .875rem; border: 0;
-  font-family: inherit; font-size: .8125rem; cursor: help;
+  min-block-size: 2.75rem; padding-inline: .5rem; border: 0;
+  font-family: inherit; font-size: .8125rem; cursor: pointer;
 }
+.dockVerdict[data-state="none"] { color: var(--muted); cursor: default; }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
-.tradeDock:has(> .dockVerdict) { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
-.tradeDock > .dockVerdict { width: auto; }
+.tradeDock:has(> .dockVerdict) { grid-template-columns: 4.5rem repeat(2, minmax(0, 1fr)); }
+.tradeDock > .dockVerdict { width: 100%; }
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -1020,7 +1023,7 @@
     align-items: center;
     gap: .5rem;
   }
-  .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+  .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: 4.5rem repeat(2, minmax(0, 1fr)); }
   .dockDetails {
     display: inline-flex;
     align-items: center;

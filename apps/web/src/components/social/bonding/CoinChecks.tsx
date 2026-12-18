@@ -14,7 +14,7 @@ import { ChecksPanel } from "./CoinPageParts.tsx";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 import { frameHealth } from "./coin-checks.ts";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
-import { judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { dockVerdict, judgedChecks, type CheckStats } from "./coin-risk.ts";
 
 /**
  * What the Checks card is drawn from, whichever coin page holds it: Home's row for the coin (its
@@ -29,8 +29,9 @@ export type CheckSource = Readonly<{
 }>;
 
 /**
- * The largest single holder's share, from the row's `top_holders` (ranked by balance, so the first
- * is the largest). An account that shares its wallets is one holder there, all its wallets summed.
+ * The largest holder's share, from the row's `top_holders` (ranked by balance, so the first is the
+ * largest). A holder is a wallet, or an account that shares its wallets with all of them summed,
+ * which is why the row says holder and not wallet.
  * No holder rows is no holder data: the row says so and is never drawn as 0%.
  */
 export function largestStat(holders: HomeCoin["top_holders"]): CoinStat {
@@ -55,8 +56,7 @@ export function checkStatsOf({ coin, streamed, liquidityUsd }: CheckSource): Che
   const usd = Number(liquidityUsd);
   const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity });
-  return health.inSale ? stats : { ...stats, largest: largestStat(coin.top_holders) };
+  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders) };
 }
 
 /**
@@ -75,15 +75,15 @@ export function CoinChecks({ source, coinType, expected, units }: Readonly<{
 }
 
 /**
- * The Checks verdict beside Buy: the same word the card shows, from the same figures. It reads the
- * linked-wallets answer the card's row has fetched and never starts that read itself, so it costs
- * no request; while the card's read is in flight it waits, as the card does.
+ * The Checks verdict beside Buy, from the card's figures. It reads the linked-wallets answer the
+ * card's row has fetched and never starts that read itself, so it costs no request; until that
+ * answer is in, it shows only Risky (`dockVerdict`). Its slot is always drawn, so Buy and Sell
+ * never move when the word arrives or changes.
  */
 export function CoinCheckVerdict({ source, coinType, expected }: Readonly<{
   source: CheckSource | null; coinType: string; expected: ExpectedDeployment | null;
 }>) {
-  const linked = useCoinLinks(coinType, expected, false);
-  if (!source) return null;
-  const { verdict } = judgedChecks(checkStatsOf(source), linkedCheckState(linked));
-  return verdict ? <CheckVerdict state={verdict.state} word={verdict.word} spoken={verdict.spoken} /> : null;
+  const linked = linkedCheckState(useCoinLinks(coinType, expected, false));
+  const verdict = source ? dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked) : null;
+  return <CheckVerdict verdict={verdict} />;
 }

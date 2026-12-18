@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { ChecksPanel } from "./CoinPageParts.tsx";
-import { shownVerdict, coinChecks, type CheckStats } from "./coin-risk.ts";
+import { coinChecks, dockVerdict, shownVerdict, type CheckStats } from "./coin-risk.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { coinStatsOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
@@ -69,17 +69,17 @@ test("top ten and creator concentration use the board's exclusive bounds", () =>
   for (const health of [{ top10Bps: 4000 }, { devBps: 1200 }]) assert.equal(verdict(panel({ ...CLEAN, ...health })), "Risky");
 });
 
-// Item 3 of the Popular gap plan: one wallet is the smallest group there is, so the largest wallet
+// Item 3 of the Popular gap plan: one wallet is the smallest group there is, so the largest holder
 // takes the possibly-linked row's bands -- clean under 5%, mixed under 15%, risky at or above.
-test("the largest wallet sits after Top 10 and counts toward the verdict on the linked bands", () => {
+test("the largest holder sits after Top 10 and counts toward the verdict on the linked bands", () => {
   const doc = panel(CLEAN, largest(499));
   const labels = [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].map((one) => one.textContent);
-  assert.deepEqual(labels, ["Top 10", "Largest wallet", "Dev", "Liq"]);
+  assert.deepEqual(labels, ["Top 10", "Largest holder", "Dev", "Liq"]);
   assert.equal(verdict(doc), "Clean");
   assert.equal(verdict(panel(CLEAN, largest(500))), "Mixed");
   assert.equal(verdict(panel(CLEAN, largest(1_499))), "Mixed");
   assert.equal(verdict(panel(CLEAN, largest(1_500))), "Risky");
-  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [role="group"]')?.getAttribute("aria-label"), "Clean on top 10, largest wallet and dev");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [role="group"]')?.getAttribute("aria-label"), "Clean on top 10, largest holder and dev");
 });
 
 // A sale's coin has no launcher. That is a fact about the coin, so the row says it in words, and a
@@ -94,7 +94,7 @@ test("a coin with no dev wallet says so in the Dev row and is judged on the rest
 test("a check with no holder data draws a dash and its reason, and adds no band", () => {
   const doc = panel({ top10Missing: true, devBps: 10, devSold: false }, { text: "", value: 0, none: true, say: "No holder data for this coin yet" });
   assert.equal(row(doc, "Top 10"), "Top 10\u2014No Top 10 share for this coin yet");
-  assert.equal(row(doc, "Largest wallet"), "Largest wallet\u2014No holder data for this coin yet");
+  assert.equal(row(doc, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
   assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [role="group"]')?.getAttribute("aria-label"), "Clean on dev");
 });
 
@@ -104,12 +104,28 @@ test("the verdict beside Buy waits for the linked read as the card does, and nam
   const checks = coinChecks(stats);
   assert.equal(shownVerdict(checks, "loading"), null);
   assert.equal(shownVerdict(checks, "failed"), null, "a failed read hides anything short of Risky");
-  assert.deepEqual(shownVerdict(checks, undefined), { state: "watch", word: "Mixed", spoken: "Mixed on top 10 and largest wallet" });
+  assert.deepEqual(shownVerdict(checks, undefined), { state: "watch", word: "Mixed", spoken: "Mixed on top 10 and largest holder" });
   const risky = coinChecks({ ...stats, largest: largest(1_600) });
-  assert.equal(shownVerdict(risky, "failed")?.spoken, "Risky on top 10 and largest wallet; possibly linked wallets unavailable");
-  const html = renderToStaticMarkup(<CheckVerdict state="watch" word="Mixed" spoken="Mixed on top 10 and largest wallet" />);
+  assert.equal(shownVerdict(risky, "failed")?.spoken, "Risky on top 10 and largest holder; possibly linked wallets unavailable");
+  const html = renderToStaticMarkup(<CheckVerdict verdict={shownVerdict(checks, undefined)} />);
   const button = new JSDOM(html).window.document.querySelector("button[data-check-verdict]");
   assert.equal(button?.textContent, "Mixed");
   assert.equal(button?.getAttribute("data-state"), "watch");
-  assert.equal(button?.getAttribute("aria-label"), "Checks: Mixed on top 10 and largest wallet");
+  assert.equal(button?.getAttribute("aria-label"), "Checks: Mixed on top 10 and largest holder");
+});
+
+// The bar is on screen before the card, and the card coming into view starts the linked read. Until
+// that read is made, a word short of Risky could still be overturned, so the bar waits -- in a slot
+// that keeps its size, so Buy and Sell never move under the thumb.
+test("before the linked read the bar says only Risky, and its slot keeps its size either way", () => {
+  const mixed = coinChecks({ top10: { text: "38%", value: 3_893, say: "" } });
+  assert.equal(dockVerdict(mixed, undefined), null);
+  assert.equal(dockVerdict(mixed, "loading"), null);
+  assert.equal(dockVerdict(mixed, "ok")?.word, "Mixed");
+  assert.equal(dockVerdict(coinChecks({ top10: { text: "41%", value: 4_100, say: "" } }), undefined)?.word, "Risky");
+  const waiting = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={null} />)).window.document.querySelector("[data-check-verdict]");
+  assert.equal(waiting?.tagName, "SPAN", "no control while there is nothing to open");
+  assert.equal(waiting?.getAttribute("aria-hidden"), "true");
+  assert.equal(waiting?.getAttribute("data-state"), "none");
+  assert.equal(waiting?.textContent, "\u2014");
 });

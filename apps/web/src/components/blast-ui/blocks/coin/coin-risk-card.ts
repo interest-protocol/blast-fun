@@ -22,7 +22,7 @@ export type CoinRiskModel = Readonly<{
   verdict: Readonly<{ word: string; state: RiskState; spoken: string }>;
   /** The ten largest wallets' share: the card's headline and its bar. */
   top10: Readonly<{ bps: number; text: string; state: RiskState }> | null;
-  /** The other judged checks: Dev, Snipers. */
+  /** The other judged checks: Largest holder, Dev, Snipers. */
   checks: readonly CoinRiskFact[];
   /** Holders, market cap, liquidity, burned: whichever the page has. */
   facts: readonly CoinRiskFact[];

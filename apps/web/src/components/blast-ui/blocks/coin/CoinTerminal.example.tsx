@@ -73,7 +73,7 @@ const examples: KitExample[] = [
           overview="24h volume $289" activity="688 holders" foot={null} returns={{}} />
       </div>
       <CoinTradePlacement sheet={ExampleSheet} execution="Trade NOGAS" symbol="NOGAS"
-        verdict={<CheckVerdict state="watch" word="Mixed" spoken="Mixed on top 10 and largest wallet" />} />
+        verdict={<CheckVerdict verdict={{ state: "watch", word: "Mixed", spoken: "Mixed on top 10, largest holder and possibly linked wallets" }} />} />
     </div> },
   { id: "coin-terminal-compact-header", title: "Coin page header: one band, figures beside the name (desktop); stacked when narrow", frame: "both",
     render: () => <CompactHeader coin="bonding" /> },
