@@ -161,6 +161,11 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </LineIcon>
 );
+export const MinusIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 12h14" />
+  </LineIcon>
+);
 /** "More" (Rail board): three filled dots. */
 export const DotsIcon = (p: IconProps) => (
   <svg aria-hidden="true" className={p.className} fill="currentColor" viewBox="0 0 24 24">
@@ -283,6 +288,12 @@ export const GlobeIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="12" cy="12" r="9" />
     <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z" />
+  </LineIcon>
+);
+/** A link (two chain links): copying a page's address, as opposed to a wallet's or a coin's. */
+export const LinkIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </LineIcon>
 );
 /** A lane's filters (Home board): two sliders. */

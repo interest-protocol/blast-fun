@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { activityTime } from "../../blast-ui/blocks/profile/activity-time.ts";
-import { profileSales } from "./profile-sales.ts";
+import { profileSales, walletSales } from "./profile-sales.ts";
 
 test("Recent sales age from minutes to days and older UTC dates disambiguate calendar years", () => {
   const sold = new Date("2026-11-21T11:10:00Z");
@@ -29,6 +29,28 @@ test("public sales follow the profile cursor and reject wallet, foreign and unpr
   assert.deepEqual((await read()).trades, [row]);
   for (const fields of [{ callsign: "ava" }, { wallet: "0x1" }, { profitUsd: null }, { profitUsd: "unknown" }, { timestampMs: Number.MAX_SAFE_INTEGER }, { side: "buy" }]) {
     trade = { ...row, ...fields };
+    await assert.rejects(read(), /Unexpected sales/);
+  }
+});
+
+const WALLET = `0x${"3c".repeat(32)}`;
+const OTHER = `0x${"4d".repeat(32)}`;
+const sale = (wallet: string | null, callsign: string | null) => ({ wallet, callsign, side: "sell", profitUsd: "12.50", timestampMs: 1789448400000 });
+
+test("a wallet's sales are read by address and accepted only for that address, named or not", async t => {
+  let trades = [sale(WALLET, null)];
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    paths.push(path);
+    return Response.json({ wallets: [{ wallet: WALLET, callsign: null }], trades, next: null });
+  });
+  const read = () => walletSales(WALLET, null, new AbortController().signal);
+  assert.equal((await read()).trades.length, 1);
+  trades = [sale(WALLET, "kai")];
+  assert.equal((await read()).trades.length, 1);
+  assert.equal(paths[0], `/api/social/home/smart-money?wallet=${WALLET}&outcome=all`);
+  for (const row of [sale(OTHER, null), sale(null, "kai")]) {
+    trades = [row];
     await assert.rejects(read(), /Unexpected sales/);
   }
 });

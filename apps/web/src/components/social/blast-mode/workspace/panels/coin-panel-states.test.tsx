@@ -236,7 +236,7 @@ test("Flow writes a side under a dollar as <$1, and a partial side rounded down"
     assert.match(text('[aria-label="Flow"]'), /<\$1 bought\$1\.9K sold/);
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Window"] button')].find((button) => button.textContent!.startsWith("5M"))!.click());
     assert.match(text('[aria-label="Flow"]'), /<\$1 bought\$1\.9K sold/);
-    assert.ok(document.querySelector('[aria-label="Inspect full USD bought: <$0.01"]'), "the inspector never says $0.00 either");
+    assert.ok(document.querySelector('[aria-label="Copy full USD bought: <$0.01"]'), "the inspector never says $0.00 either");
   } finally {
     globalThis.fetch = original;
     await act(async () => root.unmount());

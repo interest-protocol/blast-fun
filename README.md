@@ -68,6 +68,25 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
 Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
 through one long-lived release PR; `main` requires the merge queue.
 
+**Deploy dev only from a normal clone checked out on `dev`.** Never deploy from
+a git worktree (such as `.claude/worktrees/…`) or a detached HEAD. From those,
+`vercel deploy --target=dev` records no GitHub branch, so the deployment's
+`VERCEL_GIT_COMMIT_REF` is missing or `HEAD`. The relay's quota namespace is
+derived from that branch, so the backend refuses every private read with 403:
+coin pages show "Coin couldn't load" and the header shows "Account
+unavailable". This happened on 2026-12-18. To deploy dev:
+
+```bash
+git clone --depth 1 -b dev https://github.com/interest-protocol/blast-fun.git /tmp/blast-dev-deploy
+```
+
+```bash
+cd /tmp/blast-dev-deploy && vercel link --yes --project blast-v2 --scope interest-protocol && rm -f .env.local && vercel deploy --yes --target=dev --scope interest-protocol
+```
+
+Confirm the deployment's meta shows `githubCommitRef: dev`, then open a coin page
+on dev.blast.fun before you leave it.
+
 | Where | What CI runs |
 | --- | --- |
 | Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |

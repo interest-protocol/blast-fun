@@ -220,8 +220,8 @@ test("a held bar is faint only when nothing traded in it", () => {
 });
 
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
-  assert.deepEqual(barFit(612, 2), { space: 44, offset: 262 }, "two weekly candles");
-  assert.deepEqual(barFit(612, 1), { space: 44, offset: 284 });
+  assert.deepEqual(barFit(612, 2), { space: 64, offset: 242 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 64, offset: 274 });
   assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
   assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
 });
@@ -244,7 +244,7 @@ test("a four-hour overview retains the first trade when all bars fit on a split 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
   assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
   assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
-  assert.deepEqual(barFit(280, 2), { space: 44, offset: 96 });
+  assert.deepEqual(barFit(280, 2), { space: 64, offset: 76 });
 });
 
 

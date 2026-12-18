@@ -21,8 +21,10 @@ const holdings: WalletHolding[] = [
 const examples: KitExample[] = [
   { id: "active-wallet-card", title: "Active wallet: value, 24h move and holdings", frame: "both", height: 320,
     render: () => <ExampleOwnerWallet actions={actions} address={ADDRESS} holdings={holdings} today={{ text: "+$0.41 (11.0%)", tone: "up" }} value="$3.82" /> },
-  { id: "active-wallet-card-private", title: "Active wallet: a private account hides the portfolio", frame: "both", height: 320,
-    render: () => <ExampleOwnerWallet actions={actions} address={ADDRESS} holdings={holdings} locked value="$3.82" /> },
+  // Was "a private account hides the portfolio": every account is public now (Jose, 2026-12-18), so this
+  // state's coverage moves to the owner's other way of hiding: amounts hidden on this device.
+  { id: "active-wallet-card-private", title: "Active wallet: amounts hidden on this device", frame: "both", height: 320,
+    render: () => <ActiveWalletCard actions={actions} address={ADDRESS} hidden holdings={holdings.map(item => ({ ...item, amount: item.amount ? "••••" : item.amount, value: item.value ? "••••" : item.value }))} onHide={() => {}} value="••••" /> },
   { id: "active-wallet-card-unpriced", title: "Active wallet: a coin without a price", frame: "both", height: 320,
     render: () => <ActiveWalletCard actions={actions} address={ADDRESS} approx holdings={holdings} value="$3.82" /> },
   { id: "active-wallet-card-loading", title: "Active wallet: balances still reading", frame: "both", height: 240,

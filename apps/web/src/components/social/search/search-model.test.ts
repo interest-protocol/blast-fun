@@ -95,7 +95,7 @@ test("UI-12 (§12): the sheet's groups: Recent only while nothing is typed, Pres
   // Typing hides Recent; a presale remembers its name, a person its callsign.
   const typed = searchGroups(" me ", { ...ANSWER, people: [person("lucaromano")] }, ["Meridian"], null);
   assert.deepEqual(typed.map((group) => group.title), ["Presales", "People"]);
-  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.pick))), ["Meridian", "Tidal", "lucaromano"]);
+  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.kind === "wallet" ? row.address : row.pick))), ["Meridian", "Tidal", "lucaromano"]);
   // Before any answer only Recent shows.
   assert.deepEqual(searchGroups("", null, ["a"], null).map((group) => group.id), ["recent"]);
 });
@@ -293,4 +293,21 @@ test("uncached search preserves safe failure diagnostics and clears them after a
   assert.equal(attempts, 2, "a failure is not cached as an empty result");
   assert.equal(client.failure("diagnosticsearch"), undefined);
   assert.deepEqual(client.remembered("diagnosticsearch"), answer);
+});
+
+test("a pasted address leads People and opens that wallet's profile, before and after the answer", () => {
+  const address = `0x${"3C".repeat(32)}`;
+  const lower = address.toLowerCase();
+  for (const answer of [null, { ...ANSWER, people: [person("kai")] }]) {
+    const people = searchGroups(` ${address} `, answer, [], null).find((group) => group.id === "people");
+    const row = people?.rows[0];
+    assert.equal(row?.kind, "wallet");
+    if (row?.kind !== "wallet") continue;
+    assert.equal(row.address, lower);
+    assert.equal(searchHref(row), `/wallet/${lower}`);
+  }
+  assert.equal(noMatches(address, { ...ANSWER, people: [], presales: [] }, searchGroups(address, { ...ANSWER, people: [], presales: [] }, [], null)), false);
+  for (const term of ["0x3c", "kai", `0x${"zz".repeat(32)}`]) {
+    assert.ok(!searchGroups(term, null, [], null).some((group) => group.rows.some((entry) => entry.kind === "wallet")), term);
+  }
 });

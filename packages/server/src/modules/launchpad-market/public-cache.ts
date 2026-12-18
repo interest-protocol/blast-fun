@@ -4,6 +4,8 @@ import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts"
 
 type PublicRead = <T>(key: string, load: () => Promise<T>, cacheMs: number) => Promise<T>;
 const MAX_CACHED_BODY_BYTES = 256 * 1_024;
+/** The shared public read cache's ceiling: a longer TTL throws there and the relay answers 502. */
+export const LINKS_SHARED_MS = 10_000;
 
 /** Whether a body names a checkpoint before `at`; one that is not JSON is relayed as it is. */
 function behind(text: string, at: number): boolean {
@@ -51,6 +53,13 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
     return { status: response.status, text };
   }
 
+  /**
+   * Linked holders are blast-infra's heaviest read (two at once there) and change slowly, so they
+   * share for the cache's ceiling (ten seconds, `public-read-cache.ts`) instead of five; the CDN
+   * holds them a minute (`LINKS_CACHE_CONTROL`), so most visits never reach the origin.
+   */
+  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/links$/.test(new URL(key).pathname) ? LINKS_SHARED_MS : 5_000);
+
   async function shared(key: string, input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {
     try {
       const text = await publicRead(key, async () => {
@@ -59,7 +68,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
         try { JSON.parse(reply.text); }
         catch { throw new UncachedResponse(reply); }
         return reply.text;
-      }, 5_000);
+      }, sharedMs(key));
       return { status: 200, text };
     } catch (error) {
       if (error instanceof UncachedResponse) return error.reply();

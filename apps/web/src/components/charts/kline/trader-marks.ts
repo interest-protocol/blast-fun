@@ -27,7 +27,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
 
 function addSignal(mark: SignalMark, level: TradeLevel, fill: NonNullable<TradeLevel["marks"]>[number]) {
   const group = level.group === "Smart" ? "Smart Money" : level.group ? "Top Traders" : "Large trades";
-  const entry: Fill = { group, side: level.side, timestampMs: fill.timestampMs, trader: fill.trader };
+  const entry: Fill = { group, side: level.side, timestampMs: fill.timestampMs, trader: fill.trader, ...(fill.detail && { detail: fill.detail }) };
   if (level.dim) mark.fills.push(entry);
   else mark.fills.unshift(entry);
   if (mark.fills.length > 1 && !!level.dim !== !!mark.dim) mark.focused = true;

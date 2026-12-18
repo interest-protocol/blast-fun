@@ -18,6 +18,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The closed month card's own height and inset, so the first card lands where its skeleton was. */
+.summarySkeleton {
+  display: flex;
+  align-items: center;
+  min-block-size: 3rem;
+  padding-inline: 1rem;
+}
+
 .panel {
   margin-inline: 1rem;
   border-block-start: 1px solid var(--hair);

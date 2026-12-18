@@ -22,10 +22,10 @@ type Evidence = Readonly<{
   sender_own: boolean;
 }>;
 
-/** Keyset pages of sent launch claims, through 0136's partial index. */
+/** Keyset pages of sent launch claims, through the open launch claims partial index (0136, widened in 0210). */
 export const LAUNCH_CLAIM_PAGE_SQL = `SELECT t.tx_id::text,t.created_at_ms::text,t.account_id::text,t.idempotency_key,t.kind,t.digest
   FROM social_transactions t
-  WHERE t.state='submitted' AND t.kind IN ('claim_launch_fees','claim_launch_lp_fees') AND t.digest IS NOT NULL
+  WHERE t.state='submitted' AND t.kind IN ('claim_launch_fees','claim_launch_lp_fees','claim_launch_all_fees') AND t.digest IS NOT NULL
     AND ($1::bigint IS NULL OR (t.created_at_ms,t.tx_id)>($1::bigint,$2::uuid))
   ORDER BY t.created_at_ms,t.tx_id LIMIT $3`;
 

@@ -1,4 +1,4 @@
-import { hintOf } from "@blast/core/modules/live/hint-frames.ts";
+import { hintOf, QuoteUsdRates } from "@blast/core/modules/live/hint-frames.ts";
 import { presaleMarketFrameSchema } from "@blast/core/modules/live/presale-market-frames.ts";
 import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
@@ -423,6 +423,8 @@ export class MarketStreamRelay {
   readonly #connect: () => RelaySocket;
   readonly #expected: ExpectedDeployment;
   readonly #prices?: DisplayPriceFeed;
+  /** Each quote coin's latest committed dollar rate, which prices provisional trades. */
+  readonly #quoteUsd = new QuoteUsdRates();
   /** Live sockets; the process's configured stream count. */
   readonly #maxClients: number;
   readonly #topics = new Map<string, Topic>();
@@ -1206,6 +1208,7 @@ export class MarketStreamRelay {
         this.#end("upstream-resync");
         return true;
       case "activity":
+      case "activity_provisional":
       case "presale_lifecycle":
       case "metadata":
         this.#activity(frame);
@@ -1322,7 +1325,11 @@ export class MarketStreamRelay {
   #activity(frame: Frame): void {
     if (!this.#hintReady) return;
     const hint = hintOf(frame);
-    if (hint) this.#hint(hint);
+    if (!hint) return;
+    const now = Date.now();
+    if (hint.type === "activity_provisional") return this.#hint(this.#quoteUsd.price(hint, now));
+    this.#quoteUsd.observe(hint, now);
+    this.#hint(hint);
   }
 
   #presale(frame: Frame): void {

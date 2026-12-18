@@ -39,9 +39,8 @@ const nextConfig = (phase: string): NextConfig => ({
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   outputFileTracingIncludes: {
     "/coin/*/share-image": [
-      "../../packages/server/assets/launchpad/coin-share-background.jpg",
       "./public/blast-ui/coins/*.{svg,jpg,png,webp}",
-      "../../packages/server/assets/mission-control/fonts/Inter-{Bold,ExtraBold,Black}.ttf",
+      "../../packages/server/assets/mission-control/fonts/Inter-{Bold,ExtraBold,Black,BlackItalic}.ttf",
     ],
   },
   allowedDevOrigins: ["127.0.0.1"],

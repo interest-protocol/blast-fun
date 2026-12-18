@@ -1,5 +1,5 @@
 import { CoinMark } from "../../CoinMark.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import type { VestingCoin } from "./CreationReview.tsx";
 import {
   formatVestingAmount,
@@ -145,7 +145,7 @@ export function LiveSummary({
 }
 function SummaryAmount({ compact, exact }: Readonly<{ compact: string; exact: string }>) {
   if (compact === exact) return compact;
-  return <InspectValue label="vesting amount" value={exact}>{compact}</InspectValue>;
+  return <CopyValue label="vesting amount" value={exact}>{compact}</CopyValue>;
 }
 
 function ReleaseExplanation({

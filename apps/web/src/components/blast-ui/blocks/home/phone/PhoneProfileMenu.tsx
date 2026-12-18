@@ -12,7 +12,8 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
-import { LeaderboardIcon, LockIcon, SoundIcon } from "../../../kit/icons.tsx";
+import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
+import { MORE_TOOLS } from "../../../more-tools.ts";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
@@ -73,7 +74,7 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
               </Menu.Item>
             ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
-            <MenuLink href="/vesting" icon={<LockIcon />} label="Vesting" />
+            {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />

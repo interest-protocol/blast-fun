@@ -61,6 +61,7 @@ Give the amount the actual space left beside its coin and keep the native input 
 | --- | --- | --- |
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
+| `shell-more-current` | More holds Vesting and Airdrop, current on a tool page | desktop |
 
 ### AudioMenu
 
@@ -130,6 +131,30 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | `copy-wallet` | Wallet address | both |
 | `copy-token` | Coin type | both |
 
+### CopyButton
+
+[CopyButton.tsx](CopyButton.tsx) · examples [CopyButton.example.tsx](CopyButton.example.tsx) · `/dev/ui#CopyButton`
+
+`variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-button` | Copy buttons: address, link and chip | both |
+| `copy-glyph` | Copy glyph before and after, with its status | both |
+
+### DateStamp
+
+[DateStamp.tsx](DateStamp.tsx) · examples [DateStamp.example.tsx](DateStamp.example.tsx) · `/dev/ui#DateStamp`
+
+A compact date or time label; hover shows the exact UTC timestamp and a press copies it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `date-stamp-copy` | Short date: hover shows the exact UTC time, a press copies it | both |
+| `date-stamp-clock` | Date with time of day | both |
+| `date-stamp-plain` | Inside another control | both |
+| `date-stamp-missing` | No date | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
@@ -138,6 +163,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `disclosure-summary` | Load on open | both |
 | `disclosure-mounted` | Keep content mounted | both |
+| `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
 
 ### EmptyState
@@ -190,6 +216,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
 
 ### LinkWalletMenuItem
@@ -499,6 +526,19 @@ A name that is a wallet (a thesis author with no profile): the short address rea
 | --- | --- | --- |
 | `copy-name` | A wallet as a name, beside a plain name | both |
 
+### CopyValue
+
+[kit/CopyValue.tsx](kit/CopyValue.tsx) · examples [kit/CopyValue.example.tsx](kit/CopyValue.example.tsx) · `/dev/ui#kit/CopyValue`
+
+A short figure that shows its full value on hover and copies it in one press; the toast repeats the full value.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-value-balance` | Short balance: hover shows the exact value, a press copies it | both |
+| `copy-value-address` | Short address with a note | both |
+| `copy-value-coin-type` | Long coin type: the tip wraps it | both |
+| `copy-value-exact-units` | Shows a readable amount, copies the exact units | both |
+
 ### Delta
 
 [kit/Delta.tsx](kit/Delta.tsx) · examples [kit/Delta.example.tsx](kit/Delta.example.tsx) · `/dev/ui#kit/Delta`
@@ -798,6 +838,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
+| `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -929,6 +970,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 | `schedule-symbols` | Schedule states and amounts | both |
 | `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
+| `airdrop-icon` | Parachute with a crate | both |
 
 ## Layer 3: blocks
 
@@ -960,6 +1002,48 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 | `agent-sign-failure` | Failed on Sui | both |
 | `agent-sign-unknown` | Not shown yet | both |
 
+### AirdropProgress
+
+[blocks/airdrop/AirdropProgress.tsx](blocks/airdrop/AirdropProgress.tsx) · examples [blocks/airdrop/AirdropProgress.example.tsx](blocks/airdrop/AirdropProgress.example.tsx) · `/dev/ui#blocks/airdrop/AirdropProgress`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-progress-running` | Progress: approving, sending, waiting | both |
+| `airdrop-progress-done` | Progress: every wallet paid | both |
+| `airdrop-progress-stuck` | Progress: one failed, one not confirmed | both |
+| `airdrop-progress-many` | Progress: 20 transactions behind All transactions | both |
+
+### AirdropSummary
+
+[blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
+
+The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, or the next step while there is none), then one status line, a progress track that fills once sending starts, and the facts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-summary-empty` | Summary before a coin or list | both |
+| `airdrop-summary-estimating` | Summary: gas being estimated | both |
+| `airdrop-summary-ready` | Summary: 1,240 wallets, approvals in an external wallet | both |
+| `airdrop-summary-short` | Summary: the wallet holds less than the total | both |
+| `airdrop-summary-failed` | Summary: a transaction failed while sending | both |
+| `airdrop-summary-done` | Summary: every wallet paid | both |
+| `airdrop-summary-long` | Summary: a long total and symbol | both |
+
+### WalletRows
+
+[blocks/airdrop/WalletRows.tsx](blocks/airdrop/WalletRows.tsx) · examples [blocks/airdrop/WalletRows.example.tsx](blocks/airdrop/WalletRows.example.tsx) · `/dev/ui#blocks/airdrop/WalletRows`
+
+The airdrop's wallets as rows of address and (with amounts per wallet) amount, 50 to a page.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-wallet-rows-empty` | One empty row to paste into | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
+| `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
+| `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
+| `airdrop-wallet-rows-pages` | 1,240 wallets: pages of 50, three to fix | both |
+
 ### AllocationDonut
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
@@ -970,6 +1054,17 @@ A coin's split as a ring beside its legend: one ring for a curve coin's supply, 
 | --- | --- | --- |
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
+
+### AmountUnit
+
+[blocks/coin/AmountUnit.tsx](blocks/coin/AmountUnit.tsx) · examples [blocks/coin/AmountUnit.example.tsx](blocks/coin/AmountUnit.example.tsx) · `/dev/ui#blocks/coin/AmountUnit`
+
+The coin after an amount as its 16px logo: the coin's own icon, a known quote's brand, else the same generated mark its row shows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `amount-unit-brands` | Known quotes: SUI and USDC logos | both |
+| `amount-unit-generated` | No logo: the coin's generated mark | both |
 
 ### BondSummary
 
@@ -1068,6 +1163,7 @@ Reserve the market and execution columns without a quote, account or action.
 | --- | --- | --- |
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
+| `coin-project-links-share` | Project links with share card and short link | both |
 
 ### CoinPosition
 
@@ -1101,6 +1197,20 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### CoinRiskCard
+
+[blocks/coin/CoinRiskCard.tsx](blocks/coin/CoinRiskCard.tsx) · examples [blocks/coin/CoinRiskCard.example.tsx](blocks/coin/CoinRiskCard.example.tsx) · `/dev/ui#blocks/coin/CoinRiskCard`
+
+The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten largest wallets' share as the headline and as a bar of the supply, the other checks under it, the page's holders, market cap, liquidity and burn beside it, and a QR to the coin.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-risk-card` | Risk check: clean | both |
+| `coin-risk-card-mixed` | Risk check: mixed, other quote coin | both |
+| `coin-risk-card-risky` | Risk check: risky, dev sold, few facts | both |
+| `coin-risk-card-no-top10` | Risk check: Top 10 not measured | both |
+| `coin-share-open-risk` | Share button with the risk check | both |
+
 ### CoinShareCard
 
 [blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`
@@ -1125,6 +1235,9 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
+| `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
+| `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
+| `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
 
 ### CoinTradeCard
 
@@ -1181,6 +1294,18 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-claimed` | Fully claimed | both |
 | `coin-fee-amounts` | One party's balance in both tokens | both |
 
+### HeaderFacts
+
+[blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
+
+A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `header-facts-graduated` | Graduated coin: liquidity, volume, holders and ATH | both |
+| `header-facts-bonding` | On the curve: no pool, so no liquidity | both |
+| `header-facts-waiting` | Figures still arriving; ATH unknown on a capped history | both |
+
 ### HistoryMore
 
 [blocks/coin/HistoryMore.tsx](blocks/coin/HistoryMore.tsx) · examples [blocks/coin/HistoryMore.example.tsx](blocks/coin/HistoryMore.example.tsx) · `/dev/ui#blocks/coin/HistoryMore`
@@ -1206,6 +1331,17 @@ Page through already-loaded rows too.
 | `coin-holders-limited` | End of the available ranking | both |
 | `coin-holders-recovery` | Waiting for the next read | both |
 
+### HoldersShortcut
+
+[blocks/coin/HoldersShortcut.tsx](blocks/coin/HoldersShortcut.tsx) · examples [blocks/coin/HoldersShortcut.example.tsx](blocks/coin/HoldersShortcut.example.tsx) · `/dev/ui#blocks/coin/HoldersShortcut`
+
+A holder count that opens the coin page's Holders tab, scrolled into view and focused.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `holders-shortcut` | Holder count that opens the Holders tab | both |
+| `holders-shortcut-header` | In the coin header's facts | both |
+
 ### HoldersSkeleton
 
 [blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
@@ -1229,6 +1365,31 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
+
+### LinkedHolders
+
+[blocks/coin/LinkedHolders.tsx](blocks/coin/LinkedHolders.tsx) · examples [blocks/coin/LinkedHolders.example.tsx](blocks/coin/LinkedHolders.example.tsx) · `/dev/ui#blocks/coin/LinkedHolders`
+
+The whole view: headline, map and groups.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
+| `linked-holders-small` | One small cluster | both |
+| `linked-holders-none` | No linked wallets | both |
+
+### LinkedWallets
+
+[blocks/coin/LinkedWallets.tsx](blocks/coin/LinkedWallets.tsx) · examples [blocks/coin/LinkedWallets.example.tsx](blocks/coin/LinkedWallets.example.tsx) · `/dev/ui#blocks/coin/LinkedWallets`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `linked-check-row` | Checks row with possibly linked wallets | both |
+| `linked-check-row-none` | Checks row with none found | both |
+| `linked-check-row-loading` | Checks row while reading | both |
+| `linked-check-row-failed` | Checks row after a failed read | both |
+| `linked-wallets-overlay` | The map behind a button | both |
+| `holders-map-switch` | Holders tab on Map | both |
 
 ### OrderTicket
 
@@ -1324,6 +1485,19 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | `coin-signals-top` | Top trader buy and sell | both |
 | `coin-signals-large` | Large buy and sell | both |
 
+### SupplyBar
+
+[blocks/coin/SupplyBar.tsx](blocks/coin/SupplyBar.tsx) · examples [blocks/coin/SupplyBar.example.tsx](blocks/coin/SupplyBar.example.tsx) · `/dev/ui#blocks/coin/SupplyBar`
+
+A share of the supply as a bar: the Checks panel's Top 10 under its figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `supply-bar-clean` | Top 10 bar: clean (15%) | both |
+| `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
+| `supply-bar-risky` | Top 10 bar: risky (65%) | both |
+| `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+
 ### ThesisPost
 
 [blocks/coin/ThesisPost.tsx](blocks/coin/ThesisPost.tsx) · examples [blocks/coin/ThesisPost.example.tsx](blocks/coin/ThesisPost.example.tsx) · `/dev/ui#blocks/coin/ThesisPost`
@@ -1345,9 +1519,10 @@ Trade averages and markers in the Traders popover and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-levels` | Traders and info guide | both |
+| `coin-levels` | Overlays: size, lines and info guide | both |
+| `coin-levels-graduated` | Overlays on a graduated coin with no position (ATH only) | both |
 | `coin-levels-off` | Choose a group to show markers | both |
-| `coin-levels-sparse` | Trader guide with buys only | both |
+| `coin-levels-sparse` | Overlay guide with buys only | both |
 
 ### TradeUnavailableNotice
 
@@ -1373,6 +1548,8 @@ Trade averages and markers in the Traders popover and phone sheet.
 ### TraderSignals
 
 [blocks/coin/TraderSignals.tsx](blocks/coin/TraderSignals.tsx) · examples [blocks/coin/TraderSignals.example.tsx](blocks/coin/TraderSignals.example.tsx) · `/dev/ui#blocks/coin/TraderSignals`
+
+`wallet` draws a fill's wallet; the chart passes one that also links its explorer page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2232,7 +2409,7 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
-| `active-wallet-card-private` | Active wallet: a private account hides the portfolio | both |
+| `active-wallet-card-private` | Active wallet: amounts hidden on this device | both |
 | `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
 | `active-wallet-card-loading` | Active wallet: balances still reading | both |
 
@@ -2293,6 +2470,7 @@ One line of account history, shown rather than told: the coin's mark, what happe
 | `history-trades` | Trading activity | both |
 | `history-movement` | Sent and received | both |
 | `history-rewards` | Reward and presale claim | both |
+| `history-loading` | Loading: rows in the real row's shape | both |
 
 ### PnlCardButton
 
@@ -2337,8 +2515,9 @@ The list itself: the rows this page shows, then its own end.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `positions-search` | Search and small holdings | both |
+| `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
+| `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
 | `positions-empty` | No holdings | both |
 
 ### PositionSheet
@@ -2367,6 +2546,7 @@ One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of
 | `presales-no-created` | No created presales | both |
 | `presales-reads-error` | Presale reads error | both |
 | `presales-reads-loading` | Presale reads loading | both |
+| `presale-claims-loading` | Presale claims loading | both |
 
 ### ProfileBoard
 
@@ -2379,7 +2559,8 @@ The shared Profile identity, account menu and active section.
 | `profile-board-owner` | Owner with a claim | both |
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
-| `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-private` | Visitor with a long name, nothing listed yet | both |
+| `profile-board-wallet` | Wallet page: address byline, no account | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |
 | `profile-board-busy` | Restoring profile | both |
@@ -2425,21 +2606,12 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-owner-loading` | Your record while it loads | both |
 | `profile-pnl-public` | Public record | both |
+| `profile-pnl-wallet` | One wallet’s record, on its page | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
 | `profile-claim-only` | Known claim without trading results | both |
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
-
-### PublicSchedule
-
-[blocks/profile/PublicSchedule.tsx](blocks/profile/PublicSchedule.tsx) · examples [blocks/profile/PublicSchedule.example.tsx](blocks/profile/PublicSchedule.example.tsx) · `/dev/ui#blocks/profile/PublicSchedule`
-
-Open an existing public detail without connecting a wallet.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `claims-schedule` | Public schedule lookup | both |
 
 ### RecordGroup
 
@@ -2469,6 +2641,7 @@ Open an existing public detail without connecting a wallet.
 | `profile-vesting-hidden` | Hidden balances | both |
 | `profile-vesting-created` | Created schedules: you, an account, a SuiNS name, a wallet | both |
 | `profile-vesting-history` | Past schedules: paid out and cancelled | both |
+| `profile-vesting-loading` | Loading: schedule rows in the real row's shape | both |
 
 ### identity-actions
 
@@ -2556,6 +2729,8 @@ A choice that can never be undone after creation (who receives the coins, a sche
 ### ReviewIdentifier
 
 [blocks/vesting/ReviewIdentifier.tsx](blocks/vesting/ReviewIdentifier.tsx) · examples [blocks/vesting/ReviewIdentifier.example.tsx](blocks/vesting/ReviewIdentifier.example.tsx) · `/dev/ui#blocks/vesting/ReviewIdentifier`
+
+A review row: the short identifier shows its full value on hover and copies it in one press.
 
 | Example | Title | Frame |
 | --- | --- | --- |

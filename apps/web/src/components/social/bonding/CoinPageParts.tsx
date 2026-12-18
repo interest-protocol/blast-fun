@@ -8,8 +8,9 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -22,7 +23,9 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { STAT_WORD, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { VERDICT, coinChecks } from "./coin-risk.ts";
+import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -70,7 +73,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</InspectValue>}
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <CopyValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Copy the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</CopyValue>}
     <small className="coinNamed">
       {symbol && !tickerOnly ? <span className={clsx("ticker", styles.secondaryCoinSymbol)}>${symbol}</span> : null}
       {mark}
@@ -149,7 +152,8 @@ export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */
-export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
+/** `explain`: which supply the cap counts and how it differs from FDV, opened from the "Market cap" label. */
+export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; explain?: string }>;
 
 /**
  * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
@@ -159,9 +163,11 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
  * holder but keeps the price and holder together beside its independent currency controls.
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, coinHeader = false, timing, reserveCurrency }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
+  /** A coin header's market facts under the cap (`HeaderFacts`): liquidity, the day's volume, holders, ATH. */
+  facts?: ReactNode;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -171,7 +177,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
     {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
-      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
+      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
       {activity}
     </div> : null}
     {quoteSymbol != null && <CurrencyControls coinHeader={coinHeader} currency={currency} quoteSymbol={quoteSymbol} />}
@@ -202,14 +208,22 @@ function HeadlineChange({ cap, change, reserve }: Readonly<{
 }
 
 /** The headline figure, its move and the secondary price. */
-function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHeader }: Readonly<{
+/** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
+function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
+  if (!cap) return priceLabel;
+  return cap.explain ? <Explained note={cap.explain}>Market cap</Explained> : "Market cap";
+}
+
+function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
   coinHeader: boolean;
-  price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode;
+  price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode; facts?: ReactNode;
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
-    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>{cap ? "Market cap" : priceLabel}</span>
+    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>
+      <FigureLabel cap={cap} priceLabel={priceLabel} />
+    </span>
     <PriceSlot price={lead} reserve={leadReserve} />
     <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
@@ -221,20 +235,14 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
     </>}
   </span>;
   if (!coinHeader) return <>{headline}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{facts}{cap && holder}</>;
 }
 
 export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
-  const name = label === "Top 10" ? <InspectValue label="Top 10 concentration" value="Share of supply held by the ten largest holders">{label}</InspectValue> : label;
+  const name = label === "Top 10" ? <Explained note="Share of supply held by the ten largest holders">{label}</Explained> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
-    {holders ? <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + children + " holders"} onClick={event => {
-      const root = event.currentTarget.closest("[data-coin-page], main");
-      const tab = root?.querySelector<HTMLElement>('[role="tab"][aria-controls$="-holders-panel"]');
-      tab?.click();
-      tab?.focus({ preventScroll: true });
-      tab?.scrollIntoView({ block: "center" });
-    }}>{children}</KitButton> : children}
+    {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
 }
 
@@ -368,41 +376,11 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-/** Exclusive upper bounds in basis points, from the Coin checks board. */
-const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
-  top10: [2_500, 4_000],
-  dev: [500, 1_200],
-  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
-  // Tighter than the creator's because a sniper has already shown what it does with the coin.
-  snipers: [300, 800],
-};
+import type { RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 
-type CheckState = "ok" | "watch" | "risk";
-
-/**
- * The checks the board names, in its order, less the ones no read answers.
- *
- * Only measured risk checks contribute to the verdict. The New to Blast
- * buyer share is descriptive and has its own coverage and UTC boundary.
- * Mint authority stays with supply in Tokenomics.
- */
-const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
-
-/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "nothing";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
-
-function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
-  if (stat.none) return undefined;
-  if (key === "dev" && stat.sold) return "risk";
-  const band = key === "liq" ? undefined : CHECK_BANDS[key];
-  if (!band) return undefined;
-  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
-}
+export type CheckState = RiskState;
+/** The linked row: its band, or its read still in flight or failed; undefined before it is read. */
+export type LinkedCheckState = CheckState | "loading" | "failed" | undefined;
 
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
@@ -410,37 +388,42 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  *
  * Every figure comes from `coinStatsOf`, the builder Home's own rows use, so a share reads the same
  * here as it does on the board a visitor just came from, down to the "old" marker when the feed is
- * behind and the sentence a screen reader hears. The verdict is the worst state among the checks
- * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
- * nobody has looked at is a lie told confidently.
+ * behind and the sentence a screen reader hears. The verdict (`coinChecks`) is the worst state among
+ * the checks that have a figure, spoken with their names: "Clean on top 10 and dev".
  *
- * The word is true of the checks drawn under it and claims nothing wider, so it is spoken with
- * their names: "Clean on top 10 and dev". A count would have a trader asking which two, which is
- * the shape of the block leaking out through a number; the names say the same thing without the
- * question, and stay right when a third band arrives.
+ * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
+ * hold reads before anything else.
  */
-export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
-  const rows = CHECK_KEYS.flatMap((key) => {
-    const stat = stats[key];
-    return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
-  });
-  if (rows.length === 0) return null;
-  const judged = rows.filter(([, , state]) => state !== undefined);
-  const states = judged.map(([, , state]) => state);
-  const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
+export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
+  stats: CoinStats; buyerCheck?: ReactNode;
+  /**
+   * The possibly-linked row and its band, which counts toward the verdict once it has a figure. While
+   * its read is in flight the verdict waits, so it never shows OK and then turns to Risk.
+   */
+  linkedCheck?: Readonly<{ state: LinkedCheckState; row: ReactNode }>;
+}>) {
+  const linked = linkedCheck?.state;
+  const banded = linked === "ok" || linked === "watch" || linked === "risk" ? [{ name: "possibly linked wallets", state: linked }] : [];
+  const checks = coinChecks(stats, banded);
+  if (!checks) return null;
+  const { rows, worst, spoken } = checks;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {/* An unread check could still be the risk, so no OK over it: a failed read shows no verdict
+          unless another row already says Risk. */}
+      {worst && linked !== "loading" && (linked !== "failed" || worst === "risk") ? <span role="group" aria-label={`${spoken}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
-      {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
+      {rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt>{STAT_WORD[key]}</dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
             phone, where there is no hover at all. */}
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+        {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
+      {linkedCheck?.row}
       {buyerCheck}
     </dl>
   </section>;
@@ -516,4 +499,12 @@ export function CoinTradingActivity({ trades, holders, posts, recentTraders, top
       </SectionBoundary></Activity>}
     </div>)}
   </section>;
+}
+
+/** A label whose meaning needs a sentence: hover, focus or tap opens it. Nothing to copy. */
+function Explained({ note, children }: Readonly<{ note: string; children: string }>) {
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${children}. ${note}`}>{children}</KitPopoverTrigger>
+    <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
+  </KitPopover>;
 }

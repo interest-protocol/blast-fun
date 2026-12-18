@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { isValidStructTag } from "@mysten/sui/utils";
 import { atLeastPow10, exactAtoms, exactDecimal, fixedExact, qtyExact } from "@blast/core/web/exact-amount.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
 import { RowsSkeleton } from "./RowsSkeleton";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -328,9 +328,9 @@ function ActivityRow({
                 {actor.verified ? <VerifiedBadge className={styles.verified} /> : null}
               </>
             ) : (
-              <InspectValue label="wallet address" value={actor.address}>
+              <CopyValue label="wallet address" value={actor.address}>
                 <span className={clsx(styles.actor, "mono")}>{actor.short}</span>
-              </InspectValue>
+              </CopyValue>
             )}
           </span>
           <ActivityWhat event={event} />
@@ -390,21 +390,21 @@ function ActivityWhat({ event }: Readonly<{ event: HomeActivityStreamEvent }>) {
     <span className={rowStyles.t2}>
       <span className={styles.verb}>{activityVerb(event.kind)}</span>
       {event.kind !== "presale_commit" && tokens !== null && (
-        <InspectValue
+        <CopyValue
           label={`${coin.symbol} amount`}
           value={`${fixedExact(tokens, coin.decimals)} ${coin.symbol} (${event.tokens} atoms)`}
         >
           <span className={styles.amount}>{quantityOnly(nonzeroFigure(event.tokens!, coin.symbol, coin.decimals), coin.symbol)}</span>
-        </InspectValue>
+        </CopyValue>
       )}
       {coin.presale_id !== null && SUI_OBJECT_ID_PATTERN.test(coin.presale_id) ? (
         <CoinPageLink className={clsx(rowStyles.coinLink, styles.coin)} presaleId={coin.presale_id} symbol={coin.symbol}>
           {chip}
         </CoinPageLink>
       ) : (
-        <InspectValue label="asset identifier" value={coin.coin_type}>
+        <CopyValue label="asset identifier" value={coin.coin_type}>
           <span className={styles.coin}>{chip}</span>
-        </InspectValue>
+        </CopyValue>
       )}
     </span>
   );
@@ -418,21 +418,24 @@ function exactQuoteText(quote: StreamQuote): string {
     : `${fixedExact(amount, quote.quote_decimals!)} ${quote.quote_symbol ?? quote.quote_type} (${quote.atoms} atoms)`;
 }
 
-/** The right column: USD at the event (or the quote amount with its mark), over the relative time. */
+/**
+ * The right column: USD at the event (or the quote amount with its mark), over the relative time.
+ * A press on the time copies the transaction digest, with the exact time beside it on hover;
+ * without a digest it copies the exact time.
+ */
 function ActivityFigures({ event, nowMs }: Readonly<{ event: HomeActivityStreamEvent; nowMs: number }>) {
   const at = new Date(event.occurred_at_ms).toISOString();
+  const exactTime = at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+  const age = <time dateTime={at}>{bxAgo(event.occurred_at_ms, nowMs)}</time>;
   return (
     <span className={rowStyles.figs}>
       <span className={rowStyles.figTop}>
         <ActivityAmount quote={event.quote} />
       </span>
       <span className={rowStyles.figSub}>
-        <InspectValue
-          label="event time and transaction"
-          value={`${at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")} · ${event.digest ?? "Transaction unavailable"}`}
-        >
-          <time dateTime={at}>{bxAgo(event.occurred_at_ms, nowMs)}</time>
-        </InspectValue>
+        {event.digest
+          ? <CopyValue label="transaction digest" value={event.digest} description={exactTime}>{age}</CopyValue>
+          : <CopyValue label="event time" value={exactTime}>{age}</CopyValue>}
       </span>
     </span>
   );
@@ -443,19 +446,20 @@ function ActivityAmount({ quote }: Readonly<{ quote: HomeActivityStreamEvent["qu
   const exactQuote = exactQuoteText(quote);
   if (quote.usd !== null)
     return (
-      <InspectValue
+      <CopyValue
         label="USD at event"
-        value={`${quote.usd} USD${quote.usd_complete ? "" : " priced subtotal"} · ${exactQuote}`}
+        value={`${quote.usd} USD`}
+        description={`${quote.usd_complete ? "" : "Priced subtotal · "}${exactQuote}`}
       >
         {quote.usd_complete ? usdFigure(quote.usd, quote.atoms) : partialUsdFigure(quote.usd, quote.atoms)}
-      </InspectValue>
+      </CopyValue>
     );
   return (
     <>
       {quote.quote_symbol ? <span className={rowStyles.mark}><QuoteMark symbol={quote.quote_symbol} /></span> : null}
-      <InspectValue label="quote amount" value={exactQuote}>
+      <CopyValue label="quote amount" value={exactQuote}>
         {nonzeroFigure(quote.atoms, quote.quote_symbol, quote.quote_decimals) ?? `${quote.atoms} atoms`}
-      </InspectValue>
+      </CopyValue>
     </>
   );
 }

@@ -100,8 +100,9 @@ const ONBOARDING_FOLLOWS = `
 const COMPLETE = `
   UPDATE social_accounts AS a SET
     onboarded_at = now(),
-    privacy = CASE WHEN $2::boolean THEN 'private' ELSE 'public' END,
-    sharing_since = CASE WHEN $2::boolean THEN NULL ELSE now() END
+    privacy = 'public',
+    sharing_since = COALESCE(a.sharing_since, a.created_at),
+    portfolio_public = true
   WHERE a.account_id = $1 AND a.onboarded_at IS NULL`;
 
 const CURRENT_STATE = `
@@ -173,19 +174,20 @@ export async function onboardingFollows(social: Social, accountId: string): Prom
  * `onboarding/complete` in the caller's transaction. An account that already
  * finished keeps its state. Otherwise the shown step runs first when it has
  * not (both markers checked, so it is a no-op after `shown`), then
- * `onboarded_at`, `privacy` and `sharing_since` (the transaction's time, or
- * null when private) are set.
+ * `onboarded_at` is set. Every account is public, shares from its creation
+ * and shows its portfolio (0211), so a sharing start the account already has
+ * is kept; the portfolio is set visible here too, so an account finishing
+ * onboarding after 0211's column defaults were rolled back still shows it.
  */
 export async function completeOnboarding(
   social: Social,
   accountId: string,
-  makePrivate: boolean,
   options: OnboardingRepositoryOptions = {},
 ): Promise<SocialOnboardingCompleteResponse> {
   const markers = await lockAccount(social, accountId);
   if (!markers.onboarded) {
     await applyShownStep(social, accountId, markers, options.createId ?? randomUUID);
-    await social.write("social_accounts", COMPLETE, [accountId, makePrivate]);
+    await social.write("social_accounts", COMPLETE, [accountId]);
   }
   const state = (await social.read<StateRow>(CURRENT_STATE, [accountId])).rows[0];
   if (!state) throw new Error("The onboarding account row is missing.");

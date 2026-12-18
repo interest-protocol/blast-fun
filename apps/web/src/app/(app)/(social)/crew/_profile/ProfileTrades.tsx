@@ -7,13 +7,12 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { openProfileTool } from "#web/components/social/profile/profile-tool.ts";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListNote, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinResults, SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { profileSales } from "#web/components/social/profile/profile-sales.ts";
+import { profileSales, walletSales } from "#web/components/social/profile/profile-sales.ts";
 import { saleHour, saleHourEnd } from "#web/components/social/profile/sale-hour.ts";
 
 function SaleHistory({ coin, symbol, at, eager }: Readonly<{ coin: string; symbol: string; at: number; eager: boolean }>) {
@@ -31,12 +30,14 @@ function SaleHistory({ coin, symbol, at, eager }: Readonly<{ coin: string; symbo
     request={history.isFetching ? undefined : () => void history.refetch()} />;
 }
 
-function useSales(callsign: string, enabled: boolean) {
+type SalesRead = Readonly<{ key: readonly unknown[]; read: (before: string | null, signal: AbortSignal) => ReturnType<typeof profileSales> }>;
+
+function useSales({ key, read }: SalesRead, enabled: boolean) {
   return useInfiniteQuery({
     enabled,
-    queryKey: queryKeys.profiles.read(callsign, "sales"),
+    queryKey: key,
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => profileSales(callsign, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => read(pageParam, signal),
     getNextPageParam: page => page.next,
     gcTime: 0,
     retry: false,
@@ -63,18 +64,23 @@ function Sales({ query, nowMs }: Readonly<{ query: ReturnType<typeof useSales>; 
   </section>;
 }
 
-export default function ProfileTrades({ callsign, nowMs, own, shared, hidden, pnl }: Readonly<{
-  callsign: string; nowMs: number; own: boolean; shared: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
+export default function ProfileTrades({ callsign, nowMs, own, hidden, pnl }: Readonly<{
+  callsign: string; nowMs: number; own: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
 }>) {
-  const query = useSales(callsign, shared && !hidden);
+  const query = useSales({ key: queryKeys.profiles.read(callsign, "sales"), read: (before, signal) => profileSales(callsign, before, signal) }, !hidden);
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   return <>
-    {shared && query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
-    {shared ? <Sales query={query} nowMs={nowMs} /> : (
-      <EmptyState icon={<HelmetMark />} title="Your sales are private" action={
-        <KitButtonLink size="sm" id="profile-sales-history" href="#history" onClick={openProfileTool}>View history</KitButtonLink>
-      } />
-    )}
+    {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
+    <Sales query={query} nowMs={nowMs} />
     {own && pnl.status === "ready" ? <CoinResults pnl={pnl.value} callsign={callsign} own /> : null}
+  </>;
+}
+
+/** A wallet page's sales and its counts: the profile's list, read by address. */
+export function WalletTrades({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
+  const query = useSales({ key: queryKeys.wallets.read(address, "sales"), read: (before, signal) => walletSales(address, before, signal) }, true);
+  return <>
+    {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
+    <Sales query={query} nowMs={nowMs} />
   </>;
 }

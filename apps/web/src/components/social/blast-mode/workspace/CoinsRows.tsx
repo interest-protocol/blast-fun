@@ -12,7 +12,7 @@ import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
@@ -310,7 +310,7 @@ function RowPeople({ coin, followed, nowMs, shared = false }: Readonly<{ coin: H
       ) : coin.venue ? (
         <span className={clsx(styles.mark, styles.venueMark)} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
       ) : null}
-      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><InspectValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</InspectValue></span> : null}
+      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><CopyValue label={`${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</CopyValue></span> : null}
       {!sale && !shared && <RowMarket coin={coin} />}
       {(sale || followed) && count !== null && <span className={styles.count}>{count}</span>}
     </span>
@@ -330,7 +330,7 @@ function RowMarket({ coin }: Readonly<{ coin: HomeCoin }>) {
     </span>;
   }
   if (coin.fdv_usd === null) return <span className={styles.rowIdentity}>No price yet</span>;
-  return <span className={styles.rowIdentity}><InspectValue label="FDV in USD" value={coin.fdv_usd}>{`${marketFacts(coin, 0).fdv} FDV`}</InspectValue></span>;
+  return <span className={styles.rowIdentity}><CopyValue label="FDV in USD" value={coin.fdv_usd}>{`${marketFacts(coin, 0).fdv} FDV`}</CopyValue></span>;
 }
 
 /** What the row no longer prints: the sale's state (Presales), a stale price, and why the coin is listed, as its title and accessible description. */
@@ -376,15 +376,15 @@ function CoinPrice({ coin, facts }: Readonly<{ coin: HomeCoin; facts: ReturnType
   return (
     <span className={styles.figs}>
       {coin.price_usd !== null && <span className={styles.figTop}>
-        <InspectValue label="price in USD" value={coin.price_usd}>
+        <CopyValue label="price in USD" value={coin.price_usd}>
           {facts.price}
-        </InspectValue>
+        </CopyValue>
       </span>}
       {facts.change && bps !== null ? (
         <span className={styles.figSub} data-direction={bps > 0 ? "up" : bps < 0 ? "down" : "flat"}>
-          <InspectValue label="24 hour change in basis points" value={String(bps)}>
+          <CopyValue label="24h change" value={`${bps > 0 ? "+" : ""}${(bps / 100).toFixed(2)}%`}>
             {facts.change.text}
-          </InspectValue>
+          </CopyValue>
         </span>
       ) : coin.lifecycle !== "migrated" ? (
         <span className={styles.figSub}>Presale</span>
@@ -413,18 +413,21 @@ function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
   if (!coin.sale) return <span className={styles.figs} />;
   const exactAmount = (atoms: string) => {
     const amount = exactAtoms(atoms, coin.quote.decimals);
-    return amount === null ? "Unavailable" : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
+    return amount === null ? null : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
   };
+  const raised = exactAmount(coin.sale.raised);
+  const target = exactAmount(coin.sale.raise_target);
   return (
     <span className={styles.figs}>
       <span className={styles.figTop}>
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
-        <InspectValue
-          label="Presale funding"
-          value={`Raised ${exactAmount(coin.sale.raised)}. Target ${exactAmount(coin.sale.raise_target)}.`}
+        {raised === null ? (sale.raised ?? "—") : <CopyValue
+          label="amount raised"
+          value={raised}
+          description={target === null ? undefined : `Target ${target}`}
         >
           {sale.raised ?? "—"}
-        </InspectValue>
+        </CopyValue>}
       </span>
       <span className={styles.figSub}>of {sale.target ?? "an unknown target"}</span>
     </span>

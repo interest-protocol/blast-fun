@@ -38,6 +38,8 @@ export type RewardCoinView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  /** The quote coin's type, for its logo beside an amount. */
+  quoteType?: string;
   /** Published rounds, or null when the web records none (then only payouts are counted). */
   rounds: number | null;
   payouts: number;
@@ -58,6 +60,7 @@ export type RewardPayoutView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  quoteType?: string;
   round: number;
   amounts: RewardAmountsView;
   atMs: number;
@@ -72,6 +75,7 @@ type CoinMeta = Readonly<{
   iconUrl: string | null;
   saleDecimals: number;
   quoteSymbol: string;
+  quoteType: string;
   quoteDecimals: number;
   vaultId?: string;
 }>;
@@ -88,6 +92,7 @@ function metaOf(coin: SocialRewardCoin): CoinMeta {
     iconUrl: coin.icon_url || null,
     saleDecimals: coin.sale_decimals,
     quoteSymbol: coin.quote_symbol,
+    quoteType: coin.quote_type,
     quoteDecimals: coin.quote_decimals,
     ...(coin.presale_id === null ? { vaultId: coin.vault_id } : {}),
   };
@@ -157,6 +162,7 @@ export function rewardCoins(
       symbol: meta.symbol,
       iconUrl: meta.iconUrl,
       quoteSymbol: meta.quoteSymbol,
+      quoteType: meta.quoteType,
       rounds: coin.rounds,
       payouts: coin.payouts,
       received,
@@ -192,6 +198,7 @@ export function rewardPayouts(
         symbol: coin.symbol,
         iconUrl: coin.iconUrl,
         quoteSymbol: coin.quoteSymbol,
+        quoteType: coin.quoteType,
         round: Number(payout.round_number) + 1,
         amounts: {
           coin: units(payout.meme_amount, coin.saleDecimals),
@@ -339,14 +346,12 @@ export function payoutLabel(
   return `${payout.name}, round ${payout.round}: ${masked(exactAmountsText(payout.amounts, payout.symbol, payout.quoteSymbol), hidden)}, ${whenText(payout.atMs, nowMs)}. ${payout.selfClaimed ? "Claimed by your wallet" : "Sent by Blast"}. Opens the transaction on ${explorer}`;
 }
 
-/** A collapsed coin's line (the gate's `rwCoinHTML`): `Last 6 h ago · 12 rounds`, `· 7 payouts` when not every round paid. */
+/** A collapsed coin's line: `6 h ago · 12 payouts`. Rounds show when the coin opens. */
 export function coinSub(coin: RewardCoinView, nowMs: number): string {
   if (coin.payouts === 0) return "Awaiting first payout";
   const payouts = `${coin.payouts} ${coin.payouts === 1 ? "payout" : "payouts"}`;
-  if (coin.rounds === null)
-    return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}`;
-  const rounds = `${coin.rounds} ${coin.rounds === 1 ? "round" : "rounds"}`;
-  return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}${coin.payouts !== coin.rounds ? ` · ${rounds}` : ""}`;
+  // One short line: when, then how many. Rounds show when the coin opens.
+  return `${whenText(coin.lastMs, nowMs)} · ${payouts}`;
 }
 
 /** A collapsed coin's value: dollars when known, else its coin amount; and the coin amount under it. */
@@ -355,9 +360,11 @@ export function coinValue(
   hidden: boolean,
 ): Readonly<{ top: string; bottom: string }> {
   const amount = masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden);
+  // Dollars only (USDC, no coin side) already read as dollars on top: no second line saying the same.
+  const dollarsOnly = coin.received.coin === 0 && coin.quoteSymbol === "USDC";
   return {
     top: amount,
-    bottom: coin.usd !== null ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
+    bottom: coin.usd !== null && !dollarsOnly ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
   };
 }
 
@@ -366,10 +373,6 @@ export function coinTotalText(coin: RewardCoinView, hidden: boolean): string {
   return `Received ${masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden)}`;
 }
 
-/** "Show 10 more" while rows are left. */
-export function moreText(left: number): string {
-  return `Load more payouts (${Math.min(left, RW_MORE)})`;
-}
 
 /** The toast when a payout arrives (the gate's `rwReceive`). */
 export function payoutToast(

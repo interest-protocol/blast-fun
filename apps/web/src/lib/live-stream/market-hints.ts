@@ -50,7 +50,7 @@ export function beginMarketHints(onDemandLost?: () => void) {
           if (first) announce({ type: "changed" });
         } else if (hint.type === "pong" && owner.hello !== null) {
           owner.pong = data;
-        } else if (!owner.hello || !["activity", "presale_lifecycle", "metadata"].includes(String(hint.type))) return;
+        } else if (!owner.hello || !["activity", "activity_provisional", "presale_lifecycle", "metadata"].includes(String(hint.type))) return;
         announce({ type: "frame", data });
       } catch { /* Invalid hints cannot change transport ownership or paint data. */ }
     },

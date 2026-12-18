@@ -30,7 +30,7 @@ export function AcceptanceFixture({ initial }: { initial: Record<string, string 
     <SocialViewerProvider signedIn={phase !== "pending" && phase !== "visitor"} sessionPending={phase === "pending"} callsign={phase === "pending" ? null : "fixture-reader"} getAccessToken={token}>
       <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn viewer={{ accountId: "fixture-reader", callsign: "fixture-reader", displayName: "Fixture reader", avatarUrl: null, verified: false }}>
         <div data-fixture-controls=""><Button onClick={() => setPhase("ready")}>Resolve session</Button><Button onClick={() => setPhase("pending")}>Pending session</Button><Button onClick={() => setShellPref("amountsHidden", true)}>Hide amounts</Button></div>
-        {initial.surface === "skeletons" ? <><LaunchRewardsSkeleton label="Loading launchpad creator fees" line="Creator fees" figures={["Earned", "Claimed", "Unclaimed"]} /></> : <Claims />}
+        {initial.surface === "skeletons" ? <><LaunchRewardsSkeleton label="Loading launchpad creator fees" /></> : <Claims />}
       </AppShell>
     </SocialViewerProvider>
   </div></QueryProvider>;

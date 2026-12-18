@@ -17,10 +17,7 @@ import clsx from "clsx";
 import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SignInLink } from "#web/components/social/SignInGate.tsx";
-import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import pickerStyles from "#web/components/social/coins/coins.module.css";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   CloseIcon,
   WalletIcon,
@@ -28,12 +25,9 @@ import {
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { ECOSYSTEM_COIN_VIEWS } from "#web/components/social/coins/swap-model.ts";
-import { TokenPicker } from "#web/components/social/coins/TokenPicker.tsx";
+import { WalletCoinPicker } from "../../_tools/WalletCoinPicker.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
-import {
-  PUBLIC_PREFERRED_COINS,
-  type WalletCoinView,
-} from "#web/components/social/coins/coin-model.ts";
+import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import {
   formatVestingAmount,
   vestingPath,
@@ -48,11 +42,7 @@ import {
   splitReleaseAtoms,
   type CreationInput,
 } from "#web/components/vesting/creation-model.ts";
-import {
-  listVestingCoins,
-  resolveVestingCoin,
-  vestingWalletCoins,
-} from "#web/components/vesting/creation-coins.ts";
+import { resolveVestingCoin } from "#web/components/vesting/creation-coins.ts";
 import { pendingCreation, recordCreation, forgetCreation, type CreationReceipt } from "#web/components/vesting/creation-recovery.ts";
 import { useVestingWallet } from "#web/components/vesting/use-vesting-wallet.tsx";
 import { useVestingAccountState, vestingAccountKey } from "#web/components/vesting/use-account-state.ts";
@@ -497,10 +487,13 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         </p>
       ) : null}
       <CoinDetails form={form} />
-      <VestingCoinPicker
+      <WalletCoinPicker
         open={open}
         onClose={() => setOpen(false)}
-        form={form}
+        owner={form.wallet.wallet}
+        current={form.coin}
+        hidden={form.hidden}
+        onChoose={form.chooseCoin}
       />
     </section>
   );
@@ -609,96 +602,6 @@ function CoinDetails({ form }: Readonly<{ form: CreationForm }>) {
     coinType={coin.coinType}
     balance={balanceFact(form)}
   />;
-}
-
-function VestingCoinPicker({
-  open,
-  onClose,
-  form,
-}: Readonly<{ open: boolean; onClose: () => void; form: CreationForm }>) {
-  const owner = form.wallet.wallet;
-  const balances = useQuery({
-    queryKey: ["blast", "me", "vesting-coins", owner],
-    enabled: open && !!owner,
-    queryFn: ({ signal }) => vestingWalletCoins(owner!, signal),
-  });
-  const [selecting, setSelecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const selection = useRef(0);
-  const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
-  function close() {
-    selection.current += 1;
-    setSelecting(false);
-    setError(null);
-    onClose();
-  }
-  async function pick(coin: WalletCoinView) {
-    const request = ++selection.current;
-    setSelecting(true);
-    setError(null);
-    try {
-      const resolved = await resolveVestingCoin(
-        coin.coinType,
-        undefined,
-        coin.atoms,
-      );
-      if (selection.current !== request) return;
-      form.chooseCoin(resolved);
-      close();
-    } catch {
-      if (selection.current === request) {
-        setError(
-          "Coin details could not load. Select the coin again to retry.",
-        );
-        setSelecting(false);
-      }
-    }
-  }
-  // Swap's picker: the same title, search, quick chips and rows (its `swapDialog` look), a bottom sheet on phones.
-  // Vesting only widens what can be picked.
-  return (
-    <KitSheet open={open} onOpenChange={next => { if (!next) close(); }}>
-      <Popup className={createStyles.picker}>
-      <Heading title="Select coin" />
-      <div className={clsx(pickerStyles.swapDialog, createStyles.pickerBody)}>
-      {balances.isError ? (
-        <p role="alert">
-          Your coins could not load.{" "}
-          <KitButton
-            variant="line" size="sm"
-            onClick={() => void balances.refetch()}
-            type="button"
-          >
-            Retry
-          </KitButton>
-        </p>
-      ) : null}
-      {open ? (
-        <TokenPicker
-          current={form.coin}
-          wallet={balances.data ?? []}
-          pins={[]}
-          hidden={form.hidden}
-          listCoins={listVestingCoins}
-          onPick={(coin) => void pick(coin)}
-          purpose="vesting"
-          balancesKnown={!!owner && balances.isSuccess}
-          balancesPending={!!owner && balances.isPending}
-          quickChoices={PUBLIC_PREFERRED_COINS}
-        />
-      ) : null}
-      {selecting ? <SkeletonLine label="Resolving coin details" /> : null}
-      {error ? (
-        <p className={createStyles.fieldError} role="alert">
-          {error}
-        </p>
-      ) : null}
-      </div>
-      </Popup>
-    </KitSheet>
-  );
 }
 
 function RecipientFields({ form }: Readonly<{ form: CreationForm }>) {

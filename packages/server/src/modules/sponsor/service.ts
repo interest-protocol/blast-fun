@@ -73,8 +73,13 @@ import {
 export const SPONSOR_KIND_MAX_BYTES = 16 * 1_024;
 /** The smallest gas budget the route reserves, in MIST. */
 export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
-/** The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`. */
-export const SPONSOR_DEFAULT_MAX_GAS_MIST = 50_000_000n;
+/**
+ * The default per-transaction cap, `SPONSOR_MAX_GAS_MIST`: 0.5 SUI. The
+ * cap holds the gross cost (computation + storage before the rebate), and an
+ * aggregator route split over six or more pools rewrites enough large pool
+ * objects to pass 50,000,000 even though the rebate returns nearly all of it.
+ */
+export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
 /**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
@@ -92,7 +97,7 @@ const BODY_LIMIT_BYTES = 32 * 1_024;
 export type SponsorConfig = Readonly<{
   /** `PRESALE_SPONSOR_ADDRESS`: the sponsor whose address balance pays the gas (the gas owner). */
   sponsorAddress: string;
-  /** `PRESALE_SPONSOR_MAX_GAS_MIST`: the per-transaction gas cap. */
+  /** `SPONSOR_MAX_GAS_MIST`: the per-transaction gas cap of every sponsored intent but `bridge_out`. */
   maxGasMist: bigint;
   /** `PRESALE_SPONSOR_SWAP_TARGETS`, parsed. */
   swapTargets: readonly SponsorSwapTarget[];
@@ -107,8 +112,9 @@ export type SponsorConfig = Readonly<{
 /**
  * The sponsor settings, parsed once at boot: null while
  * `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers `service_unavailable`);
- * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 50,000,000;
- * at least 2,000,000), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
+ * otherwise that address, `SPONSOR_MAX_GAS_MIST` (default 500,000,000; at
+ * least 2,000,000; the older `PRESALE_SPONSOR_MAX_GAS_MIST` is read when it is
+ * unset), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
  * An invalid value throws, naming the variable and never repeating its value.
  */
 export function sponsorConfigFromEnvironment(
@@ -118,15 +124,17 @@ export function sponsorConfigFromEnvironment(
   const address = environment.PRESALE_SPONSOR_ADDRESS?.trim() ?? "";
   if (address === "") return null;
   if (!isValidSuiAddress(address)) throw new Error("PRESALE_SPONSOR_ADDRESS must be a Sui address.");
+  // The cap covers every sponsored intent; the presale-era name stays as a fallback until deployments move.
+  const capVariable = environment.SPONSOR_MAX_GAS_MIST?.trim() ? "SPONSOR_MAX_GAS_MIST" : "PRESALE_SPONSOR_MAX_GAS_MIST";
   const cap =
-    environment.PRESALE_SPONSOR_MAX_GAS_MIST?.trim() ||
+    environment[capVariable]?.trim() ||
     SPONSOR_DEFAULT_MAX_GAS_MIST.toString();
   if (
     !/^[1-9][0-9]{0,15}$/.test(cap) ||
     BigInt(cap) < SPONSOR_MIN_GAS_BUDGET_MIST ||
     BigInt(cap) > BigInt(Number.MAX_SAFE_INTEGER)
   )
-    throw new Error(`PRESALE_SPONSOR_MAX_GAS_MIST must be a whole number of MIST from ${SPONSOR_MIN_GAS_BUDGET_MIST} to ${Number.MAX_SAFE_INTEGER}.`);
+    throw new Error(`${capVariable} must be a whole number of MIST from ${SPONSOR_MIN_GAS_BUDGET_MIST} to ${Number.MAX_SAFE_INTEGER}.`);
   let swapTargets: SponsorSwapTarget[];
   try {
     swapTargets = parseSwapTargets(environment[SWAP_TARGETS_ENV]);

@@ -219,7 +219,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_launch_draft_links: ["blast_replica:SELECT"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
-  social_watchlist: ["blast_web:DELETE,INSERT,SELECT"],
+  social_watchlist: ["blast_watcher:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0168: savers per presale (counts only), read by Home Trending on the primary and the replica.
@@ -751,7 +751,7 @@ test("each role performs only its named table operations and cross-owner writes 
       "SELECT presale_id, published_at_ms FROM social_published_presales": ["blast_web", "blast_watcher", "blast_replica"],
       "DELETE FROM social_presale_drafts WHERE FALSE": ["blast_web"],
       // 0072: the watchlist is the web runtime's alone; the replica reads public search rows, never a profile.
-      "SELECT count(*) FROM social_watchlist": ["blast_web"],
+      "SELECT count(*) FROM social_watchlist": ["blast_web", "blast_watcher"],
       "DELETE FROM social_watchlist WHERE FALSE": ["blast_web"],
       "UPDATE social_watchlist SET created_at = created_at WHERE FALSE": [],
       "SELECT callsign, display_name, avatar_url, verified FROM social_account_search WHERE haystack LIKE '%a%'": ["blast_web", "blast_replica"],

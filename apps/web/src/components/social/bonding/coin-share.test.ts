@@ -3,10 +3,12 @@ import test from "node:test";
 
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
+import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinShareModel, type CoinShareInput } from "./coin-share.ts";
 import { CARD_NOTE_LIMIT, shortNote, wrapNote } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
-const page = (sellBurnBps: bigint) => ({ confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
+const LAUNCH_ID = `0x${"ab".repeat(32)}`;
+const page = (sellBurnBps: bigint) => ({ launchId: LAUNCH_ID, confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
 const economics = { price: "0.000002", inputs: { currencySupply: 1_200_000_000_000_000_000n, pendingBurnTotal: 150_000_000_000_000_000n, balance0x0: 50_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
 
 const input = (over: Partial<CoinShareInput> = {}): CoinShareInput => ({
@@ -21,6 +23,13 @@ test("the cap counts circulating coins, in dollars with a quote rate and in the 
   const usd = coinShareModel(input({ rate: "2", quoteSymbol: "SUI" }))!;
   assert.deepEqual([usd.cap, usd.start, usd.end, usd.quote], ["$4K", "$360K", "$5.8M", null]);
   assert.equal(coinShareModel(input({ price: null }))!.cap, null);
+});
+
+test("the shared link is the short, reversible launch link, well inside a 100-character profile field", () => {
+  const { url } = coinShareModel(input())!;
+  assert.match(url, /^https?:\/\/[^/]+\/coin\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  assert.deepEqual(parseCoinPageKey(url.split("/coin/")[1]!), { kind: "launch-id", launchId: LAUNCH_ID });
+  assert.ok(new URL(url).host.length + url.split("/coin/")[1]!.length + "/coin/".length <= 100);
 });
 
 test("the sell burn shows only while the coin trades on its curve", () => {
