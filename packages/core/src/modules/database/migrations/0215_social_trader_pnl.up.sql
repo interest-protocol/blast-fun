@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 -- The PnL leaderboard is all-time and lists every account (Jose, 2026-12-18): "Never drop someone."
 --
 -- Each live account's last complete all-time PnL (realized plus unrealized across its linked

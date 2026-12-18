@@ -24,7 +24,7 @@ import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledge
 import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
-import { hasRankedTraders, readProfitableTraders, readRankedTraders } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { readProfitableTraders, readRankedTraders, traderRankingReady } from "@blast/server/modules/social/home/trader-pnl.ts";
 
 /**
  * The traders read's context: the page's, plus the accounts' visibility (the
@@ -254,10 +254,13 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
 type ReadStep = ReturnType<typeof readSteps>;
 
 /** A page of the stored all-time ranking, each row with its fresh identity and the figure's time. */
-async function selectStoredTraders(context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
+async function selectStoredTraders(window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   const ranked = await step("ranking", () => readRankedTraders(context.portfolios.db, query));
-  // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`), read only when the day's set is due.
-  void noteLeaderboard(() => readProfitableTraders(context.portfolios.db, PRO_TRADERS), context.nowMs);
+  // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
+  // board's default view only, and read only when the day's set is due.
+  if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
+    void noteLeaderboard(() => readProfitableTraders(context.portfolios.db, PRO_TRADERS), context.nowMs);
+  }
   const ids = ranked.rows.map((row) => row.account_id);
   const people = ids.length ? await step("people", () => readPeople(context.portfolios.db, ids)) : { identities: new Map(), followers: new Map() };
   const accountByKey = new Map<string, string>();
@@ -383,12 +386,12 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
   const [bounds, asOf, stored] = await Promise.all([
     step("bounds", () => readHomeBounds(db, context.nowMs)),
     step("as_of", () => readAsOf(db)),
-    step("stored", () => hasRankedTraders(context.portfolios.db)),
+    step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs)),
   ]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const span = homeSpan(window, bounds);
   const selection = stored
-    ? await selectStoredTraders(context, query, step)
+    ? await selectStoredTraders(window, context, query, step)
     : await selectLiveTraders(db, window, span, context, query, step);
   const { selected, accountByKey, page, total, global_total } = selection;
   const metadata = { ...query, page, total, global_total, window, clock_ms: bounds.clockMs, as_of: asOf };

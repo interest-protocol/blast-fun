@@ -191,6 +191,13 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
 
 const empty: CostBasisLedger = { rows: [], truncated: false };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
+const overBound: CostBasisLedger = { rows: [], truncated: true, overLimit: true };
+
+/** A wallet's activity the ledger cannot price: a coin with no known curve, or more rows than the read takes. */
+function unreadable(rows: readonly LedgerRow[], rowsPerWallet: number): CostBasisLedger | null {
+  if (rows.some(row => row.missing_curve)) return unknown;
+  return overLimit(rows.map(row => row.actor), rowsPerWallet) ? overBound : null;
+}
 
 function settledLedger(
   { assets, wallets, observation }: Evidence,
@@ -204,7 +211,7 @@ function settledLedger(
     if (row.owner === null) uncoveredAssets.delete(row.asset_id);
     else changes.push(row);
   }
-  if (overLimit(changes.map(row => row.owner), rowsPerWallet)) return unknown;
+  if (overLimit(changes.map(row => row.owner), rowsPerWallet)) return overBound;
   return {
     rows: mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets)),
     truncated: false, uncoveredAssets, heldAssets, ...(observation && { observation }),
@@ -247,7 +254,11 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
   for (const slice of slices) {
     const key = slice.owner_key;
     const rows = activities.get(key) ?? [];
-    if (rows.some(row => row.missing_curve) || overLimit(rows.map(row => row.actor), rowsPerWallet)) continue;
+    const blocked = unreadable(rows, rowsPerWallet);
+    if (blocked) {
+      ledgers.set(key, blocked);
+      continue;
+    }
     // Bound the complete wallet first, then fetch movements only for the summary's
     // presales. The launch ID includes post-graduation trades without a presale_id.
     const observation = timing === "as-of" ? receiptObservation(slice, boundary, unchanged, rows) : undefined;

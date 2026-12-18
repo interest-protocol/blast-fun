@@ -265,6 +265,9 @@ export const TABLE_OWNERSHIP = {
     "social_account_identities",
     "social_account_callsigns",
     "social_callsign_aliases",
+    // 0216: who owns which wallet, and a revision that moves when that may change, for blast-infra's account ranking.
+    "social_account_wallet_links",
+    "social_account_wallet_links_revision",
     // 0072: who search may find (public accounts and members), with their public identity.
     "social_account_search",
     // 0168: how many verified accounts saved each presale (counts only), for Home Trending.
