@@ -9,9 +9,9 @@ const cluster = (id: number, balance: bigint): HolderCluster => ({
   boughtMeme: balance, boughtQuote: 1n, soldMeme: 0n, soldBps: 0n,
 });
 const links = (clusters: HolderCluster[]): CoinLinks => ({
-  coin: "0x9::c::C", liveSupply: SUPPLY, holders: Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null })),
+  coin: "0x9::c::C", liveSupply: SUPPLY, holders: Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: null })),
   clusters, links: [], checkpoint: 1, timestampMs: 1,
-  possibleShareBps: null, possibleWallets: null, mediumGroups: [], inflows: [], coins: new Map(), history: null,
+  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, coins: new Map(), history: null, balanceHistory: null,
   linkedShareBps: (clusters.reduce((sum, row) => sum + row.balance, 0n) * 10_000n) / SUPPLY,
 });
 

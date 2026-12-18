@@ -458,12 +458,20 @@ function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): Reac
   const coin = link.coinType === links.coin ? units : links.coins.get(link.coinType) ?? null;
   const amount = link.kind === "gas" || coin?.decimals == null ? null : atomsValue(link.amount, coin.decimals);
   const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
-  const coins = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : ticker;
-  if (link.kind === "gas") return "paid gas for";
-  if (link.kind === "funded") return coins ? <>first sent {coins} to</> : "first funded";
-  if (link.kind === "sent_for") return coins ? <>bought or claimed {coins} for</> : "bought or claimed for";
-  return coins ? <>sent {coins} to</> : "sent coins to";
+  const priced = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : null;
+  return LINK_WORDS[link.kind](priced ?? ticker, priced);
 }
+
+/** Each kind's verb, with what moved when it is known. */
+const LINK_WORDS: Record<HolderLink["kind"], (coins: ReactNode, priced: ReactNode) => ReactNode> = {
+  gas: () => "paid gas for",
+  // Gas reads only as an amount: "paid $SUI of gas" says nothing.
+  sponsored: (_coins, priced) => priced ? <>paid {priced} of gas for</> : "paid gas for",
+  funded: (coins) => coins ? <>first sent {coins} to</> : "first funded",
+  sent_for: (coins) => coins ? <>bought or claimed {coins} for</> : "bought or claimed for",
+  transfer: (coins) => coins ? <>sent {coins} to</> : "sent coins to",
+  asset_transfer: (coins) => coins ? <>sent {coins} to</> : "sent coins to",
+};
 
 /**
  * Where to check a link: the day it happened when the engine has the time, and the transaction when it
