@@ -131,6 +131,13 @@ test("a holding row tells real coins apart: Blast's check after the ticker and t
   assert.equal(copy.textContent, "0x4b4b…4b4b");
   assert.equal(copy.getAttribute("title"), KITE);
   assert.equal(copy.parentElement!.closest("button"), null);
+  // The address stacks under the name in one column, so the mark, the figures and Sell are the row's own children
+  // and centre on all three lines, not on the first two (Jose, 2026-12-18: they sat about 9px high).
+  const row = copy.closest('[data-slot="profile-position"]')!;
+  const stack = copy.parentElement!.parentElement!;
+  assert.equal(stack.parentElement, row);
+  assert.ok(stack.querySelector('button[aria-haspopup="dialog"]'), "the name and the address share one column");
+  assert.equal(row.children.length, 4, "mark, name with address, figures, Sell");
   const plain = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" />);
   assert.doesNotMatch(plain, /Known deployer/);
   assert.match(plain, /aria-label="0x4b4b…4b4b\. Copy full coin address"/);

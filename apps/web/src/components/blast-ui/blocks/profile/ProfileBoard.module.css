@@ -170,16 +170,15 @@
 .none { color: var(--muted); font-weight: 500; }
 .rowAct { flex: 0 0 4rem; display: flex; justify-content: flex-end; align-items: center; }
 /*
- * A row with a coin address keeps its first line exactly as every other row draws it -- mark, name,
- * figures, Sell, never wrapping -- and puts the short address on a quiet second line under the name.
- * A tile-wide spacer and the row's gap start it at the ticker. Its 44px touch area grows out of flow
- * (`CopyName`), so the row grows by that one text line.
+ * A row with a coin address puts the short address on a quiet third line under the name, in the
+ * name's own column, so it starts at the ticker. The mark, the figures and Sell centre on the whole
+ * stack, all three lines, not on the first two. Its 44px touch area grows out of flow (`CopyName`),
+ * so the row grows by that one text line.
  */
-.row[data-typed] { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding-block: 0.5rem; }
-.rowLine { display: flex; align-items: center; gap: 0.75rem; }
-.rowLine .rowMain { min-height: 2.5rem; }
-.rowType { display: flex; gap: 0.75rem; min-width: 0; white-space: nowrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.rowType::before { content: ""; flex: none; width: 2.5rem; }
+.row[data-typed] { padding-block: 0.5rem; }
+.rowStack { flex: 1 1 min(4rem, 32%); min-width: 0; display: flex; flex-direction: column; }
+.rowStack > .rowMain { flex: none; min-height: 2.5rem; }
+.rowType { display: flex; min-width: 0; white-space: nowrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
 .listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
@@ -197,7 +196,6 @@
   [data-blast-ui] .kit :global(.k-card.list) { padding: 0.25rem; }
   [data-blast-ui] .kit .portrait :global(.k-av) { --k-s: 3.5rem; font-size: 1.25rem; }
   [data-blast-ui] .kit .row :global(.k-tile) { --k-s: 2.25rem; }
-  [data-blast-ui] .kit .rowType::before { width: 2.25rem; }
   .hold { display: none; }
 }
 
