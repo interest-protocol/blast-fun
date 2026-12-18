@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useCallback, useId, useState } from "react";
+import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { bxAgo, personName } from "@blast/core/lib/format.ts";
 import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -31,6 +31,7 @@ import styles from "./ListedTheses.module.css";
 export function useListedTheses(coinType: string, { author }: Readonly<{ author?: string }> = {}) {
   const client = useAppQueryClient();
   const known = usePrivateReads(coinType);
+  const select = useCallback((data: InfiniteData<CoinThesesPage, string | null>) => ({ ...data, pages: pagesWithPrivate(data.pages, known) }), [known]);
   return useInfiniteQuery({
     queryKey: queryKeys.home.coinTheses(coinType, author),
     queryFn: async ({ pageParam, signal }) => {
@@ -38,7 +39,7 @@ export function useListedTheses(coinType: string, { author }: Readonly<{ author?
       client.setQueryData<PrivateReads>(queryKeys.home.privateTheses(coinType), (current = NONE_PRIVATE) => notePrivate(current, author ?? "", page));
       return page;
     },
-    select: (data) => ({ ...data, pages: pagesWithPrivate(data.pages, known) }),
+    select,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     refetchInterval: false,

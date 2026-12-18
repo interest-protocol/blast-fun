@@ -80,6 +80,29 @@ test("a read's own newer answer replaces its earlier one, and an older one does 
   assert.equal(shown(notePrivate(known, "", pageAt(8, shared)), 8), "private", "another read does not answer for it");
 });
 
+test("a private answer with no time is dated by the read's next page, whether or not that lists the thesis", () => {
+  const shared = thesisRow(1, "mika");
+  const untimed = notePrivate({}, "", pageAt(null, { ...shared, stamp: PRIVATE_STAMP, live: null }));
+  const shown = (reads: PrivateReads, at: number | null) => withPrivate([shared], at, reads)[0]!.stamp.position;
+  const moved = notePrivate(untimed, "", pageAt(20, thesisRow(2, "mika")));
+  assert.equal(shown(moved, 19), "private", "an older page brings nothing back");
+  assert.equal(shown(moved, 20), "private");
+  assert.equal(shown(moved, 21), "shared");
+  assert.equal(shown(notePrivate(untimed, "", pageAt(null, thesisRow(2, "mika"))), 21), "private", "still no time to compare");
+  assert.equal(shown(notePrivate(untimed, "mika", pageAt(20, thesisRow(2, "mika"))), 21), "private", "another read does not date it");
+  assert.equal(shown(notePrivate(moved, "", pageAt(30, thesisRow(2, "mika"))), 21), "shared", "a time once known stands");
+});
+
+test("a thesis no read holds private is forgotten", () => {
+  const shared = thesisRow(1, "mika");
+  const hidden = { ...shared, stamp: PRIVATE_STAMP, live: null };
+  const both = notePrivate(notePrivate({}, "mika", pageAt(10, hidden)), "", pageAt(11, hidden));
+  const one = notePrivate(both, "mika", pageAt(12, shared));
+  assert.deepEqual(one, { [shared.thesis_id]: { "": 11 } });
+  assert.deepEqual(notePrivate(one, "", pageAt(12, shared)), {});
+  assert.deepEqual(notePrivate({}, "", pageAt(12, shared)), {});
+});
+
 test("a post is let go once a page has it, or a later one of its author's", () => {
   const post = thesisRow(5, "mika", { hoursAgo: 2 });
   assert.deepEqual(unserved([post], [thesisRow(1, "mika", { hoursAgo: 9 }), thesisRow(2, "dizzy", { hoursAgo: 1 })]), [post]);

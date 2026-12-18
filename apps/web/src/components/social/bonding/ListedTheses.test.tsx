@@ -370,6 +370,17 @@ test("two reads with no time to compare stay private until the one that hid it s
   await row(/1\.2%/, "the figures");
 });
 
+test("a list with no time that hid a thesis, then lists a newer one, lets a newer read show it", async (t) => {
+  const { read, stamps } = await race(t);
+  await read("theses", null, hide(MIKA));
+  const newer = { ...MIKA, thesis_id: thesisRow(30, "mika").thesis_id, created_at_ms: MIKA.created_at_ms + 60_000, text: "Newer." };
+  await read("theses", T + 10, newer);
+  await waitFor(() => stamps().length === 3, "the thesis under the newer one");
+  assert.equal(stamps()[1], PRIVATE_LINE, "its own list is older");
+  await read("author", T + 20, newer, MIKA, MIKA_OLDER);
+  await waitFor(() => /1\.2%/.test(stamps()[1]!), "the figures");
+});
+
 test("a thesis read as private stays so when it moves under a newer one", async (t) => {
   const routes: Routes = { theses: { body: thesesPage([MIKA]) }, author: { body: thesesPage([MIKA, MIKA_OLDER]) } };
   const { container, client } = await tab(t, routes);

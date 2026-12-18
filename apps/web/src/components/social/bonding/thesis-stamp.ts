@@ -101,16 +101,22 @@ export type PrivateReads = Readonly<Record<string, Readonly<Record<string, numbe
 
 const timeOf = (page: CoinThesesPage) => page.as_of?.timestamp_ms ?? null;
 
-/** `known` after `read` answered `page`: its newest word on each thesis replaces its earlier one. */
+/**
+ * `known` after `read` answered `page`: its newest word on each thesis replaces its earlier one. A thesis the page does
+ * not list keeps what the read last said of it; said without a time, that is dated by this later page, so a page newer
+ * still can show the thesis again and an older one cannot.
+ */
 export function notePrivate(known: PrivateReads, read: string, page: CoinThesesPage): PrivateReads {
   const at = timeOf(page);
   const next = { ...known };
+  if (at !== null) for (const [id, reads] of Object.entries(known)) if (reads[read] === null) next[id] = { ...reads, [read]: at };
   for (const { thesis_id: id, stamp } of page.theses) {
     const { [read]: before = null, ...others } = known[id] ?? {};
     // A cache can answer with an older page than this read already had.
     if (before !== null && at !== null && before > at) continue;
     if (stamp.position === "private") next[id] = { ...others, [read]: at };
-    else if (known[id]) next[id] = others;
+    else if (Object.keys(others).length > 0) next[id] = others;
+    else delete next[id];
   }
   return next;
 }
