@@ -33,6 +33,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
  */
 
 import { SOCIAL_TRADE_ONLY_FAILURES, SOCIAL_TRANSACTION_FAILURES } from "@blast/core/web/contracts/transactions.ts";
+import { isLaunchClaimKind, type LaunchClaimKind } from "@blast/core/web/contracts/launch-claims.ts";
 
 /** A launch's creator rights (LP-17): its `CurveFeeCap` and `BlastMetadataCap`, claimed together. */
 export const CREATOR_CAPS_KIND = "claim_creator_caps";
@@ -89,7 +90,7 @@ export type ClaimTarget = PresaleClaimTarget | LaunchClaimTarget | CreatorCapsCl
 
 /** Whether `target` is a launch creator's fee claim. */
 export function isLaunchClaimTarget(target: ClaimTarget): target is LaunchClaimTarget {
-  return target.kind === "claim_launch_fees" || target.kind === "claim_launch_lp_fees";
+  return isLaunchClaimKind(target.kind);
 }
 
 /** Whether `target` is a launch's creator-rights claim. */
@@ -108,18 +109,24 @@ export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name
   };
 }
 
+const LAUNCH_CLAIM_KEYS: Readonly<Record<LaunchClaimKind, string>> = {
+  claim_launch_fees: "launch-fees",
+  claim_launch_lp_fees: "launch-lp-fees",
+  claim_launch_all_fees: "launch-all-fees",
+};
+
 /**
- * A launch's creator fees in one ledger, with the same key wherever it is pressed. `claimed` is
- * the ledger's cumulative claimed `meme:quote`, so once a confirmed claim is indexed (it grew)
- * fees that accrue later can be claimed again.
+ * A launch's creator fees — the curve's, the vault's, or both in one transaction — with the same
+ * key wherever it is pressed. `claimed` is the cumulative claimed `meme:quote` of what it takes,
+ * so once a confirmed claim is indexed (it grew) fees that accrue later can be claimed again.
  */
 export function launchClaimTarget(
   launch: Readonly<{ launchId: string; name: string }>,
-  ledger: Readonly<{ vault: boolean; claimed: string }>,
+  ledger: Readonly<{ kind: LaunchClaimKind; claimed: string }>,
 ): LaunchClaimTarget {
   return {
-    key: `${ledger.vault ? "launch-lp-fees" : "launch-fees"}:${launch.launchId}`,
-    kind: ledger.vault ? "claim_launch_lp_fees" : "claim_launch_fees",
+    key: `${LAUNCH_CLAIM_KEYS[ledger.kind]}:${launch.launchId}`,
+    kind: ledger.kind,
     launchId: launch.launchId,
     collection: { received: ledger.claimed },
     done: { title: "Creator fees claimed", sub: `${launch.name} · now in your wallet` },
@@ -314,7 +321,6 @@ function standardClaimButtonText(view: ClaimView, label: string, kind?: ClaimKin
   if (label.startsWith("Claim ") && (kind === "claim_tokens" || kind === "claim_vesting") && (view.state === "claiming" || view.state === "done")) {
     return label.replace(/^Claim /, view.state === "done" ? "Claimed " : "Claiming ");
   }
-  if (kind === "collect_fees") return view.state === "done" ? "Collected" : view.state === "claiming" ? "Collecting fees" : label;
   return view.state === "done" ? "Claimed" : view.state === "claiming" ? CLAIMING : label;
 }
 

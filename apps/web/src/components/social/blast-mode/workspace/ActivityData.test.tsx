@@ -194,12 +194,12 @@ test("Activity Add reuses canonical standalone and presale panels without naviga
     assert.equal(document.querySelectorAll("[data-workspace-event]").length, 2);
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full quote amount: 9007199254.740993123 SUI (9007199254740993123 atoms)"]',
+        '[aria-label="Copy full quote amount: 9007199254.740993123 SUI (9007199254740993123 atoms)"]',
       ),
     );
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full SOLO amount: 1.234567891 SOLO (1234567891 atoms)"]',
+        '[aria-label="Copy full SOLO amount: 1.234567891 SOLO (1234567891 atoms)"]',
       ),
     );
     // Unpriced at the event: the row states the quote amount, never an invented dollar figure.
@@ -569,7 +569,7 @@ test("Activity names the pending target accessibly while showing the retained pa
   }
 });
 
-test("a partly priced trade shows no +, rounds down, and its inspector calls it a priced subtotal", async () => {
+test("a partly priced trade shows no +, rounds down, copies the bare USD figure and notes it is a priced subtotal", async () => {
   const partial = event({
     quote: { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "2000000000000000", usd: "12999.99", usd_complete: false },
   });
@@ -578,8 +578,8 @@ test("a partly priced trade shows no +, rounds down, and its inspector calls it 
     const text = document.body.textContent ?? "";
     assert.match(text, /\$12\.9K/);
     assert.doesNotMatch(text, /\$13K|\$12\.9K\+/);
-    const inspect = [...document.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label") ?? "").find((label) => label.includes("USD at event"));
-    assert.match(inspect ?? "", /12999\.99 USD priced subtotal/);
+    const copy = [...document.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label") ?? "").find((label) => label.includes("USD at event"));
+    assert.match(copy ?? "", /USD at event: 12999\.99 USD\. Priced subtotal · 2000000\.000000000 SUI/);
   } finally {
     await page.dispose();
   }

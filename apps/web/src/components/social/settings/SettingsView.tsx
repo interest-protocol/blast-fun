@@ -14,7 +14,6 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
-import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { AnimationControl, ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
@@ -22,7 +21,7 @@ import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import styles from "./SettingsView.module.css";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
@@ -213,7 +212,7 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
       </span>
       <span className={styles.text}>
         <b>{name}</b>
-        <InspectValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</InspectValue>
+        <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
         {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
@@ -283,9 +282,10 @@ export function SettingsView(input: SettingsViewProps) {
   };
 
   return (
-    // `data-surface`: the right column's card lines up with the top of this column, as the board draws it;
-    // `data-shell-aside="settings"`: the board's 336px "Your wallet" column.
-    <div className={styles.set} data-shell-aside="settings" data-surface="">
+    // Wallets first (connect and disconnect), then how Blast looks and talks, then log out last (Jose, 2026-12-18).
+    <div className={styles.set} data-surface="">
+      <WalletSettings props={props} busy={accountBusy} />
+
       <Group id="settings-appearance" title="Appearance">
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
@@ -328,8 +328,6 @@ export function SettingsView(input: SettingsViewProps) {
 
       <PrivacySettings busy={busy} props={props} />
 
-      <WalletSettings props={props} busy={accountBusy} />
-
       {mode === "error" ? (
         <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Nothing was changed. Check your connection, then try again.")}
@@ -354,7 +352,6 @@ export function SettingsView(input: SettingsViewProps) {
           </ButtonBase>
         )}
       </Group>
-      <ServiceStatus navigation />
     </div>
   );
 }

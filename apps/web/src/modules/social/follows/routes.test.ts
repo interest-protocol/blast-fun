@@ -21,9 +21,11 @@ test("T-009-AC-2 (AC-034): the follow routes take a callsign or a presale id, ne
   // T-017's static `me/wallets` (linking the caller's own wallet; the address travels in the body)
   // and UI-14's static `me/wallet` (the caller's own Blast wallet; it names no address), and the
   // static `me/following/wallets` (the named wallets of the caller's follows; it takes no address), and
-  // the static `me/wallets/session` (opens a wallet the caller already linked; the address travels in the body).
+  // the static `me/wallets/session` (opens a wallet the caller already linked; the address travels in the body),
+  // and the public `wallets/:address` (a wallet page: chain figures only for an address no account holds;
+  // a held address answers its public callsign or `portfolio_private`, never the account behind it).
   for (const path of routes) {
-    if (path === "me/wallets" || path === "me/wallets/challenge" || path === "me/wallets/session" || path === "me/wallet" || path === "me/following/wallets") continue;
+    if (path === "me/wallets" || path === "me/wallets/challenge" || path === "me/wallets/session" || path === "me/wallet" || path === "me/following/wallets" || path === "wallets/:address") continue;
     assert.doesNotMatch(path, /address|wallet/i, path);
   }
   await assertApiAllow("/api/social/follows/account/kai_9", "DELETE, OPTIONS, PUT");

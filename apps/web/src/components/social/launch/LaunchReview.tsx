@@ -212,7 +212,7 @@ const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise 
 function sheetNote(done: boolean, running: boolean, opening: boolean, draft: LaunchState["draft"]): string | null {
   if (done) {
     const recipient = creatorRecipientLabel(draft);
-    return recipient ? `${recipient} can claim creator fees.` : "Your share of fees collects in Portfolio → Rewards.";
+    return recipient ? `${recipient} can claim creator fees.` : "Claim your share of fees on the Claims page.";
   }
   if (opening) return "Opening your wallet…";
   return running ? "Follow your wallet’s prompts. Each step waits for confirmation." : "Your progress is saved.";

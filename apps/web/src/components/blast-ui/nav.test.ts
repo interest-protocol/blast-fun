@@ -78,3 +78,10 @@ test("every page path resolves to the same rail item and Home check, browser pat
     assert.equal(isHomePath(path), home, String(path));
   }
 });
+
+test("the tools behind More are their own items: Vesting with its schedules, Airdrop", () => {
+  assert.equal(shellNavKeyFor("/vesting", null), "vesting");
+  assert.equal(shellNavKeyFor("/vesting/new", null), "vesting");
+  assert.equal(shellNavKeyFor("/airdrop", null), "airdrop");
+  assert.equal(pageLabel("/airdrop"), "Airdrop");
+});

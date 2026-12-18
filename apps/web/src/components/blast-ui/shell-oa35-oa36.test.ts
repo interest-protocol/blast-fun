@@ -68,8 +68,8 @@ test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) a
   has(find(shell, ".asideFull"), "width: var(--aside);");
   // The shell spaces the column's cards 16px apart (the Portfolio and Profile boards); pages pass their cards without a wrapper.
   has(find(shell, ".asideFull"), "gap: 16px;");
-  // Settings asks for its board's 336px "Your wallet" column.
-  has(find(shell, '.shell:has(:global([data-shell-aside="settings"]))'), "--aside: 336px;");
+  // Settings has no right column of its own any more (the header's wallet opens the drawer).
+  assert.doesNotMatch(read("./AppShell.module.css"), /data-shell-aside="settings"/);
 });
 
 test("boards: the page column ends 40px inside 1180px beside the right column, and the view fills it from the content edge", () => {

@@ -56,7 +56,7 @@
 .amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
 .amtTop > span:last-child { min-width: 0; text-align: right; }
 /* An inspectable balance keeps the line's height, so a coin with one lines up with a coin without. */
-.amtTop [data-inspect-value] { padding-block: 0; }
+.amtTop [data-copy-value] { padding-block: 0; }
 
 /* The amount and its coin on one row, at the coin picker's 44px. */
 .amtRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
@@ -134,7 +134,7 @@
 @media (pointer: coarse) {
   [data-blast-ui] .amtRow.amtRow input { font-size: max(1rem, var(--amount-font-size, 2.125rem)); }
   .amt[data-trade-panel="pay"] { row-gap: 0.75rem; }
-  .amtTop [data-inspect-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
+  .amtTop [data-copy-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
 }
 @media (max-width: 365px) {
   .amtRow { --amount-max-size: 1.75rem; }

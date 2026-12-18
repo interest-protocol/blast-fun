@@ -109,6 +109,11 @@
   color: var(--ink);
 }
 
+.avatarSkeleton {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+}
+
 .person > :first-child {
   flex: none;
 }

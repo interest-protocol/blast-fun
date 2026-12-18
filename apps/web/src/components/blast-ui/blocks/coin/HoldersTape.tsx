@@ -4,7 +4,7 @@ import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
 import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
-import { InspectValue } from "../../InspectValue.tsx";
+import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
@@ -19,12 +19,12 @@ import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ChevronIcon, ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
@@ -215,9 +215,9 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
   const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
   const { primary, secondary } = holderPosition(row, quantity);
   const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
-  return <InspectValue label="Balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
+  return <CopyValue label="balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
     <span><strong>{row.value ? primary : display}</strong>{secondary ? <span data-dir={row.profit?.direction}>{secondary}</span> : row.value && unit && <span>{display}</span>}</span>
-  </InspectValue>;
+  </CopyValue>;
 }
 
 function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
@@ -229,9 +229,9 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
       <ExternalIcon />
     </IconButtonLink>}
     <span className={styles.balance}><span>Balance </span>
-      {hidden || decimals === undefined ? amount : <InspectValue label="Balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
+      {hidden || decimals === undefined ? amount : <CopyValue label="balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
         {compactBalance(amount)}
-      </InspectValue>}
+      </CopyValue>}
     </span>
     <span className={styles.mobilePosition}>
       {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
@@ -246,22 +246,16 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
 
 /**
- * The holder, by the name they chose or the wallet they traded from.
- *
- * A wallet reads shortened and copies in full (`CopyAddress`), because the thing a trader does with
- * another trader's address is paste it into an explorer, and half an address is no use there.
+ * The holder, by the name they chose or the wallet they traded from. Both open a Blast page: the
+ * account's profile, or the wallet's own page. The full address copies from the button beside it.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
-  if (row.path === null && row.address !== null) {
-    // "Copy address", not "Copy 0xab…cd": `CopyAddress` already reads the name first, so naming it
-    // again in the action made the button announce the same address twice in a row.
-    return <CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline />;
-  }
   const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;
+  const href = row.path ?? (address ? walletPagePath(address) : null);
   return <>
-    {row.path === null ? <span className={styles.holderName}>{name}</span>
-      : <Link className={styles.holderName} href={row.path} title={`@${row.key}`}>{name}</Link>}
+    {href === null ? <span className={styles.holderName}>{name}</span>
+      : <Link className={styles.holderName} href={href} title={row.path ? `@${row.key}` : address ?? undefined}>{name}</Link>}
     {address && <CopyButton className={styles.holderCopy} label={`Copy wallet address for ${row.name}`} title="Copy wallet address"
       onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />}
   </>;

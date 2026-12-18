@@ -40,7 +40,7 @@ import { useSaleAccess } from "./use-sale-access";
 import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
 import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SaleTransition } from "./SaleTransition";
 import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
 import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
@@ -320,7 +320,7 @@ function TradingValue({ sale, tokens, amount, exact }: Readonly<{
   const tokenAmount = amount === null ? null : <SaleTokenAmount amount={amount} sale={sale} />;
   return <dl className={cx("kv")}>
     <div><dt>Allocation</dt><dd className="num">{exact
-      ? <InspectValue label="Exact allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</InspectValue>
+      ? <CopyValue label="allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</CopyValue>
       : tokenAmount ?? "Unavailable"}</dd></div>
     {sale.price_usd !== null && tokens !== null && <div><dt>Current value</dt><dd className="num">{dollarsText(tokens * n(sale.price_usd))}</dd></div>}
   </dl>;

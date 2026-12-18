@@ -1,4 +1,5 @@
 "use client";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { useContext, useId, type ReactNode } from "react";
@@ -8,8 +9,6 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import styles from "./PanelChrome.module.css";
 
 import { PanelHeadingContext, PanelAssetContext } from "./panel-context";
@@ -176,8 +175,7 @@ function CompactPanelIdentity({ mark, symbolLine, select, label, name, stageId, 
         <span className={styles.stage} id={stageId}>{stage}</span>
         {network !== "mainnet" && <strong className={styles.network}>{network}</strong>}
         <span className={styles.contract}>
-          <InspectValue label={`coin type on Sui ${network}`} value={coinType}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</InspectValue>
-          <CopyButton key={coinType} className={styles.copy} label={`Copy ${label} coin address`} onCopy={async () => { await navigator.clipboard.writeText(coinType); return true; }} />
+          <CopyValue label={`${label} coin address`} value={coinType}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</CopyValue>
         </span>
       </div>
     </div>

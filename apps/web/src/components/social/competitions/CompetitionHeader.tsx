@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { competitionViewerSummarySchema, socialCompetitionRankPath, type Competition, type CompetitionViewerRank } from "@blast/core/modules/social/competitions/contracts.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ExternalIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { callSocialApi } from "#web/components/social/social-api.ts";
@@ -114,7 +114,7 @@ export function CompetitionHero({
           {href ? null : (
             <span className={styles.chip}>
               <CompetitionMark competition={competition} />
-              <InspectValue value={competition.coin_type} label="coin type">{competition.coin_symbol}</InspectValue>
+              <CopyValue value={competition.coin_type} label="coin type">{competition.coin_symbol}</CopyValue>
             </span>
           )}
         </span>

@@ -1,7 +1,7 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import { TradersMenu } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
+import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
@@ -35,7 +35,11 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternal
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
-import { saveChartPreference, useChartPreference } from "./chart-preferences";
+import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
+import { AllTimeHigh } from "./use-all-time-high.ts";
+import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
+import { entryPrice, GraduationLevel, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
+import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
 import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -53,7 +57,7 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -486,7 +490,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
         size="md"
         className={clsx(styles.filterTrigger, ranges && toolbar.action)}
       >
-        {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}</span> :
+        {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}<span className={styles.filterInterval}>{interval}</span></span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
       <PopoverSurface
@@ -495,9 +499,6 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
       >
         <Popover.Title className={primitives.srOnly}>Chart filters</Popover.Title>
         <ChartRangeFields view={view} compact />
-        {ranges && view.unitChoice && <Seg aria-label="Chart unit" className={clsx(styles.filterUnit, toolbar.control)} size="lg"
-          items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
-          value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
@@ -679,6 +680,54 @@ function useTradersShown(key: "wallet-tags" | "dev-trades") {
   };
 }
 
+/** A layer that starts shown on every layout and remembers the viewer's choice. */
+function useShownPreference(key: ShownPreference) {
+  const saved = useChartPreference(key);
+  const [chosen, setChosen] = useState<boolean>();
+  return {
+    on: chosen ?? saved !== "hidden",
+    toggle(shown: boolean) {
+      setChosen(shown);
+      saveChartPreference(key, shown ? "shown" : "hidden");
+    },
+  };
+}
+
+/** The smallest trade drawn as a marker: $10 until the viewer picks another size, which is remembered. */
+function useMinTradeChoice(): MinTradeChoice {
+  const saved = useChartPreference("min-trade");
+  const [chosen, setChosen] = useState<MinTradeSize>();
+  return {
+    value: chosen ?? parseMinTrade(saved),
+    set(value) {
+      setChosen(value);
+      saveChartPreference("min-trade", String(value));
+    },
+  };
+}
+
+/** The reference lines with data on this coin, each with its switch, and the ones switched on for the chart. */
+function useKeyLevels(view: ChartViewControls) {
+  const coin = useContext(ChartCoin);
+  const ath = useContext(AllTimeHigh);
+  const graduation = useContext(GraduationLevel);
+  // The position card's own record: the line shows only what the card can show.
+  const { asset } = useHolderPosition(view.keepContext ? coin : null);
+  const entry = entryPrice(asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
+  const switches: Record<KeyLevelId, ReturnType<typeof useShownPreference>> = {
+    ath: useShownPreference("key-ath"), graduation: useShownPreference("key-graduation"), entry: useShownPreference("key-entry"),
+  };
+  const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => ({ ath, graduation, entry })[id] !== null)
+    .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
+  const [athOn, graduationOn, entryOn] = [switches.ath.on, switches.graduation.on, switches.entry.on];
+  const shown = useMemo(() => [
+    athOn && ath !== null && { id: "ath" as const, price: ath },
+    graduationOn && graduation !== null && { id: "graduation" as const, price: graduation },
+    entryOn && entry !== null && { id: "entry" as const, price: entry },
+  ].filter(level => level !== false), [ath, graduation, entry, athOn, graduationOn, entryOn]);
+  return { lines, shown, switches };
+}
+
 function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void; phone: boolean;
 }>) {
@@ -762,6 +811,9 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
+  const minTrade = useMinTradeChoice();
+  const own = useShownPreference("own-trades");
+  const keyLevels = useKeyLevels(view);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, choose } = useIntervalTransition(view);
@@ -774,12 +826,13 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {pageRanges && <PriceCurrencySelect />}
         {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues} />
+        <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
+          size={minTrade} own={own} keyLevels={keyLevels} />
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <ShowDevTrades value={creator?.on ?? true}>
+    <ShowDevTrades value={creator?.on ?? true}><ShowOwnTrades value={own.on}><MinTrade value={minTrade}><KeyLevels value={keyLevels.shown}>
       <LaunchMarks><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} empty={empty} /></LaunchMarks>
-    </ShowDevTrades>
+    </KeyLevels></MinTrade></ShowOwnTrades></ShowDevTrades>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
   </CompactChartFrame></ChartStudies></PortalHost>
@@ -793,10 +846,11 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
 }>) {
   const { unitChoice } = view;
   if (ranges && phone) return <PhoneChartFilters view={view} />;
+  // Intervals and the unit sit on the toolbar, one click each; the picker keeps the range and Live.
   return <>
-    {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
+    {view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
     <ChartFilters view={view} ranges={ranges} />
-    {!ranges && unitChoice && <Seg
+    {unitChoice && <Seg
       aria-label="Chart unit"
       className={styles.unitChoice}
       size="lg"
@@ -807,13 +861,28 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   </>;
 }
 
-function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues }: Readonly<{
+function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues, size, own, keyLevels }: Readonly<{
   view: ChartViewControls;
   phone: boolean; iconOnly: boolean; allVenues: boolean;
   traders: ReturnType<typeof useTradersShown>; dev?: ReturnType<typeof useTradersShown>;
+  size: MinTradeChoice; own: ReturnType<typeof useShownPreference>; keyLevels: ReturnType<typeof useKeyLevels>;
 }>) {
   const settings = useContext(LevelControls);
-  if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings} />;
+  const groups = settings?.groups;
+  function hideAll() {
+    for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, groups?.top, settings?.averages]) layer?.toggle(false);
+  }
+  // Each layer back to where a first visit starts it: trader layers on at desktop widths and off on a phone, lines and your trades on.
+  function reset() {
+    const desktop = !phone;
+    for (const layer of [traders, dev, groups?.smart, groups?.top, groups?.marks]) layer?.toggle(desktop);
+    for (const layer of [own, ...Object.values(keyLevels.switches)]) layer.toggle(true);
+    settings?.toggle(false);
+    settings?.averages.toggle(false);
+    size.set(DEFAULT_MIN_TRADE);
+  }
+  if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings}
+    size={size} own={own} lines={keyLevels.lines} hideAll={hideAll} reset={reset} />;
   if (!view.geometry && !loadingBars(view)) return null;
   if (iconOnly) return <IconButton tone="matte" size={phone ? "lg" : "md"} dot={traders.on} className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;
@@ -831,6 +900,7 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   const controls = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
   useTradeDockSpace(chart, controls, plot);
+  useDesktopPlotFit(chart, plot);
   return <div className={styles.chart} data-compact-chart="" ref={chart}>
     <div className={styles.compactHead} ref={controls}>{head}</div>
     <ChartLastTrade />
@@ -845,6 +915,39 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
 const stackedSale = mediaStore("(width < 1220px)");
 
 /** Measure the trade bar on phones and on tablets that stack the ticket. */
+/**
+ * A desktop coin page fits the whole plot, volume and time axis included, in the window: the chart publishes where its
+ * plot starts on the page (`--coin-plot-top`) and its CSS sizes the plot to the height left. Phones and stacked layouts
+ * size around the Trade dock instead (`useTradeDockSpace`); full screen sizes itself.
+ */
+function useDesktopPlotFit(chart: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
+  const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  useLayoutEffect(() => {
+    const frame = chart.current;
+    const stage = plot.current;
+    const page = frame?.closest("[data-coin-page]");
+    if (phone || stacked || !frame || !stage || !page) return;
+    const measure = () => {
+      if (frame.closest("dialog[open]")) return;
+      // The document position holds steady as the page scrolls.
+      frame.style.setProperty("--coin-plot-top", `${Math.ceil(stage.getBoundingClientRect().top + window.scrollY)}px`);
+    };
+    const resize = new ResizeObserver(measure);
+    // Rows before the plot (the coin header, the toolbar) can wrap without resizing the chart itself.
+    for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
+      for (let prior = row.previousElementSibling; prior; prior = prior.previousElementSibling) resize.observe(prior);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+      frame.style.removeProperty("--coin-plot-top");
+    };
+  }, [chart, plot, phone, stacked]);
+}
+
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
@@ -944,10 +1047,10 @@ function CompactPlotLoading() {
   </SkeletonRegion>;
 }
 
-/** On a chart wider than about 640 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
+/** On a chart wider than about 800 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
 function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls) => void }>) {
   return <span className={styles.intervalPicker}>
-    <Seg aria-label="Candle interval" size="lg" items={rangeIntervals(controls.range).map(value => ({ value, label: value }))} value={controls.interval} onValueChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
+    <Seg aria-label="Candle interval" size="lg" tight items={rangeIntervals(controls.range).map(value => ({ value, label: value }))} value={controls.interval} onValueChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
   </span>;
 }
 

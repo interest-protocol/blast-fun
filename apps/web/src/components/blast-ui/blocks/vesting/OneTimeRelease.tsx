@@ -3,7 +3,7 @@ import { duration } from "#web/lib/vesting/directory.ts";
 import { unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import clsx from "clsx";
 import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
-import { InspectValue } from "../../InspectValue.tsx";
+import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { RiskBadge } from "./VestingList.tsx";
 import styles from "./OneTimeRelease.module.css";
@@ -24,7 +24,7 @@ export function OneTimeRelease({ schedule, now, unlock, symbol }: Props) {
       </div>
       <div className={styles.amount}>
         {exact === compact ? amount : (
-          <InspectValue label="total allocation" value={exact + " " + symbol}>{amount}</InspectValue>
+          <CopyValue label="total allocation" value={exact + " " + symbol}>{amount}</CopyValue>
         )}
         <span className={styles.percent}>100%</span>
       </div>

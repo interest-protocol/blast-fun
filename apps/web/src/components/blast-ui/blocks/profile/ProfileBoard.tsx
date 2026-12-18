@@ -135,13 +135,16 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
  * row of actions -- Edit and Share, then the quiet doors into Settings, Invites and Claims.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, x, tag, bio, stats, actions, doors,
+  avatar, name, mark, handle, byline, x, tag, bio, stats, actions, doors,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
   /** The verified check, when the account carries one. */
   mark?: ReactNode;
-  handle: string;
+  /** An account's callsign, shown as `@handle`; a wallet page has none. */
+  handle?: string;
+  /** What stands in the handle's line on a page without one: a wallet's address and explorer link. */
+  byline?: ReactNode;
   /** The X link, when the account has one. */
   x?: ReactNode;
   /** One pill beside the handle, where the account needs a word of its own ("Unverified"). */
@@ -159,7 +162,7 @@ export function ProfileIdentity({
       <div className={styles.portrait}>{avatar}</div>
       <div className={styles.who}>
         <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
-        <div className={styles.handle}><span>@{handle}</span>{x}{tag}</div>
+        {handle !== undefined || byline || x || tag ? <div className={styles.handle}>{handle !== undefined ? <span>@{handle}</span> : null}{byline}{x}{tag}</div> : null}
       </div>
       {bio ? <p className={styles.bio} dir="auto">{bio}</p> : null}
       {stats ? <div className={styles.stats}>{stats}</div> : null}
@@ -232,6 +235,11 @@ export function ProfileClaimRow({ total, action }: Readonly<{ total: ReactNode; 
 /** The sections row: the tab switch, and the list's own switch beside it. */
 export function ProfileSections({ tabs, filter }: Readonly<{ tabs: ReactNode; filter?: ReactNode }>) {
   return <div className={styles.tabs}>{tabs}{filter}</div>;
+}
+
+/** A section's name where a page has one section and no tab row: the 20/650 header above a card. */
+export function ProfileSectionTitle({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
+  return <h2 className={styles.sectionTitle} id={id}>{children}</h2>;
 }
 
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };

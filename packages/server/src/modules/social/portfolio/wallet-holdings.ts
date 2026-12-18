@@ -2,6 +2,7 @@ import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
 import { atomsToUsd, atomsToUsdExact, isFreshPrice, PORTFOLIO_COIN_TYPES, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 
@@ -30,7 +31,7 @@ type Row = {
   missing_curve: boolean; price_unavailable: boolean | null; launch_id: string | null; verified_team: boolean | null;
 };
 
-const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
+const HOLDING_COLUMNS = `w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
     b.coin_type, b.balance::text, coalesce(m.name,c.name) AS name, coalesce(m.symbol,c.symbol) AS symbol,
     coalesce(m.decimals,c.decimals)::int AS decimals, coalesce(m.icon_url,c.icon_url) AS icon_url, c.presale_id, c.launch_id,
     ${verifiedTeamSql("c.presale_id", "b.coin_type")} AS verified_team,
@@ -38,13 +39,52 @@ const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.tim
     c.asset_id IS NULL AND EXISTS (SELECT FROM chain_read_v1.pools curve WHERE curve.coin_type=b.coin_type AND curve.venue='blast_curve') AS missing_curve,
     EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = b.coin_type)
       OR (pr.coin_type IS NULL AND (b.coin_type = ANY($2::text[])
-        OR (c.pool_id IS NOT NULL AND c.quote_type = ANY($2::text[])))) AS price_unavailable
+        OR (c.pool_id IS NOT NULL AND c.quote_type = ANY($2::text[])))) AS price_unavailable`;
+
+const HOLDING_DETAILS = `LEFT JOIN LATERAL (SELECT * FROM chain_read_v1.coin_metadata WHERE coin_type = b.coin_type OFFSET 0) m ON TRUE
+    LEFT JOIN ${chainPriceOf("b.coin_type")} pr ON TRUE
+    LEFT JOIN LATERAL (SELECT * FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = b.coin_type LIMIT 1) c ON TRUE`;
+
+const WALLET_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
     LEFT JOIN chain_read_v1.wallet_sync s USING (owner)
     LEFT JOIN chain_read_v1.wallet_balances b USING (owner)
-    LEFT JOIN LATERAL (SELECT * FROM chain_read_v1.coin_metadata WHERE coin_type = b.coin_type OFFSET 0) m ON TRUE
-    LEFT JOIN ${chainPriceOf("b.coin_type")} pr ON TRUE
-    LEFT JOIN LATERAL (SELECT * FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = b.coin_type LIMIT 1) c ON TRUE`;
+    ${HOLDING_DETAILS}`;
+
+/**
+ * Any address's holdings of the coins the indexer counts holders for (`coin_balances`: every Blast
+ * sale and curve coin, every owner). An address nobody linked has no `wallet_balances` sync, so this
+ * is how a wallet page measures a basis.
+ *
+ * The snapshot's checkpoint is the PnL receipts' `through_checkpoint`, not the market watermark: the
+ * ledger only covers a coin through that checkpoint, and the receipts trail the market. The balances
+ * are current, so they stand for the receipt checkpoint only while none of the owner's rows changed
+ * after it (`syncing` otherwise, until the receipts catch up). Stale past 120 s, as `wallet_sync` is.
+ */
+const CHAIN_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
+    FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
+    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) r
+    LEFT JOIN chain_read_v1.checkpoint_headers h ON h.checkpoint = r.checkpoint
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN h.timestamp_ms IS NULL OR h.timestamp_ms < (extract(epoch FROM now()) * 1000)::bigint - 120000 THEN 'stale'
+        WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_balances c WHERE c.owner = w.owner AND c.updated_checkpoint > r.checkpoint) THEN 'syncing'
+        ELSE 'ready' END AS status,
+      r.checkpoint, h.timestamp_ms) s
+    LEFT JOIN chain_read_v1.coin_balances b ON b.owner = w.owner AND b.balance > 0
+    ${HOLDING_DETAILS}`;
+assertChainReadThroughViews(CHAIN_HOLDINGS_SQL);
+
+/**
+ * One address's balances as the fullnode reports them ($1: `[{coin_type, balance}]`, $3: the
+ * owner), with the same metadata, prices and Blast-coin facts as every other holding read. This is
+ * the wallet page's "what it holds": every coin, SUI and stablecoins included, current to the node.
+ */
+const FULLNODE_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
+    FROM (SELECT $3::text AS owner) w
+    CROSS JOIN (SELECT 'ready'::text AS status, NULL::bigint AS checkpoint, NULL::bigint AS timestamp_ms) s
+    CROSS JOIN LATERAL jsonb_to_recordset($1::jsonb) AS b(coin_type text, balance numeric)
+    ${HOLDING_DETAILS}`;
+assertChainReadThroughViews(FULLNODE_HOLDINGS_SQL);
 
 const DISPLAY_QUOTE_TYPES = [...Object.values(PORTFOLIO_COIN_TYPES), CREATE_TEST_SUI_QUOTE_TYPE];
 
@@ -55,6 +95,32 @@ export async function readWalletHoldings(db: ReadableDatabase, wallets: readonly
   // Keep metadata lookups per held coin; flattening this view scans the whole coin catalog.
   const { rows } = await db.read<Row>(WALLET_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
   return holdingsOf(rows);
+}
+
+/** `readWalletHoldings` for addresses no account linked: the indexer's holder balances (`CHAIN_HOLDINGS_SQL`). */
+export async function readChainHoldings(db: ReadableDatabase, wallets: readonly string[]): Promise<WalletHoldings> {
+  if (wallets.length === 0) return { holdings: [], sync: { status: "ready", checkpoint: null, as_of_ms: null } };
+  const { rows } = await db.read<Row>(CHAIN_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
+  return holdingsOf(rows);
+}
+
+/**
+ * At most this many coin types are valued per address, so an address airdropped thousands of spam
+ * coins costs one bounded read. SUI and USDC are always kept.
+ */
+const FULLNODE_HOLDINGS_LIMIT = 250;
+
+/**
+ * `balances` (atoms by coin type, from the fullnode) as holdings. Zero balances are left out, and so
+ * is a coin with no price that Blast did not launch: an airdropped spam coin's name is often a link.
+ */
+export async function readFullnodeHoldings(db: ReadableDatabase, owner: string, balances: ReadonlyMap<string, bigint>): Promise<readonly WalletHolding[]> {
+  const cash = (type: string) => type === PORTFOLIO_COIN_TYPES.sui || type === PORTFOLIO_COIN_TYPES.usdc ? 0 : 1;
+  const held = [...balances].filter(([, atoms]) => atoms > 0n).sort(([a], [b]) => cash(a) - cash(b)).slice(0, FULLNODE_HOLDINGS_LIMIT)
+    .map(([coin_type, atoms]) => ({ coin_type, balance: atoms.toString() }));
+  if (held.length === 0) return [];
+  const { rows } = await db.read<Row>(FULLNODE_HOLDINGS_SQL, [JSON.stringify(held), DISPLAY_QUOTE_TYPES, owner]);
+  return holdingsOf(rows).holdings.filter((coin) => coin.price !== null || coin.presale_id !== null || coin.launch_id !== undefined);
 }
 
 function holdingsOf(rows: readonly Row[]): WalletHoldings {

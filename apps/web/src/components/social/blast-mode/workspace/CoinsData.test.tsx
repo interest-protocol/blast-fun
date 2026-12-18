@@ -249,7 +249,7 @@ test("Coins reads public discovery and only explicit Add promotes a standalone n
     assert.match(document.body.textContent!, /Activity is delayed/);
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full price in USD: 0.00000000000000000012345"]',
+        '[aria-label="Copy full price in USD: 0.00000000000000000012345"]',
       ),
     );
     assert.equal(document.querySelector('[aria-label*="FDV availability"]'), null, "FDV is not on the row");
@@ -328,7 +328,7 @@ test("Coins price freshness follows the response clock while unknown metrics sta
     assert.doesNotMatch(document.body.textContent!, /Stale price/);
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full price in USD: 0.00000000000000000012345"]',
+        '[aria-label="Copy full price in USD: 0.00000000000000000012345"]',
       ),
     );
     clock = 1_700_000_000_001;

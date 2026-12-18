@@ -15,7 +15,7 @@
 .mobileCoinSymbol { display: none; }
 .coinName > * { min-width: 0; max-width: 100%; }
 /* The name opens whole on a press; its button keeps the title's line height. */
-.coinName > [data-inspect-value] { padding-block: 0; }
+.coinName > [data-copy-value] { padding-block: 0; }
 .identity small { font-size: .875rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .byline { min-width: 0; padding-block-start: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .creator { min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
@@ -146,6 +146,11 @@
 /* The price under the market cap: small, in the chosen currency; its line is kept while the rate loads. */
 .marketPrice .capPrice { flex-basis: 100%; min-height: 1.375rem; font-size: .9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .marketPrice .capPrice strong { font-family: var(--font); font-size: inherit; font-weight: 500; letter-spacing: 0; line-height: inherit; color: inherit; }
+/* The header's facts: one wrapping line of short label-and-figure pairs under the cap, spaced wider than each pair. */
+.headerFacts { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .25rem 1.5rem; margin: 0; font-variant-numeric: tabular-nums; }
+.headerFacts > div { display: flex; align-items: baseline; gap: .5rem; }
+.headerFacts dt { font-size: .75rem; color: var(--muted); }
+.headerFacts dd { margin: 0; font-size: .9375rem; font-weight: 600; color: var(--ink); }
 .holderLine { display: inline-flex; flex-wrap: wrap; gap: .25rem .5rem; min-height: 1.375rem; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--ink); }
 
 .stats .amount { max-inline-size: 100%; overflow-wrap: anywhere; }
@@ -186,7 +191,7 @@
 .card progress::-moz-progress-bar { background: var(--ink); }
 .stats { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.05fr); gap: .5rem; margin: 1rem 0 0; }
 .marketStats:not(.progressCard) .stats { margin: 0; }
-.stats dd button[data-inspect-value] { font: inherit; color: inherit; text-align: inherit; overflow-wrap: anywhere; }
+.stats dd button[data-copy-value] { font: inherit; color: inherit; text-align: inherit; overflow-wrap: anywhere; }
 .stats > div { padding: 1rem; border-radius: var(--rd-l); background: var(--raised); min-width: 0; }
 .stats dt, .facts dt { font-size: .75rem; color: var(--muted); }
 .stats dd { overflow-wrap: anywhere; margin: .5rem 0 0; font-size: 1.0625rem; font-weight: 600; }
@@ -319,7 +324,7 @@
   .identity[data-compact] .heroMark > span { width: 2.5rem; height: 2.5rem; }
   .identity[data-compact] h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .identity[data-compact] .coinName { flex-wrap: nowrap; align-items: center; column-gap: .25rem; }
-  .identity[data-compact] .coinName > [data-inspect-value],
+  .identity[data-compact] .coinName > [data-copy-value],
   .identity[data-compact] .coinName > :global(.ticker) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .identity[data-compact] .coinName[data-has-symbol] .coinNameText,
   .identity[data-compact] .secondaryCoinSymbol { display: none; }
@@ -616,10 +621,10 @@
 .terminalHeader .marketStats .stats > div { grid-column: auto; padding: 0; }
 .headerStats .stats dt { white-space: nowrap; }
 .headerStats .stats dd { font-size: .875rem; margin-top: .125rem; }
-.headerMetadata { --inspect-hover: var(--ink); grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; font-size: .75rem; color: var(--muted); }
+.headerMetadata { --copy-hover: var(--ink); grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; font-size: .75rem; color: var(--muted); }
 .headerMetadata :global([data-ui-size]) { --control-height: 2rem; --control-pad-start: 0; --control-pad-end: 0; }
-.headerMetadata :global([data-inspect-value]) { font-size: inherit; }
-.headerMetadata :global([data-inspect-value]) { align-items: center; }
+.headerMetadata :global([data-copy-value]) { font-size: inherit; }
+.headerMetadata :global([data-copy-value]) { align-items: center; }
 .createdDate { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .headerMetadata svg { width: 1rem; height: 1rem; }
 .marketChart > .terminalHeader ~ .chartFoot { display: none; }
@@ -649,7 +654,7 @@
 }
 
 @media (pointer: fine) {
-  .headerMetadata :global([data-inspect-value]) { min-height: 2rem; }
+  .headerMetadata :global([data-copy-value]) { min-height: 2rem; }
 }
 
 .mobileDetails { display: none; }
@@ -1069,42 +1074,88 @@
     box-shadow: none;
     overflow: visible;
   }
+  /* One band, Pump.fun-dense: the coin and its links on the left, its figures on the right, label over
+     value, so the name row reads level with the labels and the links row with the values. */
   .page[data-coin-page] .terminalHeader {
-    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-    grid-template-areas: "mark name name" "mark metadata currency" "price price price";
-    grid-template-rows: auto auto auto;
-    gap: 0 1rem;
-    padding: 0;
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    grid-template-areas: "mark name price" "mark metadata price";
+    grid-template-rows: auto auto;
+    gap: 0 .75rem;
+    align-items: center;
+    padding: .25rem 0 .5rem;
   }
   .page[data-coin-page] .headerIdentity,
   .page[data-coin-page] .headerIdentity .identity { display: contents; }
-  .page[data-coin-page] .headerIdentity .heroMark {
-    grid-area: mark;
-    margin-inline-start: -1rem;
-    align-self: start;
-    justify-self: start;
+  .page[data-coin-page] .headerIdentity .heroMark { grid-area: mark; align-self: center; justify-self: start; }
+  .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
+  .page[data-coin-page] .terminalHeader .identity [data-page-head] { grid-area: name; align-self: end; }
+  .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.25rem; line-height: 1.5rem; }
+  .page[data-coin-page] .terminalHeader .identity .coinName { align-items: center; gap: .5rem; }
+  /* Links wrap onto a second line rather than cut an address short. */
+  .page[data-coin-page] .terminalHeader :is(.headerMetadata, .addresses, .coinActions) {
+    flex-wrap: wrap; gap: 0 .5rem; margin-inline-start: 0;
   }
-  .page[data-coin-page] .heroMark > span { width: 3.5rem; height: 3.5rem; }
-  .page[data-coin-page] .identity [data-page-head] { grid-area: name; margin-inline-start: -1rem; }
-  .page[data-coin-page] .identity h1 { font-size: 1.6875rem; line-height: 2rem; }
-  .page[data-coin-page] .identity .coinName { align-items: center; gap: 1rem; }
-  .page[data-coin-page] .headerMetadata { margin-inline-start: -1rem; justify-content: start; gap: .25rem .5rem; }
-  .page[data-coin-page] .headerMetadata .creator { min-inline-size: 0; white-space: nowrap; }
+  .page[data-coin-page] .terminalHeader .headerMetadata { grid-column: auto; align-self: start; justify-content: start; min-block-size: 0; }
+  .page[data-coin-page] .terminalHeader .headerMetadata .creator { min-inline-size: 0; white-space: nowrap; }
   .page[data-coin-page] .stage { order: -2; }
-  .page[data-coin-page] .headerCurrency { margin-inline-end: -1rem; }
-  .page[data-coin-page] .headerPrice {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    min-block-size: 3.5rem;
-    margin: 2rem .5rem .5rem;
+  @media (pointer: fine) {
+    .page[data-coin-page] .terminalHeader .headerMetadata :global([data-ui-size]) { --control-height: 1.75rem; }
+    .page[data-coin-page] .terminalHeader .headerMetadata button { min-block-size: 1.75rem; }
+    .page[data-coin-page] .terminalHeader .headerMetadata .projectLink {
+      inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
+    }
   }
-  .page[data-coin-page] .headerPrice .marketPrice { align-items: baseline; gap: .25rem .75rem; }
-  .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] { align-self: baseline; }
+  .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: 0; }
+  /* Gaps are margins on the figures, so the full-width lines under them add nothing to the column. */
+  .page[data-coin-page] .headerPrice .marketPrice {
+    flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: .125rem 0;
+  }
+  .page[data-coin-page] .headerPrice .marketPrice > :is(.capPrice, .headerFacts) { margin-inline-start: 1rem; }
   .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
-  .page[data-coin-page] .headerPrice .quote { flex-basis: auto; }
-  .page[data-coin-page] .headerPrice .quote strong { font-size: 2.25rem; }
+  /* Label over value; a 24h move, where a page passes one, sits beside the value. */
+  .page[data-coin-page] .headerPrice .quote {
+    display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
+  }
+  .page[data-coin-page] .headerPrice .quote > .quoteLabel { grid-column: 1 / -1; }
+  .page[data-coin-page] .headerPrice .quote > :is(strong, .priceHold) { order: 1; }
+  .page[data-coin-page] .headerPrice .quote > .priceChange { order: 2; font-size: .75rem; }
+  .page[data-coin-page] .headerPrice .capPrice { display: flex; flex-direction: column; flex-basis: auto; gap: 0; min-block-size: 0; }
+  .page[data-coin-page] .headerPrice .quoteLabel { position: relative; block-size: 1rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
+  .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { font-size: .75rem; }
+  /* "MC" is drawn by the label; the explanation button lies over it, so it opens from the word and adds no height. */
+  .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label] .explained {
+    position: absolute; inset: 0; margin: 0; padding: 0; min-block-size: 0; block-size: auto;
+  }
+  .page[data-coin-page] .headerPrice :is(.quoteLabel:not([data-cap-label]), .capPrice > span) { font-size: .75rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
+  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.25rem; line-height: 1.5rem; letter-spacing: -.02em; }
+  .page[data-coin-page] .headerPrice .marketPrice .capPrice strong { font-size: .9375rem; line-height: 1.5rem; font-weight: 600; }
+  .page[data-coin-page] .headerPrice .headerFacts { flex-basis: auto; flex-wrap: nowrap; gap: 0 1rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; align-items: flex-start; gap: 0; }
+  .page[data-coin-page] .headerPrice .headerFacts dt { line-height: 1rem; }
+  .page[data-coin-page] .headerPrice .headerFacts dd { line-height: 1.5rem; }
+  .page[data-coin-page] .headerPrice .headerFacts dd .holderShortcut {
+    block-size: 1.5rem; min-inline-size: 0; margin: 0; padding: 0; min-block-size: 0; font: inherit; color: inherit;
+  }
+  /* The last trade, then your position, each on a short line under the figures. */
+  .page[data-coin-page] .headerPrice .marketPrice > :is(:global([data-chart-last-trade="headline"]), .holderLine) {
+    flex-basis: 100%; justify-content: flex-end; font-size: .75rem; line-height: 1rem;
+    contain: inline-size; /* the figures, not these lines, size the column */
+  }
+  /* Too narrow for the figures beside the name (six of them on a graduated coin): they take their own line under it. */
+  @container (width < 52rem) {
+    .page[data-coin-page] .terminalHeader {
+      grid-template-columns: 2.5rem minmax(0, 1fr);
+      grid-template-areas: "mark name" "mark metadata" "price price";
+    }
+    .page[data-coin-page] .headerPrice { margin-block-start: .5rem; }
+    .page[data-coin-page] .headerPrice .marketPrice,
+    .page[data-coin-page] .headerPrice .marketPrice > :is(:global([data-chart-last-trade="headline"]), .holderLine) { justify-content: flex-start; }
+  }
+  /* Header icons grow under the pointer, like the coin rows' marks. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .page[data-coin-page] .headerMetadata :is(a, button) :is(svg, img) { transition: transform var(--t2) var(--ease-std); }
+    .page[data-coin-page] .headerMetadata :is(a, button):hover :is(svg, img) { transform: scale(1.2); }
+  }
   .page[data-coin-page] .marketChart .marketStats { box-shadow: none; }
   .page[data-coin-page] .marketChart .marketStats .stats {
     grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
@@ -1131,13 +1182,6 @@
       gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
     }
   }
-  @container (width >= 46rem) {
-    .page[data-coin-page] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 20rem; }
-  }
-
-  @container (width < 46rem) {
-    .page[data-coin-page] .headerPrice { margin-block-start: 2rem; }
-  }
 }
 @media (max-width: 760px) {
   .page[data-coin-page] .terminalHeader {
@@ -1157,7 +1201,7 @@
     column-gap: .5rem;
   }
   .terminalHeader .headerIdentity, .terminalHeader .identity h1 { min-inline-size: 0; }
-  .terminalHeader .coinName > [data-inspect-value],
+  .terminalHeader .coinName > [data-copy-value],
   .terminalHeader .coinName > :global(.ticker),
   .terminalHeader .coinName .coinNameText, .terminalHeader .coinName .mobileCoinSymbol {
     min-inline-size: 0;
@@ -1333,7 +1377,7 @@
   white-space: nowrap;
   margin-inline: 0;
 }
-.marketStats dt [data-inspect-value] { margin-block: -.25rem; }
+.marketStats dt [data-copy-value] { margin-block: -.25rem; }
 .addresses button > span:last-child { order: -1; }
 .coinActions { gap: .5rem; margin-inline-start: auto; flex-wrap: wrap; }
 .coinActions:empty, .addresses:empty { display: none; }
@@ -1351,9 +1395,6 @@
 .page[data-coin-page] .detailPanel[data-kind="supply"] h2 { display: none; }
 @media (min-width: 761px) {
   .page[data-coin-page] .stage { flex-shrink: 0; }
-  .page[data-coin-page] .heroMark { margin-block-start: .5rem; }
-  .page[data-coin-page] .headerPrice { margin-block-start: 2.5rem; }
-  .page[data-coin-page] .headerPrice .quote strong { font-size: 2.375rem; }
   .page[data-coin-page] .details [role="tablist"] { max-width: 25rem; }
   .page[data-coin-page] .curveMetrics { display: flex; flex-direction: column; }
   .page[data-coin-page] .marketChart .curveMetrics .progressCard {
@@ -1478,7 +1519,7 @@
 .page[data-coin-page] .headerPrice [data-solid-activity="buy"] :global(.ticker) > span:first-child { color: var(--up); }
 .page[data-coin-page] .headerPrice [data-solid-activity="sell"] :global(.ticker) > span:first-child { color: var(--down); }
 @media (min-width: 360px) and (max-width: 760px) {
-  .page[data-coin-page] .terminalHeader .coinName [data-inspect-value] {
+  .page[data-coin-page] .terminalHeader .coinName [data-copy-value] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -1497,13 +1538,7 @@
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (min-width: 761px) {
-  .page[data-coin-page] .headerMetadata {
-    grid-column: 2 / -1;
-    margin-inline-end: -1rem;
-    flex-wrap: wrap;
-    min-block-size: 2rem;
-    gap: .25rem 1rem;
-  }
+
 }
 
 .tapeHead th { text-transform: none; letter-spacing: normal; }
@@ -1729,7 +1764,7 @@
   font-size: .875rem;
   font-variant-numeric: tabular-nums;
 }
-.devHolding strong, .devHolding [data-inspect-value] { color: var(--ink); font-weight: 600; }
+.devHolding strong, .devHolding [data-copy-value] { color: var(--ink); font-weight: 600; }
 .devHolding strong { white-space: nowrap; }
 .devHolding > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .devHolding > div:last-child { min-block-size: 2rem; }
@@ -1743,3 +1778,7 @@
 .page[data-coin-page] .details .detailTabs [role="tablist"],
 .detailTabs [role="tablist"] { width: max-content; min-width: 100%; max-width: none; }
 .detailTabs [role="tab"] { min-inline-size: max-content; padding-inline: .75rem; }
+
+/* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
+.explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
+.explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }

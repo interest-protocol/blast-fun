@@ -2,7 +2,8 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
-import { BookIcon, DocIcon, ExternalIcon, GlobeIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { CopyButton } from "../../CopyButton.tsx";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
@@ -45,6 +46,10 @@ export function CoinProjectLinks({ links, share, children }: Readonly<{
     {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="md">
       {projectLinkIcon(label)}
     </IconButtonLink>)}
+    {/* The coin's short link (blast.fun/c/…), beside its socials so it is found where links are. */}
+    {share && <CopyButton className={styles.projectLink} size="md" icon={<LinkIcon />} label="Copy link" title="Copy link"
+      failureMessage="Copying is blocked here. Copy the link from the address bar instead."
+      onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}
     {children}
   </span>;
 }

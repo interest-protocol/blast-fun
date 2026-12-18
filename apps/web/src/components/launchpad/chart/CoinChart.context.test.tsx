@@ -54,7 +54,7 @@ function MarkerReturns() {
 }
 
 async function openTraderCard(container: HTMLElement, crowded: boolean) {
-  const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Traders, all venues"]');
+  const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Overlays, all venues"]');
   assert.ok(trigger);
   await act(async () => trigger.click());
   const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Wallet bubbles"]'), "trader bubbles");
@@ -154,6 +154,8 @@ for (const { title, scenario } of cases) {
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+      // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
+      if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
       assert.ok(url.pathname.endsWith("/candles"), url.pathname);
       const interval = url.searchParams.get("interval");
       if (scenario === "expiredSeed" && refreshing) {
@@ -274,6 +276,8 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+      // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
+      if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
       const venue = url.pathname.includes("/cetus/");
       pools.push(venue ? "venue" : "curve");
       if (stage === "retry" && !venue && pools.length === 2) return new Response(null, { status: 503 });

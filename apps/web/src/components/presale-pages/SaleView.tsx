@@ -20,7 +20,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
@@ -1304,7 +1304,7 @@ type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
 
 /** A share in the legend, its amount one tap away. */
 function shareValue(bps: number, amount: string, what: string) {
-  return <InspectValue value={amount} label={what}>{bpsShare(bps)}</InspectValue>;
+  return <CopyValue value={amount} label={what}>{bpsShare(bps)}</CopyValue>;
 }
 
 /** A recipient as the ring names it, with a visible copy action: the team by role, anyone else by wallet, as a curve coin's ring does. */
@@ -1358,9 +1358,9 @@ function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail
     {launch.at != null && <CoinAge at={launch.at} now={now} />}
     <dl className={coinStyles.facts}>
       <Fact label="Total supply">
-        <InspectValue value={supplyCaption(exact, terms.burnable)} label="full token amount">
+        <CopyValue value={supplyCaption(exact, terms.burnable)} label="token amount">
           <span className={coinStyles.supplyAmount}>{tokens(supply.total)}</span>
-        </InspectValue>
+        </CopyValue>
       </Fact>
       <Fact label="Sold in the presale">{tokens(supply.participants.amount)}</Fact>
     </dl>

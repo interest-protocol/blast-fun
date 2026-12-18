@@ -49,7 +49,6 @@ const ROLES = [
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650
-  ["components/social/settings/WalletCard.module.css", ".total", CARD_FIGURE], // Settings board: the wallet total, 30/650
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
   ["components/social/coins/coins.module.css", ".head h2", TITLE], // .sh-head h2
   ["components/social/commit/commit.module.css", ".receipt h2", { weight: "700", spacing: "-.5px", tabular: false }],
@@ -81,6 +80,10 @@ const ROLES = [
   ["components/blast-ui/blocks/vesting/Vesting.module.css", ".amount", { weight: "650", spacing: null, tabular: false }],
   // Vesting uses the display face for the amount entered, the review total and the next payout.
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".section .amountField input", { weight: "550", spacing: null, tabular: false }],
+  // Airdrop sets its amount field and summary total as Create vesting does.
+  ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".amount input", { weight: "550", spacing: null, tabular: false }],
+  ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".hero", { weight: "600", spacing: "-1px", tabular: false }],
+  ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".dockTotal", { weight: "600", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "750", spacing: "-.045em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".timeline strong, .timeline > .date", { weight: "700", spacing: "-.035em", tabular: false }],

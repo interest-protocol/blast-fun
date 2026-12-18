@@ -1,4 +1,4 @@
-import { CallsList, CreatedPresalesList, PresaleMark, StatusChip } from "./PresaleRows.tsx";
+import { CallsList, ClaimRowsSkeleton, CreatedPresalesList, PresaleMark, StatusChip } from "./PresaleRows.tsx";
 import { presale } from "./example-presale.ts";
 
 const call = {
@@ -16,6 +16,7 @@ const examples: KitExample[] = [
   { id: "presales-no-created", title: "No created presales", frame: "both", render: () => <CreatedPresalesList presales={{ status: "ready", value: [] }} /> },
   { id: "presales-reads-error", title: "Presale reads error", frame: "both", height: 670, render: () => <><CallsList calls={{ status: "error" }} hidden={false} /><CreatedPresalesList presales={{ status: "error" }} /></> },
   { id: "presales-reads-loading", title: "Presale reads loading", frame: "both", height: 670, render: () => <><CallsList calls={{ status: "loading" }} hidden={false} /><CreatedPresalesList presales={{ status: "loading" }} /></> },
+  { id: "presale-claims-loading", title: "Presale claims loading", frame: "both", render: () => <ClaimRowsSkeleton /> },
 ];
 
 export default examples;

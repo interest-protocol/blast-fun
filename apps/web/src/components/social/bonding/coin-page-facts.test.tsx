@@ -91,9 +91,10 @@ function chips(doc: Document): readonly string[] {
   return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
 }
 
+/** A fact in the desktop header's line (Liquidity, 24h volume, Holders) or the row under the chart. */
 function cell(doc: Document, label: string): string | undefined {
-  const row = doc.querySelector('[aria-label="Market overview"]');
-  return [...(row?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
+  return [...doc.querySelectorAll('[data-header-facts] dt, [aria-label="Market overview"] dt')]
+    .find((one) => one.textContent === label)?.parentElement?.textContent;
 }
 
 function verdictOf(doc: Document): string | null {
@@ -173,13 +174,12 @@ test("a coin still on its curve draws the progress block, not the market row", (
   assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
 });
 
-// The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
-test("the row reads the board's five and FDV, each figure against its own label", () => {
+// The facts, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
+// On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
+test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(
-    doc.querySelector('[aria-label="Market overview"]')?.textContent,
-    "Liquidity$11K24h volume$1KBuyers3Holders212Top 1012%FDV$53.9K",
-  );
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212");
+  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
 });
 
 // Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its

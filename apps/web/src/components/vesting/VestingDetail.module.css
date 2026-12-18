@@ -166,7 +166,8 @@
 .beneficiary > svg { width: 1.75rem; height: 1.75rem; flex: none; }
 .beneficiary .shortIdentifier { font: 650 1.125rem/1.2 var(--font); letter-spacing: -.02em; }
 .beneficiary .identifier { gap: 0; }
-.beneficiary .identifier > button:first-child { min-height: 2.75rem; align-items: center; }
+/* The identifier is its own copy control: it keeps the 44px row the copy icon used to set. */
+.identifier > button:first-child { min-height: 2.75rem; align-items: center; }
 .balances svg { width: 1rem; height: 1rem; flex: none; }
 .balances > div:last-child dt svg { color: var(--pink-text); }
 .balances {
@@ -527,7 +528,6 @@
 @media (max-width: 380px) {
   .beneficiary > div > span:first-child { font-size: .875rem; }
   .payout .symbol { font-size: .875rem; }
-  .beneficiary .identifier > button + button { display: none; }
   .beneficiary .shortIdentifier { text-decoration: underline solid var(--muted); text-underline-offset: .25em; }
 }
 

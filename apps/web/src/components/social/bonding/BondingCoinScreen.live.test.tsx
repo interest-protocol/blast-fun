@@ -112,7 +112,8 @@ test("a graduated coin keeps its page volume through stats frames without volume
         checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1204 });
     }
   });
-  await waitFor(() => container.querySelector('[aria-label="Market overview"]')?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
+  // Holders rides the desktop header beside the cap.
+  await waitFor(() => container.querySelector("[data-header-facts]")?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
   assert.equal(volume(), "24h volume$1K");
 });
 
@@ -451,7 +452,8 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
       </QueryProvider>
     </AppRouterContext>,
   ));
-  const progress = () => container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "";
+  // The desktop header carries Holders; the progress card keeps the rest.
+  const progress = () => (container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "") + (container.querySelector("[data-header-facts]")?.textContent ?? "");
   const rate = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
   assert.ok(progress(), "the progress card is drawn");
   assert.doesNotMatch(progress(), /Holders/, "an unknown count is no figure, never 0");
