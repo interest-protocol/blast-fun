@@ -6,6 +6,7 @@ import { select } from "d3-selection";
 import "d3-transition";
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
+import { flushSync } from "react-dom";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -742,14 +743,15 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
   const [focusBack, setFocusBack] = useState(false);
   const choose = (next: LinkedSelection) => {
-    setFocusBack(side.current?.contains(document.activeElement) ?? false);
-    setSelection(next);
-    if (next === null) return;
-    // Where the side sits under the map (phones), the opened detail scrolls into view once drawn.
-    requestAnimationFrame(() => {
-      const below = (side.current?.getBoundingClientRect().top ?? 0) >= (mapColumn.current?.getBoundingClientRect().bottom ?? Infinity) - 1;
-      if (below) side.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
+    flushSync(() => {
+      setFocusBack(side.current?.contains(document.activeElement) ?? false);
+      setSelection(next);
     });
+    if (next === null) return;
+    // Only where the side sits under the map (phones); beside it, the page stays put.
+    const below = (side.current?.getBoundingClientRect().top ?? 0) >= (mapColumn.current?.getBoundingClientRect().bottom ?? Infinity) - 1;
+    if (below) side.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   };
   const empty = openCluster === null && openWallet === null && shown.clusters.length === 0;
   const [returnTo, setReturnTo] = useState<string | null>(null);
