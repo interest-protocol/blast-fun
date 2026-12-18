@@ -1077,6 +1077,17 @@ The coin after an amount as its 16px logo: the coin's own icon, a known quote's 
 | `coin-bond-estimate` | Trade preview | both |
 | `coin-bond-filled` | Filled | both |
 
+### ChartIndicatorsMenu
+
+[blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`
+
+The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch per indicator, grouped by where it draws.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-indicators-off` | Indicators: all off (the default) | desktop |
+| `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
+
 ### ChartPriceStatus
 
 [blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`

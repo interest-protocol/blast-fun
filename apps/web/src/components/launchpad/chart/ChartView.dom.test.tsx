@@ -518,11 +518,14 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
 
 /** The phone's time sheet holds no trader layers; desktop has no time menu at all, only the row's intervals and the tiles. */
 async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement | null, phone: boolean) {
+  const indicators = container.querySelector('[aria-label="Indicators"]');
   if (!phone) {
     assert.equal(time, null);
     assert.equal(container.querySelectorAll('[aria-label="Candle interval"] button').length, 7);
+    assert.ok(indicators, "a desktop coin chart offers Indicators");
     return;
   }
+  assert.equal(indicators, null, "a phone keeps the bare candles");
   await act(async () => time!.click());
   const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
   assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
