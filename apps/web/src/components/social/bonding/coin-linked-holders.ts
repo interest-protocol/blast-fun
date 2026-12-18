@@ -59,7 +59,7 @@ function useLinkedNames(addresses: readonly string[], enabled: boolean): Readonl
   }));
 }
 
-export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false): LinksRead {
+export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const read = useQuery({
     enabled,
@@ -71,7 +71,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     },
     staleTime: LINKS_MS,
     retry: false,
-    refetchInterval: (query) => (enabled ? pollInterval(LINKS_MS, query) : false),
+    refetchInterval: (query) => (enabled && poll ? pollInterval(LINKS_MS, query) : false),
   }, useAppQueryClient());
   const dev = canonicalAddress(creator);
   const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);

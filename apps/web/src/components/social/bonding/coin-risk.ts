@@ -93,15 +93,28 @@ export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInp
   return { state: worst, word: VERDICT[worst], spoken: `${checks.spoken}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}` };
 }
 
+/** Each check's name at the width of the dock's chip, under the verdict word. */
+const CAUSE_WORD: Readonly<Record<CheckKey, string>> = { top10: "Top 10", largest: "Largest", dev: "Dev", snipers: "Snipers", liq: "Liq" };
+
+export type DockVerdict = Readonly<{ state: RiskState; word: string; spoken: string; cause: string | null }>;
+
 /**
  * The verdict beside Buy. The card's own verdict appears with the card, and the card coming into view
  * is what starts the linked-wallets read; the bar is on screen long before that. So while that read
  * has not been made, the bar says only Risky, the one word an unread check cannot overturn, and
  * otherwise waits, rather than show Clean and turn Risky once the reader scrolls to the card.
  */
-export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): ReturnType<typeof shownVerdict> {
+export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): DockVerdict | null {
   const verdict = shownVerdict(checks, linked);
-  return linked === undefined && verdict?.state !== "risk" ? null : verdict;
+  if (!checks || !verdict || (linked === undefined && verdict.state !== "risk")) return null;
+  if (verdict.state === "ok") return { ...verdict, cause: null };
+  // What made it Mixed or Risky: the checks at that state, the first named and the rest counted.
+  const causes = [
+    ...checks.rows.filter((row) => row.state === verdict.state).map((row) => CAUSE_WORD[row.key]),
+    ...(linked === verdict.state ? ["Linked"] : []),
+  ];
+  const [first, ...rest] = causes;
+  return { ...verdict, cause: first === undefined ? null : rest.length ? `${first} +${rest.length}` : first };
 }
 
 /** The checks with the possibly-linked row counted once it has a band, and the verdict a screen may show. */
