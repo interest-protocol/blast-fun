@@ -6,7 +6,7 @@ describe("smartMoneyRule", () => {
   it("names the cutoff the read sent", () => {
     assert.deepEqual(smartMoneyRule({ basis: "realized", cutoff: 10 }), {
       short: "Top 10 by realized profit on Blast",
-      long: "Top 10 by realized profit on Blast.",
+      long: "Top 10 by realized profit on Blast, in profit only.",
     });
     assert.equal(smartMoneyRule({ basis: "realized", cutoff: 25 }).short, "Top 25 by realized profit on Blast");
     assert.equal(smartMoneyRule({ basis: "net", cutoff: 25 }).short, "Top 25 by net realized profit on Blast");

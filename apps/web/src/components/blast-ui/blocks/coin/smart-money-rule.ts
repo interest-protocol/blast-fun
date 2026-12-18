@@ -6,7 +6,8 @@ export function smartMoneyRule(rule?: SmartMoneyRule | null): { short: string; l
   const cutoff = rule?.cutoff;
   if (cutoff && Number.isSafeInteger(cutoff) && cutoff > 0) {
     const top = "Top " + cutoff + " by " + (realized ? "realized" : "net realized") + " profit on Blast";
-    return { short: top, long: top + "." };
+    // A rank alone never tags a loss: the long sentence says so.
+    return { short: top, long: top + ", in profit only." };
   }
   return { short: "Profitable across Blast", long: (realized ? "Realized" : "Net realized") + " profit above zero across Blast." };
 }
