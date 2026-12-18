@@ -74,12 +74,12 @@ export const SPONSOR_KIND_MAX_BYTES = 16 * 1_024;
 /** The smallest gas budget the route reserves, in MIST. */
 export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
 /**
- * The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`: 0.1 SUI. The
+ * The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`: 0.5 SUI. The
  * cap holds the gross cost (computation + storage before the rebate), and an
  * aggregator route split over six or more pools rewrites enough large pool
  * objects to pass 50,000,000 even though the rebate returns nearly all of it.
  */
-export const SPONSOR_DEFAULT_MAX_GAS_MIST = 100_000_000n;
+export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
 /**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
@@ -112,7 +112,7 @@ export type SponsorConfig = Readonly<{
 /**
  * The sponsor settings, parsed once at boot: null while
  * `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers `service_unavailable`);
- * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 100,000,000;
+ * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 500,000,000;
  * at least 2,000,000), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
  * An invalid value throws, naming the variable and never repeating its value.
  */
