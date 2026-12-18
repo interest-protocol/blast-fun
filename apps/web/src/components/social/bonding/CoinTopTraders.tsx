@@ -1,13 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { BuyerMetric, TraderPanel } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
+import { withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { coinPanel } from "./coin-panel.tsx";
 
 function useCoinInsights(coinType: string, enabled = true) {
@@ -49,7 +51,10 @@ function traderMessage(read: ReturnType<typeof useCoinInsights>) {
 
 export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
   const read = useCoinInsights(coinType);
+  // The viewer's own unnamed wallets read as the viewer, from the page's shared account only.
+  const names = withOwnNames(new Map(), useContext(SocialAccountContext)?.account);
   return {
+    names,
     data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
     message: traderMessage(read),
     retry: () => void read.refetch(),

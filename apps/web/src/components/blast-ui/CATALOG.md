@@ -1537,6 +1537,8 @@ Trade averages and markers in the Traders popover and phone sheet.
 
 [blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
 
+`names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |

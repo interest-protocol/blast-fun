@@ -67,3 +67,12 @@ test("an unnamed wallet ranks beside named traders under its short address and o
   assert.match(links[0]!.querySelector("strong")!.textContent, /Profit \+\$29/);
   assert.equal(links[0]!.querySelector("[title]")?.getAttribute("title"), address);
 });
+
+test("the viewer's own unnamed wallet reads as the viewer and still opens its wallet page", () => {
+  const address = `0x${"b".repeat(64)}`;
+  const wallet = { ...trader, actor: { type: "address", address, short: "0xbbbb…bbbb" } } as const;
+  const data = { through_ms, buyers_today: buyers, public_traders: [wallet] };
+  const doc = new JSDOM(renderToStaticMarkup(<TraderResults data={data} hidden={false} names={new Map([[address, "@kai"]])} />)).window.document;
+  assert.match(doc.querySelector("li a")!.textContent, /@kai/);
+  assert.equal(doc.querySelector("li a")?.getAttribute("href"), `/wallet/${address}`);
+});

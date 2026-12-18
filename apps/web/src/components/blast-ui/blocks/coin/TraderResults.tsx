@@ -37,21 +37,22 @@ export function BuyerShare({ data }: Readonly<{ data: Insights | null }>) {
   </span>;
 }
 
-export function TraderPanel({ data, pending, fetching, message, retry }: Readonly<{
-  data: Insights | null; pending: boolean; fetching: boolean; message: string; retry: () => void;
+export function TraderPanel({ data, pending, fetching, message, retry, names }: Readonly<{
+  data: Insights | null; pending: boolean; fetching: boolean; message: string; retry: () => void; names?: ReadonlyMap<string, string>;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <SkeletonRegion label="Loading top traders" className={styles.board}>
     {[1, 2, 3, 4, 5, 6, 7].map(n => <div className={styles.loading} key={n}><SkeletonText>Trader name</SkeletonText><SkeletonText>+$000.00</SkeletonText></div>)}
   </SkeletonRegion>;
-  if (data?.public_traders) return <TraderResults data={data} hidden={amountsHidden} />;
+  if (data?.public_traders) return <TraderResults data={data} hidden={amountsHidden} names={names} />;
   return <div className={styles.retry} role="status">
     <DiagnosticText message={message} />
     <KitButton size="lg" disabled={fetching} onClick={retry}>Retry</KitButton>
   </div>;
 }
 
-export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidden: boolean }>) {
+/** `names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page. */
+export function TraderResults({ data, hidden, names }: Readonly<{ data: Insights; hidden: boolean; names?: ReadonlyMap<string, string> }>) {
   const traders = data.public_traders;
   if (!traders) return null;
   if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet" />;
@@ -60,15 +61,15 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
       <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
     </div>
     <ol aria-label="Ranked by total profit">
-      {traders.map((trader, i) => <TraderRow key={who(trader).key} trader={trader} rank={i + 1} hidden={hidden} />)}
+      {traders.map((trader, i) => <TraderRow key={who(trader).key} trader={trader} rank={i + 1} hidden={hidden} names={names} />)}
     </ol>
   </div>;
 }
 
 /** A named trader opens its profile; an unnamed wallet shows its short address and opens its wallet page. */
-function who({ actor }: Trader) {
+function who({ actor }: Trader, names?: ReadonlyMap<string, string>) {
   if (actor.type === "account") return { key: actor.callsign, name: actor.callsign, avatar: actor.avatar_url, path: actor.path };
-  return { key: actor.address, name: actor.short, avatar: null, path: walletPagePath(actor.address) };
+  return { key: actor.address, name: names?.get(actor.address) ?? actor.short, avatar: null, path: walletPagePath(actor.address) };
 }
 
 function multiple(trader: Trader) {
@@ -80,9 +81,9 @@ function multiple(trader: Trader) {
   return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, "0")}×`;
 }
 
-function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: number; hidden: boolean }>) {
+function TraderRow({ trader, rank, hidden, names }: Readonly<{ trader: Trader; rank: number; hidden: boolean; names?: ReadonlyMap<string, string> }>) {
   const { pnl_usd: pnl } = trader;
-  const person = who(trader);
+  const person = who(trader, names);
   const sign = pnl.startsWith("-") ? "−" : pnl === "0.00" ? "" : "+";
   const direction = sign === "−" ? "down" : "up";
   const amount = (usd: string) => hidden ? HIDDEN_AMOUNT : readableUsd(usd);
