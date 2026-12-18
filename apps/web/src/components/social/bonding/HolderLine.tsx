@@ -11,6 +11,7 @@ import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { formatHolding, holderLine, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -24,16 +25,17 @@ const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
 
 /** The account's open position, as its profile counts it: every linked wallet, the profile's cost basis.
  * The balance and position reads can resolve in either order after a trade. Show the position only once
- * the index agrees in atoms with the active wallet's balance. A transfer with unknown costs stays unknown. */
+ * the index agrees in atoms with the active wallet's balance, a known zero included: tokens held only in
+ * another linked wallet still show. A transfer with unknown costs stays unknown. */
 export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: PositionUnits | null }>) {
   const supply = useContext(ChartMarketCapSupply);
   const { canRead, holding, asset, isFetching } = useHolderPosition(coinType, supply != null);
   if (!canRead || !holding || !supply) return null;
   // A verified wallet quantity remains useful while indexing catches up. Never infer its cost.
-  const current = asset ?? (units ? { tracked_balance: holding.atoms.toString(), basis_usd: null, wallets: 1, transfer: false } : null);
+  const current = asset ?? (units ? { tracked_balance: holding.atoms.toString(), basis_usd: null, wallets: 1, transfer: false, elsewhere: false } : null);
   const line = holderLine(current, supply.atoms, capUsd);
-  if (!line || !current) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
-  const balance = formatHolding(BigInt(current.tracked_balance), units, current.wallets);
+  if (!line || !current) return isFetching && holding.atoms > ZERO_ATOMS ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  const balance = formatHolding(BigInt(current.tracked_balance), units, current.wallets, current.elsewhere);
   return <PositionSummary line={line} balance={balance} unknownCost={current.transfer ? TRANSFER_COST : undefined} />;
 }
 
@@ -66,8 +68,9 @@ function PositionSummary({ line, balance, unknownCost }: Readonly<{ line: Positi
   </span></CoinPosition>;
 }
 
-/** The position the card and the chart read: the account's tracked balance and, when every token's cost is known, its basis. */
-export type AccountPosition = HeldCoin & Readonly<{ wallets: number; transfer: boolean }>;
+/** The position the card and the chart read: the account's tracked balance and, when every token's cost is known, its basis.
+ * `elsewhere`: the active wallet holds none of it. */
+export type AccountPosition = HeldCoin & Readonly<{ wallets: number; transfer: boolean; elsewhere: boolean }>;
 
 // The rail and the closed phone sheet have different balance sources. Either
 // must agree with the index's balance of the same wallet before the account's position can price an entry.
@@ -81,22 +84,13 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    // A wallet still syncing or delayed has no cost basis to trust yet: read again until it is ready, at the portfolio's pace.
-    refetchInterval: (query) => {
-      const every = NOT_READY_POLL_MS.get(query.state.data?.wallet_sync?.status ?? "ready");
-      return every === undefined ? false : pollInterval(every, query);
-    },
+    refetchInterval: (query) => positionPoll(atoms, query),
     retry: false,
   }, client);
   const ready = atoms !== undefined && !isError && data?.coin_type === normalizedCoin(coinType) && data.wallet_sync.status === "ready";
-  const indexed = ready ? data.wallets.find((wallet) => sameAddress(wallet.address, address))?.balance : undefined;
-  const mismatch = ready && indexed !== atoms.toString();
-  const asset: AccountPosition | null = ready && !mismatch ? {
-    tracked_balance: data.balance,
-    basis_usd: data.basis_complete ? data.basis_usd : null,
-    wallets: data.wallets.length,
-    transfer: data.basis_unavailable_reason === "transfer_in",
-  } : null;
+  const agreed = ready ? agreedPosition(data, address, atoms) : null;
+  const mismatch = agreed === "mismatch";
+  const asset = mismatch ? null : agreed;
   // A post-trade invalidation can beat the indexer. Retry once per balance
   // change. An unindexed transfer must never turn into an endless poll.
   useEffect(() => {
@@ -105,6 +99,32 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     return () => clearTimeout(timer);
   }, [mismatch, address, atoms, coinType, refetch]);
   return { asset, isFetching };
+}
+
+type PositionQuery = Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ data?: SocialPortfolioPosition }> }>;
+
+/** A wallet still syncing or delayed has no cost basis to trust yet: read again until it is ready, at the portfolio's pace.
+ * A viewer whose rail and index both say none has nothing to wait for; tokens a later sync finds show on the next read. */
+function positionPoll(atoms: bigint | undefined, query: PositionQuery) {
+  const data = query.state.data;
+  if (atoms === ZERO_ATOMS && (data?.balance ?? "0") === "0") return false;
+  const every = NOT_READY_POLL_MS.get(data?.wallet_sync?.status ?? "ready");
+  return every === undefined ? false : pollInterval(every, query);
+}
+
+/** The account's position once the index agrees with the active wallet's balance, a known zero included.
+ * The position lists only wallets that hold the coin, so a wallet missing from it holds none. */
+function agreedPosition(data: SocialPortfolioPosition, address: string, atoms: bigint): AccountPosition | "mismatch" | null {
+  const indexed = data.wallets.find((wallet) => sameAddress(wallet.address, address))?.balance ?? "0";
+  if (indexed !== atoms.toString()) return "mismatch";
+  if (data.balance === "0") return null;
+  return {
+    tracked_balance: data.balance,
+    basis_usd: data.basis_complete ? data.basis_usd : null,
+    wallets: data.wallets.length,
+    transfer: data.basis_unavailable_reason === "transfer_in",
+    elsewhere: atoms === ZERO_ATOMS,
+  };
 }
 
 function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
@@ -130,8 +150,7 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  return checkBalance && address && balance.isSuccess && !balance.isFetching && balance.data.atoms > ZERO_ATOMS
-    ? { address, atoms: balance.data.atoms } : null;
+  return checkBalance && address && balance.isSuccess && !balance.isFetching ? { address, atoms: balance.data.atoms } : null;
 }
 
 function normalizedCoin(coinType: string) {

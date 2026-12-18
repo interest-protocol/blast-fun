@@ -59,10 +59,12 @@ function gainPercent(ratio: Exact) {
 /** The coin's ticker and decimals, to print a balance. */
 export type PositionUnits = Readonly<{ symbol: string; memeDecimals: number }>;
 
-/** The card's balance: the account's tokens, and how many of its wallets hold them when more than one. */
-export function formatHolding(atoms: bigint, units: PositionUnits | null | undefined, wallets: number) {
+/** The card's balance: the account's tokens, and how many of its wallets hold them when more than one,
+ * or that another wallet holds them when the active one holds none. */
+export function formatHolding(atoms: bigint, units: PositionUnits | null | undefined, wallets: number, elsewhere = false) {
   if (!units) return null;
   const amount = compactFigure(atoms.toString(), units.memeDecimals);
   if (!amount) return null;
-  return wallets > 1 ? `${amount} ${units.symbol} · ${wallets} wallets` : `${amount} ${units.symbol}`;
+  if (wallets > 1) return `${amount} ${units.symbol} · ${wallets} wallets`;
+  return elsewhere ? `${amount} ${units.symbol} · in another wallet` : `${amount} ${units.symbol}`;
 }
