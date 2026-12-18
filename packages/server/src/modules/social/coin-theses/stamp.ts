@@ -11,18 +11,23 @@ import { COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfol
 /** A listed coin's figures as a stamp takes them. */
 export type ListedCoin = Readonly<{ coin_type: string; decimals: number; supply_atoms: string | null; price_usd: string | null }>;
 
+/** The coin's row when it is listed (a tracked pool's coin, `tracked_pool_only` in the holders read's `COIN_SQL`), else `not_found`. */
+export async function readListedCoinRow(db: ReadableDatabase, coinType: string): Promise<CoinRow> {
+  const coin = (await db.read<CoinRow>(COIN_SQL, [coinType])).rows[0];
+  if (!coin?.tracked_pool_only) throw new SocialRouteError("not_found");
+  return coin;
+}
+
 /**
- * The coin when it is listed (a tracked pool's coin, `tracked_pool_only` in the holders read's `COIN_SQL`),
- * else `not_found`. Supply is the index's, else the node's circulating supply from the shared cached read
- * (`chainSupplyOf`); the price only while fresh (`isFreshPrice`, 120 s).
+ * The listed coin's figures for a stamp. Supply is the index's, else the node's circulating supply from the shared
+ * cached read (`chainSupplyOf`); the price only while fresh (`isFreshPrice`, 120 s).
  */
 export async function readListedCoin(
   db: ReadableDatabase,
   coinType: string,
   context: Readonly<{ nowMs: number }> & Pick<HoldersReadContext, "trackedPoolMarket">,
 ): Promise<ListedCoin> {
-  const coin = (await db.read<CoinRow>(COIN_SQL, [coinType])).rows[0];
-  if (!coin?.tracked_pool_only) throw new SocialRouteError("not_found");
+  const coin = await readListedCoinRow(db, coinType);
   const supply = await chainSupplyOf(coin, context);
   const price = coin.price_usd !== null && coin.price_as_of_ms !== null ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) } : undefined;
   return {

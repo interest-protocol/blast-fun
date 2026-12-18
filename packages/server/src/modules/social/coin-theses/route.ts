@@ -30,7 +30,7 @@ import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { liveLineOf, readLivePositions } from "./live.ts";
-import { checkEligibility, readListedCoin, type ListedCoin } from "./stamp.ts";
+import { checkEligibility, readListedCoin, readListedCoinRow, type ListedCoin } from "./stamp.ts";
 import { insertThesis, readThesisRows, type ThesisRow } from "./store.ts";
 
 export type SocialCoinThesesDependencies = Readonly<{
@@ -121,8 +121,9 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {
     const db = database();
     const cursor = before === null ? null : before.match(COIN_THESES_CURSOR_PATTERN)!;
+    // The list needs only the 404: stamps are columns, so no supply or price is read.
     const [coin, rows, asOf] = await Promise.all([
-      listedCoin(db, coinType),
+      readListedCoinRow(db, coinType),
       readThesisRows(db, { coin: coinType, author, before: cursor && { ms: cursor[1]!, id: cursor[2]! }, limit: COIN_THESES_PAGE_SIZE + 1 }),
       readAsOf(db),
     ]);
