@@ -82,16 +82,3 @@ ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservat
 ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT IF EXISTS presale_sponsor_reservations_presale_by_intent;
 ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_presale_by_intent
   CHECK ((presale_id IS NULL) = (intent IN ('withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out','promote')));
-
--- Production took the Mayan bridge-out change as main's 0174_mayan_bridge_out;
--- dev carries the same change, re-runnable, as 0175_mayan_bridge_out. Without
--- this row the dev-to-main release would run 0175 on production after this
--- file, and its reservation constraints (which end at `bridge_out`) would fail
--- against the `promote` and `coin_name` rows sold by then, stopping the deploy.
--- Recording 0175 as applied, with dev's checksum, where 0174 is applied makes
--- the release skip it; the schema it describes is already there. A database
--- without 0174 (any dev database) runs 0175 itself and is untouched here.
-INSERT INTO mission_control_schema_migrations (name, checksum)
-SELECT '0175_mayan_bridge_out', 'a6448c48fedf0dc213d6eb7b3f2ad1c667d5aa9f3dd4f3001fcdf2872f497129'
-WHERE EXISTS (SELECT 1 FROM mission_control_schema_migrations WHERE name = '0174_mayan_bridge_out')
-ON CONFLICT (name) DO NOTHING;
