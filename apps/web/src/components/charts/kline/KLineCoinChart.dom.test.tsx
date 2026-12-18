@@ -211,7 +211,7 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
 });
 
 test("the legend stands on the foot it is given, short of the price axis, and Show all clears the size filter", async t => {
-  const { MarkerNotes } = await import("./KLineCoinChart.tsx");
+  const { ChartLegend } = await import("#web/components/blast-ui/blocks/coin/ChartLegend.tsx");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
@@ -219,18 +219,18 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   let cleared = 0;
   const hidden = { text: "141 trades under $10 hidden", count: 141 };
   const show = (notes: typeof hidden | null) => act(async () => root.render(
-    <MarkerNotes signals={[]} hidden={notes} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
+    <ChartLegend signals={[]} hidden={notes} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
   ));
   await show(hidden);
-  const legend = container.querySelector<HTMLElement>("[data-marker-notes]")!;
+  const legend = container.querySelector<HTMLElement>("[data-chart-legend]")!;
   assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
   assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
   assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
-  const button = container.querySelector<HTMLButtonElement>("[data-marker-notes] button")!;
+  const button = container.querySelector<HTMLButtonElement>("[data-chart-legend] button")!;
   assert.match(button.textContent ?? "", /Show all/);
   assert.match(button.textContent ?? "", /Show 141 hidden/, "the narrow form carries the count in its button");
   await act(async () => button.click());
   assert.equal(cleared, 1);
   await show(null);
-  assert.equal(container.querySelector("[data-marker-notes]"), null, "nothing to say: no legend");
+  assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");
 });

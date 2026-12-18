@@ -16,10 +16,10 @@
   text-decoration: none;
   font-weight: 700;
   padding-inline: .5rem;
-  background: color-mix(in srgb, var(--raised) 82%, transparent);
+  background: var(--glass-card);
   border: 1px solid var(--hair);
   border-radius: var(--rd-l);
-  gap: .375rem;
+  gap: .25rem;
   white-space: nowrap;
   transition: background-color var(--t1) var(--ease-std), border-color var(--t1) var(--ease-std);
 }

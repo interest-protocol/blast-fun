@@ -1,14 +1,13 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type IndicatorCreateTooltipDataSourceParams, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
@@ -39,8 +38,7 @@ import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { DevSignals } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import styles from "./KLineCoinChart.module.css";
 
 /** A group fill's wallet on its card: copy it, or open it on the explorer. */
@@ -500,7 +498,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
-        <MarkerNotes signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
+        <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={(legendFoot ?? priceHeight) - 4} axis={priceAxis ?? 64} />
@@ -556,33 +554,6 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     }
   }, [chart, levelLines, anchor, theme]);
   return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
-}
-
-/**
- * The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off. It lies
- * over the plot's lower left and takes no height of its own, so the plot keeps every px; only its chips take a touch.
- * A narrow chart folds the count into its button.
- */
-export function MarkerNotes({ signals, hidden, onShowAll, foot, axis }: Readonly<{
-  signals: ComponentProps<typeof DevSignals>["events"];
-  hidden: Readonly<{ text: string; count: number }> | null;
-  onShowAll: () => void;
-  /** Px from the plot's top to the legend's foot. */
-  foot: number;
-  axis: number;
-}>) {
-  // Placed from the measured chart, after mount (the CSSOM): never a style attribute in server HTML, which the CSP drops.
-  const hydrated = useHydrated();
-  if (!hidden && signals.length === 0) return null;
-  return <div className={styles.markerNotes} data-marker-notes="" style={hydrated ? { "--legend-foot": `${foot}px`, "--legend-axis": `${axis + 8}px` } as CSSProperties : undefined}>
-    {signals.length > 0 && <DevSignals events={signals} />}
-    {hidden && <p className={styles.hiddenTrades} role="status">
-      <span className={styles.hiddenWide}>{hidden.text}</span>
-      <KitButton size="xs" variant="text" onClick={onShowAll}>
-        <span className={styles.hiddenWide}>Show all</span><span className={styles.hiddenNarrow}>Show {hidden.count.toLocaleString("en-US")} hidden</span>
-      </KitButton>
-    </p>}
-  </div>;
 }
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {

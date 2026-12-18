@@ -206,7 +206,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  */
 /** The chart's legend, if shown, in the layer's px (the price pane's): watched, so a wider legend lifts its pins again. */
 function legendBox(layer: HTMLElement | null, resize: ResizeObserver): LegendBox | null {
-  const legend = layer?.parentElement?.querySelector<HTMLElement>("[data-marker-notes]");
+  const legend = layer?.parentElement?.querySelector<HTMLElement>("[data-chart-legend]");
   if (!layer || !legend) return null;
   resize.observe(legend);
   const box = legend.getBoundingClientRect(), origin = layer.getBoundingClientRect();

@@ -85,6 +85,7 @@ import blocksCoinAllocationDonut from "#web/components/blast-ui/blocks/coin/Allo
 import blocksCoinAmountUnit from "#web/components/blast-ui/blocks/coin/AmountUnit.example.tsx";
 import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSummary.example.tsx";
 import blocksCoinChartIndicatorsMenu from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.example.tsx";
+import blocksCoinChartLegend from "#web/components/blast-ui/blocks/coin/ChartLegend.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
 import blocksCoinCheckVerdict from "#web/components/blast-ui/blocks/coin/CheckVerdict.example.tsx";
 import blocksCoinCoinAge from "#web/components/blast-ui/blocks/coin/CoinAge.example.tsx";
@@ -309,6 +310,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinAmountUnit, { component: "AmountUnit", path: "src/components/blast-ui/blocks/coin/AmountUnit.tsx", layer: 3 }),
   ...withSource(blocksCoinBondSummary, { component: "BondSummary", path: "src/components/blast-ui/blocks/coin/BondSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinChartIndicatorsMenu, { component: "ChartIndicatorsMenu", path: "src/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartLegend, { component: "ChartLegend", path: "src/components/blast-ui/blocks/coin/ChartLegend.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
   ...withSource(blocksCoinCheckVerdict, { component: "CheckVerdict", path: "src/components/blast-ui/blocks/coin/CheckVerdict.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinAge, { component: "CoinAge", path: "src/components/blast-ui/blocks/coin/CoinAge.tsx", layer: 3 }),
