@@ -1591,6 +1591,80 @@ test("A reset the server refuses because the coin is live puts that launch back 
   assert.doesNotMatch(host.textContent ?? "", /Retry/);
 });
 
+/** The text of the newest toast the page handed the shell. */
+async function newestToastText(t: import("node:test").TestContext): Promise<string> {
+  const entry = sonner.getToasts().at(-1);
+  const toast = entry && "jsx" in entry ? entry.jsx : null;
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<>{toast}</>));
+  return host.textContent ?? "";
+}
+
+test("A reset the server refuses because another tab saved the draft reloads that draft and names its version", async (t) => {
+  const initial = typed({ staleDraft: true });
+  const stored = await draftResponse({ ...initial, stored: { creation_stamp: "1765000000.123456" } as LaunchDraftResponse }, initial.draft, initial.version).json() as LaunchDraftResponse;
+  const newer = await draftResponse({ ...initial, stored }, { ...initial.draft, name: "Pip From Another Tab" }, 7).json() as LaunchDraftResponse;
+  const calls: { method: string; body: unknown }[] = [];
+  const page = await mountPage(t, { ...initial, stored }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      const method = init?.method ?? "GET";
+      calls.push({ method, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+      // The server kept the newer draft and attached it, answered without this page's capabilities.
+      if (method === "PUT") return Response.json({ error: { code: "draft_conflict", draft: { ...newer, creation_stamp: undefined } } }, { status: 409 });
+      return Response.json(newer);
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  await page.press();
+  await waitFor(() => launchStore.get().draftId === initial.draftId && launchStore.get().version === 7, "the newer draft is back in the editor");
+
+  // The abandon named the version this page saw, so the server could keep the newer one.
+  assert.deepEqual(calls[0], { method: "PUT", body: { abandon: true, creation_stamp: "1765000000.123456", version: initial.version } });
+  assert.deepEqual(calls.map(({ method }) => method), ["PUT", "GET"], "one abandon, one full read, no retry");
+  const reloaded = launchStore.get();
+  assert.equal(reloaded.draft.name, "Pip From Another Tab");
+  assert.equal(reloaded.stored?.creation_stamp, "1765000000.123456", "the full read, not the refusal's copy");
+  assert.deepEqual([reloaded.staleDraft, reloaded.saveConflict, reloaded.dirty], [false, false, false]);
+  assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the kept draft, not the blank one");
+  const text = await newestToastText(t);
+  assert.match(text, /This draft changed in another tab \(version 7\)\. Reloaded it; nothing was abandoned\./);
+  assert.doesNotMatch(text, /Retry|couldn’t sync/);
+});
+
+test("A refused reset leaves the creator's typing in the blank editor and offers the kept draft instead", async (t) => {
+  const initial = typed({ staleDraft: true });
+  const newer = await draftResponse(initial, { ...initial.draft, name: "Pip From Another Tab" }, 7).json() as LaunchDraftResponse;
+  let answerAbandon!: () => void;
+  const abandonAnswered = new Promise<void>((resolve) => { answerAbandon = resolve; });
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      if (init?.method !== "PUT") return Response.json(newer);
+      await abandonAnswered;
+      return Response.json({ error: { code: "draft_conflict", draft: newer } }, { status: 409 });
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  await page.press();
+  const blankId = launchStore.get().draftId;
+  await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Second coin" })));
+  const before = sonner.getToasts().at(-1)?.id;
+  answerAbandon();
+  await waitFor(() => { const entry = sonner.getToasts().at(-1); return entry !== undefined && "jsx" in entry && entry.id !== before; }, "the refusal is reported");
+  const text = await newestToastText(t);
+  assert.match(text, /This draft changed in another tab \(version 7\)\. Nothing was abandoned\./);
+  assert.match(text, /Reload it/);
+  assert.equal(launchStore.get().draftId, blankId, "the blank editor and its typing stay until the creator chooses");
+  assert.equal(launchStore.get().draft.name, "Second coin");
+});
+
 test("An image-only draft can reset and Undo", async (t) => {
   const logoUrl = "https://blob.example/pip.webp";
   const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", version: 2, logoUrl }));

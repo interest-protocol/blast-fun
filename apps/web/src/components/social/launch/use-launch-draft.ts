@@ -19,6 +19,7 @@ import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { currentLaunchPayment } from "./launch-payment";
+import { reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
@@ -237,7 +238,13 @@ export function useFreshLaunchReset(api: Api): () => void {
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;
-        const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
+        const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp, old.version));
+        // Another tab saved the old draft since this page read it: the server kept it, so it comes back.
+        if (answer.status === "refused" && answer.code === "draft_conflict") {
+          if (scope()) await reloadAfterAbandonConflict({ error: answer.error, blankId, stillCurrent: scope, toast, read: () => draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId)),
+            reopen: (body) => { reopenLiveLaunchDraft({ ...old, saveConflict: false, staleDraft: false, dirty: false }, blankId); adoptLaunchDraft(body, "read"); } });
+          return;
+        }
         // The coin landed after this page last read the draft: its launch stays, and retrying cannot change that.
         if (answer.status === "refused" && answer.code === "draft_published") {
           if (!scope()) return;

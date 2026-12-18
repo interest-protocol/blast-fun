@@ -5,7 +5,7 @@ import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
-import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
+import { launchDraftAbandonRequestSchema, launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
 
@@ -62,6 +62,17 @@ test("draft requests opt into both creator-fee recipients and catalog quote coin
     assert.equal(params.get("creator_fee_recipient"), "1", url);
     assert.equal(params.get("catalog_quotes"), "1", url);
   }
+});
+
+test("an abandon names the draft version this page saw, and a draft never saved names none", async () => {
+  const bodies: unknown[] = [];
+  const seen = { getAccessToken: async () => "token", fetch: async (_url: RequestInfo | URL, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return Response.json({ abandoned: true }); } };
+  const stamp = "1765000000.123456";
+  await abandonLaunchDraft(seen, id, stamp, 7);
+  await abandonLaunchDraft(seen, id, stamp, 0);
+  await abandonLaunchDraft(seen, id);
+  assert.deepEqual(bodies, [{ abandon: true, creation_stamp: stamp, version: 7 }, { abandon: true, creation_stamp: stamp }, { abandon: true }]);
+  for (const body of bodies) assert.ok(launchDraftAbandonRequestSchema.safeParse(body).success, JSON.stringify(body));
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
