@@ -442,7 +442,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
   const { controls, unitChoice } = view;
   const { range, interval } = controls;
   return <>
-    <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open}
+    <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open} data-interval-menu=""
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
       {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
@@ -463,7 +463,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         </fieldset>
         <fieldset>
           <legend>Candle size</legend>
-          <div className={styles.choices}>
+          <div className={styles.choices} data-interval-choices="">
             {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={interval === choice}
               onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</KitButton>)}
           </div>
@@ -771,20 +771,15 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
   const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const coin = useContext(ChartCoin);
-  const levels = useTradeLevels({ coin, expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
-    quoteType: source.quoteType, curve: !!source.curvePoolKey && view.shown("curve"),
-    venue: view.shown("venue") ? view.venuePoolKey?.split(":")[0] : null,
+  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
-  const smart = levels?.groups?.smart.levels;
-  const top = levels?.groups?.top.levels;
-  const large = levels?.result?.levels;
+  const groups = levels?.result?.levels;
   const averages = levels?.averages.on;
   const focus = levels?.focus;
-  const plotted = useMemo(() => [...smart ?? [], ...top ?? [], ...large ?? []]
+  const plotted = useMemo(() => (groups ?? [])
     .filter(level => averages || level.marks?.length)
-    .map(level => ({ ...level, hideLine: !averages, dim: !!focus && (level.group ?? "Large") !== focus })),
-  [smart, top, large, averages, focus]);
+    .map(level => ({ ...level, hideLine: !averages, dim: !!focus && level.group !== focus })),
+  [groups, averages, focus]);
   return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 
@@ -920,12 +915,12 @@ function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues, si
   const settings = useContext(LevelControls);
   const groups = settings?.groups;
   function hideAll() {
-    for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, groups?.top, settings?.averages]) layer?.toggle(false);
+    for (const layer of [traders, dev, own, ...Object.values(keyLevels.switches), settings, groups?.smart, settings?.averages]) layer?.toggle(false);
   }
   // Each layer back to where a first visit starts it: trader layers on at desktop widths and off on a phone; lines, averages and your trades on.
   function reset() {
     const desktop = !phone;
-    for (const layer of [traders, dev, groups?.smart, groups?.top, groups?.marks]) layer?.toggle(desktop);
+    for (const layer of [traders, dev, groups?.smart, groups?.marks]) layer?.toggle(desktop);
     for (const layer of [own, ...Object.values(keyLevels.switches)]) layer.toggle(true);
     settings?.toggle(false);
     settings?.averages.toggle(true);
@@ -1116,7 +1111,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   const live = controls.range === "live";
   const items = (every ? CHART_INTERVALS : offered).map(value => ({ value, label: value, disabled: every && !live && !shown.has(value) }));
   // In Live no interval is chosen, so no segment shows as picked.
-  return <span className={styles.intervalPicker} data-every={every || undefined} data-unset={live || undefined}>
+  return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
     <Seg aria-label="Candle interval" size={every ? "sm" : "lg"} tight items={items} value={controls.interval}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
@@ -1129,7 +1124,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
 function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartControls; onControls: (next: ChartControls, exact?: boolean) => void }>) {
   const live = controls.range === "live";
   const shown = new Set<string>(rangeIntervals(controls.range));
-  return <SelectField aria-label="Candle interval" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
+  return <SelectField aria-label="Candle interval" data-interval-menu="" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
     onChange={(event) => {
       const interval = CHART_INTERVALS.find(choice => choice === event.currentTarget.value);
       if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);

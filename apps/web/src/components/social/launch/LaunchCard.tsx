@@ -32,12 +32,14 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { checksSigner, useLaunchPayment, type LaunchPayment } from "./launch-payment";
+import { legTitle, routedLegText } from "./launch-pay-plan";
 import { UploadIcon } from "../create/create-icons";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
+import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
@@ -369,9 +371,7 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
   const { number, buyAmount, hasBuy } = paymentAmounts(costs);
   const quantum = selectedPostQuantum(state);
   const atSigning = Boolean(quantum || costs?.minimum);
-  const stage = state.stored?.payment_state;
-  const upfront = quantum && stage !== "legacy" && stage !== "refunded" && stage !== "refunding";
-  const paid = stage === "paid";
+  const paid = state.stored?.payment_state === "paid";
   return (
     <div>
       <dl className={styles.charges} aria-label="Launch payment">
@@ -387,11 +387,30 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
           <AvailableBalance payment={payment} />
         </PaymentRow>
       </dl>
-      {upfront && <p className={styles.gas}>{paid ? "Publishing paid. Resume without paying again." :
-        <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>}
-      {!atSigning && <p className={styles.gas}>Unused gas stays in your wallet.</p>}
+      <RoutedPayments payment={payment} />
+      <UpfrontFeeNote state={state} />
+      {!atSigning && <p className={styles.gas}>{payment.routed?.routes.length ? "Unused gas and swap change stay in your wallet." : "Unused gas stays in your wallet."}</p>}
     </div>
   );
+}
+
+/** A payment the Blast wallet's own coin cannot cover, paid by a swap from another coin: both amounts, before Launch. */
+function RoutedPayments({ payment }: Readonly<{ payment: LaunchPayment }>) {
+  if (!payment.routed?.routes.length) return null;
+  return (
+    <dl className={styles.charges} aria-label="Paid with other coins" data-routed="">
+      {payment.routed.routes.map((route) => <PaymentRow key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentRow>)}
+    </dl>
+  );
+}
+
+/** The post-quantum path's fee, paid before publishing and refunded if publishing fails. */
+function UpfrontFeeNote({ state }: Readonly<{ state: LaunchState }>) {
+  const quantum = selectedPostQuantum(state);
+  const stage = state.stored?.payment_state;
+  if (!quantum || stage === "legacy" || stage === "refunded" || stage === "refunding") return null;
+  return <p className={styles.gas}>{stage === "paid" ? "Publishing paid. Resume without paying again." :
+    <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>;
 }
 
 function paymentMessage(state: LaunchState, payment: LaunchPayment) {
@@ -402,6 +421,7 @@ function paymentMessage(state: LaunchState, payment: LaunchPayment) {
   if (shortfall) return shortfall;
   if (failed?.retry) return diagnosticMessage("Couldn’t check your balance.", { code: failed.code, requestId: failed.requestId });
   if (failed) return state.selfAddress ? "Verify your selected wallet." : "Verify your selected wallet to launch.";
+  if (payment.quoting && !payment.failed) return "Getting swap quotes…";
   if (loading && costs.separate) return "Checking balances…";
   if (loading) return "Checking SUI balance…";
   if (state.checkingDraftEdit || state.pendingReset || state.pendingImages || state.reopening) return "Updating draft…";
@@ -431,10 +451,12 @@ function launchButtonLabel(state: LaunchState) {
 
 function paymentAction(state: LaunchState, payment: LaunchPayment) {
   const locked = state.sheetOpen || state.publishedLaunchId !== null || state.saveConflict || state.staleDraft;
-  const fund = !locked && payment.shortfall !== null;
-  const retry = !locked && !fund && payment.costs ? payment.failed?.retry : null;
+  // A swap quote that could not be read is asked again; every other refusal keeps "Add funds".
+  const fund = !locked && payment.shortfall !== null && !payment.routeRetry;
+  const requote = !locked && !fund && payment.costs ? payment.routeRetry : null;
+  const retry = !locked && !fund && payment.costs ? payment.failed?.retry ?? requote : null;
   const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
-  const label = fund ? "Add funds" : retry ? "Retry balance" : launchButtonLabel(state);
+  const label = fund ? "Add funds" : retry ? (retry === requote ? "Retry quote" : "Retry balance") : launchButtonLabel(state);
   const disabled = locked || (!fund && !retry && !payment.eligible && !payment.canReview);
   return { locked, fund, retry, loading, label, disabled };
 }
@@ -493,6 +515,7 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
   const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
   return (
     <div className={styles.finish}>
+      <LaunchRefundNotice state={state} />
       <PaymentSummary state={state} payment={payment} />
       {message && <PaymentStatus id={id + "-payment"} message={message} payment={payment} fund={fund} />}
       <KitButton

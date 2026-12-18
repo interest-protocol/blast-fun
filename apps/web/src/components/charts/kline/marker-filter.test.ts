@@ -57,7 +57,7 @@ test("a fill's card figures come from its own atoms, and any figure the inputs c
 });
 
 test("a group mark takes the wallet only of the tape row with the same time, atoms and side", () => {
-  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "Smart", marks: [
+  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "1", group: "Smart Money", marks: [
     { timestampMs: 5, value: 1, quote: QUOTE, meme: MEME },
     { timestampMs: 6, value: 1, quote: QUOTE, meme: MEME },
   ] };
@@ -69,7 +69,7 @@ test("a group mark takes the wallet only of the tape row with the same time, ato
 });
 
 test("the size filter thins group markers, keeps their average, and gives each shown mark its figures", () => {
-  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "Smart", marks: [
+  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "1", group: "Smart Money", marks: [
     { timestampMs: 5, value: 1, quote: QUOTE, meme: MEME },
     { timestampMs: 6, value: 1, quote: QUOTE / 10n, meme: MEME },
   ] };

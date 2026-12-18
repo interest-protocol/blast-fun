@@ -39,7 +39,6 @@ import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { LevelControls } from "#web/components/launchpad/chart/use-trade-levels.ts";
 import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import styles from "./KLineCoinChart.module.css";
 
@@ -586,9 +585,8 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
-  const smartRule = useContext(LevelControls)?.groups?.smartRule;
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} smartRule={smartRule} /> : null;
+  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} /> : null;
 }
 
 /**

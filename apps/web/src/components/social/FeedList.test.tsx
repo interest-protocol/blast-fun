@@ -46,7 +46,7 @@ test("T-007-AC-6 (AC-064): one unlabelled public list of post cards with paging 
 test("T-007: an empty feed offers the next action; a failed server read leaves the first page to the browser", () => {
   const empty = list({ items: [], next_cursor: null });
   // The shared empty state, framed on its own card, with the next action.
-  assert.match(empty, /<div class="empty card">/);
+  assert.match(empty, /<div class="empty card"[^>]*>/);
   assert.match(empty, /<p class="title">No theses yet<\/p>/);
   assert.match(empty, /href="\/presale"/);
   assert.doesNotMatch(empty, /<ol/);

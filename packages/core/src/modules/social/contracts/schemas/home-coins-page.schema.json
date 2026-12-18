@@ -1308,7 +1308,7 @@
               "const": true
             },
             "top25_bps": {
-              "description": "The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null.",
+              "description": "The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply).",
               "anyOf": [
                 {
                   "type": "integer",
