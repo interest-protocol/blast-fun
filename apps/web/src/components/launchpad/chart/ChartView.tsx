@@ -1070,7 +1070,7 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
   const coinPage = useContext(CoinPageRanges) !== null;
   const phone = usePhoneLayout();
   const thin = coinPage && !phone;
-  const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined}>
+  const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
     <IntervalButtons controls={controls} every={thin} />
   </div>;
   return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}><CompactPlotLoading /></CompactChartFrame>;

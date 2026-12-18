@@ -5,3 +5,6 @@
 .chart { block-size: clamp(18rem, 45dvh, 32rem); }
 .activity { block-size: 10rem; }
 .trade { block-size: 24rem; }
+/* The heights the loaded ticket and Checks rows take. */
+.ticket { inline-size: 100%; block-size: 37.5rem; }
+.checks { inline-size: 100%; block-size: 14.75rem; }

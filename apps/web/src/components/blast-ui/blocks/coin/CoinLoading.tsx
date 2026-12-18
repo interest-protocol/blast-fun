@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import styles from "./bonding-coin.module.css";
@@ -28,6 +29,19 @@ export function CoinLoading() {
       </SkeletonRegion>
     </div>
   );
+}
+
+/** Hold the trade ticket's height while its code and quote load, so the cards under it stay put. */
+export function TradeLoading() {
+  return <SkeletonRegion label="Loading trading"><SkeletonBox className={pending.ticket} /></SkeletonRegion>;
+}
+
+/** Hold the Checks card's place while its first read is on its way. */
+export function ChecksLoading() {
+  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
+    <div className={styles.checksHead}><h2 id="coin-checks">Checks</h2></div>
+    <SkeletonRegion label="Loading checks"><SkeletonBox className={pending.checks} /></SkeletonRegion>
+  </section>;
 }
 
 // A direct visit streams the skeleton. A transition from Home waits for the client
