@@ -96,24 +96,23 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
 
   input.api.signal?.throwIfAborted();
   input.progress("register_currency");
-  let currency = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
-  if (!currency) {
+  const currency = await registeredOrSigned(input, coin.coin_type, checkpoint.transactions.register_currency, async () => {
     try {
       const registration = await confirmStep(input, checkpoint, run, "register_currency", {
         coin_type: coin.coin_type,
         currency: coin.currency,
       });
       const shared = readCurrencyRegistration(registration, coin.coin_type);
-      currency = { objectId: shared.objectId, initialSharedVersion: String(shared.initialSharedVersion) };
+      return { objectId: shared.objectId, initialSharedVersion: String(shared.initialSharedVersion) };
     } catch (error) {
       input.api.signal?.throwIfAborted();
       // Registration is permissionless; Blast's worker may have shared the currency first.
-      currency = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
-      if (!currency) throw error;
+      const shared = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
+      if (!shared) throw error;
+      return shared;
     }
-  }
+  });
 
-  if (!currency) throw new PublicError("The coin registration could not be confirmed. Retry to resume.");
   const created = await confirmStep(input, checkpoint, run, "create_launch", {
     ...coin,
     currency: { object_id: currency.objectId, initial_shared_version: String(currency.initialSharedVersion) },
@@ -121,6 +120,58 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
   const launchId = readLaunchCreation(created, launchpad).launch.objectId;
 
   return recordConfirmedLaunch(input, launchId);
+}
+
+type SharedCurrency = Readonly<{ objectId: string; initialSharedVersion: string }>;
+
+/** How long a launch waits for Blast's worker to register the coin before the creator is asked to (#601). */
+export const REGISTRATION_WAIT = Object.freeze({ intervalMs: 1_000, attempts: 8 });
+
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/**
+ * The coin's shared currency, registered by Blast's worker or by the creator (#601). The worker
+ * registers a published coin a few seconds after it lands, and a second registration fails on chain
+ * at the creator's cost, so the registry is read again every second for up to `wait.attempts`
+ * seconds before `sign` asks the creator to register it. A registration this wallet already saved
+ * is resumed at once: its own digest is checked, and nothing new is signed. A registry that can't
+ * be read stops the launch with nothing signed. Its unknown state never skips registration, and
+ * never asks for a signature.
+ */
+export async function registeredOrSigned(
+  input: Pick<LaunchPublishInput, "api" | "client" | "onConfirmed">,
+  coinType: string,
+  saved: Saved | undefined,
+  sign: () => Promise<SharedCurrency>,
+  wait: Readonly<{ intervalMs: number; attempts: number }> = REGISTRATION_WAIT,
+): Promise<SharedCurrency> {
+  const attempts = saved ? 0 : wait.attempts;
+  for (let attempt = 0; ; attempt++) {
+    input.api.signal?.throwIfAborted();
+    let currency: SharedCurrency | null;
+    try {
+      currency = await findPublishedCurrency(input, coinType, saved);
+    } catch {
+      input.api.signal?.throwIfAborted();
+      throw new PublicError("Couldn’t check whether your coin is registered yet, so nothing was signed. Resume to check again.", { code: "service_unavailable" });
+    }
+    if (currency) return currency;
+    if (attempt >= attempts) return sign();
+    await pause(wait.intervalMs, input.api.signal);
+  }
 }
 
 type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
