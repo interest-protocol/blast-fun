@@ -54,7 +54,7 @@ export function EmptyState({
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
   return (
-    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
+    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (icon ? <span aria-hidden="true" className={styles.icon}>{icon}</span> : null)}
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}

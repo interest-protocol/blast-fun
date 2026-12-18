@@ -12,7 +12,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { launchCreatorFeeRecipient, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
-import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftList, LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
@@ -29,15 +29,16 @@ import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
+import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
 /** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 const RESET_SYNC_ADVICE = "The old draft may return when you reopen Launch.";
-const COIN_STAYS_ADVICE = "Finish its launch from Review.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
@@ -152,7 +153,8 @@ export function resetToFreshLaunchDraft(): LaunchState | null {
 export function showCompletedLaunch(current: LaunchState): void {
   if (current !== launchStore.get() || current.phase !== "ready" || !current.accountId || !current.draftId ||
     !current.publishedLaunchId || current.saveConflict || current.dirty) return;
-  openFreshDraft(current, { publishedLaunchId: current.publishedLaunchId, logoUrl: current.logoUrl, draft: current.draft });
+  const recovered = launchRecoveredLaunch(current) ?? undefined;
+  openFreshDraft(current, { publishedLaunchId: current.publishedLaunchId, logoUrl: current.logoUrl, draft: current.draft, ...(recovered ? { recovered } : {}) });
 }
 
 function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["completedLaunch"]) {
@@ -162,12 +164,25 @@ function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["com
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
     selfAddress: current.selfAddress, networkFees: current.networkFees, walletSigner: current.walletSigner,
     completedLaunch, sheetOpen: !!completedLaunch,
+    // A blank editor keeps what the page knows: a launch just finished is no longer waiting to be.
+    recoveredDrafts: completedLaunch ? current.recoveredDrafts.filter((item) => item.draft_id !== current.draftId) : current.recoveredDrafts,
+    dismissedRefunds: current.dismissedRefunds,
   });
   // Card action, so no wizard navigation: `goToLaunchStep` would scroll the
   // page to the top as well. The `replaceState` above stays — that URL marks
   // which account owns the blank draft, and the fresh-draft history cleanup
   // reads it.
   setLaunchStep("coin");
+}
+
+/** A fresh editor still hears about coins recovered since; this list read is best effort. */
+async function listRecoveredDrafts(api: Api, signal: AbortSignal, inEditor: () => boolean): Promise<void> {
+  const latest = await fetchLaunchDrafts(api(signal)).catch(() => null);
+  if (inEditor() && latest?.status === "ok") keepRecoveredDrafts(latest.body);
+}
+
+function keepRecoveredDrafts(list: LaunchDraftList): void {
+  launchStore.set({ recoveredDrafts: list.recovered ?? [] });
 }
 
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
@@ -179,10 +194,12 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const fresh = freshDraftInHistory(owner);
   const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
+  if (selected) void listRecoveredDrafts(api, signal, inEditor);
   if (!draftId) {
     const latest = await fetchLaunchDrafts(api(signal));
     if (!inEditor()) return;
     if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
+    keepRecoveredDrafts(latest.body);
     draftId = latest.body.drafts[0]?.draft_id ?? null;
   }
   if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
@@ -208,6 +225,57 @@ export function reopenLiveLaunchDraft(before: LaunchState, blankId: string | nul
   if (blankId) clearFreshDraftHistory(before.accountId, blankId);
   launchStore.reset({ ...before, sheetOpen: false });
   setLaunchStep("review");
+}
+
+/**
+ * Opens a coin the server put back after a reset, on Review, where Launch
+ * finishes it: the same way back as a refused reset's "Finish launch".
+ */
+function assertEditsSaved(inEditor: () => boolean): void {
+  const current = launchStore.get();
+  if (!inEditor() || current.dirty || current.pendingImages) throw new PublicError("Your edits are still saving. Try again in a moment.", { code: "draft_save_failed" });
+}
+
+export function useRecoveredLaunchOpen(api: Api, save: SaveLaunch): (draftId: string) => void {
+  const toast = useToast();
+  const captureScope = useCaptureViewerScope();
+  const opening = useRef(false);
+  return useCallback((draftId: string) => {
+    const before = launchStore.get();
+    if (before.draftId === draftId) return setLaunchStep("review");
+    if (opening.current) return;
+    // Opening another draft replaces this editor: a running launch keeps it, and typing saves first.
+    if (before.sheetOpen || before.saveConflict) {
+      const sub = before.sheetOpen ? "Close the launch sheet, then open your coin." : "Reload your saved draft, then open your coin.";
+      toast("Your coin couldn’t open", { tone: "error", sub: diagnosticMessage(sub, before.sheetOpen ? {} : { code: "draft_conflict" }) });
+      return;
+    }
+    const scope = captureScope();
+    const inEditor = () => {
+      const current = launchStore.get();
+      return scope() && current.editorEpoch === before.editorEpoch && current.draftId === before.draftId;
+    };
+    opening.current = true;
+    void (async () => {
+      // A plain save: the guarded mode is Undo's, which a never-saved blank editor can't use.
+      if (before.dirty || before.pendingImages) await save();
+      assertEditsSaved(inEditor);
+      const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId));
+      if (!inEditor()) return;
+      // Typing while the coin was read would be replaced with it.
+      assertEditsSaved(inEditor);
+      if (answer.status === "ok" && answer.body.draft_id === draftId && adoptLaunchDraft(answer.body, "read")) {
+        // Adoption changed `draftId`, so the store already dropped the blank editor's pressed route and review prompt.
+        reopenLiveLaunchDraft(launchStore.get(), before.draftId);
+        return;
+      }
+      toast("Your coin couldn’t open", { tone: "error", sub: diagnosticMessage(NOT_LOADED, answer.status === "ok" ? { code: "draft_conflict" } : answer) });
+    })().catch((error: unknown) => {
+      if (scope()) toast("Your coin couldn’t open", { tone: "error", sub: publicErrorMessage(error, "Your edits are still saving. Try again in a moment.", "draft_save_failed") });
+    }).finally(() => {
+      opening.current = false;
+    });
+  }, [api, captureScope, save, toast]);
 }
 
 export function useFreshLaunchReset(api: Api): () => void {
@@ -243,7 +311,13 @@ export function useFreshLaunchReset(api: Api): () => void {
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;
-        const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
+        // A held save conflict resets over the newer save, as its banner offers; otherwise a draft saved since is kept.
+        const answer = await abandonUnlessSavedSince((version) => draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp, version)), old.saveConflict ? undefined : old.version);
+        if (answer.status === "refused" && answer.code === "draft_conflict") {
+          if (scope()) await reloadAfterAbandonConflict({ symbol: old.draft.symbol, blankId, stillCurrent: scope, toast, read: () => draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId)),
+            open: (body) => { reopenLiveLaunchDraft({ ...old, saveConflict: false, staleDraft: false, dirty: false }, blankId); return adoptLaunchDraft(body, "read"); } });
+          return;
+        }
         // The coin landed after this page last read the draft: its launch stays, and retrying cannot change that.
         if (answer.status === "refused" && answer.code === "draft_published") {
           if (!scope()) return;
@@ -834,9 +908,9 @@ class PaymentChanged extends Error {}
 
 /** What a stopped routed launch changes on the card (applied last, over the stop's own words). */
 function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
-  const routed = error instanceof LaunchReviewAgain || error instanceof LaunchMayExist;
-  // The server already recorded this launch: that answer wins over a press's own routed refusal.
-  if (routed && reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
+  // The server already recorded this launch: that answer wins over any failure, so the done sheet
+  // carries no error (a routed refusal, or a record naming another launch).
+  if (reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
   // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
   if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
   // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
@@ -954,6 +1028,7 @@ async function runLaunch(
       postQuantum,
       launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
       paymentState: current.stored?.payment_state,
+      refundsToDraft: current.stored?.recovery !== undefined,
       ...(routing ? { payment: routing } : {}),
       sign: (bytes) => {
         requireSameDraft();
@@ -967,6 +1042,7 @@ async function runLaunch(
       onConfirmed: (step, digest, detail) => {
         if (sameDraft()) onConfirmed(step, digest, detail);
       },
+      recorded: (body) => adoptRecoveredLaunch(body, sameDraft),
       progress: (publishStep) => {
         requireSameDraft();
         launchStore.set({ publishStep });
@@ -993,6 +1069,19 @@ function reviewSavedRecipient(attempted: LaunchState["draft"], error: unknown): 
     recipientOpen: true, returnToRecipient: true, sheetOpen: false, publishStep: null,
     missingCreatorX: missing ? recipient.handle : null, reviewed: true,
   });
+  return true;
+}
+
+/**
+ * The draft read back after a failure already says what to do next: review
+ * a recipient another tab changed, or a refund the server unwound, which the
+ * card names above a draft that is editable again.
+ */
+export function answeredByReadBack(attempted: LaunchState, error: unknown): boolean {
+  if (reviewSavedRecipient(attempted.draft, error)) return true;
+  const refund = launchRefundNotice(launchStore.get());
+  if (!refund || refund.refund_digest === attempted.stored?.recovery?.refund?.refund_digest) return false;
+  launchStore.set({ sheetOpen: false, publishStep: null, publishError: null });
   return true;
 }
 
@@ -1028,7 +1117,20 @@ async function finishConfirmedLaunch(current: LaunchState, api: Api, sameDraft: 
   if (!sameDraft() || launchStore.get().receipt !== current.receipt || !current.draftId || !current.selfAddress || !current.receipt?.launchId) {
     throw draftSaveConflict();
   }
-  return recordConfirmedLaunch({ storage: window.localStorage, api: api(), draftId: current.draftId, creator: current.selfAddress }, current.receipt.launchId);
+  return recordConfirmedLaunch({
+    storage: window.localStorage, api: api(), draftId: current.draftId, creator: current.selfAddress,
+    recorded: (body) => adoptRecoveredLaunch(body, sameDraft),
+  }, current.receipt.launchId);
+}
+
+/**
+ * A launch an earlier approval created: the recorded draft carries the
+ * figures that executed (the server restores its first buy), so the page
+ * shows those rather than the change that did not apply.
+ */
+function adoptRecoveredLaunch(body: LaunchDraftResponse, sameDraft: () => boolean): void {
+  if (!sameDraft() || body.draft_id !== launchStore.get().draftId || !launchRecoveredLaunch({ stored: body, publishedLaunchId: body.published_launch_id })) return;
+  launchStore.set({ stored: body, version: body.version, draft: body.draft, dirty: false });
 }
 
 export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: RefObject<PrivyCoinSigner | null>): () => void {
@@ -1099,7 +1201,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           return;
         }
         const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
-        if (reconciled && reviewSavedRecipient(current.draft, error)) return;
+        if (reconciled && answeredByReadBack(current, error)) return;
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
