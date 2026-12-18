@@ -1,5 +1,7 @@
 import { createCreatorChain } from "@blast/server/modules/social/creator-earnings/chain.ts";
 import { z } from "zod";
+import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { CreatorActionKind } from "@blast/core/modules/social/contracts/creator-earnings.ts";
 
 import type { PresaleObject } from "@interest-protocol/blast-sdk/presale";

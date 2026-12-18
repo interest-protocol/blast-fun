@@ -830,9 +830,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP
-      : body.intent === "create" ? SPONSOR_CREATE_GAS_CAP
-      : config.maxGasMist;
+    const cap = sponsorGasCap(body.intent, config.maxGasMist);
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,
@@ -906,6 +904,12 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       gas_budget: `${budget}`,
     };
   };
+}
+
+/** The intent's gas cap: the Mayan bridge's own, a creation step's, else the configured one. */
+function sponsorGasCap(intent: SponsorIntent, configured: bigint): bigint {
+  if (intent === "bridge_out") return MAYAN_BRIDGE_OUT_GAS_CAP;
+  return intent === "create" ? SPONSOR_CREATE_GAS_CAP : configured;
 }
 
 /**
