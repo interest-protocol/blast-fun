@@ -263,12 +263,16 @@ type PlanInputs = Readonly<{
   quoteUsd: number; getAccessToken: ReturnType<typeof useSocialViewer>["getAccessToken"];
 }>;
 
-/** Plans the review's payment for `key` from the latest inputs, and stores its answer while `key` is still the one asked. */
+/**
+ * Plans the review's payment for `key` from the latest inputs. The abort signal is the only staleness guard:
+ * every real invalidation (key change, press, unmount) aborts through the effect's cleanup, and an outside
+ * clear of `payRoute` mid-load ("Review again") must still receive this answer, or the card stays loading.
+ */
 function planPayRoute(base: string, key: string, inputs: PlanInputs, signal: AbortSignal): void {
   const { costs, coins, available, other, quoteUsd, getAccessToken, state } = inputs;
   if (!costs || !coins || available === null || !state.rules || !getAccessToken) {
     // Nothing to quote with yet: a refusal the creator can retry, never a plan left loading.
-    if (launchStore.get().payRoute?.key === key) launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(QUOTE_FAILED) } });
+    if (!signal.aborted) launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(QUOTE_FAILED) } });
     return;
   }
   const quoteCoin = quotePayCoin(costs);
@@ -278,7 +282,7 @@ function planPayRoute(base: string, key: string, inputs: PlanInputs, signal: Abo
     quoteCoin, fee: BigInt(state.rules.creation_fee), buy: costs.buy, gas: costs.gas,
     prices: { quote: quoteUsd > 0 ? quoteUsd : null }, read, signal,
   }).catch((): LaunchPayRefusal => QUOTE_FAILED).then((result) => {
-    if (signal.aborted || launchStore.get().payRoute?.key !== key) return;
+    if (signal.aborted) return;
     if (!("plan" in result)) {
       launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(result) } });
       return;
