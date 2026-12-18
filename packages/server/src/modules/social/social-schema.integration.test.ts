@@ -652,7 +652,7 @@ test("T-001-AC-6: the replica role reads the feed's joins and writes nothing", {
   }
 });
 
-test("UI-13: 0064 keeps one notification per recipient and source; only a follow names an actor", { skip }, async () => {
+test("UI-13: 0064 keeps one notification per recipient and source; only a follow names an actor, and since 0213 need not", { skip }, async () => {
   const { admin, drop } = await freshDatabase();
   try {
     const kai = await insertNewAccount(admin, 64, "notify_kai");
@@ -667,7 +667,8 @@ test("UI-13: 0064 keeps one notification per recipient and source; only a follow
     assert.equal((await insert("follow:1:2:0:0", "follow", mira)).rowCount, 1);
     assert.equal((await insert("follow:1:2:0:0", "follow", mira)).rowCount, 0, "a rerun inserts nothing");
     await assert.rejects(insert("funded:x", "funded", mira), { code: "23514", constraint: "social_notifications_follow_actor" });
-    await assert.rejects(insert("follow:9", "follow", null), { code: "23514", constraint: "social_notifications_follow_actor" });
+    // Since 0213 a follow may name nobody: a followed coin's news whose actor the naming rule does not name.
+    assert.equal((await insert("follow:9", "follow", null)).rowCount, 1);
     await assert.rejects(insert("Bad key", "funded", null), { code: "23514" });
     await assert.rejects(insert("x:1", "mention", null), { code: "23514" });
     const indexes = await rows<{ indexname: string }>(admin, "SELECT indexname FROM pg_indexes WHERE tablename = 'social_notifications' ORDER BY 1");

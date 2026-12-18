@@ -52,16 +52,37 @@ const BADGE_PATHS = {
 type BadgeTone = "down" | "ink" | "pink" | "info" | "warn" | "up";
 
 /**
- * Each kind's status badge. The live kinds: a buy by somebody the reader
- * follows is the bolt Blast buys everywhere, a coin graduating and a call
- * going up are the price-up arrow. A near-bond alert shares the clock with sale milestones.
+ * What a `follow` row says somebody did, read from the verb after who did it
+ * (a first name or `@callsign`, "The dev" or "A wallet"). The server writes
+ * the title, and the kind stays `follow` so older tabs keep parsing pages.
+ */
+const FOLLOW_VERB = /^(?:The dev|A wallet|Someone you follow|\S+) (sold|claimed|locked|airdropped|sent) /;
+
+/** A `follow` row's badge: a sell is the sell arrow, coins leaving a lock or a wallet the claim arrow, a new lock the clock, else the bolt Blast buys everywhere. */
+function followBadge(title: string): Readonly<{ glyph: keyof typeof BADGE_PATHS; tone: BadgeTone }> {
+  switch (FOLLOW_VERB.exec(title)?.[1]) {
+    case "sold":
+      return { glyph: "sell", tone: "down" };
+    case "claimed":
+    case "airdropped":
+    case "sent":
+      return { glyph: "down", tone: "ink" };
+    case "locked":
+      return { glyph: "clock", tone: "info" };
+    default:
+      return { glyph: "bolt", tone: "pink" };
+  }
+}
+
+/**
+ * Each kind's status badge. The live kinds: what somebody or a coin the
+ * reader follows did (`followBadge`), a coin graduating and a call going up
+ * are the price-up arrow. A near-bond alert shares the clock with sale milestones.
  */
 function kindBadge(notification: Pick<SocialNotification, "kind" | "title">): Readonly<{ glyph: keyof typeof BADGE_PATHS; tone: BadgeTone }> {
   switch (notification.kind) {
     case "follow":
-      return /^(?:\S+|Someone you follow) sold /.test(notification.title)
-        ? { glyph: "sell", tone: "down" }
-        : { glyph: "bolt", tone: "pink" };
+      return followBadge(notification.title);
     case "graduated":
       return { glyph: "up", tone: "up" };
     case "call_up":
