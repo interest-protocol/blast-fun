@@ -116,11 +116,11 @@ p.reason { min-height: 0; color: var(--muted); font-weight: 400; }
   }
   .dockTotal { grid-row: 1; grid-column: 1; min-width: 0; margin: 0; font: 600 1.0625rem/1.5rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dockMeta { grid-row: 2; grid-column: 1; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
-  /* Send (or Sign in) on the right of both lines. What Send waits for takes the cost line's place, never a third layer over it. */
+  /* Send (or Sign in) on the right of the total and its cost line; alone and full width while there is no total. */
   .dock > :is(button, a):not(.reason) { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
-  .dock > .reason { grid-row: 2; grid-column: 1; }
-  .dock:has(> .reason) .dockMeta { display: none; }
-  .dock > .error { grid-row: 3; grid-column: 1 / -1; }
+  .dock[data-bare] { grid-template-columns: minmax(0, 1fr); }
+  .dock[data-bare] > :is(button, a):not(.reason) { grid-row: 1; grid-column: 1; }
+  .dock > :is(.reason, .error) { grid-row: 3; grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }

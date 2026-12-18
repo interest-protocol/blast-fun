@@ -51,7 +51,7 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
   }
   return (
     <div className={styles.page}>
-      <PageHeader title="Airdrop" sub="Send a coin to many wallets at once. No Blast fee; you pay the network gas." />
+      <PageHeader title="Airdrop" />
       <div className={styles.layout}>
         <fieldset className={styles.fields} disabled={locked}>
           <CoinSection form={form} />
@@ -187,7 +187,11 @@ function RunProgress({ form }: Readonly<{ form: AirdropForm }>) {
   return <AirdropProgress {...progressTexts(form.batches, run.decimals, run.symbol)} rows={form.batches} explorerUrl={(digest) => explorerTransactionUrl(explorer, digest)} />;
 }
 
-/** Under 900px the summary scrolls away, so the total, the wallets and Send stay docked at the bottom. */
+/**
+ * Under 900px the summary scrolls away, so Send stays docked at the bottom: alone and full width
+ * until there is a total, then beside the total, the wallets and the gas. What Send waits for is
+ * already marked on the fields, so the dock does not repeat it.
+ */
 function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void }>) {
   const figures = draftFigures(form);
   const run = form.run;
@@ -198,10 +202,10 @@ function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: (target: Issue
     ? `${paid.toLocaleString("en-US")} of ${wallets.toLocaleString("en-US")} wallets paid`
     : [figures.wallets ? `${figures.wallets.toLocaleString("en-US")} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null, figures.gas ? `gas ${figures.gas}` : null].filter(Boolean).join(" · ");
   return (
-    <section className={styles.dock} aria-label="Send airdrop">
-      <p className={styles.dockTotal}>{total ?? "Nothing to send yet"}</p>
-      <p className={styles.dockMeta}>{meta || "Add wallets to see the cost"}</p>
-      <Action dock form={form} goTo={goTo} />
+    <section className={styles.dock} aria-label="Send airdrop" data-bare={total ? undefined : ""}>
+      {total ? <p className={styles.dockTotal}>{total}</p> : null}
+      {total && meta ? <p className={styles.dockMeta}>{meta}</p> : null}
+      <Action block={!total} dock form={form} goTo={goTo} />
     </section>
   );
 }
@@ -218,22 +222,22 @@ const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropF
 };
 
 /** Send and what it waits for; in the dock, the secondary Start over stays in the card above. */
-function Action({ form, goTo, dock = false }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock?: boolean }>) {
-  if (form.walletLoading) return <KitButton block={!dock} disabled size="lg" variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
+function Action({ form, goTo, dock = false, block = true }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock?: boolean; block?: boolean }>) {
+  if (form.walletLoading) return <KitButton block={block} disabled size="lg" variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
   if (!form.viewer.signedIn) return <SignInLink variant="primary" />;
-  return form.run ? <RunAction dock={dock} form={form} /> : <DraftAction dock={dock} form={form} goTo={goTo} />;
+  return form.run ? <RunAction block={block} dock={dock} form={form} /> : <DraftAction block={block} dock={dock} form={form} goTo={goTo} />;
 }
 
 /** A kept airdrop: Resume until every batch is on chain, then New airdrop. */
-function RunAction({ form, dock }: Readonly<{ form: AirdropForm; dock: boolean }>) {
+function RunAction({ form, dock, block }: Readonly<{ form: AirdropForm; dock: boolean; block: boolean }>) {
   const finished = form.run!.batches.every((record) => record.outcome === "success");
   return (
     <>
       {form.error ? <p className={styles.error} role={dock ? undefined : "alert"}>{form.error}</p> : null}
       {finished ? (
-        <KitButton block={!dock} size="lg" variant="primary" onClick={form.clear} type="button">New airdrop</KitButton>
+        <KitButton block={block} size="lg" variant="primary" onClick={form.clear} type="button">New airdrop</KitButton>
       ) : (
-        <KitButton block={!dock} size="lg" variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
+        <KitButton block={block} size="lg" variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
           <LoadingIndicator label="Sending airdrop" loading={form.running}>{form.running ? "Sending" : "Resume"}</LoadingIndicator>
         </KitButton>
       )}
@@ -242,20 +246,22 @@ function RunAction({ form, dock }: Readonly<{ form: AirdropForm; dock: boolean }
   );
 }
 
-function DraftAction({ form, goTo, dock }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock: boolean }>) {
+function DraftAction({ form, goTo, dock, block }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock: boolean; block: boolean }>) {
   const issue = form.issue ? ISSUE[form.issue] : null;
   const reason = issue ? issue.text(form) : form.estimate.isError ? gasProblem(form.estimate.error) : null;
+  // The dock leaves out what a field already shows in amber; a limit or a gas problem no field shows stays.
+  const shown = dock && issue?.target ? null : reason;
   const reasonId = dock ? "airdrop-dock-reason" : "airdrop-reason";
   return (
     <>
       {form.error ? <p className={styles.error} role={dock ? undefined : "alert"}>{form.error}</p> : null}
-      <KitButton aria-describedby={reason ? reasonId : undefined} block={!dock} disabled={reason !== null} size="lg" variant="primary" onClick={() => void form.start()} type="button">
+      <KitButton aria-describedby={shown ? reasonId : undefined} block={block} disabled={reason !== null} size="lg" variant="primary" onClick={() => void form.start()} type="button">
         Send airdrop
       </KitButton>
-      {reason && issue?.target ? (
-        <KitButton className={styles.reason} icon={<AlertCircleIcon aria-hidden="true" />} id={reasonId} onClick={() => goTo(issue.target!)} start type="button" variant="text" wrap>{reason}</KitButton>
-      ) : reason ? (
-        <p className={styles.reason} id={reasonId}><AlertCircleIcon aria-hidden="true" />{reason}</p>
+      {shown && issue?.target ? (
+        <KitButton className={styles.reason} icon={<AlertCircleIcon aria-hidden="true" />} id={reasonId} onClick={() => goTo(issue.target!)} start type="button" variant="text" wrap>{shown}</KitButton>
+      ) : shown ? (
+        <p className={styles.reason} id={reasonId}><AlertCircleIcon aria-hidden="true" />{shown}</p>
       ) : null}
     </>
   );
