@@ -199,7 +199,7 @@ function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: (target: Issue
     : [figures.wallets ? `${figures.wallets.toLocaleString("en-US")} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null, figures.gas ? `gas ${figures.gas}` : null].filter(Boolean).join(" · ");
   return (
     <section className={styles.dock} aria-label="Send airdrop">
-      <p className={styles.dockTotal}>{total ?? (form.coin ? "No amount yet" : "Choose a coin")}</p>
+      <p className={styles.dockTotal}>{total ?? "Nothing to send yet"}</p>
       <p className={styles.dockMeta}>{meta || "Add wallets to see the cost"}</p>
       <Action dock form={form} goTo={goTo} />
     </section>
