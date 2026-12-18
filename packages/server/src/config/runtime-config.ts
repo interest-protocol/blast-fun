@@ -154,6 +154,8 @@ export type RuntimeConfig = Readonly<{
    * role does the same without a deploy here.
    */
   homeNetFromSides: boolean;
+  /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */
+  coinThesesPerCoinHour: number;
   /** Concurrent uncached App Home threshold builds in this API process. */
   homeFilteredBuilds: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
@@ -252,6 +254,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
+    coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
     defillama: defillamaSettings(environment, deployment),

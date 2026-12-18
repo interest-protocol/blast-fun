@@ -1,3 +1,4 @@
+import { socialCoinThesesRoutes } from "../modules/social/coin-theses/runtime.ts";
 import { socialHomeRoutes } from "../modules/social/home/runtime.ts";
 import { socialPortfolioRoute } from "../modules/social/portfolio/runtime.ts";
 import { socialPublicPortfolioRoute } from "../modules/social/portfolio/public-runtime.ts";
@@ -20,6 +21,9 @@ export const SOCIAL_HOME_HANDLERS = {
   "social.home.holders": (request, { client }) => socialHomeRoutes().HOLDERS(request, client),
   "social.home.trades": (request, { client }) => socialHomeRoutes().TRADES(request, client),
   "social.home.my_trades": (request, { client }) => socialHomeRoutes().MY_TRADES(request, client),
+  "social.home.theses": (request, { client }) => socialCoinThesesRoutes().LIST(request, client),
+  "social.home.theses.eligibility": (request, { client }) => socialCoinThesesRoutes().ELIGIBILITY(request, client),
+  "social.home.theses.create": (request, { client }) => socialCoinThesesRoutes().CREATE(request, client),
   "social.portfolio": (request, { client }) => socialPortfolioRoute().GET(request, client),
   "social.portfolio.coins": (request, { client }) => socialPortfolioRoute().COINS(request, client),
   "social.portfolio.position": (request, { client }) => socialPortfolioRoute().POSITION(request, client),
