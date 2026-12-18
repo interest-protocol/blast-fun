@@ -28,7 +28,7 @@ export type CoinShareModel = Readonly<{
   url: string;
 }>;
 
-const STAGE = {
+export const STAGE = {
   bonding: { label: "Bonding", tint: ink.pink },
   graduating: { label: "Graduating", tint: c.goldEnd },
   graduated: { label: "Graduated", tint: c.gain },
@@ -106,7 +106,7 @@ function chips(stage: string, burn: string | null) {
   return { stage: { x: stageX, width: stageWidth }, burn: burn ? { x: stageX - CHIP.gap - burnWidth, width: burnWidth } : null };
 }
 
-function barPaint(stage: CoinShareModel["stage"], percent: number | null) {
+export function barPaint(stage: CoinShareModel["stage"], percent: number | null) {
   if (stage === "graduated") return c.gain;
   return stage === "graduating" ? c.goldEnd : bondingPaint(percent ?? 0, "post");
 }
