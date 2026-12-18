@@ -259,6 +259,8 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
   }
   let transient = false;
   const attempt = async ({ coin }: RouteCandidate, { quotesLeft }: RouteAllowance): Promise<RouteAttempt<RoutedLeg>> => {
+    // Only this coin's own failed read makes the refusal a retry; every other exit is final.
+    transient = false;
     const spendable = spendableAtoms(coin, leg.spentSui);
     const target = exactOutAsk(leg.need, LAUNCH_ROUTE_SLIPPAGE_BPS);
     let asked = await askQuote(input, coin, leg.lands, { amount_out: target.toString() }, now);
@@ -275,7 +277,6 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
       transient = asked.failed === "transient";
       return { next: routeFailedText(coin, leg.leg), quotes };
     }
-    transient = false;
     const quote = asked.quote;
     const amountIn = BigInt(quote.amount_in!);
     const minOut = BigInt(quote.min_out!);

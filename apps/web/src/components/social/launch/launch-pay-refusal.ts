@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { LAUNCH_PUBLISH_QUOTE_FIELDS } from "@blast/core/web/contracts/launch.ts";
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, type ErrorDiagnostic } from "#web/lib/errors.ts";
 
 import { amountWithSymbol, sameCoinType } from "../coins/pay-route";
 import { legLabel, routedLegText, type LaunchPayPlan, type PayCoin, type RoutedLeg } from "./launch-pay-plan";
@@ -42,16 +42,16 @@ export const dryRunAbortSchema = z.object({
  * then the same step resumes. Nothing was sent.
  */
 export class LaunchReviewAgain extends PublicError {
-  constructor(message: string, code = "price_moved") {
-    super(message, { code });
+  constructor(message: string, diagnostic: ErrorDiagnostic = { code: "price_moved" }) {
+    super(message, diagnostic);
     this.name = "LaunchReviewAgain";
   }
 }
 
 /** The creator no longer holds the launch ticket (`not_owned`): the launch may already exist. */
 export class LaunchMayExist extends PublicError {
-  constructor(message: string) {
-    super(message, { code: "invalid_request", reason: "not_owned" });
+  constructor(message: string, requestId?: string) {
+    super(message, { code: "invalid_request", reason: "not_owned", ...(requestId ? { requestId } : {}) });
     this.name = "LaunchMayExist";
   }
 }
@@ -62,6 +62,8 @@ export function quoteExpired(code: string, error: Readonly<Record<string, unknow
 }
 
 const REVIEW_AGAIN = "Review again to continue. Nothing was sent.";
+/** The abort shape `diagnosticMessage` shows on the code line. */
+const DRY_RUN_REASON = /^\w{1,64}::\w{1,64}::\d{1,20}$/;
 
 function legOf(plan: LaunchPayPlan, field: unknown): RoutedLeg | null {
   return plan.routes.find((route) => route.field === field) ?? (plan.routes.length === 1 ? plan.routes[0]! : null);
@@ -98,53 +100,57 @@ const REVIEW_WORDS: Readonly<Record<string, (route: RoutedLeg | null, data: Rout
   quote_short: quoteShortWords,
 };
 
-function routedInvalid(error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan): PublicError | null {
+function routedInvalid(error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, requestId?: string): PublicError | null {
   const parsed = routedInvalidSchema.safeParse(error);
   if (!parsed.success) return null;
   const { reason } = parsed.data;
   const route = legOf(plan, parsed.data.field);
   const code = "invalid_request";
+  const diagnostic = { code, reason, ...(requestId ? { requestId } : {}) };
   const review = REVIEW_WORDS[reason];
-  if (review) return new LaunchReviewAgain(`${review(route, parsed.data)} ${REVIEW_AGAIN}`, reason === "quote_expired" ? "quote_expired" : code);
+  if (review) return new LaunchReviewAgain(`${review(route, parsed.data)} ${REVIEW_AGAIN}`, { ...diagnostic, code: reason === "quote_expired" ? "quote_expired" : code });
   switch (reason) {
     case "not_owned":
-      return new LaunchMayExist("Your coin may already be launched: this wallet no longer holds its launch ticket. Checking launch progress. Nothing was sent.");
+      return new LaunchMayExist("Your coin may already be launched from an earlier attempt. Checking launch progress. Nothing was sent.", requestId);
     case "blast_wallet_only":
-      return new PublicError(`Only your Blast wallet can pay ${directWords(route)} from another coin. Nothing was sent.`, { code, reason });
+      return new PublicError(`Only your Blast wallet can pay ${directWords(route)} from another coin. Nothing was sent.`, diagnostic);
     case "plan_already_built":
-      return new PublicError(`This step was already prepared to pay ${directWords(route)} from your wallet directly. Add funds to pay it directly. Nothing was sent.`, { code, reason });
+      return new PublicError(`This step was already prepared to pay ${directWords(route)} from your wallet directly. Add funds to pay it directly. Nothing was sent.`, diagnostic);
     default:
-      return new PublicError(`Creator fees that go to an X account need ${directWords(route)} paid directly. Add funds to continue. Nothing was sent.`, { code, reason });
+      return new PublicError(`Creator fees that go to an X account need ${directWords(route)} paid directly. Add funds to continue. Nothing was sent.`, diagnostic);
   }
 }
 
-function routedShortfall(code: "insufficient_gas" | "insufficient_first_buy", error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[]): PublicError | null {
+function routedShortfall(code: "insufficient_gas" | "insufficient_first_buy", error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[], requestId?: string): PublicError | null {
   const parsed = routedShortfallSchema.safeParse(error);
   if (!parsed.success) return null;
   const { payment_coin: paymentCoin, required_atoms: required, available_atoms: available } = parsed.data;
   const fee = code === "insufficient_gas";
   const spends = plan.routes.find((candidate) => sameCoinType(candidate.pay.coinType, paymentCoin));
   const coin = spends?.pay ?? coins.find((candidate) => sameCoinType(candidate.coinType, paymentCoin)) ?? null;
-  // A coin the plan does not name keeps its exact atoms: the figures stay, without a ticker to guess.
-  const figure = (value: string) => (coin ? amountOf(BigInt(value), coin) : `${value} base units of ${paymentCoin}`);
-  const held = available == null ? `your ${coin?.symbol ?? "balance"} couldn’t be read` : `your wallet has ${figure(available)}`;
-  return new PublicError(`The ${fee ? "fee" : "first buy"} swap needs ${figure(required)}; ${held}. Nothing was sent.`, { code });
+  const label = fee ? "fee" : "first buy";
+  const diagnostic = { code, ...(requestId ? { requestId } : {}) };
+  // A coin the plan does not name has no known decimals, so no figure is guessed for it.
+  if (!coin) return new PublicError(`Your wallet holds too little of the coin that pays the ${label} swap. Nothing was sent.`, diagnostic);
+  const held = available == null ? `your ${coin.symbol} couldn’t be read` : `your wallet has ${amountOf(BigInt(available), coin)}`;
+  return new PublicError(`The ${label} swap needs ${amountOf(BigInt(required), coin)}; ${held}. Nothing was sent.`, diagnostic);
 }
 
 /**
  * The error for a refusal of a routed step, or null when the refusal is not one of the routed
  * ones. `coins` names a payment coin no route of the plan spends.
  */
-export function routedRefusal(code: string, error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[] = []): PublicError | null {
-  if (code === "invalid_request") return routedInvalid(error, plan);
-  if (code === "insufficient_gas" || code === "insufficient_first_buy") return routedShortfall(code, error, plan, coins);
+export function routedRefusal(code: string, error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[] = [], requestId?: string): PublicError | null {
+  if (code === "invalid_request") return routedInvalid(error, plan, requestId);
+  if (code === "insufficient_gas" || code === "insufficient_first_buy") return routedShortfall(code, error, plan, coins, requestId);
   return null;
 }
 
-/** `dry_run_failed`'s abort, in words: ` (pool::swap aborted with 3)`; empty without one. */
-export function dryRunDetail(error: Readonly<Record<string, unknown>>): string {
+/** `dry_run_failed`'s Move abort for the code line, `pool::swap::3`, or undefined without a whole one. */
+export function dryRunReason(error: Readonly<Record<string, unknown>>): string | undefined {
   const parsed = dryRunAbortSchema.safeParse(error);
-  if (!parsed.success || parsed.data.abort_code === undefined) return "";
-  const where = [parsed.data.abort_module, parsed.data.abort_function].filter(Boolean).join("::");
-  return ` (${where ? `${where} ` : ""}aborted with code ${parsed.data.abort_code})`;
+  if (!parsed.success) return undefined;
+  const { abort_module: module, abort_function: fn, abort_code: code } = parsed.data;
+  const reason = module && fn && code !== undefined ? `${module}::${fn}::${code}` : null;
+  return reason && DRY_RUN_REASON.test(reason) ? reason : undefined;
 }

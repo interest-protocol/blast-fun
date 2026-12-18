@@ -8,6 +8,8 @@ import { toBase64 } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
+import { PublicError, splitDiagnostic } from "#web/lib/errors.ts";
+
 import { fixtureRoutedQuote } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "../coins/coin-model";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
@@ -15,7 +17,7 @@ import {
   launchQuoteFields, launchSpentSui, planExpiresAtMs, planLaunchPay, reviewedDrift, routedLines, withExactBalances,
   type LaunchPayInput, type LaunchPayPlan, type LaunchPayResult, type PayCoin,
 } from "./launch-pay-plan";
-import { dryRunDetail, LaunchMayExist, LaunchReviewAgain, quoteExpired, routedRefusal } from "./launch-pay-refusal";
+import { dryRunReason, LaunchMayExist, LaunchReviewAgain, quoteExpired, routedRefusal } from "./launch-pay-refusal";
 import { launchProgressKey, launchReceipt, publishLaunch, refusalMessage, type LaunchPaymentRouting } from "./launch-publish-flow";
 
 const NOW = 1_800_000_000_000;
@@ -44,6 +46,8 @@ const RATES: Readonly<Record<string, Readonly<{ num: bigint; den: bigint }>>> = 
   [`${SUI_COIN_TYPE}>${USDC_COIN_TYPE}`]: { num: 1n, den: 400n },
   [`${DEEP}>${SUI_COIN_TYPE}`]: { num: 80n, den: 1n },
   [`${DEEP}>${USDC_COIN_TYPE}`]: { num: 1n, den: 5n },
+  [`${USDC_COIN_TYPE}>${DEEP}`]: { num: 5n, den: 1n },
+  [`${SUI_COIN_TYPE}>${DEEP}`]: { num: 1n, den: 80n },
 };
 
 type Quoting = Readonly<{ impactBps?: number | null; shortBps?: number; worse?: bigint; refuse?: "insufficient_balance" }>;
@@ -238,9 +242,19 @@ test("each server refusal of a routed step reads as words with figures", () => {
   assert.equal(routedRefusal("draft_incomplete", {}, ROUTED), null);
   assert.equal(quoteExpired("invalid_request", { reason: "quote_expired" }), true);
   assert.equal(quoteExpired("invalid_request", { reason: "quote_short" }), false);
-  assert.equal(dryRunDetail({ abort_module: "pool", abort_function: "swap", abort_code: "3" }), " (pool::swap aborted with code 3)");
-  assert.equal(refusalMessage("dry_run_failed", { abort_module: "pool", abort_function: "swap", abort_code: "3" }),
-    "Sui would reject this launch (pool::swap aborted with code 3), so nothing was signed. Check your first buy and amounts, then retry.");
+  // The abort rides on the code line, not in the sentence.
+  const abort = { abort_module: "pool", abort_function: "swap", abort_code: "3" };
+  assert.equal(dryRunReason(abort), "pool::swap::3");
+  assert.equal(dryRunReason({ abort_module: "pool", abort_code: "3" }), undefined);
+  assert.equal(dryRunReason({ abort_module: "a b", abort_function: "swap", abort_code: "3" }), undefined);
+  assert.equal(refusalMessage("dry_run_failed", abort), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
+  assert.match(new PublicError("Sui would reject this launch.", { code: "dry_run_failed", reason: dryRunReason(abort) }).message, / Code: dry_run_failed\/pool::swap::3\.$/);
+  assert.equal(splitDiagnostic(new PublicError("x", { code: "dry_run_failed", reason: "pool::swap::3" }).message).detail, "Code: dry_run_failed/pool::swap::3.");
+  // The routed reasons ride on the code line, with the request's reference.
+  assert.match(routedRefusal("invalid_request", { field: "fee_quote_id", reason: "quote_short" }, ROUTED, [], "req-7")!.message, /Code: invalid_request\/quote_short\. Reference: req-7\.$/);
+  // A payment coin no route names has no known decimals: no raw atoms, no guessed figures.
+  matchText(routedRefusal("insufficient_gas", { payment_coin: DEEP, required_atoms: "9", available_atoms: "1" }, { ...ROUTED, routes: [] })!.message,
+    /^Your wallet holds too little of the coin that pays the fee swap\. Nothing was sent\./);
 });
 
 type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
@@ -295,7 +309,7 @@ test("an expired quote is quoted again once, silently; a second expiry or a rout
   });
 });
 
-test("routed bytes whose quotes expired and never landed are dropped, and never read as an unconfirmed launch", async () => {
+test("routed bytes whose quotes expired and never landed are rebuilt, yet still read as unconfirmed until proven dead", async () => {
   const bytes = Uint8Array.of(1, 2, 3);
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const pkg = `0x${"a1".repeat(32)}`;
@@ -311,6 +325,46 @@ test("routed bytes whose quotes expired and never landed are dropped, and never 
     creator: CREATOR, draftId: "draft", version: 3, client: missing,
     storage: memoryStorage({ [key]: JSON.stringify({ version: 3, transactions: { create_launch: saved(expires) } }) }),
   }, { creator: CREATOR });
-  assert.equal(await receipt(1_000), null);
+  // Signed bytes can land after their quotes expire, so progress never reads them as gone.
+  assert.deepEqual(await receipt(1_000), { launchId: null, coinPublished: false, unconfirmed: true });
   assert.deepEqual(await receipt(Date.now() + 60_000), { launchId: null, coinPublished: false, unconfirmed: true });
+});
+
+const DEEP_COIN: PayCoin = { coinType: DEEP, symbol: "DEEP", decimals: 6 };
+
+test("a coin that pays the fee's swap is not counted again for the first buy's", async () => {
+  // 2 SUI of fee from USDC (~5.03), and 25 DEEP of first buy (~5.03 USDC): 12 USDC pays both.
+  const both = planOf(await plan({ coins: [sui(2.5), usdc(12), deep(0)], quoteCoin: DEEP_COIN, fee: 2n * SUI_ATOMS, buy: 25_000_000n, read: router().read }));
+  assert.deepEqual(both.routes.map((route) => [route.leg, route.pay.symbol]), [["fee", "USDC"], ["first_buy", "USDC"]]);
+  assert.ok(both.routes[0]!.amountIn + both.routes[1]!.amountIn <= 12_000_000n);
+  // 8 USDC: the fee takes ~5.03, so the ~2.97 left can't pay the first buy, and SUI keeps its gas.
+  const short = await plan({ coins: [sui(2.5), usdc(8), deep(0)], quoteCoin: DEEP_COIN, fee: 2n * SUI_ATOMS, buy: 25_000_000n, read: router().read });
+  assert.ok("refusal" in short);
+  matchText(short.refusal, /^No single coin covers 25 DEEP \(\$5\.00\)\. Most: \$2\.9\d in USDC\. Nothing was sent\. Add 25 DEEP to continue\.$/);
+});
+
+test("one coin's failed read is not carried into the next coin's final refusal", async () => {
+  const read: TradeQuoteRead = async (request, signal) => {
+    if (request.in_coin === USDC_COIN_TYPE) throw new Error("router offline");
+    return router({ refuse: "insufficient_balance" }).read(request, signal);
+  };
+  const refused = await plan({ coins: [sui(3), usdc(60), deep(100)], fee: 2n * SUI_ATOMS, read });
+  assert.ok("refusal" in refused);
+  assert.equal(refused.action, "fund", "DEEP's answer was final, so the way on is adding funds, not a retry");
+});
+
+test("a press whose reviewed coin is refused goes back to review, never to adding funds", async () => {
+  const reviewed = planOf(await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router().read }));
+  const short = await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router({ refuse: "insufficient_balance" }).read, reviewed });
+  assert.ok("refusal" in short);
+  assert.equal(short.action, "review");
+  matchText(short.refusal, /^USDC can spend 60 USDC; the fee needs 5\.0\d USDC\. Review again to continue\. Nothing was sent\.$/);
+  const moved = await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router({ impactBps: 450 }).read, reviewed });
+  assert.ok("refusal" in moved);
+  assert.equal(moved.action, "review");
+  matchText(moved.refusal, /over the 3% limit\. Review again to continue\. Nothing was sent\.$/);
+  // Only the reviewed coin is asked, never another one that happens to cover it.
+  const { read, asked } = router();
+  await plan({ coins: [sui(3), usdc(60), deep(1_000)], fee: 2n * SUI_ATOMS, read, reviewed });
+  assert.deepEqual(asked.map((request) => request.in_coin), [USDC_COIN_TYPE]);
 });

@@ -19,7 +19,7 @@ import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { launchQuoteFields, planExpiresAtMs, routedLines, type LaunchPayPlan, type PayCoin } from "./launch-pay-plan.ts";
-import { dryRunDetail, quoteExpired, routedRefusal } from "./launch-pay-refusal.ts";
+import { dryRunReason, quoteExpired, routedRefusal } from "./launch-pay-refusal.ts";
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -30,6 +30,9 @@ const savedSchema = z.strictObject({
   /** A routed `create_launch`: when its first quote expires. Bytes past it that never landed are dropped. */
   routeExpiresAtMs: z.number().int().positive().optional(),
 });
+/** How many replaced `create_launch` digests a checkpoint remembers. */
+const SUPERSEDED_CAP = 8;
+const supersededSchema = z.strictObject({ digest: z.string().min(1), package: z.string().regex(SUI_OBJECT_ID_PATTERN) });
 const checkpointSchema = z.strictObject({
   version: z.number().int().positive(),
   transactions: z.strictObject({
@@ -37,6 +40,13 @@ const checkpointSchema = z.strictObject({
     register_currency: savedSchema.optional(),
     create_launch: savedSchema.optional(),
   }),
+  /**
+   * `create_launch` bytes this wallet signed or may have signed, then replaced (a routed plan whose
+   * quotes expired, or a plan the server rebuilt). A signed wallet-paid transaction never expires
+   * and only one launch can consume the ticket, so each stays a candidate until one lands. Older
+   * checkpoints have none; a longer list keeps its newest.
+   */
+  superseded: z.array(supersededSchema).transform((list) => list.slice(-SUPERSEDED_CAP)).optional(),
 });
 type Saved = z.infer<typeof savedSchema>;
 type Checkpoint = z.infer<typeof checkpointSchema>;
@@ -53,6 +63,44 @@ export type LaunchPaymentRouting = Readonly<{
 
 /** One press's routed plans, by step, for the receipt. */
 type Run = { plans: Partial<Record<LaunchPublishStepKind, LaunchPayPlan>> };
+
+/** A replaced `create_launch` that landed on chain after all: the launch it created. */
+class SupersededLanded extends Error {
+  readonly launchId: string;
+  constructor(launchId: string) {
+    super("An earlier launch transaction landed.");
+    this.launchId = launchId;
+    this.name = "SupersededLanded";
+  }
+}
+
+/** Remembers `saved` as a replaced `create_launch` candidate, unless it is the bytes replacing it. */
+function supersede(checkpoint: Checkpoint, saved: Saved | undefined, replacement?: string): void {
+  if (!saved || saved.digest === replacement) return;
+  const kept = (checkpoint.superseded ?? []).filter((entry) => entry.digest !== saved.digest);
+  checkpoint.superseded = [...kept, { digest: saved.digest, package: saved.package }].slice(-SUPERSEDED_CAP);
+}
+
+/**
+ * The launch a replaced `create_launch` created, if one landed: each is read, then once more a
+ * second later (a submitted transaction can take a moment to reach another node). A read that
+ * fails is thrown, never taken as "did not land".
+ */
+async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Checkpoint, "superseded"> | undefined, signal?: AbortSignal): Promise<string | null> {
+  const list = checkpoint?.superseded ?? [];
+  if (list.length === 0) return null;
+  const read = async () => {
+    for (const entry of list) {
+      const found = await findTransaction(client, entry.digest);
+      if (found?.$kind === "Transaction" && found.Transaction.digest === entry.digest) return readLaunchCreation(found.Transaction, entry.package).launch.objectId;
+    }
+    return null;
+  };
+  const first = await read();
+  if (first) return first;
+  await pause(1_000, signal);
+  return read();
+}
 
 /** Whether a saved routed step's quotes have expired. */
 const routeExpired = (saved: Pick<Saved, "routeExpiresAtMs"> | undefined, now = Date.now()) =>
@@ -113,13 +161,29 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
     }
   });
 
-  const created = await confirmStep(input, checkpoint, run, "create_launch", {
+  const launchId = await createLaunch(input, checkpoint, run, launchpad, {
     ...coin,
     currency: { object_id: currency.objectId, initial_shared_version: String(currency.initialSharedVersion) },
   });
-  const launchId = readLaunchCreation(created, launchpad).launch.objectId;
-
   return recordConfirmedLaunch(input, launchId);
+}
+
+/**
+ * Creates the launch, or finds the replaced `create_launch` that already did: one is probed before a
+ * replacement is signed (`signAndSubmit`), and again whenever the step fails, so a launch that
+ * landed is recorded instead of refused (`not_owned`) or reviewed again.
+ */
+async function createLaunch(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run, launchpad: string, coin: LaunchPublishCoin): Promise<string> {
+  try {
+    const created = await confirmStep(input, checkpoint, run, "create_launch", coin);
+    return readLaunchCreation(created, launchpad).launch.objectId;
+  } catch (error) {
+    if (error instanceof SupersededLanded) return error.launchId;
+    if (input.api.signal?.aborted || !checkpoint.superseded?.length) throw error;
+    const landed = await landedSuperseded(input.client, checkpoint, input.api.signal).catch(() => null);
+    if (!landed) throw error;
+    return landed;
+  }
 }
 
 type SharedCurrency = Readonly<{ objectId: string; initialSharedVersion: string }>;
@@ -166,7 +230,7 @@ export async function registeredOrSigned(
       currency = await findPublishedCurrency(input, coinType, saved);
     } catch {
       input.api.signal?.throwIfAborted();
-      throw new PublicError("Couldn’t check whether your coin is registered yet, so nothing was signed. Resume to check again.", { code: "service_unavailable" });
+      throw new PublicError("Couldn’t check whether your coin is registered yet, so nothing was signed.", { code: "service_unavailable" });
     }
     if (currency) return currency;
     if (attempt >= attempts) return sign();
@@ -185,7 +249,8 @@ export async function launchReceipt(
   if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
   // The draft read can precede this wallet saving a later step in another tab.
   // Prefer the server's creation digest, then the validated local checkpoint.
-  const local = progress?.create_launch ? undefined : loadProgress(input).transactions;
+  const localCheckpoint = progress?.create_launch ? undefined : loadProgress(input);
+  const local = localCheckpoint?.transactions;
   const creationStep = progress?.create_launch ?? local?.create_launch;
   let unconfirmed = false;
   const confirmed = async (step?: Pick<Saved, "digest" | "routeExpiresAtMs">) => {
@@ -195,8 +260,8 @@ export async function launchReceipt(
       // A submitted transaction may take a moment to appear on another node.
       await new Promise(resolve => setTimeout(resolve, 1_000));
       result = await findTransaction(input.client, step.digest);
-      // Routed bytes whose quotes expired and never landed are dropped at the next press, not waited on.
-      if (!result && !routeExpired(step)) unconfirmed = true;
+      // Signed bytes can still land, expired quotes or not, until another launch consumes the ticket.
+      if (!result) unconfirmed = true;
     }
     return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
   };
@@ -204,6 +269,9 @@ export async function launchReceipt(
   if (creation && creationStep) {
     return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
   }
+  // A replaced `create_launch` that landed after all is the launch: it is recorded, never refused.
+  const replaced = await landedSuperseded(input.client, localCheckpoint);
+  if (replaced) return { launchId: replaced };
   const publication = progress?.publish_coin ?? local?.publish_coin;
   if (publication?.corePackage) {
     const transaction = await confirmed(publication);
@@ -308,7 +376,9 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, ru
   const saved = checkpoint.transactions[step];
   let existing = saved ? await findTransaction(input.client, saved.digest) : null;
   if (saved && !existing && routeExpired(saved)) {
-    // Its swap was quoted for 20 s: the step is quoted and built again.
+    // Its swap was quoted for 20 s: the step is quoted and built again. Signed bytes can still land,
+    // so a replaced launch stays a candidate until one does.
+    if (step === "create_launch") supersede(checkpoint, saved);
     delete checkpoint.transactions[step];
     saveProgress(input, checkpoint);
   }
@@ -340,9 +410,16 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, ru
 }
 
 async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
-  const { saved: prepared, launchSui } = await prepare(input, run, step, coin);
+  const { saved: prepared, launchSui } = await prepare(input, run, step, coin, checkpoint);
   input.api.signal?.throwIfAborted();
   const confirmed = await findTransaction(input.client, prepared.digest);
+  if (!confirmed && step === "create_launch") {
+    // Before a replacement is signed: did a launch this wallet already signed land?
+    supersede(checkpoint, checkpoint.transactions.create_launch, prepared.digest);
+    saveProgress(input, checkpoint);
+    const landed = await landedSuperseded(input.client, checkpoint, input.api.signal);
+    if (landed) throw new SupersededLanded(landed);
+  }
   // Only now: a step that already landed has been paid for, so its budget says
   // nothing about the wallet that has to cover the next one.
   if (!confirmed && prepared.reservationId === undefined) {
@@ -376,7 +453,7 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
   if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
-  if (code === "dry_run_failed") return `Sui would reject this launch${dryRunDetail(error)}, so nothing was signed. Check your first buy and amounts, then retry.`;
+  if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
@@ -413,27 +490,78 @@ export async function assertGasCovered(client: ClientWithCoreApi, creator: strin
  * Asks the server for the step's plan. A routed launch quotes its payments right before
  * `publish_coin` (which weighs the wallet in them) and `create_launch` (which swaps them); a quote
  * that expires on the way is quoted once more, silently. `launchSui` is the SUI the routed launch
- * itself spends, for the gas check.
+ * itself spends, for the gas check. Bytes the server hands back again (a plan it already built)
+ * keep their own figures and expiry: the new quotes did not build them.
  */
-async function prepare(input: LaunchPublishInput, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Readonly<{ saved: Saved; launchSui?: bigint }>> {
+async function prepare(input: LaunchPublishInput, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null, checkpoint: Checkpoint): Promise<Readonly<{ saved: Saved; launchSui?: bigint }>> {
   const routing = input.payment && step !== "register_currency" ? input.payment : null;
-  let plan = routing ? await routing.plan(step as "publish_coin" | "create_launch") : null;
-  const request = () => requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee, launchQuoteFields(plan));
-  let response = await request();
-  if (routing && response.status === "refused" && quoteExpired(response.code, response.error)) {
-    input.api.signal?.throwIfAborted();
-    plan = await routing.plan(step as "publish_coin" | "create_launch");
-    response = await request();
-  }
+  const request = (quoted: LaunchPayPlan | null) => requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee, launchQuoteFields(quoted));
+  const { plan, response } = routing ? await quotedRequest(input, routing, step as "publish_coin" | "create_launch", request) : { plan: null, response: await request(null) };
   if (plan && response.status === "refused") {
-    const routed = routedRefusal(response.code, response.error, plan, routing?.coins);
+    const built = response.error.reason === "plan_already_built" ? await alreadyBuiltLanded(input, step, request) : null;
+    if (built) {
+      delete run.plans[step];
+      return { saved: built };
+    }
+    const routed = routedRefusal(response.code, response.error, plan, routing?.coins, response.requestId);
     if (routed) throw routed;
   }
-  if (plan) run.plans[step] = plan;
-  else delete run.plans[step];
-  const routeExpiresAtMs = step === "create_launch" ? planExpiresAtMs(plan) : null;
   const saved = await preparedStep(input, step, response);
-  return { saved: routeExpiresAtMs === null ? saved : { ...saved, routeExpiresAtMs }, ...(plan ? { launchSui: plan.spentSui } : {}) };
+  return { saved: withRouteFigures(run, step, plan, saved, checkpoint), ...(plan ? { launchSui: plan.spentSui } : {}) };
+}
+
+/** The step asked for with fresh quotes; a quote that expired on the way is quoted once more. */
+async function quotedRequest(
+  input: LaunchPublishInput, routing: LaunchPaymentRouting, step: "publish_coin" | "create_launch",
+  request: (quoted: LaunchPayPlan | null) => ReturnType<typeof requestLaunchStep>,
+) {
+  let plan = await routing.plan(step);
+  let response = await request(plan);
+  if (response.status === "refused" && quoteExpired(response.code, response.error)) {
+    input.api.signal?.throwIfAborted();
+    plan = await routing.plan(step);
+    response = await request(plan);
+  }
+  return { plan, response };
+}
+
+/**
+ * Records a routed `create_launch`'s figures (for the receipt) and quote expiry only for bytes the
+ * new quotes built. Bytes the server handed back again keep what they had: their own expiry, and
+ * no figures, since other quotes built them.
+ */
+function withRouteFigures(run: Run, step: LaunchPublishStepKind, plan: LaunchPayPlan | null, saved: Saved, checkpoint: Checkpoint): Saved {
+  const previous = checkpoint.transactions[step];
+  const known = new Set([previous?.digest, ...(checkpoint.superseded ?? []).map((entry) => entry.digest)]);
+  const fresh = plan !== null && !known.has(saved.digest);
+  // Only `create_launch` swaps; `publish_coin`'s quotes only weigh the wallet.
+  if (step !== "create_launch") {
+    delete run.plans[step];
+    return saved;
+  }
+  if (fresh && plan) {
+    run.plans[step] = plan;
+    const routeExpiresAtMs = planExpiresAtMs(plan);
+    return routeExpiresAtMs === null ? saved : { ...saved, routeExpiresAtMs };
+  }
+  delete run.plans[step];
+  const kept = previous?.digest === saved.digest ? previous.routeExpiresAtMs : undefined;
+  return kept === undefined ? saved : { ...saved, routeExpiresAtMs: kept };
+}
+
+/**
+ * `plan_already_built`: the server built this step without quotes earlier and hands those bytes
+ * back when asked without quotes. They count only if they already landed; unsigned, they would pay
+ * directly what the creator reviewed as a swap, so the refusal stands.
+ */
+async function alreadyBuiltLanded(input: LaunchPublishInput, step: LaunchPublishStepKind, request: (quoted: null) => ReturnType<typeof requestLaunchStep>): Promise<Saved | null> {
+  input.api.signal?.throwIfAborted();
+  const unquoted = await request(null);
+  if (unquoted.status !== "ok") return null;
+  const built = await preparedStep(input, step, unquoted).catch(() => null);
+  if (!built) return null;
+  const landed = await findTransaction(input.client, built.digest);
+  return landed?.$kind === "Transaction" ? built : null;
 }
 
 async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKind, response: Awaited<ReturnType<typeof requestLaunchStep>>): Promise<Saved> {
@@ -455,7 +583,7 @@ async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKi
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
       // The refusal's reason (a sponsor's `gas_cap_exceeded`, say) rides on the code line.
-      throw new PublicError(refusalMessage(code, error), { code, requestId, reason: error.reason });
+      throw new PublicError(refusalMessage(code, error), { code, requestId, reason: (code === "dry_run_failed" ? dryRunReason(error) : undefined) ?? error.reason });
     })
     .with({ status: "error" }, ({ requestId, code, httpStatus }) => {
       if (code === "invalid_response") throw new PublicError("The server returned an invalid launch step.", { code });
