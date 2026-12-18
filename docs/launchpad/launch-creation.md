@@ -54,6 +54,10 @@ and the creator may still sign them. When one lands:
   `social.launch_superseded_landed`. An operator settles it. Nothing refunds it
   automatically.
 
+A digest is always read from the chain before it is adopted, also one an earlier
+sweep stored as `landed`. It must match the draft its row names: a digest two
+drafts share belongs to the draft that recorded it first.
+
 The backend's sweep checks these digests every minute at first, then less often
 for 30 days. A publish or first-buy save checks the draft's open creations
 itself (8 seconds at most), so a creator never signs a launch that already

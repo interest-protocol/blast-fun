@@ -3090,14 +3090,14 @@ test("the sweep settles due digests as landed or void, keeps the rest on schedul
     const state = async (digest: string) => (await admin.query(`SELECT outcome, landed, settled_at IS NOT NULL AS settled, checked_at IS NOT NULL AS checked,
         round(extract(epoch FROM next_check_at - now()) / 60)::int AS wait_min, fence IS NOT NULL AS fenced
       FROM social_launch_superseded_plans WHERE digest = $1`, [digest])).rows[0];
-    assert.deepEqual(await state(landedOpen), { outcome: "landed", landed: launch, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(landedOpen), { outcome: "landed", landed: { ...launch, reviewed: true }, settled: true, checked: true, wait_min: null, fenced: true });
     assert.deepEqual(await state(failedOpen), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
     assert.deepEqual(await state(deadOpen), { outcome: "void", landed: null, settled: true, checked: true, wait_min: 10, fenced: true });
     assert.deepEqual(await state(young), { outcome: "open", landed: null, settled: false, checked: true, wait_min: 1, fenced: true });
     assert.equal((await state(hours)).wait_min, 10);
     assert.equal((await state(days)).wait_min, 360);
     assert.equal((await state(month)).wait_min, null, "past thirty days a row stays open but is no longer swept");
-    assert.deepEqual(await state(landedVoid), { outcome: "landed", landed: launch, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(landedVoid), { outcome: "landed", landed: { ...launch, reviewed: true }, settled: true, checked: true, wait_min: null, fenced: true });
     assert.deepEqual(await state(quietVoid), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
     assert.deepEqual(await state(unreachable), { outcome: "open", landed: null, settled: false, checked: false, wait_min: 1, fenced: true });
     assert.deepEqual(await state(notDue), { outcome: "open", landed: null, settled: false, checked: false, wait_min: null, fenced: true });
@@ -3443,6 +3443,70 @@ test("a landed digest its draft cannot take is kept for an operator and logged, 
     assert.deepEqual((await ok<LaunchDraftList>(await readList(routes, RECOVERY, MIRA.did))).recovered, []);
   }));
 
+test("a digest settled as landed before anything could adopt it is read from the chain again, and adopted or reported once", { skip }, () =>
+  withDatabase(async ({ admin, web, routes: make, png }) => {
+    const chain = fakeChain();
+    const routes = make({ ...distinctDigests, readLandedPlan: chain.readLandedPlan, launchMemeType: async () => COIN });
+    /** What the record-only sweep left: landed, never due again, its stored effects unreadable. */
+    const settledEarlier = async (digest: string) => {
+      const { rowCount } = await admin.query("UPDATE social_launch_superseded_plans SET outcome = 'landed', landed = $2::jsonb, settled_at = now(), next_check_at = NULL WHERE digest = $1",
+        [digest, JSON.stringify({ coin_type: null, launch_id: null, ticket_id: null })]);
+      assert.equal(rowCount, 1);
+    };
+    type Find = (id: string, version: number, launchId: string) => Promise<unknown>;
+    const ways: Find[] = [
+      () => chain.sweep(admin, web),
+      (id, version) => publishStep(routes, id, version, "create_launch").then((answer) => refusal(answer, 409, "draft_published")),
+      (id, _version, launchId) => routes.published.POST(request(KAI.did, path(id, "/published"), { method: "POST", json: { launch_id: launchId } }), testClient()).then((answer) => ok(answer)),
+    ];
+    for (const [index, find] of ways.entries()) {
+      const id = uuid(0x290 + index);
+      const launchId = OBJECT(`9a${index}`);
+      const { version, digests } = await replacedCreations(admin, routes, png, id, [50]);
+      await settledEarlier(digests[0]!);
+      chain.land(digests[0]!, launchLanded(launchId));
+      await find(id, version, launchId);
+      assert.deepEqual(await draftState(admin, id), { version, coin_type: COIN, launch: launchId, abandoned: false, first_buy: 100, publishing: true });
+      assert.deepEqual((await ok<LaunchDraftResponse>(await readDraft(routes, id))).recovery?.recovered, {
+        kind: "launch", digest: digests[0], coin_type: COIN, launch_id: launchId, first_buy: { executed: 100, requested: 50 }, reason: "first_buy_changed", recovered_at_ms: await settledMs(admin, digests[0]!),
+      }, "the chain is believed, not the stored nulls");
+    }
+
+    // One nobody can take is reported once; one the node no longer finds waits its turn instead of being read every pass.
+    const payment = await seedSuperseded(admin, { draftId: uuid(0x298), step: "payment", reason: "payment_renewed", outcome: "void" });
+    const missing = await seedSuperseded(admin, { draftId: uuid(0x299), outcome: "void", ageSeconds: 40 * 86_400 });
+    for (const digest of [payment, missing]) await settledEarlier(digest);
+    chain.land(payment, { coin_type: null, launch_id: null, ticket_id: null });
+    assert.equal((await loggedErrors(() => chain.sweep(admin, web))).length, 1);
+    chain.asked.length = 0;
+    assert.deepEqual(await loggedErrors(() => chain.sweep(admin, web)), []);
+    assert.deepEqual(chain.asked, []);
+    const { rows } = await admin.query("SELECT digest, outcome, round(extract(epoch FROM next_check_at - now()) / 3600)::int AS hours FROM social_launch_superseded_plans WHERE digest = ANY($1)", [[payment, missing]]);
+    assert.deepEqual(Object.fromEntries(rows.map((row) => [row.digest, [row.outcome, row.hours]])), { [payment]: ["landed", null], [missing]: ["landed", 24] });
+  }));
+
+test("a digest two drafts share belongs to the draft that recorded it first, and never attaches to one it does not match", { skip }, () =>
+  withDatabase(async ({ admin, web, routes: make, png }) => {
+    const chain = fakeChain();
+    const routes = make({ ...distinctDigests, readLandedPlan: chain.readLandedPlan, launchMemeType: async () => COIN });
+    const [first, second] = [uuid(0x2a0), uuid(0x2a1)];
+    await finishedDraft(routes, png, first);
+    const { version } = await finishedDraft(routes, png, second);
+    await ok(await publishStep(routes, second, version, "publish_coin"));
+    await ok(await publishStep(routes, second, version, "create_launch"));
+    const digest = (await storedDigest(admin, second, "create_launch"))!;
+    await seedSuperseded(admin, { draftId: first, digest });
+    await ok(await changeFirstBuy(routes, second, version, 50));
+    assert.deepEqual([(await history(admin, first)).length, (await history(admin, second)).length], [1, 0]);
+
+    const before = [await draftState(admin, first), await draftState(admin, second)];
+    chain.land(digest, launchLanded(OBJECT("ba")));
+    assert.equal((await loggedErrors(() => chain.sweep(admin, web))).length, 1);
+    assert.deepEqual([await draftState(admin, first), await draftState(admin, second)], before);
+    assert.equal((await history(admin, first))[0]!.outcome, "landed");
+    for (const id of [first, second]) assert.deepEqual((await ok<LaunchDraftResponse>(await readDraft(routes, id))).recovery, { unresolved: 0 });
+  }));
+
 test("a coin that lands after a reset brings its draft back, once, at the same version", { skip }, () =>
   withDatabase(async ({ admin, web, routes: make, png }) => {
     const chain = fakeChain();
@@ -3627,6 +3691,15 @@ test("a refund unwinds its draft once, keeps a live worker publication open, and
     assert.equal((stale.draft as LaunchDraftResponse).publishing, false);
     const saved = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(raced), { method: "PUT", json: { version: 5, draft: named({ name: "Pop" }) } }), testClient()));
     await ok(await publishStep(routes, raced, saved.version, "publish_coin"));
+    // The worker's open row uses none of the retry's replacements: fifteen others leave room for one more, and no second.
+    for (let index = 0; index < 15; index++) await seedSuperseded(admin, { draftId: raced, step: "publish_coin", reason: "route_expired" });
+    const replace = async () => {
+      const step = (await admin.query("SELECT publication #> '{steps,publish_coin}' AS step FROM social_launch_drafts WHERE draft_id = $1", [raced])).rows[0].step as { digest: string; plan: LaunchPublishPlan };
+      return withTransaction(web, (tx) => saveLaunchPublication(tx.forModule("social"), KAI.id, raced, saved.version, KAI.wallet, "wallet", "publish_coin",
+        { digest: freshDigest(), plan: step.plan }, { digest: step.digest, reason: "route_expired" }, null));
+    };
+    await replace();
+    await assert.rejects(replace(), (error: { extra?: { reason?: string } }) => error.extra?.reason === "replacement_limit");
 
     // Refunded before the unwind existed: the sweep unwinds it, and no slot is guessed at.
     const stuck = uuid(0x271);
@@ -3665,6 +3738,28 @@ test("worker bytes that land after their refund, and a late payment, are an oper
       { draft_id: id, symbol: "PIP", kind: "coin", coin_type: COIN, launch_id: null, digest: world.worker.digest, adopted: false, at_ms: await settledMs(admin, world.worker.digest) },
     ], "a payment has no coin to name, so only the operator hears of it");
     assert.equal((await ok<LaunchDraftResponse>(await readDraft(routes, id))).recovery?.recovered, undefined);
+  }));
+
+test("0222 asks again about digests voided before adoption, but not about payments or launched drafts", { skip }, () =>
+  withDatabase(async ({ admin }) => {
+    const up = await readFile(new URL("../../../../../core/src/modules/database/migrations/0222_launch_pq_quota_refund.up.sql", import.meta.url), "utf8");
+    const launched = uuid(0x2b0);
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at) VALUES ($1, $2, 1, '{}', $3, $4, now())`, [launched, KAI.id, COIN, OBJECT("cb")]);
+    const draftId = uuid(0x2b1);
+    const due = [await seedSuperseded(admin, { draftId, outcome: "void" }), await seedSuperseded(admin, { draftId, outcome: "void", step: "publish_coin", reason: "abandoned" })];
+    await seedSuperseded(admin, { draftId: launched, outcome: "void" });
+    await seedSuperseded(admin, { draftId, outcome: "void", step: "payment", reason: "refunded" });
+    await seedSuperseded(admin, { draftId, outcome: "landed" });
+    const connection = await admin.connect();
+    try {
+      await connection.query("BEGIN");
+      await connection.query(up);
+      await connection.query("COMMIT");
+    } finally {
+      connection.release();
+    }
+    const { rows } = await admin.query<{ digest: string }>("SELECT digest FROM social_launch_superseded_plans WHERE next_check_at IS NOT NULL");
+    assert.deepEqual(rows.map((row) => row.digest).sort(), due.sort());
   }));
 
 test("0222 lets a quota day reach zero, and its down migration restores the old check", { skip }, () =>

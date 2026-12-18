@@ -113,6 +113,7 @@ import {
   type LaunchCoverChange,
   type LaunchDraftRow,
   type LaunchReplacement,
+  readAdoptableCreations,
   readOpenSupersededPlans,
   settleSupersededPlan,
   storedCoinType,
@@ -821,7 +822,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function replacedCreations(context: Context, draftId: string): Promise<Readonly<{ row: SupersededPlanRow; read: LandedPlanRead }>[]> {
     const readLanded = dependencies.readLandedPlan;
     if (!readLanded) return [];
-    const open = await read(context, "social.launch_superseded", (db) => readOpenSupersededPlans(db, context.account!.account_id, draftId, "create_launch"));
+    const open = await read(context, "social.launch_superseded", (db) => readAdoptableCreations(db, context.account!.account_id, draftId));
     if (open.length === 0) return [];
     const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(SUPERSEDED_READ_MS)]);
     const reads = await Promise.all(open.map(async (row) => ({ row, read: await readLanded(row, signal).catch(() => null) })));

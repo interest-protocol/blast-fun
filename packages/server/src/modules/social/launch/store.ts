@@ -670,8 +670,18 @@ export type SupersededPlan = Readonly<{
   refusal?: Readonly<Record<string, unknown>>;
 }>;
 
+// A refunded worker's bytes stay open only to be noticed if they land: they are
+// not the creator's replacement, and never use up a slot of their retry's.
 const OPEN_COUNT_SQL = `SELECT count(*)::int AS open FROM ${SUPERSEDED}
-  WHERE draft_id = $1 AND step = $2 AND outcome = 'open' AND digest <> $3`;
+  WHERE draft_id = $1 AND step = $2 AND outcome = 'open' AND reason <> 'refunded' AND digest <> $3`;
+
+/**
+ * A landed row this code has judged (`markLanded`) carries `reviewed` in
+ * `landed`. One without it was settled by the record-only sweep that shipped
+ * first: its effects may read as nulls and nobody tried to attach it, so it is
+ * read from the chain again and adopted or kept like any other.
+ */
+const UNREVIEWED_SQL = (alias: string) => `(${alias}.outcome = 'landed' AND NOT COALESCE(${alias}.landed ? 'reviewed', false))`;
 
 // A void row gets one confirming re-check ten minutes on (the sweep clears it):
 // a route's `failed` may rest on a fence proof rather than an on-chain failure.
@@ -791,11 +801,19 @@ const toSupersededRow = (row: RawSupersededRow): SupersededPlanRow => ({
   transaction: row.transaction,
 });
 
-/** A draft step's open rows, oldest first: what the replacement cap's inline check tries to settle. */
+/** A draft step's open rows that count against the cap, oldest first: what the replacement cap's inline check tries to settle. */
 export async function readOpenSupersededPlans(db: ReadableDatabase, accountId: string, draftId: string, step: SupersededStep): Promise<SupersededPlanRow[]> {
   const { rows } = await db.read<RawSupersededRow>(`SELECT ${SUPERSEDED_COLUMNS("s")} FROM ${SUPERSEDED} s
-    WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = $3 AND s.outcome = 'open'
+    WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = $3 AND s.outcome = 'open' AND s.reason <> 'refunded'
     ORDER BY s.superseded_at, s.digest LIMIT ${SUPERSEDED_OPEN_LIMIT}`, [draftId, accountId, step]);
+  return rows.map(toSupersededRow);
+}
+
+/** A draft's replaced creations that may be its launch: open ones, and landed ones nobody has judged yet (`UNREVIEWED_SQL`). */
+export async function readAdoptableCreations(db: ReadableDatabase, accountId: string, draftId: string): Promise<SupersededPlanRow[]> {
+  const { rows } = await db.read<RawSupersededRow>(`SELECT ${SUPERSEDED_COLUMNS("s")} FROM ${SUPERSEDED} s
+    WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = 'create_launch' AND (s.outcome = 'open' OR ${UNREVIEWED_SQL("s")})
+    ORDER BY (s.outcome = 'landed') DESC, s.superseded_at, s.digest LIMIT ${SUPERSEDED_OPEN_LIMIT}`, [draftId, accountId]);
   return rows.map(toSupersededRow);
 }
 
@@ -825,14 +843,16 @@ export const SUPERSEDED_CLAIM_LIMIT = 20;
  * Claims up to `SUPERSEDED_CLAIM_LIMIT` due rows for one sweeper and pushes
  * each one's next check in the same statement, so a concurrent sweeper skips
  * the locked rows and, once this commits, finds them not due. An open row
- * moves along the backoff schedule; a void row's one re-check is spent.
+ * moves along the backoff schedule; a void row's one re-check is spent. A
+ * landed row nobody has judged (`UNREVIEWED_SQL`) is due at once, then on the
+ * same schedule, and daily past it, until the node answers for it.
  */
 export async function claimSupersededPlans(social: ModuleTransaction<"social">): Promise<SupersededPlanRow[]> {
   const { rows } = await social.write<RawSupersededRow>(SUPERSEDED, `UPDATE ${SUPERSEDED} s
-    SET next_check_at = CASE WHEN s.outcome = 'open' THEN ${BACKOFF_SQL} END
+    SET next_check_at = CASE s.outcome WHEN 'open' THEN ${BACKOFF_SQL} WHEN 'landed' THEN COALESCE(${BACKOFF_SQL}, now() + interval '1 day') END
     WHERE s.digest IN (
-      SELECT digest FROM ${SUPERSEDED} WHERE next_check_at < now()
-      ORDER BY next_check_at LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE SKIP LOCKED
+      SELECT q.digest FROM ${SUPERSEDED} q WHERE q.next_check_at < now() OR (q.next_check_at IS NULL AND ${UNREVIEWED_SQL("q")})
+      ORDER BY q.next_check_at NULLS FIRST LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE SKIP LOCKED
     )
     RETURNING ${SUPERSEDED_COLUMNS("s")}`);
   return rows.map(toSupersededRow);
@@ -864,8 +884,8 @@ export type SupersededSettlement = "landed" | "void" | "open";
  * Applies a verdict to a row read as `row.outcome`; a row that changed since is
  * left alone. Landed wins over void (a re-check can still find it executed). A
  * fence proof voids an open row with one confirming re-check; a failure needs
- * none. A void row's re-check ends with any other verdict. Answers the row's
- * outcome after this.
+ * none. A void row's re-check ends with any other verdict; a landed row the
+ * node cannot find now keeps its schedule. Answers the row's outcome after this.
  */
 export async function settleSupersededPlan(social: ModuleTransaction<"social">, row: SupersededPlanRow, verdict: SupersededVerdict): Promise<SupersededSettlement> {
   if (verdict.status === "landed") {
@@ -884,9 +904,9 @@ export async function settleSupersededPlan(social: ModuleTransaction<"social">, 
     return rowCount ? "void" : "open";
   }
   await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = clock_timestamp(),
-      next_check_at = CASE WHEN outcome = 'open' THEN next_check_at END
+      next_check_at = CASE WHEN outcome <> 'void' THEN next_check_at END
     WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome]);
-  return row.outcome === "open" ? "open" : "void";
+  return row.outcome === "void" ? "void" : "open";
 }
 
 /*
@@ -1057,13 +1077,13 @@ async function adoptCreation(social: ModuleTransaction<"social">, current: RawRo
 }
 
 /**
- * The open creations of a draft just recorded as `launchId`: the one the
- * caller read as having created it is adopted; the others go void with no
+ * The replaced creations of a draft just recorded as `launchId`: the one the
+ * caller read as having created it is adopted; the open others go void with no
  * re-check, because the launch spent the ticket every one of them needs.
  */
 async function settleOpenCreations(social: ModuleTransaction<"social">, accountId: string, current: RawRow, launchId: string, landed: ReadonlyMap<string, LandedPlan>): Promise<RawRow> {
   const { rows } = await social.read<AdoptableRow>(`SELECT ${ADOPTABLE_COLUMNS} FROM ${SUPERSEDED}
-    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open'
+    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome IN ('open', 'landed')
     ORDER BY superseded_at, digest FOR UPDATE`, [current.draft_id, accountId]);
   const creator = rows.find((row) => landed.get(row.digest)?.launch_id === launchId);
   if (creator) return adoptCreation(social, current, creator, landed.get(creator.digest)!);
@@ -1077,11 +1097,11 @@ async function markAdopted(social: ModuleTransaction<"social">, digest: string, 
     WHERE digest = $1`, [digest, JSON.stringify(landed)]);
 }
 
-/** Keeps a landed digest for an operator; answers false when the row was already settled as landed. */
+/** Keeps a landed digest for an operator, marked as judged; answers false when it already was, so it is reported once. */
 async function markLanded(social: ModuleTransaction<"social">, digest: string, landed: LandedPlan): Promise<boolean> {
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
     SET outcome = 'landed', landed = $2::jsonb, settled_at = COALESCE(settled_at, clock_timestamp()), checked_at = clock_timestamp(), next_check_at = NULL
-    WHERE digest = $1 AND outcome IN ('open', 'void')`, [digest, JSON.stringify(landed)]);
+    WHERE digest = $1 AND (outcome IN ('open', 'void') OR ${UNREVIEWED_SQL(SUPERSEDED)})`, [digest, JSON.stringify({ ...landed, reviewed: true })]);
   return (rowCount ?? 0) > 0;
 }
 
