@@ -131,6 +131,17 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | `copy-wallet` | Wallet address | both |
 | `copy-token` | Coin type | both |
 
+### CopyButton
+
+[CopyButton.tsx](CopyButton.tsx) · examples [CopyButton.example.tsx](CopyButton.example.tsx) · `/dev/ui#CopyButton`
+
+`variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-button` | Copy buttons: address, link and chip | both |
+| `copy-glyph` | Copy glyph before and after, with its status | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
@@ -1124,6 +1135,7 @@ Reserve the market and execution columns without a quote, account or action.
 | --- | --- | --- |
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
+| `coin-project-links-share` | Project links with share card and short link | both |
 
 ### CoinPosition
 

@@ -11,6 +11,7 @@ import coinMark from "#web/components/blast-ui/CoinMark.example.tsx";
 import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
 import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
+import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import feedbackSheet from "#web/components/blast-ui/FeedbackSheet.example.tsx";
@@ -225,6 +226,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(coinMedia, { component: "CoinMedia", path: "src/components/blast-ui/CoinMedia.tsx", layer: 2 }),
   ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(copyAddress, { component: "CopyAddress", path: "src/components/blast-ui/CopyAddress.tsx", layer: 2 }),
+  ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(feedbackSheet, { component: "FeedbackSheet", path: "src/components/blast-ui/FeedbackSheet.tsx", layer: 2 }),
