@@ -320,7 +320,7 @@ function TradingValue({ sale, tokens, amount, exact }: Readonly<{
   const tokenAmount = amount === null ? null : <SaleTokenAmount amount={amount} sale={sale} />;
   return <dl className={cx("kv")}>
     <div><dt>Allocation</dt><dd className="num">{exact
-      ? <CopyValue label="Exact allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</CopyValue>
+      ? <CopyValue label="allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</CopyValue>
       : tokenAmount ?? "Unavailable"}</dd></div>
     {sale.price_usd !== null && tokens !== null && <div><dt>Current value</dt><dd className="num">{dollarsText(tokens * n(sale.price_usd))}</dd></div>}
   </dl>;

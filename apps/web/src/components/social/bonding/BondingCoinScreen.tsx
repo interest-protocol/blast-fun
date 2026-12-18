@@ -540,7 +540,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
-  const amount = (n: bigint) => <CopyValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
+  const amount = (n: bigint) => <CopyValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </CopyValue>;
   return <Card title="Tokenomics">
@@ -1308,7 +1308,7 @@ function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ mark
   if (totalSupplyAtoms !== undefined) {
     const supply = BigInt(totalSupplyAtoms);
     tabs.push({ value: "supply", label: "Supply", panel: <Card title="Supply"><dl className={styles.facts}>
-      <Fact label="Total supply"><CopyValue value={atomsGrouped(supply, decimals) + " " + symbol} label="full token amount">
+      <Fact label="Total supply"><CopyValue value={atomsGrouped(supply, decimals) + " " + symbol} label="token amount">
         <span className={styles.supplyAmount}>{compactTradeValue({ n: supply, scale: decimals }, symbol)}</span>
       </CopyValue></Fact>
     </dl></Card> });

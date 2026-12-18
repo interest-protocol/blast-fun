@@ -23,15 +23,16 @@ export function WalletAddress({ address, row, label, children, copyName }: Reado
   const tags = labels.map((key) => WALLET_LABELS[key]);
   const description = tags.map(({ name, detail }) => `${name}. ${detail}`).join(" ");
   const badges = tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletLabelIcon key={key} label={key} />)}</span>;
+  const labelNote = badges && <KitPopover>
+    <KitPopoverTrigger className={styles.tradeBadges} openOnHover aria-label={description}>{badges}</KitPopoverTrigger>
+    <KitPopoverNote label="Trade labels">{tags.map(tag => <div key={tag.name}><strong>{tag.name}</strong> · {tag.detail}</div>)}</KitPopoverNote>
+  </KitPopover>;
   if (copyName) return <span className={styles.tradeWallet} data-wallet-only={copyName === shortAddress(address) || undefined}>
     <CopyAddress inline value={address} name={copyName} copyLabel="Copy wallet address" className={styles.traderCopy} />
-    {badges && <KitPopover>
-      <KitPopoverTrigger className={styles.tradeBadges} openOnHover aria-label={description}>{badges}</KitPopoverTrigger>
-      <KitPopoverNote label="Trade labels">{tags.map(tag => <div key={tag.name}><strong>{tag.name}</strong> · {tag.detail}</div>)}</KitPopoverNote>
-    </KitPopover>}
+    {labelNote}
   </span>;
-  return <CopyValue value={address} label={label} description={description}>
+  const copy = <CopyValue value={address} label={label}>
     <span className={styles.walletLabel}>{children ?? shortAddress(address)}</span>
-    {badges}
   </CopyValue>;
+  return labelNote ? <span className={styles.tradeWallet}>{copy}{labelNote}</span> : copy;
 }

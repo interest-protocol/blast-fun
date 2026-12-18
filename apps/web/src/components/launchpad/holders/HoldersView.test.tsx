@@ -135,5 +135,7 @@ test("only the launch wallet carries the deployer icon among holders", () => {
     <HoldersView state={complete} symbol="FROGGY" decimals={6} pending={null} onRefresh={() => {}} onMore={() => {}} onShowNewer={() => {}} />
   </WalletTradesProvider>);
   assert.equal(html.match(/data-wallet-label="deployer"/g)?.length, 1);
-  assert.ok(html.includes(`Copy full holder address: ${COIN_FIXTURE.creator}. Dev.`));
+  // The address copies in one press; the label explains itself beside it, readable without hover.
+  assert.ok(html.includes(`Copy full holder address: ${COIN_FIXTURE.creator}"`));
+  assert.match(html, /aria-label="Dev\. This wallet launched the coin\."/);
 });

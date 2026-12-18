@@ -215,7 +215,7 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
   const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
   const { primary, secondary } = holderPosition(row, quantity);
   const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
-  return <CopyValue label="Balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
+  return <CopyValue label="balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
     <span><strong>{row.value ? primary : display}</strong>{secondary ? <span data-dir={row.profit?.direction}>{secondary}</span> : row.value && unit && <span>{display}</span>}</span>
   </CopyValue>;
 }
@@ -229,7 +229,7 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
       <ExternalIcon />
     </IconButtonLink>}
     <span className={styles.balance}><span>Balance </span>
-      {hidden || decimals === undefined ? amount : <CopyValue label="Balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
+      {hidden || decimals === undefined ? amount : <CopyValue label="balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
         {compactBalance(amount)}
       </CopyValue>}
     </span>

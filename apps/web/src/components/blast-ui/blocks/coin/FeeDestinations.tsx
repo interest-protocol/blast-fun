@@ -19,7 +19,7 @@ function Amount({ value, unit }: Readonly<{ value: bigint; unit: Units }>) {
   if (amountsHidden) return <span>{HIDDEN_AMOUNT} {unit.symbol}</span>;
   const exact = atomsGrouped(value, unit.scale);
   if (exact.length <= 9) return <span className={styles.value}>{exact} {unit.symbol}</span>;
-  return <CopyValue label="full fee amount" value={exact + " " + unit.symbol}>
+  return <CopyValue label="fee amount" value={exact + " " + unit.symbol}>
     <span className={styles.value}>{compactTradeValue({ n: value, scale: unit.scale }, unit.symbol)}</span>
   </CopyValue>;
 }

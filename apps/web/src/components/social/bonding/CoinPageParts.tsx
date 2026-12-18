@@ -10,6 +10,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -208,7 +209,7 @@ function HeadlineChange({ cap, change, reserve }: Readonly<{
 /** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
 function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
   if (!cap) return priceLabel;
-  return cap.explain ? <abbr title={cap.explain}>Market cap</abbr> : "Market cap";
+  return cap.explain ? <Explained note={cap.explain}>Market cap</Explained> : "Market cap";
 }
 
 function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
@@ -237,7 +238,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
 
 export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
-  const name = label === "Top 10" ? <abbr title="Share of supply held by the ten largest holders">{label}</abbr> : label;
+  const name = label === "Top 10" ? <Explained note="Share of supply held by the ten largest holders">{label}</Explained> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
@@ -521,4 +522,12 @@ export function CoinTradingActivity({ trades, holders, posts, recentTraders, top
       </SectionBoundary></Activity>}
     </div>)}
   </section>;
+}
+
+/** A label whose meaning needs a sentence: hover, focus or tap opens it. Nothing to copy. */
+function Explained({ note, children }: Readonly<{ note: string; children: string }>) {
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${children}. ${note}`}>{children}</KitPopoverTrigger>
+    <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
+  </KitPopover>;
 }

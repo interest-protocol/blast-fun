@@ -20,6 +20,7 @@
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1rem;
+  overflow-wrap: anywhere;
   color: var(--ink);
   background: linear-gradient(180deg, var(--board-btn-hi), var(--board-btn-lo));
   box-shadow:

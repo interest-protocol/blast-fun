@@ -750,7 +750,7 @@ function QuotePrice({ quote, hidden }: Readonly<{ quote: CurveQuotePrice; hidden
   const unit = <span className={styles.priceNote}>{quote.symbol}</span>;
   if (hidden) return <span><Figure className={styles.priceFigure} text="••••" />{unit}</span>;
   return (
-    <CopyValue value={`${quote.price} ${quote.symbol}`} label={`Bonding curve price in ${quote.symbol} (no USD price) · ${checkedTime(quote.checkedAt)}`}>
+    <CopyValue value={`${quote.price} ${quote.symbol}`} label={`price in ${quote.symbol}`} description={`Bonding curve price, no USD price · ${checkedTime(quote.checkedAt)}`}>
       <Figure className={styles.priceFigure} text={readablePrice(quote.price)} />
       {unit}
     </CopyValue>
@@ -852,7 +852,7 @@ function HolderCount({ checkedAt, coin, facts, waiting, hidden }: FactProps & Re
   if (hidden) return "••••";
   const observed = coin?.holders != null ? (coin.holders_read_ms ?? checkedAt) : (facts?.checkedAt ?? null);
   const change = coin?.holders_as_of_ms == null ? "" : ` Last count change: ${new Date(coin.holders_as_of_ms).toISOString()}`;
-  return <CopyValue label={`holder count observation · ${checkedTime(observed)}`} value={`${holders.toLocaleString("en-US")} holders.${change}`}>{compactFigure(String(holders), 0)}</CopyValue>;
+  return <CopyValue label="holder count" description={checkedTime(observed)} value={`${holders.toLocaleString("en-US")} holders.${change}`}>{compactFigure(String(holders), 0)}</CopyValue>;
 }
 
 function HolderRefresh({ label, onRefresh }: Readonly<{ label: string; onRefresh: () => void }>) {
@@ -891,7 +891,7 @@ function ObservedPrice({ checkedAt, observedAt, price, loading, hidden, failed =
   if (price == null) return failed ? <span className={styles.priceUnavailable} role="alert">USD price could not load</span> : null;
   if (hidden) return <Figure className={styles.priceFigure} text="••••" />;
   return (
-    <CopyValue value={price} label={`observed USD price${observedAt == null ? "" : ` · Last observation ${new Date(observedAt).toISOString()}`} · ${checkedTime(checkedAt)}`}>
+    <CopyValue value={price} label="USD price" description={`${observedAt == null ? "" : `Last observation ${new Date(observedAt).toISOString()} · `}${checkedTime(checkedAt)}`}>
       <Figure className={styles.priceFigure} text={readableUsdPrice(price)} />
     </CopyValue>
   );

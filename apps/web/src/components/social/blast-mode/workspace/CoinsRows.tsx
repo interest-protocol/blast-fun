@@ -310,7 +310,7 @@ function RowPeople({ coin, followed, nowMs, shared = false }: Readonly<{ coin: H
       ) : coin.venue ? (
         <span className={clsx(styles.mark, styles.venueMark)} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
       ) : null}
-      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><CopyValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</CopyValue></span> : null}
+      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><CopyValue label={`${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</CopyValue></span> : null}
       {!sale && !shared && <RowMarket coin={coin} />}
       {(sale || followed) && count !== null && <span className={styles.count}>{count}</span>}
     </span>

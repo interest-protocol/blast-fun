@@ -1748,3 +1748,7 @@
 .page[data-coin-page] .details .detailTabs [role="tablist"],
 .detailTabs [role="tablist"] { width: max-content; min-width: 100%; max-width: none; }
 .detailTabs [role="tab"] { min-inline-size: max-content; padding-inline: .75rem; }
+
+/* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
+.explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
+.explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }

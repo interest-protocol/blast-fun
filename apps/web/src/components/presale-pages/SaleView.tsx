@@ -1358,7 +1358,7 @@ function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail
     {launch.at != null && <CoinAge at={launch.at} now={now} />}
     <dl className={coinStyles.facts}>
       <Fact label="Total supply">
-        <CopyValue value={supplyCaption(exact, terms.burnable)} label="full token amount">
+        <CopyValue value={supplyCaption(exact, terms.burnable)} label="token amount">
           <span className={coinStyles.supplyAmount}>{tokens(supply.total)}</span>
         </CopyValue>
       </Fact>

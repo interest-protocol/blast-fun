@@ -25,7 +25,7 @@ function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
     <div><strong>Dev holding</strong>
       <CopyAddress inline name={shortAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
     </div>
-    <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="Dev balance" value={amount}>
+    <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
       {compactBalance(amount)}
     </CopyValue>}
       <span>{dev.symbol}</span>

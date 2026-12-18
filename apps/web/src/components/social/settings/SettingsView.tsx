@@ -212,7 +212,7 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
       </span>
       <span className={styles.text}>
         <b>{name}</b>
-        <CopyValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
+        <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
         {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>

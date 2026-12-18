@@ -34,7 +34,7 @@
   align-items: center;
   gap: 0.375rem;
 }
-.asset :global(button[aria-label^="Inspect"]) {
+.asset :global([data-copy-value]) {
   padding-block: 0;
 }
 .coin {

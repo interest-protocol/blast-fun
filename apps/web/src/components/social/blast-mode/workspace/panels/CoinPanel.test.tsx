@@ -1479,7 +1479,7 @@ test("the redesigned panel names the venue, keeps exact figures inspectable, and
     await act(async () => root.render(<Subject />));
     assert.match(document.querySelector("header")!.textContent!, /KSTL.*Kestrel.*Trading on Cetus/);
     assert.deepEqual([...document.querySelectorAll('[role="tab"]')].map((button) => button.getAttribute("aria-label")), ["Chart", "Trades"]);
-    assert.ok(document.querySelector('[aria-label^="Copy full observed USD price"][aria-label$=": 0.0021"]'), "the headline price keeps its exact observation");
+    assert.ok(document.querySelector('[aria-label^="Copy full USD price: 0.0021"]'), "the headline price keeps its exact observation");
     assert.match(document.body.textContent!, /\+12\.34% 24h/, "the move shows its window beside the percentage");
     assert.match(document.body.textContent!, /FDV \$2\.1M/);
     assert.doesNotMatch(document.body.textContent!, /Holders512/, "holders live in their own tab, not the hero");
@@ -1771,18 +1771,18 @@ test("price and holder inspection distinguishes old observations from successful
   const inspector = (label: string) => document.querySelector(`[aria-label^="Copy full ${label}"]`)!.getAttribute("aria-label")!;
   try {
     await act(async () => root.render(<QueryProvider client={client}><WorkspaceLiveProvider clock={time.clock}><CoinPanel focus panel_id="A" asset={panel} coin_setup={panel.coin} onSetupChange={() => {}} effective_visibility actions={{ trade: null, authenticated: false, actor_key: "guest", signIn() {} }} reads={reads} /></WorkspaceLiveProvider></QueryProvider>));
-    for (const label of ["observed USD price", "holder count observation"]) {
+    for (const label of ["USD price", "holder count"]) {
       assert.match(inspector(label), /2026-09-21T14:13:20.000Z/);
       assert.match(inspector(label), /Last checked 2027-01-15T08:00:00.000Z/);
     }
     await act(async () => time.advance(15_000));
-    assert.match(inspector("observed USD price"), /2026-09-21T14:13:20.000Z/);
-    assert.match(inspector("observed USD price"), /Last checked 2027-01-15T08:00:15.000Z/);
+    assert.match(inspector("USD price"), /2026-09-21T14:13:20.000Z/);
+    assert.match(inspector("USD price"), /Last checked 2027-01-15T08:00:15.000Z/);
     observation = null;
     await act(async () => time.advance(15_000));
-    assert.doesNotMatch(inspector("observed USD price"), /Observation time unavailable/);
-    assert.doesNotMatch(inspector("holder count observation"), /Observation time unavailable/);
-    assert.match(inspector("observed USD price"), /Last checked 2027-01-15T08:00:30.000Z/);
+    assert.doesNotMatch(inspector("USD price"), /Observation time unavailable/);
+    assert.doesNotMatch(inspector("holder count"), /Observation time unavailable/);
+    assert.match(inspector("USD price"), /Last checked 2027-01-15T08:00:30.000Z/);
   } finally {
     await act(async () => root.unmount());
     client.clear();
