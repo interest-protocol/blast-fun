@@ -125,7 +125,7 @@
   overflow-x: clip;
   pointer-events: none;
 }
-.markerNotes[data-from-top] { translate: 0 -100%; }
+.markerNotes { translate: 0 -100%; }
 .markerNotes > * { flex: none; pointer-events: auto; }
 /* A see-through scrim, so the chip reads over the faint volume bars and they still show through. */
 .hiddenTrades {

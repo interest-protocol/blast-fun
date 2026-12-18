@@ -14,7 +14,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  TIME_AXIS, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -146,8 +146,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
-  // The price axis as drawn (64 px for market cap, else as wide as its labels): the legend stops short of it.
+  // The price axis as drawn (64 px for market cap, else as wide as its labels): the legend stops short of it. And the
+  // foot the legend stands on: the price pane's, or its own volume pane's, above any indicator pane under them.
   const [priceAxis, setPriceAxis] = useState<number | null>(null);
+  const [legendFoot, setLegendFoot] = useState<number | null>(null);
   const priceHeight = pricePane ?? layout.price;
   // Arrow keys step the readout through the bars, Home and End jump to either end; a screen reader hears each one.
   const step = (event: React.KeyboardEvent) => {
@@ -182,6 +184,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
+    const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
+    if (foot && foot !== legendFoot) setLegendFoot(foot);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
     const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
@@ -360,6 +364,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     stepped.current = () => stepping ? view.hovered.get() : null;
   }, [stepping, view]);
   useChartIndicators(chart, host, indicators, { theme, precision, stepped });
+  // An indicator pane can take the price pane's height without the plot resizing (a capped plot): measure it again.
+  useEffect(() => { readMarksAfterLayout(); }, [indicators]);
   useEffect(() => {
     if (!stepping || indicators.length === 0) return;
     // The first step landed before this subscribed: redraw once for it, then on every step.
@@ -495,8 +501,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <MarkerNotes signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
-          // its own pane, over that pane's foot. Never over the time axis, and short of the price axis.
-          place={layout.pane ? { insetBlockEnd: TIME_AXIS + 4 } : { insetBlockStart: priceHeight - 4 }} axis={priceAxis ?? 64} />
+          // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
+          foot={(legendFoot ?? priceHeight) - 4} axis={priceAxis ?? 64} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
@@ -556,15 +562,16 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
  * over the plot's lower left and takes no height of its own, so the plot keeps every px; only its chips take a touch.
  * A narrow chart folds the count into its button.
  */
-export function MarkerNotes({ signals, hidden, onShowAll, place, axis }: Readonly<{
+export function MarkerNotes({ signals, hidden, onShowAll, foot, axis }: Readonly<{
   signals: ComponentProps<typeof DevSignals>["events"];
   hidden: Readonly<{ text: string; count: number }> | null;
   onShowAll: () => void;
-  place: Readonly<{ insetBlockStart: number } | { insetBlockEnd: number }>;
+  /** Px from the plot's top to the legend's foot. */
+  foot: number;
   axis: number;
 }>) {
   if (!hidden && signals.length === 0) return null;
-  return <div className={styles.markerNotes} data-marker-notes="" data-from-top={"insetBlockStart" in place ? "" : undefined} {...dyn({ ...place, maxInlineSize: `calc(100% - ${axis + 8}px)` })}>
+  return <div className={styles.markerNotes} data-marker-notes="" {...dyn({ insetBlockStart: foot, maxInlineSize: `calc(100% - ${axis + 8}px)` })}>
     {signals.length > 0 && <DevSignals events={signals} />}
     {hidden && <p className={styles.hiddenTrades} role="status">
       <span className={styles.hiddenWide}>{hidden.text}</span>
