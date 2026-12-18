@@ -136,6 +136,10 @@ export const homeHolderSchema = z.strictObject({
   ]),
   balance: z.string().regex(/^[0-9]+$/),
   share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
+  service: z.strictObject({
+    kind: z.string().regex(/^[a-z0-9_]{1,64}$/),
+    name: z.string().min(1).max(64),
+  }).optional().describe("Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out."),
 });
 
 const homeDexVolumeAmountSchema = z.strictObject({
@@ -180,7 +184,7 @@ const homeDexSwapsSchema = z.strictObject({
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
-    .describe("The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."),
+    .describe("The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale and 0x0 are left out, and so are the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) once it publishes that list. Null when the coin's holders are not tracked or its supply is unknown."),
   dev: z.xor([z.null(), z.strictObject({
     bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
     sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
@@ -189,6 +193,8 @@ export const homeTraderStatsSchema = z.strictObject({
     .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
   net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
     .describe("When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."),
+  top10_excludes_services: z.literal(true).optional()
+    .describe("Present (true) once top10_bps leaves out the wallets blast-infra lists as services; absent while they still count."),
 });
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 
@@ -407,6 +413,10 @@ export const homePositionHolderSchema = z.strictObject({
   ]),
   balance: z.string().regex(/^(0|[1-9][0-9]*)$/),
   share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
+  service: z.strictObject({
+    kind: z.string().regex(/^[a-z0-9_]{1,64}$/),
+    name: z.string().min(1).max(64),
+  }).optional().describe("Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out."),
   value_usd: z.xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)]),
   holder_wallet: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
   average_buy_usd: z.xor([

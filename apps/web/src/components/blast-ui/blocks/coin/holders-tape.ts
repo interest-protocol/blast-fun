@@ -8,6 +8,7 @@ import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
+import type { HolderService } from "./service-wallets.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
@@ -38,6 +39,8 @@ export type HolderRow = Readonly<{
   /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
   profit: Profit | null;
+  /** Set when blast-infra lists the wallet as a service (Blast's own, a burn address, a router): the row is tagged. */
+  service: HolderService | null;
 }>;
 
 export type Profit = Readonly<{ text: string; direction: "up" | "down" | "flat" }>;
@@ -189,10 +192,12 @@ export function holderRows(holders: readonly HomeHolderPosition[], supply: Marke
     ...holderWho(holder, names, stale),
     rank: index + 1,
     share: holderShare(holder),
-    concentrated: (holder.share_bps ?? 0) >= 1000,
+    // A service wallet (a burn address, Blast's own) is no concentration risk: it is tagged, not warned about.
+    concentrated: !holder.service && (holder.share_bps ?? 0) >= 1000,
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
     averageEntry: entryCap(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
+    service: holder.service ?? null,
   }));
 }
 

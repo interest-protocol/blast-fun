@@ -1394,6 +1394,26 @@
           ],
           "minimum": 0,
           "maximum": 10000
+        },
+        "service": {
+          "description": "Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,64}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

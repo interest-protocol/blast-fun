@@ -390,3 +390,18 @@ test("an unnamed holder carries its figures under its short address, and the own
   const names = new Map([[mine, "kai.sui"]]);
   assert.equal(withOwnNames(names, null), names);
 });
+
+// A service listing is about the wallet: the individual-wallets view keeps the tag even when the
+// native page's balance has moved past the accounts read's.
+test("the wallet view keeps a service wallet's tag when its balance no longer matches the accounts read", async () => {
+  const { walletPositions } = await import("./wallet-holders.ts");
+  const address = `0x${"d".repeat(64)}`;
+  const burn = holder({ actor: { type: "address", address, short: "0xdddd…dddd" }, balance: "400", service: { kind: "service", name: "Burn address" } });
+  const pages = [{ holders: [{ address, balance: 500n }] }] as unknown as Parameters<typeof walletPositions>[0];
+  const source = { launchId: "launch", expected: null, supply: "1000", decimals: 0 };
+  const [row] = walletPositions(pages, undefined, source, false, { holders: [burn] } as unknown as Parameters<typeof walletPositions>[4]);
+  assert.equal(row?.balance, "500");
+  assert.deepEqual(row?.service, { kind: "service", name: "Burn address" });
+  const [plain] = walletPositions(pages, undefined, source, false, { holders: [] } as unknown as Parameters<typeof walletPositions>[4]);
+  assert.equal(plain?.service, undefined);
+});
