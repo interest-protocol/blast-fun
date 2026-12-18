@@ -76,8 +76,14 @@ function useTicketHost(listen: boolean) {
   return { host, placeExecution, prepareTicket: listen ? prepareTicket : undefined };
 }
 
-export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
+export function CoinTradePlacement({ execution, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
+  /**
+   * The Checks verdict, drawn beside Buy in the docked bar. A docked ticket leaves the Checks card
+   * out of sight, so the one word travels with the action; beside the side panel the card itself
+   * sits under the ticket and says it.
+   */
+  verdict?: ReactNode;
 }>) {
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
@@ -108,7 +114,7 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {action("buy")}{action("sell")}
+          {verdict}{action("buy")}{action("sell")}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
