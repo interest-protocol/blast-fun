@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/home-holders-page.schema.json",
   "title": "Home holders page",
-  "description": "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); a named account's figures only when it shares its portfolio.",
+  "description": "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); every holder's figures, a holder named only when its account shares its portfolio.",
   "type": "object",
   "properties": {
     "coin_type": {
@@ -101,7 +101,14 @@
                     "type": "object",
                     "properties": {
                       "actor": {
-                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/accountActor"
+                        "oneOf": [
+                          {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/accountActor"
+                          },
+                          {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/addressActor"
+                          }
+                        ]
                       },
                       "bought_usd": {
                         "type": "string",

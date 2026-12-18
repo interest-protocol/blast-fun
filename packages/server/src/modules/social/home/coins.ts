@@ -409,7 +409,10 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  * address left out (they hold the supply, not a position), and `0x0`, whose
  * burned balance the view lists but the live supply already subtracts. $1
  * coin types, $2 the addresses left out, $3 the clock, $4 holders per coin,
- * $5 balances read per coin.
+ * $5 balances read per coin, $6 the rank to start after, $7 whether only
+ * accounts that share their portfolio are named (the coin's Holders, which
+ * sets figures beside each name): every other account's wallets are then
+ * unnamed holders of their own, never summed, so no row joins them.
  *
  * Each step after the first reads by index and is bounded by the rows
  * before it, so no row estimate for the view can make it slow (joining every
@@ -439,6 +442,7 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
   ),
   home_named AS MATERIALIZED (
     SELECT n.* FROM (${namedWalletsOfSql("ARRAY(SELECT DISTINCT t.owner FROM home_top t)")}) n WHERE n.named_from_ms <= $3::bigint
+      AND (NOT $7::boolean OR EXISTS (SELECT 1 FROM social_accounts s WHERE s.account_id = n.account_id AND s.portfolio_public))
   ),
   home_account_wallets AS MATERIALIZED (
     SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT mine.address FROM (${addressesOfAccountsSql("ARRAY(SELECT DISTINCT hn.account_id FROM home_named hn)")}) mine)`)}) n
@@ -472,12 +476,12 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
   ORDER BY ranked.coin_type, ranked.rn`;
 assertChainReadThroughViews(TOP_HOLDERS_SQL);
 
-/** The top holders of the trading coins in `facts`, keyed by coin type. */
-export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<FactsRow, "presale_id" | "pool_id" | "launch_id" | "coin_type">[], clockMs: number, limit = HOME_TOP_HOLDERS, afterRank = 0): Promise<ReadonlyMap<string, readonly HolderRow[]>> {
+/** The top holders of the trading coins in `facts`, keyed by coin type. `portfolioNames`: name only accounts that share their portfolio. */
+export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<FactsRow, "presale_id" | "pool_id" | "launch_id" | "coin_type">[], clockMs: number, limit = HOME_TOP_HOLDERS, afterRank = 0, portfolioNames = false): Promise<ReadonlyMap<string, readonly HolderRow[]>> {
   if (facts.length === 0) return new Map();
   const excluded = [...new Set(facts.flatMap((row) => [row.presale_id, row.pool_id, row.launch_id].filter((id): id is string => typeof id === "string")))];
   const perCoin = facts.length === 1 ? ONE_COIN_HOLDER_ROWS : limit + HOLDER_HEADROOM;
-  const { rows } = await db.read<HolderRow>(`SELECT home_result.* FROM (${TOP_HOLDERS_SQL}) AS home_result`, [facts.map((row) => row.coin_type), excluded, clockMs, limit, perCoin, afterRank]);
+  const { rows } = await db.read<HolderRow>(`SELECT home_result.* FROM (${TOP_HOLDERS_SQL}) AS home_result`, [facts.map((row) => row.coin_type), excluded, clockMs, limit, perCoin, afterRank, portfolioNames]);
   const byCoin = new Map<string, HolderRow[]>();
   for (const row of rows) byCoin.set(row.coin_type, [...(byCoin.get(row.coin_type) ?? []), row]);
   return byCoin;
