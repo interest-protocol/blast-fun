@@ -29,7 +29,7 @@ test("connections render URL tabs, counts, paging, real search and no self-follo
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={{ ...profile, callsign: "nova" }} tab="followers" /><ProfileConnectionCounts profile={profile} own /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={{ ...profile, callsign: "nova" }} tab="followers" /><ProfileConnectionCounts profile={profile} /></SocialViewerProvider></QueryProvider>));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelector('nav a[aria-current="page"]')?.getAttribute("href"), "/@nova/followers");
   assert.ok(container.querySelector('a[href="/@kai/following"]'));
@@ -100,7 +100,7 @@ test("a gone account (not_found) hides cached public counts and rows", async (t)
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><ConnectionsView profile={profile} tab="followers" /><ProfileConnectionCounts profile={profile} own={false} /></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><ConnectionsView profile={profile} tab="followers" /><ProfileConnectionCounts profile={profile} /></QueryProvider>));
   await act(async () => settleQueries(client));
   assert.match(container.textContent!, /This account is gone/);
   assert.equal(container.querySelectorAll("li").length, 0);
@@ -280,7 +280,7 @@ test("unfollow retains its position, Undo performs a real request, failures keep
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={profile} tab="following" /><ProfileConnectionCounts profile={profile} own /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={profile} tab="following" /><ProfileConnectionCounts profile={profile} /></SocialViewerProvider></QueryProvider>));
   await act(async () => { await settleQueries(client); await new Promise((resolve) => setTimeout(resolve, 30)); });
   const originalRows = [...container.querySelectorAll("li")];
   const button = originalRows[0]!.querySelector("button")!;

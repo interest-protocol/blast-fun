@@ -120,7 +120,7 @@ function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
   own: boolean; loading: boolean; preview?: boolean; profile: ProfileScreenProfile; onPreview?: () => void;
 }>) {
   return <>
-    <ProfileConnectionCounts inline own={own} profile={profile} />
+    <ProfileConnectionCounts inline profile={profile} />
     {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
     {own && (loading || onPreview) ? <KitButton className={styles.desktopPreview} size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
   </>;

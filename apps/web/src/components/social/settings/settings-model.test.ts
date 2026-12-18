@@ -11,7 +11,6 @@ import {
 
 import {
   applyPatch,
-  COPY,
   isEmptyPatch,
   mergePatches,
   NOTIFICATION_ROWS,

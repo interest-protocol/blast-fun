@@ -15,7 +15,7 @@ import { useSocialViewer } from "../SignInGate";
 // The bot gate needs cookies; visitor reads explicitly request the public projection.
 const noToken = async () => null;
 
-function useConnectionAccess(callsign: string) {
+function useConnectionAccess() {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
   return {
@@ -26,7 +26,7 @@ function useConnectionAccess(callsign: string) {
 }
 
 export function useConnectionCounts(callsign: string) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign);
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   return useQuery({
     queryKey: queryKeys.me.connections.counts(callsign, scope), enabled, staleTime: VIEWER_STALE_MS,
     queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi({ getAccessToken, signal }, socialConnectionsPath(callsign), { method: "GET", headers: { "x-blast-public-view": scope === "visitor" ? "1" : "0" } }, socialConnectionCountsSchema)),
@@ -47,7 +47,7 @@ function connectionOptions(callsign: string, scope: string, getAccessToken: Retu
 }
 
 export function useConnections(callsign: string, tab: ConnectionTab, q: string) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign);
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   const client = useAppQueryClient();
   useEffect(() => {
     if (!enabled) return;
@@ -58,7 +58,7 @@ export function useConnections(callsign: string, tab: ConnectionTab, q: string) 
 }
 
 export function usePrefetchConnections(callsign: string) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign);
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   const client = useAppQueryClient();
   return (tab: ConnectionTab) => {
     if (enabled) void client.prefetchInfiniteQuery({ ...connectionOptions(callsign, scope, getAccessToken, tab, ""), pages: 1 });
