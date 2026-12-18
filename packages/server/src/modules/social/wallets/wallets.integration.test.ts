@@ -372,7 +372,7 @@ test("T-017-AC-1 (AC-015): challenge, then a personal-message signature, links t
 
 test("T-017-AC-2 (AC-016): a taken address is wallet_taken; a wrong, reused or expired signature links nothing", { skip }, () =>
   withDatabase(async ({ admin, clock, routes, me }) => {
-    // Taken through each source, before anything is signed.
+    // Taken through each source: answered once the address is proven, and like any other address until then.
     const memberWallet = signer(21).toSuiAddress();
     await admin.query(
       `INSERT INTO mission_control_account_wallets (wallet_id, profile_id, wallet_kind, sui_address, provider_wallet_reference, is_primary, verified_at)
@@ -386,9 +386,25 @@ test("T-017-AC-2 (AC-016): a taken address is wallet_taken; a wrong, reused or e
       "INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', now())",
       [novaProven, NOVA.id],
     );
-    for (const address of [memberWallet, embedded, novaProven]) {
-      await refusal(await routes.challenge.POST(...post("/api/social/me/wallets/challenge", KAI.did, { address })), 409, "wallet_taken");
+    const before = await proven(admin);
+    for (const [key, address] of [[24, signer(24).toSuiAddress()], [21, memberWallet], [22, embedded], [23, novaProven]] as const) {
+      await resetLimits(admin);
+      const unproven = await challenge(routes, KAI.did, address);
+      await refusal(
+        await routes.link.POST(...post("/api/social/me/wallets", KAI.did, linkBody(unproven, await signed(signer(32), unproven)))),
+        400,
+        "invalid_signature",
+      );
+      if (key === 24) continue;
+      const issuedTaken = await challenge(routes, KAI.did, address);
+      await refusal(
+        await routes.link.POST(...post("/api/social/me/wallets", KAI.did, linkBody(issuedTaken, await signed(signer(key), issuedTaken)))),
+        409,
+        "wallet_taken",
+      );
     }
+    assert.deepEqual(await proven(admin), before);
+    await resetLimits(admin);
     // Nova's own embedded wallet is hers: she may prove it (no duplicate source row is written).
     const ownEmbedded = await challenge(routes, NOVA.did, embedded);
     const ownLinked = await json<SocialWalletLinked>(
