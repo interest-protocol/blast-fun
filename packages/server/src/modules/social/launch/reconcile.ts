@@ -202,8 +202,8 @@ export type SupersededVerdict = LandedPlanRead | Readonly<{ status: "dead" }>;
 
 /**
  * Reads a superseded digest and, when the node has not seen it and the row is
- * still open, tries its fence (`walletPlanFailed`). The sweep and the
- * replacement cap's inline check both settle a row from this.
+ * still open, tries its fence (`walletPlanFailed`). The sweep settles a row
+ * from this.
  */
 export async function resolveSupersededPlan(client: SuiGrpcClient, row: SupersededPlanRow, signal: AbortSignal): Promise<SupersededVerdict> {
   const read = await readLandedPlan(client, row, signal);

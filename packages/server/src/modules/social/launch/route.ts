@@ -67,7 +67,7 @@ import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/cr
 import { CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import type { ReadPublishedLaunch, SupersededVerdict } from "@blast/server/modules/social/launch/reconcile.ts";
+import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchRulesForClient } from "./rules.ts";
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import {
@@ -109,10 +109,6 @@ import {
   type LaunchCoverChange,
   type LaunchDraftRow,
   type LaunchReplacement,
-  readOpenSupersededPlans,
-  settleSupersededPlan,
-  SUPERSEDED_OPEN_LIMIT,
-  type SupersededPlanRow,
 } from "@blast/server/modules/social/launch/store.ts";
 import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
@@ -141,12 +137,6 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** The launch's Meme type, read from the chain, or null when no such launch exists. */
   launchMemeType: (launchId: string) => Promise<string | null>;
   readPublishedLaunch: ReadPublishedLaunch;
-  /**
-   * Settles a superseded digest from the chain (`resolveSupersededPlan`). Used
-   * only when a draft step's open history is full: without it a full history
-   * refuses the replacement.
-   */
-  resolveSupersededPlan?: (row: SupersededPlanRow, signal: AbortSignal) => Promise<SupersededVerdict>;
   resolveCreatorX: (handle: string, signal: AbortSignal) => Promise<string | null>;
   canAssignCreatorX: (signal: AbortSignal) => Promise<boolean>;
   /** Pins all wallet gas references before any publication plan is returned. */
@@ -711,7 +701,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const creation = stored.publication.steps.create_launch ?? null;
     const status = creation ? await creationSpent(context, stored, creation) : null;
     if (creation && !status) return null;
-    if (status === "pending") await makeRoomForReplacement(context, stored.draftId, "create_launch");
     const changed = await context.transaction(
       (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp,
         status ? { status, firstBuy: current.first_buy } : undefined),
@@ -765,33 +754,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const status = await dependencies.publicationStatus(creation, publication.creator, accountKey, !needsDigest);
     if (status === "failed") return "failed";
     return !needsDigest && status === "pending" && publication.fee === "wallet" ? "pending" : null;
-  }
-
-  /**
-   * Before a pending plan is replaced: when the draft step's open history is
-   * full, settles what the chain can settle of it (8 s at most), so the store's
-   * cap refuses only a history that is still full. Any read that fails leaves
-   * its row open.
-   */
-  async function makeRoomForReplacement(context: Context, draftId: string, step: "publish_coin" | "create_launch"): Promise<void> {
-    const resolve = dependencies.resolveSupersededPlan;
-    if (!resolve) return;
-    const accountId = context.account!.account_id;
-    const open = await read(context, "social.launch_superseded", (db) => readOpenSupersededPlans(db, accountId, draftId, step));
-    if (open.length < SUPERSEDED_OPEN_LIMIT) return;
-    const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(8_000)]);
-    const verdicts = await Promise.all(open.map((row) => resolve(row, signal).catch(() => null)));
-    await context.transaction(async (social) => {
-      for (const [index, row] of open.entries()) {
-        const verdict = verdicts[index];
-        if (verdict) await settleSupersededPlan(social, row, verdict);
-      }
-    }, { label: "social.launch_superseded" });
-  }
-
-  /** `makeRoomForReplacement` for a publish: only a replaced plan that may still land takes a slot, and registration is never recorded. */
-  async function makeRoomForPlan(context: Context, draftId: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number], replaces: LaunchReplacement | null): Promise<void> {
-    if (replaces && replaces.reason !== "failed" && step !== "register_currency") await makeRoomForReplacement(context, draftId, step);
   }
 
   /**
@@ -1510,7 +1472,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const reusable = reusablePlan(retained, deployment, fingerprint);
         if (reusable) return context.json(reusable);
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
-        await makeRoomForPlan(context, row.draftId, step, retained.replaces);
         const held = await assertLaunchAffordable(context, draft, fundingRules, creator, fee, step, routing);
         const coin = await verifiedCoin(context, row, step, body.coin, creator);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;

@@ -92,11 +92,6 @@ Refusals:
     an X account.
   - `plan_already_built`: a plan built without quotes can no longer be
     replaced; ask again without quotes to get it.
-  - `replacement_limit`: the draft step already holds 16 replaced plans
-    that may still land (`social_launch_superseded_plans`), and none could be
-    proven dead, so a pending plan is not replaced. On a publish it carries
-    `plan`, the plan the draft still holds; on a first-buy save it carries
-    `field: "first_buy"` and the draft keeps its creation plan.
   - `not_owned`, with `field: "coin"`: the creator no longer holds the ticket
     or the sealed treasury cap.
 - `insufficient_gas` / `insufficient_first_buy` for a routed leg add:

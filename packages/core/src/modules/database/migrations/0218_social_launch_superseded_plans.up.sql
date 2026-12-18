@@ -12,6 +12,10 @@
 -- prove the bytes dead without them; `figures` are the amounts a later notice names. No foreign key
 -- on `draft_id`: a draft can be deleted, and its history must still name the account.
 --
+-- Recording never refuses a replacement: a coin can launch only once, whichever of its creations
+-- lands. Storage is bounded instead: past 256 open rows for a draft step the oldest goes, logged
+-- first, unless it is tied to a separate payment or was seen on chain.
+--
 -- `deployment_fingerprint` is nullable: plans stored before fingerprints were recorded carry none
 -- (`launchPublishPlanSchema` keeps it optional), and the backfill must not fail on them.
 -- `reason` `expired` is reserved for wallet bytes past their validity window; nothing writes it yet.
