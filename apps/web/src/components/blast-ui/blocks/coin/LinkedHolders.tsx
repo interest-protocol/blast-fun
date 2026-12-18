@@ -723,6 +723,17 @@ function LegItem({ leg, units, links, names, dev }: Readonly<{
 // A module constant: the React Compiler does not take bigint literals inside components.
 const NO_AMOUNT = 0n;
 
+/** Keys for a tie's transfers: two identical ones in a transaction get an occurrence count, so neither drops. */
+function legKeys(legs: readonly LinkLeg[]): readonly { leg: LinkLeg; key: string }[] {
+  const seen = new Map<string, number>();
+  return legs.map((leg) => {
+    const base = `${leg.checkpoint}:${leg.txSlot ?? leg.digest}:${leg.from}:${leg.to}:${leg.coinType}:${leg.amount}`;
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return { leg, key: nth === 0 ? base : `${base}#${nth}` };
+  });
+}
+
 /** One wallet in a weaker tie: its name, a Bundled tag and its share. */
 function TieMember({ member, holder, names, dev }: Readonly<{
   member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
@@ -759,7 +770,7 @@ function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Re
     {group.proofs.length > 0 ? <section className={styles.part} aria-label="Transfers">
       <h4 className={styles.partHead}>{group.proofs.length >= 10 ? "Examples" : "Transfers"}</h4>
       <ul className={styles.evidence}>
-        {group.proofs.map((leg) => <LegItem key={`${leg.checkpoint}:${leg.txSlot ?? leg.digest}:${leg.from}:${leg.to}:${leg.coinType}:${leg.amount}`} leg={leg} units={units} links={links} names={names} dev={dev} />)}
+        {legKeys(group.proofs).map(({ leg, key }) => <LegItem key={key} leg={leg} units={units} links={links} names={names} dev={dev} />)}
       </ul>
     </section> : null}
   </div>;
@@ -1006,10 +1017,6 @@ const NOTE = (links: CoinLinks, weaker = false) => links.balanceHistory === "non
     ? `Possibly related, not proof. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
     : `Possibly one owner, not proof. From transfers and gas payments among the top ${links.holders.length} holders.`;
 
-/**
- * What the side shows and how it returns: the open group, tie or wallet, found again in each refresh,
- * the list tab, and the row that takes focus back. Kept apart so the view stays a layout.
- */
 /** What the side has open, found again in each refresh, and which list and note it shows. */
 function opened(selection: LinkedSelection, shown: CoinLinks, placed: Placed, pickedList: ListTab | null) {
   // Cluster ids are per answer, so an open group is held by one of its wallets.
