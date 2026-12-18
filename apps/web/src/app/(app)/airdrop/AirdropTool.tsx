@@ -10,7 +10,6 @@ import { WalletRows } from "#web/components/blast-ui/blocks/airdrop/WalletRows.t
 import styles from "#web/components/blast-ui/blocks/airdrop/Airdrop.module.css";
 import { CoinFacts, type BalanceFact } from "#web/components/blast-ui/blocks/vesting/CoinFacts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, FileField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -137,9 +136,9 @@ function RecipientsSection({ form, fixRequest, onFix }: Readonly<{ form: Airdrop
         <span className={styles.listCount}>
           {count ? <span><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "wallet" : "wallets"}</span> : <span>Paste a list anywhere, or drop a CSV here.</span>}
           {parsed.issues.length ? (
-            <Button className={styles.fixChip} onClick={onFix} variant="ghost">
-              <AlertCircleIcon aria-hidden="true" />{parsed.issues.length.toLocaleString("en-US")} to fix
-            </Button>
+            <KitButton className={styles.fixChip} icon={<AlertCircleIcon aria-hidden="true" />} onClick={onFix} size="xs" type="button" variant="text">
+              {parsed.issues.length.toLocaleString("en-US")} to fix
+            </KitButton>
           ) : null}
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
@@ -254,7 +253,7 @@ function DraftAction({ form, goTo, dock }: Readonly<{ form: AirdropForm; goTo: (
         Send airdrop
       </KitButton>
       {reason && issue?.target ? (
-        <Button className={styles.reason} id={reasonId} onClick={() => goTo(issue.target!)} variant="ghost"><AlertCircleIcon aria-hidden="true" />{reason}</Button>
+        <KitButton className={styles.reason} icon={<AlertCircleIcon aria-hidden="true" />} id={reasonId} onClick={() => goTo(issue.target!)} start type="button" variant="text" wrap>{reason}</KitButton>
       ) : reason ? (
         <p className={styles.reason} id={reasonId}><AlertCircleIcon aria-hidden="true" />{reason}</p>
       ) : null}

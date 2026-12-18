@@ -37,26 +37,10 @@ export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
   const active = useActiveWallet();
-  const activeQuery = useActiveWalletQuery();
   const sender = active.wallet?.address ? normalizeSuiAddress(active.wallet.address) : null;
-  const privyMounted = usePrivySessionMounted();
-  const privy = useRef<PrivyCoinSigner | null>(null);
-  const onPrivy = useCallback((signer: PrivyCoinSigner | null) => {
-    privy.current = signer;
-  }, []);
-
-  const [coin, setCoin] = useState<WalletCoinView | null>(null);
-  const rows = useAirdropRows();
-  const decimals = coin?.metadataAvailable === false ? 0 : coin?.decimals ?? 0;
-  const sameAtoms = rows.mode === "same" ? sameAmountAtoms(rows.amount, decimals) : null;
-  // Before a coin is chosen an amount is only checked to be a positive number.
-  const rowDecimals = coin ? decimals : null;
-  const parsed = useMemo(() => parseRows(rows.rows, rows.mode, rowDecimals, sameAtoms), [rows.rows, rows.mode, rowDecimals, sameAtoms]);
-  const balance = useWalletCoinBalance(sender, coin?.coinType ?? "", !!coin);
-  const balanceAtoms = balance.status === "ready" ? balance.atoms : null;
-  const issue = draftIssue({ coinChosen: !!coin, mode: rows.mode, sameAtoms, list: parsed, balanceAtoms });
-  const total = totalAtoms(parsed.recipients);
-  const transactions = batchesOf(parsed.recipients).length;
+  const signing = useAirdropSigner();
+  const draft = useAirdropDraft(sender);
+  const { coin, decimals, parsed, issue, transactions } = draft;
 
   // A run kept on this device for the active wallet: resumed, or its result shown, before any new one.
   const [run, setRun] = useState<AirdropRun | null>(null);
@@ -73,18 +57,6 @@ export function useAirdrop(concurrency: number) {
 
   const estimate = useGasEstimate(sender, coin?.coinType ?? null, issue === null && !run ? parsed.recipients : null, transactions);
   const batches = useMemo(() => batchViews(run, phases), [run, phases]);
-
-  /** Signs with the wallet active now, read from the shared cache at each approval, never the one from when Send was pressed. */
-  async function sign(bytes: Uint8Array, owner: string): Promise<string> {
-    const current = queries.getQueryData(activeQuery.queryKey) ?? null;
-    if (!current?.address || normalizeSuiAddress(current.address) !== owner) throw new AirdropStopped(SWITCHED);
-    const signer = blastWalletSigner(current, (address) => privy.current?.signer(address) ?? null);
-    if (!signer || normalizeSuiAddress(signer.address) !== owner) throw new AirdropStopped(SWITCHED);
-    const signed = await signExactly(signer, bytes);
-    if (signed.status === "signed") return signed.signature;
-    if (signed.reason === "rejected") throw new AirdropStopped(DECLINED);
-    throw new AirdropStopped(signed.reason === "mismatch" ? "Your wallet changed the transaction, so it was not sent." : "Your wallet could not sign. Try again.");
-  }
 
   async function start() {
     if (running || !sender) return;
@@ -106,7 +78,7 @@ export function useAirdrop(concurrency: number) {
       setRun(current);
       return runAirdrop(current, {
         ...airdropChain(node(), owner, current.coinType),
-        sign: (bytes) => sign(bytes, owner),
+        sign: (bytes) => signing.sign(bytes, owner),
         save(next) {
           const kept = saveRun(next);
           // A wallet switched mid-run shows the new wallet's airdrop; this run still saves its own records.
@@ -132,28 +104,19 @@ export function useAirdrop(concurrency: number) {
     setRun(null);
     setPhases(new Map());
     setError(null);
-    rows.reset();
+    draft.rows.reset();
   }
 
   return {
+    ...draft,
     viewer,
     sender,
     walletKind: active.wallet?.signer ?? null,
     walletLoading: viewer.sessionPending || (viewer.signedIn && active.isPending),
-    coin,
     chooseCoin: (next: WalletCoinView) => {
-      setCoin(next);
+      draft.setCoin(next);
       setError(null);
     },
-    rows,
-    parsed,
-    sameAtoms,
-    decimals,
-    balance,
-    balanceAtoms,
-    issue,
-    total,
-    transactions,
     estimate,
     run,
     batches,
@@ -162,8 +125,69 @@ export function useAirdrop(concurrency: number) {
     start,
     clear,
     canClear: !!run && !running && run.sender === sender && !inFlight(run),
-    node: privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null,
+    node: signing.node,
   };
+}
+
+/** The coin, the wallet rows and what they add up to; nothing here reads the chain but the balance. */
+function useAirdropDraft(sender: string | null) {
+  const [coin, setCoin] = useState<WalletCoinView | null>(null);
+  const rows = useAirdropRows();
+  const decimals = coinDecimals(coin);
+  const sameAtoms = rows.mode === "same" ? sameAmountAtoms(rows.amount, decimals) : null;
+  // Before a coin is chosen an amount is only checked to be a positive number.
+  const rowDecimals = coin ? decimals : null;
+  const parsed = useMemo(() => parseRows(rows.rows, rows.mode, rowDecimals, sameAtoms), [rows.rows, rows.mode, rowDecimals, sameAtoms]);
+  const balance = useWalletCoinBalance(sender, coin?.coinType ?? "", !!coin);
+  const balanceAtoms = balance.status === "ready" ? balance.atoms : null;
+  return {
+    coin,
+    setCoin,
+    rows,
+    parsed,
+    sameAtoms,
+    decimals,
+    balance,
+    balanceAtoms,
+    issue: draftIssue({ coinChosen: !!coin, mode: rows.mode, sameAtoms, list: parsed, balanceAtoms }),
+    total: totalAtoms(parsed.recipients),
+    transactions: batchesOf(parsed.recipients).length,
+  };
+}
+
+function coinDecimals(coin: WalletCoinView | null): number {
+  if (!coin || coin.metadataAvailable === false) return 0;
+  return coin.decimals;
+}
+
+/**
+ * Signs with the wallet active now, read from the shared cache at each approval, never the one
+ * from when Send was pressed. `node` mounts the embedded-wallet bridge when a Privy session exists.
+ */
+function useAirdropSigner() {
+  const queries = useAppQueryClient();
+  const activeQuery = useActiveWalletQuery();
+  const privyMounted = usePrivySessionMounted();
+  const privy = useRef<PrivyCoinSigner | null>(null);
+  const onPrivy = useCallback((signer: PrivyCoinSigner | null) => {
+    privy.current = signer;
+  }, []);
+  async function sign(bytes: Uint8Array, owner: string): Promise<string> {
+    const current = queries.getQueryData(activeQuery.queryKey) ?? null;
+    if (!current?.address || normalizeSuiAddress(current.address) !== owner) throw new AirdropStopped(SWITCHED);
+    const signer = blastWalletSigner(current, (address) => privy.current?.signer(address) ?? null);
+    if (!signer || normalizeSuiAddress(signer.address) !== owner) throw new AirdropStopped(SWITCHED);
+    const signed = await signExactly(signer, bytes);
+    if (signed.status === "signed") return signed.signature;
+    throw new AirdropStopped(signFailure(signed.reason));
+  }
+  return { sign, node: privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null };
+}
+
+function signFailure(reason: string): string {
+  if (reason === "rejected") return DECLINED;
+  if (reason === "mismatch") return "Your wallet changed the transaction, so it was not sent.";
+  return "Your wallet could not sign. Try again.";
 }
 
 export type AirdropForm = ReturnType<typeof useAirdrop>;

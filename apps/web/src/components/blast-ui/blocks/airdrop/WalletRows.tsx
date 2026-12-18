@@ -51,43 +51,19 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
   undo?: string | null;
   fixRequest?: number;
 }>) {
-  const [page, setPage] = useState(0);
-  const [chosenView, setChosenView] = useState<RowsView>("added");
-  const [order, setOrder] = useState<readonly number[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [focus, setFocus] = useState<number | null>(null);
-  const [seenFix, setSeenFix] = useState(fixRequest);
-  const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
-  if (fixRequest !== seenFix) {
-    setSeenFix(fixRequest);
-    setChosenView("fix");
-    setQuery("");
-    setPage(0);
-    setFocus(rows.find((row) => issues.has(row.id))?.id ?? null);
-  }
-  // A view that no longer applies falls back by itself: the last row fixed, or amounts turned off.
-  const view: RowsView = (chosenView === "fix" && issues.size === 0) || (chosenView === "largest" && !amounts) ? "added" : chosenView;
-  const listed = listedRows(rows, issues, view, query, order);
-  const pages = Math.max(1, Math.ceil(listed.length / PAGE));
-  const shownPage = Math.min(page, pages - 1);
-  const shown = listed.slice(shownPage * PAGE, shownPage * PAGE + PAGE);
+  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest);
   const position = new Map(rows.map((row, at) => [row.id, at + 1]));
   const filled = rows.filter((row) => row.address || row.amount).length;
   const appendable = view === "added" && !query;
-
-  function choose(next: RowsView) {
-    setChosenView(next);
-    setOrder(next === "largest" ? largestFirst(rows) : null);
-    setPage(0);
-  }
   function add() {
     setFocus(handlers.onAdd());
     setPage(Math.floor(rows.length / PAGE));
   }
+  const lastPage = shownPage === pages - 1;
 
   return (
     <div className={styles.rows} data-amounts={amounts || undefined}>
-      <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={(next) => { setQuery(next); setPage(0); }} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
+      <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
       <div className={styles.rowHead} aria-hidden="true">
         <span className={styles.rowIndex}>#</span>
         <span>Wallet address</span>
@@ -107,7 +83,7 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
             placeholder={rows.length === 1 ? "Paste one wallet or a whole list" : "0x…"}
             onChange={handlers.onChange}
             onRemove={handlers.onRemove}
-            onEnter={() => { if (index === shown.length - 1 && appendable && shownPage === pages - 1) add(); }}
+            onEnter={() => { if (index === shown.length - 1 && appendable && lastPage) add(); }}
             onPaste={(event) => { if (handlers.onPaste(row.id, event.clipboardData.getData("text"))) event.preventDefault(); }}
           />
         ))}
@@ -126,6 +102,59 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
       </div>
     </div>
   );
+}
+
+/**
+ * Which rows show: the view, the search, the page, and the row to focus. A view that no longer
+ * applies falls back by itself (the last row fixed, or amounts turned off). `fixRequest` going
+ * up opens the rows to fix on the first of them.
+ */
+function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number) {
+  const [page, setPage] = useState(0);
+  const [chosenView, setChosenView] = useState<RowsView>("added");
+  const [order, setOrder] = useState<readonly number[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [focus, setFocus] = useState<number | null>(null);
+  const [seenFix, setSeenFix] = useState(fixRequest);
+  const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
+  if (fixRequest !== seenFix) {
+    setSeenFix(fixRequest);
+    setChosenView("fix");
+    setQuery("");
+    setPage(0);
+    setFocus(rows.find((row) => issues.has(row.id))?.id ?? null);
+  }
+  const view = viewThatApplies(chosenView, issues.size, amounts);
+  const listed = listedRows(rows, issues, view, query, order);
+  const pages = Math.max(1, Math.ceil(listed.length / PAGE));
+  const shownPage = Math.min(page, pages - 1);
+  return {
+    view,
+    query,
+    issues,
+    listed,
+    shown: listed.slice(shownPage * PAGE, shownPage * PAGE + PAGE),
+    shownPage,
+    pages,
+    focus,
+    setFocus,
+    setPage,
+    setQuery(next: string) {
+      setQuery(next);
+      setPage(0);
+    },
+    choose(next: RowsView) {
+      setChosenView(next);
+      setOrder(next === "largest" ? largestFirst(rows) : null);
+      setPage(0);
+    },
+  };
+}
+
+function viewThatApplies(chosen: RowsView, issues: number, amounts: boolean): RowsView {
+  if (chosen === "fix" && issues === 0) return "added";
+  if (chosen === "largest" && !amounts) return "added";
+  return chosen;
 }
 
 function RowTools({ search, query, onQuery, amounts, fixCount, view, onView }: Readonly<{
@@ -190,23 +219,15 @@ function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholde
   onEnter: () => void;
   onPaste: (event: ClipboardEvent<HTMLInputElement>) => void;
 }>) {
-  // A phone field shows about 13 characters, so a resting address reads as its start and end, like a byline.
   const phone = usePhoneLayout();
   const [editing, setEditing] = useState<"clean" | "typed" | null>(null);
-  // A row being typed into keeps its note to itself until the trader moves on, so rows below never jump.
-  const shownNote = editing === "typed" && note?.kind === "issue" ? undefined : note;
-  const noteId = shownNote ? `airdrop-row-${row.id}-note` : undefined;
-  const invalid = shownNote?.kind === "issue" ? shownNote.field ?? "address" : null;
-  const resting = phone && !editing && row.address.length > 16 ? `${row.address.slice(0, 6)}…${row.address.slice(-6)}` : row.address;
+  const { shownNote, noteId, invalid } = noteState(row.id, note, editing === "typed");
+  const resting = phone && !editing ? shortAddress(row.address) : row.address;
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     onEnter();
   }
-  const decimal = decimalFieldProps((amount) => {
-    setEditing("typed");
-    onChange(row.id, { amount });
-  });
   return (
     <li className={styles.row} data-issue={invalid ?? undefined} onBlur={() => setEditing(null)} onFocus={() => setEditing((state) => state ?? "clean")}>
       <span className={styles.rowIndex} aria-hidden="true">{number}</span>
@@ -231,23 +252,18 @@ function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholde
         value={resting}
       />
       {amounts ? (
-        <TextField
-          aria-describedby={noteId}
-          aria-invalid={invalid === "amount" || undefined}
-          aria-label={`Amount ${number}${unit ? ` in ${unit}` : ""}`}
-          autoComplete="off"
-          className={styles.rowAmount}
+        <RowAmount
+          describedBy={noteId}
           disabled={disabled}
-          inputMode="decimal"
-          onKeyDown={keyDown}
-          placeholder="0"
-          value={row.amount}
-          {...decimal}
-          // A list pasted here fills rows like one pasted into an address; a lone amount is the field's.
-          onPaste={(event) => {
-            onPaste(event);
-            if (!event.defaultPrevented) decimal.onPaste(event);
+          invalid={invalid === "amount"}
+          label={`Amount ${number}${unit ? ` in ${unit}` : ""}`}
+          onAmount={(amount) => {
+            setEditing("typed");
+            onChange(row.id, { amount });
           }}
+          onKeyDown={keyDown}
+          onPaste={onPaste}
+          value={row.amount}
         />
       ) : null}
       <IconButton aria-label={`Remove wallet ${number}`} disabled={disabled} hit onClick={() => onRemove(row.id)} size="sm" tone="muted">
@@ -260,5 +276,50 @@ function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholde
         </p>
       ) : null}
     </li>
+  );
+}
+
+/** A row being typed into keeps its problem to itself until the trader moves on, so rows below never jump. */
+function noteState(id: number, note: WalletRowNote | undefined, typing: boolean) {
+  const shownNote = typing && note?.kind === "issue" ? undefined : note;
+  const invalid = shownNote?.kind === "issue" ? shownNote.field ?? "address" : null;
+  return { shownNote, noteId: shownNote ? `airdrop-row-${id}-note` : undefined, invalid };
+}
+
+/** A phone field shows about 13 characters, so a resting address reads as its start and end, like a byline. */
+function shortAddress(address: string): string {
+  return address.length > 16 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address;
+}
+
+function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onKeyDown, onPaste }: Readonly<{
+  value: string;
+  label: string;
+  describedBy: string | undefined;
+  invalid: boolean;
+  disabled: boolean;
+  onAmount: (amount: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onPaste: (event: ClipboardEvent<HTMLInputElement>) => void;
+}>) {
+  const decimal = decimalFieldProps(onAmount);
+  return (
+    <TextField
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
+      aria-label={label}
+      autoComplete="off"
+      className={styles.rowAmount}
+      disabled={disabled}
+      inputMode="decimal"
+      onKeyDown={onKeyDown}
+      placeholder="0"
+      value={value}
+      {...decimal}
+      // A list pasted here fills rows like one pasted into an address; a lone amount is the field's.
+      onPaste={(event) => {
+        onPaste(event);
+        if (!event.defaultPrevented) decimal.onPaste(event);
+      }}
+    />
   );
 }
