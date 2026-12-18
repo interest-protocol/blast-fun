@@ -133,7 +133,9 @@ export async function quickBaseRoute(kit: TradeKit, buy: RowBuy, wallet: Wallet,
   const baseType = otherBase(buy);
   const baseSymbol = buy.pay === "sui" ? "USDC" : "SUI";
   // Buying the other base coin itself: paying with it would be a swap into itself.
-  if (sameCoinType(buy.action.coin.coin_type, baseType)) return { kind: "failed", message: `Not enough ${buy.pill.coin} for ${buy.amount} ${buy.pill.coin}. Nothing was sent.` };
+  if (sameCoinType(buy.action.coin.coin_type, baseType)) {
+    return { kind: "failed", message: wallet.quick ? shortText(wallet.quick, wallet.want) : `Not enough ${buy.pill.coin} for ${buy.amount} ${buy.pill.coin}. Nothing was sent.` };
+  }
   const base = wallet.coins.find((coin) => sameCoinType(coin.coinType, baseType)) ?? null;
   const cost = await routerQuickCost(kit, buy, wallet.want);
   if (base && cost !== null && cost <= spendableAtoms(base)) return { kind: "base", coin: base, atoms: cost };
@@ -170,6 +172,8 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
   const tolerance = homeSlippage(buy.action.slippageBps);
   const slippage = Math.max(1, Math.floor(tolerance / 2));
   // Ranking needs the amount in dollars; with no wallet price for SUI, the router's price stands in.
+  // That one sizing quote only ranks candidates and never sizes a payment, so it sits outside the
+  // two-quote budget below.
   const known = quickUsd(buy, wallet, null);
   const need = quickNeed(buy, wallet, known ?? quickUsd(buy, wallet, routerSuiUsd(buy, wallet.want, await routerQuickCost(kit, buy, wallet.want))));
   const quoteType = normalizeStructTag(launch.quoteType);
