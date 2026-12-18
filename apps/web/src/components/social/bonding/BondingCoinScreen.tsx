@@ -20,7 +20,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -35,6 +35,7 @@ import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coi
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useCoinTabTitle } from "#web/modules/launchpad-coin/use-coin-tab-title.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
@@ -318,6 +319,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const last = useLastPrice(price);
   const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
+  useCoinTabTitle(units?.symbol, capUsd);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
@@ -542,9 +544,9 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
-  const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
+  const amount = (n: bigint) => <CopyValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
-  </InspectValue>;
+  </CopyValue>;
   return <Card title="Tokenomics">
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
@@ -1334,9 +1336,9 @@ function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ mark
   if (totalSupplyAtoms !== undefined) {
     const supply = BigInt(totalSupplyAtoms);
     tabs.push({ value: "supply", label: "Supply", panel: <Card title="Supply"><dl className={styles.facts}>
-      <Fact label="Total supply"><InspectValue value={atomsGrouped(supply, decimals) + " " + symbol} label="full token amount">
+      <Fact label="Total supply"><CopyValue value={atomsGrouped(supply, decimals) + " " + symbol} label="token amount">
         <span className={styles.supplyAmount}>{compactTradeValue({ n: supply, scale: decimals }, symbol)}</span>
-      </InspectValue></Fact>
+      </CopyValue></Fact>
     </dl></Card> });
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",

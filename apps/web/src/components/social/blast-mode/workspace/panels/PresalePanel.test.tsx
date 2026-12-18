@@ -239,7 +239,7 @@ test("a wallet at its cap sees the reason and sale facts while its draft is kept
 test("presale tabs and remount preserve the exact independent draft and one explicit Commit reaches the shell once", async () => {
   const subject = await mount();
   try {
-    assert.ok(document.querySelector('[aria-label^="Inspect full Funding target:"]'));
+    assert.ok(document.querySelector('[aria-label^="Copy full Funding target:"]'));
     assert.ok(document.querySelector('[aria-label*="0.000111111111111111"]'));
     const before = subject.store.getSnapshot().panels.A!.coin;
     // Blast mode's presale views are a fixed pair: Sale and Backers.
@@ -387,7 +387,7 @@ test("read failures and unavailable metadata retain the record and retry without
       viewer: async () => presaleViewer,
     });
     await subject.render();
-    assert.ok(document.querySelector('[aria-label^="Inspect full Funding target:"]'));
+    assert.ok(document.querySelector('[aria-label^="Copy full Funding target:"]'));
     assert.equal(
       subject.store.getSnapshot().panels.A!.presale.commitment.amount,
       "123.450001",
@@ -816,7 +816,7 @@ test("the Sale line labels UTC with zero and nonzero milliseconds while preservi
       assert.equal(closing.textContent, "20 Oct ’26");
       assert.equal(
         closing.closest("[aria-label]")!.getAttribute("aria-label"),
-        `Inspect full scheduled closing time: ${visible}`,
+        `Copy full scheduled closing time: ${visible}`,
       );
       assert.equal(document.querySelectorAll("time").length, 1);
       assert.equal(subject.sends.length, 0);
@@ -878,13 +878,13 @@ test("presale header distinguishes a known commitment, confirmed zero, pending a
   const header = () => document.querySelector('header')!;
   try {
     assert.match(header().textContent!, /Your commitment · all wallets/);
-    assert.ok(header().querySelector('[aria-label^="Inspect full Your commitment across linked wallets:"]'));
+    assert.ok(header().querySelector('[aria-label^="Copy full Your commitment across linked wallets:"]'));
     assert.doesNotMatch(header().textContent!, /Current PnL/);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
-    assert.equal(header().querySelector('[aria-label^="Inspect full Your commitment across linked wallets:"]'), null);
+    assert.equal(header().querySelector('[aria-label^="Copy full Your commitment across linked wallets:"]'), null);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "shown"); notifyShellPrefs(); });
     subject.setReads({ detail: async () => presaleDetail(), viewer: async () => ({ ...presaleViewer, mine: null }) }); await subject.render();
-    assert.ok(header().querySelector('[aria-label^="Inspect full Your commitment across linked wallets: 0 "]'));
+    assert.ok(header().querySelector('[aria-label^="Copy full Your commitment across linked wallets: 0 "]'));
     subject.setReads({ detail: async () => presaleDetail(), viewer: async () => new Promise<never>(() => {}) }); await subject.render();
     assert.ok(header().querySelector('[aria-label="Loading your commitment"]'));
     subject.setReads({ detail: async () => presaleDetail(), viewer: async () => { throw new Error("unavailable"); } }); await subject.render();
@@ -911,13 +911,13 @@ test("closed presales retain the entered draft without presenting a new commitme
       assert.match(document.body.textContent!, /Your participation in KSTL/);
       if (phase === "cancelled") {
         assert.match(document.body.textContent!, /scheduled close/);
-        assert.equal(document.querySelector('[aria-label^="Inspect full closing time:"]'), null);
+        assert.equal(document.querySelector('[aria-label^="Copy full closing time:"]'), null);
       }
     }
     const ended = presaleDetail("cancelled");
     subject.setReads({ detail: async () => ({ ...ended, presale: { ...ended.presale, ended_ms: Date.now() - 60_000 } }), viewer: async () => presaleViewer });
     await subject.render();
-    assert.ok(document.querySelector('[aria-label^="Inspect full closing time:"]'));
+    assert.ok(document.querySelector('[aria-label^="Copy full closing time:"]'));
     assert.doesNotMatch(document.body.textContent!, /scheduled close/);
   } finally { await subject.close(); }
 });

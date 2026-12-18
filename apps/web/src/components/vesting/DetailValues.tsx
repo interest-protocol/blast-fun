@@ -4,7 +4,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import {
   compactAmount,
   exactAmount,
@@ -42,9 +42,9 @@ export function TokenAmount({
   return short === exact ? (
     text
   ) : (
-    <InspectValue value={`${exact} ${symbol}`} label={label}>
+    <CopyValue value={`${exact} ${symbol}`} label={label}>
       {text}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -76,9 +76,9 @@ export function Identifier({
     : `${value.slice(0, 8)}…${value.slice(-6)}`;
   return (
     <span className={styles.identifier} data-coin-type={value.includes("::") || undefined}>
-      <InspectValue value={value} label={label}>
+      <CopyValue value={value} label={label}>
         <span className={styles.shortIdentifier}>{short}</span>
-      </InspectValue>
+      </CopyValue>
       {isWallet && !compact ? <small>Your wallet</small> : null}
       <CopyButton
         size="md"

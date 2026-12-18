@@ -223,7 +223,7 @@ test("the same launch URL renders every lifecycle as one page", async () => {
   }
   const meta = await generateMetadata(params(COIN_FIXTURE.launchId));
   const canonical = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
-  assert.equal(meta.title, "Froggy (FROGGY)");
+  assert.deepEqual(meta.title, { absolute: "FROGGY | Blast" });
   assert.equal(meta.alternates?.canonical, canonical);
   assert.equal(meta.openGraph?.title, "Froggy (FROGGY)");
   assert.equal(meta.openGraph?.url, `https://www.blast.fun${canonical}`);
@@ -342,7 +342,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
   try {
     const input = params(encodeURIComponent(coinType));
     const dom = await settledMarkup(await CoinPage(input));
-    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
+    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Copy the full name");
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     // How Blast built the coin is not something a trader decides on: no version badge.
     assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
@@ -362,7 +362,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     ]);
     assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
     assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");
-    assert.equal((await generateMetadata(input)).title, "OurBlastBot (BLAST)");
+    assert.deepEqual((await generateMetadata(input)).title, { absolute: "BLAST | Blast" });
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
     else process.env.BLAST_TRADING_ENABLED = previous;
@@ -414,7 +414,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
     assert.ok(badge, name);
     const displayName = name.toLowerCase() === symbol.toLowerCase() ? "" : name;
     // Static markup includes both responsive labels; the accessible identity is shared.
-    if (displayName) assert.equal(heading.querySelector("button")?.getAttribute("aria-label"), `$${symbol}. ${name}. Show the full name`);
+    if (displayName) assert.equal(heading.querySelector("button")?.getAttribute("aria-label"), `$${symbol}. ${name}. Copy the full name`);
     else assert.equal(heading.textContent, `$${symbol}${badge.textContent}`);
     assert.equal(heading.querySelector(".ticker")?.textContent, `$${symbol}`);
     assert.doesNotMatch(heading.textContent ?? "", /V1/);

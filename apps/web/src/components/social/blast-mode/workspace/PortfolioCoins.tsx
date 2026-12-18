@@ -16,7 +16,7 @@ import { exactDecimal, atLeastPow10 } from "@blast/core/web/exact-amount.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { HoldingRowsSkeleton } from "./HoldingRowsSkeleton";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { AccessTokenSource } from "../../social-fetch";
 import { portfolioCoinsQuery, portfolioQuery } from "../../queries";
@@ -181,8 +181,8 @@ function PortfolioCoinFigures({ coin, canonical, quickTrade, pnl, pnlLoading }: 
   return <>
     <span className={styles.tile}><CoinMark coin={{ key: coinType, coinType, symbol: coin.symbol, iconUrl: coin.icon_url ?? null, round: true }} size={28} /></span>
     <span className={clsx(styles.text, portfolioStyles.holdingText)}>
-      <span className={styles.t1}><InspectValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={clsx("ticker", portfolioStyles.holdingTicker)}>{coin.symbol}</strong></InspectValue><CoinIdentityMarks coinName={coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} /></span>
-      <span className={clsx(styles.t2, portfolioStyles.balance)}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${coin.symbol} balance`} value={amount}>{(coin.decimals == null ? null : compactFigure(coin.balance, coin.decimals)) ?? walletAmount(coin.balance, coin.decimals)}</InspectValue>}</span>
+      <span className={styles.t1}><CopyValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={clsx("ticker", portfolioStyles.holdingTicker)}>{coin.symbol}</strong></CopyValue><CoinIdentityMarks coinName={coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} /></span>
+      <span className={clsx(styles.t2, portfolioStyles.balance)}>{hidden ? HIDDEN_AMOUNT : <CopyValue label={`${coin.symbol} balance`} value={amount}>{(coin.decimals == null ? null : compactFigure(coin.balance, coin.decimals)) ?? walletAmount(coin.balance, coin.decimals)}</CopyValue>}</span>
     </span>
     <span className={clsx(styles.figs, portfolioStyles.holdingFigures)}>
       <span className={styles.figTop}><PortfolioCoinValue coin={coin} hidden={hidden} /></span>
@@ -232,7 +232,7 @@ function PortfolioCoinValue({ coin, hidden }: Readonly<{ coin: Holding; hidden: 
   if (coin.value_usd === null) return null;
   const exact = coin.value_usd_exact ?? coin.value_usd;
   const display = holdingValueLabel(exact);
-  return <InspectValue label={`${coin.symbol} USD value`} value={`$${exact}`}>{display}</InspectValue>;
+  return <CopyValue label={`${coin.symbol} USD value`} value={`$${exact}`}>{display}</CopyValue>;
 }
 
 function holdingValueLabel(exact: string): string {
@@ -249,7 +249,7 @@ function PortfolioPnl({ value, hidden, loading }: Readonly<{ value: CostBasisFig
   if (hidden) return <span className={portfolioStyles.pnl}><span>PnL </span><span className={portfolioStyles.pnlUnavailable}>{HIDDEN_AMOUNT}</span></span>;
   if (!pnl || !exact) return null;
   return <span className={portfolioStyles.pnl}><span>PnL </span>
-    <span className={portfolioStyles.pnlAmount} data-tone={pnl.tone}><InspectValue label="unrealized PnL amount" value={exact.amount}>{pnl.amount}</InspectValue></span>
-    {pnl.percent && exact.percent && <span className={portfolioStyles.pnlPercent} data-tone={pnl.tone}><InspectValue label="unrealized PnL return" value={exact.percent}>{pnl.percent}</InspectValue></span>}
+    <span className={portfolioStyles.pnlAmount} data-tone={pnl.tone}><CopyValue label="unrealized PnL amount" value={exact.amount}>{pnl.amount}</CopyValue></span>
+    {pnl.percent && exact.percent && <span className={portfolioStyles.pnlPercent} data-tone={pnl.tone}><CopyValue label="unrealized PnL return" value={exact.percent}>{pnl.percent}</CopyValue></span>}
   </span>;
 }
