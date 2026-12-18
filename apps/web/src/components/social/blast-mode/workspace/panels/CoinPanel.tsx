@@ -31,7 +31,7 @@ import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-format.ts";
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { OnlySmallTrades, SmallTradesEmpty, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
 import { SMALL_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
@@ -557,7 +557,7 @@ function TradeRow({
         {event.quote === null ? "—" : hidden ? "••••" : <TradeAmount quote={event.quote} quantity={quantity} />}
       </span>
       <time className={styles.when} dateTime={at}>
-        <InspectValue value={at} label="activity time">{ago(event.occurred_at_ms, nowMs)}</InspectValue>
+        <CopyValue value={at} label="activity time">{ago(event.occurred_at_ms, nowMs)}</CopyValue>
       </time>
     </li>
   );
@@ -570,7 +570,7 @@ function TradeAmount({ quote, quantity }: Readonly<{ quote: NonNullable<HomeEven
   const amount = parsed ? `${groupedExact(parsed, parsed.scale)} ${symbol}` : `${quote.atoms} ${symbol} atoms`;
   const figure = compactFigure(quote.atoms, quote.quote_decimals);
   return (
-    <InspectValue
+    <CopyValue
       value={`${amount}${quote.usd == null ? " · USD unavailable" : ` · $${quote.usd}`}${quantity ? ` · ${quantity}` : ""}`}
       label="activity amount"
     >
@@ -582,7 +582,7 @@ function TradeAmount({ quote, quantity }: Readonly<{ quote: NonNullable<HomeEven
           {figure === null ? `${quote.atoms} atoms` : `${figure} ${symbol}`}
         </>
       )}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -750,10 +750,10 @@ function QuotePrice({ quote, hidden }: Readonly<{ quote: CurveQuotePrice; hidden
   const unit = <span className={styles.priceNote}>{quote.symbol}</span>;
   if (hidden) return <span><Figure className={styles.priceFigure} text="••••" />{unit}</span>;
   return (
-    <InspectValue value={`${quote.price} ${quote.symbol}`} label={`Bonding curve price in ${quote.symbol} (no USD price) · ${checkedTime(quote.checkedAt)}`}>
+    <CopyValue value={`${quote.price} ${quote.symbol}`} label={`price in ${quote.symbol}`} description={`Bonding curve price, no USD price · ${checkedTime(quote.checkedAt)}`}>
       <Figure className={styles.priceFigure} text={readablePrice(quote.price)} />
       {unit}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -852,7 +852,7 @@ function HolderCount({ checkedAt, coin, facts, waiting, hidden }: FactProps & Re
   if (hidden) return "••••";
   const observed = coin?.holders != null ? (coin.holders_read_ms ?? checkedAt) : (facts?.checkedAt ?? null);
   const change = coin?.holders_as_of_ms == null ? "" : ` Last count change: ${new Date(coin.holders_as_of_ms).toISOString()}`;
-  return <InspectValue label={`holder count observation · ${checkedTime(observed)}`} value={`${holders.toLocaleString("en-US")} holders.${change}`}>{compactFigure(String(holders), 0)}</InspectValue>;
+  return <CopyValue label="holder count" description={checkedTime(observed)} value={`${holders.toLocaleString("en-US")} holders.${change}`}>{compactFigure(String(holders), 0)}</CopyValue>;
 }
 
 function HolderRefresh({ label, onRefresh }: Readonly<{ label: string; onRefresh: () => void }>) {
@@ -891,9 +891,9 @@ function ObservedPrice({ checkedAt, observedAt, price, loading, hidden, failed =
   if (price == null) return failed ? <span className={styles.priceUnavailable} role="alert">USD price could not load</span> : null;
   if (hidden) return <Figure className={styles.priceFigure} text="••••" />;
   return (
-    <InspectValue value={price} label={`observed USD price${observedAt == null ? "" : ` · Last observation ${new Date(observedAt).toISOString()}`} · ${checkedTime(checkedAt)}`}>
+    <CopyValue value={price} label="USD price" description={`${observedAt == null ? "" : `Last observation ${new Date(observedAt).toISOString()} · `}${checkedTime(checkedAt)}`}>
       <Figure className={styles.priceFigure} text={readableUsdPrice(price)} />
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -906,9 +906,9 @@ function ObservedFdv({ value, loading, hidden, label = "FDV" }: Readonly<{ value
   if (value == null) return null;
   if (hidden) return "••••";
   return (
-    <InspectValue value={`$${value}`} label={label}>
+    <CopyValue value={`$${value}`} label={label}>
       ${Number(value).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -1160,7 +1160,7 @@ function CoinBoardIdentity({ coin, asset, socials }: Readonly<{ coin: CoinRecord
         <span className={focusStyles.coinMeta}>
           <CoinBoardVenue coin={coin} sale={!!sale} />
           {asset.network !== "mainnet" && <strong>{asset.network}</strong>}
-          <InspectValue label={`coin type on Sui ${asset.network}`} value={asset.coin_type}><span className={focusStyles.address}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</span></InspectValue>
+          <CopyValue label={`coin type on Sui ${asset.network}`} value={asset.coin_type}><span className={focusStyles.address}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</span></CopyValue>
           <CopyButton key={asset.coin_type} className={focusStyles.copy} label={`Copy ${label} coin address`} onCopy={async () => { await navigator.clipboard.writeText(asset.coin_type); return true; }} />
         </span>
       </span>

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { Collapse } from "../../Collapse.tsx";
-import { InspectValue } from "../../InspectValue.tsx";
+import { CopyValue } from "../../kit/CopyValue.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import styles from "./CoinQuote.module.css";
 
@@ -27,9 +27,9 @@ function Fact({ label, children, tone }: Readonly<{
 
 function InspectFact({ label, value }: Readonly<{ label: string; value: string | null }>) {
   return <Fact label={label}>
-    {value && <InspectValue value={value} label={label}>
+    {value && <CopyValue value={value} label={label}>
       <span className={styles.singleLine}>{value}</span>
-    </InspectValue>}
+    </CopyValue>}
   </Fact>;
 }
 
@@ -58,9 +58,9 @@ export function CoinQuote({ id, facts, open, onOpenChange, notice, alert = false
   return <>
     <dl id={id} className={styles.facts} aria-label="Trade costs">
       <Fact label="Minimum received">
-        {minimum && <InspectValue value={minimum.exact} label="minimum received">
+        {minimum && <CopyValue value={minimum.exact} label="minimum received">
           <span className={styles.minimum}>{minimum.text}</span>
-        </InspectValue>}
+        </CopyValue>}
       </Fact>
       <Fact label={feeLabel}>{blastFee}</Fact>
       <Fact label="Network fee">{network}</Fact>

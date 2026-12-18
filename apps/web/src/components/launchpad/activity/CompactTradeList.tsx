@@ -18,7 +18,7 @@ import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
@@ -396,11 +396,10 @@ function MarketAge({ at }: Readonly<{ at: number }>) {
 function InlineTradeRow({
   side, trader, profile, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
 }: RowProps) {
-  const onInspect = useTradeInspector();
   return <li className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <span className={styles.tradeType}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>{" · "}
-      <TradeAge at={timestampMs} onInspect={onInspect} />
+      <TradeAge at={timestampMs} />
     </span>
     <span className={styles.trader}>
       <TraderAvatar profile={profile} wallet={wallet} />
@@ -416,10 +415,10 @@ function InlineTradeRow({
 }
 
 /** The only part of a row that redraws each second: one shared clock serves every row's age. */
-function TradeAge({ at, onInspect }: Readonly<{ at: number; onInspect: (open: boolean) => void }>) {
+function TradeAge({ at }: Readonly<{ at: number }>) {
   const now = useCommitClock();
   const age = now === 0 ? undefined : bxAgo(at, now);
-  return <DateStamp at={at} label="trade time" displayText={age} triggerLabel={tradeTimeButtonLabel(age)} onInspect={onInspect} />;
+  return <DateStamp at={at} label="trade time" displayText={age} triggerLabel={tradeTimeButtonLabel(age)} />;
 }
 
 const ageUnits: Partial<Record<string, string>> = { s: "second", m: "minute", h: "hour", d: "day", y: "year" };
@@ -434,11 +433,10 @@ function tradeTimeButtonLabel(age?: string) {
 const ZERO_ATOMS = 0n;
 const DECIMAL_BASE = 10n;
 
-export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark, onInspect }: Readonly<{
+export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark }: Readonly<{
   amount?: bigint; decimals: number | null; symbol: string; coinType?: string | null; iconUrl?: string | null;
   fee?: bigint;
   compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
-  onInspect?: (open: boolean) => void;
 }>) {
   if (amount == null || decimals === null) return <span className={styles.muted}>{NO_VALUE}</span>;
   const sign = amount < ZERO_ATOMS ? "−" : signed && amount > ZERO_ATOMS ? "+" : "";
@@ -446,12 +444,10 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
   const millions = compact && magnitude >= DECIMAL_BASE ** BigInt(decimals + 6);
   const display = millions ? `${formatAmountShort(magnitude, decimals + 6)}M` : formatAmountShort(magnitude, decimals);
   return (
-    <InspectValue
+    <CopyValue
       value={`${sign}${atomsGrouped(magnitude, decimals)} ${symbol}`}
       label={`${symbol} amount`}
       description={fee === undefined ? undefined : `Trade fee · ${atomsGrouped(fee, decimals)} ${symbol}`}
-      openOnHover={fee !== undefined}
-      onOpenChange={onInspect}
     >
       {iconOnly ? (
         <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
@@ -461,6 +457,6 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
           <span>{sign}{display}{"\u00a0"}<Ticker symbol={symbol} bare /></span>
         </span>
       )}
-    </InspectValue>
+    </CopyValue>
   );
 }

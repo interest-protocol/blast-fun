@@ -12,6 +12,7 @@ import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
 import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
+import dateStamp from "#web/components/blast-ui/DateStamp.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import feedbackSheet from "#web/components/blast-ui/FeedbackSheet.example.tsx";
@@ -40,6 +41,7 @@ import kitCheckboxInput from "#web/components/blast-ui/kit/CheckboxInput.example
 import kitChip from "#web/components/blast-ui/kit/Chip.example.tsx";
 import kitCopyControl from "#web/components/blast-ui/kit/CopyControl.example.tsx";
 import kitCopyName from "#web/components/blast-ui/kit/CopyName.example.tsx";
+import kitCopyValue from "#web/components/blast-ui/kit/CopyValue.example.tsx";
 import kitDelta from "#web/components/blast-ui/kit/Delta.example.tsx";
 import kitDisclosureButton from "#web/components/blast-ui/kit/DisclosureButton.example.tsx";
 import kitField from "#web/components/blast-ui/kit/Field.example.tsx";
@@ -227,6 +229,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(copyAddress, { component: "CopyAddress", path: "src/components/blast-ui/CopyAddress.tsx", layer: 2 }),
   ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
+  ...withSource(dateStamp, { component: "DateStamp", path: "src/components/blast-ui/DateStamp.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(feedbackSheet, { component: "FeedbackSheet", path: "src/components/blast-ui/FeedbackSheet.tsx", layer: 2 }),
@@ -255,6 +258,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitChip, { component: "Chip", path: "src/components/blast-ui/kit/Chip.tsx", layer: 2 }),
   ...withSource(kitCopyControl, { component: "CopyControl", path: "src/components/blast-ui/kit/CopyControl.tsx", layer: 2 }),
   ...withSource(kitCopyName, { component: "CopyName", path: "src/components/blast-ui/kit/CopyName.tsx", layer: 2 }),
+  ...withSource(kitCopyValue, { component: "CopyValue", path: "src/components/blast-ui/kit/CopyValue.tsx", layer: 2 }),
   ...withSource(kitDelta, { component: "Delta", path: "src/components/blast-ui/kit/Delta.tsx", layer: 2 }),
   ...withSource(kitDisclosureButton, { component: "DisclosureButton", path: "src/components/blast-ui/kit/DisclosureButton.tsx", layer: 2 }),
   ...withSource(kitField, { component: "Field", path: "src/components/blast-ui/kit/Field.tsx", layer: 2 }),

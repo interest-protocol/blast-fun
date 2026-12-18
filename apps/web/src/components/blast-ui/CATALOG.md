@@ -142,6 +142,19 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | `copy-button` | Copy buttons: address, link and chip | both |
 | `copy-glyph` | Copy glyph before and after, with its status | both |
 
+### DateStamp
+
+[DateStamp.tsx](DateStamp.tsx) · examples [DateStamp.example.tsx](DateStamp.example.tsx) · `/dev/ui#DateStamp`
+
+A compact date or time label; hover shows the exact UTC timestamp and a press copies it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `date-stamp-copy` | Short date: hover shows the exact UTC time, a press copies it | both |
+| `date-stamp-clock` | Date with time of day | both |
+| `date-stamp-plain` | Inside another control | both |
+| `date-stamp-missing` | No date | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
@@ -510,6 +523,17 @@ A name that is a wallet (a thesis author with no profile): the short address rea
 | Example | Title | Frame |
 | --- | --- | --- |
 | `copy-name` | A wallet as a name, beside a plain name | both |
+
+### CopyValue
+
+[kit/CopyValue.tsx](kit/CopyValue.tsx) · examples [kit/CopyValue.example.tsx](kit/CopyValue.example.tsx) · `/dev/ui#kit/CopyValue`
+
+A short figure that shows its full value on hover and copies it in one press; the toast repeats the full value.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-value-balance` | Short balance: hover shows the exact value, a press copies it | both |
+| `copy-value-address` | Short address with a note | both |
 
 ### Delta
 
@@ -991,7 +1015,7 @@ A running or finished airdrop, read in order: how much has gone out of the total
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-What the airdrop costs, read in order: the total sent first, then how many wallets and the network gas, then (behind Details) transactions, wallet approvals and the Blast fee, which is none.
+What the airdrop costs: the total sent first, then every fact in one short list (wallets, transactions, wallet approvals when an external wallet asks, network gas and the Blast fee, which is none).
 
 | Example | Title | Frame |
 | --- | --- | --- |
