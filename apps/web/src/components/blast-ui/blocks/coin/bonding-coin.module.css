@@ -1653,7 +1653,7 @@
   .card .vestingTabs { gap: .5rem; justify-content: space-between; }
   .card .vestingTabs [role="tab"] { font-size: .875rem; }
 }
-.walletTags .vested span { display: none; }
+.walletTags .vested > span:not([data-wallet-label]) { display: none; }
 @container (min-width: 34rem) {
   .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem clamp(13.5rem, 30cqi, 16rem) minmax(0, 1fr) 4rem 5rem;
@@ -1662,15 +1662,13 @@
 @container (44rem < width <= 51rem) {
   .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem 17rem minmax(0, 1fr) 4rem 5rem;
-    --smart-label: inline-flex;
-    --smart-icon: none;
+    --concept-name: inline-flex;
   }
 }
 @container (width > 51rem) {
   .holdersTape:is([data-columns], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem 18rem minmax(0, 1fr) 4rem 5rem var(--t-holder-metrics,);
-    --smart-label: inline-flex;
-    --smart-icon: none;
+    --concept-name: inline-flex;
   }
 }
 @container (max-width: 46rem) {
@@ -1691,7 +1689,6 @@
   cursor: pointer;
 }
 .walletTags:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; border-radius: var(--rd-s); }
-.holderGrid .walletTags [data-wallet-label="whale"] { color: var(--series-1); }
 @container (34rem <= width <= 51rem) {
   .holdersTape:not([data-columns="plain"]) .who:is([data-tagged="3"], [data-tagged="2"]:has(.vested)) { --address-start-display: none; }
 }
@@ -1708,10 +1705,10 @@
   .holderGrid .who[data-tagged] :global([data-ui-size]) { --control-pad-end: 0; }
   .holderGrid .holderName { gap: .25rem; }
 }
-.vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--pink-text); font-size: .75rem; }
-.vested svg { width: .9375rem; height: .9375rem; }
+.vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--ink-2); font-size: .75rem; }
+.vested [data-wallet-label] svg { width: .9375rem; height: .9375rem; }
 @container (max-width: 46rem) {
-  .vested span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .vested > span:not([data-wallet-label]) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 @media (max-width: 379px) {
   .card .vestingTabs { gap: .25rem; margin-inline: -.25rem; }

@@ -8,7 +8,7 @@ import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/b
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useLaunchWallet } from "./wallet-trades";
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "./wallet-labels";
-import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
+import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import styles from "./Activity.module.css";
 
 export function WalletAddress({ address, row, label, children, copyName }: Readonly<{
@@ -22,7 +22,7 @@ export function WalletAddress({ address, row, label, children, copyName }: Reado
   const labels: readonly WalletLabel[] = row ? tradeWalletLabels(row, deployer) : address === deployer ? ["deployer"] : [];
   const tags = labels.map((key) => WALLET_LABELS[key]);
   const description = tags.map(({ name, detail }) => `${name}. ${detail}`).join(" ");
-  const badges = tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletLabelIcon key={key} label={key} />)}</span>;
+  const badges = tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletConceptIcon key={key} concept={key} />)}</span>;
   const labelNote = badges && <KitPopover>
     <KitPopoverTrigger className={styles.tradeBadges} openOnHover aria-label={description}>{badges}</KitPopoverTrigger>
     <KitPopoverNote label="Trade labels">{tags.map(tag => <div key={tag.name}><strong>{tag.name}</strong> · {tag.detail}</div>)}</KitPopoverNote>

@@ -119,7 +119,6 @@ import blocksCoinPoolTraders from "#web/components/blast-ui/blocks/coin/PoolTrad
 import blocksCoinPositionWell from "#web/components/blast-ui/blocks/coin/PositionWell.example.tsx";
 import blocksCoinPriceCurrencySelect from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.example.tsx";
 import blocksCoinSellBurnTag from "#web/components/blast-ui/blocks/coin/SellBurnTag.example.tsx";
-import blocksCoinSignalGlyph from "#web/components/blast-ui/blocks/coin/SignalGlyph.example.tsx";
 import blocksCoinSupplyBar from "#web/components/blast-ui/blocks/coin/SupplyBar.example.tsx";
 import blocksCoinThesisActions from "#web/components/blast-ui/blocks/coin/ThesisActions.example.tsx";
 import blocksCoinThesisPost from "#web/components/blast-ui/blocks/coin/ThesisPost.example.tsx";
@@ -128,7 +127,7 @@ import blocksCoinTradeUnavailableNotice from "#web/components/blast-ui/blocks/co
 import blocksCoinTraderResults from "#web/components/blast-ui/blocks/coin/TraderResults.example.tsx";
 import blocksCoinTraderSignals from "#web/components/blast-ui/blocks/coin/TraderSignals.example.tsx";
 import blocksCoinVaultRewards from "#web/components/blast-ui/blocks/coin/VaultRewards.example.tsx";
-import blocksCoinWalletLabelIcon from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.example.tsx";
+import blocksCoinWalletConcepts from "#web/components/blast-ui/blocks/coin/wallet-concepts.example.tsx";
 import blocksHomeAccountIdentity from "#web/components/blast-ui/blocks/home/AccountIdentity.example.tsx";
 import blocksHomeBuyLifetime from "#web/components/blast-ui/blocks/home/BuyLifetime.example.tsx";
 import blocksHomeLaunchFilterControls from "#web/components/blast-ui/blocks/home/LaunchFilterControls.example.tsx";
@@ -343,7 +342,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinPositionWell, { component: "PositionWell", path: "src/components/blast-ui/blocks/coin/PositionWell.tsx", layer: 3 }),
   ...withSource(blocksCoinPriceCurrencySelect, { component: "PriceCurrencySelect", path: "src/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx", layer: 3 }),
   ...withSource(blocksCoinSellBurnTag, { component: "SellBurnTag", path: "src/components/blast-ui/blocks/coin/SellBurnTag.tsx", layer: 3 }),
-  ...withSource(blocksCoinSignalGlyph, { component: "SignalGlyph", path: "src/components/blast-ui/blocks/coin/SignalGlyph.tsx", layer: 3 }),
   ...withSource(blocksCoinSupplyBar, { component: "SupplyBar", path: "src/components/blast-ui/blocks/coin/SupplyBar.tsx", layer: 3 }),
   ...withSource(blocksCoinThesisActions, { component: "ThesisActions", path: "src/components/blast-ui/blocks/coin/ThesisActions.tsx", layer: 3 }),
   ...withSource(blocksCoinThesisPost, { component: "ThesisPost", path: "src/components/blast-ui/blocks/coin/ThesisPost.tsx", layer: 3 }),
@@ -352,7 +350,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinTraderResults, { component: "TraderResults", path: "src/components/blast-ui/blocks/coin/TraderResults.tsx", layer: 3 }),
   ...withSource(blocksCoinTraderSignals, { component: "TraderSignals", path: "src/components/blast-ui/blocks/coin/TraderSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinVaultRewards, { component: "VaultRewards", path: "src/components/blast-ui/blocks/coin/VaultRewards.tsx", layer: 3 }),
-  ...withSource(blocksCoinWalletLabelIcon, { component: "WalletLabelIcon", path: "src/components/blast-ui/blocks/coin/WalletLabelIcon.tsx", layer: 3 }),
+  ...withSource(blocksCoinWalletConcepts, { component: "wallet-concepts", path: "src/components/blast-ui/blocks/coin/wallet-concepts.tsx", layer: 3 }),
   ...withSource(blocksHomeAccountIdentity, { component: "AccountIdentity", path: "src/components/blast-ui/blocks/home/AccountIdentity.tsx", layer: 3 }),
   ...withSource(blocksHomeBuyLifetime, { component: "BuyLifetime", path: "src/components/blast-ui/blocks/home/BuyLifetime.tsx", layer: 3 }),
   ...withSource(blocksHomeLaunchFilterControls, { component: "LaunchFilterControls", path: "src/components/blast-ui/blocks/home/LaunchFilterControls.tsx", layer: 3 }),
