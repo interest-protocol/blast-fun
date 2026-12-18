@@ -77,7 +77,7 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   };
   const relay = { ...downstream, fetch: fetcher };
   const page = await read(null, relay);
-  assert.deepEqual(requests, ["?view=classified&limit=50&wallet_labels=true&trade_fees=true", "?view=classified&limit=50&wallet_labels=true"]);
+  assert.deepEqual(requests, ["?view=classified&limit=50&wallet_labels=true&trade_fees=true&label_reasons=true", "?view=classified&limit=50&wallet_labels=true&label_reasons=true"]);
   assert.equal(page.kind, "rows");
   assert.deepEqual(page.rows[0]?.labels, ["whale"]);
   assert.equal(page.rows[0]?.fees, undefined);
@@ -95,6 +95,34 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   now += 300_000;
   const upgraded = await read(null, downstream);
   assert.ok(upgraded.kind === "rows" && upgraded.rows[0]?.fees, "the feed recovers after a relay upgrade");
+});
+
+test("a relay that knows fees but not label reasons keeps fees", async () => {
+  Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
+  const downstream = dependencies();
+  const fees = { retryAt: 0 };
+  const read = createActivityReader(COIN_FIXTURE.launchId, Date.now, fees);
+  const requests: string[] = [];
+  const relay = {
+    ...downstream,
+    fetch: (async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/activity")) {
+        requests.push(url.search);
+        if (url.searchParams.has("label_reasons")) {
+          return Response.json({ error: { code: "invalid_parameter", message: "Invalid parameters." } }, { status: 400 });
+        }
+      }
+      return downstream.fetch(input, init);
+    }) as typeof fetch,
+  };
+  const page = await read(null, relay);
+  assert.ok(page.kind === "rows" && page.rows[0]?.fees);
+  assert.equal(page.kind === "rows" && page.feeRetryMs, undefined);
+  assert.deepEqual(requests.map(search => new URLSearchParams(search).has("trade_fees")), [true, false, true]);
+  requests.length = 0;
+  await read(null, relay);
+  assert.deepEqual(requests, ["?view=classified&limit=50&wallet_labels=true&trade_fees=true"], "the next poll starts from what the relay accepted");
 });
 
 test("rejecting both activity requests never suppresses fees", async () => {

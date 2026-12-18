@@ -13,7 +13,7 @@ import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
-import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
 type DevHolding = Readonly<{ address: string; symbol: string; balance: bigint; decimals: number; share: number | null }>;
@@ -96,6 +96,6 @@ type HolderResultsProps = Readonly<{
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
   symbol?: string;
-  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
   theses?: ReadonlyMap<string, HolderThesis>;
 }>;
