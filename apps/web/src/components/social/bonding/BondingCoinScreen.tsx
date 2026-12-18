@@ -431,8 +431,8 @@ function ProgressFacts({ view, tradeId, stats, streamed, displayedFdv, inHeader 
   const facts = withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader).filter((fact) => fact.value !== null);
   if (facts.length === 0 && !venue) return null;
   return <dl className={styles.stats}>
-    {facts.map(({ label, value, timing }) => (
-      <Fact key={label} label={label} timing={timing}>
+    {facts.map(({ label, value, timing, note }) => (
+      <Fact key={label} label={label} note={note} timing={timing}>
         {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
     ))}
@@ -1165,6 +1165,8 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
      * a request parameter; `top10_bps` is ten wallets by definition, pools and the sale excluded.
      */
     topShareBps: stats?.health.top10Bps ?? coin?.trader_stats?.top10_bps ?? null,
+    /** The read's Top 10 leaves out service wallets; the frame's figure follows the same rule. */
+    topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
     /**
      * The curve's own share of the live supply, which only the frame answers. Every share here is
      * measured against a supply the curve is part of, so on a coin still filling, `topShareBps`
@@ -1213,7 +1215,7 @@ function marketFacts(
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
-  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
+  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps, topExcludesServices: market.topExcludesServices,
     fdv, waiting, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
 }
 

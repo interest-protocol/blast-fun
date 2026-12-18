@@ -1,6 +1,8 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation, ServiceKind } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
+
+import { SERVICE_LABELS } from "./service-wallets.ts";
 
 /**
  * The verdict on a coin's possibly linked holders, in words and bands. The largest group's share
@@ -104,10 +106,6 @@ export function historyLine(links: CoinLinks): string | null {
   const hours = Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
   return hours < 36 ? null : `Wallet history from ${Math.floor(hours / 24)}d ago`;
 }
-
-export const SERVICE_LABELS: Readonly<Record<ServiceKind, string>> = {
-  exchange: "Exchange", router: "Router", bridge: "Bridge", gas_station: "Gas station", payout: "Payout", blast: "Blast", service: "Service",
-};
 
 /** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
 export function serviceStatus(holder: LinkedHolder): string | null {

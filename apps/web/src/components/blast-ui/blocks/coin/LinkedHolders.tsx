@@ -22,9 +22,10 @@ import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
-  historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS, SERVICE_LABELS, serviceStatus,
+  historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS, serviceStatus,
   soldFact, soldText, sortedMedium, unlinkedLine, type LinkedUnits,
 } from "./linked-holders.ts";
+import { SERVICE_LABELS } from "./service-wallets.ts";
 import styles from "./LinkedHolders.module.css";
 
 /**

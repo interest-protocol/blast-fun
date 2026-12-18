@@ -36,6 +36,9 @@ const mixed: CoinRiskModel = {
 /** Only the dev is measured: the verdict is the headline, and the bar and chip are left off. */
 const devOnly: CoinRiskModel = { ...clean, top10: null, verdict: { word: "Clean", state: "ok", spoken: "Clean on dev" }, checks: [{ label: "Dev", value: "0.8%", state: "ok" }], facts: [{ label: "Market cap", value: "$9.4K" }] };
 
+/** Top 10 leaves out service wallets (Blast's own, burn, routers): the headline's label says so. */
+const services: CoinRiskModel = { ...clean, top10: { bps: 1_480, text: "14.8%", state: "ok", excludesServices: true } };
+
 const share: CoinShareModel = {
   coinType, iconUrl: null, symbol: "NOVA", name: "Nova Rocket", quote: null, stage: "bonding",
   cap: "$48.2K", start: "$5.1K", end: "$69.4K", progress: 63.4, sellBurnBps: 200,
@@ -46,6 +49,7 @@ const examples: KitExample[] = [
   { id: "coin-risk-card", title: "Risk check: clean", frame: "both", render: () => <CoinRiskCard model={clean} /> },
   { id: "coin-risk-card-mixed", title: "Risk check: mixed, other quote coin", frame: "both", render: () => <CoinRiskCard model={mixed} /> },
   { id: "coin-risk-card-risky", title: "Risk check: risky, dev sold, few facts", frame: "both", render: () => <CoinRiskCard model={risky} /> },
+  { id: "coin-risk-card-services", title: "Risk check: Top 10 leaves out service wallets", frame: "both", render: () => <CoinRiskCard model={services} /> },
   { id: "coin-risk-card-no-top10", title: "Risk check: Top 10 not measured", frame: "both", render: () => <CoinRiskCard model={devOnly} /> },
   { id: "coin-share-open-risk", title: "Share button with the risk check", frame: "both", render: () => <CoinShare model={share} risk={clean} /> },
 ];
