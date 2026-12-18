@@ -1,0 +1,115 @@
+import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
+
+/** Exclusive upper bounds in basis points, from the Coin checks board. */
+const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
+  top10: [2_500, 4_000],
+  dev: [500, 1_200],
+  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
+  // Tighter than the creator's because a sniper has already shown what it does with the coin.
+  snipers: [300, 800],
+};
+
+/**
+ * The checks the board names, in its order, less the ones no read answers.
+ *
+ * Only measured risk checks contribute to the verdict. The New to Blast
+ * buyer share is descriptive and has its own coverage and UTC boundary.
+ * Mint authority stays with supply in Tokenomics.
+ */
+const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
+type CheckKey = (typeof CHECK_KEYS)[number];
+
+export const VERDICT: Readonly<Record<RiskState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
+
+/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "nothing";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
+  if (stat.none) return undefined;
+  if (key === "dev" && stat.sold) return "risk";
+  const band = key === "liq" ? undefined : CHECK_BANDS[key];
+  if (!band) return undefined;
+  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
+}
+
+export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
+
+export type CoinChecks = Readonly<{
+  rows: readonly CheckRow[];
+  /** The worst state among the checks with a figure; absent when none has one. */
+  worst?: RiskState;
+  /** "Clean on top 10 and dev": the verdict with the checks it is drawn from. */
+  spoken: string;
+}>;
+
+/**
+ * The checks and one word for all of them. The verdict is the worst state among the checks that
+ * have a figure: with nothing measured there is no word at all, because "Clean" over a coin nobody
+ * has looked at is a lie told confidently.
+ */
+export function coinChecks(stats: CoinStats, extra: readonly Readonly<{ name: string; state: RiskState }>[] = []): CoinChecks | null {
+  const rows = CHECK_KEYS.flatMap((key) => {
+    const stat = stats[key];
+    return stat ? [{ key, stat, state: bandOf(key, stat) }] : [];
+  });
+  if (rows.length === 0) return null;
+  // Checks drawn outside the stats (possibly linked wallets) count once they have a band.
+  const judged = [
+    ...rows.flatMap((row) => (row.state === undefined ? [] : [{ name: STAT_WORD[row.key].toLowerCase(), state: row.state }])),
+    ...extra,
+  ];
+  const states = judged.map((row) => row.state);
+  const worst: RiskState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
+  return { rows, worst, spoken: worst ? `${VERDICT[worst]} on ${listed(judged.map((row) => row.name))}` : "" };
+}
+
+/** A check's value as the card writes it: "Sold" for a dev who sold, nothing for an unmeasured one. */
+function checkValue(stat: CoinStat): string | null {
+  if (stat.sold) return "Sold";
+  return stat.none ? null : stat.text;
+}
+
+/**
+ * The risk card's facts, from the figures the page already shows: the checks and their verdict, then
+ * holders, market cap, liquidity and burned supply. A figure the page does not have is left off.
+ */
+export function coinRiskModel(input: Readonly<{
+  share: CoinShareModel;
+  checks: CoinChecks | null;
+  holders: number | null;
+  liquidity: string | null;
+  burned: string | null;
+}>): CoinRiskModel | null {
+  const { share, checks } = input;
+  if (!checks?.worst) return null;
+  const top10 = checks.rows.find((row) => row.key === "top10");
+  const others = checks.rows.filter((row) => row.key !== "top10" && row.key !== "liq" && row.state !== undefined)
+    .flatMap((row) => {
+      const value = checkValue(row.stat);
+      return value ? [{ label: STAT_WORD[row.key], value, state: row.state }] : [];
+    });
+  const facts = [
+    input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
+    share.cap ? { label: "Market cap", value: share.cap } : null,
+    input.liquidity ? { label: "Liquidity", value: input.liquidity } : null,
+    input.burned ? { label: "Burned", value: input.burned } : null,
+  ].filter((fact) => fact !== null);
+  return {
+    coinType: share.coinType,
+    iconUrl: share.iconUrl,
+    symbol: share.symbol,
+    name: share.name,
+    quote: share.quote,
+    url: share.url,
+    curveIncluded: share.stage === "bonding" || share.stage === "graduating",
+    verdict: { word: VERDICT[checks.worst], state: checks.worst, spoken: checks.spoken },
+    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok" } : null,
+    checks: others,
+    facts,
+  };
+}

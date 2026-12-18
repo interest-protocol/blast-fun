@@ -10,6 +10,7 @@ import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
+import type { CoinRiskModel } from "./coin-risk-card.ts";
 import styles from "./bonding-coin.module.css";
 
 function projectLinkIcon(label: string) {
@@ -34,15 +35,17 @@ export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   </KitButton>;
 }
 
-export function CoinProjectLinks({ links, share, children }: Readonly<{
+export function CoinProjectLinks({ links, share, risk, children }: Readonly<{
   links: readonly Readonly<{ label: string; url: string }>[];
   /** The coin's share card, opened from the row's first glyph. */
   share?: CoinShareModel | null;
+  /** The coin's risk check, offered beside the share card when the page has its checks. */
+  risk?: CoinRiskModel | null;
   children?: ReactNode;
 }>) {
   if (!links.length && !children && !share) return null;
   return <span className={styles.coinActions}>
-    {share && <CoinShare model={share} triggerClassName={styles.projectLink} />}
+    {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
     {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="md">
       {projectLinkIcon(label)}
     </IconButtonLink>)}

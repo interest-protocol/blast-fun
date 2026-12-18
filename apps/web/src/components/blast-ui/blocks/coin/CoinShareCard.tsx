@@ -11,15 +11,14 @@ import { TextArea } from "../../kit/FormFields.tsx";
 import { ScheduleIcon } from "../../kit/icons.tsx";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
+import { Seg } from "../../kit/Seg.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { ShareIcon } from "../profile/identity-actions.tsx";
-import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
+import { riskFileName, type CoinRiskModel } from "./coin-risk-card.ts";
+import { CoinRiskCard } from "./CoinRiskCard.tsx";
+import { SHARE_FIELD } from "./share-field.ts";
 import styles from "./CoinShareCard.module.css";
-
-const field = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675"><defs>${CARD_DEFS}</defs>${FIELD}${LOCKUP}</svg>`,
-);
 
 function Progress({ progress: p }: Readonly<{ progress: CardProgress }>) {
   const clip = useId();
@@ -52,7 +51,7 @@ function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShar
   const t = cardText(model, note);
   return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
     viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700" role="img" aria-label={t.label}>
-    <image href={field} width="1200" height="675" />
+    <image href={SHARE_FIELD} width="1200" height="675" />
     <Chip x={t.chips.stage.x} width={t.chips.stage.width} text={t.stage.label}>
       <circle cx={CHIP.mark / 2} cy={CHIP.mark / 2} r="8" fill={t.stage.tint} />
     </Chip>
@@ -112,13 +111,15 @@ function useCardFile(art: React.RefObject<SVGSVGElement | null>, key: string | n
 }
 
 /** The PNG and link for the system share sheet, or null where this browser cannot share them. */
-function sharePayload(made: MadeCard | null, card: CoinShareModel): ShareData | null {
+type ShareTarget = Pick<CoinShareModel, "symbol" | "url">;
+
+function sharePayload(made: MadeCard | null, card: ShareTarget): ShareData | null {
   if (!made?.file || typeof navigator === "undefined" || typeof navigator.canShare !== "function") return null;
   const data = { files: [made.file], title: `$${card.symbol} on Blast`, url: card.url };
   return navigator.canShare(data) ? data : null;
 }
 
-async function shareOrCopy(made: MadeCard | null, card: CoinShareModel): Promise<string> {
+async function shareOrCopy(made: MadeCard | null, card: ShareTarget): Promise<string> {
   const payload = sharePayload(made, card);
   try {
     if (payload) {
@@ -141,55 +142,91 @@ function download(made: MadeCard | null, name: string): string {
   return "Download started.";
 }
 
+type CardKind = "coin" | "risk";
+
+const CARD_KINDS = [{ value: "coin", label: "Coin" }, { value: "risk", label: "Risk check" }] as const;
+
+/** The line under the coin card, which the sharer may rewrite for this image only. */
+function CardNote({ note, setNote }: Readonly<{ note: string; setNote: (note: string) => void }>) {
+  const noteId = useId();
+  return <label className={styles.note} htmlFor={noteId}>
+    <span className={styles.noteHead}><span>Card text</span><span aria-hidden="true">{note.length}/{CARD_NOTE_LIMIT}</span></span>
+    <TextArea id={noteId} rows={2} resize="none" maxLength={CARD_NOTE_LIMIT} value={note} placeholder="Add a line for the card"
+      aria-describedby={noteId + "-hint"} onChange={(event) => setNote(event.target.value.replace(/\s+/g, " ").trimStart())} />
+    <span id={noteId + "-hint"} className={styles.hint}>Changes this image only.</span>
+  </label>;
+}
+
+/** Share and Download for the PNG as drawn, with what happened said under them. */
+function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; target: ShareTarget | null; name: string }>) {
+  const [feedback, setFeedback] = useState("");
+  const preparing = target !== null && !made;
+  const failed = made !== null && !made.file;
+  const shares = target !== null && sharePayload(made, target) !== null;
+  return <>
+    <div className={styles.actions}>
+      <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
+        onClick={() => { if (target) void shareOrCopy(made, target).then(setFeedback); }}>{preparing || shares ? "Share" : "Copy link"}</KitButton>
+      <KitButton size="lg" icon={<ScheduleIcon name="ready" />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
+        onClick={() => setFeedback(download(made, name))}>Download</KitButton>
+    </div>
+    <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
+  </>;
+}
+
+type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
+
 /**
- * The coin page's share button and its card: a picture of the coin's market cap, bonding and burn,
- * as they stood when it opened, with a line the sharer may rewrite for this image only. Share sends
- * the PNG to the system share sheet where the browser offers one, else copies the coin link;
- * Download saves the PNG. The PNG is drawn ahead so Share runs inside the press, as Safari requires.
+ * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
+ * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
+ * previous open's picture.
  */
-export function CoinShare({ model, triggerClassName }: Readonly<{ model: CoinShareModel; triggerClassName?: string }>) {
+function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [opened, setOpened] = useState(0);
+  const [kind, setKind] = useState<CardKind>("coin");
+  const [note, setNote] = useState(model.note);
+  const card = shown?.coin ?? model;
+  const riskCard = kind === "risk" ? shown?.risk ?? null : null;
+  const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
+  const ref = useRef<SVGSVGElement>(null);
+  const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
+  const key = shown && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const made = useCardFile(ref, key, name);
+  function open() {
+    setOpened(opened + 1);
+    setShown({ coin: model, risk });
+    setKind("coin");
+    setNote(model.note);
+  }
+  return { shown, close: () => setShown(null), open, kind, setKind, note, setNote, card, riskCard, logo, ref, name, key, made };
+}
+
+/**
+ * The coin page's share button and its cards, as they stood when it opened: the coin's market cap,
+ * bonding and burn, with a line the sharer may rewrite for this image only; and, where the page has
+ * its checks, the risk check: the verdict, the ten largest wallets' share, the other checks, holders,
+ * market cap, liquidity and burn. Share sends the PNG to the system share sheet where the browser
+ * offers one, else copies the coin link; Download saves the PNG. The PNG is drawn ahead so Share runs
+ * inside the press, as Safari requires.
+ */
+export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
   const phone = usePhoneLayout();
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
-  const [shown, setShown] = useState<CoinShareModel | null>(null);
-  const [opened, setOpened] = useState(0);
-  const [note, setNote] = useState(model.note);
-  const [feedback, setFeedback] = useState("");
-  const card = shown ?? model;
-  const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
-  const ref = useRef<SVGSVGElement>(null);
-  const noteId = useId();
-  const name = cardFileName(card.symbol);
-  const made = useCardFile(ref, shown && !logo.pending ? JSON.stringify([opened, shown, note, logo.png ? 1 : 0]) : null, name);
-  const preparing = shown !== null && !made;
-  const failed = made !== null && !made.file;
-  function openCard() {
-    setOpened(opened + 1);
-    setShown(model);
-    setNote(model.note);
-    setFeedback("");
-  }
+  const sheet = useShareSheet(model, risk);
+  const { shown, card, riskCard, logo, ref } = sheet;
   return <>
-    <IconButton className={triggerClassName} size="md" aria-label={`Share ${model.symbol} card`} title="Share card" aria-haspopup="dialog" onClick={openCard}>
+    <IconButton className={triggerClassName} size="md" aria-label={`Share ${model.symbol} card`} title="Share card" aria-haspopup="dialog" onClick={sheet.open}>
       <ShareIcon />
     </IconButton>
-    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) setShown(null); }}>
+    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
       <Popup className={styles.popup}>
         <Heading title={`Share $${card.symbol}`} />
-        <CoinShareArtwork model={card} note={note} logo={logo} art={ref} />
-        <label className={styles.note} htmlFor={noteId}>
-          <span className={styles.noteHead}><span>Card text</span><span aria-hidden="true">{note.length}/{CARD_NOTE_LIMIT}</span></span>
-          <TextArea id={noteId} rows={2} resize="none" maxLength={CARD_NOTE_LIMIT} value={note} placeholder="Add a line for the card"
-            aria-describedby={noteId + "-hint"} onChange={(event) => setNote(event.target.value.replace(/\s+/g, " ").trimStart())} />
-          <span id={noteId + "-hint"} className={styles.hint}>Changes this image only.</span>
-        </label>
-        <div className={styles.actions}>
-          <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
-            onClick={() => void shareOrCopy(made, card).then(setFeedback)}>{preparing || sharePayload(made, card) ? "Share" : "Copy link"}</KitButton>
-          <KitButton size="lg" icon={<ScheduleIcon name="ready" />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
-            onClick={() => setFeedback(download(made, name))}>Download</KitButton>
-        </div>
-        <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
+        {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
+        {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
+        {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
+        <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
       </Popup>
     </KitSheet>
   </>;
