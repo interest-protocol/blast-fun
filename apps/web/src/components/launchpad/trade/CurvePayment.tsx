@@ -132,7 +132,7 @@ function useCurvePayCoin(session: CurveTradeSession, accepted: WalletCoinView | 
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   // Keyed by Home's pay coin, so the read lists it even past the first page or under "hide small".
   const walletCoins = useWalletCoins(prefill?.payKey ?? "");
-  const prefilled = usePrefilledPayCoin(session.controllers.buy, prefill, accepted, walletCoins, setPicked);
+  const prefilled = usePrefilledPayCoin(session.controllers.buy, prefill, accepted, walletCoins, setPicked, amount);
   const decided = accepted && connectedWallet(wallet)
     ? defaultPayCoin(accepted.coinType, quoteSpendable(accepted, session.balances?.quote), walletCoins.status === "ready" ? walletCoins.coins : null)
     : undefined;
@@ -205,19 +205,23 @@ export type PrefillNoticeContent = Readonly<{ text: string; retry?: () => void }
  * amount given is in the curve's quote coin, so Buy pays with it (the rail enters that amount);
  * with no amount either, the earlier pick is dropped (the quote coin, or the routed default when
  * that is short) and the amount cleared. No amount is ever read in another coin than it was typed in.
+ * A coin the person picks meanwhile wins (`dismiss`), and the missing-coin words go at the first
+ * amount typed (`amount`, Buy's amount now), so Buy's own notes show again.
  */
-export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | undefined, accepted: WalletCoinView | null, read: PrefillWalletRead, pick: (coin: WalletCoinView | null) => void) {
+export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | undefined, accepted: WalletCoinView | null, read: PrefillWalletRead, pick: (coin: WalletCoinView | null) => void, amount: string) {
   const [seen, setSeen] = useState<number | null>(null);
   const [entered, setEntered] = useState<Readonly<{ amount: string; seq: number }> | null>(null);
-  const [missing, setMissing] = useState<string | null>(null);
+  // `armed` once Buy's amount was cleared under the words, so the amount before it never counts as typed.
+  const [missing, setMissing] = useState<Readonly<{ text: string; armed: boolean }> | null>(null);
   const waiting = prefill !== undefined && prefill.seq !== seen;
   const step = waiting ? prefillStep(prefill, accepted, read) : null;
   if (step) {
     setSeen(prefill!.seq);
-    setMissing(step.missing);
+    setMissing(step.missing === null ? null : { text: step.missing, armed: false });
     pick(step.pick);
     if (step.amount !== undefined) setEntered({ amount: step.amount, seq: prefill!.seq });
-  }
+  } else if (missing && !missing.armed && amount === "") setMissing({ ...missing, armed: true });
+  else if (missing?.armed && amount !== "") setMissing(null);
   useEffect(() => {
     if (!entered) return;
     const current = buy.getState();
@@ -227,8 +231,12 @@ export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | u
   const failed = waiting && Boolean(prefill?.payKey) && read.status === "error";
   const notice: PrefillNoticeContent | null = failed
     ? { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry }
-    : missing === null ? null : { text: missing };
-  return { pending: waiting, notice, dismiss: () => setMissing(null) };
+    : missing === null ? null : { text: missing.text };
+  const dismiss = () => {
+    setMissing(null);
+    if (prefill) setSeen(prefill.seq);
+  };
+  return { pending: waiting, notice, dismiss };
 }
 
 /**

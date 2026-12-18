@@ -4,7 +4,7 @@ import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
-import { KEEPER_GAS_ATOMS, LIMIT_MIN_USD, type DcaOrderRequest, type LimitOrderRequest, type OrderFee } from "./aftermath-orders.ts";
+import { KEEPER_GAS_ATOMS, LIMIT_MIN_USD, SWAP_SLIPPAGE_BPS, type DcaOrderRequest, type LimitOrderRequest, type OrderFee } from "./aftermath-orders.ts";
 
 /**
  * Traders set orders in market cap (owner rule 2026-12-17: never lead with a
@@ -96,11 +96,16 @@ export function orderPayChoice(ownType: string, picked: WalletCoinView | null, r
   return chosen && !sameCoinType(chosen.coinType, ownType) ? chosen : null;
 }
 
-/** The placed toast's line: after a swap, both sides of it first (`Paid 25 SUI → 50.12 USDC.`). */
-export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteSymbol" | "quoteDecimals">): string {
+/**
+ * The placed toast's line: after a swap, both sides of it first (`Paid 25 SUI → 50.12 USDC.`); when the
+ * order kept part of the swap's SUI for gas (`placed`, what went into the order), that too.
+ */
+export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteSymbol" | "quoteDecimals">, placed: bigint | null = swapped): string {
   if (swapped === null) return "It shows under Your orders.";
   const paid = routedPaidText({ atoms: paidAtoms, decimals: pay.decimals, symbol: pay.symbol }, { atoms: swapped, decimals: market.quoteDecimals, symbol: market.quoteSymbol });
-  return `Paid ${paid}. It shows under Your orders.`;
+  if (placed === null || placed >= swapped) return `Paid ${paid}. It shows under Your orders.`;
+  const quote = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
+  return `Paid ${paid}; ${quote(placed)} went into the order, ${quote(swapped - placed)} kept for gas. It shows under Your orders.`;
 }
 
 /**
@@ -133,16 +138,42 @@ export function swapEstimate(amount: bigint, pay: Readonly<{ decimals: number; p
   return Number.isFinite(quote) ? BigInt(Math.floor(quote * 10 ** market.quoteDecimals)) : null;
 }
 
-/**
- * Before swapping into SUI: refused, with the figures, when about `estimate` SUI would not cover the
- * keeper's gas and the network fee, so the swap never lands in an order that cannot be placed.
- */
+/** The least a swap of `amount` brings: the wallet-price estimate less the swap's slippage and Blast's fee. Null without both prices. */
+export function swapFloor(amount: bigint, pay: Readonly<{ decimals: number; price?: number | null }>, market: Pick<OrderMarket, "quoteUsd" | "quoteDecimals">, feeBps: number): bigint | null {
+  const estimate = swapEstimate(amount, pay, market);
+  return estimate === null ? null : (estimate * BigInt(10_000 - SWAP_SLIPPAGE_BPS - feeBps)) / 10_000n;
+}
+
+/** Refused, with the figures, when `estimate` SUI from a swap would not cover the keeper's gas and the network fee. */
 export function swapGasProblem(market: Pick<OrderMarket, "quoteType" | "quoteSymbol" | "quoteDecimals">, estimate: bigint | null, keeper: bigint): string | null {
   if (!paysSui(market) || estimate === null) return null;
   const gas = keeper + ORDER_NETWORK_FEE_ATOMS;
   if (estimate > gas) return null;
   const sui = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
   return `The swap brings about ${sui(estimate)}, and the order keeps ${sui(gas)} for gas (${sui(keeper)} keeper, ${sui(ORDER_NETWORK_FEE_ATOMS)} network fee). Pay more.`;
+}
+
+const centsDown = (usd: number) => `$${(Math.floor(usd * 100) / 100).toFixed(2)}`;
+
+/**
+ * Before swapping into the quote coin, so the swap never lands in an order that cannot be placed:
+ * the least the swap brings (`swapFloor`: slippage and Blast's fee off) must cover SUI's gas and,
+ * for a limit order, leave the dollar minimum for the order itself. Swapping into SUI needs the paid
+ * coin's price to know that. Null when it fits, or when another quote coin cannot be priced (the
+ * order then checks what arrived).
+ */
+export function swapOrderProblem(
+  mode: "limit" | "dca",
+  market: OrderMarket,
+  swap: Readonly<{ amount: bigint; pay: Readonly<{ symbol: string; decimals: number; price?: number | null }>; keeper: bigint; feeBps: number }>,
+): string | null {
+  const floor = swapFloor(swap.amount, swap.pay, market, swap.feeBps);
+  if (floor === null) return paysSui(market) ? `No price for ${swap.pay.symbol}; pay with another coin.` : null;
+  const gas = swapGasProblem(market, floor, swap.keeper);
+  if (gas || mode !== "limit") return gas;
+  const usd = spendUsd(market, "buy", swappedOrderAmount(market, floor, swap.keeper));
+  if (usd === null || usd >= LIMIT_MIN_USD) return null;
+  return `This order would get ${centsDown(usd)} after the swap${paysSui(market) ? " and gas" : ""}; the minimum is ${centsDown(LIMIT_MIN_USD)}.`;
 }
 
 export type LimitDraft = Readonly<{

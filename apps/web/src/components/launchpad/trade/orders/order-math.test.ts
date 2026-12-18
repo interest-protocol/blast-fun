@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapEstimate, swapGasProblem, swappedOrderAmount, swapPayProblem, type OrderMarket } from "./order-math.ts";
+import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapEstimate, swapFloor, swapGasProblem, swapOrderProblem, swappedOrderAmount, swapPayProblem, type OrderMarket } from "./order-math.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
 
@@ -121,4 +121,38 @@ test("a swap into SUI places what is left after the keeper's gas and the network
   assert.equal(swapGasProblem(market, null, keeper), null, "no prices: the order checks what arrived");
   assert.equal(swapEstimate(10_000_000n, { decimals: 6, price: null }, market), null);
   assert.equal(swapGasProblem(usdcQuote, 1n, keeper), null);
+});
+
+test("before an order swap, the least it brings (slippage and fee off) must leave the $5 limit minimum after gas", () => {
+  const usdc = { symbol: "USDC", decimals: 6, price: 1 };
+  // $5 of USDC at SUI $0.56: about 8.93 SUI, at least 8.81 SUI after 1% slippage and Blast's 0.3%, 8.73 SUI after 0.08 SUI gas.
+  assert.equal(swapFloor(5_000_000n, usdc, market, 30), 8_812_499_999n);
+  assert.equal(swapOrderProblem("limit", market, { amount: 5_000_000n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }), "This order would get $4.89 after the swap and gas; the minimum is $5.00.");
+  assert.equal(swapOrderProblem("limit", market, { amount: 6_000_000n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }), null);
+  assert.equal(swapOrderProblem("dca", market, { amount: 4_000_000n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }), null, "DCA has no dollar minimum");
+  const usdcMarket = { ...market, quoteType: "0x" + "c".repeat(64) + "::usdc::USDC", quoteSymbol: "USDC", quoteDecimals: 6, quoteUsd: 1 };
+  // 9 SUI at $0.56 = $5.04, at least $4.97 after slippage and fee.
+  assert.equal(swapOrderProblem("limit", usdcMarket, { amount: 9n * SUI, pay: { symbol: "SUI", decimals: 9, price: 0.56 }, keeper: 50_000_000n, feeBps: 30 }), "This order would get $4.97 after the swap; the minimum is $5.00.");
+});
+
+test("an unpriced coin cannot swap into SUI, and the gas check uses the shaved estimate", () => {
+  const deep = { symbol: "DEEP", decimals: 6, price: null };
+  assert.equal(swapOrderProblem("dca", market, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), "No price for DEEP; pay with another coin.");
+  const usdcMarket = { ...market, quoteType: "0x" + "c".repeat(64) + "::usdc::USDC", quoteSymbol: "USDC", quoteDecimals: 6, quoteUsd: 1 };
+  assert.equal(swapOrderProblem("limit", usdcMarket, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), null, "another quote coin: the order checks what arrived");
+  // 0.0449 USDC brings about 0.0802 SUI, enough for 0.08 SUI gas only before slippage and fee.
+  const usdc = { symbol: "USDC", decimals: 6, price: 1 };
+  assert.equal(swapGasProblem(market, swapEstimate(44_900n, usdc, market), 50_000_000n), null);
+  assert.match(swapOrderProblem("dca", market, { amount: 44_900n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }) ?? "", /^The swap brings about .*\sSUI, and the order keeps 0\.08\sSUI for gas/);
+  assert.equal(swapFloor(1_000_000n, usdc, market, 0), (swapEstimate(1_000_000n, usdc, market)! * 9_900n) / 10_000n, "without Blast's fee, only slippage comes off");
+});
+
+test("the placed toast says what went into the order and what stayed for gas after a swap into SUI", () => {
+  const swapped = 12n * SUI;
+  const placed = swapped - 80_000_000n;
+  const paid = routedPaidText({ atoms: 25_000_000n, decimals: 6, symbol: "USDC" }, { atoms: swapped, decimals: 9, symbol: "SUI" });
+  assert.equal(
+    placedSub({ symbol: "USDC", decimals: 6 }, 25_000_000n, swapped, market, placed),
+    `Paid ${paid}; ${amountWithSymbol(placed, 9, "SUI")} went into the order, ${amountWithSymbol(80_000_000n, 9, "SUI")} kept for gas. It shows under Your orders.`,
+  );
 });

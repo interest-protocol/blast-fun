@@ -33,8 +33,8 @@ import {
   parseCap,
   placedSub,
   spanText,
-  swapEstimate,
   swapGasProblem,
+  swapOrderProblem,
   swappedOrderAmount,
   swapPayProblem,
   type DcaDraft,
@@ -120,7 +120,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const reservesGas = swapping ? sameCoin(pay.type, SUI_TYPE) : paysSui;
   const reserve = reservesGas ? keeper : null;
   const spendable = orderSpendable(side, balance, reserve);
-  const problem = formProblem(mode, market, { limitDraft, dcaDraft }, { balance, spendable, sui, swapping, pay, keeper });
+  const problem = formProblem(mode, market, { limitDraft, dcaDraft }, { balance, spendable, sui, swapping, pay, keeper, feeBps: orderFee()?.feeBps ?? 0 });
   return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable, reserve, keeper, limitDraft, dcaDraft, problem, swapping, pay };
 }
 
@@ -128,9 +128,10 @@ const sideBalance = (side: OrderSide, balances: Balances) => (balances === null 
 
 /**
  * The one reason the form cannot go. While swapping, the quote amount is only known once the swap
- * lands: the order's own checks run without the dollar minimum, and the paid coin's balance after.
+ * lands: the order's own checks run without the dollar minimum, then the paid coin's balance, then
+ * what the order would get from the swap at the least (`swapOrderProblem`, the minimum included).
  */
-function formProblem(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: Readonly<{ balance: bigint | null; spendable: bigint | null; sui: bigint | null; swapping: boolean; pay: PayCoin; keeper: bigint }>): string | null {
+function formProblem(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: Readonly<{ balance: bigint | null; spendable: bigint | null; sui: bigint | null; swapping: boolean; pay: PayCoin; keeper: bigint; feeBps: number }>): string | null {
   const { balance, sui, swapping } = funds;
   const checked = swapping ? { ...market, quoteUsd: null } : market;
   const orderBalance = swapping ? null : balance;
@@ -140,7 +141,7 @@ function formProblem(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ li
   if (balance === null) return `Reading your ${funds.pay.symbol} balance…`;
   // A typed SUI amount keeps the gas back too, not only Max and the percentages.
   return swapPayProblem(drafts.limitDraft.amount, balance, funds.spendable, funds.pay)
-    ?? swapGasProblem(market, swapEstimate(drafts.limitDraft.amount, funds.pay, market), funds.keeper);
+    ?? swapOrderProblem(mode, market, { amount: drafts.limitDraft.amount, pay: funds.pay, keeper: funds.keeper, feeBps: funds.feeBps });
 }
 
 /** One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your orders. */
@@ -173,7 +174,8 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
       if (form.swapping) {
         // The balance on screen may be old: the swap is checked against the wallet as it is now.
         const balance = await freshBalance(signer.address, form.pay.type);
-        const short = swapPayProblem(paidAtoms, balance, orderSpendable(side, balance, form.reserve), form.pay);
+        const short = swapPayProblem(paidAtoms, balance, orderSpendable(side, balance, form.reserve), form.pay)
+          ?? swapOrderProblem(mode, market, { amount: paidAtoms, pay: form.pay, keeper: form.keeper, feeBps: fee?.feeBps ?? 0 });
         if (short) {
           setPhase({ kind: "failed", message: `${short} Nothing was sent.` });
           return;
@@ -200,7 +202,7 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
       void refreshOrders(signer.address);
       // Aftermath lists a new order a few seconds after it lands; read once more then.
       setTimeout(() => void refreshOrders(signer.address), 6_000);
-      toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market), transaction: { digest: placed.digest, side, status: "confirmed" } });
+      toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), transaction: { digest: placed.digest, side, status: "confirmed" } });
     } catch (error) {
       setPhase({ kind: "failed", message: orderFailure(error) });
       leftOver();

@@ -21,6 +21,8 @@ export const TERMS_MESSAGE = "Aftermath Terms and Conditions";
 export const KEEPER_GAS_ATOMS = 50_000_000n;
 /** Aftermath refuses a limit order worth less than this (`limit-orders/min-order-size-usd`). */
 export const LIMIT_MIN_USD = 5;
+/** The slippage Blast lets Aftermath's router take on a swap into the quote coin (1%). */
+export const SWAP_SLIPPAGE_BPS = 100;
 
 export type Credential = Readonly<{ bytes: string; signature: string }>;
 export type OrderFee = Readonly<{ feeBps: number; feeRecipient: string }>;

@@ -93,9 +93,11 @@ test("Home's pay coin: pending while the wallet reads, then picked, then its amo
   let retried = 0;
   let notice = "";
   let retry: (() => void) | undefined;
+  let dismiss = () => {};
   function Subject({ prefill, status, coins }: Readonly<{ prefill: CurvePayPrefill; status: "loading" | "ready" | "error"; coins: readonly WalletCoinView[] }>) {
-    const result = usePrefilledPayCoin(buy, prefill, usdcQuote, { status, coins, message: status === "error" ? "Your wallet could not load." : undefined, retry: () => { retried += 1; } }, coin => picks.push(coin?.symbol ?? null));
+    const result = usePrefilledPayCoin(buy, prefill, usdcQuote, { status, coins, message: status === "error" ? "Your wallet could not load." : undefined, retry: () => { retried += 1; } }, coin => picks.push(coin?.symbol ?? null), input.amount);
     notice = result.notice?.text ?? "";
+    dismiss = result.dismiss;
     retry = result.notice?.retry;
     return <output>{result.pending ? "pending" : "settled"}</output>;
   }
@@ -120,9 +122,23 @@ test("Home's pay coin: pending while the wallet reads, then picked, then its amo
     await render({ payKey: DEEP, seq: 2 }, "ready", [sui]);
     assert.equal(notice, missingPayCoinText(DEEP));
     assert.match(notice, /^DEEP is no longer in your wallet \(0 DEEP held\)/);
+    await render({ payKey: DEEP, seq: 2 }, "ready", [sui]);
+    assert.equal(input.amount, "");
+    assert.equal(notice, missingPayCoinText(DEEP), "the words stay until something is typed");
+    input = { ...input, amount: "5" };
+    await render({ payKey: DEEP, seq: 2 }, "ready", [sui]);
+    assert.equal(notice, "", "the first amount typed clears the words, so Buy's own notes show");
     await render({ seq: 3 }, "ready", [sui]);
     assert.deepEqual(picks.at(-1), null, "a press with neither amount nor coin drops the earlier pick");
     assert.equal(notice, "");
+    // A coin picked by hand while Home's coin is still being found wins.
+    await render({ payKey: DEEP, seq: 4 }, "loading");
+    assert.equal(shown(), "pending");
+    const before = picks.length;
+    await act(async () => dismiss());
+    assert.equal(shown(), "settled", "the hand pick ends the wait");
+    await render({ payKey: DEEP, seq: 4 }, "ready", [sui, deep]);
+    assert.equal(picks.length, before, "Home's coin, found later, does not replace the hand pick");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
