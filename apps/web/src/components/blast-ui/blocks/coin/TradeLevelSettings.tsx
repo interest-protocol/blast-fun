@@ -14,12 +14,11 @@ import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import styles from "./TradeLevelSettings.module.css";
 
-type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string }>;
+type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
 type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
-type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
-type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number }>;
+type Groups = Readonly<{ smart: Filter; marks: Toggle }>;
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
@@ -28,8 +27,7 @@ export type KeyLine = Toggle & Readonly<{ id: string; label: string; hint: strin
 const keyNames: Record<ChoiceTitle, readonly [string, string]> = {
   Dev: ["Dev buy", "Dev sell"],
   "Smart Money": ["Smart Money buy", "Smart Money sell"],
-  "Top Traders": ["Top trader buy", "Top trader sell"],
-  "Large trades": ["Whale buy", "Whale sell"],
+  Whale: ["Whale buy", "Whale sell"],
   "Traders per candle": ["Buying wallet", "Selling wallet"],
   "Trade markers": ["Buy marker", "Sell marker"],
   "Average entry & exit": ["Average entry", "Average exit"],
@@ -77,17 +75,13 @@ function describeLevels(status: LevelStatus) {
   return details.join(" · ");
 }
 
-function Choice({ title, hint, setting, count, info, highlight, status }: { status?: LevelStatus; highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; count?: number; info: boolean }) {
+function Choice({ title, hint, setting, info, highlight, status }: { status?: LevelStatus; highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
-  if (info) return <div className={styles.definition}>
-    <strong>{title}{setting.on && count !== undefined && <span className={styles.tally}> · {count} {count === 1 ? "wallet" : "wallets"}</span>}</strong>
-    <span>{hint}</span>
-  </div>;
+  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
   const detail = [hint];
-  if (setting.on && count !== undefined) detail.push(count + (count === 1 ? " wallet" : " wallets"));
   if (setting.on && status) detail.push(describeLevels(status));
   const description = detail.join(" · ");
-  const pick = () => highlight?.(title === "Smart Money" ? "Smart" : title === "Top Traders" ? "Top 10%" : "Large");
+  const pick = () => highlight?.(title);
   const clear = () => highlight?.(null);
   return <div data-ui-row="" className={styles.choice} onPointerEnter={pick} onPointerLeave={clear} onFocus={pick} onBlur={clear}>
     <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip><KeyPair title={title} /></label>
@@ -118,30 +112,20 @@ function SummaryRow(status: LevelStatus) {
   </div>;
 }
 
-function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
-  const { smart, top, loading, priced = true } = groups;
-  const smartStatus = { levels: smart.levels, loading, ready: priced && smart.wallets !== undefined };
-  const topStatus = { levels: top.levels, loading, ready: priced && top.wallets !== undefined };
-  return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint="Profitable across Blast" />
-    {info && smart.on && <SummaryRow {...smartStatus} />}
-    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} status={topStatus} count={top.wallets} hint="Top 10% by profit on this coin" />
-    {info && top.on && <SummaryRow {...topStatus} />}
-
-  </>;
-}
-
 type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
-  const status = { levels: result?.levels ?? [], loading: pending, ready: !!result, sample: result?.sample };
+  // Both groups average the indexer's labels on the same latest 100 swaps.
+  const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
-    <Choice info={info} title="Large trades" status={status} highlight={setFocus} setting={{ on, toggle }} hint="Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
-    {info && on && <SummaryRow {...status} />}
-    {info && on && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
+    {groups && <Choice info={info} title="Smart Money" highlight={setFocus} setting={groups.smart} status={status("Smart Money")} hint="Blast's top 10 traders by all-time rank, from the latest 100 swaps" />}
+    {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
+    <Choice info={info} title="Whale" status={status("Whale")} highlight={setFocus} setting={whale} hint="A trade of $10K+ or a wallet holding 3%+, from the latest 100 swaps" />
+    {info && on && <SummaryRow {...status("Whale")} />}
+    {info && (on || groups?.smart.on) && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
   </div>;
 }
 
@@ -150,7 +134,7 @@ function linkedDisplays(levels: Levels | null): Levels | null {
   if (!levels) return null;
   const { groups, averages } = levels;
   const marks = groups?.marks;
-  const filters = [groups?.smart, groups?.top, levels];
+  const filters = [groups?.smart, levels];
   function select(group: Toggle) {
     return (enabled: boolean) => {
       for (const filter of filters) if (filter?.paused && filter !== group) filter.toggle(false);
@@ -175,7 +159,6 @@ function linkedDisplays(levels: Levels | null): Levels | null {
     groups: groups && {
       ...groups, marks: display(groups.marks, averages),
       smart: { ...groups.smart, toggle: select(groups.smart) },
-      top: { ...groups.top, toggle: select(groups.top) },
     },
   };
 }

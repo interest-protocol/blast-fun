@@ -34,7 +34,9 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   A trade carries its recorded fees in the asset charged and its immutable whale flag.
+ *   A trade carries its recorded fees in the asset charged and its immutable
+ *   indexer labels: whale (a $10,000+ trade or a 3%+ holder) and top trader
+ *   (one of the top 10 traders by all-time rank).
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about
@@ -114,6 +116,7 @@ export type PoolTrade = Readonly<{
   digest: string;
   trader: string | null;
   whale?: true;
+  topTrader?: true;
   coinSwapAlternate?: true;
   side: "buy" | "sell";
   kind: string;
@@ -393,6 +396,7 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
     timestampMs: parseCount(trade.timestamp_ms, `${field}.timestamp_ms`),
     trader,
     ...(Array.isArray(trade.labels) && trade.labels.includes("whale") ? { whale: true as const } : {}),
+    ...(Array.isArray(trade.labels) && trade.labels.includes("top_trader") ? { topTrader: true as const } : {}),
     ...(venue === "bluefin" && trade.coin_swap_alternate === true ? { coinSwapAlternate: true as const } : {}),
     side: trade.side,
     kind: trade.kind,

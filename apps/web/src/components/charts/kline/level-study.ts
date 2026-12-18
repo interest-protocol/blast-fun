@@ -109,7 +109,7 @@ function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof lev
 /** No price figures: the study can never squeeze the candles or expand a manual zoom. */
 function prefixFor(both: boolean | undefined, group: string | undefined, levels: readonly TradeLevel[]) {
   if (both) return "Both";
-  return group ?? (levels.some(level => level.group) ? "Large" : "Avg");
+  return group ?? "Avg";
 }
 
 export function registerLevelStudy() {

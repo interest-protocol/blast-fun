@@ -2,7 +2,7 @@ import { candleBucketStart, type CandleInterval } from "@blast/core/modules/laun
 import type { SignalFill as Fill } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import type { TradeLevel } from "./trade-levels.ts";
 
-type Mark = { hit?: number; x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; large?: boolean; dim?: boolean };
+type Mark = { hit?: number; x: number; y: number; side: TradeLevel["side"]; smart: boolean; whale: boolean; dim?: boolean };
 
 export type SignalMark = Mark & { fills: Fill[]; bucket: number; stem?: number; anchorX?: number; focused?: boolean };
 
@@ -17,7 +17,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       const y = pixel(fill.value);
       if (x === undefined || x < 0 || x > width || y < 36 || y > bottom - 6) continue;
       const key = [bucket, level.side].join(":");
-      const mark: SignalMark = marks.get(key) ?? { x, y, bucket, fills: [], side: level.side, smart: false, top: false };
+      const mark: SignalMark = marks.get(key) ?? { x, y, bucket, fills: [], side: level.side, smart: false, whale: false };
       addSignal(mark, level, fill);
       marks.set(key, mark);
     }
@@ -26,15 +26,14 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
 }
 
 function addSignal(mark: SignalMark, level: TradeLevel, fill: NonNullable<TradeLevel["marks"]>[number]) {
-  const group = level.group === "Smart" ? "Smart Money" : level.group ? "Top Traders" : "Large trades";
+  const group = level.group ?? "Whale";
   const entry: Fill = { group, side: level.side, timestampMs: fill.timestampMs, trader: fill.trader, ...(fill.detail && { detail: fill.detail }) };
   if (level.dim) mark.fills.push(entry);
   else mark.fills.unshift(entry);
   if (mark.fills.length > 1 && !!level.dim !== !!mark.dim) mark.focused = true;
   applyFocus(mark, level, mark.fills.length > 1);
-  if (level.group === "Smart") mark.smart = true;
-  if (level.group === "Top 10%") mark.top = true;
-  if (!level.group) mark.large = true;
+  if (group === "Smart Money") mark.smart = true;
+  else mark.whale = true;
 }
 
 function overlaps(mark: Mark, other: Mark) {
@@ -56,8 +55,7 @@ function combineSides(pin: SignalMark, other: SignalMark) {
   if (pin.dim && !other.dim) pin.fills.unshift(...other.fills);
   else pin.fills.push(...other.fills);
   pin.smart ||= other.smart;
-  pin.top ||= other.top;
-  pin.large ||= other.large;
+  pin.whale ||= other.whale;
   pin.focused ||= other.focused || !!pin.dim !== !!other.dim;
   if (!other.dim) delete pin.dim;
 }
@@ -144,9 +142,9 @@ function balanceGroups(placed: SignalMark[]) {
 }
 
 // Try another real fill if the newest one blocks an entire group.
-// Search at most three groups, stopping as soon as all are represented.
+// Search at most two groups, stopping as soon as all are represented.
 function groupRepresentatives<T extends Mark>(active: T[], limit: number) {
-  const groups = (["smart", "top", "large"] as const)
+  const groups = (["smart", "whale"] as const)
     .map(key => ({ key, fills: active.filter(mark => mark[key]) }))
     .filter(group => group.fills.length)
     .sort((a, b) => a.fills.length - b.fills.length || b.fills[0].x - a.fills[0].x);

@@ -496,14 +496,14 @@ test("a phone measures a resized trade dock without adding a connection notice",
 
 /** A phone starts with every layer off (tested below); the overlay flow begins from the desktop defaults. */
 function seedDesktopLayers() {
-  for (const [key, value] of [["dev-trades", "shown"], ["wallet-tags", "shown"], ["smart-money", "on"], ["top-traders", "on"]] as const) {
+  for (const [key, value] of [["dev-trades", "shown"], ["wallet-tags", "shown"], ["smart-money", "on"]] as const) {
     window.localStorage.setItem("blast.coin-chart." + key, value);
   }
 }
 
 async function checkTraderHelp(panel: Element, phone: boolean) {
   const info = panel.querySelector<HTMLButtonElement>('[aria-label="Overlay info"]');
-  assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+  assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Top Traders|Large trades|Avg buy/);
   if (phone) {
     assert.ok(info);
     await act(async () => info.click());
@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 16, "Your trades adds its buy and sell key");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 14, "Your trades adds its buy and sell key");
   }
 }
 
@@ -528,7 +528,7 @@ async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement 
   assert.equal(indicators, null, "a phone keeps the bare candles");
   await act(async () => time!.click());
   const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
-  assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
+  assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Whale/);
   const close = [...menu.querySelectorAll("button")].find(b => b.textContent === "Done")!;
   await act(async () => close.click());
 }
@@ -542,7 +542,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
-  const switches = ["trader-marks", "average-levels", "smart-money", "top-traders", "large-trades"];
+  const switches = ["trader-marks", "average-levels", "smart-money", "large-trades"];
   for (const key of ["trader-marks", "average-levels"]) window.localStorage.setItem("blast.coin-chart." + key, "off");
   if (phone) seedDesktopLayers();
   try {
@@ -571,8 +571,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(dev.getAttribute("aria-checked"), "true");
     await act(async () => dev.click());
     assert.equal(window.localStorage.getItem(preference), "hidden");
-    for (const name of ["Smart Money", "Top Traders", "Large trades"]) {
-      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Large trades" ? "false" : "true", name);
+    for (const name of ["Smart Money", "Whale"]) {
+      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
@@ -583,13 +583,12 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const lines = "Average entry & exit";
     const bubbles = enabled("Traders per candle");
     assert.ok(enabled(marks), "recover selected groups saved without a display");
-    await toggle("Top Traders");
     await toggle("Smart Money");
     assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "keep recovered display after clearing filters");
     await toggle(lines);
     assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "a reload preserves both displays");
     await toggle(lines);
-    for (const group of ["Smart Money", "Top Traders", "Large trades"]) {
+    for (const group of ["Smart Money", "Whale"]) {
       await toggle(marks);
       assert.ok(!enabled(marks) && !enabled(group));
       await toggle(group);
@@ -599,12 +598,12 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     }
     await toggle(lines);
     await toggle(marks);
-    assert.ok(enabled("Large trades") && enabled(lines) && !enabled(marks));
-    await toggle("Top Traders");
-    assert.ok(enabled("Top Traders") && !enabled(marks), "honor averages only");
+    assert.ok(enabled("Whale") && enabled(lines) && !enabled(marks) && !enabled("Smart Money"));
+    await toggle("Smart Money");
+    assert.ok(enabled("Smart Money") && !enabled(marks), "honor averages only");
     await toggle(lines);
-    assert.ok(!enabled("Top Traders") && !enabled("Large trades"));
-    assert.equal(window.localStorage.getItem("blast.coin-chart.top-traders"), "paused");
+    assert.ok(!enabled("Smart Money") && !enabled("Whale"));
+    assert.equal(window.localStorage.getItem("blast.coin-chart.smart-money"), "paused");
     assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "paused");
     await act(async () => root.render(null));
     await render(false);
@@ -613,7 +612,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
     assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
     await toggle(marks);
-    assert.ok(enabled("Top Traders") && enabled("Large trades") && !enabled("Smart Money"), "restore just the paused filters");
+    assert.ok(enabled("Smart Money") && enabled("Whale"), "restore the paused filters");
     assert.equal(enabled("Dev"), false);
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
@@ -648,7 +647,7 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "Traders per candle", "Smart Money", "Top Traders", "Large trades"]) {
+    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;

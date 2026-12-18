@@ -34,7 +34,6 @@
 .definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
 .info { justify-self: end; }
 .info svg { width: 1.125rem; height: 1.125rem; }
-.tally { font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .tradeLevels > span, .summary span { color: var(--ink-2); }
 .summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
 .summary strong { color: var(--ink); }

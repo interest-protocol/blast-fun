@@ -61,9 +61,8 @@ function dollars(value: number | null | undefined) {
 
 /** What each group means, in a line, where the marker is read. */
 const GROUP_HINTS: Readonly<Record<SignalFill["group"], string>> = {
-  "Smart Money": "Wallets profitable across Blast",
-  "Top Traders": "Top 10% by profit on this coin",
-  "Large trades": "Top 10% by size of the latest 100 swaps",
+  "Smart Money": "One of Blast's top 10 traders by all-time rank",
+  Whale: "A trade of $10K+ or a wallet holding 3%+, labelled by Blast's indexer",
 };
 
 function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet }>) {
