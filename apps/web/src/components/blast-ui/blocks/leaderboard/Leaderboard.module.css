@@ -14,7 +14,6 @@
 .page footer,
 .count,
 .labels,
-.mini,
 .page small {
   font-size: 0.8125rem;
   color: var(--muted);
@@ -136,11 +135,12 @@
 }
 .step strong {
   font: 650 clamp(1.375rem, 2.25vw, 1.625rem) / 2rem var(--font);
-  color: var(--up);
   letter-spacing: -0.035em;
 }
 .step .count {
   margin: 0.125rem 0 0.5rem;
+  /* Holds the "as of" line's place so every step keeps its height. */
+  min-block-size: 1rem;
 }
 .stand[data-place="1"] .step {
   background: linear-gradient(var(--warn-soft), var(--card) 93%);
@@ -160,7 +160,7 @@
   display: grid;
   align-items: center;
   text-align: right;
-  grid-template-columns: 3.375rem minmax(11.25rem, 1fr) 12% 20% minmax(9.25rem, 20%) 3.125rem;
+  grid-template-columns: 3.375rem minmax(11.25rem, 1fr) minmax(0, 30%) minmax(9.25rem, 20%) 3.125rem;
   min-height: 4rem;
   padding: 0 1rem;
   position: relative;
@@ -198,16 +198,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.record {
-  display: inline-flex;
-  gap: 0.5rem;
-}
-.gain,
-.score strong {
+.gain {
   color: var(--up);
 }
 .loss {
   color: var(--down);
+}
+.unknown {
+  color: var(--muted);
 }
 .score {
   display: grid;
@@ -217,8 +215,120 @@
   font: 650 1.125rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
-.mini {
-  display: none;
+.accountHandle {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asOf {
+  white-space: nowrap;
+}
+.top {
+  display: flex;
+  justify-content: start;
+  min-width: 0;
+  text-align: left;
+}
+.holdings {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.pile {
+  display: inline-flex;
+  flex: none;
+}
+.pile > span {
+  box-shadow: 0 0 0 1.5px var(--card);
+  border-radius: 50%;
+}
+.pile > span + span {
+  margin-left: -0.25rem;
+}
+.more {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  scroll-margin-top: 4rem;
+}
+.search {
+  flex: 0 1 20rem;
+  min-width: 0;
+}
+.total {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.pager {
+  margin-top: 1rem;
+  justify-content: center;
+}
+.account {
+  padding-block: 0.5rem 1rem;
+}
+.accountGhost {
+  height: 12rem;
+  border-radius: var(--rd-m);
+}
+.walletPick {
+  display: flex;
+  padding: 0.5rem 1rem 0;
+}
+.accountHoldings {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+.accountHoldings h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.accountHoldings ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.accountHoldings li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(5.5rem, auto);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+.accountHoldings li > :is(.value, strong) {
+  text-align: right;
+}
+.value {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .entry > button {
   justify-self: end;
@@ -251,8 +361,7 @@
   }
 }
 @media (max-width: 760px) {
-  .row .trades,
-  .row .wl {
+  .row .top {
     display: none;
   }
   .row {
@@ -265,14 +374,8 @@
   .entry .identity b {
     font-size: 0.875rem;
   }
-  .row .mini {
-    display: flex;
-    gap: 0.25rem;
-    align-items: center;
+  .accountHandle {
     font-size: 0.75rem;
-  }
-  .record {
-    gap: 0.25rem;
   }
   .score strong {
     font-size: 0.9375rem;
@@ -441,16 +544,10 @@
   flex-wrap: wrap;
   justify-content: center;
 }
-.step .record {
-  gap: 0.25rem;
-}
 @media (max-width: 640px) {
   .step .count {
     display: grid;
     gap: 1px;
-  }
-  .step .record {
-    justify-content: center;
   }
 }
 .main [data-page-head] {
@@ -1145,18 +1242,11 @@
   .entry .identity {
     gap: 0.5rem;
   }
-  .row .mini {
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
 }
 .detailCount {
   display: none;
 }
 @media (max-width: 420px) {
-  .tradeCount {
-    display: none;
-  }
   .detailCount {
     display: inline;
     font-size: 0.75rem;
@@ -1189,16 +1279,5 @@
 @container (max-width: 21.25rem) {
   .tradeTools {
     flex-wrap: wrap;
-  }
-}
-.shortName {
-  display: none;
-}
-@media (max-width: 350px) {
-  .fullName {
-    display: none;
-  }
-  .shortName {
-    display: inline;
   }
 }

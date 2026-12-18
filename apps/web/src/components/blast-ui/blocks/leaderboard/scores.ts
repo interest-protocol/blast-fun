@@ -4,6 +4,10 @@ import type {
   SmartMoneyScore,
   SmartMoneyFill,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type {
+  HomeTrader,
+  HomeTraderHolding,
+} from "@blast/core/modules/social/contracts/home.ts";
 import Decimal from "decimal.js";
 
 export type Player = SmartMoneyScore & {
@@ -11,15 +15,74 @@ export type Player = SmartMoneyScore & {
   realizedUsd: string;
   rank: number;
 };
-export function ranked(scores: SmartMoneyScore[]): Player[] {
+/** A board row's account as the public profile names it. */
+export type Account = Readonly<{
+  name: string;
+  handle: string | null;
+  callsign: string | null;
+  avatarUrl: string | null;
+  path: string | null;
+}>;
+export function accountOf(trader: HomeTrader): Account {
+  const actor = trader.actor;
+  return actor.type === "account"
+    ? {
+        name: actor.display_name ?? "@" + actor.callsign,
+        handle: actor.display_name ? "@" + actor.callsign : null,
+        callsign: actor.callsign,
+        avatarUrl: actor.avatar_url,
+        path: actor.path,
+      }
+    : {
+        name: actor.short,
+        handle: null,
+        callsign: null,
+        avatarUrl: null,
+        path: null,
+      };
+}
+
+/** The holdings the account shares, largest first. */
+export function shownHoldings(trader: HomeTrader): readonly HomeTraderHolding[] {
+  return (trader.holdings_public ?? trader.portfolio.public)
+    ? (trader.holdings ?? [])
+    : [];
+}
+
+/** A wallet score from the account's drill-down, ranked as its account. */
+export function walletPlayers(
+  scores: readonly SmartMoneyScore[],
+  rank: number,
+): Player[] {
   return scores
     .flatMap((s) =>
-      s.wallet && s.smart && s.realizedUsd && Number(s.realizedUsd) > 0
-        ? [{ ...s, wallet: s.wallet, realizedUsd: s.realizedUsd }]
+      s.wallet
+        ? [{ ...s, wallet: s.wallet, realizedUsd: s.realizedUsd ?? "0", rank }]
         : [],
     )
-    .map((s, i) => ({ ...s, rank: i + 1 }));
+    .sort((a, b) => b.sells - a.sells);
 }
+
+const STALE_PNL_MS = 15 * 60_000;
+/**
+ * When a row's figure is more than 15 minutes older than the page, the time it
+ * was computed ("14:05 UTC", with the day when it is not the page's day).
+ */
+export function pnlAsOf(asOfMs: number | undefined, clockMs: number) {
+  if (asOfMs === undefined || clockMs - asOfMs <= STALE_PNL_MS) return null;
+  const at = new Date(asOfMs).toISOString();
+  const time = at.slice(11, 16) + " UTC";
+  return at.slice(0, 10) === new Date(clockMs).toISOString().slice(0, 10)
+    ? time
+    : new Date(asOfMs).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }) +
+        ", " +
+        time;
+}
+
 export const nameOf = (p: Player, suiName?: string | null, compact = false) =>
   p.callsign
     ? "@" + p.callsign

@@ -1,28 +1,47 @@
 "use client";
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
-import { useQueries } from "@tanstack/react-query";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
-import { confirmedNameQuery } from "./name-query";
 import {
-  useCallback,
   useState,
-  useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
-  Fragment,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
 } from "react";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton";
+import {
+  KitButton,
+  KitButtonLink,
+} from "#web/components/blast-ui/kit/KitButton";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
+import { SearchIcon } from "#web/components/blast-ui/kit/icons";
+import { Seg } from "#web/components/blast-ui/kit/Seg";
+import { Pager } from "#web/components/blast-ui/Pager";
+import { CoinMark } from "#web/components/blast-ui/CoinMark";
+import { Ticker } from "#web/components/blast-ui/Ticker";
 import { Face } from "./Face";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { PageHeader } from "#web/components/blast-ui/PageHeader";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
+import type {
+  HomeTrader,
+  HomeTraderHolding,
+  HomeTradersPage,
+} from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { leaderboard, interval, warmWins } from "./feed";
-import { ranked, nameOf, money, compactPnl, type Player } from "./scores";
+import { shortAddress } from "@blast/core/web/format.ts";
+import { traders, accountScores, boardInterval, type BoardQuery } from "./feed";
+import {
+  accountOf,
+  shownHoldings,
+  walletPlayers,
+  pnlAsOf,
+  money,
+  compactPnl,
+} from "./scores";
 import { Helmet, StageLights } from "./art";
 import { History } from "./trades";
 import { Effects, Fireworks } from "./effects";
@@ -32,34 +51,100 @@ import {
   SkeletonBox,
   SkeletonText,
 } from "#web/components/blast-ui/Skeleton";
+
 const surface = "k-card " + fade.surface;
-function RecordLine({ p }: { p: Player }) {
+const SCORE_LABEL = "PnL, all time";
+const SCORE_HELP =
+  "Realized + unrealized across linked wallets on Blast coins, in USD";
+const FOOTER =
+  "PnL, all time: realized + unrealized across linked wallets on Blast coins, in USD · Updates every minute";
+const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_MAX_LENGTH = 128;
+const PILE = 3;
+
+type LoadAccount = typeof accountScores;
+type Actions = {
+  select: (t: HomeTrader) => void;
+  warm: (t: HomeTrader) => void;
+};
+type Select = Actions & { selected?: HomeTrader };
+
+const count = (n: number) => n.toLocaleString("en-US");
+const holdingKey = (h: HomeTraderHolding) => h.launch_id ?? h.presale_id!;
+function tone(value: string | null) {
+  if (value === null) return styles.unknown;
+  const n = Number(value);
+  return n > 0 ? styles.gain : n < 0 ? styles.loss : undefined;
+}
+
+function Pnl({ value }: { value: string | null }) {
   return (
-    <span className={styles.record}>
-      <span className={styles.gain}>{p.wins}W</span>{" "}
-      <span className={styles.loss}>{p.losses}L</span>
+    <strong
+      className={tone(value)}
+      title={value === null ? undefined : money(value)}
+    >
+      {compactPnl(value)}
+    </strong>
+  );
+}
+
+function AsOf({ t, clockMs }: { t: HomeTrader; clockMs: number }) {
+  const at = pnlAsOf(t.pnl_as_of_ms, clockMs);
+  return at ? <small className={styles.asOf}>as of {at}</small> : null;
+}
+
+function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
+  return (
+    <CoinMark
+      coin={{
+        key: holdingKey(h),
+        iconUrl: h.icon_url,
+        symbol: h.symbol,
+        coinType: h.coin_type,
+      }}
+      size={size}
+    />
+  );
+}
+
+/** Up to three coin marks, the largest holding's ticker and how many more. */
+function TopHoldings({ t }: { t: HomeTrader }) {
+  const held = shownHoldings(t);
+  if (!held.length) return null;
+  const more = Math.max(t.holdings_total ?? held.length, held.length) - 1;
+  return (
+    <span className={styles.holdings}>
+      <span className={styles.pile} aria-hidden="true">
+        {held.slice(0, PILE).map((h) => (
+          <HoldingMark key={holdingKey(h)} h={h} size={18} />
+        ))}
+      </span>
+      <Ticker symbol={held[0]!.symbol} />
+      {more > 0 && <span className={styles.more}>+{more}</span>}
     </span>
   );
 }
 
-type Select = {
-  players: Player[];
-  selected?: Player;
-  select: (p: Player) => void;
-};
-type Names = ReadonlyMap<string, string>;
-type Observe = ReturnType<typeof useRowsInView>[1];
+function warmHandlers(t: HomeTrader, open: boolean, warm: Actions["warm"]) {
+  return {
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType === "mouse" && event.button === 0 && !open)
+        warm(t);
+    },
+    onFocus: (event: FocusEvent<HTMLButtonElement>) => {
+      if (event.currentTarget.matches(":focus-visible") && !open) warm(t);
+    },
+  };
+}
 
 function Podium({
-  players,
+  top,
+  clockMs,
   selected,
   select,
-  names,
-  observe,
-}: Select & {
-  names: Names;
-  observe: Observe;
-}) {
+  warm,
+}: Select & { top: HomeTrader[]; clockMs: number }) {
+  const celebrate = selected ? top.indexOf(selected) + 1 : 0;
   return (
     <Effects>
       <div className={styles.stage}>
@@ -67,69 +152,53 @@ function Podium({
           <StageLights />
           <div className={styles.beam} />
           <div className={styles.beam + " " + styles.reverse} />
-          <Fireworks
-            celebrate={
-              selected && selected.rank <= 3 ? selected.rank : undefined
-            }
-          />
+          <Fireworks celebrate={celebrate || undefined} />
         </div>
         <div className={styles.stands}>
-          {players.slice(0, 3).map((p) => (
-            <div
-              className={styles.stand}
-              key={p.wallet}
-              ref={observe}
-              data-stat={p.wallet}
-              data-place={p.rank}
-            >
-              <div className={styles.champ}>
-                <Helmet rank={p.rank} />
-              </div>
-              <div className={styles.step}>
-                <span className={styles.place}>#{p.rank}</span>
-                <div className={styles.podiumName}>
-                  <Face p={p} />
-                  <b
-                    className={styles.handle}
-                    title={nameOf(p, names.get(p.wallet))}
-                  >
-                    {nameOf(p, names.get(p.wallet))}
-                  </b>
+          {/* Places follow the order served; a tie keeps its shared rank. */}
+          {top.map((t, i) => {
+            const account = accountOf(t);
+            const open = selected === t;
+            return (
+              <div
+                className={styles.stand}
+                key={t.key}
+                data-stat={t.key}
+                data-place={i + 1}
+              >
+                <div className={styles.champ}>
+                  <Helmet rank={i + 1} />
                 </div>
-                <strong title={money(p.realizedUsd)}>
-                  {compactPnl(p.realizedUsd)}
-                </strong>
-                <span className={styles.count}>
-                  {p.buys + p.sells} trades <RecordLine p={p} />
-                </span>
-                <DisclosureButton
-                  data-row-disclosure=""
-                  size="md"
-                  variant="ghost"
-                  aria-expanded={selected === p}
-                  aria-label={"Trades for " + nameOf(p, names.get(p.wallet))}
-                  onPointerDown={(event) => {
-                    if (
-                      event.pointerType === "mouse" &&
-                      event.button === 0 &&
-                      p !== selected
-                    )
-                      warmWins(p);
-                  }}
-                  onFocus={(event) => {
-                    if (
-                      event.currentTarget.matches(":focus-visible") &&
-                      p !== selected
-                    )
-                      warmWins(p);
-                  }}
-                  onClick={() => select(p)}
-                >
-                  Trades
-                </DisclosureButton>
+                <div className={styles.step}>
+                  <span className={styles.place}>#{t.rank ?? i + 1}</span>
+                  <div className={styles.podiumName}>
+                    <Face
+                      callsign={account.callsign}
+                      avatarUrl={account.avatarUrl}
+                    />
+                    <b className={styles.handle} title={account.name}>
+                      {account.name}
+                    </b>
+                  </div>
+                  <Pnl value={t.portfolio.pnl_usd} />
+                  <span className={styles.count}>
+                    <AsOf t={t} clockMs={clockMs} />
+                  </span>
+                  <DisclosureButton
+                    data-row-disclosure=""
+                    size="md"
+                    variant="ghost"
+                    aria-expanded={open}
+                    aria-label={"Trades for " + account.name}
+                    {...warmHandlers(t, open, warm)}
+                    onClick={() => select(t)}
+                  >
+                    Trades
+                  </DisclosureButton>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </Effects>
@@ -137,19 +206,14 @@ function Podium({
 }
 
 // Collapse handles open and close. While it stays open, follow the new
-// wallet’s measured content height without replaying the entrance.
-function PodiumHistory({
-  p,
-  suiName,
-  checkpoint,
-  onWithdrawn,
+// account’s measured content height without replaying the entrance.
+function FollowHeight({
+  identity,
+  children,
 }: {
-  p: Player;
-  suiName: string | undefined;
-  checkpoint: string;
-  onWithdrawn: (wallet: string) => void;
+  identity: string;
+  children: ReactNode;
 }) {
-  const identity = JSON.stringify([p.wallet, p.callsign, p.avatarUrl]);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = box.current!;
@@ -162,182 +226,453 @@ function PodiumHistory({
   }, [identity]);
   return (
     <div ref={box} className={styles.podiumHistory}>
-      <History
-        onWithdrawn={onWithdrawn}
-        suiName={suiName}
-        key={identity}
-        p={p}
-        checkpoint={checkpoint}
+      {children}
+    </div>
+  );
+}
+
+type AccountRead =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; page: SmartMoneyPage };
+
+/**
+ * An account's closed trades: its wallet with the most sales first, with a
+ * switcher when several of its wallets are public. Without one, the account's
+ * holdings and a link to its profile.
+ */
+function AccountDetail({ t, load }: { t: HomeTrader; load: LoadAccount }) {
+  const callsign = accountOf(t).callsign;
+  const [read, update] = useState<AccountRead>({ status: "loading" });
+  const [attempt, retry] = useState(0);
+  const [gone, drop] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, choose] = useState<string>();
+  useEffect(() => {
+    if (!callsign) return;
+    const ctrl = new AbortController();
+    load(callsign, ctrl.signal)
+      .then((page) => {
+        if (!ctrl.signal.aborted) update({ status: "ready", page });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) update({ status: "failed" });
+      });
+    return () => ctrl.abort();
+  }, [callsign, attempt, load]);
+
+  let body: ReactNode;
+  if (callsign && read.status === "loading") {
+    body = (
+      <SkeletonRegion label="Loading trades">
+        <SkeletonBox className={styles.accountGhost} />
+      </SkeletonRegion>
+    );
+  } else if (callsign && read.status === "failed") {
+    body = (
+      <EmptyState
+        title="Can’t load trades"
+        compact
+        action={
+          <KitButton
+            onClick={() => {
+              update({ status: "loading" });
+              retry((i) => i + 1);
+            }}
+          >
+            Try again
+          </KitButton>
+        }
+      />
+    );
+  } else {
+    const page = read.status === "ready" ? read.page : undefined;
+    const players = walletPlayers(page?.wallets ?? [], t.rank ?? 0).filter(
+      (p) => !gone.has(p.wallet),
+    );
+    const player = players.find((p) => p.wallet === chosen) ?? players[0];
+    body =
+      page && player ? (
+        <>
+          {players.length > 1 && (
+            <div className={styles.walletPick}>
+              <Seg
+                size="sm"
+                aria-label="Wallet"
+                items={players.map((p) => ({
+                  value: p.wallet,
+                  label: shortAddress(p.wallet, 4, 3),
+                }))}
+                value={player.wallet}
+                onValueChange={(wallet) => choose(wallet)}
+              />
+            </div>
+          )}
+          <History
+            key={player.wallet}
+            p={player}
+            checkpoint={page.checkpoint}
+            onWithdrawn={(wallet) => drop((prev) => new Set(prev).add(wallet))}
+          />
+        </>
+      ) : (
+        <AccountHoldings
+          t={t}
+          closed={(page?.wallets ?? []).reduce(
+            (n, s) => n + s.wins + s.losses,
+            0,
+          )}
+        />
+      );
+  }
+  return <div className={styles.account}>{body}</div>;
+}
+
+function AccountHoldings({ t, closed }: { t: HomeTrader; closed: number }) {
+  const account = accountOf(t);
+  const held = shownHoldings(t);
+  return (
+    <section
+      className={styles.accountHoldings}
+      aria-label={"Holdings of " + account.name}
+    >
+      {held.length > 0 && (
+        <>
+          <h2>Top holdings</h2>
+          <ul>
+            {held.map((h) => (
+              <li key={holdingKey(h)}>
+                <HoldingMark h={h} size={28} />
+                <Ticker symbol={h.symbol} />
+                <span className={styles.value}>
+                  {money(h.value_usd, false)}
+                </span>
+                <Pnl value={h.pnl_usd} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className={styles.note}>
+        <span>
+          {closed
+            ? count(closed) +
+              (closed === 1 ? " closed trade" : " closed trades") +
+              " on the profile"
+            : "No closed trades yet"}
+        </span>
+        {account.path && (
+          <KitButtonLink size="sm" href={account.path}>
+            View profile
+          </KitButtonLink>
+        )}
+      </p>
+    </section>
+  );
+}
+
+function Row({
+  t,
+  open,
+  clockMs,
+  select,
+  warm,
+}: Actions & { t: HomeTrader; open: boolean; clockMs: number }) {
+  const account = accountOf(t);
+  return (
+    <div
+      className={clsx(styles.row, styles.entry, open && styles.selected)}
+      data-stat={t.key}
+      data-place={t.rank ?? undefined}
+    >
+      <b className={styles.rank}>{t.rank ?? "—"}</b>
+      <div className={styles.identity}>
+        <Face callsign={account.callsign} avatarUrl={account.avatarUrl} />
+        <div>
+          <b title={account.name}>{account.name}</b>
+          {account.handle && (
+            <span className={styles.accountHandle}>{account.handle}</span>
+          )}
+        </div>
+      </div>
+      <div className={styles.top}>
+        <TopHoldings t={t} />
+      </div>
+      <div className={styles.score}>
+        <Pnl value={t.portfolio.pnl_usd} />
+        <AsOf t={t} clockMs={clockMs} />
+      </div>
+      <DisclosureButton
+        data-row-disclosure=""
+        size="sm"
+        iconOnly
+        aria-label={"Trades for " + account.name}
+        aria-expanded={open}
+        {...warmHandlers(t, open, warm)}
+        onClick={() => select(t)}
       />
     </div>
   );
 }
 
 function Standings({
-  players,
+  data,
+  podium,
   selected,
   select,
-  checkpoint,
-  onWithdrawn,
-  exampleNames,
+  warm,
+  loadAccount,
 }: Select & {
-  checkpoint: string;
-  onWithdrawn: (wallet: string) => void;
-  exampleNames?: Names;
+  data: HomeTradersPage;
+  podium: boolean;
+  loadAccount: LoadAccount;
 }) {
-  const [visible, observe] = useRowsInView(!exampleNames);
-  const lookups = useQueries(
-    {
-      queries: players.map((p) => ({
-        ...confirmedNameQuery(p.wallet),
-        enabled:
-          !exampleNames &&
-          !p.callsign &&
-          (visible?.has(p.wallet) || selected === p),
-        refetchInterval: interval,
-      })),
-    },
-    useAppQueryClient(),
-  );
-  const resolved = new Map<string, string>();
-  lookups.forEach((result, index) => {
-    if (result.isSuccess && result.data && !result.isStale)
-      resolved.set(players[index]!.wallet, result.data);
-  });
-  const names = exampleNames ?? resolved;
-  const firstRow = 4;
-  // Resolve the closing wallet against the latest public list. Base UI
-  // unmounts its content as soon as the exit transition finishes.
-  const [lastWallet, remember] = useState(selected?.wallet);
-  if (selected && selected.wallet !== lastWallet) remember(selected.wallet);
-  const shown = selected ?? players.find((p) => p.wallet === lastWallet);
+  const rows = data.traders;
+  const top = podium ? rows.slice(0, 3) : [];
+  const table = podium ? rows.slice(3) : rows;
+  // Resolve the closing account against the latest list. Base UI unmounts its
+  // content as soon as the exit transition finishes.
+  const [lastKey, remember] = useState(selected?.key);
+  if (selected && selected.key !== lastKey) remember(selected.key);
+  const shown = selected ?? rows.find((t) => t.key === lastKey);
   const panel = (
-    <Collapse key="podium-history" open={!!selected} keepMounted={false}>
+    <Collapse key="account-detail" open={!!selected} keepMounted={false}>
       {shown && (
-        <PodiumHistory
-          onWithdrawn={onWithdrawn}
-          suiName={names.get(shown.wallet)}
-          p={shown}
-          checkpoint={checkpoint}
-        />
+        <FollowHeight identity={shown.key}>
+          <AccountDetail key={shown.key} t={shown} load={loadAccount} />
+        </FollowHeight>
       )}
     </Collapse>
   );
+  // Keep the same disclosure mounted across podium switches and rank changes.
+  const items: ReactNode[] = [];
+  if (!shown || !table.includes(shown)) items.push(panel);
+  if (table.length)
+    items.push(
+      <div key="labels" className={styles.row + " " + styles.labels}>
+        <span>#</span>
+        <span>Account</span>
+        <span className={styles.top}>Top holdings</span>
+        <span title={SCORE_HELP}>{SCORE_LABEL}</span>
+      </div>,
+    );
+  for (const t of table) {
+    items.push(
+      <Row
+        key={t.key}
+        t={t}
+        open={selected === t}
+        clockMs={data.clock_ms}
+        select={select}
+        warm={warm}
+      />,
+    );
+    if (t === shown) items.push(panel);
+  }
   return (
     <div className={styles.board}>
-      <Podium {...{ players, selected, select, names, observe }} />
-      <div className={styles.split}>
-        <div className={surface}>
-          {/* Keep the same disclosure mounted across podium switches and rank changes. */}
-          {players.flatMap((p) => {
-            const open = selected === p;
-            const label = nameOf(p, names.get(p.wallet));
-            const row = (
-              <Fragment key={p.wallet}>
-                {p.rank === firstRow && (
-                  <div className={styles.row + " " + styles.labels}>
-                    <span>#</span>
-                    <span>Wallet</span>
-
-                    <span className={styles.trades}>Trades</span>
-                    <span className={styles.wl}>Wins / Losses</span>
-                    <span>Realized PnL</span>
-                  </div>
-                )}
-                {p.rank >= firstRow && (
-                  <div
-                    className={clsx(
-                      styles.row,
-                      styles.entry,
-                      open && styles.selected,
-                    )}
-                    ref={observe}
-                    data-stat={p.wallet}
-                    data-place={p.rank}
-                  >
-                    <b className={styles.rank}>{p.rank}</b>
-                    <div className={styles.identity}>
-                      <Face p={p} />
-                      <div>
-                        <b title={label}>
-                          <span className={styles.fullName}>{label}</span>
-                          <span className={styles.shortName}>
-                            {nameOf(p, names.get(p.wallet), true)}
-                          </span>
-                        </b>
-                        <span className={styles.mini}>
-                          <span className={styles.tradeCount}>{p.buys + p.sells} trades</span>
-                          <RecordLine p={p} />
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className={styles.trades}>{p.buys + p.sells}</div>
-                    <div className={styles.wl}>
-                      <RecordLine p={p} />
-                    </div>
-                    <div className={styles.score}>
-                      <strong key={p.rank} title={money(p.realizedUsd)}>
-                        {compactPnl(p.realizedUsd)}
-                      </strong>
-                    </div>
-                    <DisclosureButton
-                      data-row-disclosure=""
-                      size="sm"
-                      iconOnly
-                      aria-label={"Trades for " + label}
-                      onPointerDown={(event) => {
-                        if (
-                          event.pointerType === "mouse" &&
-                          event.button === 0 &&
-                          p !== selected
-                        )
-                          warmWins(p);
-                      }}
-                      onFocus={(event) => {
-                        if (
-                          event.currentTarget.matches(":focus-visible") &&
-                          p !== selected
-                        )
-                          warmWins(p);
-                      }}
-                      aria-expanded={open}
-                      onClick={() => select(p)}
-                    />
-                  </div>
-                )}
-              </Fragment>
-            );
-
-            if (p.rank === 1 && (!shown || shown.rank < firstRow))
-              return [panel, row];
-            if (p === shown && p.rank >= firstRow) return [row, panel];
-            return [row];
-          })}
+      {top.length > 0 && (
+        <Podium {...{ top, selected, select, warm }} clockMs={data.clock_ms} />
+      )}
+      {(table.length > 0 || shown) && (
+        <div className={styles.split}>
+          <div className={surface}>{items}</div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
-export function Leaderboard({
-  load = leaderboard,
-  exampleNames,
+type Loaded = { data: HomeTradersPage; query: BoardQuery };
+const same = (a: BoardQuery, b: BoardQuery) =>
+  a.search === b.search && a.page === b.page;
+/** The sole rank-1 account, so a tie never reads as a change of leader. */
+function leaderOf(data: HomeTradersPage) {
+  const first = data.traders.filter((t) => t.rank === 1);
+  return first.length === 1 ? first[0] : undefined;
+}
+function takeover(leader: HomeTrader | undefined, prior: string | undefined) {
+  return prior && leader && leader.key !== prior
+    ? accountOf(leader).name + " took the lead"
+    : "";
+}
+
+function Updated({ failed, data }: { failed: boolean; data?: HomeTradersPage }) {
+  return (
+    <span
+      className={styles.updated}
+      role="status"
+      title="Refreshes every minute"
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+      {failed ? "Last updated" : "Updated"}{" "}
+      <b>
+        {data ? (
+          new Date(data.clock_ms).toISOString().slice(11, 16) + " UTC"
+        ) : (
+          <SkeletonText>00:00 UTC</SkeletonText>
+        )}
+      </b>
+    </span>
+  );
+}
+
+function Tools({
+  data,
+  draft,
+  edit,
+  searchNow,
+  start,
 }: {
-  exampleNames?: Names;
-  load?: typeof leaderboard;
+  data: HomeTradersPage;
+  draft: string;
+  edit: (draft: string) => void;
+  searchNow: () => void;
+  start: Ref<HTMLDivElement>;
 }) {
-  const [page, set] = useState<SmartMoneyPage>();
+  return (
+    <div className={styles.tools} ref={start}>
+      <FieldBox size="md" className={styles.search}>
+        <SearchIcon />
+        <FieldBoxInput
+          type="search"
+          aria-label="Search accounts"
+          placeholder="Search name, @handle or wallet"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={SEARCH_MAX_LENGTH}
+          value={draft}
+          onChange={(event) => edit(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") searchNow();
+          }}
+        />
+      </FieldBox>
+      {data.traders.length > 0 && (
+        <span className={styles.total}>
+          {data.search
+            ? count(data.total) + " of " + count(data.global_total)
+            : count(data.global_total)}
+          {data.global_total === 1 ? " account" : " accounts"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Body({
+  data,
+  current,
+  failed,
+  retry,
+  clearSearch,
+  turn,
+  ...standings
+}: Select & {
+  data?: HomeTradersPage;
+  current: boolean;
+  failed: boolean;
+  retry: () => void;
+  clearSearch: () => void;
+  turn: (page: number) => void;
+  podium: boolean;
+  loadAccount: LoadAccount;
+}) {
+  if (failed && !current)
+    return (
+      <EmptyState
+        title={data ? "Can’t load accounts" : "Can’t refresh rankings"}
+        action={<KitButton onClick={retry}>Try again</KitButton>}
+      />
+    );
+  if (!data)
+    return (
+      <SkeletonRegion label="Loading leaderboard">
+        <SkeletonBox className={styles.stageGhost} />
+        {[1, 2, 3, 4].map((i) => (
+          <SkeletonBox key={i} className={styles.rankGhost} />
+        ))}
+      </SkeletonRegion>
+    );
+  if (data.traders.length)
+    return (
+      <>
+        <Standings data={data} {...standings} />
+        <Pager
+          className={styles.pager}
+          what="accounts"
+          page={data.page}
+          pages={Math.max(1, Math.ceil(data.total / data.limit))}
+          pending={!current}
+          onPage={turn}
+        />
+      </>
+    );
+  if (data.search)
+    return (
+      <EmptyState
+        title={"No accounts match “" + data.search + "”"}
+        action={<KitButton onClick={clearSearch}>Clear search</KitButton>}
+      />
+    );
+  return <EmptyState title="No ranked accounts yet" />;
+}
+
+export function Leaderboard({
+  load = traders,
+  loadAccount = accountScores,
+}: {
+  load?: typeof traders;
+  loadAccount?: LoadAccount;
+}) {
+  const [draft, edit] = useState("");
+  const [query, ask] = useState<BoardQuery>({ search: "", page: 1 });
+  const [loaded, set] = useState<Loaded>();
   const [pass, announce] = useState("");
   const prior = useRef<string | undefined>(undefined);
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
-  const [wallet, focus] = useState<string>();
+  const [openKey, focus] = useState<string>();
+  const start = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const search = draft.trim();
+    if (search === query.search) return;
+    const timer = window.setTimeout(
+      () => ask({ search, page: 1 }),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [draft, query.search]);
 
   useEffect(() => {
     let ctrl: AbortController | undefined;
     let timer: number;
     let due = 0;
+    function show(data: HomeTradersPage) {
+      // Only the unsearched first page knows who leads.
+      if (!data.search && data.page === 1) {
+        const leader = leaderOf(data);
+        announce(takeover(leader, prior.current));
+        prior.current = leader?.key;
+      }
+      focus((prev) =>
+        prev && data.traders.some((t) => t.key === prev) ? prev : undefined,
+      );
+      set({ data, query });
+      fail(false);
+    }
     function refresh() {
       clearTimeout(timer);
       ctrl?.abort();
@@ -348,32 +683,17 @@ export function Leaderboard({
       }
       const request = new AbortController();
       ctrl = request;
-      void load(request.signal)
+      void load(query, request.signal)
         .then((data) => {
-          if (!request.signal.aborted) {
-            const leader = ranked(data.wallets)[0];
-            announce(
-              prior.current && leader && leader.wallet !== prior.current
-                ? nameOf(leader) + " took the lead"
-                : "",
-            );
-            prior.current = leader?.wallet;
-            focus((prev) =>
-              prev && data.wallets.some((w) => w.wallet === prev && w.smart)
-                ? prev
-                : undefined,
-            );
-            set(data);
-            fail(false);
-          }
+          if (!request.signal.aborted) show(data);
         })
         .catch(() => {
           if (!request.signal.aborted) fail(true);
         })
         .finally(() => {
           if (!request.signal.aborted) {
-            due = Date.now() + interval;
-            timer = window.setTimeout(refresh, interval);
+            due = Date.now() + boardInterval;
+            timer = window.setTimeout(refresh, boardInterval);
           }
         });
     }
@@ -384,93 +704,60 @@ export function Leaderboard({
       ctrl?.abort();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [attempt, load]);
-  const onWithdrawn = useCallback((address: string) => {
-    set(
-      (current) =>
-        current && {
-          ...current,
-          wallets: current.wallets.filter((row) => row.wallet !== address),
-        },
-    );
-    focus((current) => (current === address ? undefined : current));
-  }, []);
-  const players = useMemo(() => ranked(page?.wallets ?? []), [page]);
-  const selected = players.find((p) => p.wallet === wallet);
-  function select(p: Player) {
-    focus(p === selected ? undefined : p.wallet);
+  }, [attempt, load, query]);
+
+  const data = loaded?.data;
+  const current = !!loaded && same(loaded.query, query);
+  const podium = !!data && !data.search && data.page === 1;
+  const selected = data?.traders.find((t) => t.key === openKey);
+  function select(t: HomeTrader) {
+    focus(t === selected ? undefined : t.key);
   }
+  function warm(t: HomeTrader) {
+    const callsign = accountOf(t).callsign;
+    if (callsign && !document.hidden)
+      void loadAccount(callsign, AbortSignal.timeout(10_000)).catch(() => {});
+  }
+  function searchNow() {
+    const search = draft.trim();
+    if (search !== query.search) ask({ search, page: 1 });
+  }
+  function clearSearch() {
+    edit("");
+    ask({ search: "", page: 1 });
+  }
+  function turn(page: number) {
+    ask({ search: query.search, page });
+    start.current?.scrollIntoView({ block: "start" });
+  }
+  const searching = !!(draft.trim() || query.search);
   return (
     <div data-kit="" className={styles.page}>
       <div className={styles.main}>
         <PageHeader
           title="PnL Leaderboard"
-          actions={
-            <span
-              className={styles.updated}
-              role="status"
-              title={"Refreshes every 15 minutes"}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 2" />
-              </svg>
-              {failed ? "Last updated" : "Updated"}{" "}
-              <b>
-                {page ? (
-                  new Date(page.asOfMs).toISOString().slice(11, 16) + " UTC"
-                ) : (
-                  <SkeletonText>00:00 UTC</SkeletonText>
-                )}
-              </b>
-            </span>
-          }
+          actions={<Updated failed={failed} data={data} />}
         />
-
         <div role="status">
-          {pass && !failed && <div className={styles.overtake}>{pass}</div>}
+          {pass && !failed && podium && (
+            <div className={styles.overtake}>{pass}</div>
+          )}
         </div>
-        {failed && page && (
+        {data && (data.global_total > 0 || searching) && (
+          <Tools {...{ data, draft, edit, searchNow, start }} />
+        )}
+        {failed && data && current && (
           <div className={styles.missed} role="status">
             Couldn’t refresh{" "}
             <KitButton onClick={() => retry((i) => i + 1)}>Try again</KitButton>
           </div>
         )}
-        {failed && !page ? (
-          <EmptyState
-            title="Can’t refresh rankings"
-            action={
-              <KitButton onClick={() => retry((i) => i + 1)}>
-                Try again
-              </KitButton>
-            }
-          />
-        ) : !page ? (
-          <SkeletonRegion label="Loading leaderboard">
-            <SkeletonBox className={styles.stageGhost} />
-            {[1, 2, 3, 4].map((i) => (
-              <SkeletonBox key={i} className={styles.rankGhost} />
-            ))}
-          </SkeletonRegion>
-        ) : players.length ? (
-          <Standings
-            {...{ players, selected, select, exampleNames }}
-            onWithdrawn={onWithdrawn}
-            checkpoint={page.checkpoint}
-          />
-        ) : (
-          <EmptyState title="No ranked wallets yet" />
-        )}
-        <footer>Updates every 15 minutes · Realized PnL in USD</footer>
+        <Body
+          {...{ data, current, failed, clearSearch, turn }}
+          {...{ podium, selected, select, warm, loadAccount }}
+          retry={() => retry((i) => i + 1)}
+        />
+        <footer>{FOOTER}</footer>
       </div>
     </div>
   );

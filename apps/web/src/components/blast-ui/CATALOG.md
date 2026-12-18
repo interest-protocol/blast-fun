@@ -2413,9 +2413,9 @@ Launch market caps and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `leaderboard-podium` | PnL leaderboard | both |
+| `leaderboard-podium` | PnL leaderboard, all time | both |
 | `leaderboard-pending` | Waiting for rankings | both |
-| `leaderboard-empty` | No ranked wallets | both |
+| `leaderboard-empty` | No ranked accounts | both |
 | `leaderboard-retry` | Rankings unavailable | both |
 
 ### TradeCard
