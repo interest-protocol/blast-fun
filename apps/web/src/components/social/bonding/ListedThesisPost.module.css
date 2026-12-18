@@ -1,0 +1,19 @@
+/* A listed coin's thesis box: the line to write, then the position it will carry. Every state, a visitor's
+   included, keeps the same height, so the theses under it stay put. */
+.box { display: grid; align-content: center; gap: 0.5rem; min-height: 4.5rem; margin: 0 0 0.75rem; }
+.gate { justify-self: start; }
+
+.row { display: flex; align-items: flex-end; gap: 0.5rem; min-width: 0; }
+
+/* One line that grows with the words where the browser can (`field-sizing`); elsewhere it scrolls. */
+.row > .field { flex: 1 1 0; min-width: 0; height: auto; min-height: 2.75rem; max-height: 14rem; padding-block: 0.6875rem; field-sizing: content; }
+.fieldSkeleton { flex: 1 1 0; height: 2.75rem; border-radius: var(--rd-m); background: var(--track); }
+
+.hint { display: flex; justify-content: space-between; gap: 0.75rem; min-height: 1.25rem; margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
+.hint b { color: var(--ink); font-weight: 600; }
+.hint[data-problem] > :first-child { color: var(--down); }
+.counter { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.note { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
+
+/* 16px text on touch, so focusing the field never zooms the page. */
+@media (pointer: coarse) { .row > .field { font-size: 1rem; } }

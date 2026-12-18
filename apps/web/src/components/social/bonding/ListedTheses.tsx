@@ -1,0 +1,165 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { bxAgo, personName } from "@blast/core/lib/format.ts";
+import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
+import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
+import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
+import { stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+import styles from "./ListedTheses.module.css";
+
+/**
+ * A listed coin's theses, one row per author, or every thesis of one `author`. A 404 (the coin is not listed, or the
+ * backend does not serve theses yet) is final: no retry, no poll, and a tab opened again keeps that answer.
+ */
+export function useListedTheses(coinType: string, options: Readonly<{ author?: string; enabled?: boolean }> = {}) {
+  const { author, enabled = true } = options;
+  return useInfiniteQuery({
+    queryKey: queryKeys.home.coinTheses(coinType, author),
+    queryFn: ({ pageParam, signal }) => fetchCoinTheses(coinType, signal, { author, before: pageParam ?? undefined }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor,
+    enabled,
+    retryOnMount: false,
+    refetchOnReconnect: (query) => query.state.status !== "error",
+  }, useAppQueryClient());
+}
+
+type ThesesRead = ReturnType<typeof useListedTheses>;
+
+const rowsOf = (pages: readonly CoinThesesPage[]) => pages.flatMap((page) => page.theses);
+
+/** When the read was true, so "2h" agrees with the figures beside it. */
+function readAt({ data, dataUpdatedAt }: Pick<ThesesRead, "data" | "dataUpdatedAt">): number {
+  const asOf = data?.pages[0]?.as_of;
+  return asOf ? asOf.timestamp_ms + asOf.lag_ms : dataUpdatedAt;
+}
+
+/** The theses with this visit's own posts, and whether there are any. */
+export function listedRows(read: ThesesRead, posted: readonly CoinThesis[]): readonly CoinThesis[] {
+  return withPosted(rowsOf(read.data?.pages ?? []), posted);
+}
+
+type Coin = Readonly<{ coinType: string; symbol: string }>;
+
+/** Each author's newest thesis, the position it was posted from on the right edge. */
+export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Readonly<{
+  rows: readonly CoinThesis[];
+  posted: readonly CoinThesis[];
+  read: ThesesRead;
+}>) {
+  return (
+    <div className={styles.group}>
+      <ThesisList label="Theses">
+        {rows.map((thesis) => (
+          <li key={thesis.author.callsign}>
+            <ListedThesis coinType={coinType} symbol={symbol} thesis={thesis} posted={posted} nowMs={readAt(read)} />
+          </li>
+        ))}
+      </ThesisList>
+      <MoreTheses read={read} />
+    </div>
+  );
+}
+
+function MoreTheses({ read }: Readonly<{ read: ThesesRead }>) {
+  if (!read.hasNextPage) return null;
+  return (
+    <KitButton className={styles.more} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={() => void read.fetchNextPage()}>
+      {read.isFetchNextPageError ? "Retry" : "Show more"}
+    </KitButton>
+  );
+}
+
+function ListedThesis({ coinType, symbol, thesis, posted, nowMs }: Coin & Readonly<{ thesis: CoinThesis; posted: readonly CoinThesis[]; nowMs: number }>) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const { author, earlier_count: earlier = 0 } = thesis;
+  const name = personName(author, "@");
+  return (
+    <ThesisPost
+      avatar={<Link aria-hidden="true" className={styles.avatar} href={author.path} tabIndex={-1}><AvatarBall decorative name={personName(author)} src={author.avatar_url} toneKey={author.callsign} /></Link>}
+      author={<Link href={author.path} title={`@${author.callsign}`}>{name}</Link>}
+      verified={author.verified}
+      time={<PostedAt thesis={thesis} nowMs={nowMs} />}
+      stamp={<Stamp symbol={symbol} thesis={thesis} />}
+      body={thesis.text}
+      after={earlier > 0 ? (
+        <div className={styles.earlier}>
+          <DisclosureButton aria-controls={panel} aria-expanded={open} className={styles.toggle} onClick={() => setOpen(!open)} size="sm" variant="ghost">
+            {earlier} earlier
+          </DisclosureButton>
+          <div hidden={!open} id={panel}>{open ? <EarlierTheses coinType={coinType} symbol={symbol} newest={thesis} posted={posted} /> : null}</div>
+        </div>
+      ) : null}
+    />
+  );
+}
+
+function PostedAt({ thesis: { created_at_ms: at }, nowMs }: Readonly<{ thesis: CoinThesis; nowMs: number }>) {
+  return <DateStamp at={at} displayText={bxAgo(at, Math.max(at, nowMs))} label="thesis time" />;
+}
+
+/** The position a thesis was posted from, the same on a newest and an earlier row. */
+function Stamp({ thesis, symbol }: Readonly<{ thesis: CoinThesis; symbol: string }>) {
+  return <PositionStamp figures={stampFigures(thesis.stamp)} live={stampLive(thesis)} facts={factsOf(thesis, symbol)} />;
+}
+
+/** The exact position behind the stamp, one tap away. */
+function factsOf({ stamp }: CoinThesis, symbol: string) {
+  return [
+    ...(stamp.balance_atoms === "0" ? [] : [{ label: "Held", value: `${stampAmount(stamp)} ${symbol}` }]),
+    ...(stamp.price_usd === null ? [] : [{ label: "Price", value: readableUsdPrice(stamp.price_usd) }]),
+    { label: "As of", value: <DateStamp at={stamp.as_of_ms} clock plain /> },
+  ];
+}
+
+/** The author's older theses, each with its own stamp in the columns above it. Read only once opened. */
+function EarlierTheses({ coinType, symbol, newest, posted }: Coin & Readonly<{ newest: CoinThesis; posted: readonly CoinThesis[] }>) {
+  const read = useListedTheses(coinType, { author: newest.author.callsign });
+  if (read.isPending) return <EarlierSkeleton rows={Math.min(newest.earlier_count ?? 1, 3)} />;
+  if (!read.data) return <KitButton onClick={() => void read.refetch()} size="sm">Retry</KitButton>;
+  const served = rowsOf(read.data.pages);
+  const own = posted.filter((thesis) => thesis.author.callsign === newest.author.callsign && !served.some((row) => row.thesis_id === thesis.thesis_id));
+  const rows = [...own, ...served].filter((row) => row.thesis_id !== newest.thesis_id && row.created_at_ms <= newest.created_at_ms);
+  return (
+    <div className={styles.group}>
+      <ol className={styles.rows} aria-label="Earlier theses">
+        {rows.map((thesis) => (
+          <li key={thesis.thesis_id}>
+            <div className={styles.head}>
+              <PostedAt thesis={thesis} nowMs={readAt(read)} />
+              <Stamp symbol={symbol} thesis={thesis} />
+            </div>
+            <p className={styles.text}>{thesis.text}</p>
+          </li>
+        ))}
+      </ol>
+      <MoreTheses read={read} />
+    </div>
+  );
+}
+
+function EarlierSkeleton({ rows }: Readonly<{ rows: number }>) {
+  return (
+    <SkeletonRegion className={styles.rows} label="Loading earlier theses">
+      {Array.from({ length: rows }, (_, row) => (
+        <div aria-hidden="true" key={row}>
+          <div className={styles.head}><SkeletonText>2d</SkeletonText><SkeletonText>1.2% $4.3K</SkeletonText></div>
+          <p className={styles.text}><SkeletonText>One line of an earlier thesis</SkeletonText></p>
+        </div>
+      ))}
+    </SkeletonRegion>
+  );
+}

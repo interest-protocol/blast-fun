@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { COIN_THESIS_REASONS, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
+import { thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+
+test("a stamp reads its share of supply and its value from atoms, exactly", () => {
+  assert.deepEqual(stampFigures(thesisStamp(12_400_000)), { share: "1.2%", value: "$4.3K", muted: false });
+  assert.deepEqual(stampFigures(thesisStamp(800_000)), { share: "0.08%", value: "$278", muted: false });
+  assert.deepEqual(stampFigures(thesisStamp(1_050)), { share: "<0.01%", value: "$0.36", muted: true });
+  assert.equal(stampAmount(thesisStamp(12_400_000)), "12.4M");
+  assert.equal(stampAmount({ balance_atoms: "1", decimals: 9 }), "≈0");
+});
+
+test("a missing price or supply leaves its own column empty", () => {
+  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { price_usd: null })), { share: "1.2%", value: null, muted: false });
+  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { supply_atoms: null })), { share: null, value: "$4.3K", muted: false });
+  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { supply_atoms: null, price_usd: null })), { words: "12.4M held" });
+});
+
+test("dust under 0.01% of supply is named and muted; nothing held says so", () => {
+  assert.deepEqual(stampFigures(thesisStamp(99_999)), { share: "<0.01%", value: "$35", muted: true });
+  assert.deepEqual(stampFigures(thesisStamp(100_000)), { share: "0.01%", value: "$35", muted: false });
+  assert.deepEqual(stampFigures(thesisStamp(0)), { words: "No position" });
+});
+
+test("every live line has its words and its one colour", () => {
+  const line = (live: CoinThesisLive | null, tokens = 1_000) => stampLive({ stamp: thesisStamp(tokens), live });
+  assert.deepEqual(line({ state: "still_holds" }), { text: "Still holds", tone: "up" });
+  assert.deepEqual(line({ state: "added", change_pct: 9_999 }), { text: "Added 9,999% since", tone: "up" });
+  assert.deepEqual(line({ state: "back_in" }, 0), { text: "Back in", tone: "up" });
+  assert.deepEqual(line({ state: "sold", change_pct: 40 }), { text: "Sold 40% since", tone: "down" });
+  assert.deepEqual(line({ state: "exited" }), { text: "Exited", tone: "down" });
+  assert.deepEqual(line({ state: "wallets_changed" }), { text: "Wallets changed" });
+  assert.equal(line(null), null);
+  assert.deepEqual(line(null, 0), { text: "Traded before" });
+});
+
+test("every refusal names the coin and never a placeholder", () => {
+  assert.equal(refusalCopy("not_found_trade", "MANIFEST"), "We couldn’t find a trade of $MANIFEST from your wallets");
+  for (const reason of COIN_THESIS_REASONS) if (reason !== "holds" && reason !== "traded") assert.doesNotMatch(refusalCopy(reason, "MANIFEST"), /[{}']/);
+});
+
+test("a posted thesis takes its author's row until the page carries it", () => {
+  const mika = thesisRow(1, "mika", { hoursAgo: 5, earlier_count: 2 });
+  const other = thesisRow(2, "dizzy", { hoursAgo: 6 });
+  const first = thesisRow(11, "mika", { hoursAgo: 2, earlier_count: undefined });
+  const second = thesisRow(12, "mika", { hoursAgo: 1, earlier_count: undefined });
+  const ids = (rows: readonly { thesis_id: string; earlier_count?: number }[]) => rows.map((row) => [Number(row.thesis_id.slice(-12)), row.earlier_count]);
+  assert.deepEqual(ids(withPosted([mika, other], [first])), [[11, 3], [2, 0]]);
+  assert.deepEqual(ids(withPosted([mika, other], [second, first])), [[12, 4], [2, 0]]);
+  assert.deepEqual(ids(withPosted([other], [first])), [[11, 0], [2, 0]]);
+  const served = [{ ...first, earlier_count: 3 }, other];
+  assert.equal(withPosted(served, [first]), served, "the page has it");
+  assert.deepEqual(ids(withPosted(served, [second, first])), [[12, 4], [2, 0]]);
+  const later = [thesisRow(13, "mika", { hoursAgo: 0 })];
+  assert.equal(withPosted(later, [first]), later, "a later thesis from another tab stays");
+});

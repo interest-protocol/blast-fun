@@ -108,6 +108,8 @@ export const queryKeys = {
   home: {
     all: [ROOT, "public", "home"] as const,
     holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
+    /** `GET /api/social/home/theses?coin=`: a listed coin's theses, one row per author, or every thesis of one `author`. */
+    coinTheses: (coinType: string, author?: string) => [ROOT, "public", "home", "coin-theses", coinType, ...(author === undefined ? [] : [author])] as const,
     discoveries: [ROOT, "public", "home", "discover"] as const,
     listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,
@@ -221,6 +223,8 @@ export const queryKeys = {
      * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
      */
     portfolioPosition: (wallet: string, coinType: string) => [ROOT, "me", "portfolio", "position", wallet, coinType] as const,
+    /** `GET /api/social/me/home/theses/eligibility?coin=`: the position a thesis would carry, so a completed trade reads it again. */
+    thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
     creatorEarnings: () => [ROOT, "me", "creator-earnings"] as const,
     /** `GET /api/social/me/creator-commitment` (LP-16): the account's creator commitment; it never changes. */

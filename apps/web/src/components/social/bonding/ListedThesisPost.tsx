@@ -1,0 +1,179 @@
+"use client";
+
+import { useId, useState, type MouseEvent } from "react";
+import clsx from "clsx";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
+import { WHY_MAX_CODE_POINTS, validateWhy, whyLength } from "@blast/core/modules/social/whys/validate.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { PositionFigures } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
+import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { WHY_TEXT_MESSAGES, addWhyFailureMessage } from "#web/components/social/post/why-client.ts";
+import type { ApiResult } from "#web/components/social/social-api.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { isEnterSubmit } from "#web/lib/ime-enter.ts";
+import { QueryRefusal, recheckFailed } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
+import { refusalCopy, stampFigures } from "./thesis-stamp.ts";
+import styles from "./ListedThesisPost.module.css";
+
+const signedOut = async () => null;
+/** How long the position a thesis would carry stays fresh, and how often wallets still syncing are asked again. */
+const ELIGIBILITY_MS = 30_000;
+
+type Props = Readonly<{ coinType: string; symbol: string; onPosted: (thesis: CoinThesis) => void }>;
+
+/**
+ * A listed coin's thesis box, mounted only once its theses have loaded. A visitor gets the sign-in action; a signed-in
+ * viewer the box with the position their thesis will carry, or what stops them. Nothing when that can't be read.
+ */
+export function ListedThesisPost(props: Props) {
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  if (viewer.signingOut) return null;
+  if (gate.sessionPending) return <BoxSkeleton />;
+  if (!viewer.signedIn) return <div className={styles.box}><KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Sign in to post</KitButtonLink></div>;
+  return <SignedInBox key={viewer.sessionIdentity} {...props} />;
+}
+
+function SignedInBox({ coinType, symbol, onPosted }: Props) {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  const getAccessToken = viewer.getAccessToken ?? signedOut;
+  // Kept here, so a draft outlives a reading that says the wallets are syncing.
+  const [text, setText] = useState("");
+  const eligibilityKey = queryKeys.me.thesisEligibility(viewer.sessionIdentity ?? viewer.callsign ?? "", coinType);
+  const eligibility = useQuery({
+    queryKey: eligibilityKey,
+    queryFn: ({ signal }) => fetchThesisEligibility(getAccessToken, coinType, signal),
+    staleTime: ELIGIBILITY_MS,
+    retryOnMount: false,
+    refetchInterval: (query) => query.state.data?.reason === "syncing" ? pollInterval(ELIGIBILITY_MS, query) : recheckFailed(query),
+  }, client);
+  if (eligibility.isPending) return <BoxSkeleton />;
+  const refusal = refusalOf(eligibility.data, eligibility.error);
+  if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
+  if (!eligibility.data?.stamp) return null;
+  return (
+    <Composer stamp={eligibility.data.stamp} symbol={symbol} text={text} onText={setText}
+      post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
+      onPosted={(thesis) => { setText(""); onPosted(thesis); }}
+      // The position moved since it was read: show what stops them now.
+      onRefused={() => void client.invalidateQueries({ queryKey: eligibilityKey })} />
+  );
+}
+
+/** What stops the viewer, or null when they may post or it could not be read. An account still to be set up has no callsign. */
+function refusalOf(data: CoinThesisEligibility | undefined, error: Error | null): CoinThesisRefusal | null {
+  if (data) return data.reason === "holds" || data.reason === "traded" ? null : data.reason;
+  return error instanceof QueryRefusal && error.code === "account_required" ? "no_callsign" : null;
+}
+
+/** What stops them: the fix itself when there is one to press, else one quiet sentence. */
+function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbol: string }>) {
+  const gate = useSignInGate();
+  const run = useShellActions();
+  const copy = refusalCopy(reason, symbol);
+  if (reason === "no_callsign") return <KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">{copy}</KitButtonLink>;
+  if (reason === "no_wallet") {
+    const linkWallet = (event: MouseEvent) => { if (run("openWalletLink")) event.preventDefault(); };
+    return <KitButtonLink className={styles.gate} href={SETTINGS_PATH} onClick={linkWallet} prefetch={false} size="lg">{copy}</KitButtonLink>;
+  }
+  return <p className={styles.note} role="status">{copy}</p>;
+}
+
+function Composer({ stamp, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+  stamp: NonNullable<CoinThesisEligibility["stamp"]>;
+  symbol: string;
+  text: string;
+  onText: (text: string) => void;
+  post: (text: string) => Promise<ApiResult<CoinThesis>>;
+  onPosted: (thesis: CoinThesis) => void;
+  onRefused: () => void;
+}>) {
+  const { amountsHidden } = useShellPrefs();
+  const [failure, setFailure] = useState<string | null>(null);
+  const write = useMutation({ mutationFn: post }, useAppQueryClient());
+  const hint = useId();
+  const checked = text.trim() === "" ? null : validateWhy(text);
+  const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : failure;
+
+  async function submit() {
+    if (!checked?.ok || write.isPending) return;
+    setFailure(null);
+    const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
+    if (result.status === "ok") return onPosted(result.body);
+    if (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing")) onRefused();
+    setFailure(postFailureMessage(result, symbol));
+  }
+
+  return (
+    <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <div className={styles.row}>
+        <TextArea aria-describedby={hint} aria-invalid={problem ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
+          disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={`Your thesis on $${symbol}`} resize="none" rows={1} value={text}
+          onChange={(event) => { onText(event.target.value); setFailure(null); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            if (isEnterSubmit(event)) void submit();
+          }} />
+        <KitButton type="submit" size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>Post</KitButton>
+      </div>
+      <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
+        <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} stamp={stamp} />}</span>
+        {text ? <Counter text={text} /> : null}
+      </p>
+    </form>
+  );
+}
+
+function Counter({ text }: Readonly<{ text: string }>) {
+  return <span className={styles.counter} aria-live="off">{whyLength(text.normalize("NFC").trim())}/{WHY_MAX_CODE_POINTS}</span>;
+}
+
+/** The position the thesis will carry for good, before it is posted. */
+function PostingAs({ stamp, hidden }: Readonly<{ stamp: NonNullable<CoinThesisEligibility["stamp"]>; hidden: boolean }>) {
+  if (stamp.balance_atoms === "0") return <>Posting as <b>No position · Traded before</b></>;
+  return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(stamp)} inline />}</b></>;
+}
+
+/** The box at its own size while the session or the position is read. */
+function BoxSkeleton() {
+  return (
+    <SkeletonRegion className={styles.box} label="Checking your position">
+      <div aria-hidden="true" className={styles.row}><span className={styles.fieldSkeleton} /></div>
+      <p aria-hidden="true" className={styles.hint}><SkeletonText>Posting as Held 1.2% · $4.3K</SkeletonText></p>
+    </SkeletonRegion>
+  );
+}
+
+/** The words for a refused or failed post, from its code: this route's own, then the ones every thesis shares. */
+function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>, symbol: string): string {
+  if (result.status !== "refused") return addWhyFailureMessage(result);
+  switch (result.code) {
+    case "position_syncing":
+      return diagnosticMessage(`${refusalCopy("syncing", symbol)}.`, result);
+    case "not_eligible":
+      return diagnosticMessage(`Only holders and past traders of $${symbol} can post.`, result);
+    case "thesis_limit":
+      return diagnosticMessage(`You can post ${COIN_THESES_PER_ACCOUNT_DAY} theses on $${symbol} a day.`, result);
+    case "coin_busy":
+      return diagnosticMessage(`$${symbol} is getting a lot of theses. Try again shortly.`, result);
+    case "not_found":
+      return diagnosticMessage(`$${symbol} no longer takes theses.`, result);
+    default:
+      return addWhyFailureMessage(result);
+  }
+}
