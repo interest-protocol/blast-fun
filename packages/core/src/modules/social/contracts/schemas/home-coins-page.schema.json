@@ -1241,7 +1241,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."
+              "description": "The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale and 0x0 are left out, and so are the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) once it publishes that list. Null when the coin's holders are not tracked or its supply is unknown."
             },
             "dev": {
               "oneOf": [
@@ -1301,6 +1301,11 @@
                 }
               ],
               "description": "When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."
+            },
+            "top10_excludes_services": {
+              "description": "Present (true) once top10_bps leaves out the wallets blast-infra lists as services; absent while they still count.",
+              "type": "boolean",
+              "const": true
             }
           },
           "required": [
@@ -1463,6 +1468,26 @@
           ],
           "minimum": 0,
           "maximum": 10000
+        },
+        "service": {
+          "description": "Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,64}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
