@@ -18,7 +18,7 @@ import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-co
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, readHomeHolders, SHARING_SQL } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -472,7 +472,7 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: holders carry their basis by the portfolio's rule; a named account only when it shares its portfolio", { skip }, () =>
-  withFixture(async ({ admin, now, holders }) => {
+  withFixture(async ({ admin, now, holders, replica }) => {
     // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
     const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address").map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
@@ -498,6 +498,14 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     // Maya's first is her claim, two days ago; the whale's its buy (its later ones are past the watermark).
     assert.deepEqual(await bought(), { [W.anon]: ["1500.00", now - 90 * MINUTE], maya: ["64.00", now - 2 * DAY], leo: [null, null] });
     assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
+    // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers,
+    // and a replica that lags the other way does not hide her.
+    const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === SHARING_SQL ? replica.read(`${text} AND false`, values) : replica.read(text, values, rowMode)) as never };
+    const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary }))
+      .holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    const withdrawn = await mayaFrom(replica, noSharing);
+    assert.deepEqual([withdrawn.basis_usd, withdrawn.average_entry_usd, withdrawn.bought_usd, withdrawn.first_buy_ms], [null, null, null, null]);
+    assert.deepEqual([(await mayaFrom(noSharing, replica)).bought_usd], ["64.00"]);
     // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
     assert.deepEqual((await bought()).maya, [null, null]);

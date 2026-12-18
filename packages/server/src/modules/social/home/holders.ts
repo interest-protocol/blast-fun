@@ -156,8 +156,8 @@ assertChainReadThroughViews(COIN_SQL);
 
 type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
-/** $1 account ids: those that share their portfolio. */
-const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
+/** $1 account ids: those that share their portfolio. Read on the primary (`HoldersReadContext.primary`). */
+export const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
   WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
 /** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
@@ -316,6 +316,11 @@ export type HoldersReadContext = Readonly<{
   exits?: boolean;
   /** Add each holder's bought dollars and first buy (`HOME_HOLDER_BUYS_PARAM`). */
   buys?: boolean;
+  /**
+   * The primary, where a withdrawn portfolio is recorded first: who shares is read here, so a replica that has
+   * not seen the withdrawal yet can never publish the figures. Absent, the read's own database answers it.
+   */
+  primary?: ReadableDatabase;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   averageBuy?: boolean;
@@ -509,7 +514,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
-    accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
+    accountIds.length ? (context.primary ?? db).read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
     accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
