@@ -56,6 +56,11 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  *   and any other wallet, is `400 invalid_request`. The response is unchanged.
  * - `POST /api/social/me/launches/{id}/published` `{ launch_id }`: records
  *   the launch the draft became; once only.
+ * - With `launch_recovery=1` a draft answers `recovery` and the list answers
+ *   `recovered`: coins an earlier approval published, and launches it created,
+ *   after the draft moved on, and a refunded publishing fee. A publish step whose launch
+ *   already landed from earlier bytes is `409 draft_published` with
+ *   `error.published_launch_id`, which the client records instead of signing.
  * - `GET /api/social/launch-context` (server render only): the rules and the
  *   quotes and venues offered now.
  */
@@ -69,6 +74,8 @@ export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
 export const LAUNCH_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
 export const LAUNCH_PROGRESS_CAPABILITY = "launch_progress";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
+/** Asks for `recovery` on a draft and `recovered` on the list; older strict clients must not receive either. */
+export const LAUNCH_RECOVERY_CAPABILITY = "launch_recovery";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -197,8 +204,63 @@ export const launchDraftSummarySchema = z.strictObject({
   updated_at_ms: z.number().int().nonnegative(), name: z.string(), symbol: z.string(),
   logo_url: z.string().nullable(),
 });
+
+/**
+ * Why a publish transaction stopped being the draft's own (`social_launch_superseded_plans.reason`):
+ * the values known today. `reason` accepts any short string, so a later reason never breaks a read.
+ */
+export const LAUNCH_SUPERSEDED_REASONS = ["failed", "route_expired", "unrouted", "first_buy_changed", "reopened", "abandoned", "refunded", "payment_renewed"] as const;
+export const LAUNCH_RECOVERED_LIMIT = 5;
+export const LAUNCH_UNRESOLVED_LIMIT = 16;
+const launchDigestSchema = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+const launchRecoveredKindSchema = z.enum(["coin", "launch"]);
+/** A coin or launch an earlier approval of this draft published, read from its effects. */
+export const launchRecoveredSchema = z.strictObject({
+  kind: launchRecoveredKindSchema,
+  digest: launchDigestSchema,
+  coin_type: z.string().min(1).max(512),
+  launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
+  /** In the draft's quote coin: what the landed launch bought, and what the draft asked for when it landed. */
+  first_buy: z.strictObject({ executed: z.number().nonnegative(), requested: z.number().nonnegative() }).optional(),
+  reason: z.string().min(1).max(32),
+  recovered_at_ms: z.number().int().nonnegative(),
+});
+/** A refunded post-quantum publishing fee; the draft is editable again. `recipient` is the wallet that paid. */
+export const launchRefundSchema = z.strictObject({
+  fee_mist: z.string().regex(/^[1-9][0-9]{0,18}$/),
+  recipient: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
+  payment_digest: launchDigestSchema,
+  refund_digest: launchDigestSchema,
+  refunded_at_ms: z.number().int().nonnegative(),
+});
+/**
+ * Each entry point reads as absent when it does not parse, so a recovery the client cannot read
+ * never stops the draft or the list from loading. Inner objects stay strict.
+ */
+export const launchRecoverySchema = z.strictObject({
+  recovered: launchRecoveredSchema.optional().catch(undefined),
+  refund: launchRefundSchema.optional().catch(undefined),
+  /** Earlier approvals that may still land. */
+  unresolved: z.number().int().min(0).max(LAUNCH_UNRESOLVED_LIMIT),
+});
+/** A recent recovery on any of the account's drafts. `adopted: false` landed but was not attached: support settles it. */
+export const launchRecoveredDraftSchema = z.strictObject({
+  draft_id: z.string().uuid(),
+  symbol: z.string().max(32),
+  kind: launchRecoveredKindSchema,
+  coin_type: z.string().min(1).max(512),
+  launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
+  digest: launchDigestSchema,
+  adopted: z.boolean(),
+  at_ms: z.number().int().nonnegative(),
+});
+export type LaunchRecovered = Readonly<z.infer<typeof launchRecoveredSchema>>;
+export type LaunchRefund = Readonly<z.infer<typeof launchRefundSchema>>;
+export type LaunchRecoveredDraft = Readonly<z.infer<typeof launchRecoveredDraftSchema>>;
+
 export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
+  recovered: z.array(launchRecoveredDraftSchema).max(LAUNCH_RECOVERED_LIMIT).readonly().optional().catch(undefined),
 });
 export const launchDraftAbandonRequestSchema = z.strictObject({
   abandon: z.literal(true),
@@ -250,6 +312,7 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   }).optional(),
   post_quantum: launchPostQuantumTermsSchema.optional(),
   payment_state: z.enum(["legacy", "waiting", "paid", "refunding", "refunded"]).optional(),
+  recovery: launchRecoverySchema.optional().catch(undefined),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({
