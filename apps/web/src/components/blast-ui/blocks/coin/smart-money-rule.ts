@@ -4,7 +4,7 @@ import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-
 export function smartMoneyRule(rule?: SmartMoneyRule | null): { short: string; long: string } {
   const realized = rule?.basis === "realized";
   const cutoff = rule?.cutoff;
-  if (cutoff && Number.isSafeInteger(cutoff) && cutoff > 0) {
+  if (Number.isSafeInteger(cutoff) && cutoff! > 0) {
     const top = "Top " + cutoff + " by " + (realized ? "realized" : "net realized") + " profit on Blast";
     // A rank alone never tags a loss: the long sentence says so.
     return { short: top, long: top + ", in profit only." };
