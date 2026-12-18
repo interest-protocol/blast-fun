@@ -25,6 +25,7 @@ import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
+import { useHoveredLevel } from "./hovered-level.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
@@ -437,11 +438,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // The key names change with each new high: the study reads them through a getter rather than being rebuilt.
   // A getter, because overrideIndicator deep-merges extendData and would keep the tail of a shorter list.
   const keyNamesRef = useRef(keyNames);
+  const hovered = useHoveredLevel(chart, levels);
+  const hoveredRef = useRef(hovered);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current, hovered: () => hoveredRef.current };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
   }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
@@ -451,6 +454,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // A new getter redraws the study, if there is one, with the names now in the ref.
     chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { keyNames: () => keyNamesRef.current } });
   }, [keyNames]);
+  useLayoutEffect(() => {
+    if (hoveredRef.current === hovered) return;
+    hoveredRef.current = hovered;
+    // Redraw the study so the pointed-at level's name shows, or the last one's goes.
+    chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { hovered: () => hoveredRef.current } });
+  }, [hovered]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
