@@ -138,7 +138,7 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.equal(unknown?.curveQuoteType, "0x2::sui::SUI");
   assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null, signs: true }, "no balance read yet, so nothing to say about one");
   const short = rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
-  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00", signs: true }, "1 SUI held, 2 wanted");
+  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, routes: true, held: "1.00", signs: true }, "1 SUI held, 2 wanted: another wallet coin may pay");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
   assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null)?.pill.coin, "SUI");

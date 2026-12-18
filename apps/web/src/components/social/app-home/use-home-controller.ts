@@ -73,7 +73,8 @@ export type QuickBuyPress = "signIn" | "wait" | "short" | "join" | "walletPendin
 /**
  * What a ⚡ tap does. Signed out it signs in, except while the session restores (`walletPending`
  * with no viewer yet): that may be a trader, so a presale join opens its sheet and a buy that signs
- * waits. Nothing while that coin's buy is in flight; a short pill says so; a join opens its sheet.
+ * waits. Nothing while that coin's buy is in flight; a short pill says so, unless another wallet coin
+ * may pay (`routes`); a join opens its sheet.
  * A buy that signs waits for the verified signing wallet; with none, the first tap reconnects (reads
  * the account and signer again), and once a reconnect shows the account does not list the signer,
  * the trader signs in again. A failed read never asks for that: each tap reads again instead.
@@ -82,6 +83,8 @@ export function quickBuyPress(input: Readonly<{
   signedIn: boolean;
   busy: boolean;
   enough: boolean;
+  /** Short of the Quick Buy coin, but the buy may pay from another wallet coin: it goes through every gate below. */
+  routes?: boolean;
   join: boolean;
   walletPending: boolean;
   wallet: boolean;
@@ -89,7 +92,7 @@ export function quickBuyPress(input: Readonly<{
 }>): QuickBuyPress {
   if (!input.signedIn && !input.walletPending) return "signIn";
   if (input.signedIn && input.busy) return "wait";
-  if (!input.enough) return "short";
+  if (!input.enough && !input.routes) return "short";
   if (input.join) return "join";
   if (input.walletPending) return "walletPending";
   if (!input.wallet) return input.reconnected ? "signInAgain" : "reconnect";

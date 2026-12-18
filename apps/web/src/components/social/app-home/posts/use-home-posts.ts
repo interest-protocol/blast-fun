@@ -218,7 +218,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
       standout: standouts.get(homeCoinKey(coin.row)),
       buy: buy ? {
         label: quickBuyLabel(buy.pill, coin.row.name),
-        disabled: !buy.pill.amount || !buy.pill.enough,
+        disabled: !buy.pill.amount || (!buy.pill.enough && !buy.pill.routes),
         busy: buys.busy.has(homeCoinKey(coin.row)),
         signs: buy.pill.signs,
         tip: quickBuyTip(buy.pill, true),
