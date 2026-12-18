@@ -38,7 +38,7 @@ export function coinShareMetadata(coin: { coinType: string | null; name: string;
   const description = `Explore ${coin.name} on Blast.`;
   const pageUrl = new URL(canonical, SITE_ORIGIN).href;
   const image = {
-    url: `${pageUrl}/share-image?v=2`,
+    url: `${pageUrl}/share-image?v=3`,
     alt: `${coin.name} on Blast`,
     width: COIN_SHARE_WIDTH,
     height: COIN_SHARE_HEIGHT,
