@@ -104,7 +104,7 @@ export function createSocialAccountCreationRoutes(dependencies: SocialAccountCre
         await context.transaction(async (social) => {
           await assertWalletSessionActive(social, caller);
           const accountId = await insertNewAccount(social, { ...identity, ...suggestion, x, referralCallsign: requestReferral(context.request) }, { findBlockedTerm, createId });
-          await completeOnboarding(social, accountId, false, { createId });
+          await completeOnboarding(social, accountId, { createId });
         }, { isolationLevel: "READ COMMITTED", label: "social.account_create" });
         return;
       } catch (error) {

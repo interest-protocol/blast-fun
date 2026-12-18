@@ -29,7 +29,7 @@ test("connections render URL tabs, counts, paging, real search and no self-follo
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={{ ...profile, callsign: "nova" }} tab="followers" /><ProfileConnectionCounts profile={profile} own /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={{ ...profile, callsign: "nova" }} tab="followers" /><ProfileConnectionCounts profile={profile} /></SocialViewerProvider></QueryProvider>));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelector('nav a[aria-current="page"]')?.getAttribute("href"), "/@nova/followers");
   assert.ok(container.querySelector('a[href="/@kai/following"]'));
@@ -48,26 +48,6 @@ test("connections render URL tabs, counts, paging, real search and no self-follo
   assert.match(container.textContent!, /No matching people/);
   assert.ok(reads.some((url) => url.searchParams.get("q") === "nobody"));
   assert.equal(reads.filter((url) => url.pathname.includes("/nova/") && !url.searchParams.has("tab")).length, 1, "paging and search reuse the separate counts query");
-});
-
-test("private lists are owner-only and disappear on sign-out", async (t) => {
-  t.mock.method(ViewerStateStore.prototype, "want", () => undefined);
-  const fetch = t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => Response.json(String(path).includes("?") ? page() : { followers: 2, following: 1 }));
-  const client = createTestQueryClient();
-  const container = document.createElement("div"); document.body.appendChild(container);
-  const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const render = (signedIn: boolean, callsign: string | null) => <QueryProvider client={client}><SocialViewerProvider signedIn={signedIn} callsign={callsign}><ConnectionsView profile={{ ...profile, private: true }} tab="following" /><ProfileConnectionCounts profile={{ ...profile, private: true }} own={signedIn && callsign === "kai"} /></SocialViewerProvider></QueryProvider>;
-  await act(async () => root.render(render(true, "nova")));
-  assert.match(container.textContent!, /connections are private/);
-  assert.equal(fetch.mock.callCount(), 0);
-  await act(async () => root.render(render(true, "kai")));
-  await act(async () => settleQueries(client));
-  assert.equal(container.querySelectorAll("li").length, 2);
-  await act(async () => root.render(render(false, null)));
-  assert.equal(container.querySelectorAll("li").length, 0);
-  assert.match(container.textContent!, /connections are private/);
-  assert.equal(container.querySelector('[href="/@kai/followers"]')?.textContent, "Followers", "an unavailable count is omitted, never a dash");
 });
 
 test("failed list reads show a retry and no invented zero count", async (t) => {
@@ -107,7 +87,7 @@ test("unresolved signed-in viewers wait; visitor reads explicitly request public
   for (const init of reads) assert.equal(new Headers(init.headers).get("x-blast-public-view"), "1");
 });
 
-test("a private-profile refusal hides cached public counts and rows", async (t) => {
+test("a gone account (not_found) hides cached public counts and rows", async (t) => {
   t.mock.method(ViewerStateStore.prototype, "want", () => undefined);
   t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "not_found" } }, { status: 404 }));
   const { queryKeys } = await import("#web/lib/query/keys.ts");
@@ -120,9 +100,9 @@ test("a private-profile refusal hides cached public counts and rows", async (t) 
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><ConnectionsView profile={profile} tab="followers" /><ProfileConnectionCounts profile={profile} own={false} /></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><ConnectionsView profile={profile} tab="followers" /><ProfileConnectionCounts profile={profile} /></QueryProvider>));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent!, /connections are private/);
+  assert.match(container.textContent!, /This account is gone/);
   assert.equal(container.querySelectorAll("li").length, 0);
   assert.equal(container.querySelectorAll('a[href="/@kai/followers"]').length, 1, "only the route tab remains, without the cached count link");
   assert.equal(container.querySelector("nav")!.textContent, "FollowersFollowing");
@@ -300,7 +280,7 @@ test("unfollow retains its position, Undo performs a real request, failures keep
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={profile} tab="following" /><ProfileConnectionCounts profile={profile} own /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={profile} tab="following" /><ProfileConnectionCounts profile={profile} /></SocialViewerProvider></QueryProvider>));
   await act(async () => { await settleQueries(client); await new Promise((resolve) => setTimeout(resolve, 30)); });
   const originalRows = [...container.querySelectorAll("li")];
   const button = originalRows[0]!.querySelector("button")!;

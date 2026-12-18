@@ -161,6 +161,11 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </LineIcon>
 );
+export const MinusIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 12h14" />
+  </LineIcon>
+);
 /** "More" (Rail board): three filled dots. */
 export const DotsIcon = (p: IconProps) => (
   <svg aria-hidden="true" className={p.className} fill="currentColor" viewBox="0 0 24 24">
@@ -217,6 +222,20 @@ export const ReplayIcon = (p: IconProps) => (
 export const ExternalIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M7 17 17 7M9 7h8v8" />
+  </LineIcon>
+);
+/** "Report thesis": a flag. */
+export const FlagIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </LineIcon>
+);
+
+/** "Delete this thesis": a bin. */
+export const TrashIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
   </LineIcon>
 );
 /** "Copy" (Sale and Blast mode boards): two stacked sheets. */

@@ -67,7 +67,6 @@ test("Increase Contrast edges every surface, with the sheet's stronger ink outli
     // Every sheet, the link-a-wallet sheet included (OA-28 M2: it is the shared `Sheet`).
     ["./Sheet.module.css", ".sheet", "outline: 1px solid var(--ink); outline-offset: -1px;"],
     ["./AppShell.module.css", ".balancePopup, .menu, .tabbar"],
-    ["../social/post/PostMenu.module.css", ".menu"],
     // OA-28 M1: the toast is sonner's `li`, named by its attribute so the edge wins over sonner's `outline: none`.
     ["./Toasts.module.css", "ol.toasts > li.toast[data-sonner-toast]"],
     ["../social/post/PostCard.module.css", ".post"],

@@ -84,7 +84,7 @@ export function CoinChart({
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
 
-  const change = (choice: ChartControls) => {
+  const change = (choice: ChartControls, exact = false) => {
     clear();
     entryRange.picked();
     contextRetry.cancel();
@@ -93,7 +93,7 @@ export function CoinChart({
     stream.current?.stop();
     stream.current = null;
     handoff.current = undefined;
-    const next = commit(choice, true, overview ?? controls);
+    const next = commit(choice, true, overview ?? controls, exact);
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 

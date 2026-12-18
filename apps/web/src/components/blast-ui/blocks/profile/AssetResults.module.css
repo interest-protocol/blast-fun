@@ -26,6 +26,8 @@
   /* A phone keeps the total beside the coin; realized and unrealized read on the line below. */
   .head { display: none; }
   .row, .list[data-cards] .row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "coin total card" "split split split"; row-gap: 0.25rem; padding: 0.5rem 0; }
+  /* An owner's rows keep one card column, so a total lines up whether its row has a Card or not. */
+  .list[data-cards] .row { grid-template-columns: minmax(0, 1fr) auto 4rem; }
   .coin { grid-area: coin; gap: 0.5rem; }
   .total { grid-area: total; }
   .card { grid-area: card; }

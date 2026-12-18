@@ -173,6 +173,8 @@ test("coin and sale notices use Home tiles, while a payout keeps only its event 
 test("Notifications board: each kind's status badge, the unread wash, and no right column", async (t) => {
   const kinds: readonly [SocialNotification["kind"], string][] = [
     ["follow", "kenji blasted $40 into Ferro"], ["graduated", "Lumen graduated"], ["call_up", "WAL is up 100% since your call"], ["follow", "Mira sold $40 of Ferro"],
+    ["follow", "The dev sold $900 of Ferro"], ["follow", "The dev claimed 12.5 SUI in creator fees from Ferro"], ["follow", "A wallet locked 1.2M FERRO in vesting"],
+    ["follow", "Mira airdropped 1M FERRO to 25 wallets"], ["follow", "The dev launched Ferro"],
   ];
   const container = document.createElement("div");
   document.body.append(container);
@@ -181,8 +183,8 @@ test("Notifications board: each kind's status badge, the unread wash, and no rig
   const items = kinds.map(([kind, title], index) => ({ ...notification(String(index + 1), "Sub", kind), title, read: index > 0 }));
   await act(async () => root.render(<NotificationsView items={items} mode="list" nowMs={2} />));
   const rows = rowsOf(container);
-  assert.deepEqual(rows.map((row) => row.querySelector("em")!.getAttribute("data-tone")), ["pink", "up", "up", "down"]);
-  assert.deepEqual(rows.map((row) => row.hasAttribute("data-unread")), [true, false, false, false]);
+  assert.deepEqual(rows.map((row) => row.querySelector("em")!.getAttribute("data-tone")), ["pink", "up", "up", "down", "down", "ink", "info", "ink", "pink"]);
+  assert.deepEqual(rows.map((row) => row.hasAttribute("data-unread")), [true, false, false, false, false, false, false, false, false]);
   assert.equal(container.querySelector("button"), null, "opening the page marks it seen; there is no Mark all read");
   // Notifications is notifications: the page keeps no aside.
   assert.equal(container.firstElementChild?.getAttribute("data-shell-aside"), null);

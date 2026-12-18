@@ -12,6 +12,7 @@ import { ScheduleIcon } from "../../kit/icons.tsx";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { Seg } from "../../kit/Seg.tsx";
+import { HoverTip } from "../../kit/HoverTip.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { ShareIcon } from "../profile/identity-actions.tsx";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
@@ -217,9 +218,11 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
   const sheet = useShareSheet(model, risk);
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
-    <IconButton className={triggerClassName} size="md" aria-label={`Share ${model.symbol} card`} title="Share card" aria-haspopup="dialog" onClick={sheet.open}>
-      <ShareIcon />
-    </IconButton>
+    <HoverTip say={`Share card: $${model.symbol}`}>
+      <IconButton className={triggerClassName} size="md" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" onClick={sheet.open}>
+        <ShareIcon />
+      </IconButton>
+    </HoverTip>
     <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
       <Popup className={styles.popup}>
         <Heading title={`Share $${card.symbol}`} />

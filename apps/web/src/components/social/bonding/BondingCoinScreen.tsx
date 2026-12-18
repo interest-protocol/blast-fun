@@ -13,8 +13,9 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { coinStatsOf, traderHealthOf } from "#web/components/social/app-home/trader-stats.ts";
-import { frameHealth } from "./coin-checks.ts";
+import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
+import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -112,11 +113,14 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { usePoolActivity } from "./PoolActivity.tsx";
-import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
+import { CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
+import { useCoinLinks } from "./coin-linked-holders.ts";
+import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
@@ -869,11 +873,11 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
+          {/* A phone has no side panel: the Checks sit above the activity tabs, read before the
+              tape (Popular gap plan, item 3), and the creator's fees follow the tabs. */}
+          {phone && <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
           {activity}
-          {phone && <>
-            <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
-            <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
-          </>}
+          {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} risk={risk} />}
@@ -1243,7 +1247,8 @@ function coinPageMarket(page: CoinPage, view: View) {
 }
 
 /**
- * The checks, built from the row the facts row already paid for and the frame it already receives.
+ * The Checks card's source, from the row the facts row already paid for and the frame it already
+ * receives.
  *
  * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
  * carries the same "old" marker when the feed is behind, and says the same sentence aloud.
@@ -1266,9 +1271,7 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function CoinChecks({ view, page, poolKey, expected }: Readonly<{
-  view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
-}>) {
+function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): CheckSource | null {
   const live = useLiveCoin({
     coin: view.identity.coinType,
     pools: poolKey ? [poolKey] : [],
@@ -1288,39 +1291,48 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const checks = useCoinCheckStats(view.identity.coinType, live.stats);
-  if (!checks) return null;
-  return <ChecksPanel buyerCheck={<BuyerCheck coinType={checks.coinType} />} stats={checks.stats} />;
+  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
+  return coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null;
 }
 
-
-/**
- * The Checks panel's figures, which the risk card restates: Home's read of the coin with its newest
- * frame laid over (`frameHealth`), through Home's own builders, plus the pool's liquidity.
- * Every figure rides the page's one Home read, so the panel and the card cost no request of their own.
- */
-function useCoinCheckStats(coinType: string | null, streamed: LiveCoinStats | null) {
-  const { coin, stats } = useHomeCoin(coinType, streamed);
-  const market = useHomeCoinMarket(coinType, null);
-  if (!coin) return null;
-  const health = frameHealth(stats, traderHealthOf(undefined, "24h", undefined, false, coin));
-  const liquidity = market.liquidityUsd === null ? undefined
-    : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
-  return {
-    coinType: coin.coin_type,
-    // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-    stats: coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }),
-    liquidity: liquidity?.text ?? null,
-  };
+function BondingChecks({ view, page, poolKey, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
+}>) {
+  const source = useBondingCheckSource(view, page, poolKey, expected);
+  const coinType = view.identity.coinType ?? "";
+  const { rowRef, read } = useCheckLinks(coinType, expected);
+  if (!coinType || !source) return null;
+  return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType}
+    linked={{ read, rowRef, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
+
+/** The Checks verdict beside Buy, from the card's own source: same reads, no request of its own. */
+function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
+}>) {
+  const source = useBondingCheckSource(view, page, poolKey, expected);
+  // Drawn even before the coin is known (a null verdict is the dash), so Buy and Sell never move.
+  return <CheckVerdict verdict={useCheckVerdict(source, view.identity.coinType ?? "", expected)} />;
+}
+
+/** The Holders tab with its List/Map switch; the map reads only once chosen. */
+function HoldersWithMap({ coinType, expected, units, children }: Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; children: ReactNode;
+}>) {
+  const [view, setView] = useState<HoldersView>("list");
+  const read = useCoinLinks(coinType, expected, view === "map");
+  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
+}
+
 
 /** The share sheet's risk check: the Checks panel's figures with the header's holders and Tokenomics' burn. */
 function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean): CoinRiskModel | null {
-  const checks = useCoinCheckStats(view.identity.coinType, streamed);
-  if (!share || !checks) return null;
+  const { coin, stats: checked } = useHomeCoin(view.identity.coinType, streamed);
+  if (!share || !coin) return null;
+  const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, checks: coinChecks(checks.stats), holders: shownHolders(stats, view.coin?.stats.holders),
-    liquidity: checks.liquidity, burned: burnedText(view, graduated),
+    share, checks: coinChecks(checkStatsOf({ coin, streamed: checked, liquidityUsd: liquidity })), holders: shownHolders(stats, view.coin?.stats.holders),
+    liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }
 
@@ -1484,17 +1496,19 @@ function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<
  * had to choose a default tab as well as place everything else, and a card that is already three
  * named panels and three rules about them is the obvious thing to lift out.
  */
-function TradingActivity({ page, coinType, symbol, slots, slot, anchored, visit }: Readonly<{
+function TradingActivity({ page, coinType, symbol, decimals, expected, slots, slot, anchored, visit }: Readonly<{
   visit: ListVisit<ActivityTab>;
   coinType: string | null;
   symbol: string;
+  decimals: number | null;
+  expected: ExpectedDeployment | null;
   page: CoinPage;
   slots: TerminalSlots;
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
   return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
-    holders={slot("holders")}
+    holders={coinType ? <HoldersWithMap coinType={coinType} expected={expected} units={{ symbol, decimals }}>{slot("holders")}</HoldersWithMap> : slot("holders")}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
@@ -1538,13 +1552,14 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} slots={slots} slot={slot} anchored={activityAnchored} />}
+              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
+          verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
           checks={<>
-            <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+            <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             {showMarket && fees}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>

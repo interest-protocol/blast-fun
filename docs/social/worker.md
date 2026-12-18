@@ -26,6 +26,7 @@ npm run worker -w @blast/workers -- social
 | `WATCHER_DATABASE_POOL_MAX` | 2 | Pool size (1 to 2). |
 | `SOCIAL_WORKER_INTERVAL_MS` | 5000 | One pass every interval (1 s to 60 s). Failed passes back off, doubling up to 60 s. |
 | `SOCIAL_WORKER_LEASE_TTL_MS` | 30000 | Lease time to live (5 s to 50 s); a standby takes over within TTL + interval. |
+| `SOCIAL_NOTIFY_TRANSFERS` | 0 | 1 runs `notify-transfers`. Leave it at 0 until blast-infra indexes `pnl_receipt_movements` by checkpoint: without that index each pass scans every movement. Before turning it on again after it was off, delete the `notify-transfers` row of `social_worker_state`, or the step replays the gap and sends old transfers late. |
 | `SOCIAL_NOTIFICATION_BATCH` | 500 | Rows read per pass by each row-bounded step: commits for milestones and notifications, holder-history rows for `milestone-holders` (10 to 5,000). |
 | `SOCIAL_NOTIFICATION_RETENTION_DAYS` | 90 | Notifications whose event is older are deleted (7 to 730). |
 | `SOCIAL_PORTFOLIO_SNAPSHOT_BATCH` | 100 | Accounts the daily portfolio snapshot values per pass (10 to 1,000); each costs two fullnode reads per wallet. |
@@ -46,8 +47,11 @@ Each step runs in its own transaction: it reads its cursor from `social_worker_s
 | --- | --- | --- | --- |
 | `milestone-commits` | presale | last commit `(checkpoint, tx_slot, event_slot, part)` and its time | `social_milestones`: `m:<presale>:participants:<v>` for each `participant_milestones` value a commit takes the backer count to or past for the first time, and `m:<presale>:raise:<raise_target>` when a commit takes the total to the target; with that commit's time, digest and activity id |
 | `milestone-holders` | market (and capped at the presale checkpoint) | last holder-history checkpoint read | `social_milestones`: `m:<presale>:holders:<v>` for each `holder_milestones` value a `chain_read_v1.coin_holder_history` row takes the sale coin's holder count to or past for the first time; with that row's time and coin type |
-| `notify-curve-buys` | market | last buy `(checkpoint, tx_slot, event_slot, part)` read | `follow` to the buyer's followers when the naming rule names the buyer at a `trade_buy` on a Blast curve |
-| `notify-graduations` | market | last checkpoint read | `graduated` to everyone who bought a coin on its curve, when a pool that is not that curve first appears for it |
+| `notify-trades` | market | last trade `(checkpoint, tx_slot, event_slot, part)` read, under the cursor name `notify-curve-buys` | `follow` for a trade of a Blast coin on any venue (dust left out): to the trader's followers when the naming rule names the trader, and to the coin's followers when the trader is its dev |
+| `notify-graduations` | market | last checkpoint read | `graduated` to everyone who bought a coin on its curve and everyone following the coin, when a pool that is not that curve first appears for it |
+| `notify-launch-actions` | market | last checkpoint read | `follow` for a curve created (to the launcher's followers) and, matched on the deployment's launchpad package in `transaction_evidence`, `CreatorFeesClaimed` and `CreatorCapsClaimed` (to the signer's followers and the coin's followers) |
+| `notify-vesting` | market, clamped to the `vesting` projection's coverage | last checkpoint read | `follow` for a utility vesting of a Blast coin created or claimed, to the actor's followers, and to the coin's followers when the actor is its dev |
+| `notify-transfers` (only with `SOCIAL_NOTIFY_TRANSFERS=1`) | market, clamped to the receipts' and the `vesting` projection's coverage | last checkpoint read | `follow` for a wallet sending a Blast coin to other wallets (native transfer or `send_funds`): an airdrop (two or more recipients in one transaction) or a transfer, to the sender's followers, and to the coin's followers when the dev sent it |
 | `notify-retention` | none | none (every 10 minutes) | deletes notifications older than the retention, 10,000 per run |
 | `claim-settle` (R3-63) | presale | none (the open claims are the queue) | `social_transactions`: an open claim (`submitted`, with a digest) whose transaction the activity shows as a `presale_claim` becomes `confirmed` when one of its rows paid a wallet of the row's account from the row's sale, else `failed` / `mismatch`, at the chain's time; `SOCIAL_NOTIFICATION_BATCH` per pass |
 | `claim-expiry` (R3-63) | presale (its time is the clock) | last sweep's chain time (every 10 minutes) | `social_transactions`: an open claim with no digest after an hour, and a sent claim after 24 hours, becomes `failed` / `expired`; a sent vesting claim only while `chain_read_v1.transaction_evidence` has no row for its digest (one with evidence is left to the vesting step) |
@@ -64,10 +68,10 @@ To replay a notification range (for example after an outage longer than you want
 ```sql
 UPDATE social_worker_state
 SET value = jsonb_build_object('c', <checkpoint>, 't', 0, 'e', 0, 'p', 0, 'ts', <timestamp_ms of that checkpoint>)
-WHERE name = 'notify-curve-buys';
+WHERE name = 'notify-curve-buys';  -- notify-trades' cursor; the range steps keep {"c": checkpoint} under their own names
 ```
 
-Each switch of `social_notification_preferences` (Settings → Notifications) is applied when a notification is generated; a switched-off kind is not written for that account.
+Each switch of `social_notification_preferences` (Settings → Notifications) is applied when a notification is generated; a switched-off kind is not written for that account. Each checkpoint-range step reads at most 600 checkpoints a pass, so catching up after an outage is many small passes. A coin's followers are the accounts that starred it (`social_watchlist`); following a person and starring a coin answer to the same switch, `people_you_follow` ("People and coins you follow"). Each event has one `source_key`, so somebody who follows both the actor and the coin gets one row, and nobody is told about their own action. A coin's followers get what its dev does and its graduation, never what a stranger does with it (a busy coin would bury everything else, and anybody could reach a popular coin's followers by vesting or airdropping dust).
 
 `portfolio-snapshot` is the gold card's 30-day trend (OA-25 Q16, R3-08): the card's slot stays empty until an account's newest valued day is today or yesterday and the day 30 days before it is valued too (`portfolio/trend.ts`). An opted-in public portfolio shows only the days since it last became public (`social_accounts.portfolio_public_since`, 0097), so it needs a month of public history; the owner's own view shows all of it. A valued day is final (0097's trigger refuses a change); a day the worker never reached has no row and is never backfilled, because holdings are read as they are now. To snapshot a day again after an outage on the same UTC day, delete the step's row of `social_worker_state`: the sweep restarts and values only the accounts without a row.
 

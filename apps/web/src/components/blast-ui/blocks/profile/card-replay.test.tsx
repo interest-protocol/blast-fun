@@ -3,6 +3,8 @@ import test from "node:test";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { cardReplay, replayScope } from "./card-replay.ts";
 import { replayFrame } from "./pnl-replay.ts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PnlReplayArt } from "./PnlReplayCard.tsx";
 
 const DAY = 86_400_000;
 const NOW = 1_800_000_000_000;
@@ -42,4 +44,21 @@ test("a range card replays the server line, and falls back to its daily marks wi
   assert.equal(read.status, "7 days");
   assert.equal(cardReplay({ callsign: "nova", figures: PROFILE_PNL.totals }, null, NOW), null, "all time needs the read");
   assert.equal(replayScope({ callsign: "nova", figures: PROFILE_PNL.totals, wallet: true }), null);
+});
+
+test("an approximate total replays as the record reads it, ≈ and the skipped coins on the card, its video and PNG", () => {
+  const card = { callsign: "nova", figures: PROFILE_PNL.totals, note: "Skips BCAT, NPCS and 4 more" };
+  const replay = cardReplay(card, {
+    replay: "portfolio", range: "all", coin_type: null, start_ms: NOW - 7 * DAY, end_ms: NOW,
+    points: [{ at_ms: NOW - 7 * DAY, value_usd: 0 }, { at_ms: NOW, value_usd: -160 }], trades: [],
+  }, NOW)!;
+  assert.equal(replay.approximate, true);
+  assert.equal(replay.note, "Skips BCAT, NPCS and 4 more");
+  assert.equal(replayFrame(replay, 1).pnl, "≈\u00a0−$170.00", "the same total the profile shows");
+  const art = renderToStaticMarkup(<PnlReplayArt replay={replay} progress={1} />);
+  assert.match(art, />Skips BCAT, NPCS and 4 more<\/text>/);
+  assert.match(art, /aria-label="[^"]*≈\u00a0−\$170\.00\. Skips BCAT, NPCS and 4 more"/);
+  const exact = cardReplay({ callsign: "nova", figures: PROFILE_PNL.totals, values: [0, -170] }, null, NOW)!;
+  assert.equal(exact.approximate, undefined);
+  assert.doesNotMatch(renderToStaticMarkup(<PnlReplayArt replay={exact} progress={1} />), /Skips/);
 });

@@ -1098,8 +1098,7 @@ test("PnL since launch includes outside-venue trades of Blast coins for external
     assert.equal(scoped.assets[0].icon_url, "https://i.blast.test/coin.png");
     assert.deepEqual(scoped.totals, { realized_usd: "-100.00", unrealized_usd: "0.00", total_usd: "-100.00" });
     assert.doesNotMatch(JSON.stringify(scoped), new RegExp(W.nova));
-    await refused(await publicPnl("nova"), 403, "portfolio_private", "no-store");
-    await admin.query("UPDATE social_accounts SET portfolio_public = true, portfolio_public_since = now(), privacy = 'public' WHERE account_id = $1", [FEED_STORY_ACCOUNTS.nova]);
+    // Nova is a live account, so her portfolio is public (0211).
     const publicResponse = await publicPnl("nova");
     assert.equal(publicResponse.status, 200);
     assert.equal(publicResponse.headers.get("cache-control"), "public, s-maxage=10");

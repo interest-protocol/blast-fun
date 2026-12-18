@@ -23,6 +23,8 @@ export type PnlReplay = Readonly<{
   facts: readonly (readonly [label: string, value: string])[];
   /** Some coins could not be valued: the total reads "≈". */
   approximate?: boolean;
+  /** Which coins an approximate total skips, in the profile badge's words: "Skips BCAT, NPCS and 4 more". */
+  note?: string;
 }>;
 
 export type ReplayFrame = Readonly<{

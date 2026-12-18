@@ -444,6 +444,43 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
   </>;
 }
 
+/**
+ * A graduated sale's market reads: Home's row for the coin, its pool market, and the pool's live frame.
+ * The coin page's chart and the Checks card read the same entries, so the card costs no request: the
+ * second caller shares each query and the tab's one socket.
+ *
+ * "row" and not "market": the row details carry `trader_stats` (Top 10 and the dev), which the
+ * Checks card needs; they are the market details plus the row's figures, so the chart loses nothing.
+ */
+export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "presale_id" | "sale_token">) {
+  const client = useAppQueryClient();
+  const refetchInterval = marketPoll(useLiveListening());
+  const query = useQuery({ ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "row"), refetchInterval }, client);
+  // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
+  const marketQuery = useQuery(
+    {
+      queryKey: [...queryKeys.home.all, "market", sale.sale_token],
+      queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
+      staleTime: PUBLIC_STALE_MS,
+      refetchInterval,
+    },
+    client,
+  );
+  const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
+  const poolKey = chartedPoolKey(market?.pool);
+  // The chart's own pool, so the tab's stream does not widen; a pool the stream cannot key is never joined.
+  const streamed = poolKey !== null;
+  const live = useLiveCoin({ coin: sale.sale_token, pools: streamed ? [poolKey] : [], expected: null, enabled: useLiveScreen() && streamed });
+  const coin =
+    query.data?.coins.find(
+      (item) =>
+        item.presale_id === sale.presale_id &&
+        item.coin_type === sale.sale_token &&
+        item.lifecycle === "migrated",
+    ) ?? null;
+  return { query, marketQuery, market, live, coin, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
+}
+
 export function SaleMarket({
   sale,
   terms,
@@ -462,47 +499,15 @@ export function SaleMarket({
   header?: CoinHeader;
   children?: ReactNode;
 }>) {
-  const client = useAppQueryClient();
   const listening = useLiveListening();
-  const refetchInterval = marketPoll(listening);
   // Size the first read to this launch once. Live clock ticks must not reset a chosen window.
   const [opening] = useState<ChartControls>(() => ({
     range: "all", interval: allChartInterval(sale.launched_ms ?? sale.end_ms, nowMs),
   }));
-  const query = useQuery(
-    {
-      // Market details carry the day's volume by Home's rule, the same read Home's watchlist makes.
-      ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "market"),
-      refetchInterval,
-    },
-    client,
-  );
-  // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
-  const marketQuery = useQuery(
-    {
-      queryKey: [...queryKeys.home.all, "market", sale.sale_token],
-      queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
-      staleTime: PUBLIC_STALE_MS,
-      refetchInterval,
-    },
-    client,
-  );
-  const liveScreen = useLiveScreen();
+  const { query, marketQuery, market, live, coin, stats } = useSaleMarketReads(sale);
+  useReportListening(live.live);
   // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
   const lastTrade = <ChartLastTrade placement="headline" playSound />;
-  const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
-  const poolKey = chartedPoolKey(market?.pool);
-  // The chart's own pool, so the tab's stream does not widen; a pool the stream cannot key is never joined.
-  const streamed = poolKey !== null;
-  const live = useLiveCoin({ coin: sale.sale_token, pools: streamed ? [poolKey] : [], expected: null, enabled: liveScreen && streamed });
-  useReportListening(live.live);
-  const coin =
-    query.data?.coins.find(
-      (item) =>
-        item.presale_id === sale.presale_id &&
-        item.coin_type === sale.sale_token &&
-        item.lifecycle === "migrated",
-    ) ?? null;
   return (
     <SaleMarketView
       header={header}
@@ -530,7 +535,7 @@ export function SaleMarket({
       nowMs={nowMs}
       onRetry={() => void query.refetch()}
       activity={activity}
-      live={statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null)}
+      live={stats}
       listening={listening}
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}

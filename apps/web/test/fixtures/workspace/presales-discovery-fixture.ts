@@ -117,6 +117,8 @@ export async function createPresalesDiscoveryFixture(
     ledgerDatabase: () => autocommitReader(web, "social"),
     wallets: accounts,
     terms: null,
+    // The traders fixture ranks 125 active accounts, past the default cap of 100 candidates.
+    traderCandidates: 200,
   });
   const happening = createSocialHappeningRoute(common);
   const presales = createSocialPresaleRoutes({

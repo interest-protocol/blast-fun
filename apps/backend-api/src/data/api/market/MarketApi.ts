@@ -64,6 +64,11 @@ export const MarketApi = HttpApiGroup.make("market")
       params: CoinParams,
       query: HoldersQuery,
     }),
+    HttpApiEndpoint.get("links", "/api/launchpad/market/coins/:coinType/links", {
+      ...relayContract,
+      params: CoinParams,
+      query: Schema.Record(Schema.String, Schema.Never),
+    }),
     HttpApiEndpoint.get("activity", "/api/launchpad/market/launches/:launchId/activity", {
       ...relayContract,
       params: LaunchParams,

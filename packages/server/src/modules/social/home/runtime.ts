@@ -83,6 +83,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     boundedRead: boundedTransactionRead(socialFeedPool, "social.home.bounded_read"),
     shared: publicReadCache("social"),
     caches: homeReadCaches(),
+    traderCandidates: runtimeConfig().homeTraderCandidates,
   }));
 }
 

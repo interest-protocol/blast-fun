@@ -79,6 +79,7 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "notifications-older-only", title: "Notifications, older only", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-only" /> },
     { id: "notifications-older-with-reminder", title: "Notifications, older with reminder", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-with-reminder" /> },
     { id: "notifications-unread", title: "Notifications, unread with a long name", frame: "phone", height: 844, render: () => <NotificationsScreen state="unread" /> },
+    { id: "notifications-coin-actions", title: "Notifications, what a followed dev does with their coin", frame: "phone", height: 844, render: () => <NotificationsScreen state="coin-actions" /> },
     { id: "notifications-loading", title: "Notifications, loading", frame: "phone", render: () => <NotificationsScreen state="loading" /> },
     { id: "notifications-loading-older", title: "Notifications, loading older", frame: "phone", height: 844, render: () => <NotificationsScreen state="loading-older" /> },
     { id: "notifications-creator-only", title: "Notifications, creator reminder only", frame: "phone", render: () => <NotificationsScreen state="creator-only" /> },

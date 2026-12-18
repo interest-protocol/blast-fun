@@ -213,11 +213,10 @@
 .section .head .v b { color: var(--ink); }
 .section .panel { margin: 0 0 0.5rem 3.25rem; padding: 0; overflow: visible; background: transparent; border-radius: 0; }
 /*
- * Jose 2026-12-18 ("the rounds list scrolls sideways, I can't tap the transaction icon"): the rounds
- * scroll inside `.scroller`, so a round wider than it pans sideways. The hover fill bleeds on the
- * left only, into room the scroller makes for it; the explorer icon ends flush with the list.
+ * Jose 2026-12-18 ("the rounds list scrolls sideways, I can't tap the transaction icon"): a round's
+ * hover fill bleeds on the left only, into the panel's indent; the explorer icon ends flush with the
+ * list. The list grows with the page (no scroll box of its own), so nothing pans sideways.
  */
-.section .panel .scroller { margin-left: -0.5rem; padding-left: 0.5rem; }
 .section .panel .row.c {
   grid-template-columns: minmax(0, 1fr) auto 1.125rem;
   min-height: 2.75rem;
@@ -239,10 +238,6 @@
 /* The coin head's hover fill bleeds outward on every width, so the mark and figures keep their own edges. */
 .section .head { width: calc(100% + 1rem); max-width: none; margin-inline: -0.5rem; padding-inline: 0.5rem; }
 .section .panel .row.c > svg:last-child { justify-self: center; }
-
-/* An open coin's rounds scroll inside a bounded list, and the next page loads as its end nears. */
-.scroller { max-height: 20rem; overflow-y: auto; scrollbar-width: thin; }
-.end { height: 1px; }
 
 /* An amount's number then its coin's logo, in place of the ticker. */
 .parts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.375rem; }

@@ -94,33 +94,22 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /−\$170.00/);
   assert.ok([...container.querySelectorAll("button")].some(button => button.textContent === "PnL by coin"), "PnL by coin opens from the wallet card");
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
-  async function visibility(privacy: "private" | "public", public_portfolio: boolean) {
-    await act(async () => {
-      client.setQueryData(queryKeys.me.settings("kai"), { privacy, public_portfolio });
-      await new Promise(resolve => setTimeout(resolve, 10));
-    });
-  }
-  await visibility("private", true);
-  assert.match(container.textContent ?? "", /Hidden from visitors: private account/);
-  const visitorsSwitch = () => container.querySelector('[role="switch"][aria-labelledby]')?.getAttribute("aria-checked");
-  await visibility("public", false);
-  assert.match(container.textContent ?? "", /Visitors see portfolio/);
-  assert.doesNotMatch(container.textContent ?? "", /Portfolio hidden/, "visibility is a switch on the Portfolio tab, not a status beside the counts");
-  assert.equal(visitorsSwitch(), "false");
+  // Everything is public: the wallet card has no visitors switch and no private-account line.
+  assert.doesNotMatch(container.textContent ?? "", /Visitors see portfolio|Hidden from visitors/);
   const action = (label: string) => [...container.querySelectorAll("button")].find(button => button.textContent === label);
   const preview = action("View as public");
   assert.ok(preview);
   await act(async () => preview.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
   assert.match(container.textContent ?? "", /Kai/);
-  assert.doesNotMatch(container.textContent ?? "", /KSTL|Sell|Created|Edit|PnL/);
+  // The public view: everyone sees the record, never the owner's controls or holdings.
+  assert.doesNotMatch(container.textContent ?? "", /KSTL|Sell|Created|Edit/);
+  assert.match(container.textContent ?? "", /PnL · All time/);
   assert.equal(container.querySelector("#profile-link-history"), null);
   const exit = action("Exit preview");
   assert.ok(exit);
   await act(async () => exit.click());
   assert.equal(container.querySelector("#profile-link-profile")?.getAttribute("aria-current"), "page");
-  await visibility("public", true);
-  assert.equal(visitorsSwitch(), "true");
   const presales = container.querySelector<HTMLAnchorElement>("#profile-link-presales");
   assert.ok(presales, "Presales is a page in the profile menu");
   await act(async () => { presales.click(); await import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"); });

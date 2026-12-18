@@ -3,7 +3,7 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, useId, useState, type ReactNode } from "react";
+import { Activity, useId, useState, type ReactNode, type Ref } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -23,9 +23,11 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { STAT_WORD, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { VERDICT, coinChecks } from "./coin-risk.ts";
+import { CHECK_WORD, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
+import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -376,6 +378,10 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
+import type { RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+
+export type CheckState = RiskState;
+
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
  * of them.
@@ -388,25 +394,35 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
  * hold reads before anything else.
  */
-export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
-  const checks = coinChecks(stats);
+export function ChecksPanel({ stats, coinType, linked }: Readonly<{
+  stats: CheckStats;
+  /** The coin whose buyers new to Blast the last row reads; without it that row is not drawn. */
+  coinType?: string;
+  /**
+   * The possibly-linked read (`useCheckLinks`), whose band counts toward the verdict once it has a
+   * figure. While it is in flight the verdict waits, so it never shows OK and then turns to Risk.
+   */
+  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits }>;
+}>) {
+  const { checks, verdict } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
-  const { rows, worst, spoken } = checks;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span role="group" aria-label={spoken} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {verdict ? <span role="group" aria-label={verdict.spoken} className={styles.verdict} data-state={verdict.state}>{verdict.word}</span> : null}
     </div>
     <dl className={styles.checkRows}>
-      {rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt>{STAT_WORD[key]}</dt>
+      {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
+        <dt>{CHECK_WORD[key]}</dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
-            phone, where there is no hover at all. */}
-        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+            phone, where there is no hover at all. A reason short and certain enough to be the
+            answer ("No dev wallet") is written instead. */}
+        <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
         {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
-      {buyerCheck}
+      {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} />}
+      {coinType && <BuyerCheck coinType={coinType} />}
     </dl>
   </section>;
 }

@@ -28,7 +28,7 @@ function initialDisplay(saved: string | null, savedAverages: string | null, lega
   // Older charts could save selected filters with both outputs off. Recover their markers.
   const selected = saved === "on" || [legacySmart, legacyTop].some(choice => !choice || choice === "on");
   const restore = selected && !migrated && savedAverages !== "on";
-  return { migrated, restore };
+  return { restore };
 }
 
 export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket & Readonly<{
@@ -44,10 +44,11 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   // Older switches displayed lines automatically. Keep that choice until the first display edit.
   const legacySmart = useChartPreference("smart-money");
   const legacyTop = useChartPreference("top-traders");
-  const { migrated, restore } = initialDisplay(saved, savedAverages, legacySmart, legacyTop);
+  const { restore } = initialDisplay(saved, savedAverages, legacySmart, legacyTop);
   const groups = useTraderGroups(pool && coin ? coin : null, market, restore);
   const averages = {
-    on: show ?? (savedAverages === "on" || migrated || (!groups && saved === "on")),
+    // Averages lead the display: on until the viewer turns them off.
+    on: show ?? (savedAverages !== "off" || (!groups && saved === "on")),
     toggle(value: boolean) {
       if (value && restore && groups?.marks.on) saveChartPreference("trader-marks", "on");
       setShow(value);

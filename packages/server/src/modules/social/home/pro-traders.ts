@@ -110,8 +110,10 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
 }
 
 /**
- * The leaderboard's accounts in profit, best first, from one of its serves:
- * kept when the held set is missing or a day old. Never throws and never
+ * The leaderboard's accounts in profit, best first, from one of its default
+ * (24h) window serves: among that window's most recently active named
+ * accounts (`HOME_TRADER_CANDIDATES_DEFAULT`), kept when the held set is
+ * missing or a day old. Never throws and never
  * holds the leaderboard's answer.
  */
 export async function noteLeaderboard(profitableAccountIds: readonly string[], nowMs: number): Promise<void> {

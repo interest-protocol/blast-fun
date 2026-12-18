@@ -277,6 +277,10 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   // Empty and visitor states keep the short status, without a count. Errors retain retry.
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Watchlist<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"><p[^>]*>No saved presales<\/p>/);
   assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No saved presales/);
+  // The title says it; no sentence repeating what a watchlist is for (Jose, 2026-12-18).
+  const empty = renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="ready" total={0} />);
+  assert.match(empty, /No saved presales.*Browse presales/);
+  assert.doesNotMatch(empty, /Save a presale/);
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="error" total={0} />), /couldn’t load.*Try again/);
 });
 

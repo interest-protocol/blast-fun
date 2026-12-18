@@ -36,6 +36,20 @@ const unread = [
   { ...items[0]!, read: false, occurred_at_ms: nowMs - 60000, title: 'AReallyLongUnbrokenTraderNameForMobileLayouts sold $2,100 of Joey' },
   ...items.slice(1),
 ];
+// What a followed person or a followed coin's dev does, one row per event (2026-12-18).
+const ferro = { coin_key: 'ferro', name: 'Ferro', symbol: 'FERRO', icon_url: '' };
+const coinActions = ([
+  ['The dev sold $900 of Ferro', '', null],
+  ['Mira claimed 12.5 SUI in creator fees from Ferro', 'Ferro’s dev', actor],
+  ['The dev claimed the creator caps of Ferro', '', null],
+  ['A wallet locked 1.2M FERRO in vesting', '', null],
+  ['Mira claimed 50,000 FERRO from vesting', '', actor],
+  ['Mira airdropped 1M FERRO to 25 wallets', '', actor],
+  ['The dev sent 3M FERRO to another wallet', '', null],
+  ['Mira launched Ferro', '', actor],
+] as const).map(([title, sub, who], i) => ({
+  id: String(100 - i), kind: 'follow' as const, title, sub, actor: who, coin: ferro, presale: null, read: i > 2, href: '/coin/ferro', occurred_at_ms: nowMs - (i + 1) * 9 * 60_000,
+})) satisfies readonly SocialNotification[];
 
 const states = {
   'new-this-visit': { mode: 'list', creatorCaps: caps, items: mixed, newIds: new Set(['10', '9']) },
@@ -43,6 +57,7 @@ const states = {
   'older-only': { mode: 'list', items },
   'older-with-reminder': { mode: 'list', creatorCaps: caps, items },
   'unread': { mode: 'list', items: unread },
+  'coin-actions': { mode: 'list', items: coinActions },
   'loading': { mode: 'loading' },
   'loading-older': { mode: 'list', items: mixed.slice(0, 5), hasMore: true, loadingMore: true },
   'creator-only': { mode: 'empty', creatorCaps: caps },

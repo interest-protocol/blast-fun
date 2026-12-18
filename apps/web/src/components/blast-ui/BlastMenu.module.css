@@ -2,7 +2,7 @@
  * Where a menu on base-ui's `Menu` sits (OA-28 M2b). base-ui's positioner
  * places it beside its trigger through the CSSOM (`position: fixed`, `top`,
  * `left`); the popup inside it is the menu's box (`AppShell.module.css`'s
- * `.menu`, `PostMenu.module.css`'s `.menu`).
+ * `.menu`).
  */
 /* Above sheets (80), so a menu opens inside one; below toasts (90). */
 .positioner { z-index: 85; }
