@@ -1,33 +1,101 @@
+// Mounts every /dev/ui frame (the Blast UI catalog and the feature screens) in Chromium and runs
+// the interaction checks below. CATALOG_WORKERS sets how many pages load at once (default 2; more
+// makes the interaction checks time out on a busy machine). Builds the catalog into `.next-catalog` and serves it with
+// `next start` on loopback, unless CATALOG_ORIGIN names a running server (`next dev` works, slowly).
+// CATALOG_SKIP_BUILD=1 reuses the last catalog build. Pages may only reach that origin.
+import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from '@typescript/typescript6';
+import { chromium } from 'playwright-core';
+import { literalProperty } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
-import { readFileSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
 
-const dir = fileURLToPath(new URL('../storybook-static/', import.meta.url));
-const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
-const queue = Object.values(index.entries)
-  .filter(entry => entry.type === 'story')
-  .map(({ id, tags }) => ({ id, width: tags.includes('blast-phone') ? 390 : 1440 }));
+const web = fileURLToPath(new URL('../', import.meta.url));
+const files = [
+  ...readdirSync(join(web, 'src/components/blast-ui'), { recursive: true })
+    .map(String).filter(name => name.endsWith('.example.tsx')).map(name => 'src/components/blast-ui/' + name),
+  'src/app/dev/ui/screens/screens.dev.tsx',
+];
+
+// Every object literal with a literal id and frame is an example (the catalog generator requires both).
+function examplesIn(path) {
+  const found = [];
+  const visit = node => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const id = literalProperty(node, 'id');
+      const frame = literalProperty(node, 'frame');
+      if (id && frame) found.push({ id, width: frame === 'phone' ? 390 : 1440 });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, readFileSync(join(web, path), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+  return found;
+}
+
+// CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
+const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',')) : null;
+const all = files.flatMap(examplesIn);
+const ids = new Set(all.map(item => item.id));
+if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
+const queue = only ? all.filter(item => only.has(item.id)) : all;
 for (const id of launchStates) {
-  if (!queue.some(story => story.id === id)) throw new Error('Missing required Launch story ' + id);
+  if (!ids.has(id)) throw new Error('Missing required Launch screen ' + id);
 }
 const count = queue.length;
 const errors = [];
-const menuStories = new Set(['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone']);
-const origin = 'http://127.0.0.1';
-const browser = await chromium.launch(process.env.CHROME_BIN
-  ? { executablePath: process.env.CHROME_BIN }
-  : { channel: 'chrome' });
+const menuStories = new Set(['account-menu', 'account-menu-phone']);
 
-// Fulfill from the built files only. Do not start a development server or call live APIs.
-async function localAsset(route) {
-  const url = new URL(route.request().url());
-  const path = resolve(dir, '.' + decodeURIComponent(url.pathname));
-  if (url.origin !== origin || !path.startsWith(resolve(dir) + sep)) return route.abort();
-  return route.fulfill({ path }).catch(() => route.abort());
+const port = process.env.CATALOG_PORT ?? '3977';
+const origin = process.env.CATALOG_ORIGIN ?? 'http://127.0.0.1:' + port;
+const env = {
+  PATH: process.env.PATH, HOME: process.env.HOME, BLAST_CATALOG_BUILD: '1', BLAST_DEPLOYMENT_TARGET: 'local',
+  NEXT_PUBLIC_SITE_URL: origin, NEXT_TELEMETRY_DISABLED: '1',
+  ...(process.env.TURBO_TASKS_AVAILABLE_PARALLELISM ? { TURBO_TASKS_AVAILABLE_PARALLELISM: process.env.TURBO_TASKS_AVAILABLE_PARALLELISM } : {}),
+};
+let server = null;
+const stopServer = () => { if (server?.pid) try { process.kill(-server.pid, 'SIGTERM'); } catch { /* Already gone. */ } };
+process.on('exit', stopServer);
+
+function startServer() {
+  if (process.env.CATALOG_ORIGIN) return;
+  if (process.env.CATALOG_SKIP_BUILD !== '1') {
+    const build = spawnSync('npx', ['--no-install', 'next', 'build'], { cwd: web, env, stdio: 'inherit' });
+    if (build.status !== 0) throw new Error('The catalog build failed');
+  }
+  server = spawn('npx', ['--no-install', 'next', 'start', '-H', '127.0.0.1', '-p', port], { cwd: web, env, detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+}
+
+// Under `next dev` the first request compiles the frame route with every example, which takes a while.
+async function waitForCatalog() {
+  const url = origin + '/dev/ui/frame/' + encodeURIComponent(queue[0].id);
+  for (let i = 0; i < 300; i++) {
+    const status = await fetch(url).then(r => r.status, () => 0);
+    if (status === 200) return;
+    if (status && status !== 404 && status < 500) throw new Error('Catalog answered ' + status + ' at ' + url);
+    if (server && server.exitCode !== null) throw new Error('The catalog server exited with ' + server.exitCode);
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw new Error('The catalog did not answer at ' + url);
+}
+
+const frameUrl = (id, query = {}) => {
+  const url = new URL(origin + '/dev/ui/frame/' + encodeURIComponent(id));
+  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+  return url.href;
+};
+
+let browser;
+
+// The server's markup arrives before React attaches handlers, so a click can land on a dead page.
+// The frame's motion boot marks <html> in a layout effect, once the hydrated tree has committed.
+const hydrated = page => page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
+
+async function localOnly(route) {
+  return new URL(route.request().url()).origin === origin ? route.continue() : route.abort();
 }
 
 async function checkLaunchOverview(page) {
@@ -54,7 +122,9 @@ async function checkLaunchOverview(page) {
 }
 
 async function checkGridPress(page) {
-  await page.goto(page.url() + '&globals=motion:Off', { waitUntil: 'domcontentloaded' });
+  const url = new URL(page.url());
+  url.searchParams.set('motion', 'Off');
+  await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   const grid = page.locator('html[data-blast-motion="Off"] .hm-view button[aria-label="Grid"][aria-checked="true"]');
   const transform = () => page.locator('.hm-view .k-thumb').evaluate(el => getComputedStyle(el).transform);
   await grid.hover();
@@ -69,7 +139,7 @@ async function checkGridPress(page) {
 }
 
 async function checkToolbarFeedback(page, id) {
-  if (id === 'blocks-home-desktop-desktoptrending--story-desktop-trending-following-off') {
+  if (id === 'desktop-trending-following-off') {
     const timeframe = page.getByRole('radiogroup', { name: 'Timeframe' });
     const following = page.getByRole('button', { name: 'Following', exact: true });
     const height = await timeframe.evaluate(node => node.offsetHeight);
@@ -79,8 +149,8 @@ async function checkToolbarFeedback(page, id) {
     const divider = await page.getByRole('row').first().evaluate(row => getComputedStyle(row, '::after').content);
     if (divider !== 'none') throw new Error('The Trending header should meet the first row without a divider');
   }
-  if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs-grid-filtered') return checkGridPress(page);
-  if (id !== 'blocks-home-desktop-desktoptabs--story-desktop-tabs-held-order') return;
+  if (id === 'desktop-tabs-grid-filtered') return checkGridPress(page);
+  if (id !== 'desktop-tabs-held-order') return;
   const tabs = page.locator('button[aria-label="Tabs"][aria-expanded="true"]');
   await tabs.waitFor();
   const controls = page.locator('button[aria-label="Positions"][aria-pressed="true"], button[aria-label="Tabs"]');
@@ -98,8 +168,8 @@ async function checkToolbarFeedback(page, id) {
 }
 
 async function checkPortfolioHeader(page, id) {
-  const phone = id === 'blocks-home-phone-phoneheader--story-phone-header-down';
-  const desktop = id === 'blocks-home-desktop-desktopheader--story-desktop-header-portfolio-down';
+  const phone = id === 'phone-header-down';
+  const desktop = id === 'desktop-header-portfolio-down';
   if (!phone && !desktop) return;
   await page.evaluate(() => document.fonts.ready);
   const controls = phone ? 'header [data-header-wallet], header .mp'
@@ -148,11 +218,11 @@ async function checkPhoneWallet(page) {
 }
 
 async function checkGuestHeader(page, id) {
-  if (id === 'blocks-home-desktop-desktopheader--story-desktop-home-frame-guest') {
+  if (id === 'desktop-home-frame-guest') {
     await page.locator('[data-header-sign-in]').waitFor();
     if (await page.locator('[data-header-preset]').count()) throw new Error('Guest header shows a preset');
   }
-  if (id === 'blocks-home-phone-phoneheader--story-phone-header-signed-out') {
+  if (id === 'phone-header-signed-out') {
     for (const size of [320, 390]) {
       await page.setViewportSize({ width: size, height: 900 });
       const gap = await page.locator('[data-header-sign-in]').evaluate(button => {
@@ -164,26 +234,34 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+const vestingCharts = new Set(examplesIn('src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(item => item.id));
+
 async function checkVestingChart(page, id) {
-  if (!id.startsWith('blocks-vesting-vestingchart--')) return;
-  await page.locator('.story-root [role="img"] canvas').first().waitFor({ state: 'visible' });
+  if (!vestingCharts.has(id)) return;
+  await page.locator('[data-blast-ui] [role="img"] canvas').first().waitFor({ state: 'visible' });
 }
 
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(30000);
-  await page.route('**/*', localAsset);
-  const target = page.locator('.story-root [data-kit] > *, .story-root [role=dialog]').first();
+  await page.route('**/*', localOnly);
+  // `?motion=Off` stands for the device setting a trader saves; every other frame gets the default.
+  await page.addInitScript(() => {
+    if (new URL(location.href).searchParams.get('motion') === 'Off') localStorage.setItem('blast.animations', '"Off"');
+    else localStorage.removeItem('blast.animations');
+  });
+  const target = page.locator('[data-kit] > *, [role=dialog]').first();
   while (queue.length) {
     const { id, width } = queue.shift();
     const current = count - queue.length;
-    if (current % 50 === 0) console.log('Loading story ' + current + ' of ' + count);
+    if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
     try {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
-      // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
+      await page.goto(frameUrl(id), {waitUntil:'domcontentloaded'});
+      // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
+      await hydrated(page);
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
@@ -192,11 +270,12 @@ async function worker() {
       await checkModalFocus(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
-        await page.goto(page.url() + '&globals=theme:light', { waitUntil: 'domcontentloaded' });
-        await page.locator('.story-root[data-theme="light"]').waitFor();
+        await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });
+        await hydrated(page);
+        await page.locator('[data-blast-ui][data-theme="light"]').waitFor();
         await checkLaunchStory(page, id);
       }
-      if (id === 'blocks-launch-launchoverview--story-launch-overview-separate-minimum' || id === 'blocks-launch-launchoverview--story-launch-overview-large') await checkLaunchOverview(page);
+      if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
       if (menuStories.has(id)) {
         const menu = page.getByRole('menu');
         await menu.waitFor({ state: 'visible', timeout: 4000 });
@@ -214,10 +293,14 @@ async function worker() {
 }
 
 try {
-  if (!count) throw new Error('Empty Storybook index');
-  await Promise.all(Array.from({ length: 2 }, worker));
+  if (!count) throw new Error('No catalog examples found');
+  startServer();
+  await waitForCatalog();
+  browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  await Promise.all(Array.from({ length: Number(process.env.CATALOG_WORKERS ?? 2) }, worker));
   if (errors.length) throw new Error(errors.join('\n'));
-  console.log('Mounted all ' + count + ' stories in Chromium.');
+  console.log('Mounted all ' + count + ' catalog frames in Chromium.');
 } finally {
-  await browser.close();
+  await browser?.close();
+  stopServer();
 }

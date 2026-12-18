@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import { isValidElement } from "react";
 
-// Unlike Storybook, the Next catalog enumerates and calls the render functions
+// The Next catalog enumerates and calls the render functions
 // on the server. Stop at the client module just as the frame's bundler does.
 test("leaderboard catalog entries pass only data across the client boundary", async (t) => {
   const boundary = new URL("./Leaderboard.example.client.tsx", import.meta.url);
