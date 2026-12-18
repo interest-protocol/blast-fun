@@ -118,7 +118,7 @@ function prefixFor(both: boolean | undefined, group: string | undefined) {
 }
 
 /** Only the pointed-at level's name is drawn (dimmed levels never are): the lines alone stay on the plot at rest. */
-function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
+export function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
   if (pointed === null) return [];
   const at = pixel(pointed);
   return labels.filter(label => !label.dim && Math.abs(label.y - at) <= 1);

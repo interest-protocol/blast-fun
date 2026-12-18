@@ -10,7 +10,7 @@ installTestDom();
 const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks } = await import("../../charts/kline/level-study.ts");
+const { keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
 const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
@@ -293,6 +293,8 @@ test("a fill with both labels shares one label and one marker carrying both grou
   for (const focus of ["Whale", "Smart Money"]) {
     const [shared] = levelLabels(both.map(level => ({ ...level, dim: level.group !== focus })), () => 10, 300);
     assert.equal(shared.dim, false, focus);
+    // Hovering the shared line still names it "Both".
+    assert.deepEqual(pointedLabels([shared], shared.value, () => shared.y).map(label => label.both), [true], focus);
   }
   const marks = traderMarks(both, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, whale: true, bucket: 120000, fills: [
