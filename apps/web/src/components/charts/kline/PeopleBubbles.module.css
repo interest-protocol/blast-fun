@@ -181,7 +181,17 @@
 .bubble[data-side="buy"] .creatorMark { color: var(--coin-chart-up); }
 .bubble[data-side="sell"] .creatorMark { color: var(--coin-chart-down); }
 
-.groupDev { font-size: .5625rem; letter-spacing: -.025em; }
+/* The dev's small dot on a "+N" that includes the dev, in the Developer key's colour. */
+.groupDev {
+  position: absolute;
+  inset-block-start: -.125rem;
+  inset-inline-end: -.125rem;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--series-2);
+  box-shadow: 0 0 0 .125rem var(--card);
+}
 .devPin {
   position: absolute;
   transform: translateX(-50%);

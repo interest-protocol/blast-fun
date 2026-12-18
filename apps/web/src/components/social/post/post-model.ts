@@ -472,34 +472,22 @@ function ownPost(post: PostView): boolean {
   return post.header.kind === "account" && post.header.own;
 }
 
-/** One item of the More menu (§3.7); `PostMenu` renders each in the design's row. */
+/** One of a thesis's own actions (§3.7); `ThesisActions` renders each as an icon on its last line. */
 export type PostMenuItemKind = "copy-link" | "transaction" | "report-why" | "delete-why";
 
 /**
- * The More menu's items (§3.7), in the design's order: "Copy link to post",
- * then "View transaction" (on the viewer's explorer) when the post has a transaction, then
- * the one destructive item a post with a why offers — "Report post" on
- * someone else's post (the design's own condition, `why && !own`) or "Delete
- * this why" on one's own (T-022, an OA-13 addition: the design draws no
- * control for the author's retraction, and the menu is where a post's other
- * actions live). A visitor sees the report item and its tap goes through the
- * sign-in gate (§0.3); nobody is a visitor to their own post, so the two
- * never appear together.
+ * A thesis's own actions (§3.7), in order: copy its link, then view its
+ * transaction (on the viewer's explorer) when it has one, then the one
+ * destructive action a thesis with words offers: report on someone else's
+ * (`why && !own`), delete on one's own (T-022). A visitor sees report and its
+ * tap goes through the sign-in gate (§0.3); nobody is a visitor to their own
+ * thesis, so the two never appear together.
  */
 export function postMenuItems(post: PostView): readonly PostMenuItemKind[] {
   const items: PostMenuItemKind[] = ["copy-link"];
   if (post.txDigest) items.push("transaction");
   if (post.whyId) items.push(ownPost(post) ? "delete-why" : "report-why");
   return items;
-}
-
-/**
- * Where the More menu's "View profile" goes: the author's profile, unless the
- * card already sits on that profile's own feed (`profileCallsign`).
- */
-export function menuProfilePath(header: PostHeader, profileCallsign: string | null): string | undefined {
-  if (header.kind !== "account") return undefined;
-  return header.callsign.toLowerCase() === profileCallsign?.toLowerCase() ? undefined : header.path;
 }
 
 /**

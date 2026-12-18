@@ -150,6 +150,33 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
   };
 }
 
+/**
+ * A routed payment's quote at a flat rate (`out = in × num ÷ den` in atoms),
+ * as the server answers either ask: exact-in as asked; exact-out as the input
+ * that buys `amount_out`, quoted exact-in. `min_out` is `amount_out` less the
+ * default slippage; `shortBps` makes the re-routed output land that much less
+ * than asked (the near miss an exact-out ask can meet). Offered for 20 s.
+ */
+export function fixtureRoutedQuote(request: SocialTradeQuoteRequest, rate: Readonly<{ num: bigint; den: bigint }>, options: Readonly<{ nowMs: number; impactBps?: number | null; shortBps?: number }>): SocialTradeQuote {
+  const asked = request.amount_out === undefined ? null : BigInt(request.amount_out);
+  const amountIn = asked === null ? BigInt(request.amount_in ?? "0") : (asked * rate.den + rate.num - 1n) / rate.num;
+  const exact = (amountIn * rate.num) / rate.den;
+  const amountOut = asked === null ? exact : (exact * BigInt(10_000 - (options.shortBps ?? 0))) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)) / 10_000n;
+  return {
+    ...fixtureTradeQuote({ ...request, amount_in: amountIn.toString(), amount_out: undefined }, { signedIn: false, nowMs: options.nowMs }),
+    quote_id: `q1.fixture_route_${amountIn}`,
+    expires_at_ms: options.nowMs + 20_000,
+    offer_refused: null,
+    dry_run: "passed",
+    price_impact_bps: options.impactBps === undefined ? 10 : options.impactBps,
+    price_impact_unavailable: null,
+    amount_in: amountIn.toString(),
+    amount_out: amountOut.toString(),
+    min_out: minOut.toString(),
+  };
+}
+
 function fixtureNetworkFee(options: FixtureQuoteOptions, offeredHere: boolean): SocialTradeQuote["network_fee"] {
   if (!options.signedIn) return null;
   const payer = options.fee ?? "blast";

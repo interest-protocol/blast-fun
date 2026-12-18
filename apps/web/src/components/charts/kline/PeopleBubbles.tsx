@@ -32,7 +32,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, barPeople, DEV_PIN, devPinTop, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -223,21 +223,28 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const spans = barSpans(target, people.map(({ bar, high, low }) => ({ timestamp: bar, high, low })));
       const at = new Map(people.map((person, index) => [person, spans[index] ?? null]));
       // Never snap a non-trade event across a compressed gap.
-      const pinMap = new Map<number, boolean>();
+      const pinMap = new Map<number, { span: BarSpan; vest: boolean }>();
       const visible = visibleSpans(target);
       if (interval && signals.length) {
         const { realFrom, realTo } = target.getVisibleRange();
         const bars = target.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1));
         const points = barSpans(target, bars);
-        const positions = new Map(bars.map((bar, i) => [bar.timestamp, points[i]?.x]));
+        const positions = new Map(bars.map((bar, i) => [bar.timestamp, points[i]]));
         for (const signal of signals) {
-          const x = positions.get(candleBucketStart(interval, signal.timestamp_ms));
-          if (x !== undefined && x >= 0 && x < size.width) pinMap.set(x, signal.kind === "vest" || !!pinMap.get(x));
+          const span = positions.get(candleBucketStart(interval, signal.timestamp_ms));
+          if (span && span.x >= 0 && span.x < size.width) pinMap.set(span.x, { span, vest: signal.kind === "vest" || !!pinMap.get(span.x)?.vest });
         }
       }
-      // On the price pane's floor, over the faint volume, clear of the candles above it.
-      const pins = [...pinMap].map(([x, vest]) => ({ x, y: size.height - 24, vest }));
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
+      // On the price pane's floor, over the faint volume; lifted over candles that reach the floor, or left off.
+      const halfBar = target.getBarSpace().halfGapBar;
+      const pins = [...pinMap.values()].flatMap(({ span, vest }) => {
+        const y = devPinTop(visible, span.x, size.height, topInset, halfBar);
+        return y === null ? [] : [{ x: span.x, y, vest }];
+      });
+      // A lifted pin sits where a bubble over the candle would: the bubbles keep clear of it as of a signal mark.
+      const floor = size.height - DEV_PIN - 4;
+      const taken = [...signalStore?.getSnapshot() ?? [], ...pins.filter(pin => pin.y !== floor).map(pin => ({ x: pin.x, y: pin.y + DEV_PIN / 2, hit: DEV_PIN }))];
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || halfBar < 3 ? 1 : undefined, spans: visible, pins: taken, halfBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
@@ -482,7 +489,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       className={styles.more}
       aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
       {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
-    >{dev ? <span className={styles.groupDev}>Dev+</span> : `+${shown}`}</Popover.Trigger>
+    >+{shown}{dev && <span className={styles.groupDev} aria-hidden="true" />}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">

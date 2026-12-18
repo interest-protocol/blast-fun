@@ -3,7 +3,9 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
+import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
@@ -152,6 +154,22 @@ test("row ⚡ signs for a curve buy and a swap, never for a presale join, which 
   const swap = rowBuy(coin({ launch_id: null, curve: null, lifecycle: "migrated" }), QUICK, NOW, true, null);
   assert.equal(swap?.route, "swap");
   assert.equal(swap?.pill.signs, true);
+});
+
+test("a presale ⚡ is never short on its own coin: the join sheet pays from whichever coin covers it", () => {
+  const sale = { start_ms: NOW - 1, end_ms: NOW + 60_000 };
+  const join = rowBuy(coin({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
+  assert.equal(join?.route, "join");
+  assert.deepEqual(join?.pill, { amount: "2", coin: "SUI", enough: true, held: "1.00", signs: false }, "1 SUI held, 2 wanted: still enabled");
+  // Its words say join, never top up, on desktop, phone and the tip.
+  assert.equal(desktopLabel(join!.pill, "Tidal"), "Join the Tidal presale with 2 SUI");
+  assert.equal(phoneLabel(join!.pill, "Tidal"), "Join the Tidal presale with 2 SUI");
+  assert.deepEqual(quickBuyTip(join!.pill, true), { say: "Join the presale with 2 SUI" });
+  for (const text of [desktopLabel(join!.pill, "Tidal"), phoneLabel(join!.pill, "Tidal"), quickBuyTip(join!.pill, true).say]) assert.doesNotMatch(text, /Top up/);
+  // A trade still spends the ⚡ coin, so it stays short when that balance is known and low.
+  assert.equal(quickBuyEnough("join", "0", 2_000_000_000n), true);
+  assert.equal(quickBuyEnough("curve", "0", 2_000_000_000n), false);
+  assert.equal(quickBuyEnough("swap", undefined, 2_000_000_000n), true, "an unread balance never blocks");
 });
 
 test("trending: Gainers sorts by the move; other sorts keep the read's order; unknown sort falls back", () => {

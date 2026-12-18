@@ -418,13 +418,15 @@
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
-.compactTools[data-phone-tools] .phoneTraders { inline-size: 44px; }
-.compactTools[data-phone-tools] .phoneTraders {
+.compactTools[data-phone-tools] .phoneTraders:not([data-ui-disclosure]) { inline-size: 44px; }
+.compactTools[data-phone-tools] .phoneTraders:not([data-ui-disclosure]) {
   --control-pad-start: 0;
   --control-pad-end: 0;
   min-inline-size: 44px;
   min-block-size: 44px;
 }
+/* The Overlays menu keeps its word on a phone; the time control gives way first. */
+.compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { min-block-size: 44px; padding-inline: .5rem; flex: none; }
 .compactHead .compactTools .phoneTraders:focus-visible { box-shadow: inset 0 0 0 .125rem var(--ink); outline-offset: -3px; }
 
 /* Pair the range control with the quote at wide widths. Keep the host at the
@@ -469,11 +471,27 @@
 @media (pointer: coarse) {
   .compactTools[data-range-tools] :is(.expand, .phoneTraders) { min-inline-size: 44px; min-block-size: 44px; }
 }
-.compactTools[data-phone-tools] .phoneTraders,
+.compactTools[data-phone-tools] .phoneTraders:not([data-ui-disclosure]),
 .compactTools[data-phone-tools] .expand { inline-size: 44px; min-block-size: 44px; }
 
 @container (width < 21rem) {
   .compactHead .compactTools[data-phone-tools] { gap: .25rem; }
+}
+/* The phone row holds the time, currency, full screen and Overlays without scrolling, since a scrolled-off Overlays is
+   a hidden one. Measured on dev with the phone's 18 px root: time 91, currency 84, full screen 44 and Overlays 138 px,
+   111 without its icon, 84 as the word alone, 44 as the icon. The container is the viewport less 18 px, so the word
+   and chevron show from a 390 px phone, the word alone at 360 and 375, and the icon alone, named for assistive tech,
+   at 320. In rem, because the controls scale with the root. */
+@container (width < 22.5rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: none; }
+}
+@container (width < 20.25rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-chevron] { display: none; }
+}
+@container (width < 18.75rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: grid; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: none; }
 }
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
