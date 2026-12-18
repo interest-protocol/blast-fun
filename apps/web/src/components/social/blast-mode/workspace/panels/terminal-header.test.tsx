@@ -42,7 +42,7 @@ test("header and expanded holdings share one read and clear private values when 
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
-test("address copy writes the canonical type independently of inspection and acknowledges completion", async () => {
+test("the header has one copy control for the coin type, and one press writes the canonical type", async () => {
   const dom = new JSDOM('<div id="mount"></div>');
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, IS_REACT_ACT_ENVIRONMENT: true });
   const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -52,8 +52,9 @@ test("address copy writes the canonical type independently of inspection and ack
   try {
     await act(async () => root.render(<PanelIdentity stable coinType={asset.coin_type} symbol="KSTL" stage="Trading" />));
     assert.match(document.body.textContent!, /0x7a3f…c91e/);
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Copy KSTL coin address"]')!.click());
-    assert.equal(copied, asset.coin_type); assert.ok(document.querySelector('[aria-label="Copied"]')); assert.match(document.querySelector('[role="status"]')!.textContent!, /Copied to clipboard/); assert.equal(document.querySelector('[role="dialog"]'), null);
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label^="Copy full KSTL coin address"]')!.click());
+    assert.equal(copied, asset.coin_type); assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(document.querySelectorAll('button[aria-label*="KSTL coin address"]').length, 1, "no separate copy icon beside the address");
   } finally { await act(async () => root.unmount()); if (previous) Object.defineProperty(globalThis, "navigator", previous); dom.window.close(); }
 });
 

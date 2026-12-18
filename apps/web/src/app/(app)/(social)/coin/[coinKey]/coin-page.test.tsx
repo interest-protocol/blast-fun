@@ -41,6 +41,8 @@ const serverRead = import.meta.resolve("@blast/server/modules/launchpad-coin/rea
 const initialMarket = import.meta.resolve("#web/modules/launchpad-coin/initial-market.ts");
 const serverConfig = import.meta.resolve("#web/lib/server-config.ts");
 const coinPageUrl = import.meta.resolve("./page.tsx");
+const shareImageCache = import.meta.resolve("#web/modules/launchpad-coin/share-image-cache.ts");
+const shareRate = import.meta.resolve("#web/modules/launchpad-coin/share-rate.ts");
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
@@ -90,8 +92,26 @@ registerHooks({
             },
           });
           const dependencies = { origin: "https://www.blast.fun", headers: async () => new Headers(), relay };
-          export const readCoinObjectPageFromBackend = coinObjectBackendPageRead(dependencies);
-          export const readCoinTypePageFromBackend = coinTypeBackendPageRead(dependencies);
+          const objectRead = coinObjectBackendPageRead(dependencies);
+          const typeRead = coinTypeBackendPageRead(dependencies);
+          // While a test sets \`coinPageSharedOnly\`, a viewer-scoped read fails: only the shared copy's readers may answer.
+          const viewer = (read) => (key) => {
+            if (globalThis.coinPageSharedOnly) throw new Error("A shared copy read through the viewer's relay");
+            return read(key);
+          };
+          export const readCoinObjectPageFromBackend = viewer(objectRead);
+          export const readCoinTypePageFromBackend = viewer(typeRead);
+          export const readSharedCoinObjectPage = objectRead;
+          export const readSharedCoinTypePage = typeRead;
+        `)}`,
+      };
+    // The test has no prices relay; while a test sets \`coinPageShareRate\`, the unfurl image takes that quote rate.
+    if (specifier === "./share-rate.ts" && context.parentURL === shareImageCache)
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(`
+          import { shareQuoteRate as read } from ${JSON.stringify(shareRate)};
+          export const shareQuoteRate = (type) => globalThis.coinPageShareRate ?? read(type);
         `)}`,
       };
     // The page's first market read goes through the backend relay, which this test has not; while a test sets
@@ -228,7 +248,7 @@ test("the same launch URL renders every lifecycle as one page", async () => {
   assert.equal(meta.openGraph?.title, "Froggy (FROGGY)");
   assert.equal(meta.openGraph?.url, `https://www.blast.fun${canonical}`);
   assert.deepEqual(meta.openGraph?.images, [{
-    url: `https://www.blast.fun${canonical}/share-image?v=2`,
+    url: `https://www.blast.fun${canonical}/share-image?v=3`,
     alt: "Froggy on Blast",
     width: 1200,
     height: 630,
@@ -304,7 +324,7 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   assert.equal(meta.alternates?.canonical, canonical);
   const pageUrl = `https://www.blast.fun${canonical}`;
   assert.equal(meta.openGraph?.url, pageUrl);
-  const imageUrl = `${pageUrl}/share-image?v=2`;
+  const imageUrl = `${pageUrl}/share-image?v=3`;
   const image = { url: imageUrl, alt: "Sui on Blast", width: 1200, height: 630, type: "image/png" };
   assert.deepEqual(meta.openGraph?.images, [image]);
   assert.deepEqual(meta.twitter?.images, [image]);
@@ -314,11 +334,74 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   const png = Buffer.from(await response.arrayBuffer());
   assert.equal(png.readUInt32BE(16), 1200);
   assert.equal(png.readUInt32BE(20), 630);
-  const logoPixel = await sharp(png).extract({ left: 318, top: 375, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
-  assert.deepEqual([...logoPixel], [41, 141, 255]);
-  const ring = await sharp(png).extract({ left: 302, top: 145, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
-  assert.deepEqual([...ring], [255, 76, 152]);
+  // A curated pool coin states its identity only: its own mark on the right, the lockup's pink on the left.
+  assert.equal(response.headers.get("Cache-Control"), "public, max-age=300, s-maxage=300, stale-while-revalidate=600");
+  const [, , logoBlue] = [...await sharp(png).extract({ left: 940, top: 300, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
+  assert.ok(logoBlue! > 200, "the SUI mark fills the coin disc");
+  const lockup = await sharp(png).extract({ left: 66, top: 62, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+  assert.deepEqual([...lockup], [255, 76, 152]);
   assert.equal(await pageStatus("0x2::sui::UNKNOWN"), 404);
+});
+
+test("a launch link unfurls the page's own figures through the share card's model, read with no viewer's headers", async () => {
+  const { coinUnfurl } = await import("#web/modules/launchpad-coin/share-image-cache.ts");
+  const { readSharedCoinRoute } = await import("#web/modules/launchpad-coin/read.ts");
+  const { coinShareIdentity } = await import("#web/modules/launchpad-coin/share.ts");
+  for (const [lifecycle, stage] of [["live", "bonding"], ["migration_ready", "graduating"], ["migrated", "graduated"]] as const) {
+    Object.assign(fixture.state, { indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });
+    const resolved = await readSharedCoinRoute({ kind: "launch-id", launchId: COIN_FIXTURE.launchId });
+    assert.ok(resolved.kind === "launch" && resolved.transfer.read.kind === "coin");
+    const identity = coinShareIdentity(resolved);
+    assert.ok(identity);
+    const { card, complete } = coinUnfurl(resolved.transfer.read.page, identity, { rate: "2", known: true }, 0);
+    assert.equal(card.stage, stage, lifecycle);
+    assert.equal(card.symbol, "FROGGY");
+    assert.equal(card.quote?.symbol, "SUI");
+    assert.match(card.cap ?? "", /^\$[\d.]+[KMB]?$/, `${lifecycle}: the cap is in dollars with a rate`);
+    assert.equal(typeof card.holders, "number");
+    if (stage === "bonding") assert.ok(card.progress !== null && card.progress >= 0 && card.progress <= 100, "a bonding coin shows its progress");
+    assert.ok(complete);
+    // Without a rate the cap is stated in the quote coin, as the coin page does, never invented in dollars.
+    assert.match(coinUnfurl(resolved.transfer.read.page, identity, { rate: null, known: true }, 0).card.cap ?? "", /\u00a0SUI$/);
+    assert.equal(coinUnfurl(resolved.transfer.read.page, identity, { rate: null, known: false }, 0).complete, false);
+  }
+  // A graduated coin whose venue pool is not indexed yet has no market cap: drawn, never shared.
+  // (A venue read that fails after an earlier answer is served Stale, with its figures: that picture is complete.)
+  for (const venue of ["untracked"] as const) {
+    Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue });
+    const resolved = await readSharedCoinRoute({ kind: "launch-id", launchId: COIN_FIXTURE.launchId });
+    assert.ok(resolved.kind === "launch" && resolved.transfer.read.kind === "coin");
+    const { card, complete } = coinUnfurl(resolved.transfer.read.page, coinShareIdentity(resolved)!, { rate: "2", known: true }, 0);
+    assert.equal(card.cap, null, venue);
+    assert.equal(complete, false, venue);
+  }
+  const tests = globalThis as typeof globalThis & { coinPageSharedOnly?: boolean; coinPageShareRate?: unknown };
+  const image = async (lifecycle: "live" | "migrated") => {
+    Object.assign(fixture.state, { indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });
+    return shareImage(new Request("https://www.blast.fun/coin/x/share-image?v=3"), params(COIN_FIXTURE.launchId));
+  };
+  try {
+    // Only the shared copy's readers answer: a viewer-scoped read (with that visitor's headers) would throw.
+    tests.coinPageSharedOnly = true;
+    // No prices relay here, so the quote's rate is unknown: the picture is drawn but never shared.
+    const unknown = await image("live");
+    assert.equal(unknown.status, 200);
+    assert.equal(unknown.headers.get("Content-Type"), "image/png");
+    assert.equal(unknown.headers.get("Cache-Control"), "private, no-store");
+    const png = Buffer.from(await unknown.arrayBuffer());
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+    // With every figure read, the same picture serves everyone and the edge may share it.
+    tests.coinPageShareRate = { rate: "2", known: true };
+    // The process keeps an incomplete picture briefly; a coin key it has not drawn yet shows the complete answer.
+    Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+    const complete = await shareImage(new Request("https://www.blast.fun/coin/x/share-image?v=3"), params(encodeURIComponent(COIN_FIXTURE.coinType)));
+    assert.equal(complete.status, 200);
+    assert.equal(complete.headers.get("Cache-Control"), "public, max-age=300, s-maxage=300, stale-while-revalidate=600");
+  } finally {
+    delete tests.coinPageSharedOnly;
+    delete tests.coinPageShareRate;
+  }
 });
 
 // Read complete SSR output, including lazy chart and ticket boundaries, without

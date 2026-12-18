@@ -104,6 +104,18 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "seg-chart-intervals-tight",
+    title: "Chart intervals: seven short labels, tight segments",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.header}>
+        <Seg aria-label="Candle interval" size="lg" tight defaultValue="5m"
+          items={["1m", "5m", "15m", "1h", "4h", "1d", "1w"].map(value => ({ value, label: value }))} />
+      </div>
+    ),
+  },
+  {
     id: "seg-disabled",
     title: "Timeframe with an unavailable choice",
     frame: "phone",

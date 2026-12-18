@@ -253,9 +253,8 @@
 .venue { display:inline-flex; align-items:center; }
 .venue :is(img,svg) { width:0.75rem; height:0.75rem; }
 .address { font-family:var(--mono); font-size:0.75rem; white-space:nowrap; }
-.copy { flex:none; }
-/* Hit areas of at least 32px without moving the quiet controls (live audit F25): the coin name, its copy and the fact refresh. */
-button.changeCoin::after, .copy::after, .factRefreshButton::after { content:""; position:absolute; top:min(0rem, calc((100% - 2rem) / 2)); bottom:min(0rem, calc((100% - 2rem) / 2)); left:min(0rem, calc((100% - 2rem) / 2)); right:min(0rem, calc((100% - 2rem) / 2)); }
+/* Hit areas of at least 32px without moving the quiet controls (live audit F25): the coin name and the fact refresh. */
+button.changeCoin::after, .factRefreshButton::after { content:""; position:absolute; top:min(0rem, calc((100% - 2rem) / 2)); bottom:min(0rem, calc((100% - 2rem) / 2)); left:min(0rem, calc((100% - 2rem) / 2)); right:min(0rem, calc((100% - 2rem) / 2)); }
 .boardPrice { display:flex; flex:none; flex-direction:column; line-height:1.1; }
 .boardPriceFigure { display:flex; align-items:center; gap:0.5rem; min-height:2.0625rem; }
 .boardPriceFigure > :global(button) { min-height:0; padding:0; }

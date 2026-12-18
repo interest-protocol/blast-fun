@@ -63,8 +63,10 @@ function CopyLabel({ copied, children }: Readonly<{ copied: boolean; children: R
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
  * `size`: xs 28 (default), sm 32, chip 36, md 40.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false }: Readonly<{
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon }: Readonly<{
   onCopy: CopyAction;
+  /** What is copied, when the copy glyph would not say it: a link icon for a page's address. Turns into the check the same way. */
+  icon?: ReactNode;
   label: string;
   title?: string;
   children?: ReactNode;
@@ -85,7 +87,7 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   return (
     <>
       <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={copied ? COPIED : hoverExcerpt(title)} type="button">
-        {glyph ? <CopyGlyph copied={copied} /> : null}
+        {glyph ? <CopyGlyph copied={copied} icon={icon} /> : null}
         {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
       </Control>
       <CopyStatus copied={copied} />
@@ -94,10 +96,10 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
 }
 
 /** The copy glyph that turns into a check in place (Reduce Motion: an instant swap). */
-export function CopyGlyph({ copied }: Readonly<{ copied: boolean }>) {
+export function CopyGlyph({ copied, icon }: Readonly<{ copied: boolean; icon?: ReactNode }>) {
   return (
     <span aria-hidden="true" className={styles.icon}>
-      <span data-visible={!copied}><CopyIcon /></span>
+      <span data-visible={!copied}>{icon ?? <CopyIcon />}</span>
       <span data-visible={copied}><CheckIcon strong /></span>
     </span>
   );
