@@ -19,6 +19,7 @@ const ORIGIN = "https://blast.fun";
 const NOW = 1_800_000_000_000;
 const COIN = `0x${"c0".repeat(32)}::coin::COIN`;
 const A = `0x${"a".repeat(64)}`;
+const B = `0x${"b".repeat(64)}`;
 const ACCOUNT_ID = "00000000-0000-4000-8000-000000000001";
 const AUTHOR_ID = "00000000-0000-4000-8000-0000000000a1";
 
@@ -147,6 +148,7 @@ test("a thesis is private while its author shares no wallet, and one stored with
   assert.deepEqual(none.shown, [PRIVATE]);
   assert.equal(none.statements.includes("live"), false, "no position is read for a private author");
   assert.equal((await read(stored)).shown[0]!.stamp.position, "shared", "the stored position again once a wallet is shared");
+  assert.deepEqual((await read({ theses: [thesisRow(1, { wallets_digest: walletsDigest([A, B]) })] })).shown, [PRIVATE], "stamped from another set");
   const withoutPosition = { theses: [thesisRow(1, { eligibility: null, wallets_digest: null, as_of_checkpoint: null, as_of_ms: null, balance_atoms: null, decimals: null, supply_atoms: null, price_usd: null })] };
   assert.deepEqual((await read(withoutPosition)).shown, [PRIVATE]);
 });

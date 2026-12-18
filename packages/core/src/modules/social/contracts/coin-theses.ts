@@ -6,8 +6,8 @@ import { socialUuidSchema } from "./primitives.ts";
 /**
  * Theses on a listed coin (a tracked pool's coin, `INDEXED_POOL_COINS`), each with the position its
  * author wrote it from, frozen at posting (migrations 0217 and 0223, `server/modules/social/coin-theses/`).
- * A position counts the author's shared wallets only: the ones the wallet page names. With none it is
- * `{ "position": "private" }`.
+ * A position counts the author's shared wallets only: the ones the wallet page names. It is
+ * `{ "position": "private" }` with none, and while the shared set is not the one it was stamped from.
  * A coin that is not tracked-pool-only is `404 not_found` on every route.
  *
  * - `GET /api/social/home/theses?coin=&before=&author=`: no authentication, bucket `social_read`,
@@ -97,7 +97,8 @@ export const COIN_THESIS_CHANGE_PCT_MAX = 9_999;
 /**
  * The author's position now against the stamp, from their current shared wallets: null while any of
  * them syncs, for a stamp of 0 they still don't hold, or for a private stamp. `wallets_changed`: the shared
- * set differs from the one stamped. `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
+ * set differs from the one stamped; no route sends it at the moment, as the stamp is private then.
+ * `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
  */
 export const coinThesisLiveSchema = z.union([
   z.strictObject({ state: z.enum(["still_holds", "exited", "back_in", "wallets_changed"]) }),

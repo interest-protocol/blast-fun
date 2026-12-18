@@ -22,8 +22,8 @@ const STILL_HOLDS_PCT = 5n;
 
 /**
  * The live line of a stamp against the author's position now: nothing while the wallets sync; `wallets_changed`
- * when the shared set differs from the stamped one; for a stamp above 0, `exited` at 0, `still_holds` inside 5%,
- * else `sold` or `added` with the floored percentage (at most 9,999); for a stamp of 0, `back_in` once they hold. Sold and exited
+ * when the shared set differs from the stamped one (the list shows no position then, so it never asks); for a
+ * stamp above 0, `exited` at 0, `still_holds` inside 5%, else `sold` or `added` with the floored percentage (at most 9,999); for a stamp of 0, `back_in` once they hold. Sold and exited
  * are read from the balance, so a transfer to a wallet outside the set reads as a sale.
  */
 export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_digest: string | null }>, now: LivePosition): CoinThesisLive | null {

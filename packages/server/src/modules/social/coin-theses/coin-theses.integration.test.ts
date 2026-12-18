@@ -307,9 +307,7 @@ test("an author who shares no wallet posts without a position, and the list answ
     assert.deepEqual((await list({ author: "maya" })).theses, before.theses);
     assert.equal((await gate()).reason, "traded", "the author's own read gives the reason");
     const past = await created(await post("maya", { coin_type: COIN, text: "Still early" }));
-    const { thesis_id: _a, created_at_ms: _b, ...first } = holding;
-    const { thesis_id: _c, created_at_ms: _d, ...second } = past;
-    assert.deepEqual(second, first, "both posts answer alike");
+    assert.deepEqual({ ...past, thesis_id: holding.thesis_id, created_at_ms: holding.created_at_ms }, holding, "both posts answer alike");
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [W.maya]);
     assert.deepEqual((await list({ author: "maya" })).theses.map(shown), [shown(past), shown(holding)]);
 
@@ -364,7 +362,49 @@ test("with some wallets shared, the public answer reads those alone", { skip }, 
     // Sharing the second wallet changes the set.
     await sync(W.kaiNew);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() - interval '1 minute' WHERE address = $1", [W.kaiNew]);
-    assert.deepEqual((await list({})).theses.map((thesis) => thesis.live), [{ state: "wallets_changed" }]);
+    assert.deepEqual((await list({})).theses.map(shown), [{ stamp: PRIVATE, live: null }]);
+  }));
+
+test("a stored position is shown only while its author shares exactly the wallets it was stamped from", { skip }, () =>
+  withFixture(async ({ admin, post, list, hold, sync }) => {
+    const third = hex("aa23");
+    const link = (address: string) => admin.query(
+      "INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now() - interval '1 minute')", [address, A.kai]);
+    const unlink = (address: string) => admin.query("DELETE FROM social_account_wallets WHERE address = $1", [address]);
+    const current = async () => (await list({})).theses.map(shown);
+    const hidden = [{ stamp: PRIVATE, live: null }];
+    await Promise.all([sync(W.kaiNew), sync(third)]);
+    await hold(W.kai, "10");
+    await hold(W.kaiNew, "30");
+    await hold(third, "10");
+
+    const alone = shown(await created(await post("kai", { coin_type: COIN, text: "From one wallet" })));
+    assert.equal(figures(alone.stamp).balance_atoms, "10");
+    assert.deepEqual(await current(), [alone]);
+    await link(W.kaiNew);
+    assert.deepEqual(await current(), hidden, "one more wallet shared");
+    await unlink(W.kaiNew);
+    assert.deepEqual(await current(), [alone], "the stamped set again");
+    await link(third);
+    await unlink(W.kai);
+    assert.deepEqual(await current(), hidden, "another wallet in its place");
+
+    await unlink(third);
+    await Promise.all([link(W.kai), link(W.kaiNew)]);
+    const both = shown(await created(await post("kai", { coin_type: COIN, text: "From two wallets" })));
+    assert.equal(figures(both.stamp).balance_atoms, "40");
+    assert.deepEqual(await current(), [both]);
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() + interval '1 day' WHERE address = $1", [W.kaiNew]);
+    assert.deepEqual(await current(), hidden, "linked, not shared yet");
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() - interval '1 minute' WHERE address = $1", [W.kaiNew]);
+    assert.deepEqual(await current(), [both]);
+    // A second account claims the address, so it is shared by neither.
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", [did("nova"), W.kaiNew]);
+    assert.deepEqual(await current(), hidden, "claimed by two accounts");
+    const remaining = shown(await created(await post("kai", { coin_type: COIN, text: "From the one left" })));
+    assert.deepEqual([figures(remaining.stamp).balance_atoms, figures(remaining.stamp).eligibility, remaining.live], ["10", "holds", { state: "still_holds" }]);
+    const own = (await list({ author: "kai" })).theses.map(shown);
+    assert.deepEqual(own, [remaining, hidden[0], alone], "each thesis by its own set");
   }));
 
 test("0223 keeps a position whole or absent, clears one stamped before it, and refuses to roll back over an absent one", { skip }, () =>

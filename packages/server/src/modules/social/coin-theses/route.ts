@@ -31,7 +31,7 @@ import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKi
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
-import { PRIVATE_STAMP, checkEligibility, readListedCoin, readListedCoinRow, type ListedCoin } from "./stamp.ts";
+import { PRIVATE_STAMP, checkEligibility, readListedCoin, readListedCoinRow, walletsDigest, type ListedCoin } from "./stamp.ts";
 import { insertThesis, readThesisRows, type ThesisRow } from "./store.ts";
 
 export type SocialCoinThesesDependencies = Readonly<{
@@ -60,9 +60,12 @@ export type SocialCoinThesesDependencies = Readonly<{
 
 const cursorSchema = z.string().regex(COIN_THESES_CURSOR_PATTERN);
 
-/** The stored position, or the private stamp when the row keeps none or its author shares no wallet now. */
+/**
+ * The stored position while its author shares exactly the wallets it was stamped from, else the private stamp: no
+ * position stored, no wallet shared now, or another set.
+ */
 function stampOf(row: ThesisRow, shared: readonly string[]): CoinThesisStamp {
-  if (row.balance_atoms === null || shared.length === 0) return PRIVATE_STAMP;
+  if (row.balance_atoms === null || shared.length === 0 || walletsDigest(shared) !== row.wallets_digest) return PRIVATE_STAMP;
   return {
     position: "shared",
     eligibility: row.eligibility,
@@ -80,7 +83,10 @@ function stampOf(row: ThesisRow, shared: readonly string[]): CoinThesisStamp {
   };
 }
 
-/** A stamp's live line; a private one has none. */
+/**
+ * A stamp's live line; a private one has none. A stored stamp is shown only for the set it names, so it never
+ * reads `wallets_changed`.
+ */
 const liveOf = (stamp: CoinThesisStamp, digest: string | null, now: LivePosition): CoinThesis["live"] =>
   stamp.position === "shared" ? liveLineOf({ balance_atoms: stamp.balance_atoms, wallets_digest: digest }, now) : null;
 
