@@ -971,6 +971,17 @@ A coin's split as a ring beside its legend: one ring for a curve coin's supply, 
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
 
+### AmountUnit
+
+[blocks/coin/AmountUnit.tsx](blocks/coin/AmountUnit.tsx) · examples [blocks/coin/AmountUnit.example.tsx](blocks/coin/AmountUnit.example.tsx) · `/dev/ui#blocks/coin/AmountUnit`
+
+The coin after an amount as its 16px logo: the coin's own icon, a known quote's brand, else the same generated mark its row shows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `amount-unit-brands` | Known quotes: SUI and USDC logos | both |
+| `amount-unit-generated` | No logo: the coin's generated mark | both |
+
 ### BondSummary
 
 [blocks/coin/BondSummary.tsx](blocks/coin/BondSummary.tsx) · examples [blocks/coin/BondSummary.example.tsx](blocks/coin/BondSummary.example.tsx) · `/dev/ui#blocks/coin/BondSummary`
@@ -2431,16 +2442,6 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-claim-only` | Known claim without trading results | both |
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
-
-### PublicSchedule
-
-[blocks/profile/PublicSchedule.tsx](blocks/profile/PublicSchedule.tsx) · examples [blocks/profile/PublicSchedule.example.tsx](blocks/profile/PublicSchedule.example.tsx) · `/dev/ui#blocks/profile/PublicSchedule`
-
-Open an existing public detail without connecting a wallet.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `claims-schedule` | Public schedule lookup | both |
 
 ### RecordGroup
 

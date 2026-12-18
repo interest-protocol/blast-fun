@@ -81,34 +81,22 @@ test("amounts retain precision, distinguish tiny positives, and mark only approx
   assert.equal(earningAmount("0.000000051", false, true), "0.000000051");
 });
 
-test("details preserve exact balances and expansion during refresh, including privacy masking", async () => {
+test("each launch shows only what can be collected or claimed, no Details; a refresh keeps it; the eye masks it", async () => {
   const { container, update } = await render();
   assert.doesNotMatch(
     container.textContent!,
-    /Claim creator allocations|Amounts estimated|Collected so far/,
+    /Claim creator allocations|Amounts estimated|Collected so far|Details|Fee share/,
   );
-  const disclosure = container.querySelector<HTMLButtonElement>(
-    '[aria-label="CC earnings details"]',
-  )!;
-  const details = document.getElementById(disclosure.getAttribute("aria-controls")!)!;
-  assert.equal(details.hidden, true);
+  assert.equal(container.querySelector('[aria-label="CC earnings details"]'), null);
   assert.match(container.textContent!, /<0.000001 CC/);
-  await act(async () => disclosure.click());
-  assert.equal(disclosure.getAttribute("aria-expanded"), "true");
-  assert.equal(details.hidden, false);
-  assert.match(details.textContent!, /Fee share45%/);
-  assert.doesNotMatch(details.textContent!, /Collect distributes|Available fees are your wallet/);
-  assert.match(details.textContent!, /495,176.06706 CC/);
-  assert.match(details.textContent!, /0.000000051 CC/);
   await update({ ...base, refreshing: true });
-  assert.equal(disclosure.getAttribute("aria-expanded"), "true");
   assert.equal(
     container
       .querySelector('[aria-label="Refreshing creator earnings"]')!
       .getAttribute("aria-busy"),
     "true",
   );
-  assert.equal(details.hidden, false);
+  assert.match(container.textContent!, /<0.000001 CC/);
   await update({ ...base, refreshFailed: true });
   assert.match(
     container.querySelector('[role="alert"]')!.textContent!,
@@ -206,7 +194,8 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
   const zeroAmounts = container.querySelector('[class="value"]')!;
   assert.match(zeroAmounts.textContent!, /0 CC/);
   assert.match(zeroAmounts.textContent!, /0 SUI/);
-  assert.match(container.textContent!, /Nothing to claim/);
+  // No leftovers: the row is left out rather than saying so.
+  assert.doesNotMatch(container.textContent!, /Launch leftovers/);
   const collect = container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
   assert.equal(collect.textContent, "Collect");
   assert.equal(collect.disabled, true);

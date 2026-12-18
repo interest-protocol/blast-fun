@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // While the social feed is on, the page sits in the app shell (its layout
-// passes `socialShell` and the right column's "Your wallet"): the canonical
+// passes `socialShell`): the canonical
 // UI's Settings (FEATURE-MAP §7). With the feed off it stays the presale
 // placeholder. Settings opens from Profile, so a back bar above the title
 // names the page you came from (R3-76).

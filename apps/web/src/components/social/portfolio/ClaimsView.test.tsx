@@ -45,14 +45,9 @@ const render = async (data: Partial<ClaimsViewData> = {}, path?: ClaimPath) => {
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-test("Claims lists schedules that pay the trader, which no presale list carries (2026-12-11)", async () => {
-  // The standalone tool is gone from V2, but V1 still runs it, so a schedule can still be made for a trader.
-  // Its money is not a presale allocation, so without this section it would be reachable only by someone sending the link.
-  const withSchedule = await render({ vesting: { has_schedule: true, href: null } });
-  assert.match(text(withSchedule), /Schedules paying you/);
-  // No schedule, no read and no section: a trader who never received one pays nothing for this.
-  assert.doesNotMatch(text(await render({ vesting: { has_schedule: false, href: null } })), /Schedules paying you/);
-  assert.doesNotMatch(text(await render({ vesting: null })), /Schedules paying you/);
+test("Claims leaves vesting schedules to the Vesting page: one place for them, not two (Jose, 2026-12-18)", async () => {
+  const html = text(await render({}));
+  assert.doesNotMatch(html, /Vesting schedules|Schedules paying you/);
 });
 
 test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without one its Claim links to the sale", async () => {
