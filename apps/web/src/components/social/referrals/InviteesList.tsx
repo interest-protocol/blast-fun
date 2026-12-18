@@ -89,7 +89,7 @@ function InviteesSection({ empty, children }: Readonly<{ empty: boolean; childre
   return (
     <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
       <h2 className={styles.heading} id="invitees-title">People you invited</h2>
-      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : children}
+      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet" /> : children}
     </section>
   );
 }

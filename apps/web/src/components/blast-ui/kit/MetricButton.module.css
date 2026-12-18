@@ -29,3 +29,14 @@
 .label { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
 .metric[aria-pressed="true"] .label { color: var(--ink); }
 .metric:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
+
+/* The slim row under a chart: two tight lines while narrow, one line once each figure has room; touch keeps 44px. */
+.metric[data-size="compact"] { position: relative; min-block-size: 2rem; gap: 0; }
+@media (pointer: coarse) {
+  .metric[data-size="compact"]::before { content: ""; position: absolute; inset: -.375rem 0; }
+}
+@container (min-width: 32rem) {
+  .metric[data-size="compact"] { flex-direction: row; gap: .25rem; min-block-size: 1.75rem; }
+  .metric[data-size="compact"]::after { display: none; }
+  .metric[data-size="compact"]::before { inset-block: -.5rem; }
+}

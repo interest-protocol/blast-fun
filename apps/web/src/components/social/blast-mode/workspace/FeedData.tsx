@@ -186,7 +186,7 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New theses from the community appear here.</NothingHere>
+        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>} />
       )}
       <div className={styles.footer}>
         <Pager

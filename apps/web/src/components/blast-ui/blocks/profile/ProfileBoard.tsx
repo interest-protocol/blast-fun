@@ -321,21 +321,19 @@ export function ProfilePositionRow({ coin, action, holding, verified = false, co
   holding?: string | null;
 }>) {
   const typed = coinType && !coreCoin(coinType) ? coinType : null;
-  const cells = <>
-    <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-    <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />
-    <span className={styles.fig}>
-      {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
-    </span>
-    {action ? <span className={styles.rowAct}>{action}</span> : null}
-  </>;
+  const name = <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />;
   return (
     <div className={styles.row} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
-      {/* The first line is every row's own line, so Sell and the figures keep one column down the list. */}
-      {typed ? <>
-        <div className={styles.rowLine}>{cells}</div>
+      <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+      {/* The address stacks under the name, so the mark, the figures and Sell centre on all three lines. */}
+      {typed ? <span className={styles.rowStack}>
+        {name}
         <span className={styles.rowType}><CopyName label="Copy full coin address" name={packageOf(typed)} value={typed} /></span>
-      </> : cells}
+      </span> : name}
+      <span className={styles.fig}>
+        {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
+      </span>
+      {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>
   );
 }

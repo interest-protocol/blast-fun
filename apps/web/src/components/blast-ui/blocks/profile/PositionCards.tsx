@@ -6,9 +6,12 @@ import { tradeResults, type TradeResult } from "./trade-result.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 
-/** Never offer a closed card for a missing balance or for unaccounted transfers. */
+/**
+ * Each coin's cards follow its own figures, which the server leaves out when that coin is not accounted for; another
+ * coin's gap does not hide them. Never offer a card for a missing balance or for unaccounted transfers.
+ */
 function cardPositions(pnl: SocialPnl, coins: readonly PortfolioCoin[]) {
-  if (!pnl.history_complete || pnl.wallet_sync.status !== "ready") return [];
+  if (pnl.wallet_sync.status !== "ready") return [];
   const balances = new Map(coins.map((coin) => [coin.coin_type, coin.balance]));
   return pnl.assets.filter((asset) =>
     asset.tracked_balance === (balances.get(asset.coin_type) ?? "0")).flatMap(tradeResults);

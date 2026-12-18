@@ -501,7 +501,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
     return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState></div>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins" /></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);

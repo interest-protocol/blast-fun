@@ -51,6 +51,7 @@ function portfolioReplay(card: PnlCard, read: ReplayRead | null, nowMs: number):
     kind: "portfolio", callsign: card.callsign, endMs: line.at(-1)!.at,
     status: card.wallet ? "Wallet" : card.days ? card.days + " days" : "All time",
     line: settle(line, total, true), marks, total, returnText: card.returnText ?? null,
+    ...(card.note === undefined ? {} : { approximate: true, note: card.note }),
     facts: portfolioFacts(card, read?.replay === "portfolio" ? read.trades.length : null),
   };
 }

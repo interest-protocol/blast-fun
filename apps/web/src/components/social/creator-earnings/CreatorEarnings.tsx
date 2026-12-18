@@ -325,7 +325,7 @@ export function CreatorEarnings({
       {read.status === "ready" ? (
         <>
           {read.earnings.length === 0 && read.vestings.length === 0 ? (
-            <EmptyState icon={<BoltIcon />} title="No creator earnings yet">Fees from your launches will appear here.</EmptyState>
+            <EmptyState icon={<BoltIcon />} title="No creator earnings yet" />
           ) : null}
           {read.earnings.map((row) => (
             <Earning claims={claims} hidden={hidden} key={row.vault_id} row={row} />
