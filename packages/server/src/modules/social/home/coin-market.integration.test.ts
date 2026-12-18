@@ -531,8 +531,8 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
     // Kai: named in the feed, two wallets, portfolio not shared. Each wallet is its own unnamed holder with its own
     // figures; no answer sums them, names them or carries his why.
     const kai = { id: uuid(3), a: hex("aa04"), b: hex("aa05") };
-    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at)
-      VALUES ($1, $2, 'kai', 'Name kai', 'x-kai', 'kai', 'public', $3, $3)`, [kai.id, did("kai"), new Date(now - 400 * DAY).toISOString()]);
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, portfolio_public, sharing_since, onboarded_at)
+      VALUES ($1, $2, 'kai', 'Name kai', 'x-kai', 'kai', 'public', false, $3, $3)`, [kai.id, did("kai"), new Date(now - 400 * DAY).toISOString()]);
     for (const wallet of [kai.a, kai.b]) {
       await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, kai.id, new Date(now - 400 * DAY).toISOString()]);
     }
@@ -674,7 +674,7 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [trader]: ["10.00", now - 9 * HOUR], // a sale changes nothing bought
       [keeper]: ["4.00", now - 8 * HOUR],
       maya: ["2.00", now - 8 * HOUR], // bought on one wallet, sold from the other: one holder
-      leo: [null, null], // keeps his portfolio private
+      [W.leo]: ["1.00", now - 7 * HOUR], // keeps his portfolio private: his figures, unnamed
       [gifted]: ["0.00", null], // a transfer in was not bought
     });
     assert.ok(Object.values(await buys("")).every(value => value === "absent"), "a reader that did not ask never sees them");
