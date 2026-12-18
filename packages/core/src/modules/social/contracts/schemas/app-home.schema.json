@@ -1359,7 +1359,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."
+              "description": "The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale, 0x0 and the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) are left out. Null when the coin's holders are not tracked or its supply is unknown."
             },
             "dev": {
               "oneOf": [

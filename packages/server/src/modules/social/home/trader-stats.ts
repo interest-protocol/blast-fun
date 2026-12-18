@@ -6,12 +6,19 @@ import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/module
 import { LRUCache } from "lru-cache";
 
 import { shareBps } from "./aggregate.ts";
-import type { SideRow } from "./sql.ts";
+import type { HomeBounds, SideRow } from "./sql.ts";
 
-/** A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position ($2: the addresses left out). */
-export const HOLDER_BALANCE_SQL = `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
+/**
+ * A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position ($2: the addresses
+ * left out). With `services` (`HomeBounds.hasWalletServices`), a wallet blast-infra lists as a service is left out too:
+ * Blast's own wallets, burn addresses, routers and exchanges hold fees, burns and custody, not a trader's position.
+ */
+export function holderBalanceSql(services: boolean): string {
+  return `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
         AND cb.owner <> ('0x' || repeat('0', 64))
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)`;
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)${services ? `
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = cb.owner)` : ""}`;
+}
 
 /** The coin facts the holder health needs: what it is, and the addresses that hold its supply rather than a position. */
 export type TraderStatsCoin = Readonly<{ coin_type: string; presale_id: string | null; pool_id: string | null; launch_id: string | null }>;
@@ -31,8 +38,9 @@ export type HolderHealthRow = Readonly<{
  * (blast-infra `holder_health.rs` and `committed_reads/holders.rs`):
  *
  * - **Top 10**: the ten largest balances in `chain_read_v1.coin_balances`, one wallet each, as the
- *   indexer's holders read sums them. `0x0`, the sale's own object and any pool address are left
- *   out, as Home's holder list leaves them (they hold the supply, not a position).
+ *   indexer's holders read sums them. `0x0`, the sale's own object, any pool address and any listed
+ *   service wallet are left out, as Home's holder list leaves them (`holderBalanceSql`: they hold the
+ *   supply, fees or burns, not a position).
  * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
  *   no launcher (a sale's, an ecosystem coin) has no dev.
  * - **Dev sold**: the launcher ever signed a sell of the coin, on the curve or a venue
@@ -40,7 +48,7 @@ export type HolderHealthRow = Readonly<{
  *
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
-const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
+const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
   SELECT c.coin_type, CASE WHEN k.coin_type IS NULL THEN top.balance ELSE coalesce(top.balance, 0) END::text AS top10, k.launcher, dev.balance::text AS dev_balance,
     k.launcher IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
@@ -51,7 +59,7 @@ const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
   CROSS JOIN LATERAL (
     SELECT sum(t.balance) AS balance FROM (
       SELECT cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = c.coin_type AND ${HOLDER_BALANCE_SQL}
+      WHERE cb.coin_type = c.coin_type AND ${holderBalanceSql(services)}
       ORDER BY cb.balance DESC, cb.owner
       LIMIT 10) t
   ) top
@@ -60,13 +68,17 @@ const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
     WHERE cb.coin_type = c.coin_type AND cb.owner = k.launcher
   ) dev ON k.launcher IS NOT NULL
 ) AS health`;
+const HOLDER_HEALTH_SQL = holderHealthSql(false);
+const HOLDER_HEALTH_SERVICES_SQL = holderHealthSql(true);
 assertChainReadThroughViews(HOLDER_HEALTH_SQL);
+assertChainReadThroughViews(HOLDER_HEALTH_SERVICES_SQL);
 
 /** Each coin's holder health row, keyed by coin type; one statement for the page. */
-export async function readHolderHealth(db: ReadableDatabase, coins: readonly TraderStatsCoin[], marketCheckpoint: number): Promise<ReadonlyMap<string, HolderHealthRow>> {
+export async function readHolderHealth(db: ReadableDatabase, coins: readonly TraderStatsCoin[], bounds: Pick<HomeBounds, "marketCheckpoint" | "hasWalletServices">): Promise<ReadonlyMap<string, HolderHealthRow>> {
   if (coins.length === 0) return new Map();
   const excluded = [...new Set(coins.flatMap((coin) => [coin.presale_id, coin.pool_id, coin.launch_id].filter((id): id is string => typeof id === "string")))];
-  const { rows } = await db.read<HolderHealthRow>(HOLDER_HEALTH_SQL, [coins.map((coin) => coin.coin_type), excluded, marketCheckpoint]);
+  const sql = bounds.hasWalletServices ? HOLDER_HEALTH_SERVICES_SQL : HOLDER_HEALTH_SQL;
+  const { rows } = await db.read<HolderHealthRow>(sql, [coins.map((coin) => coin.coin_type), excluded, bounds.marketCheckpoint]);
   return new Map(rows.map((row) => [row.coin_type, row]));
 }
 

@@ -408,6 +408,9 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.pool_reserves",
   // blast-infra #330: each pool minute's quote volume and its buy side, for Home's net.
   "chain_read_v1.pool_activity_sides",
+  // blast-infra's wallet services list (deploy/wallet-link-services.mainnet.toml): wallets that hold no position,
+  // left out of Home's holders and Top 10. Read only once the reader may (`readHomeBounds`).
+  "chain_read_v1.wallet_services",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
 ] as const;

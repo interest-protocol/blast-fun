@@ -67,7 +67,7 @@ import {
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { POOL_SIDES_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import { HOLDER_BALANCE_SQL, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
+import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -406,8 +406,10 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  * The biggest holders of each coin now, from `chain_read_v1.coin_balances`:
  * an account's wallets summed into one holder (the naming rule as of now),
  * an unnamed wallet its own; the sale's own object, its pool and any pool
- * address left out (they hold the supply, not a position), and `0x0`, whose
- * burned balance the view lists but the live supply already subtracts. $1
+ * address left out (they hold the supply, not a position), `0x0`, whose
+ * burned balance the view lists but the live supply already subtracts, and,
+ * once the reader may read them, the wallets blast-infra lists as services
+ * (`holderBalanceSql`). $1
  * coin types, $2 the addresses left out, $3 the clock, $4 holders per coin,
  * $5 balances read per coin, $6 the rank to start after, $7 whether only
  * accounts that share their portfolio are named (the coin's Holders, which
@@ -431,12 +433,12 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  * is not listed for it, and one account holding most of those balances can
  * leave fewer than `$4` holders listed.
  */
-const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
+const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     SELECT home_coin.coin_type, top.owner, top.balance
     FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = home_coin.coin_type AND ${HOLDER_BALANCE_SQL}
+      WHERE cb.coin_type = home_coin.coin_type AND ${holderBalanceSql(services)}
       ORDER BY cb.balance DESC, cb.owner
       LIMIT $5::int) top
   ),
@@ -459,7 +461,7 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
     ) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = home_coin.coin_type AND cb.owner = ANY(home_coin.addresses) AND ${HOLDER_BALANCE_SQL}
+      WHERE cb.coin_type = home_coin.coin_type AND cb.owner = ANY(home_coin.addresses) AND ${holderBalanceSql(services)}
     ) held
   ),
   home_holders AS (
@@ -474,14 +476,18 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
   FROM (SELECT h.*, row_number() OVER (PARTITION BY h.coin_type ORDER BY h.balance DESC, h.who) AS rn FROM home_holders h) ranked
   WHERE ranked.rn > $6::int AND ranked.rn <= $4::int + $6::int
   ORDER BY ranked.coin_type, ranked.rn`;
+const TOP_HOLDERS_SQL = `SELECT home_result.* FROM (${topHoldersSql(false)}) AS home_result`;
+const TOP_HOLDERS_SERVICES_SQL = `SELECT home_result.* FROM (${topHoldersSql(true)}) AS home_result`;
 assertChainReadThroughViews(TOP_HOLDERS_SQL);
+assertChainReadThroughViews(TOP_HOLDERS_SERVICES_SQL);
 
 /** The top holders of the trading coins in `facts`, keyed by coin type. `portfolioNames`: name only accounts that share their portfolio. */
-export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<FactsRow, "presale_id" | "pool_id" | "launch_id" | "coin_type">[], clockMs: number, limit = HOME_TOP_HOLDERS, afterRank = 0, portfolioNames = false): Promise<ReadonlyMap<string, readonly HolderRow[]>> {
+export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<FactsRow, "presale_id" | "pool_id" | "launch_id" | "coin_type">[], bounds: Pick<HomeBounds, "clockMs" | "hasWalletServices">, limit = HOME_TOP_HOLDERS, afterRank = 0, portfolioNames = false): Promise<ReadonlyMap<string, readonly HolderRow[]>> {
   if (facts.length === 0) return new Map();
   const excluded = [...new Set(facts.flatMap((row) => [row.presale_id, row.pool_id, row.launch_id].filter((id): id is string => typeof id === "string")))];
   const perCoin = facts.length === 1 ? ONE_COIN_HOLDER_ROWS : limit + HOLDER_HEADROOM;
-  const { rows } = await db.read<HolderRow>(`SELECT home_result.* FROM (${TOP_HOLDERS_SQL}) AS home_result`, [facts.map((row) => row.coin_type), excluded, clockMs, limit, perCoin, afterRank, portfolioNames]);
+  const sql = bounds.hasWalletServices ? TOP_HOLDERS_SERVICES_SQL : TOP_HOLDERS_SQL;
+  const { rows } = await db.read<HolderRow>(sql, [facts.map((row) => row.coin_type), excluded, bounds.clockMs, limit, perCoin, afterRank, portfolioNames]);
   const byCoin = new Map<string, HolderRow[]>();
   for (const row of rows) byCoin.set(row.coin_type, [...(byCoin.get(row.coin_type) ?? []), row]);
   return byCoin;
@@ -1018,7 +1024,7 @@ export async function assembleCoins(
   const [grouped, holders, dexVolumes, hourSwaps, holderHealth, poolNets] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
-    step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
+    step("holders", () => readTopHolders(db, trading, bounds, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
       // Trader stats alone read the DEX for a net past the curve: a failure drops that net, never the page.
@@ -1034,7 +1040,7 @@ export async function assembleCoins(
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
     withTraderStats && context.boundedRead && trading.length > 0
-      ? holderHealthWithin(context.holderHealth, trading, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds.marketCheckpoint), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
+      ? holderHealthWithin(context.holderHealth, trading, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
       : null,
     // Beside the holder health and within its budget, on its own connection: a slow or failed read leaves the
     // page's nets unknown (the web holds its last), never the page.

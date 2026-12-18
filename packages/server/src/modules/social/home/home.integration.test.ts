@@ -2145,6 +2145,9 @@ test("Hashi BTC uses its USDC pool identity and starts its Home history at regis
   }, { nowMs: clock });
 });
 
+const BLAST_TREASURY = "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2";
+const BURN_ADDRESS = `0x${"dead".padStart(64, "0")}`;
+
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {
   const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
   const one = bySymbol.get("ONE")!;
@@ -2158,6 +2161,13 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
         { coin_type: one.coinType, owner: W.solo, balance: "1500000000", updated_checkpoint: 45_000 },
         // Its tracked pool's own balance is never a holder.
         { coin_type: one.coinType, owner: one.poolKey.slice(one.poolKey.indexOf(":") + 1), balance: "9000000000", updated_checkpoint: 45_000 },
+        // Nor is a wallet blast-infra lists as a service: Blast's treasury (the largest wallet here) and a burn address.
+        { coin_type: one.coinType, owner: BLAST_TREASURY, balance: "4500000000", updated_checkpoint: 45_000 },
+        { coin_type: one.coinType, owner: BURN_ADDRESS, balance: "1000000000", updated_checkpoint: 45_000 },
+      ],
+      wallet_services: [
+        { owner: BLAST_TREASURY, kind: "blast", name: "Blast treasury" },
+        { owner: BURN_ADDRESS, kind: "service", name: "Burn address" },
       ],
     });
     const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}&presale=${encodeURIComponent(helmet.coinType)}`), "home-coins-page");

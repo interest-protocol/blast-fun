@@ -55,14 +55,31 @@ test("the holder query keeps account grouping and deterministic balance order wh
       };
     },
   };
-  await readTopHolders(db, [fact], 123);
-  await readTopHolders(db, [fact], 123, 100);
-  await readTopHolders(db, [fact, { ...fact, coin_type: "other", presale_id: null, pool_id: null }], 123);
-  await readTopHolders(db, [fact], 123, 51, 50, true);
+  await readTopHolders(db, [fact], { clockMs: 123 });
+  await readTopHolders(db, [fact], { clockMs: 123 }, 100);
+  await readTopHolders(db, [fact, { ...fact, coin_type: "other", presale_id: null, pool_id: null }], { clockMs: 123 });
+  await readTopHolders(db, [fact], { clockMs: 123 }, 51, 50, true);
   assert.deepEqual(calls, [
     [["coin"], ["sale", "pool"], 123, 10, 1000, 0, false],
     [["coin"], ["sale", "pool"], 123, 100, 1000, 0, false],
     [["coin", "other"], ["sale", "pool"], 123, 10, 60, 0, false],
     [["coin"], ["sale", "pool"], 123, 51, 1000, 50, true],
   ]);
+});
+
+test("the holder query leaves out blast-infra's listed service wallets only once the reader may read them", async () => {
+  const fact = { coin_type: "coin", presale_id: "sale", pool_id: "pool", launch_id: null } as FactsRow;
+  const statements: string[] = [];
+  const db = {
+    read: async <T extends object>(sql: string) => {
+      statements.push(sql);
+      return { rows: [] as T[], command: "SELECT", rowCount: 0, oid: 0, fields: [] };
+    },
+  };
+  await readTopHolders(db, [fact], { clockMs: 123 });
+  await readTopHolders(db, [fact], { clockMs: 123, hasWalletServices: true });
+  const services = /NOT EXISTS \(SELECT 1 FROM chain_read_v1\.wallet_services ws WHERE ws\.owner = cb\.owner\)/g;
+  assert.equal(statements[0]?.match(services), null, "without the view the read names it nowhere");
+  // Both balance reads: the top balances, and a named account's other wallets.
+  assert.equal(statements[1]?.match(services)?.length, 2);
 });
