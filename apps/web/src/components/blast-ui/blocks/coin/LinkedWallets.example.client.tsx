@@ -4,7 +4,7 @@ import { useState } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, LinkedWalletsOverlay, type HoldersView } from "./LinkedWallets.tsx";
-import { LINKED_UNITS, linksFixture } from "./linked-holders.fixture.ts";
+import { LINKED_UNITS, linksFixture } from "./linked-holders.example-data.ts";
 import type { LinksRead } from "./linked-holders.ts";
 
 /** A fixed read time, so the server and client renders agree. */

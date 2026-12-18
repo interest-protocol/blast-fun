@@ -1,6 +1,6 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
-import { LINKED_UNITS, linksFixture } from "./linked-holders.fixture.ts";
+import { LINKED_UNITS, linksFixture } from "./linked-holders.example-data.ts";
 
 /** A fixed read time, so the server and client renders agree. */
 const READ_AT = 1_790_235_049_218;
