@@ -66,6 +66,21 @@ so a creator does not sign a launch that already exists. Those never checked
 come first, then the least recently checked: a check cut short continues on the
 next request. `POST .../published` settles them with the launch it records.
 
+Launches lost before 0218 left no digest to check. A one-off command finds them
+by coin in the chain projection and attaches each to its draft. Only Jose runs
+it, from `packages/server`, with the `social:operator` credentials:
+
+```text
+npm run social:recover-lost-launches               # dry run: READ ONLY, one line per draft
+npm run social:recover-lost-launches -- --execute  # writes after a typed confirmation
+```
+
+It attaches a launch only when it is the one launch of the draft's coin, made by
+the draft's wallet on the current deployment, and held by no other draft. It
+skips everything else with the reason. It never signs or sends, and
+`--execute` refuses without a terminal. The draft keeps the first buy it shows:
+the amount that executed is not recorded anywhere for these.
+
 A refunded post-quantum publishing fee unwinds the draft in the transaction that
 records the refund: it is editable again at the next version, and the daily slot
 the payment took is returned (0222). A retry at the old version is

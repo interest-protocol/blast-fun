@@ -986,7 +986,8 @@ function adoptionOf(history: AdoptableRow, draft: LockedDraft | undefined, lande
   return sameDeployment(history, deployment) ? decision : "landed";
 }
 
-function creationAdoption(draft: LockedDraft, coin: string, launchId: string | null): AdoptionDecision {
+/** Whether a standard draft can take a launch of `coin`. */
+export function creationAdoption(draft: Pick<RawRow, "published_launch_id" | "coin_type" | "creator_x_subject" | "publication">, coin: string, launchId: string | null): AdoptionDecision {
   if (!launchId) return "landed";
   if (draft.published_launch_id === launchId) return "recorded";
   if (draft.published_launch_id !== null || draft.coin_type !== coin) return "landed";
@@ -1001,7 +1002,7 @@ function coinAdoption(history: AdoptableRow, draft: LockedDraft, coin: string, t
 }
 
 /** The lineage check of `publicationCoinOf`: a null fingerprint or core package matches no deployment. */
-function sameDeployment(history: AdoptableRow, deployment: DeploymentIdentity): boolean {
+export function sameDeployment(history: Pick<AdoptableRow, "deployment_fingerprint" | "launchpad_original_package_id" | "core_original_package_id">, deployment: DeploymentIdentity): boolean {
   return history.deployment_fingerprint === deployment.fingerprint
     && history.launchpad_original_package_id === deployment.launchpadOriginalPackageId
     && history.core_original_package_id === deployment.coreOriginalPackageId;
