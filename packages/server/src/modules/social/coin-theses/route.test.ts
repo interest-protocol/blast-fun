@@ -93,6 +93,8 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
     primary: () => db,
     wallets: {
       wallets: async () => { statements.push("wallets"); return [{ address: A, kind: "embedded", linked_at_ms: 0 }]; },
+    },
+    authorWallets: {
       walletsForAccounts: async (ids) => { statements.push("authors_wallets"); return new Map(ids.map((id) => [id, [{ address: A, kind: "embedded" as const, linked_at_ms: 0 }]])); },
     },
     findBlockedTerm: async (text) => (options.blocked && text.includes("rug") ? "rug" : null),
@@ -141,7 +143,8 @@ test("the list pages by an opaque cursor and reads one author's theses with auth
 
 test("the list refuses bad parameters and a coin that is not a tracked pool's", async () => {
   const fixture = routes({ tracked: false });
-  for (const query of ["", "?coin=not-a-coin", `?coin=${encodeURIComponent(COIN)}&before=x`, `?coin=${encodeURIComponent(COIN)}&author=A!`]) {
+  for (const query of ["", "?coin=not-a-coin", `?coin=${encodeURIComponent(COIN)}&before=x`,
+    `?coin=${encodeURIComponent(COIN)}&before=9999999999999999_00000000-0000-4000-8000-000000000001`, `?coin=${encodeURIComponent(COIN)}&author=A!`]) {
     const response = await routes().list(`/api/social/home/theses${query}`);
     assert.equal(response.status, 400, query);
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -149,6 +152,7 @@ test("the list refuses bad parameters and a coin that is not a tracked pool's", 
   const missing = await fixture.list(socialCoinThesesPath(COIN));
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("cache-control"), "no-store");
+  assert.deepEqual(fixture.statements, ["coin"], "an unlisted coin costs one statement");
 });
 
 test("eligibility needs an account, is private, and answers every reason with its stamp", async () => {

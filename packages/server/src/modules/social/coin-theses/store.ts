@@ -81,6 +81,10 @@ export async function readThesisRows(db: ReadableDatabase, query: ThesesQuery): 
 /**
  * Every writer of a coin's theses takes the author's lock on the coin, then the coin's: two posts by one author
  * cannot both pass the account cap, and two by anyone cannot both pass the coin cap. Always in this order.
+ *
+ * The capped insert relies on READ COMMITTED and on this statement running before the INSERT: the INSERT's own
+ * snapshot, taken after the locks are held, sees every thesis committed by the previous holder. Never merge the two
+ * statements or set an `isolationLevel` on the transaction.
  */
 export const THESIS_LOCKS_SQL = `SELECT pg_advisory_xact_lock(hashtext('social_coin_thesis:' || $1::text || ':' || $2::text)),
   pg_advisory_xact_lock(hashtext('social_coin_thesis:' || $2::text))`;

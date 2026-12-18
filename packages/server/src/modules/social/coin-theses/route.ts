@@ -39,9 +39,10 @@ export type SocialCoinThesesDependencies = Readonly<{
   database: () => ReadableDatabase;
   /** The primary (`socialPortfolioDatabase`): a post repeats the gate and the stamp here. */
   primary: () => ReadableDatabase;
-  /** The accounts' linked wallets (`socialAccounts`). */
-  wallets: Readonly<{
-    wallets(accountId: string): Promise<readonly SocialAccountWallet[]>;
+  /** The caller's linked wallets for the gate, on the primary (`socialAccounts`). */
+  wallets: Readonly<{ wallets(accountId: string): Promise<readonly SocialAccountWallet[]> }>;
+  /** The listed authors' linked wallets for the live lines, on the replica. */
+  authorWallets: Readonly<{
     walletsForAccounts(accountIds: readonly string[]): Promise<ReadonlyMap<string, readonly SocialAccountWallet[]>>;
   }>;
   findBlockedTerm: (text: string) => Promise<string | null>;
@@ -92,8 +93,8 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
 /**
  * The theses routes (contract in `contracts/coin-theses.ts`).
  *
- * `LIST`: no authentication, bucket `social_read`, `public-fresh`, on the replica. On a miss: the coin, the page,
- * the watermark, the authors' wallets and one grouped live statement. Cached per coin, author and cursor for 10 s
+ * `LIST`: no authentication, bucket `social_read`, `public-fresh`, on the replica. On a miss: the coin, then the page
+ * and the watermark, the authors' wallets and one grouped live statement; an unlisted coin is the coin's read alone. Cached per coin, author and cursor for 10 s
  * in the process and at the edge, never stale.
  *
  * `ELIGIBILITY`: account required, bucket `social_read`, `private`, on the replica: the coin, the wallets, the
@@ -103,7 +104,7 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * terms, the gate and the stamp, then one transaction: the author's and the coin's locks and the capped insert.
  */
 export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDependencies) {
-  const { kit, database, primary, wallets, findBlockedTerm, trackedPoolMarket } = dependencies;
+  const { kit, database, primary, wallets, authorWallets, findBlockedTerm, trackedPoolMarket } = dependencies;
   const now = dependencies.now ?? Date.now;
   const createId = dependencies.createId ?? randomUUID;
   const listedCoin = (db: ReadableDatabase, coinType: string) => readListedCoin(db, coinType, { nowMs: now(), trackedPoolMarket });
@@ -121,15 +122,16 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {
     const db = database();
     const cursor = before === null ? null : before.match(COIN_THESES_CURSOR_PATTERN)!;
-    // The list needs only the 404: stamps are columns, so no supply or price is read.
-    const [coin, rows, asOf] = await Promise.all([
-      readListedCoinRow(db, coinType),
+    // The list needs only the 404: stamps are columns, so no supply or price is read. First, so an unlisted coin
+    // costs one statement.
+    const coin = await readListedCoinRow(db, coinType);
+    const [rows, asOf] = await Promise.all([
       readThesisRows(db, { coin: coinType, author, before: cursor && { ms: cursor[1]!, id: cursor[2]! }, limit: COIN_THESES_PAGE_SIZE + 1 }),
       readAsOf(db),
     ]);
     const page = rows.slice(0, COIN_THESES_PAGE_SIZE);
     const authors = [...new Set(page.map((row) => row.account_id))];
-    const walletsOf = authors.length === 0 ? new Map() : await wallets.walletsForAccounts(authors);
+    const walletsOf = authors.length === 0 ? new Map() : await authorWallets.walletsForAccounts(authors);
     const positions = await readLivePositions(db, new Map(authors.map((id) => [id, addressesOf(walletsOf.get(id) ?? [])])), coin.coin_type);
     const theses = page.flatMap((row) => thesisOf(row, liveLineOf(row, positions.get(row.account_id) ?? null)) ?? []);
     const last = page.at(-1);

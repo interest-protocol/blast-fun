@@ -22,6 +22,9 @@ import { socialUuidSchema } from "./primitives.ts";
  *
  * Stamp figures are atoms and decimals; the browser derives the share (`balance_atoms / supply_atoms`)
  * and the value (`balance × price_usd`). The ledger fields are null in this release.
+ *
+ * Clients render a refusal from its `code` and, for `not_eligible`, its `reason` through
+ * `COIN_THESIS_REFUSAL_COPY`, never from `message`.
  */
 export const SOCIAL_COIN_THESES_PATH = "/api/social/home/theses";
 export const SOCIAL_COIN_THESES_ROUTE = `GET ${SOCIAL_COIN_THESES_PATH}`;
@@ -69,6 +72,9 @@ export const coinThesisStampSchema = z.strictObject({
 });
 export type CoinThesisStamp = Readonly<z.infer<typeof coinThesisStampSchema>>;
 
+/** The largest `change_pct` answered; a bigger move reads as this. */
+export const COIN_THESIS_CHANGE_PCT_MAX = 9_999;
+
 /**
  * The author's position now against the stamp, from their current linked wallets: null while any of
  * them syncs, or for a stamp of 0 they still don't hold. `wallets_changed`: the linked set differs from
@@ -76,7 +82,7 @@ export type CoinThesisStamp = Readonly<z.infer<typeof coinThesisStampSchema>>;
  */
 export const coinThesisLiveSchema = z.union([
   z.strictObject({ state: z.enum(["still_holds", "exited", "back_in", "wallets_changed"]) }),
-  z.strictObject({ state: z.enum(["sold", "added"]), change_pct: z.number().int().positive() }),
+  z.strictObject({ state: z.enum(["sold", "added"]), change_pct: z.number().int().positive().max(COIN_THESIS_CHANGE_PCT_MAX) }),
 ]);
 export type CoinThesisLive = Readonly<z.infer<typeof coinThesisLiveSchema>>;
 
@@ -109,8 +115,11 @@ export type CoinThesisEligibility = Readonly<z.infer<typeof coinThesisEligibilit
 
 export const coinThesisCreateRequestSchema = z.strictObject({ coin_type: z.string().max(512), text: z.string() });
 
-/** The list's cursor, `<created_at_ms>_<thesis_id>`: opaque to clients. */
-export const COIN_THESES_CURSOR_PATTERN = /^(0|[1-9][0-9]{0,15})_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+/**
+ * The list's cursor, `<created_at_ms>_<thesis_id>`: opaque to clients. At most 15 digits, so the time stays inside
+ * Postgres's interval range (16 nines raise "interval out of range").
+ */
+export const COIN_THESES_CURSOR_PATTERN = /^(0|[1-9][0-9]{0,14})_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export function socialCoinThesesPath(coin: string, options: Readonly<{ before?: string; author?: string }> = {}): string {
   const params = new URLSearchParams({ coin });

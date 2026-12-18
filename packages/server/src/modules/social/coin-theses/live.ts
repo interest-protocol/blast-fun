@@ -1,6 +1,6 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { CoinThesisLive } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { COIN_THESIS_CHANGE_PCT_MAX, type CoinThesisLive } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { walletsDigest } from "./stamp.ts";
 
 /**
@@ -23,7 +23,7 @@ const STILL_HOLDS_PCT = 5n;
 /**
  * The live line of a stamp against the author's position now: nothing while the wallets sync; `wallets_changed`
  * when the linked set differs from the stamped one; for a stamp above 0, `exited` at 0, `still_holds` inside 5%,
- * else `sold` or `added` with the floored percentage; for a stamp of 0, `back_in` once they hold. Sold and exited
+ * else `sold` or `added` with the floored percentage (at most 9,999); for a stamp of 0, `back_in` once they hold. Sold and exited
  * are read from the balance, so a transfer to an unlinked wallet reads as a sale.
  */
 export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_digest: string }>, now: LivePosition): CoinThesisLive | null {
@@ -35,7 +35,7 @@ export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_dige
   if (after === 0n) return { state: "exited" };
   const moved = after > before ? after - before : before - after;
   if (moved * 100n < STILL_HOLDS_PCT * before) return { state: "still_holds" };
-  return { state: after < before ? "sold" : "added", change_pct: Number((moved * 100n) / before) };
+  return { state: after < before ? "sold" : "added", change_pct: Math.min(Number((moved * 100n) / before), COIN_THESIS_CHANGE_PCT_MAX) };
 }
 
 /** Each author's position now (`LIVE_SQL`) over their current linked wallets, keyed by account id. */

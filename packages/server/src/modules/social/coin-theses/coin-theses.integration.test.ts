@@ -121,6 +121,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     database: () => autocommitReader(replicaPool, "social"),
     primary: () => autocommitReader(webPool, "social"),
     wallets: accounts,
+    authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
@@ -203,6 +204,32 @@ test("an account posts 3 theses on a coin a day; the coin's hourly cap is exact"
     assert.ok(busy.headers.has("retry-after"));
     assert.equal((await refusal(busy)).code, "coin_busy");
     await created(await post("nova", { coin_type: COIN, text: "Me too" }, { perCoinHour: 4 }));
+  }));
+
+test("posts at once: six accounts against a coin cap of 3 store exactly 3; one account's five store exactly 3", { skip }, () =>
+  withFixture(async ({ admin, post, hold, sync, account }) => {
+    const crowd: string[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      const callsign = `rush_${n}`;
+      const wallet = hex(`bb0${n}`);
+      await account(uuid(0xf00 + n), callsign, wallet);
+      await sync(wallet);
+      await hold(wallet, "10");
+      crowd.push(callsign);
+    }
+    const codes = async (responses: readonly Response[]) => Promise.all(responses.map(async (response) =>
+      response.status === 201 ? "201" : (await refusal(response)).code));
+    const tally = (values: readonly string[]) => Object.fromEntries([...new Set(values)].sort().map((value) => [value, values.filter((v) => v === value).length]));
+
+    const coinRace = await codes(await Promise.all(crowd.map((callsign) => post(callsign, { coin_type: COIN, text: `Racing ${callsign}` }, { perCoinHour: 3 }))));
+    assert.deepEqual(tally(coinRace), { "201": 3, coin_busy: 3 });
+
+    await admin.query("DELETE FROM social_coin_theses");
+    await hold(W.maya, "10");
+    const accountRace = await codes(await Promise.all(Array.from({ length: 5 }, (_, n) => post("maya", { coin_type: COIN, text: `Burst ${n}` }))));
+    assert.deepEqual(tally(accountRace), { "201": 3, thesis_limit: 2 });
+    const stored = await admin.query("SELECT 1 FROM social_coin_theses WHERE author_account_id = $1", [A.maya]);
+    assert.equal(stored.rowCount, 3);
   }));
 
 test("as blast_web a thesis's text and stamp can't change and nothing is deleted; moderation columns can", { skip }, () =>

@@ -38,6 +38,9 @@ test("inside 5% either way still holds; 5% is a move, floored", () => {
   assert.deepEqual(liveLineOf(stamp("1000"), now("950")), { state: "sold", change_pct: 5 }, "-5%");
   assert.deepEqual(liveLineOf(stamp("1000"), now("1050")), { state: "added", change_pct: 5 }, "+5%");
   assert.deepEqual(liveLineOf(stamp("1000"), now("1"), ), { state: "sold", change_pct: 99 }, "99.9% floors to 99");
+  const huge = liveLineOf(stamp("1"), now("100000000000000000000"));
+  assert.deepEqual(huge, { state: "added", change_pct: 9_999 }, "a move past 9,999% answers 9,999");
+  assert.equal(coinThesisLiveSchema.safeParse(huge).success, true);
   // Exact on token amounts past 2^53.
   assert.deepEqual(liveLineOf(stamp("100000000000000000000"), now("95000000000000000001")), { state: "still_holds" });
 });
