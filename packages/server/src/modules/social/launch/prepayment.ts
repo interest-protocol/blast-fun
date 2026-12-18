@@ -8,7 +8,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import type { SocialRequestContext } from "../route-kit/route.ts";
 import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, workerHandoffTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
-import { reservePostQuantumPublication, saveWorkerDelivery, saveWorkerHandoff, type LaunchPublication } from "./store.ts";
+import { recordSupersededPlan, reservePostQuantumPublication, saveWorkerDelivery, saveWorkerHandoff, type LaunchPublication, type SupersededPlan } from "./store.ts";
 
 export type Prepayment = Readonly<{
   payment: PublisherTransaction;
@@ -34,7 +34,7 @@ export type PrepaidDraft = Readonly<{ accountId: string; draftId: string; public
 
 // Persist a single winner before handing any transaction to a signer. A
 // concurrent request or background pass must reread after a lost race.
-async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, next: Prepayment, refreshed?: PublisherTransaction) {
+async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, next: Prepayment, refreshed?: PublisherTransaction, superseded: readonly SupersededPlan[] = []) {
   const saved = draft.publication.steps.publish_coin;
   if (!saved) throw new SocialRouteError("draft_incomplete");
   const plan = refreshed ? { digest: refreshed.digest, plan: { ...saved.plan,
@@ -49,6 +49,7 @@ async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, 
       AND NOT (publication->'postQuantum' ? 'delivery')`,
     [draft.draftId, draft.accountId, JSON.stringify(before), JSON.stringify(next), saved.digest, JSON.stringify(plan)]);
     if (result.rowCount !== 1) throw new SocialRouteError("draft_conflict");
+    for (const plan of superseded) await recordSupersededPlan(social, plan);
     if (before.state === "waiting" && next.state === "paid") await reservePostQuantumPublication(social, draft.accountId);
   }, { label: "social.launch_prepayment" });
   return next;
@@ -63,7 +64,20 @@ export async function renewPayment(context: Write, draft: PrepaidDraft, payment:
   if (prior?.state !== "waiting" || !saved) throw new SocialRouteError("draft_conflict");
   const tx = Transaction.from(saved.plan.steps[0].transaction);
   const fresh = await publisher.prepare(Transaction.fromKind(await tx.build({ onlyTransactionKind: true })), signal);
-  return replace(context, draft, prior, { state: "waiting", payment }, fresh);
+  return replace(context, draft, prior, { state: "waiting", payment }, fresh, renewedDigests(draft, prior.payment, payment, saved, fresh));
+}
+
+/**
+ * What a renewal lets go of, both void: the old payment, which the caller has
+ * seen fail or expire unexecuted (kept when it is reused), and the old worker
+ * bytes, which no worker signs before the payment is confirmed.
+ */
+function renewedDigests(draft: PrepaidDraft, prior: PublisherTransaction, payment: PublisherTransaction, saved: NonNullable<LaunchPublication["steps"]["publish_coin"]>, fresh: PublisherTransaction): SupersededPlan[] {
+  const base = { draftId: draft.draftId, accountId: draft.accountId, creator: draft.publication.creator, reason: "payment_renewed", plan: saved.plan, open: false } as const;
+  return [
+    ...(prior.digest === payment.digest ? [] : [{ ...base, step: "payment", fee: "wallet", executed: prior } as const]),
+    ...(fresh.digest === saved.digest ? [] : [{ ...base, step: "publish_coin", fee: "worker", executed: { digest: saved.digest, transaction: saved.plan.steps[0].transaction } } as const]),
+  ];
 }
 
 async function settleRefund(context: Write, draft: PrepaidDraft, current: Prepayment, terms: LaunchPostQuantumTerms,

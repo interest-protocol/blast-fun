@@ -1,7 +1,8 @@
-import { recoverPrepayments } from "./prepayment.ts";
+import { recoverPrepayments, renewPayment } from "./prepayment.ts";
+import { sweepSupersededPlans } from "./superseded.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -12,7 +13,7 @@ import { SimulationError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
-import { normalizeStructTag, toBase64, toHex } from "@mysten/sui/utils";
+import { normalizeStructTag, toBase58, toBase64, toHex } from "@mysten/sui/utils";
 import { SUI_FEE_RESERVE_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import type { Pool } from "pg";
 
@@ -30,14 +31,14 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
 import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/signer.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
-import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { readPublishedLaunch, type ReadPublishedLaunch, type SupersededVerdict } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
-import { abandonLaunchDraft, saveLaunchPublication, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
+import { abandonLaunchDraft, claimSupersededPlans, saveLaunchPublication, saveWorkerHandoff, type SupersededPlanRow } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
@@ -131,6 +132,8 @@ async function refusal(response: Response, status: number, code: string): Promis
 type Routes = ReturnType<typeof createSocialLaunchRoutes>;
 type Fixture = Readonly<{
   admin: Pool;
+  /** The web runtime's own pool (`blast_web`), for store calls a route does not reach. */
+  web: Pool;
   database: () => ReadableDatabase;
   kit: ReturnType<typeof createSocialRouteKit>;
   routes: (overrides?: Partial<SocialLaunchRoutesDependencies>) => Routes;
@@ -194,7 +197,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       database: readDatabase,
       ...overrides,
     });
-    await run({ admin, database: readDatabase, kit, routes, logos, png });
+    await run({ admin, web, database: readDatabase, kit, routes, logos, png });
   } finally {
     await web.end();
     await admin.end();
@@ -1660,7 +1663,7 @@ test("a published X assignment recovers after a closed tab and only the assigned
         },
       },
     } as unknown as ClientWithCoreApi;
-    const readPublished: ReadPublishedLaunch = (step, signal) => readPublishedLaunch(client, step, signal);
+    const readPublished: ReadPublishedLaunch = (step, signal) => readPublishedLaunch(client, { digest: step.digest, launchpadOriginalPackageId: step.plan.launchpad_original_package_id }, signal);
     const routes = make({
       canAssignCreatorX: async () => true,
       resolveCreatorX,
@@ -2715,4 +2718,467 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
       method: "POST", json: { version: xDraft.version, creator: KAI.wallet, fee: "wallet", step: "publish_coin", first_buy_quote_id: await quoteId() },
     }), testClient()), 400, "invalid_request");
     assert.deepEqual([x.field, x.reason], ["first_buy_quote_id", "wallet_fee_needs_digest"]);
+  }));
+
+/*
+ * Superseded digests (0218, record-only). The fixture's `preparePublication`
+ * answers one `DIGEST` for every plan, and the history is keyed by digest, so
+ * these tests build plans with a distinct digest each.
+ */
+let digestSeed = 0;
+const freshDigest = () => toBase58(createHash("sha256").update(`superseded-${++digestSeed}`).digest());
+const distinctDigests: Partial<SocialLaunchRoutesDependencies> = {
+  preparePublication: async (transaction) => ({ transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: freshDigest() }),
+};
+
+/** The web runtime's transactions over its own pool, as a background pass gets them. */
+const webWrites = (web: Pool): Parameters<typeof sweepSupersededPlans>[0] => ({
+  transaction: (run, options) => withTransaction(web, (tx) => run(tx.forModule("social"), tx), options),
+});
+
+type HistoryRow = Readonly<{
+  digest: string; step: string; creator: string; fee: string; reason: string; outcome: string; figures: Record<string, unknown> | null;
+  fence: Record<string, unknown> | null; reservation_id: string | null; plan_version: number; settled: boolean; wait_s: number | null; account_id: string;
+}>;
+
+/** A draft's superseded rows, oldest first, with each one's next check as seconds after it was recorded. */
+async function history(admin: Pool, draftId: string): Promise<HistoryRow[]> {
+  const { rows } = await admin.query<HistoryRow>(`SELECT digest, step, creator, fee, reason, outcome, figures, fence, reservation_id::text, plan_version,
+      settled_at IS NOT NULL AS settled, round(extract(epoch FROM next_check_at - superseded_at))::int AS wait_s, account_id::text
+    FROM social_launch_superseded_plans WHERE draft_id = $1 ORDER BY superseded_at, digest`, [draftId]);
+  return rows;
+}
+
+async function storedDigest(admin: Pool, draftId: string, step: string): Promise<string | null> {
+  return (await admin.query<{ digest: string | null }>("SELECT publication #>> ARRAY['steps', $2, 'digest'] AS digest FROM social_launch_drafts WHERE draft_id = $1", [draftId, step])).rows[0]!.digest;
+}
+
+/** A row as the backfill or an older write left it, for the cap and the sweep to meet. */
+async function seedSuperseded(admin: Pool, row: Readonly<{ draftId: string; digest?: string; step?: string; outcome?: string; reason?: string; ageSeconds?: number; due?: boolean; fence?: object | null }>): Promise<string> {
+  const digest = row.digest ?? freshDigest();
+  const outcome = row.outcome ?? "open";
+  await admin.query(`INSERT INTO social_launch_superseded_plans (digest, draft_id, account_id, step, creator, fee, reason, plan_version,
+      deployment_fingerprint, launchpad_original_package_id, core_original_package_id, fence, outcome, superseded_at, settled_at, next_check_at)
+    VALUES ($1, $2, $3, $4, $5, 'wallet', $6, 1, $7, $8, $9, $10::jsonb, $11, now() - make_interval(secs => $12),
+      CASE WHEN $11 = 'open' THEN NULL ELSE now() END, CASE WHEN $13 THEN now() - interval '1 second' END)`, [
+    digest, row.draftId, KAI.id, row.step ?? "create_launch", KAI.wallet, row.reason ?? "first_buy_changed", deploymentFingerprint(DEPLOYMENT),
+    launchpadDeployment(DEPLOYMENT).originalPackageId, DEPLOYMENT.packages.core.originalPackageId,
+    row.fence === undefined ? JSON.stringify({ gas_owner: KAI.wallet, gas: [], min_epoch: null, max_epoch: null }) : row.fence === null ? null : JSON.stringify(row.fence),
+    outcome, row.ageSeconds ?? 0, row.due ?? false,
+  ]);
+  return digest;
+}
+
+test("every digest a draft lets go of while it may still land is recorded by the write that drops it", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    let status: "pending" | "failed" | "confirmed" = "pending";
+    const routes = make({ ...distinctDigests, publicationStatus: async () => status });
+    const id = uuid(0x1a0);
+    const draft = await finishedDraft(routes, png, id);
+    const publish = async (draftId: string, version: number, step: "publish_coin" | "create_launch") => ok<LaunchPublishPlan>(await routes.publish.POST(
+      request(KAI.did, path(draftId, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}) } }), testClient()));
+    const save = async (version: number, first_buy: number) => ok<LaunchDraftResponse>(await routes.draft.PUT(
+      request(KAI.did, path(id), { method: "PUT", json: { version, draft: named({ first_buy }) } }), testClient()));
+    const figures = (first_buy: number) => ({ first_buy, quote_type: CREATE_SUI_QUOTE_TYPE, routed: false });
+
+    // A wallet-fee creation dropped by a first-buy change may still land: open, read again in a minute.
+    await publish(id, draft.version, "publish_coin");
+    await publish(id, draft.version, "create_launch");
+    const first = (await storedDigest(admin, id, "create_launch"))!;
+    const lowered = await save(draft.version, 50);
+    await publish(id, lowered.version, "create_launch");
+    const second = (await storedDigest(admin, id, "create_launch"))!;
+    const again = await save(lowered.version, 20);
+    let rows = await history(admin, id);
+    assert.deepEqual(rows.map(({ digest, step, creator, fee, reason, outcome, figures, settled, wait_s, plan_version, reservation_id }) =>
+      ({ digest, step, creator, fee, reason, outcome, figures, settled, wait_s, plan_version, reservation_id })), [
+      { digest: first, step: "create_launch", creator: KAI.wallet, fee: "wallet", reason: "first_buy_changed", outcome: "open", figures: figures(100), settled: false, wait_s: 60, plan_version: draft.version, reservation_id: null },
+      { digest: second, step: "create_launch", creator: KAI.wallet, fee: "wallet", reason: "first_buy_changed", outcome: "open", figures: figures(50), settled: false, wait_s: 60, plan_version: lowered.version, reservation_id: null },
+    ]);
+    assert.equal(rows[0]!.fence?.gas_owner, KAI.wallet, "the fence names who pays the old bytes' gas");
+    assert.equal(Object.hasOwn(rows[0]!.fence!, "transaction"), false, "never the bytes themselves");
+
+    // A creation the node reports failed can never land: void, with one confirming re-check.
+    await publish(id, again.version, "create_launch");
+    const failed = (await storedDigest(admin, id, "create_launch"))!;
+    status = "failed";
+    const third = await save(again.version, 10);
+    rows = await history(admin, id);
+    assert.deepEqual(rows.at(-1) && { digest: rows.at(-1)!.digest, reason: rows.at(-1)!.reason, outcome: rows.at(-1)!.outcome, settled: rows.at(-1)!.settled, wait_s: rows.at(-1)!.wait_s },
+      { digest: failed, reason: "first_buy_changed", outcome: "void", settled: true, wait_s: 600 });
+
+    // A stored creation that failed is replaced by the next publish, recorded as `failed`.
+    await publish(id, third.version, "create_launch");
+    const replaced = (await storedDigest(admin, id, "create_launch"))!;
+    await publish(id, third.version, "create_launch");
+    assert.notEqual(await storedDigest(admin, id, "create_launch"), replaced);
+    rows = await history(admin, id);
+    assert.deepEqual([rows.at(-1)!.digest, rows.at(-1)!.reason, rows.at(-1)!.outcome, rows.at(-1)!.figures], [replaced, "failed", "void", figures(10)]);
+    assert.equal(rows.length, 4);
+
+    // A failed first step reopened for editing: its digest is void.
+    const reopenedId = uuid(0x1a1);
+    status = "pending";
+    const reopenedDraft = await finishedDraft(routes, png, reopenedId);
+    await publish(reopenedId, reopenedDraft.version, "publish_coin");
+    const reopenedDigest = await storedDigest(admin, reopenedId, "publish_coin");
+    status = "failed";
+    await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, `${path(reopenedId)}&${LAUNCH_DRAFT_RECOVERY_CAPABILITY}=1`, { method: "PUT", json: {
+      version: reopenedDraft.version, edit_after_failure: true, creation_stamp: reopenedDraft.creation_stamp,
+    } }), testClient()));
+    assert.deepEqual((await history(admin, reopenedId)).map(({ digest, step, reason, outcome }) => ({ digest, step, reason, outcome })),
+      [{ digest: reopenedDigest, step: "publish_coin", reason: "reopened", outcome: "void" }]);
+
+    // An abandoned draft's pending wallet first step may still be signed: open. Another account's abandon records nothing.
+    status = "pending";
+    const abandonedId = uuid(0x1a2);
+    const abandonedDraft = await finishedDraft(routes, png, abandonedId);
+    await publish(abandonedId, abandonedDraft.version, "publish_coin");
+    const abandon = (did: string, draftId: string, creation_stamp?: string) => routes.draft.PUT(request(did, path(draftId), {
+      method: "PUT", json: { abandon: true, ...(creation_stamp ? { creation_stamp } : {}) },
+    }), testClient());
+    await ok(await abandon(MIRA.did, abandonedId, abandonedDraft.creation_stamp));
+    assert.deepEqual(await history(admin, abandonedId), []);
+    await ok(await abandon(KAI.did, abandonedId, abandonedDraft.creation_stamp));
+    await ok(await abandon(KAI.did, abandonedId, abandonedDraft.creation_stamp));
+    assert.deepEqual((await history(admin, abandonedId)).map(({ digest, step, fee, reason, outcome, wait_s, account_id }) => ({ digest, step, fee, reason, outcome, wait_s, account_id })),
+      [{ digest: await storedDigest(admin, abandonedId, "publish_coin"), step: "publish_coin", fee: "wallet", reason: "abandoned", outcome: "open", wait_s: 60, account_id: KAI.id }]);
+
+    // Reset without a creation stamp takes the reserve branch: a held first step is recorded the same way, a blank reservation records nothing.
+    const reservedId = uuid(0x1a3);
+    const reservedDraft = await finishedDraft(routes, png, reservedId);
+    await publish(reservedId, reservedDraft.version, "publish_coin");
+    await ok(await abandon(KAI.did, reservedId));
+    assert.deepEqual((await history(admin, reservedId)).map(({ reason, outcome }) => [reason, outcome]), [["abandoned", "open"]]);
+    const blankId = uuid(0x1a4);
+    await ok(await abandon(KAI.did, blankId));
+    assert.equal((await admin.query("SELECT abandoned_at IS NOT NULL AS abandoned FROM social_launch_drafts WHERE draft_id = $1", [blankId])).rows[0].abandoned, true);
+    assert.deepEqual(await history(admin, blankId), []);
+  }));
+
+test("a routed creation replaced past its quotes or for a routed request is recorded with that reason", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const usdc = normalizeStructTag(CREATE_QUOTE_TYPE);
+    const sui = normalizeStructTag(CREATE_SUI_QUOTE_TYPE);
+    const rules = { ...RULES, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], cetus_tiers: { ...RULES.cetus_tiers, [CREATE_QUOTE_TYPE]: [[200, 10_000] as [number, number]] } };
+    const key = tradeQuoteKey("social-launch-routed-test-pepper-0123456789");
+    let now = Date.now();
+    const budget = 100_000_000n;
+    const balances: Record<string, bigint> = {};
+    const routes = make({
+      rules: async () => rules,
+      routedPayment: { router: () => replayRouter(undefined, TEST_BLAST_FEE).router, quoteKey: () => key, blastWallet: async () => KAI.wallet, now: () => now, chain: () => launchTradeChain({ balances: { ...balances } }) },
+      ownedBalance: async (owner, coinType) => balances[balanceKey(owner, coinType)] ?? null,
+      ownedObjectRefs: async (ids) => ids.map((objectId) => ({ object_id: objectId, version: "12", digest: DIGEST, owner: KAI.wallet })),
+      publicationStatus: async () => "pending",
+      preparePublication: async (transaction) => {
+        transaction.setGasBudget(budget);
+        return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: freshDigest() };
+      },
+    });
+    const coin = { ...CREATION_COIN };
+    const id = uuid(0x1a8);
+    const draft = await finishedDraft(routes, png, id, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
+    const publish = async (json: Record<string, unknown>) => ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, creator: KAI.wallet, fee: "wallet", ...json },
+    }), testClient()));
+    const quoteId = async () => sealTradeQuote(key, await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: sui, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now }));
+    balances[balanceKey(KAI.wallet, usdc)] = 100_000_000n;
+    await publish({ step: "publish_coin" });
+    await publish({ step: "register_currency", coin: { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } } });
+    await publish({ step: "create_launch", coin });
+    const unrouted = await storedDigest(admin, id, "create_launch");
+    const fromSui = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: sui, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+    balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn * 2n + budget;
+    await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() });
+    const routed = await storedDigest(admin, id, "create_launch");
+    now += 21_000;
+    await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() });
+    assert.deepEqual((await history(admin, id)).map(({ digest, reason, outcome, figures }) => ({ digest, reason, outcome, routed: figures?.routed })), [
+      { digest: unrouted, reason: "unrouted", outcome: "open", routed: false },
+      { digest: routed, reason: "route_expired", outcome: "open", routed: true },
+    ]);
+  }));
+
+test("a draft step holds at most 16 open digests: a full history is checked, then refuses, and keeps 32 settled", { skip }, () =>
+  withDatabase(async ({ admin, web, routes: make, png }) => {
+    let status: "pending" | "failed" = "pending";
+    const routes = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => make({ ...distinctDigests, publicationStatus: async () => status, ...overrides });
+    const id = uuid(0x1b0);
+    const draft = await finishedDraft(routes(), png, id);
+    for (const step of ["publish_coin", "create_launch"] as const) {
+      await ok<LaunchPublishPlan>(await routes().publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+        version: draft.version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}),
+      } }), testClient()));
+    }
+    const landed = await seedSuperseded(admin, { draftId: id, outcome: "landed", ageSeconds: 3 * 3_600 });
+    const voids: string[] = [];
+    for (let index = 0; index < 32; index++) voids.push(await seedSuperseded(admin, { draftId: id, outcome: "void", ageSeconds: 2 * 3_600 - index }));
+    const open: string[] = [];
+    for (let index = 0; index < 16; index++) open.push(await seedSuperseded(admin, { draftId: id, ageSeconds: 3_600 - index }));
+    const counts = async () => Object.fromEntries((await admin.query<{ outcome: string; count: number }>(
+      "SELECT outcome, count(*)::int AS count FROM social_launch_superseded_plans WHERE draft_id = $1 GROUP BY outcome", [id])).rows.map((row) => [row.outcome, row.count]));
+    const creation = await storedDigest(admin, id, "create_launch");
+    const lower = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => routes(overrides).draft.PUT(request(KAI.did, path(id), { method: "PUT", json: {
+      version: draft.version, draft: named({ first_buy: 7 }),
+    } }), testClient());
+
+    // Full, with nothing to settle it: refused, and the draft keeps its plan and amount.
+    const refused = await refusal(await lower(), 400, "invalid_request");
+    assert.deepEqual([refused.field, refused.reason], ["first_buy", "replacement_limit"]);
+    const checked: string[] = [];
+    await refusal(await lower({ resolveSupersededPlan: async (row) => {
+      checked.push(row.digest);
+      return { status: "not_found" };
+    } }), 400, "invalid_request");
+    assert.deepEqual(checked, open, "the inline check reads the open rows, oldest first");
+    assert.equal(await storedDigest(admin, id, "create_launch"), creation);
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
+
+    // The publish path refuses the same way and hands back the bytes the draft already holds.
+    const stored = (await admin.query<{ step: { plan: LaunchPublishPlan } }>("SELECT publication #> '{steps,create_launch}' AS step FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0]!.step;
+    await assert.rejects(withTransaction(web, (tx) => saveLaunchPublication(tx.forModule("social"), KAI.id, id, draft.version, KAI.wallet, "wallet", "create_launch",
+      { digest: freshDigest(), plan: stored.plan, routeExpiresAtMs: Date.now() }, { digest: creation!, reason: "route_expired" }, null)),
+    (error: { code?: string; extra?: Record<string, unknown> }) => {
+      assert.equal(error.code, "invalid_request");
+      assert.equal(error.extra?.reason, "replacement_limit");
+      assert.deepEqual(error.extra?.plan, stored.plan);
+      return true;
+    });
+    assert.equal(await storedDigest(admin, id, "create_launch"), creation);
+
+    // A fence that proves the oldest dead makes room: it is voided with one re-check, and the change goes through.
+    const saved = await ok<LaunchDraftResponse>(await lower({ resolveSupersededPlan: async (row) => (row.digest === open[0] ? { status: "dead" } : { status: "not_found" }) }));
+    assert.equal(saved.draft.first_buy, 7);
+    const oldest = (await admin.query("SELECT outcome, next_check_at > now() + interval '9 minutes' AS recheck FROM social_launch_superseded_plans WHERE digest = $1", [open[0]])).rows[0];
+    assert.deepEqual(oldest, { outcome: "void", recheck: true });
+    assert.equal((await history(admin, id)).find((row) => row.digest === creation)?.outcome, "open");
+    // Settled rows beyond 32 lose their oldest void; a landed row is never pruned.
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
+    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [voids[0]])).rowCount, 0);
+    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [landed])).rowCount, 1);
+
+    // A failed creation is replaced even at the cap: it is void and never counts.
+    await ok<LaunchPublishPlan>(await routes().publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: saved.version, step: "create_launch", creator: KAI.wallet, coin: CREATION_COIN,
+    } }), testClient()));
+    const doomed = await storedDigest(admin, id, "create_launch");
+    status = "failed";
+    await ok<LaunchDraftResponse>(await routes().draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: saved.version, draft: named({ first_buy: 3 }) } }), testClient()));
+    assert.equal((await history(admin, id)).find((row) => row.digest === doomed)?.outcome, "void");
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
+    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [voids[1]])).rowCount, 0);
+  }));
+
+test("the backfill records only abandoned first steps whose coin was never recorded, once", { skip }, () =>
+  withDatabase(async ({ admin }) => {
+    const original = launchpadDeployment(DEPLOYMENT).originalPackageId;
+    const core = DEPLOYMENT.packages.core.originalPackageId;
+    const fingerprint = deploymentFingerprint(DEPLOYMENT);
+    const bytes = new Transaction();
+    bytes.setSender(KAI.wallet);
+    bytes.setGasPayment([{ objectId: OBJECT("ab"), version: "3", digest: DIGEST }]);
+    const transaction = await bytes.toJSON();
+    const publication = (digest: string, extra: Record<string, unknown> = {}, sponsorship?: Record<string, unknown>) => ({
+      creator: KAI.wallet, fee: sponsorship ? "sponsored" : "wallet", ...extra,
+      steps: { publish_coin: { digest, plan: { draft_id: "x", version: 3, deployment_fingerprint: fingerprint, launchpad_original_package_id: original, core_original_package_id: core,
+        steps: [{ kind: "publish_coin", transaction, ...(sponsorship ? { sponsorship } : {}) }] } } },
+    });
+    const seed = async (tag: number, publicationValue: object | null, columns: Readonly<{ abandoned?: boolean; coin?: boolean }> = {}) => {
+      const id = uuid(tag);
+      await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, abandoned_at)
+        VALUES ($1, $2, 3, '{}'::jsonb, $3::jsonb, $4, CASE WHEN $5 THEN now() - interval '1 day' END)`,
+      [id, KAI.id, publicationValue === null ? null : JSON.stringify(publicationValue), columns.coin ? COIN : null, columns.abandoned ?? true]);
+      return id;
+    };
+    const wallet = freshDigest();
+    const sponsored = freshDigest();
+    const included = await seed(0x1c0, publication(wallet));
+    const reserved = await seed(0x1c1, publication(sponsored, {}, { reservation_id: uuid(0x1cf), transaction_bytes: "AA==" }));
+    await seed(0x1c2, publication(freshDigest()), { coin: true });
+    await seed(0x1c3, publication(freshDigest(), { postQuantum: { worker: MIRA.wallet, fee_mist: "1" } }));
+    await seed(0x1c4, publication(freshDigest()), { abandoned: false });
+    await seed(0x1c5, null);
+    await seed(0x1c6, publication("not-a-digest"));
+    const up = await readFile(new URL("../../../../../core/src/modules/database/migrations/0218_social_launch_superseded_plans.up.sql", import.meta.url), "utf8");
+    const backfill = up.slice(up.indexOf("INSERT INTO social_launch_superseded_plans"));
+    const rows = async () => (await admin.query(`SELECT digest, draft_id::text, account_id::text, step, creator, fee, reason, plan_version, deployment_fingerprint,
+        launchpad_original_package_id, core_original_package_id, reservation_id::text, fence, outcome, settled_at IS NULL AS unsettled,
+        next_check_at <= now() AS due, superseded_at < now() - interval '23 hours' AS kept_time
+      FROM social_launch_superseded_plans ORDER BY draft_id`)).rows;
+    await admin.query(backfill);
+    const expected = (digest: string, draftId: string, fee: string, reservation: string | null) => ({
+      digest, draft_id: draftId, account_id: KAI.id, step: "publish_coin", creator: KAI.wallet, fee, reason: "abandoned", plan_version: 3,
+      deployment_fingerprint: fingerprint, launchpad_original_package_id: original, core_original_package_id: core, reservation_id: reservation,
+      fence: null, outcome: "open", unsettled: true, due: true, kept_time: true,
+    });
+    assert.deepEqual(await rows(), [expected(wallet, included, "wallet", null), expected(sponsored, reserved, "sponsored", uuid(0x1cf))]);
+    await admin.query(backfill);
+    assert.equal((await rows()).length, 2, "a second run inserts nothing");
+
+    // The down migration drops the table, and the up migration rebuilds it with the same backfill.
+    const down = await readFile(new URL("../../../../../core/src/modules/database/migrations/0218_social_launch_superseded_plans.down.sql", import.meta.url), "utf8");
+    const connection = await admin.connect();
+    try {
+      await connection.query("BEGIN");
+      await connection.query(down);
+      assert.equal((await connection.query("SELECT to_regclass('social_launch_superseded_plans') AS history")).rows[0].history, null);
+      await connection.query(up);
+      await connection.query("COMMIT");
+    } finally {
+      connection.release();
+    }
+    assert.equal((await rows()).length, 2);
+  }));
+
+test("the sweep settles due digests as landed or void, keeps the rest on schedule, and never attaches one", { skip }, () =>
+  withDatabase(async ({ admin, web }) => {
+    const context = webWrites(web);
+    const draftId = uuid(0x1d0);
+    // An abandoned draft holding the backfilled row's bytes, and a published one whose open creations are spent.
+    const bytes = new Transaction();
+    bytes.setSender(KAI.wallet);
+    bytes.setGasPayment([{ objectId: OBJECT("ab"), version: "3", digest: DIGEST }]);
+    const backfilled = freshDigest();
+    const plan = { draft_id: draftId, version: 2, deployment_fingerprint: deploymentFingerprint(DEPLOYMENT), launchpad_original_package_id: launchpadDeployment(DEPLOYMENT).originalPackageId,
+      core_original_package_id: DEPLOYMENT.packages.core.originalPackageId, steps: [{ kind: "publish_coin", transaction: await bytes.toJSON() }] };
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, abandoned_at) VALUES ($1, $2, 2, '{}'::jsonb, $3::jsonb, now())`,
+      [draftId, KAI.id, JSON.stringify({ creator: KAI.wallet, fee: "wallet", steps: { publish_coin: { digest: backfilled, plan } } })]);
+    const publishedId = uuid(0x1d1);
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
+      VALUES ($1, $2, 1, '{}'::jsonb, $3, $4, now())`, [publishedId, KAI.id, COIN, OBJECT("1e")]);
+
+    const landedOpen = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 });
+    const failedOpen = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 });
+    const deadOpen = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 });
+    const young = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 });
+    const hours = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 2 * 3_600 });
+    const days = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 2 * 86_400 });
+    const month = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 31 * 86_400 });
+    const landedVoid = await seedSuperseded(admin, { draftId, due: true, outcome: "void" });
+    const quietVoid = await seedSuperseded(admin, { draftId, due: true, outcome: "void" });
+    const unreachable = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 });
+    const notDue = await seedSuperseded(admin, { draftId, due: false });
+    const spent = await seedSuperseded(admin, { draftId: publishedId, due: true });
+    await seedSuperseded(admin, { draftId, digest: backfilled, step: "publish_coin", reason: "abandoned", due: true, fence: null, ageSeconds: 600 });
+
+    const launch = { coin_type: COIN, launch_id: OBJECT("1a"), ticket_id: null };
+    const seen = new Map<string, SupersededPlanRow>();
+    const verdicts: Record<string, SupersededVerdict> = {
+      [landedOpen]: { status: "landed", landed: launch }, [failedOpen]: { status: "failed" }, [deadOpen]: { status: "dead" },
+      [landedVoid]: { status: "landed", landed: launch },
+    };
+    await sweepSupersededPlans(context, async (row) => {
+      seen.set(row.digest, row);
+      if (row.digest === unreachable) throw new Error("node unavailable");
+      return verdicts[row.digest] ?? { status: "not_found" };
+    });
+
+    assert.deepEqual([...seen.keys()].sort(), [landedOpen, failedOpen, deadOpen, young, hours, days, month, landedVoid, quietVoid, unreachable, backfilled].sort(),
+      "a spent creation is voided without a read, and a row not yet due is not claimed");
+    assert.deepEqual(seen.get(backfilled)?.fence, { gas_owner: KAI.wallet, gas: [{ objectId: OBJECT("ab"), version: "3", digest: DIGEST }], min_epoch: null, max_epoch: null },
+      "a backfilled row's fence comes from the abandoned draft's own bytes");
+    const state = async (digest: string) => (await admin.query(`SELECT outcome, landed, settled_at IS NOT NULL AS settled, checked_at IS NOT NULL AS checked,
+        round(extract(epoch FROM next_check_at - now()) / 60)::int AS wait_min, fence IS NOT NULL AS fenced
+      FROM social_launch_superseded_plans WHERE digest = $1`, [digest])).rows[0];
+    assert.deepEqual(await state(landedOpen), { outcome: "landed", landed: launch, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(failedOpen), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(deadOpen), { outcome: "void", landed: null, settled: true, checked: true, wait_min: 10, fenced: true });
+    assert.deepEqual(await state(young), { outcome: "open", landed: null, settled: false, checked: true, wait_min: 1, fenced: true });
+    assert.equal((await state(hours)).wait_min, 10);
+    assert.equal((await state(days)).wait_min, 360);
+    assert.equal((await state(month)).wait_min, null, "past thirty days a row stays open but is no longer swept");
+    assert.deepEqual(await state(landedVoid), { outcome: "landed", landed: launch, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(quietVoid), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(unreachable), { outcome: "open", landed: null, settled: false, checked: false, wait_min: 1, fenced: true });
+    assert.deepEqual(await state(notDue), { outcome: "open", landed: null, settled: false, checked: false, wait_min: null, fenced: true });
+    assert.equal((await state(spent)).outcome, "void");
+    assert.equal((await state(backfilled)).fenced, true);
+    // Record-only: no draft is touched.
+    const drafts = (await admin.query("SELECT draft_id::text, abandoned_at IS NOT NULL AS abandoned, coin_type, published_launch_id FROM social_launch_drafts ORDER BY draft_id")).rows;
+    assert.deepEqual(drafts, [
+      { draft_id: draftId, abandoned: true, coin_type: null, published_launch_id: null },
+      { draft_id: publishedId, abandoned: false, coin_type: COIN, published_launch_id: OBJECT("1e") },
+    ]);
+  }));
+
+test("two sweepers never claim or settle the same digest", { skip }, () =>
+  withDatabase(async ({ admin, web }) => {
+    const context = webWrites(web);
+    const draftId = uuid(0x1d8);
+    const due: string[] = [];
+    for (let index = 0; index < 25; index++) due.push(await seedSuperseded(admin, { draftId, due: true, ageSeconds: 600 + index }));
+
+    // One claim holds its rows locked: the other skips them rather than waiting.
+    let claimed!: () => void;
+    const holding = new Promise<void>((resolve) => (claimed = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let first: SupersededPlanRow[] = [];
+    const held = withTransaction(web, async (tx) => {
+      first = await claimSupersededPlans(tx.forModule("social"));
+      claimed();
+      await gate;
+    });
+    await holding;
+    const second = await withTransaction(web, (tx) => claimSupersededPlans(tx.forModule("social")));
+    release();
+    await held;
+    assert.equal(first.length, 20);
+    assert.equal(second.length, 5);
+    assert.deepEqual([...first, ...second].map((row) => row.digest).sort(), [...due].sort());
+    assert.deepEqual(await withTransaction(web, (tx) => claimSupersededPlans(tx.forModule("social"))), [], "a claimed row is not due again until its next check");
+
+    // Two whole sweeps at once: every due row is read and settled exactly once.
+    await admin.query("UPDATE social_launch_superseded_plans SET next_check_at = now() - interval '1 second'");
+    const reads = new Map<string, number>();
+    const resolve = async (row: SupersededPlanRow): Promise<SupersededVerdict> => {
+      reads.set(row.digest, (reads.get(row.digest) ?? 0) + 1);
+      return { status: "failed" };
+    };
+    await Promise.all([sweepSupersededPlans(context, resolve), sweepSupersededPlans(context, resolve)]);
+    assert.deepEqual([...reads.keys()].sort(), [...due].sort());
+    assert.ok([...reads.values()].every((count) => count === 1));
+    assert.equal((await admin.query("SELECT count(*)::int AS open FROM social_launch_superseded_plans WHERE outcome = 'open'")).rows[0].open, 0);
+  }));
+
+test("renewing an unpaid post-quantum payment records the old payment and worker bytes void", { skip }, () =>
+  withDatabase(async ({ admin, web }) => {
+    const context = webWrites(web);
+    const draftId = uuid(0x1e0);
+    const kind = async (tag: number) => {
+      const tx = new Transaction();
+      tx.setSender(MIRA.wallet);
+      tx.moveCall({ target: "0x2::coin::zero", typeArguments: [CREATE_SUI_QUOTE_TYPE], arguments: [] });
+      tx.setGasPayment([{ objectId: OBJECT((0xe0 + tag).toString(16)), version: "1", digest: DIGEST }]);
+      tx.setGasBudget(1_000_000n);
+      tx.setGasPrice(1_000n);
+      return { digest: freshDigest(), transaction: await tx.toJSON() };
+    };
+    const worker = await kind(1);
+    const payment = await kind(2);
+    const plan = { draft_id: draftId, version: 1, deployment_fingerprint: deploymentFingerprint(DEPLOYMENT), launchpad_original_package_id: launchpadDeployment(DEPLOYMENT).originalPackageId,
+      core_original_package_id: DEPLOYMENT.packages.core.originalPackageId, steps: [{ kind: "publish_coin" as const, transaction: worker.transaction }] };
+    const terms = { worker: MIRA.wallet, fee_mist: "10000000" };
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication) VALUES ($1, $2, 1, '{}'::jsonb, $3::jsonb)`, [draftId, KAI.id,
+      JSON.stringify({ creator: KAI.wallet, fee: "wallet", postQuantum: { ...terms, prepayment: { state: "waiting", payment } }, steps: { publish_coin: { digest: worker.digest, plan } } })]);
+    const readDraft = async () => ({ draftId, accountId: KAI.id, publication: (await admin.query("SELECT publication FROM social_launch_drafts WHERE draft_id = $1", [draftId])).rows[0].publication });
+    let fresh = await kind(3);
+    const publisher = { terms, prepare: async () => fresh } as unknown as Parameters<typeof renewPayment>[3];
+    const signal = new AbortController().signal;
+
+    const renewed = await kind(4);
+    await renewPayment(context, await readDraft(), renewed, publisher, signal);
+    assert.deepEqual((await history(admin, draftId)).map(({ digest, step, fee, reason, outcome, wait_s }) => ({ digest, step, fee, reason, outcome, wait_s })).sort((a, b) => a.step.localeCompare(b.step)), [
+      { digest: payment.digest, step: "payment", fee: "wallet", reason: "payment_renewed", outcome: "void", wait_s: 600 },
+      { digest: worker.digest, step: "publish_coin", fee: "worker", reason: "payment_renewed", outcome: "void", wait_s: 600 },
+    ]);
+    // The same payment renewed only for fresh worker bytes: the payment is still live and is not recorded.
+    const previous = fresh;
+    fresh = await kind(5);
+    await renewPayment(context, await readDraft(), renewed, publisher, signal);
+    const rows = await history(admin, draftId);
+    assert.equal(rows.length, 3);
+    assert.deepEqual([rows.at(-1)!.digest, rows.at(-1)!.step], [previous.digest, "publish_coin"]);
+    assert.equal(rows.some((row) => row.digest === renewed.digest), false);
   }));
