@@ -41,10 +41,10 @@ const SOCIAL_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
 /**
  * Launchpad outcome commitments (0037) are web-only and never updated.
  * The bonding banner pins (0149) is managed by web operators and read by
- * the replica; no worker role touches it. The paid promotions (0185) are money
+ * the replica; no worker role touches it. The paid promotions (0219) are money
  * records: the web runtime writes them and changes their state, the replica
  * reads which coins hold a paid spot, and no role may delete one. Coin names
- * (0212) are money records the same way.
+ * (0220) are money records the same way.
  */
 const LAUNCHPAD_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   mission_control_bonding_feature: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],

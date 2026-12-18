@@ -166,7 +166,7 @@ export type RuntimeConfig = Readonly<{
   promotions: PromotionSettings | null;
   /**
    * Whether this service may read Trending's paid spots
-   * (`mission_control_promoted_coin`, migration 0185). Off unless
+   * (`mission_control_promoted_coin`, migration 0219). Off unless
    * `BLAST_PROMOTED_SPOTS_READ=1`, because code reaches a deployment before
    * its migration does, and the databases a service reads are not all the one
    * our migrations run on: Home's reads go to the read replica, and the Dev
@@ -377,7 +377,7 @@ function coinNameSettings(environment: Environment): CoinNameSettings | null {
 
 /**
  * Whether this service may read coin names (`mission_control_coin_name`,
- * migration 0212). Off unless `BLAST_COIN_NAMES_READ=1`, for the reason
+ * migration 0220). Off unless `BLAST_COIN_NAMES_READ=1`, for the reason
  * `promotedSpotsRead` gives: code reaches a deployment before its migration.
  * Read straight from the environment, because the coin page asks it.
  */

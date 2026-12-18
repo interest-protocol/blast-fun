@@ -2,7 +2,7 @@
 -- `blast.fun/coin/<name>` for a year. First paid wins; one name per coin and one
 -- coin per name.
 --
--- The money works like a promoted coin's (0185): one row per order, and the
+-- The money works like a promoted coin's (0219): one row per order, and the
 -- row's `id` is also the gas pool's reservation id, so the order is bound to the
 -- transaction that pays for it before the money moves. `held` is the hold while
 -- the buyer signs; `paid` is a settled payment, live from `started_at` until
@@ -15,7 +15,7 @@
 -- `name` is stored as routed: lowercase letters and digits. The rules about
 -- what a name may be (it starts with the coin's ticker, nothing reserved or
 -- dirty) live in `contracts/coin-names.ts`; this table only keeps the shape.
-CREATE TABLE mission_control_coin_name (
+CREATE TABLE IF NOT EXISTS mission_control_coin_name (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL CHECK (name ~ '^[a-z0-9]{1,20}$' AND name !~ '^0x'),
   coin_key TEXT NOT NULL CHECK (
@@ -68,26 +68,26 @@ CREATE TABLE mission_control_coin_name (
 );
 
 -- One live name per coin, and one live coin per name.
-CREATE UNIQUE INDEX mission_control_coin_name_live_name
+CREATE UNIQUE INDEX IF NOT EXISTS mission_control_coin_name_live_name
   ON mission_control_coin_name (name)
   WHERE state IN ('held', 'paid');
-CREATE UNIQUE INDEX mission_control_coin_name_live_coin
+CREATE UNIQUE INDEX IF NOT EXISTS mission_control_coin_name_live_coin
   ON mission_control_coin_name (coin_key)
   WHERE state IN ('held', 'paid');
 
 -- A buyer's own list, and the count of holds they walked away from.
-CREATE INDEX mission_control_coin_name_buyer
+CREATE INDEX IF NOT EXISTS mission_control_coin_name_buyer
   ON mission_control_coin_name (buyer_address, created_at DESC);
 -- Walked-away holds on one coin, so nobody can keep a rival coin unnameable.
-CREATE INDEX mission_control_coin_name_coin_lapsed
+CREATE INDEX IF NOT EXISTS mission_control_coin_name_coin_lapsed
   ON mission_control_coin_name (coin_key, updated_at DESC)
   WHERE state = 'expired' AND NOT released;
 -- What every claim's sweep looks for: holds and years that ran out, and unsettled paid orders.
-CREATE INDEX mission_control_coin_name_holds_due
+CREATE INDEX IF NOT EXISTS mission_control_coin_name_holds_due
   ON mission_control_coin_name (holds_until) WHERE state = 'held';
-CREATE INDEX mission_control_coin_name_years_due
+CREATE INDEX IF NOT EXISTS mission_control_coin_name_years_due
   ON mission_control_coin_name (ends_at) WHERE state = 'paid';
-CREATE INDEX mission_control_coin_name_unsettled
+CREATE INDEX IF NOT EXISTS mission_control_coin_name_unsettled
   ON mission_control_coin_name (created_at) WHERE state IN ('held', 'expired');
 
 REVOKE ALL ON TABLE mission_control_coin_name FROM PUBLIC;
@@ -95,9 +95,9 @@ GRANT SELECT, INSERT, UPDATE ON TABLE mission_control_coin_name TO blast_web;
 GRANT SELECT ON TABLE mission_control_coin_name TO blast_replica;
 
 -- The server builds the payment through the gas pool.
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_intent_check;
+ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT IF EXISTS presale_sponsor_reservations_intent_check;
 ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_intent_check
   CHECK (intent IN ('commit','claim','settle','cancel','reward_claim','withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out','promote','coin_name'));
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_presale_by_intent;
+ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT IF EXISTS presale_sponsor_reservations_presale_by_intent;
 ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_presale_by_intent
   CHECK ((presale_id IS NULL) = (intent IN ('withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out','promote','coin_name')));

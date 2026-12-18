@@ -102,7 +102,7 @@ Unmeasured.
 
 | Variable | Meaning |
 | --- | --- |
-| `BLAST_COIN_NAMES_READ=1` | Migration 0212 is on this service's database. Off by default. |
+| `BLAST_COIN_NAMES_READ=1` | Migration 0220 is on this service's database. Off by default. |
 | `BLAST_COIN_NAME_TREASURY` | The Sui address that receives USDC: Blast's treasury multisig, `0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2` ([addresses](https://docs.blast.fun/developers/addresses/)). Full 0x + 64 hex, checked at start. Names are closed while it is unset. |
 | `BLAST_COIN_NAME_PRICE_USDC` | Whole USDC, default 50. |
 | `BLAST_COIN_NAME_DAYS` | Default 365. |

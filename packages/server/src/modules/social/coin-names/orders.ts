@@ -11,7 +11,7 @@ import type { SponsorReservationState } from "@blast/server/modules/sponsor/rese
 import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
 
 /**
- * The coin-name orders (`mission_control_coin_name`, migration 0212). One row is
+ * The coin-name orders (`mission_control_coin_name`, migration 0220). One row is
  * one order, and its id is the gas pool's reservation id. The shape and the
  * reasons are a promoted coin's (`promotions/orders.ts`); what differs is that
  * there is no cap on how many names exist, only one live name per coin and one
