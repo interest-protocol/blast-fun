@@ -145,6 +145,8 @@ export type RuntimeConfig = Readonly<{
   homeHolderHealthReads: number;
   /** `BLAST_HOME_POOL_SIDES_READS`, else 2: outstanding pool-sides replica reads per process. */
   homePoolSidesReads: number;
+  /** `BLAST_HOME_TRADER_CANDIDATES`, else 100 (1–1,000): the most recently active accounts the Home traders leaderboard prices per window (`readHomeTraders`). */
+  homeTraderCandidates: number;
   /**
    * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
    * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
@@ -247,6 +249,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
     homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
+    homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
