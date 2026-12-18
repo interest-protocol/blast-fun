@@ -1646,9 +1646,11 @@ test("Traders: every account with history ranks all-time from its last complete 
     const pages = [];
     for (let page = 1; page <= Math.ceil(top.global_total / 50); page += 1) pages.push(...(await ok<HomeTradersPage>(await traders(`?limit=50&page=${page}`), "home-traders-page", "public, s-maxage=10")).traders);
     assert.equal(new Set(keysOf(pages)).size, top.global_total);
-    // Search by wallet is literal and case-insensitive.
-    const byWallet = await ok<HomeTradersPage>(await traders(`?search=${accounts[42]!.wallet.toUpperCase()}`), "home-traders-page", "public, s-maxage=10");
-    assert.deepEqual(keysOf(byWallet.traders), ["c:alltime042"]);
+    // A wallet finds no account, whole or in part: wallet links are private.
+    for (const search of [accounts[42]!.wallet, accounts[42]!.wallet.slice(0, 12), "0x"]) {
+      const byWallet = await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual([byWallet.total, byWallet.traders], [0, []], search);
+    }
 
     // A wallet stops syncing: its figure can't be computed now, so the account keeps its last one and its time.
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [accounts[7]!.wallet]);

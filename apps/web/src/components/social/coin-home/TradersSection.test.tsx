@@ -68,7 +68,7 @@ test("traders search the server, preserve global ranks, paginate beyond ten, and
   assert.ok(container.querySelector(".holdingRow"), "the holdings card is open");
   assert.deepEqual(unheldSeedFigures(container, /^(Trader \d+|@?trader\d+)$/), [], "every seeded figure is held, the open holdings card included");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close Trader 0 holdings"]')!.click());
-  assert.equal(container.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Name, handle or wallet");
+  assert.equal(container.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Name or handle");
   await click('[aria-label="Page 4"]');
   assert.match(container.textContent ?? "", /Trader 15/);
   assert.equal(requests.at(-1)?.searchParams.get("page"), "4");

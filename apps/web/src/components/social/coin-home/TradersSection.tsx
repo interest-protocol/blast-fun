@@ -123,7 +123,7 @@ function TraderSearch({ search, loading, onEdit, onSearch }: Readonly<{
       event.preventDefault(); onSearch(draft);
     }}>
       <FieldGroup className={styles.traderField} size="chip">
-        <TextField aria-label="Name, handle or wallet" type="search" value={draft} maxLength={WALLET_SEARCH_MAX_LENGTH} placeholder="Name, @handle or wallet" autoComplete="off" spellCheck={false}
+        <TextField aria-label="Name or handle" type="search" value={draft} maxLength={WALLET_SEARCH_MAX_LENGTH} placeholder="Name or @handle" autoComplete="off" spellCheck={false}
           onChange={(event) => {
             const value = event.target.value;
             if (!value) { clear(); return; }
