@@ -155,6 +155,12 @@ export const SPONSOR_INTENTS = {
    * the product, and a paying buyer is never refused by an unrelated quota.
    */
   promote: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
+  /**
+   * A coin name's payment (Jose 2026-12-18): USDC from the buyer to the coin-names
+   * treasury, built by the server exactly like `promote` and for the same reasons.
+   * No daily cap: each one is paid for, and a coin holds at most one name.
+   */
+  coin_name: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
 } as const satisfies Record<string, SponsorIntentRule>;
 
 type Intents = typeof SPONSOR_INTENTS;

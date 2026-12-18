@@ -31,6 +31,7 @@ const EXPECTED: Record<SponsorIntent, readonly unknown[]> = {
   creator_caps: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   launch_claim: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   promote: [false, "withdraw", false, true, false, { identity: false }, true, false],
+  coin_name: [false, "withdraw", false, true, false, { identity: false }, true, false],
 };
 
 test("each intent uses its configured sponsorship policy", () => {

@@ -13,17 +13,23 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
  * pool, so the payment is funded from the buyer's own coins and a buyer who is
  * short sees it as a short balance rather than spending our gas.
  */
-export function promotionPayment(request: Readonly<{ buyer: string; treasury: string; amountMist: bigint }>): Transaction {
+export function promotionPayment(request: TreasuryPayment): Transaction {
   const tx = new Transaction();
   tx.setSender(request.buyer);
-  const payment = tx.add(coinWithBalance({ type: SUI_COIN_TYPE, balance: request.amountMist, useGasCoin: false }));
+  const payment = tx.add(coinWithBalance({ type: request.coinType ?? SUI_COIN_TYPE, balance: request.amountMist, useGasCoin: false }));
   tx.transferObjects([payment], request.treasury);
   return tx;
 }
 
+/**
+ * A payment to a Blast treasury: `amountMist` base units of `coinType` (SUI when
+ * absent). Coin names pay in USDC the same way (`coin-names/route.ts`).
+ */
+export type TreasuryPayment = Readonly<{ buyer: string; treasury: string; amountMist: bigint; coinType?: string }>;
+
 /** The payment's `TransactionKind` bytes, with the buyer's coins resolved through `client`. */
 export async function promotionPaymentKind(
-  request: Readonly<{ buyer: string; treasury: string; amountMist: bigint }>,
+  request: TreasuryPayment,
   client: ClientWithCoreApi,
 ): Promise<Uint8Array> {
   return promotionPayment(request).build({ client, onlyTransactionKind: true });
