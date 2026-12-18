@@ -989,7 +989,7 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map();
 const NOTE = (links: CoinLinks, weaker = false) => links.balanceHistory === "none"
   ? "This presale’s holders have no transfer history to read."
   : weaker
-    ? `Possibly related, not one owner. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
+    ? `Possibly related, not proof. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
     : `Possibly one owner, not proof. From transfers and gas payments among the top ${links.holders.length} holders.`;
 
 /** The whole view: headline, map and groups. */
@@ -1039,10 +1039,14 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     if (selection?.kind === "medium") {
       setListTab("weaker");
       setReturnTie(selection.key);
+      // A tie opened from a wallet may sit past the first eight: show them all so its row can take focus.
+      if (sortedMedium(shown).findIndex((group) => mediumKey(group) === selection.key) >= MEDIUM_SHOWN) setAllTies(true);
     } else setReturnTie(null);
     setSelection(null);
   };
-  const weakerShown = openMedium !== null || (selection === null && shown.mediumGroups.length > 0 && (shown.clusters.length === 0 || listTab === "weaker"));
+  // The note follows what the side shows: a tie, or the ties list (a stale selection falls back to the list).
+  const weakerShown = openMedium !== null
+    || (openCluster === null && openWallet === null && shown.mediumGroups.length > 0 && (shown.clusters.length === 0 || listTab === "weaker"));
 
   return <div className={styles.frame}><div className={styles.view}>
     <Headline links={shown} updatedAt={updatedAt} />
@@ -1054,7 +1058,12 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     </div>
     <div ref={side} className={styles.side} data-empty={empty ? "" : undefined}>
       <SidePanel links={shown} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}
-        openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={setListTab}
+        openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={(tab) => {
+          // A tab switch is the reader's own move: the rows it mounts must not pull focus back to a closed detail.
+          setReturnTo(null);
+          setReturnTie(null);
+          setListTab(tab);
+        }}
         allTies={allTies} onAllTies={() => setAllTies(true)}
         onSelect={choose} onBack={back} />
       {empty ? null : <p className={styles.note}>{NOTE(shown, weakerShown)}</p>}
