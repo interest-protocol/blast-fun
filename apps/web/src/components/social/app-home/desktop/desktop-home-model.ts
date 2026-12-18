@@ -274,15 +274,27 @@ function coinOver(coin: PortfolioCoin) {
   return multiple && gainOver(multiple, ONE);
 }
 
+/** The gain in dollars: the read's, else the value over the cost as shown. Null when either is unknown. */
+function gainDollars(coin: PortfolioCoin, cost: number): number | null {
+  const pnl = figure(coin.pnl_usd) ?? (coin.value_usd === null ? null : Number(coin.value_usd) - cost);
+  return pnl !== null && Number.isFinite(pnl) ? pnl : null;
+}
+
+/** The API rounds dollars and multiples independently. Either can preserve the direction. */
+function gainDirection(over: ReturnType<typeof coinOver>, pnl: number): DesktopMove["dir"] {
+  if (over && over.dir !== "flat") return over.dir;
+  if (pnl === 0) return "flat";
+  return pnl > 0 ? "up" : "down";
+}
+
 export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   const cost = knownCost(coin);
-  const pnl = figure(coin.pnl_usd) ?? (cost === null || coin.value_usd === null ? null : Number(coin.value_usd) - cost);
-  if (cost === null || pnl === null || !Number.isFinite(pnl)) return null;
+  const pnl = cost === null ? null : gainDollars(coin, cost);
+  if (pnl === null) return null;
   const over = coinOver(coin);
   // Dollars rounded to nothing prove no direction without a percent.
   if (!over && pnl === 0) return null;
-  // The API rounds dollars and multiples independently. Either can preserve the direction.
-  const dir = over && over.dir !== "flat" ? over.dir : pnl > 0 ? "up" : pnl < 0 ? "down" : "flat";
+  const dir = gainDirection(over, pnl);
   const amount = pnl === 0 && dir !== "flat" ? "<$0.01" : sheetValue(Math.abs(pnl));
   if (!over) return { amount, dir };
   return { amount, dir, pct: dir === over.dir ? over.pct : `${dir === "up" ? "+" : MINUS}<0.1%` };
