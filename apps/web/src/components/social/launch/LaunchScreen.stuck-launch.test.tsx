@@ -401,7 +401,7 @@ test("the draft list's recoveries are kept, on a fresh editor too, and a failed 
     }
     await act(async () => root.render(<Loader />));
     await waitFor(() => launchStore.get().phase === "ready" && reads.length === (fresh ? 2 : 1), "the editor opens and the list is read");
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    if (list === "ok") await waitFor(() => launchStore.get().recoveredDrafts.length > 0, "the list's recoveries are stored");
     assert.deepEqual(launchStore.get().recoveredDrafts.map((item) => item.digest), list === "ok" ? [DIGEST] : [], `fresh: ${fresh}, list: ${list}`);
     assert.equal(launchStore.get().phase, "ready", "a list read that fails never stops a fresh editor");
     if (fresh) assert.equal(launchStore.get().draftId, BLANK_ID);

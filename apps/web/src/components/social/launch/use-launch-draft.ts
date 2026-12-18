@@ -12,7 +12,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { launchCreatorFeeRecipient, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
-import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftList, LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
@@ -175,6 +175,16 @@ function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["com
   setLaunchStep("coin");
 }
 
+/** A fresh editor still hears about coins recovered since; this list read is best effort. */
+async function listRecoveredDrafts(api: Api, signal: AbortSignal, inEditor: () => boolean): Promise<void> {
+  const latest = await fetchLaunchDrafts(api(signal)).catch(() => null);
+  if (inEditor() && latest?.status === "ok") keepRecoveredDrafts(latest.body);
+}
+
+function keepRecoveredDrafts(list: LaunchDraftList): void {
+  if (list.recovered?.length) launchStore.set({ recoveredDrafts: list.recovered });
+}
+
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
   const epoch = launchStore.get().editorEpoch;
   const inEditor = () => {
@@ -184,17 +194,12 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const fresh = freshDraftInHistory(owner);
   const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
-  if (selected) {
-    // A fresh editor still hears about coins recovered since; this list read is best effort.
-    void fetchLaunchDrafts(api(signal)).then((latest) => {
-      if (inEditor() && latest.status === "ok" && latest.body.recovered?.length) launchStore.set({ recoveredDrafts: latest.body.recovered });
-    }, () => undefined);
-  }
+  if (selected) void listRecoveredDrafts(api, signal, inEditor);
   if (!draftId) {
     const latest = await fetchLaunchDrafts(api(signal));
     if (!inEditor()) return;
     if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
-    if (latest.body.recovered?.length) launchStore.set({ recoveredDrafts: latest.body.recovered });
+    keepRecoveredDrafts(latest.body);
     draftId = latest.body.drafts[0]?.draft_id ?? null;
   }
   if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
