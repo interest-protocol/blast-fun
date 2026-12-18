@@ -679,11 +679,11 @@ test("a malformed body is 400 invalid_request and a kind over 16 KiB is 413 body
   assertNothingReserved(h, "malformed");
 });
 
-test("the sponsor settings: a sponsor address, a cap of at least 2,000,000 MIST (default 100,000,000), the swap targets", () => {
+test("the sponsor settings: a sponsor address, a cap of at least 2,000,000 MIST (default 500,000,000), the swap targets", () => {
   const plain = sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: SPONSOR }, null)!;
   assert.deepEqual(
     [plain.sponsorAddress, plain.maxGasMist, plain.swapTargets, plain.tradeFee()],
-    [SPONSOR, 100_000_000n, [], null],
+    [SPONSOR, 500_000_000n, [], null],
   );
   const fee = { bps: 50, ppm: 5_000, receiver: `0x${"fe".repeat(32)}` };
   assert.equal(sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: SPONSOR }, fee)!.tradeFee(), fee);
