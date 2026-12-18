@@ -1,6 +1,6 @@
 import { divideExact, exactAtoms, exactDecimal, exactText, groupedExact, multiplyExact, shiftExact, subtractExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { compactFigure, readableUsd } from "#web/lib/market-format.ts";
 
 /** A holder's coin in the active wallet's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
@@ -54,4 +54,17 @@ function openPosition(value: Exact, basis: Exact, entry: Exact): HolderLine | nu
 /** A non-flat P&L must not read as signed zero. Keep tenths without rounding up to a milestone. */
 function gainPercent(ratio: Exact) {
   return ratio.n === 0n ? "<0.1" : groupedExact(shiftExact(ratio, -2), 1);
+}
+
+/** The coin's ticker and decimals, to print a balance. */
+export type PositionUnits = Readonly<{ symbol: string; memeDecimals: number }>;
+
+/** The card's balance: the account's tokens, and how many of its wallets hold them when more than one,
+ * or that another wallet holds them when the active one holds none. */
+export function formatHolding(atoms: bigint, units: PositionUnits | null | undefined, wallets: number, elsewhere = false) {
+  if (!units) return null;
+  const amount = compactFigure(atoms.toString(), units.memeDecimals);
+  if (!amount) return null;
+  if (wallets > 1) return `${amount} ${units.symbol} · ${wallets} wallets`;
+  return elsewhere ? `${amount} ${units.symbol} · in another wallet` : `${amount} ${units.symbol}`;
 }

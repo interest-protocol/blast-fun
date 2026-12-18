@@ -81,7 +81,10 @@ test("blast-infra's slice 2 sample parses: its kinds, services, funders, Medium 
   assert.ok(links.holders.some((holder) => holder.funder !== null), "the sample has a funder");
   assert.ok(links.links.some((link) => link.first.txSlot === null), "crawled proofs have no position");
   assert.equal(links.balanceHistory, "full");
-  assert.deepEqual(links.history, { watched: 16, complete: 15, partial: 1, pending: 0, asOfMs: 1_797_613_794_980 });
+  const history = (SLICE_TWO.coverage as Loose).history;
+  assert.deepEqual(links.history, { watched: history.watched, complete: history.complete, partial: history.partial, pending: history.pending, asOfMs: history.as_of });
+  assert.ok(links.holders.some((holder) => holder.funder?.service), "the sample has a listed funder");
+  assert.ok(links.inflows.some((inflow) => inflow.fromService !== null), "the sample has an inflow from a service");
   assert.equal(typeof links.inflowsTruncated, "boolean");
   assert.notEqual(links.possibleShareBps, null);
   const long = two();
@@ -95,7 +98,9 @@ test("blast-infra's slice 2 sample parses: its kinds, services, funders, Medium 
   withFunder.funder.service = { kind: "exchange", name: "An exchange" };
   const address = withFunder.address as string;
   assert.deepEqual(parseCoinLinks(TWO_COIN, funded).holders.find((holder) => holder.address === address)!.funder!.service, { kind: "exchange", name: "An exchange" }, "a listed funder carries its label");
-  assert.equal(parseCoinLinks(TWO_COIN, two()).holders.find((holder) => holder.address === address)!.funder!.service, null, "absent today");
+  const older = two();
+  delete older.holders.find((holder: Loose) => holder.address === address).funder.service;
+  assert.equal(parseCoinLinks(TWO_COIN, older).holders.find((holder) => holder.address === address)!.funder!.service, null, "an engine before the label leaves it out");
   const summed = parseCoinLinks(TWO_COIN, { ...two(), service_share_bps: "120" });
   assert.equal(summed.serviceShareBps, 120n, "the P0 fix's services share is read when sent");
 });
