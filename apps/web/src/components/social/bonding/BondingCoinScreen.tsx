@@ -1271,7 +1271,7 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): CheckSource | null {
+function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): { source: CheckSource | null; loading: boolean } {
   const live = useLiveCoin({
     coin: view.identity.coinType,
     pools: poolKey ? [poolKey] : [],
@@ -1291,14 +1291,14 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
-  return coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null;
+  const { coin, stats, isLoading } = useHomeCoin(view.identity.coinType, live.stats);
+  return { source: coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const source = useBondingCheckSource(view, page, poolKey, expected);
+  const { source } = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
   const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
   if (!coinType || !source) return null;
@@ -1310,8 +1310,8 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
 function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const source = useBondingCheckSource(view, page, poolKey, expected);
-  return <CheckVerdict verdict={useCheckVerdict(source, view.identity.coinType ?? "", expected)} />;
+  const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
+  return <CheckVerdict verdict={useCheckVerdict(source, loading, view.identity.coinType ?? "", expected)} />;
 }
 
 /** The Holders tab with its List/Map switch; the map reads only once chosen. */

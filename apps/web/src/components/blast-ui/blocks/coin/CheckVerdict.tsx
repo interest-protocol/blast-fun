@@ -3,6 +3,7 @@
 import clsx from "clsx";
 
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { SkeletonBox } from "../../Skeleton.tsx";
 import type { RiskState } from "./coin-risk-card.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -18,7 +19,11 @@ export type CheckVerdictView = Readonly<{ state: RiskState; word: string; spoken
 export function CheckVerdict({ verdict }: Readonly<{ verdict: CheckVerdictView | "pending" | null }>) {
   if (!verdict) return null;
   // The read is under way: hold the chip's room, empty and unboxed, so nothing reads as a button.
-  if (verdict === "pending") return <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true" />;
+  if (verdict === "pending") return (
+    <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true">
+      <SkeletonBox className={styles.dockSkeleton} />
+    </span>
+  );
   const said = `Checks: ${verdict.spoken}${verdict.cause ? `; driven by ${verdict.cause.toLowerCase()}` : ""}`;
   return <KitPopover>
     <KitPopoverTrigger className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" openOnHover aria-label={said}>
