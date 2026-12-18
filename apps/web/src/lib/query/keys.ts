@@ -210,6 +210,11 @@ export const queryKeys = {
     pnl: (wallet?: string) => wallet === undefined
       ? [ROOT, "me", "portfolio", "pnl"] as const
       : [ROOT, "me", "portfolio", "pnl", wallet] as const,
+    /**
+     * `GET /api/social/me/portfolio/position?coin=`: the coin page's position, under the portfolio prefix a completed trade
+     * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
+     */
+    portfolioPosition: (wallet: string, coinType: string) => [ROOT, "me", "portfolio", "position", wallet, coinType] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
     creatorEarnings: () => [ROOT, "me", "creator-earnings"] as const,
     /** `GET /api/social/me/creator-commitment` (LP-16): the account's creator commitment; it never changes. */
