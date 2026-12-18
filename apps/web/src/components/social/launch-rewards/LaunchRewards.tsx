@@ -112,34 +112,24 @@ function settled(share: LedgerShare): boolean {
 }
 
 /**
- * Which of two claims this press is, when a coin's fees sit before and after bonding: the curve's
- * first ("1/2"), then the vault's ("2/2") right after the first lands. Each is its own transaction.
+ * The one claim a launch row makes: once the launch migrated, both ledgers (curve and vault) in
+ * one transaction, which the server builds from the ledgers that hold fees; before, the curve's.
+ * `claimed` is the summed claimed `meme:quote`, so a confirmed claim is seen once it is indexed.
  */
-function claimStep(claiming: LaunchClaiming, row: WalletLaunchReward, next: Readonly<{ vault: boolean }>): "1/2" | "2/2" | null {
-  if (claiming === null || !row.vault || settled(row.vault)) return null;
-  if (!next.vault) return "1/2";
-  return claiming.claims.view(`launch-fees:${row.launchId}`).state === "done" ? "2/2" : null;
+function rowClaimTarget(row: WalletLaunchReward, name: string) {
+  const share = combined(row);
+  return launchClaimTarget({ launchId: row.launchId, name }, { kind: row.vault ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${share.meme.claimed}:${share.quote.claimed}` });
 }
 
-function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: Readonly<{ meme: Share; quote: Share }>, vault: boolean, units: Units, step: "1/2" | "2/2" | null = null): ReactNode {
-  if (claiming === null || row.entitledBy !== "curve_fee_cap" || settled(share)) return null;
-  const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? units.memeSymbol }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
-  const ledger = vault ? "migration vault" : "bonding curve";
-  const of = step ? `, step ${step.replace("/", " of ")}` : "";
-  return <LedgerClaim claims={claiming.claims} label={step ? `Claim ${step}` : "Claim"} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}${of}`} />;
+function rowClaim(claiming: LaunchClaiming, row: WalletLaunchReward, units: Units): ReactNode {
+  if (claiming === null || row.entitledBy !== "curve_fee_cap" || settled(combined(row))) return null;
+  return <LedgerClaim claims={claiming.claims} target={rowClaimTarget(row, row.name ?? units.memeSymbol)} ariaLabel={`Claim ${units.memeSymbol} creator fees`} />;
 }
 
 /** Both ledgers as one: before and after migration add up, as a trader reads their fees. Kept outside components for the bigint sums. */
 function combined(row: WalletLaunchReward): LedgerShare {
   const add = (a: Share, b: Share | undefined): Share => b ? { accrued: a.accrued + b.accrued, claimed: a.claimed + b.claimed, outstanding: a.outstanding + b.outstanding } : a;
   return { meme: add(row.curve.meme, row.vault?.meme), quote: add(row.curve.quote, row.vault?.quote) };
-}
-
-/** The ledger the one Claim takes next: the bonding curve's, then the migration vault's. Each is its own transaction. */
-function nextLedger(row: WalletLaunchReward): Readonly<{ share: LedgerShare; vault: boolean }> | null {
-  if (!settled(row.curve)) return { share: row.curve, vault: false };
-  if (row.vault && !settled(row.vault)) return { share: row.vault, vault: true };
-  return null;
 }
 
 /**
@@ -152,7 +142,7 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
   const total = combined(row);
   const [open, setOpen] = useState(false);
   const figuresId = useId();
-  const next = nextLedger(row);
+  const allClaimed = settled(total);
   return (
     <div className={own.fee}>
       <Link className={styles.name} href={coinPagePath(row.coin)}>
@@ -177,7 +167,7 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
               </DisclosureButton> : null}
             </dt>
             <dd>
-              {figure === "outstanding" && next === null
+              {figure === "outstanding" && allClaimed
                 ? <span className={styles.localState}>All claimed</span>
                 : <Pair meme={total.meme[figure]} quote={total.quote[figure]} row={units} hidden={hidden} />}
             </dd>
@@ -185,8 +175,8 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
         ))}
       </dl>
       <div className={own.feeClaim}>
-        {/* Fees from before and after bonding are two transactions: the button says which one this is. */}
-        {next ? ledgerClaim(claiming, row, next.share, next.vault, units, claimStep(claiming, row, next)) : null}
+        {/* One Claim takes every ledger with fees, before and after bonding, in one transaction. */}
+        {rowClaim(claiming, row, units)}
       </div>
     </div>
   );
@@ -195,7 +185,7 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
 /** Whether the reader can claim a launch's fees from here right now: one coin is one thing to claim, whichever ledgers hold them. */
 function claimableLedgers(claiming: LaunchClaiming, row: WalletLaunchReward): number {
   if (claiming === null || row.entitledBy !== "curve_fee_cap") return 0;
-  return nextLedger(row) === null ? 0 : 1;
+  return settled(combined(row)) ? 0 : 1;
 }
 
 /** A wallet's list in its honest state: skeleton, rows or a retry. Its section shows one empty state for every wallet. */
@@ -286,13 +276,10 @@ function listRows<Row>(pages: WalletPages<Row>): number | undefined {
 
 function answeredClaims(claiming: LaunchClaiming, rows: readonly WalletLaunchReward[]): string {
   if (claiming === null) return "";
-  return rows.flatMap((row) => [
-    [false, row.curve] as const,
-    ...(row.vault ? [[true, row.vault] as const] : []),
-  ].map(([vault, share]) => {
-    const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? typeName(row.coin) }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
+  return rows.map((row) => {
+    const target = rowClaimTarget(row, row.name ?? typeName(row.coin));
     return `${target.key}=${claiming.claims.view(target.key, undefined, target.collection?.received).state}`;
-  })).filter((entry) => entry.endsWith("=done") || entry.endsWith("=failed")).join("|");
+  }).filter((entry) => entry.endsWith("=done") || entry.endsWith("=failed")).join("|");
 }
 
 function WalletFees({

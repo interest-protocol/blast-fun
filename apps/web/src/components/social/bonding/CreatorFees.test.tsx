@@ -98,8 +98,10 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
       assert.equal(target.expectedWallet, capOwner);
       claimed = true;
       owner = capOwner;
-    } else if (target.kind === "claim_launch_lp_fees" && pool) {
+    } else if (target.kind === "claim_launch_all_fees" && pool) {
+      // One transaction takes both ledgers' fees.
       pool = { ...pool, claimed: pool.accrued, outstanding: 0n };
+      quote = { ...quote, claimed: quote.accrued, outstanding: 0n };
     } else {
       quote = { ...quote, claimed: quote.outstanding, outstanding: 0n };
     }
@@ -180,13 +182,13 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.equal(quoteRow(), "0 SUI");
   pool = { accrued: 1_000_000_000n, claimed: 0n, outstanding: 1_000_000_000n };
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
-  const poolAction = () => panel()?.querySelector<HTMLButtonElement>('[data-claim="claim_launch_lp_fees"]');
-  await waitFor(() => poolAction()?.textContent === "Claim 1 SUI", "pool claim after graduation");
+  const poolAction = () => panel()?.querySelector<HTMLButtonElement>('[data-claim="claim_launch_all_fees"]');
+  await waitFor(() => poolAction()?.textContent === "Claim 1 SUI", "one claim for both ledgers after graduation");
   assert.deepEqual(totals(), ["Available1 SUI", "Total claimed2 SUI"]);
-  assert.equal(button(), poolAction(), "omit the empty source when only one withdrawal is available");
+  assert.equal(button(), poolAction(), "one Claim, whichever ledgers hold the fees");
   await act(async () => poolAction()?.click());
   await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 1 && quoteRow() === "0 SUI", "pool claim settles");
-  assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_lp_fees"]);
+  assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_all_fees"]);
   await render("launcher");
   assert.deepEqual(totals(), ["Available0 SUI", "Total claimed3 SUI"]);
   assert.doesNotMatch(panel()?.textContent ?? "", /curve|pool/i);
@@ -200,8 +202,9 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.deepEqual(totals(), ["Available2 SUI3 TEST", "Total claimed3 SUI5 TEST"]);
   assert.doesNotMatch(panel()?.textContent ?? "", /curve|pool/i);
   await render("recipient");
-  await waitFor(() => poolAction()?.textContent === "Claim 1 SUI + 3 TEST from pool", "both separate transactions");
-  assert.equal(button()?.textContent, "Claim 1 SUI from curve");
+  await waitFor(() => poolAction()?.textContent === "Claim 2 SUI + 3 TEST", "both ledgers summed in one Claim");
+  assert.equal(button(), poolAction());
+  assert.equal(panel()?.querySelectorAll("[data-claim]").length, 1, "one transaction, one button");
   quote = { ...quote, claimed: quote.accrued, outstanding: 0n };
   pool = { ...pool, claimed: pool.accrued, outstanding: 0n };
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });

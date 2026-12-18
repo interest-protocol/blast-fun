@@ -147,21 +147,19 @@ function fakeClaims(views: Map<string, import("../claim/claims").ClaimView> = ne
   return { claims, ran };
 }
 
-test("LP-12: the Blast wallet claims a launch's fees in place with one Claim, curve first, then the pool; other wallets' rows are shown, not claimed", async (t) => {
+test("one-tap: the Blast wallet claims a graduated launch's fees from both ledgers with one Claim; other wallets' rows are shown, not claimed", async (t) => {
   const { claims, ran } = fakeClaims();
   await mount("migrated", t, { claims, claimWallet: WALLET });
   const buttons = [...document.querySelectorAll<HTMLButtonElement>("button[data-claim]")];
-  assert.deepEqual(buttons.map((button) => [button.dataset.claim, button.getAttribute("aria-label")]), [
-    ["claim_launch_fees", "Claim FROGGY creator fees from the bonding curve, step 1 of 2"],
+  assert.deepEqual(buttons.map((button) => [button.dataset.claim, button.getAttribute("aria-label"), button.textContent]), [
+    ["claim_launch_all_fees", "Claim FROGGY creator fees", "Claim"],
   ]);
-  // One coin with fees waiting is one thing to claim, whichever ledgers hold them.
+  // One coin with fees waiting is one thing to claim, whichever ledgers hold them; no steps to read.
   assert.match(document.body.textContent ?? "", /1\u00a0to claim/);
-  // Unclaimed sums both ledgers, but Claim takes the curve's first: the button says it is one of two.
-  assert.equal(buttons[0]!.textContent, "Claim 1/2");
-  assert.doesNotMatch(document.body.textContent ?? "", /1 of 2/);
+  assert.doesNotMatch(document.body.textContent ?? "", /1\/2|1 of 2/);
   await act(async () => buttons[0]!.click());
   assert.equal(ran.length, 1);
-  assert.equal(ran[0]!.kind, "claim_launch_fees");
+  assert.equal(ran[0]!.kind, "claim_launch_all_fees");
 });
 
 test("LP-12: no claim without a claim path, for another wallet, or for a ledger with nothing unclaimed", async (t) => {

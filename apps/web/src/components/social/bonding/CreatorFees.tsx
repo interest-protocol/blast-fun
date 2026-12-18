@@ -89,31 +89,34 @@ function hasBalance({ meme, quote }: VaultParty) {
   return meme.outstanding > ZERO || quote.outstanding > ZERO;
 }
 
+/** Both ledgers as one, as the one Claim takes them. Kept outside components: the React Compiler can't read bigint sums. */
+function together(curve: VaultParty, pool?: VaultParty): VaultParty {
+  if (!pool) return curve;
+  const add = (a: VaultParty["meme"], b: VaultParty["meme"]) => ({ ...a, accrued: a.accrued + b.accrued, claimed: a.claimed + b.claimed, outstanding: a.outstanding + b.outstanding });
+  return { meme: add(curve.meme, pool.meme), quote: add(curve.quote, pool.quote) };
+}
+
+/**
+ * One Claim for the creator's fees: before migration the curve's, after it both the curve's and
+ * the pool's in one transaction (the server takes each ledger that holds fees), as on Claims.
+ */
 function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   const { amountsHidden } = useShellPrefs();
   const path = useShellClaimPath();
   const claims = useToastedClaims(path, { onSettled: refresh });
-  // Each non-empty source requires its own transaction. Only distinguish them
-  // when the owner actually has two withdrawals to make.
-  const both = pool && hasBalance(curve) && hasBalance(pool);
-  function action(party: VaultParty, vault: boolean) {
-    const { meme, quote } = party;
-    const target = launchClaimTarget(launch, { vault, claimed: `${meme.claimed}:${quote.claimed}` });
-    if (!claimPathSupports(path, target.kind)) return null;
-    const amounts: string[] = [];
-    const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
-    if (!amountsHidden && knownUnits) {
-      if (quote.outstanding && units.quoteDecimals !== null) amounts.push(`${formatAmountShort(quote.outstanding, units.quoteDecimals)} ${units.quoteSymbol}`);
-      if (meme.outstanding && units.memeDecimals !== null) amounts.push(`${formatAmountShort(meme.outstanding, units.memeDecimals)} ${units.symbol}`);
-    }
-    const source = both ? (vault ? " from pool" : " from curve") : "";
-    const label = `Claim ${amounts.join(" + ") || "fees"}${source}`;
-    return <div key={target.kind}><ClaimButton quiet claims={claims} target={target} leadingIcon={<CollectIcon />} label={label}
-      disabled={!hasBalance(party)} keepVisible /></div>;
+  const party = together(curve, pool);
+  const { meme, quote } = party;
+  const target = launchClaimTarget(launch, { kind: pool ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${meme.claimed}:${quote.claimed}` });
+  if (!claimPathSupports(path, target.kind)) return null;
+  const amounts: string[] = [];
+  const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
+  if (!amountsHidden && knownUnits) {
+    if (quote.outstanding && units.quoteDecimals !== null) amounts.push(`${formatAmountShort(quote.outstanding, units.quoteDecimals)} ${units.quoteSymbol}`);
+    if (meme.outstanding && units.memeDecimals !== null) amounts.push(`${formatAmountShort(meme.outstanding, units.memeDecimals)} ${units.symbol}`);
   }
   return <div className={styles.creatorFeeActions}>
-    {(!pool || hasBalance(curve) || !hasBalance(pool)) && action(curve, false)}
-    {pool && hasBalance(pool) && action(pool, true)}
+    <div><ClaimButton quiet claims={claims} target={target} leadingIcon={<CollectIcon />} label={`Claim ${amounts.join(" + ") || "fees"}`}
+      disabled={!hasBalance(party)} keepVisible /></div>
   </div>;
 }
 
@@ -245,7 +248,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   return <>
     <FeeSummary units={units} creator={data.creator} pool={data.pool} />
     {rights}
-    {signedIn && !recipientPending && capId && (claimPathSupports(path, "claim_launch_fees") || (data.pool && claimPathSupports(path, "claim_launch_lp_fees"))) &&
+    {signedIn && !recipientPending && capId && claimPathSupports(path, data.pool ? "claim_launch_all_fees" : "claim_launch_fees") &&
       <OwnedFees key={key} visible={visible} capId={capId} launch={launch} units={units} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
   </>;
 }
