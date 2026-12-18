@@ -91,6 +91,7 @@ test("only a launch that pays the publishing wallet says where fees go and how t
     "X account": { ...base.draft, creator_fee_recipient: "@Mira" },
     "legacy X account": { ...legacy, creator_x_handle: "Mira" },
     "another address": { ...base.draft, creator_fee_recipient: "0x" + "2".repeat(64) },
+    "an unreadable recipient": { ...base.draft, creator_fee_recipient: "nope" },
   })) assert.doesNotMatch(card({ ...base, draft }), note, name);
 });
 
