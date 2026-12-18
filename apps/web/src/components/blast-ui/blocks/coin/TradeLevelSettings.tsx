@@ -12,6 +12,7 @@ import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
+import { describeTag } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
@@ -121,9 +122,9 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" highlight={setFocus} setting={groups.smart} status={status("Smart Money")} hint="Blast's top 10 traders by all-time rank, from the latest 100 swaps" />}
+    {groups && <Choice info={info} title="Smart Money" highlight={setFocus} setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
-    <Choice info={info} title="Whale" status={status("Whale")} highlight={setFocus} setting={whale} hint="A trade of $10K+ or a wallet holding 3%+, from the latest 100 swaps" />
+    <Choice info={info} title="Whale" status={status("Whale")} highlight={setFocus} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
   </div>;
@@ -191,7 +192,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const label = allVenues ? "Overlays, all venues" : "Overlays";
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
-  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = !info && (hideAll || reset) ? <div className={styles.footer}>
     {hideAll && <KitButton size="sm" variant="text" onClick={hideAll}>Hide all</KitButton>}

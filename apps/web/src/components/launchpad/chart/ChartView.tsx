@@ -887,6 +887,7 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
     {view.livePreset && <KitButton size="sm" className={toolbar.filter} aria-pressed={view.controls.range === "live"}
       aria-label="Live, last 5 minutes" onClick={() => { if (view.controls.range !== "live") view.onControls(LIVE_CHART_CONTROLS); }}>Live</KitButton>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
+    <IntervalSelect controls={view.controls} onControls={view.onControls} />
     {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]} value={unitChoice.value} onValueChange={unitChoice.onChange} />}
   </>;
@@ -1114,6 +1115,23 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
     <Seg aria-label="Candle interval" size={every ? "sm" : "lg"} tight items={items} value={controls.interval}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
+}
+
+/**
+ * The same seven intervals as one native menu, for a coin-page chart too narrow to show them as buttons; CSS shows one
+ * or the other by the chart's width. A pick from Live leaves Live for all history at that interval, as the buttons do.
+ */
+function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartControls; onControls: (next: ChartControls, exact?: boolean) => void }>) {
+  const live = controls.range === "live";
+  const shown = new Set<string>(rangeIntervals(controls.range));
+  return <SelectField aria-label="Candle interval" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
+    onChange={(event) => {
+      const interval = CHART_INTERVALS.find(choice => choice === event.currentTarget.value);
+      if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);
+    }}>
+    {live && <option value="" disabled>Live</option>}
+    {CHART_INTERVALS.map(choice => <option key={choice} value={choice} disabled={!live && !shown.has(choice)}>{choice}</option>)}
+  </SelectField>;
 }
 
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {

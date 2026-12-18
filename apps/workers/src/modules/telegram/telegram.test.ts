@@ -313,6 +313,18 @@ test("buy bursts scale with one confirmed USD value and fit a phone", () => {
   assert.ok(message(opening, now).text.length < 1024);
 });
 
+test("once the indexer records label reasons, a whale buy is blast-infra's trade-size rule, not a dollar figure here", async () => {
+  const { scene } = await import("./animation.ts");
+  const post = (usd: string, whale: boolean | null) => project([{ ...buy(1, 200), usd, whale }], new Map());
+  for (const [usd, whale, expected] of [["5000", null, true], ["4999", null, false], ["20000", false, false], ["12000", true, true], ["50", true, true]] as const) {
+    const posts = post(usd, whale);
+    const text = message(posts, now).text;
+    assert.equal(/Whale buy!/.test(text), expected, `${usd} ${whale}`);
+    assert.equal(/🐋/u.test(text), expected, `${usd} ${whale}`);
+    assert.equal(scene(posts[0]!) === "whale" || scene(posts[0]!) === "gold", expected, `${usd} ${whale}`);
+  }
+});
+
 test("recaps celebrate one large buy, never many small purchases added together", () => {
   const small = Array.from({ length: 100 }, (_, i) => ({ ...buy(i, 1000), usd: "75" }));
   assert.doesNotMatch(message(project(small, new Map()), now).text, /🐋|🚀|🔥|🟢🟢/);

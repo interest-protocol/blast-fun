@@ -43,7 +43,10 @@ export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
 }
 
-export function CoinPosition({ line, label, balance, children }: Readonly<{ line: HolderLine; balance: string | null; label: string; children: ReactNode }>) {
+/** `unknownCost` names why the cost is unknown, when the position says (tokens received by transfer). */
+export function CoinPosition({ line, label, balance, unknownCost, children }: Readonly<{
+  line: HolderLine; balance: string | null; label: string; unknownCost?: string; children: ReactNode;
+}>) {
   const host = useContext(PositionHost);
   const phone = usePhoneLayout();
   if (host === undefined) return children;
@@ -54,7 +57,7 @@ export function CoinPosition({ line, label, balance, children }: Readonly<{ line
     <section data-coin-surface="" className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
       <h2>{heading}</h2>
       <span className={styles.positionValue}><strong>{line.value}</strong></span>
-      <span className={styles.unknownCost}>Cost unavailable</span>
+      <span className={styles.unknownCost}>{unknownCost ?? "Cost unavailable"}</span>
     </section>, host);
   const headline = <span className={styles.positionValue}>
     <strong>{line.value}</strong>

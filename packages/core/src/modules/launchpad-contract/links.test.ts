@@ -45,7 +45,7 @@ test("answers that name the wrong coin, an unmapped member or a cross-cluster li
   refuse(twice);
 });
 
-test("a link kind or grade added upstream later is read around, not a failed answer", () => {
+test("a link kind or cluster grade added upstream later is read around, not a failed answer", () => {
   const later = copy();
   later.links.push({ ...later.links[0]!, kind: "shared_funder" });
   (later.clusters[0] as Record<string, unknown>).grade = "medium";
@@ -63,4 +63,107 @@ test("a proof's time is optional, so the engine can add it without breaking this
 test("the path takes only a canonical coin type", () => {
   assert.equal(coinLinksPath(COIN), `/v1/coins/${COIN}/links`);
   assert.throws(() => coinLinksPath("0x2::sui"));
+});
+
+/** blast-infra tests/fixtures/links/slice2-sample.json, verbatim: its contract test keeps the route's answer equal to it. */
+const SLICE_TWO = JSON.parse(readFileSync(new URL("./links.slice2.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const TWO_COIN = SLICE_TWO.coin as string;
+type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test edits of a JSON fixture
+const two = () => structuredClone(SLICE_TWO) as Loose;
+
+test("blast-infra's slice 2 sample parses: its kinds, services, funders, Medium groups, inflows and history", () => {
+  const links = parseCoinLinks(TWO_COIN, SLICE_TWO);
+  assert.deepEqual(new Set(links.links.map((link) => link.kind)), new Set((SLICE_TWO.links as Loose[]).map((link) => link.kind)));
+  assert.equal(links.mediumGroups.length, (SLICE_TWO.medium_groups as unknown[]).length, "every relation in the sample is known");
+  assert.equal(links.inflows.length, (SLICE_TWO.inflows as unknown[]).length);
+  assert.equal(links.holders.filter((holder) => holder.service !== null).every((holder) => holder.cluster === null), true);
+  assert.ok(links.holders.some((holder) => holder.service !== null), "the sample lists a service holder");
+  assert.ok(links.holders.some((holder) => holder.funder !== null), "the sample has a funder");
+  assert.ok(links.links.some((link) => link.first.txSlot === null), "crawled proofs have no position");
+  assert.equal(links.balanceHistory, "full");
+  const history = (SLICE_TWO.coverage as Loose).history;
+  assert.deepEqual(links.history, { watched: history.watched, complete: history.complete, partial: history.partial, pending: history.pending, asOfMs: history.as_of });
+  assert.ok(links.holders.some((holder) => holder.funder?.service), "the sample has a listed funder");
+  assert.ok(links.inflows.some((inflow) => inflow.fromService !== null), "the sample has an inflow from a service");
+  assert.equal(typeof links.inflowsTruncated, "boolean");
+  assert.notEqual(links.possibleShareBps, null);
+  const long = two();
+  long.holders.find((holder: Loose) => holder.service !== null).service.name = "x".repeat(80);
+  long.links[0].kind = "transfer_v2";
+  const read = parseCoinLinks(TWO_COIN, long);
+  assert.equal(read.holders.find((holder) => holder.service !== null)!.service!.name.length, 64, "a long service name is shortened");
+  assert.equal(read.links.length, long.links.length - 1, "a later kind with a digit is read around");
+  const funded = two();
+  const withFunder = funded.holders.find((holder: Loose) => holder.funder !== null);
+  withFunder.funder.service = { kind: "exchange", name: "An exchange" };
+  const address = withFunder.address as string;
+  assert.deepEqual(parseCoinLinks(TWO_COIN, funded).holders.find((holder) => holder.address === address)!.funder!.service, { kind: "exchange", name: "An exchange" }, "a listed funder carries its label");
+  const older = two();
+  delete older.holders.find((holder: Loose) => holder.address === address).funder.service;
+  assert.equal(parseCoinLinks(TWO_COIN, older).holders.find((holder) => holder.address === address)!.funder!.service, null, "an engine before the label leaves it out");
+  const summed = parseCoinLinks(TWO_COIN, { ...two(), service_share_bps: "120" });
+  assert.equal(summed.serviceShareBps, 120n, "the P0 fix's services share is read when sent");
+});
+
+test("an answer from before slice 2 still parses, with the new parts empty", () => {
+  const before = parseCoinLinks(COIN, BODY);
+  assert.deepEqual(
+    [before.mediumGroups, before.inflows, before.inflowsTruncated, before.coins.size, before.history, before.balanceHistory, before.possibleShareBps],
+    [[], [], false, 0, null, null, null],
+  );
+  assert.deepEqual(before.holders.map((holder) => [holder.funder, holder.service]), before.holders.map(() => [null, null]));
+});
+
+test("a relation, link kind or service kind added later is read around, not a failed answer", () => {
+  const later = two();
+  later.medium_groups.push({ ...later.medium_groups[0], id: 99, relation: "a_later_relation" });
+  later.links.push({ ...later.links[0], kind: "a_later_kind" });
+  const labelled = later.holders.find((holder: Loose) => holder.service !== null);
+  labelled.service = { kind: "a_later_service", name: "Somewhere" };
+  const links = parseCoinLinks(TWO_COIN, later);
+  assert.equal(links.mediumGroups.length, (SLICE_TWO.medium_groups as unknown[]).length);
+  assert.equal(links.links.length, (SLICE_TWO.links as unknown[]).length);
+  assert.deepEqual(links.holders.find((holder) => holder.address === labelled.address)!.service, { kind: "service", name: "Somewhere" });
+});
+
+test("slice 2 rows that break the contract are refused", () => {
+  const refuse = (edit: (body: Loose) => void) => {
+    const body = two();
+    edit(body);
+    assert.throws(() => parseCoinLinks(TWO_COIN, body), ContractViolation);
+  };
+  const outsider = `0x${"9".repeat(64)}`;
+  refuse((body) => { body.medium_groups[0].members[0] = outsider; });
+  refuse((body) => { body.medium_groups[0].share_bps = "9999"; });
+  refuse((body) => { body.medium_groups[0].proofs = []; });
+  refuse((body) => { body.inflows[0].to = outsider; });
+  refuse((body) => { body.links[0].coin_type = "0x2::sui::SUI"; });
+  refuse((body) => { body.links[0].first = { ...body.links[0].first, digest: null, tx_slot: null }; });
+  refuse((body) => { body.coverage.surprise = 1; });
+  refuse((body) => { body.coverage.balance_history = "partial"; });
+  refuse((body) => { body.holders.find((holder: Loose) => holder.funder !== null).funder.digest = null; });
+  refuse((body) => {
+    const labelled = body.holders.find((holder: Loose) => holder.service !== null);
+    const clustered = body.holders.find((holder: Loose) => holder.cluster !== null);
+    labelled.cluster = clustered.cluster;
+  });
+});
+
+test("slice 2 edges: generic coins, a pair linked in two coins, sums past u64, unusable coin metadata", () => {
+  const body = two();
+  const lp = `0x${"a".repeat(64)}::lp::LP<0x${"b".repeat(64)}::a::A, 0x${"c".repeat(64)}::b::B>`;
+  body.medium_groups[0].coin_type = lp;
+  body.coins[lp] = { symbol: "X".repeat(40), decimals: 255 };
+  const transfer = body.links.find((link: Loose) => link.kind === "transfer") ?? body.links[0];
+  body.links.push({ ...transfer, coin_type: `0x${"e".repeat(64)}::usdc::USDC` });
+  transfer.amount = (1n << 70n).toString();
+  body.inflows[0].amount = (1n << 70n).toString();
+  body.inflows[0].from_service = { kind: "exchange", name: "An exchange" };
+  const links = parseCoinLinks(TWO_COIN, body);
+  assert.deepEqual(links.inflows[0]!.fromService, { kind: "exchange", name: "An exchange" });
+  assert.equal(links.mediumGroups[0]!.coinType, lp);
+  assert.deepEqual(links.coins.get(lp), { symbol: null, decimals: null }, "unusable metadata reads as unknown");
+  assert.equal(links.links.length, (SLICE_TWO.links as unknown[]).length + 1, "the same pair in two coins is two rows");
+  assert.ok(links.links.some((link) => link.amount === 1n << 70n));
+  assert.equal(links.inflows[0]!.amount, 1n << 70n);
 });

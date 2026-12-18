@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import type { Post } from "./events.ts";
+import { whaleBuy, type Post } from "./events.ts";
 
 // Stable across retries, restarts and independent dry runs of the same event.
 function rare(post: Post) {
@@ -22,7 +22,7 @@ export function scene(post: Post) {
 
 function tradeScene(post: Post) {
   if (post.trade?.side !== "buy") return;
-  if ((post.trade.buyUsd ?? 0) >= 5000) return rare(post) ? "gold" : "whale";
+  if (whaleBuy(post.trade)) return rare(post) ? "gold" : "whale";
   return "buy";
 }
 

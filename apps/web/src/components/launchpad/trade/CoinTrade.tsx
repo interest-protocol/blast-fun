@@ -28,7 +28,7 @@ import { coinIdentity, sectionData } from "../coin/coin-view";
 import { CoinTradeSignerProvider } from "./CoinTradeSignerProvider";
 import { useLaunchpadChain } from "./use-launchpad-chain";
 import type { ActionController } from "../transaction/controller";
-import { useCurvePayment } from "./CurvePayment";
+import { useCurvePayment, type CurvePayPrefill } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
 import { indicativeEstimate } from "./curve-trade-rail-model";
 import { CurveTradeFill } from "./CurveTradeFill";
@@ -41,6 +41,9 @@ import {
   type TradeTarget,
 } from "./trade-session.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
+
+/** Home's quick buy: Buy's amount and slippage, and the wallet coin it pays with when only that one covers. */
+type BuyPrefill = Readonly<{ amount?: string; slippageBps?: number; payKey?: string; seq: number }>;
 
 export type CoinTradeConnection = Readonly<{
   privyAppId: string | null;
@@ -244,10 +247,11 @@ function useCurveRail(
   session: CurveTradeSession,
   gate: Readonly<{ enabled: boolean; controllers: CurveTradeSession["controllers"] }>,
   coin: KnownCoin | null,
+  payPrefill?: CurvePayPrefill,
 ): ReactNode {
   const curve = session.curve.status === "ok" ? session.curve.curve : null;
   const buy = useSyncExternalStore(session.controllers.buy.subscribe, session.controllers.buy.getState, session.controllers.buy.getState);
-  const payment = useCurvePayment(session, curve, buy, gate.enabled);
+  const payment = useCurvePayment(session, curve, buy, gate.enabled, payPrefill);
   const controllers = { ...gate.controllers, buy: { ...gate.controllers.buy, submit: (options?: Parameters<ActionController<unknown>["submit"]>[0]) => {
     if (!payment.ready) return;
     session.controllers.buy.edit({ ...session.controllers.buy.getState().input, payment: payment.payment });
@@ -326,8 +330,8 @@ export function StandaloneCurveTrade({
   onMigrated: () => void;
   onHeldChange?: (held: boolean) => void;
   fallback: ReactNode;
-  /** Home's quick buy: start Buy with this amount; a new `seq` sets it again. */
-  prefill?: Readonly<{ amount: string; slippageBps?: number; seq: number }>;
+  /** Home's quick buy: start Buy with this amount (in `payKey`'s coin when set, else the quote coin) or on that coin; a new `seq` sets it again. */
+  prefill?: BuyPrefill;
 }>) {
   const chain = useLaunchpadChain(config);
   return (
@@ -350,7 +354,7 @@ function StandaloneCurveSession({
   onHeldChange,
   fallback,
   prefill,
-}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: Readonly<{ amount: string; slippageBps?: number; seq: number }> }>) {
+}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: BuyPrefill }>) {
   const session = useCurveTrade();
   const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coin.coinType);
   const live = listed && !mismatched;
@@ -358,19 +362,22 @@ function StandaloneCurveSession({
   const buyState = useSyncExternalStore(buy.subscribe, buy.getState, buy.getState);
   const sellState = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const held = sessionHeld(buyState, sellState);
-  const prefillAmount = prefill?.amount;
+  // An amount in another wallet coin is entered by the payment once that coin is picked (`useCurvePayment`).
+  const prefillAmount = prefill?.payKey ? undefined : prefill?.amount;
   const prefillSlippage = prefill?.slippageBps;
   const prefillSeq = prefill?.seq;
   useEffect(() => {
     // Each quick-buy press starts Buy at the saved amount and slippage, unless a buy is already under way.
     const state = buy.getState();
-    if (prefillAmount === undefined || !["editing", "blocked", "rejected", "failed"].includes(state.phase)) return;
-    buy.edit({ ...state.input, amount: prefillAmount, ...(prefillSlippage === undefined ? {} : { slippageBps: BigInt(prefillSlippage) }) });
+    if (prefillSeq === undefined || !["editing", "blocked", "rejected", "failed"].includes(state.phase)) return;
+    if (prefillAmount === undefined && prefillSlippage === undefined) return;
+    buy.edit({ ...state.input, ...(prefillAmount === undefined ? {} : { amount: prefillAmount }), ...(prefillSlippage === undefined ? {} : { slippageBps: BigInt(prefillSlippage) }) });
   }, [buy, prefillAmount, prefillSlippage, prefillSeq]);
+  const payPrefill = prefill ? { payKey: prefill.payKey, amount: prefill.amount, seq: prefill.seq } : undefined;
   const rail = useCurveRail(session, {
     enabled: live,
     controllers: { buy: gatedController(buy, live), sell: gatedController(sell, live) },
-  }, coin);
+  }, coin, payPrefill);
   const migrated = session.curve.status === "ok" && session.curve.curve.launch.lifecycle === "Migrated";
   const migratedRef = useRef(onMigrated);
   const heldRef = useRef(onHeldChange);

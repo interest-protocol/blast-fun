@@ -9,7 +9,6 @@ type Balances = Readonly<Record<string, bigint>>;
 
 const Held = createContext<Readonly<{ wallet: string | null; balances: Balances }> | null>(null);
 const Publish = createContext<((coinType: string | null, atoms: bigint | null, wallet: string) => void) | null>(null);
-const NONE = BigInt(0);
 const EMPTY: Balances = {};
 
 type Owner = Readonly<{ session: string | null; callsign: string | null }>;
@@ -79,10 +78,10 @@ export function usePublishHeldBalance(coinType: string | null, atoms: bigint | n
   }, [publish, key, atoms, address]);
 }
 
-/** Pair the balance with the canonical address from the very same rail read. */
+/** Pair the balance with the canonical address from the very same rail read. A known zero is a balance too. */
 export function useHeldCoin(coinType: string | null): Readonly<{ address: string; atoms: bigint }> | null {
   const held = useContext(Held);
   const key = canonical(coinType);
   const atoms = held && key ? held.balances[key] : undefined;
-  return held?.wallet && atoms !== undefined && atoms > NONE ? { address: held.wallet, atoms } : null;
+  return held?.wallet && atoms !== undefined ? { address: held.wallet, atoms } : null;
 }

@@ -10,6 +10,8 @@ type Details = {
   venue?: string | null;
   cap?: string | null;
   usd?: string | null;
+  /** blast-infra's size rule (`label_reasons.whale` trade_usd) once recorded; null while the indexer has no reasons. */
+  whale?: boolean | null;
 };
 
 export type Row = Details & {
@@ -29,6 +31,15 @@ export type Row = Details & {
   quoteType: string | null;
   decimals: number | null;
 };
+
+/** Until the indexer records label reasons, a buy of this many dollars counts as a whale buy. */
+const LEGACY_WHALE_BUY_USD = 5000;
+
+/** A whale buy by blast-infra's trade-size rule; before the indexer records reasons, by the legacy dollar rule. */
+export function whaleBuy(trade: Trade | undefined): boolean {
+  if (trade?.side !== "buy") return false;
+  return trade.whale ?? (trade.buyUsd ?? 0) >= LEGACY_WHALE_BUY_USD;
+}
 
 export type State = { peak: number; progress: number; graduated: boolean };
 export type Trade = Details & {
@@ -86,7 +97,7 @@ function tradeOf(row: Row): Trade | undefined {
   return {
     side, buyUsd: side === "buy" && Number.isSafeInteger(usd) && usd > 0 ? usd : undefined,
     source: row.source, actor: row.actor, cap: row.cap, usd: row.usd, venue: row.venue,
-    coinAtoms: row.coinAtoms, coinDecimals: row.coinDecimals,
+    coinAtoms: row.coinAtoms, coinDecimals: row.coinDecimals, whale: row.whale ?? null,
     amount: row.amount, decimals: row.decimals, unit: ticker(row.quote), asset: row.quoteType,
   };
 }

@@ -1,5 +1,6 @@
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
-import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { walletCoinViews, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { baseSwapCoin, swapPayDefault } from "#web/components/social/coins/pay-route.ts";
 import { walletBalance, walletCoin } from "./coin-facts";
 import type { TradeFacts } from "./trade-model";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -15,4 +16,9 @@ export function counterFacts(choice:Choice,wallet:SocialWallet|null,now=Date.now
   return {coinType:choice.coin.coinType,symbol:choice.coin.symbol,decimals:held?.decimals ?? choice.coin.decimals,
     balance:walletBalance(wallet,choice.coin.coinType),
     price:exactDecimal(price)};
+}
+
+/** The counter coin before a pick, as the wallet reads now (`useCoinCounter` settles it once). */
+export function counterDefault(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string):WalletCoinView {
+  return side === "buy" ? swapPayDefault(walletCoinViews(wallet),coinType) : baseSwapCoin(coinType);
 }

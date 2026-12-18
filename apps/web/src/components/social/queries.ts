@@ -30,7 +30,7 @@ import { fetchCreatorCommitment } from "./claim/creator-caps-client";
 import { fetchAllowlistLeaf } from "./commit/commit-client";
 import { fetchWallet, fetchWalletIdentity } from "./coins/coins-client";
 import { fetchUnreadCount } from "./notifications/notifications-client";
-import { fetchPortfolio, fetchPortfolioCoins } from "./portfolio-client";
+import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioPosition } from "./portfolio-client";
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
 import { fetchPnl, fetchPortfolioPnl, fetchPublicPnl, fetchWalletPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
@@ -154,6 +154,15 @@ export function walletPnlQuery(getAccessToken: Token, address: string) {
     queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPnl({ getAccessToken, signal }, address)),
     staleTime: VIEWER_STALE_MS,
     refetchInterval: (query) => pollInterval(60_000, query),
+  });
+}
+
+/** The coin page's position: the profile's basis for one coin across the account's wallets, cached under the active `wallet`. */
+export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string) {
+  return queryOptions({
+    queryKey: queryKeys.me.portfolioPosition(wallet, coinType),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal })),
+    staleTime: VIEWER_STALE_MS,
   });
 }
 

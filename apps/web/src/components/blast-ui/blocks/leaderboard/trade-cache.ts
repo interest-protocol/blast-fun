@@ -1,5 +1,5 @@
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type { Player } from "./scores";
+import { isAccount, ownerId, type Owner } from "./scores";
 
 type Kind = "wins" | "losses";
 type Entry = {
@@ -11,9 +11,9 @@ const pages = new Map<string, Entry>();
 
 // One public first page per outcome. Never persist a session, card, or
 // sharing permission. Keep the reuse window as short as the public API's.
-function key(p: Player, kind: Kind) {
+function key(p: Owner, kind: Kind) {
   return [
-    p.wallet,
+    ownerId(p),
     JSON.stringify([p.callsign, p.avatarUrl]),
     p.wins,
     p.losses,
@@ -29,23 +29,48 @@ function fresh(id: string) {
   pages.delete(id);
 }
 
-export function recent(p: Player, kind: Kind) {
+export function recent(p: Owner, kind: Kind) {
   return fresh(key(p, kind))?.page;
+}
+
+/**
+ * An account's page, or an empty withdrawn one when it carries no score, an
+ * address, or another account's row. The callsign and avatar are the
+ * account's own published identity, so they stay.
+ */
+export function accountPage(
+  callsign: string,
+  page: SmartMoneyPage,
+): SmartMoneyPage {
+  const own = (row: { wallet: string | null; callsign: string | null }) =>
+    row.wallet === null && row.callsign === callsign;
+  return page.wallets.length &&
+    page.wallets.every(own) &&
+    page.trades.every(own)
+    ? page
+    : { ...page, wallets: [], trades: [], next: null };
+}
+
+function withdraw(p: Owner, page: SmartMoneyPage): SmartMoneyPage {
+  for (const id of pages.keys())
+    if (id.startsWith(ownerId(p) + "/")) pages.delete(id);
+  return { ...page, wallets: [], trades: [], next: null };
 }
 
 // Never merge stale pages into a history if portfolio sharing has changed.
 // A wallet search publishes its score even when there are no sales on a page.
-export function visibleTrades(p: Player, page: SmartMoneyPage): SmartMoneyPage {
+export function visibleTrades(p: Owner, page: SmartMoneyPage): SmartMoneyPage {
+  if (isAccount(p)) {
+    const own = accountPage(p.callsign, page);
+    return own.wallets.length ? own : withdraw(p, page);
+  }
   const score = page.wallets.find((w) => w.wallet === p.wallet);
   if (
     !score ||
     score.callsign !== p.callsign ||
     score.avatarUrl !== p.avatarUrl
-  ) {
-    for (const id of pages.keys())
-      if (id.startsWith(p.wallet + "/")) pages.delete(id);
-    return { ...page, wallets: [], trades: [], next: null };
-  }
+  )
+    return withdraw(p, page);
   return {
     ...page,
     wallets: [{ ...score, callsign: null, avatarUrl: null }],
@@ -56,7 +81,7 @@ export function visibleTrades(p: Player, page: SmartMoneyPage): SmartMoneyPage {
 }
 
 export function firstTrades(
-  p: Player,
+  p: Owner,
   kind: Kind,
   load: (signal: AbortSignal) => Promise<SmartMoneyPage>,
 ) {

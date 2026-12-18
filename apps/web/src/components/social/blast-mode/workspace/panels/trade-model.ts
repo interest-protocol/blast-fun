@@ -1,4 +1,5 @@
 import { tradeSide, tradeTicketCta, balanceModeAtoms, tokenAmountAtoms, type TradeDraft } from "#web/components/social/trade/trade-ticket.ts";
+import { spendableAtoms } from "#web/components/social/coins/pay-route.ts";
 import {
   amtExact,
   bxPxExact,
@@ -114,7 +115,8 @@ function haveUsd(side: TradeSide, facts: TradeFacts): Exact | null {
   if (!facts.signedIn) return null;
   if (side === "buy") {
     if (!facts.counter) return facts.usdc === null ? null : coinAmount(facts.usdc, facts.usdcDecimals);
-    const {balance,decimals,price}=facts.counter;
+    const {decimals,price}=facts.counter;
+    const balance=counterSpendable(facts.counter);
     return balance === null || price === null ? null : multiplyExact(coinAmount(balance,decimals),price);
   }
   if (facts.held === null || facts.decimals === null || facts.price === null) return null;
@@ -138,8 +140,13 @@ export function amountInAtoms(draft: TradeDraft, facts: TradeFacts): bigint | nu
   return facts.held === null || wanted < facts.held ? wanted : facts.held;
 }
 
+/** What a buy may spend of its pay coin: the whole balance, except SUI keeps its gas reserve. Null while unknown. */
+export function counterSpendable(counter: Readonly<{ coinType: string; balance: bigint | null }>): bigint | null {
+  return counter.balance === null ? null : spendableAtoms({ coinType: counter.coinType, atoms: counter.balance });
+}
+
 function buyAmountInAtoms(draft: TradeDraft, facts: TradeFacts): bigint | null {
-  if (draft.mode !== "typed") return balanceModeAtoms(draft.mode, facts.counter ? facts.counter.balance : facts.usdc);
+  if (draft.mode !== "typed") return balanceModeAtoms(draft.mode, facts.counter ? counterSpendable(facts.counter) : facts.usdc);
   if (!facts.counter) return unitsAt(typedUsd(draft.typed), facts.usdcDecimals, "floor");
   if (facts.counter.price === null || facts.counter.price.n === 0n) return null;
   return atomsForUsd(typedUsd(draft.typed), facts.counter.price, facts.counter.decimals);

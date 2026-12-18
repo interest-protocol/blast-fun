@@ -5,6 +5,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
+import { describeTag } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
@@ -61,8 +62,8 @@ function dollars(value: number | null | undefined) {
 
 /** What each group means, in a line, where the marker is read. */
 const GROUP_HINTS: Readonly<Record<SignalFill["group"], string>> = {
-  "Smart Money": "One of Blast's top 10 traders by all-time rank",
-  Whale: "A trade of $10K+ or a wallet holding 3%+, labelled by Blast's indexer",
+  "Smart Money": describeTag("smart-money").detail,
+  Whale: describeTag("whale").detail,
 };
 
 function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet }>) {

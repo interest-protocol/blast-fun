@@ -268,8 +268,8 @@ test("a group with no labelled trade in the sample says so", async () => {
   try {
     await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
-    assert.match(description("Smart Money"), /^Blast's top 10 traders by all-time rank, from the latest 100 swaps · No qualifying trades yet · Last 4 trades$/);
-    assert.equal(description("Whale"), "A trade of $10K+ or a wallet holding 3%+, from the latest 100 swaps");
+    assert.match(description("Smart Money"), /^Profitable across Blast\. From the latest 100 swaps\. · No qualifying trades yet · Last 4 trades$/);
+    assert.equal(description("Whale"), "A trade met Blast’s large-trade size, or the wallet held a large share of the coin’s supply when it traded. From the latest 100 swaps.");
   } finally {
     await act(async () => root.unmount());
     host.remove();

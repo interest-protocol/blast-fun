@@ -1,7 +1,7 @@
 /*
  * Paying from any coin (owner rule: "route from any coin to the coin that you need, the quote coin.
  * It should be a generic rule everywhere"). The pure rules every surface shares: which wallet coin
- * pays when the needed coin is short, how much of it may go, how big the swap is so the full amount
+ * pays when the needed coin is short (and which a ticket opens on), how much of it may go, how big the swap is so the full amount
  * lands, and the words for each answer. Surfaces quote and send with their own trade paths.
  *
  * The rules: SUI first, then USDC, then the largest balance in dollars, ties by coin type. One coin
@@ -14,7 +14,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { compareExact, exactAtoms, groupedExact, qtyExact, ZERO_EXACT, type Exact } from "@blast/core/web/exact-amount.ts";
 
-import { amountWith, SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "./coin-model";
+import { amountWith, PUBLIC_BASE_COINS, SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "./coin-model";
 
 /** The coin a payment needs, and how much of it must land. `usd` is that amount in dollars, null without a price. */
 export type PayNeed = Readonly<{ coinType: string; symbol: string; decimals: number; atoms: bigint; usd: number | null }>;
@@ -104,34 +104,82 @@ function routeRank(coin: WalletCoinView): number {
 }
 
 /**
- * The wallet coins that may pay for `need`, in the order they are tried: SUI, USDC, then the
- * largest dollar value, ties by coin type. Each needs a trade route, a fresh price, and enough
- * spendable atoms for the estimate grown by `bufferBps` (slippage and fees). Estimates only rank;
- * the quote's own `amount_in` is checked again before anything is sent.
+ * The wallet coins, other than `needType`, that have something to pay with, in the routing order:
+ * SUI with a spendable amount above its gas reserve (no price needed), USDC, then priced coins by
+ * dollar value, largest first, ties by coin type. Each coin type once (its first holding listed);
+ * untradable coins never.
+ */
+export function payOrder(coins: readonly WalletCoinView[], needType: string): WalletCoinView[] {
+  const seen = new Set<string>();
+  const order: Readonly<{ coin: WalletCoinView; type: string }>[] = [];
+  for (const coin of coins) {
+    let type: string;
+    try {
+      type = normalizeStructTag(coin.coinType);
+    } catch {
+      continue;
+    }
+    if (seen.has(type) || sameCoinType(type, needType) || !canTrade(coin) || coin.atoms <= 0n) continue;
+    seen.add(type);
+    if (spendableAtoms(coin) <= 0n) continue;
+    if (routeRank(coin) === 2 && !(coin.price !== null && coin.price > 0)) continue;
+    order.push({ coin, type });
+  }
+  return order
+    .sort((a, b) => routeRank(a.coin) - routeRank(b.coin) || (b.coin.value ?? 0) - (a.coin.value ?? 0) || (a.type < b.type ? -1 : 1))
+    .map(entry => entry.coin);
+}
+
+/**
+ * The wallet coins that may pay for `need`, in the order they are tried (`payOrder`). Each needs a
+ * fresh price and enough spendable atoms for the estimate grown by `bufferBps` (slippage and
+ * fees). Estimates only rank; the quote's own `amount_in` is checked again before anything is sent.
  */
 export function routeCandidates(coins: readonly WalletCoinView[], need: PayNeed, bufferBps: number, spentSui = 0n): RouteCandidate[] {
   if (need.usd === null) return [];
   const usd = need.usd;
-  const seen = new Set<string>();
   const candidates: RouteCandidate[] = [];
-  for (const coin of coins) {
-    let key: string;
-    try {
-      key = normalizeStructTag(coin.coinType);
-    } catch {
-      continue;
-    }
-    if (seen.has(key) || sameCoinType(key, need.coinType) || !canTrade(coin) || coin.atoms <= 0n) continue;
-    seen.add(key);
+  for (const coin of payOrder(coins, need.coinType)) {
     const atoms = payAtoms(usd, coin.price, coin.decimals);
     if (atoms === null) continue;
     const estimateAtoms = grossUp(atoms, bufferBps, 0);
     if (estimateAtoms <= spendableAtoms(coin, spentSui)) candidates.push({ coin, estimateAtoms });
   }
-  return candidates.sort((a, b) => routeRank(a.coin) - routeRank(b.coin)
-    || (b.coin.value ?? 0) - (a.coin.value ?? 0)
-    || (normalizeStructTag(a.coin.coinType) < normalizeStructTag(b.coin.coinType) ? -1 : 1));
+  return candidates;
 }
+
+/** The first coin of `payOrder`, or null when no wallet coin can pay. */
+export function firstPayCoin(coins: readonly WalletCoinView[], needType: string): WalletCoinView | null {
+  return payOrder(coins, needType)[0] ?? null;
+}
+/**
+ * A ticket's default pay coin: `undefined` while it cannot be decided yet (the needed coin's
+ * spendable amount or the wallet's coins are still being read), null to pay with the needed coin
+ * itself (it has something to spend, or nothing else can pay), else the coin to route from.
+ * `needSpendable` is what the ticket may spend of the needed coin, its own reserves already off.
+ */
+export function defaultPayCoin(needType: string, needSpendable: bigint | null, coins: readonly WalletCoinView[] | null): WalletCoinView | null | undefined {
+  if (needSpendable === null) return undefined;
+  if (needSpendable > 0n) return null;
+  if (coins === null) return undefined;
+  return firstPayCoin(coins, needType);
+}
+
+/** The first base coin that is not the traded coin (USDC; SUI on a USDC panel): a direct swap's pay coin before the routing rule can apply. */
+export function baseSwapCoin(tradedType: string): WalletCoinView {
+  return PUBLIC_BASE_COINS.find(coin => !sameCoinType(coin.coinType, tradedType)) ?? PUBLIC_BASE_COINS[0]!;
+}
+
+/** The coin a direct swap pays with before the person picks one: the routing order's first wallet coin, else `baseSwapCoin`. */
+export function swapPayDefault(coins: readonly WalletCoinView[], tradedType: string): WalletCoinView {
+  return firstPayCoin(coins, tradedType) ?? baseSwapCoin(tradedType);
+}
+
+/** A wallet coin by its wallet key (`sui`, `usdc`, or a coin type), as Home's ⚡ names it in `TradeAction.payKey`. */
+export function payKeyCoin(coins: readonly WalletCoinView[], key: string): WalletCoinView | null {
+  return coins.find(coin => coin.key === key) ?? coins.find(coin => sameCoinType(coin.coinType, key)) ?? null;
+}
+
 
 /**
  * The single coin that could route the most dollars toward `needType`, for the refusal's "Most:":
@@ -174,6 +222,15 @@ type Amount = Readonly<{ atoms: bigint; decimals: number; symbol: string }>;
 /** Both sides of a routed payment: `12.4 USDC → 5 SUI`. */
 export function routedPaidText(paid: Amount, landed: Amount): string {
   return `${amountWithSymbol(paid.atoms, paid.decimals, paid.symbol)} → ${amountWithSymbol(landed.atoms, landed.decimals, landed.symbol)}`;
+}
+
+/**
+ * Why a SUI payment falls short when part of the balance stays for gas: what may pay and what
+ * stays, e.g. `Not enough SUI: up to 0.98 SUI can pay, 0.02 SUI stays for gas.`
+ */
+export function reserveShortText(coin: Readonly<{ symbol: string; decimals: number }>, balance: bigint, spendable: bigint): string {
+  const kept = balance > spendable ? balance - spendable : 0n;
+  return `Not enough ${coin.symbol}: up to ${amountWithSymbol(spendable, coin.decimals, coin.symbol)} can pay, ${amountWithSymbol(kept, coin.decimals, coin.symbol)} stays for gas.`;
 }
 
 /** No single coin covers the payment: what it needed, and the most one coin could give. */

@@ -22,6 +22,14 @@ test("a bolt that cannot buy says what the wallet holds", () => {
     "You have 0.09 USDC, this buy needs 5");
 });
 
+test("a bolt short of its coin that may pay with another coin says so, and what the wallet holds", () => {
+  assert.equal(phoneLabel({ amount: "5", coin: "SUI", enough: false, routes: true, held: "0.40", signs: true }, "Dune"),
+    "Quick buy 5 SUI of Dune, paid with another coin. You have 0.40 SUI.");
+  assert.equal(desktopLabel({ amount: "5", coin: "SUI", enough: false, routes: true, held: "0.40", signs: true }, "Dune"),
+    "Quick buy 5 SUI of Dune, paid with another coin. You have 0.40 SUI");
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false, routes: true, signs: true }, false), { say: "Buy 5 SUI in one tap, paid with another coin" });
+});
+
 test("without a balance read it says only that the wallet is short", () => {
   assert.equal(phoneLabel({ amount: "5", coin: "USDC", enough: false, held: null, signs: true }, "Stone Cut"),
     "Not enough USDC to quick buy 5 USDC of Stone Cut. Change amount");
