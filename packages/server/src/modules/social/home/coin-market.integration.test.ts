@@ -428,8 +428,8 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
     // Kai: named in the feed, two wallets, portfolio not shared. Each wallet is its own unnamed holder with its own
     // figures; no answer sums them, names them or carries his why.
     const kai = { id: uuid(3), a: hex("aa04"), b: hex("aa05") };
-    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at)
-      VALUES ($1, $2, 'kai', 'Name kai', 'x-kai', 'kai', 'public', $3, $3)`, [kai.id, did("kai"), new Date(now - 400 * DAY).toISOString()]);
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, portfolio_public, sharing_since, onboarded_at)
+      VALUES ($1, $2, 'kai', 'Name kai', 'x-kai', 'kai', 'public', false, $3, $3)`, [kai.id, did("kai"), new Date(now - 400 * DAY).toISOString()]);
     for (const wallet of [kai.a, kai.b]) {
       await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, kai.id, new Date(now - 400 * DAY).toISOString()]);
     }
