@@ -21,7 +21,7 @@ import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { startHomePublisher } from "./home-publisher.ts";
+import { startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -98,6 +98,7 @@ export function startBackend() {
       );
       yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
       yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
+      yield* startTraderPnlPublisher(redis, config.namespace, config.homeTraderPnlEnabled);
       const refresh = walletRefreshPass(config.runtime);
       if (refresh) {
         yield* Effect.promise(() =>

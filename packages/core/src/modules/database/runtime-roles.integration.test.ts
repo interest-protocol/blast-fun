@@ -190,6 +190,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_smart_positions: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_smart_trades: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT", "blast_web:SELECT"],
   social_smart_progress: ["blast_replica:SELECT", "blast_web:SELECT"],
+  // 0215: the leaderboard refresher (an API process) keeps each account's last complete figure.
+  social_trader_pnl: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   social_worker_state: ["blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_wallet_owners: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
   social_feed_entries: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],

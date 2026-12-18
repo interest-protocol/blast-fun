@@ -208,6 +208,8 @@ export const TABLE_OWNERSHIP = {
     "social_smart_positions",
     "social_smart_trades",
     "social_smart_progress",
+    // 0215: each account's last complete all-time PnL, the leaderboard's ranking.
+    "social_trader_pnl",
     "social_wallet_balance_requests",
     // 0058 (UI-08 sign-in): wallet sign-in sessions.
     "social_wallet_sessions",

@@ -47,6 +47,7 @@ import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.t
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
+import { createTraderPnlRefresher, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -158,6 +159,8 @@ type Fixture = Readonly<{
   holders(query: string): Promise<Response>;
   discussion(query: string): Promise<Response>;
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
+  /** The leaderboard's refresher over the fixture's databases, as the leased API process runs it. */
+  traderPnl(now: () => number): TraderPnlRefresher;
   following(callsign: string | null, body: unknown, query?: string): Promise<Response>;
   ids: Readonly<{ mayaBuy1: string; leoSell: string; cyQuietBuy: string }>;
   discoverInstance(overrides: Partial<SocialHomeRouteDependencies>): Fixture["discover"];
@@ -367,6 +370,13 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       holders: (query) => all.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       discussion: (query) => all.DISCUSSION(get(`/api/social/home/discussion${query}`), testClient()),
       traders: (query = "", options = {}) => (options.trades === false ? hidden : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      traderPnl: (clock) => createTraderPnlRefresher({
+        replica: () => replica,
+        primary: () => autocommitReader(webPool, "social"),
+        write: (operation) => withTransaction(webPool, (tx) => operation(tx.forModule("social"))),
+        wallets: accounts,
+        now: clock,
+      }),
       following: (callsign, body, query = "") => all.FOLLOWING(new Request(`${ORIGIN}/api/social/me/home/following${query}`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) },
@@ -1588,6 +1598,106 @@ test("Traders: the window's most recently active named accounts are the candidat
     for (const bad of ["?page=0", "?limit=51", "?search=a&search=b"]) assert.equal((await traders(bad)).status, 400);
     console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
+
+test("Traders: every account with history ranks all-time from its last complete figure; none drop when a figure can't be computed; closed accounts leave", { skip }, () =>
+  withFixture(async ({ admin, traders, traderPnl, now }) => {
+    // 121 named accounts, each a verified $1 buy held at cost; quiet120's was two days ago (outside every window).
+    const accounts = Array.from({ length: 121 }, (_, i) => ({ account_id: uuid(3000 + i), callsign: `alltime${String(i).padStart(3, "0")}`, display_name: `All Time ${i}`, wallet: hex((30000 + i).toString(16)) }));
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      SELECT account_id::uuid, 'did:privy:' || callsign, callsign, display_name, 'x-' || callsign, 'x' || callsign, 'public', to_timestamp($2 / 1000.0), to_timestamp($2 / 1000.0), true
+      FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, callsign text, display_name text)`, [JSON.stringify(accounts), now - 3 * DAY]);
+    await admin.query(`INSERT INTO social_account_wallets (account_id, address, verified_at)
+      SELECT account_id::uuid, wallet, to_timestamp($2 / 1000.0) FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, wallet text)`, [JSON.stringify(accounts), now - 3 * DAY]);
+    await admin.query(`INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms)
+      SELECT wallet, $2 FROM jsonb_to_recordset($1::jsonb) AS r(wallet text)`, [JSON.stringify(accounts), now]);
+    await seedChainRead(admin, {
+      activity: accounts.map(({ wallet }, i) => buy(wallet, QUIET, 1, i === 120 ? now - 2 * DAY : now - 2 * HOUR - i * 1000)),
+      coin_balances: accounts.map(({ wallet }) => ({ coin_type: coinOf(P.quiet, "QUIET"), owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
+      prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+
+    let clock = now;
+    const refresher = traderPnl(() => clock);
+    const first = await refresher.tick();
+    assert.equal(first.stale_left, 0, "one tick reaches every listable account");
+    assert.ok(first.ranked >= 122, JSON.stringify(first));
+
+    const start = performance.now();
+    const top = await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    const storedMs = performance.now() - start;
+    // All-time and uncapped: past the old 100-candidate cap, and outside the window, every one is listed.
+    assert.equal(top.global_total, top.total);
+    assert.ok(top.global_total >= 122, String(top.global_total));
+    for (const search of ["@alltime099", "@alltime120", "@maya"]) {
+      const page = await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual([page.total, page.global_total, keysOf(page.traders)], [1, top.global_total, [`c:${search.slice(1)}`]], search);
+      assert.equal(page.traders[0]!.pnl_as_of_ms, now);
+    }
+    // The window only scopes row details: the hour's board ranks the same accounts.
+    const hour = await ok<HomeTradersPage>(await traders("?window=1h&limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([hour.window, hour.global_total], ["1h", top.global_total]);
+    // Equal figures share a rank and keep one stable order across pages.
+    const zero = top.traders.filter((row) => row.portfolio.pnl_usd === "0.00");
+    assert.ok(zero.length > 1 && zero.every((row) => row.rank === zero[0]!.rank));
+    const pages = [];
+    for (let page = 1; page <= Math.ceil(top.global_total / 50); page += 1) pages.push(...(await ok<HomeTradersPage>(await traders(`?limit=50&page=${page}`), "home-traders-page", "public, s-maxage=10")).traders);
+    assert.equal(new Set(keysOf(pages)).size, top.global_total);
+    // Search by wallet is literal and case-insensitive.
+    const byWallet = await ok<HomeTradersPage>(await traders(`?search=${accounts[42]!.wallet.toUpperCase()}`), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(keysOf(byWallet.traders), ["c:alltime042"]);
+
+    // A wallet stops syncing: its figure can't be computed now, so the account keeps its last one and its time.
+    await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [accounts[7]!.wallet]);
+    // Thirty seconds on: inside the price bound, so the other accounts' figures are computed again.
+    clock = now + 30_000;
+    const second = await refresher.tick();
+    assert.ok(second.kept >= 1, JSON.stringify(second));
+    const kept = await ok<HomeTradersPage>(await traders("?search=@alltime007"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([kept.total, kept.traders[0]?.portfolio.pnl_usd, kept.traders[0]?.pnl_as_of_ms], [1, "0.00", now]);
+    const fresh = await ok<HomeTradersPage>(await traders("?search=@alltime008"), "home-traders-page", "public, s-maxage=10");
+    assert.equal(fresh.traders[0]?.pnl_as_of_ms, now + 30_000);
+
+    // A closed account (0171: private) leaves the board on the next read, without waiting for a tick.
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accounts[9]!.account_id]);
+    const closed = await ok<HomeTradersPage>(await traders("?search=@alltime009"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([closed.total, closed.global_total], [0, top.global_total - 1]);
+    const past = await ok<HomeTradersPage>(await traders("?limit=50&page=99"), "home-traders-page", "public, s-maxage=10");
+    assert.equal(past.page, Math.ceil((top.global_total - 1) / 50));
+    console.log(`Traders leaderboard from stored figures, ${top.global_total} accounts: page read ${Math.round(storedMs)}ms; first tick priced ${first.priced} in ${first.elapsed_ms}ms (local disposable PostgreSQL)`);
+  }));
+
+test("Traders: the stored ranking serves a 5,000-account board's pages and searches inside its latency budget", { skip }, () =>
+  withFixture(async ({ admin, traders, now }) => {
+    const count = 5_000;
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'did:privy:load' || n, 'load' || n, 'Load ' || n, 'x-load' || n, 'xload' || n,
+        'public', now(), now(), true FROM generate_series(1, $1::int) n`, [count]);
+    await admin.query(`INSERT INTO social_account_wallets (account_id, address, verified_at)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(900000 + n), 64, '0'), now() FROM generate_series(1, $1::int) n`, [count]);
+    // Figures from -$2,500 to +$2,500 in $1 steps, every tenth one tied with its neighbour.
+    await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'ranked', (n - $1::int / 2 - (CASE WHEN n % 10 = 0 THEN 1 ELSE 0 END))::numeric, '10.00', '[]', 0,
+        md5('0x' || lpad(to_hex(900000 + n), 64, '0')), $2::bigint, $2::bigint FROM generate_series(1, $1::int) n`, [count, now]);
+    const timings: number[] = [];
+    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77", `?search=${(900000 + 1234).toString(16)}`];
+    let first: HomeTradersPage | undefined;
+    for (let round = 0; round < 10; round += 1) {
+      for (const query of queries) {
+        const start = performance.now();
+        const page = await ok<HomeTradersPage>(await traders(query), "home-traders-page", "public, s-maxage=10");
+        timings.push(performance.now() - start);
+        first ??= page;
+      }
+    }
+    assert.ok(first!.global_total >= count, String(first!.global_total));
+    assert.equal(first!.traders[0]!.rank, 1);
+    const sorted = [...timings].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
+    const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+    console.log(`Traders leaderboard, ${count} stored accounts, ${timings.length} reads (pages and searches): p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms (route, local disposable PostgreSQL)`);
+    assert.ok(p95 < 500, `p95 ${p95}ms`);
+  }));
 
 test("The thread: participants grouped, mixed directions visible, the events beneath, keyset pages without repeats", { skip }, () =>
   withFixture(async ({ admin, thread }) => {

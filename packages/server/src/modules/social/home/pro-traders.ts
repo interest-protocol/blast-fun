@@ -116,7 +116,7 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
  * missing or a day old. Never throws and never
  * holds the leaderboard's answer.
  */
-export async function noteLeaderboard(profitableAccountIds: readonly string[], nowMs: number): Promise<void> {
+export async function noteLeaderboard(profitable: readonly string[] | (() => Promise<readonly string[]>), nowMs: number): Promise<void> {
   try {
     // Read the store first, so a fresh process never overwrites a fresh shared set.
     const current = await currentSet(nowMs, true);
@@ -127,7 +127,8 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
       if (!held.published && held.store) { await held.store.put(current, true); held.published = true; }
       return;
     }
-    const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
+    // A reader is called only when the set is due, so the stored ranking is read about once a day.
+    const accountIds = (typeof profitable === "function" ? await profitable() : profitable).slice(0, PRO_TRADERS);
     if (accountIds.length === 0) return;
     const set: ProSet = { takenMs: nowMs, accountIds };
     held.held = set;
