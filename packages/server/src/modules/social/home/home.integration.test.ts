@@ -2181,6 +2181,11 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     // Its holders list (the coin page's Holders panel) has the same holders and shares, not a 404.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["3000000000", 2_000], ["1500000000", 1_000]]);
+    // Until the reader may read the services view (today in production), the reads are as before: the treasury counts.
+    await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
+    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(unlisted.holders.map((holder) => holder.balance), ["4500000000", "3000000000", "1500000000", "1000000000"]);
+    await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
     const launchedOf = (coinType: string) => page.coins.find((coin) => coin.coin_type === coinType)?.launched_ms;
