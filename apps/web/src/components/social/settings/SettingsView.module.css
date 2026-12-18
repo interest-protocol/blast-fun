@@ -37,6 +37,8 @@
 /* Wallets: a tonal tile, identity and adjacent wallet actions. */
 .row.wallet { justify-content: flex-start; gap: 0.875rem; }
 .row.wallet .text { padding-block: 0.5rem; }
+/* The address copies itself: it keeps its own width, so the tooltip sits over it and the row's empty space stays inert. */
+.row.wallet .text > [data-copy-value] { align-self: flex-start; }
 .walletActions { display: flex; align-items: center; gap: 0.25rem; flex: none; }
 .walletActions > button { min-height: 44px; min-width: 44px; }
 .walletIcon { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--r-button); display: grid; place-items: center; background: var(--chip); color: var(--muted); }
