@@ -25,7 +25,8 @@ import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reserva
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { createBluefinOptions, createCetusTiers, createNode } from "@blast/server/modules/social/create/runtime.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import { readPublishedLaunch, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { planFence, readPublishedLaunch, resolveSupersededPlan, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { sweepSupersededPlans } from "./superseded.ts";
 import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
@@ -101,7 +102,7 @@ export async function launchPageContext(params: URLSearchParams): Promise<Launch
 export const confirmedLaunchPublication: ReadPublishedLaunch = (saved, signal) => {
   const client = createNode();
   if (!client) throw new LaunchStepError("launch_node_unconfigured");
-  return withNamedSuiErrors(readPublishedLaunch(client, saved, signal));
+  return withNamedSuiErrors(readPublishedLaunch(client, { digest: saved.digest, launchpadOriginalPackageId: saved.plan.launchpad_original_package_id }, signal));
 };
 
 async function missingPublicationStatus(client: NonNullable<ReturnType<typeof createNode>>, saved: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted: boolean): Promise<"failed" | "pending"> {
@@ -110,7 +111,7 @@ async function missingPublicationStatus(client: NonNullable<ReturnType<typeof cr
     const expired = await withTransaction(primaryPool(), (transaction) => expireUnsubmittedCreation(transaction.forModule("presale-sponsor"), { reservationId: sponsorship.reservation_id, privyDid: accountKey, sender: creator }, revokeUnsubmitted ? null : new Date()), { label: "social.launch_expire" });
     if (expired) return "failed";
   }
-  if (!sponsorship && await withNamedSuiErrors(walletPlanFailed(client, saved))) return "failed";
+  if (!sponsorship && await withNamedSuiErrors(walletPlanFailed(client, { digest: saved.digest, fence: planFence(saved.plan.steps[0].transaction) }))) return "failed";
   return "pending";
 }
 
@@ -250,4 +251,17 @@ export async function recoverLaunchPayments() {
   await recoverPrepayments({
     transaction: (run, options) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social"), tx), options),
   }, publisher, deployment, canPublish);
+}
+
+/**
+ * The superseded-digest sweep (`superseded.ts`): whenever a deployment and a
+ * node exist, settles due rows of `social_launch_superseded_plans` as landed or
+ * void. Record-only: nothing is attached to a draft.
+ */
+export async function recoverSupersededPlans() {
+  const client = createNode();
+  if (!client || !launchDeployment()) return;
+  await sweepSupersededPlans({
+    transaction: (run, options) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social"), tx), options),
+  }, (row, signal) => withNamedSuiErrors(resolveSupersededPlan(client, row, signal)));
 }
