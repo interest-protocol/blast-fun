@@ -190,15 +190,19 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   const pnl = { ...PROFILE_PNL, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...PROFILE_PNL.assets, unvalued] };
   const screen = (period: NonNullable<ProfileScreenData["period"]>) => at(<ProfileScreen data={{ ...OWN, pnl: { status: "ready", value: pnl }, period }}
     nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
-  const all = text(screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} }));
+  const allHtml = screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} });
+  const all = text(allHtml);
   assert.match(all, /≈\u00a0−\$170\.00Realized −\$130\.00 · Unrealized −\$40\.00Skips QSUI/);
+  // Owner rule: a shown total always has its card, which carries the same figure and names what it skips.
+  assert.match(allHtml, />PnL card</);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = text(screen({ range: "1w", result: { status: "ready", value: week }, setRange: () => {}, retry: () => {} }));
   assert.match(empty, /PnL · 7 days.*No 7-day total: Blast can’t value every trade in this range\./);
-  assert.doesNotMatch(empty, /Skips|≈|170\.00/);
+  assert.doesNotMatch(empty, /Skips|≈|170\.00|PnL card/, "no total, no card");
   const estimate = { total_usd: "4.20", realized_usd: "5.00", unrealized_change_usd: "-0.80", excluded: ["QSUI"] };
   const approx = text(screen({ range: "1w", result: { status: "ready", value: { ...week, estimate } }, setRange: () => {}, retry: () => {} }));
   assert.match(approx, /PnL · 7 days.*≈\u00a0\+\$4\.20Realized \+\$5\.00 · Change in unrealized −\$0\.80Skips QSUI/);
+  assert.match(approx, /PnL card/);
   assert.doesNotMatch(approx, /No 7-day total/);
 });
 

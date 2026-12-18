@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { canCreatePnlCard } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { canCreatePnlCard, cardSkipNote, skipNote } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { pnlCardDescription, pnlCardPng, pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
@@ -12,6 +12,19 @@ test("portfolio artwork uses the actual signed result and the supplied valuation
   assert.doesNotMatch(svg, />BUY<|>SELL</);
   assert.throws(() => pnlCardSvg({ ...card, figures: { ...card.figures, total_usd: null } }), /incomplete/);
   assert.equal(canCreatePnlCard({ ...card.figures, realized_usd: null }), false);
+});
+
+test("a total that skips coins keeps its card: the same figure, read as approximate, with the coins it leaves out", () => {
+  assert.equal(skipNote(["BCAT", "NPCS", "A", "B", "C", "D"]), "Skips BCAT, NPCS and 4 more");
+  assert.equal(skipNote(["QSUI"]), "Skips QSUI");
+  assert.equal(skipNote([]), "Approximate");
+  assert.equal(cardSkipNote(["BCAT", "NPCS", "A", "B", "C", "D"]), "Skips BCAT, NPCS and 4 more");
+  assert.equal(cardSkipNote(["ABCDEFGHIJKLMNOP", "QRSTUVWXYZABCDEF", "A"]), "Skips 3 coins", "two long tickers would run into the chart tag");
+  const svg = pnlCardSvg({ ...card, note: "Skips BCAT, NPCS and 4 more" });
+  assert.equal(svg.split(">≈\u00a0−$170.00</text>").length, 2);
+  assert.match(svg, /fill="#B5B5BF">Skips BCAT, NPCS and 4 more<\/text>/);
+  assert.match(pnlCardDescription({ ...card, note: "Skips QSUI" }), /PnL since launch ≈\u00a0−\$170\.00\. Skips QSUI\.$/);
+  assert.doesNotMatch(pnlCardSvg(card), /Skips|≈/);
 });
 
 test("a known dollar result stands alone when return on cost is unavailable", () => {
