@@ -1,9 +1,10 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
-import { launchOwnSui, launchQuote, toAtomic, type LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchOwnSui, launchQuote, toAtomic, type LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { INITIAL_LAUNCH_GAS_RESERVE_MIST, launchPostQuantumTermsSchema, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { roundedShortfall } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { walletCoinViews } from "../coins/coin-model";
@@ -12,7 +13,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
-import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
+import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
 import { amountsPending, issuesOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
@@ -63,10 +64,33 @@ export function quotePayCoin(costs: NonNullable<Costs>): PayCoin {
 
 /**
  * Whether a short payment may be paid from another coin: only from the account's Blast wallet,
- * and never on the post-quantum path. Every other launch keeps "Add X SUI to continue".
+ * never on the post-quantum path, and never with creator fees going to an X account (the server
+ * needs that launch's digest, so it refuses a swap, `wallet_fee_needs_digest`). Every other launch
+ * keeps "Add X SUI to continue".
  */
 export function launchRoutes(state: LaunchState): boolean {
-  return state.walletSigner === "privy" && !selectedPostQuantum(state);
+  const toX = launchCreatorFeeRecipient(state.draft).kind === "x" || (state.stored ? launchCreatorFeeRecipient(state.stored.draft).kind === "x" : false);
+  return state.walletSigner === "privy" && !selectedPostQuantum(state) && !toX;
+}
+
+/**
+ * The plan a press holds its fresh quotes to: the one the last press used, until "Review again"
+ * clears it, else the card's review. Null when nothing is swapped.
+ */
+export function reviewedRouteOf(state: LaunchState, routed: LaunchPayPlan | null): LaunchPayPlan | null {
+  if (selectedPostQuantum(state)) return null;
+  return state.pressedRoute ?? (routed?.routes.length ? routed : null);
+}
+
+/** Whether a launch under way is quoted now over 3% dearer than its press: the creator reviews again. */
+export function pressedDrift(state: LaunchState, plan: LaunchPayPlan): boolean {
+  return Boolean(state.publishing && state.pressedRoute && reviewedDrift(plan, state.pressedRoute));
+}
+
+/** A card refusal: its words without "Nothing was sent." (nothing was pressed), with a code line. */
+export function cardRefusal(result: LaunchPayRefusal): LaunchPayRefusal {
+  const code = result.action === "fund" ? "insufficient_balance" : result.action === "retry" ? "service_unavailable" : "price_moved";
+  return { ...result, refusal: diagnosticMessage(result.refusal.replace(/ Nothing was sent\./g, ""), { code }) };
 }
 
 /** What a review's plan was made for: the wallet, the amounts, and the exact balances of the coins they need. */
@@ -153,7 +177,7 @@ export function useLaunchPayment(state: LaunchState, issues: readonly LaunchIssu
 /** How long the review waits for amounts and balances to settle before it quotes. */
 const PLAN_DEBOUNCE_MS = 400;
 const noToken = async () => null;
-const QUOTE_FAILED: LaunchPayRefusal = { refusal: "Couldn’t get a swap quote. Nothing was sent.", action: "retry" };
+const QUOTE_FAILED: LaunchPayRefusal = { refusal: "Couldn’t get a swap quote.", action: "retry" };
 
 /**
  * The review's plan for a Blast wallet short of a payment: the full wallet read (every coin, with
@@ -164,7 +188,9 @@ const QUOTE_FAILED: LaunchPayRefusal = { refusal: "Couldn’t get a swap quote. 
 function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, check: boolean) {
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  const wanted = check && launchRoutes(state) && directShortfall(state, costs, available, other) !== null;
+  // A launch on its way holds the quotes its press made; the card quotes again only once it stops.
+  const pressing = state.sheetOpen && !state.publishError;
+  const wanted = check && !pressing && launchRoutes(state) && directShortfall(state, costs, available, other) !== null;
   const base = wanted ? payRouteBase(state, costs, available, other) : null;
   const { getAccessToken } = useSocialViewer();
   const client = useAppQueryClient();
@@ -188,7 +214,12 @@ function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBala
     launchStore.set({ payRoute: { base, key, status: "loading" } });
     const timer = setTimeout(() => {
       const { costs, coins, available, other, quoteUsd, getAccessToken, state } = latest.current;
-      if (!costs || !coins || available === null || !state.rules || !getAccessToken) return;
+      if (!costs || !coins || available === null || !state.rules || !getAccessToken) {
+        // Nothing to quote with yet: a refusal the creator can retry, never a plan left loading.
+        if (inflight.current?.key === key) inflight.current = null;
+        if (launchStore.get().payRoute?.key === key) launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(QUOTE_FAILED) } });
+        return;
+      }
       const quoteCoin = quotePayCoin(costs);
       const read: TradeQuoteRead = tradeQuoteReader((body, signal) => requestTradeQuote({ getAccessToken, signal }, body));
       void planLaunchPay({
@@ -198,7 +229,12 @@ function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBala
       }).catch((): LaunchPayRefusal => QUOTE_FAILED).then((result) => {
         if (controller.signal.aborted || launchStore.get().payRoute?.key !== key) return;
         if (inflight.current?.key === key) inflight.current = null;
-        launchStore.set({ payRoute: "plan" in result ? { base, key, status: "ready", plan: result.plan } : { base, key, status: "refused", ...result } });
+        if (!("plan" in result)) {
+          launchStore.set({ payRoute: { base, key, status: "refused", ...cardRefusal(result) } });
+          return;
+        }
+        // A resumed launch quoted over 3% off its press goes back to the figures before it goes on.
+        launchStore.set({ payRoute: { base, key, status: "ready", plan: result.plan }, ...(pressedDrift(launchStore.get(), result.plan) ? { reviewAgain: true } : {}) });
       });
     }, PLAN_DEBOUNCE_MS);
     inflight.current = {

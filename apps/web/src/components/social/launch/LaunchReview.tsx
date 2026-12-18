@@ -297,6 +297,12 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
+  const reviewAgain = Boolean(state.reviewAgain && state.publishError);
+  // Back to the card for new figures: the press's plan is let go, and the card quotes again.
+  const reviewFigures = () => {
+    if (running) return;
+    launchStore.set({ sheetOpen: false, reviewAgain: false, pressedRoute: undefined, payRoute: undefined });
+  };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
@@ -306,8 +312,8 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
       <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
         // Figures that moved go back to the card, which quotes them again, before the same step resumes.
-        reviewAgain={Boolean(state.reviewAgain && state.publishError)}
-        onLaunch={state.saveConflict || (state.reviewAgain && state.publishError) ? close : state.selfAddress ? onLaunch : undefined}
+        reviewAgain={reviewAgain}
+        onLaunch={sheetAction(state, reviewAgain, close, reviewFigures, onLaunch)}
         // Not widened to "cannot proceed": inside an open sheet
         // `canStartAnotherLaunchDraft` already requires a failure
         // (`!sheetOpen || publishError !== null`), so the two conditions pick
@@ -380,6 +386,13 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
   </div>;
+}
+
+/** What the paused sheet's button does: close for a save conflict, back to new figures, or resume. */
+function sheetAction(state: LaunchState, reviewAgain: boolean, close: () => void, reviewFigures: () => void, onLaunch: () => void): (() => void) | undefined {
+  if (state.saveConflict) return close;
+  if (reviewAgain) return reviewFigures;
+  return state.selfAddress ? onLaunch : undefined;
 }
 
 /** The paused sheet's action: back to the draft, back to new figures, a gas recheck, or resume. */

@@ -111,5 +111,35 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   await show({ walletSigner: "privy" });
   await planned();
   assert.equal(button().textContent, "Add funds");
-  assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Nothing was sent\. Add 50 USDC to continue\./);
+  // Nothing was pressed, so the card never says "Nothing was sent"; its code line names the refusal.
+  assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Add 50 USDC to continue\./);
+  assert.match(container.textContent!, /Code: insufficient_balance\./);
+  assert.doesNotMatch(container.textContent!, /Nothing was sent/);
+
+  // Creator fees to an X account: the server needs that launch's digest and refuses a swap, so the card keeps today's way.
+  sui = 30_000_000_000n;
+  client.clear();
+  const asked = quotes.length;
+  await show({ walletSigner: "privy", draft: { ...draft, creator_fee_recipient: "@alice" } });
+  assert.equal(button().textContent, "Add funds");
+  assert.match(container.textContent!, /Add 50 USDC to continue/);
+  assert.equal(quotes.length, asked, "no quote for a launch the server would refuse");
+
+  // While a press is on its way the card holds its quotes.
+  await show({ walletSigner: "privy", sheetOpen: true, publishError: null });
+  assert.equal(launchStore.get().payRoute, undefined);
+  assert.equal(quotes.length, asked);
+
+  // A paused launch whose fresh quote is over 3% dearer than its press goes back to the figures.
+  const pressed = {
+    fee: "none" as const, firstBuy: "routed" as const, spentSui: 19_000_000_000n,
+    routes: [{ leg: "first_buy" as const, field: "first_buy_quote_id" as const, pay: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, amountIn: 19_000_000_000n,
+      lands: { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 }, need: 50_000_000n, minOut: 50_000_000n, quoteId: "q1.pressed_quote_aaaaaa", expiresAtMs: 1 }],
+  };
+  await show({ walletSigner: "privy", publishing: true, pressedRoute: pressed, publishError: "Launching was cancelled in your wallet." });
+  await planned();
+  assert.equal(launchStore.get().reviewAgain, true);
+  await show({ walletSigner: "privy", publishing: true, pressedRoute: { ...pressed, routes: [{ ...pressed.routes[0]!, amountIn: 20_000_000_000n }] }, publishError: "Launching was cancelled in your wallet." });
+  await planned();
+  assert.notEqual(launchStore.get().reviewAgain, true, "within 3% of the press, it resumes as pressed");
 });

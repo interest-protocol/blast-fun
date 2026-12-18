@@ -1,5 +1,5 @@
 import type { LaunchFundingError } from "./launch-funding.ts";
-import type { LaunchPayRoute } from "./launch-pay-plan.ts";
+import type { LaunchPayPlan, LaunchPayRoute } from "./launch-pay-plan.ts";
 import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { afterPanelsOpen } from "./launch-reveal";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
@@ -104,6 +104,8 @@ export type LaunchState = Readonly<{
    * may pay the launch from another coin; `wallet` (a wallet session) and null keep paying directly.
    */
   walletSigner?: "privy" | "wallet" | null;
+  /** The plan a press swapped with: a resumed launch is held to it until "Review again" clears it. */
+  pressedRoute?: LaunchPayPlan;
   /** The reviewed payment of a Blast wallet short of the fee's SUI or the first buy's coin (`launch-pay-plan.ts`). */
   payRoute?: LaunchPayRoute;
   /** The paused launch stopped on figures that moved: its primary action goes back to review them. */

@@ -18,7 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, quotePayCoin, routedStepGas } from "./launch-payment";
+import { currentLaunchPayment, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
 import { LaunchMayExist, LaunchReviewAgain } from "./launch-pay-refusal";
@@ -832,8 +832,11 @@ export function useLaunchDraftEdit(api: Api): () => void {
 // a server draft reconciliation that could replace the creator's edits.
 class PaymentChanged extends Error {}
 
-/** What a stopped routed launch changes on the card. */
-function routedStop(error: unknown): Partial<LaunchState> {
+/** What a stopped routed launch changes on the card (applied last, over the stop's own words). */
+function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
+  const routed = error instanceof LaunchReviewAgain || error instanceof LaunchMayExist;
+  // The server already recorded this launch: that answer wins over a press's own routed refusal.
+  if (routed && reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
   // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
   if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
   // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
@@ -873,7 +876,7 @@ function launchPaymentRouting(input: Readonly<{
       const coins = withExactBalances(walletCoinViews(wallet), [{ coin: SUI_PAY_COIN, atoms: sui }, ...(quoteAtoms === null ? [] : [{ coin: quoteCoin, atoms: quoteAtoms }])]);
       const result = await planLaunchPay({ coins, quoteCoin, fee, buy: costs.buy, gas: routedStepGas(step, costs), read, reviewed, signal: options.signal });
       if ("plan" in result) return result.plan;
-      if (result.action === "review") throw new LaunchReviewAgain(result.refusal);
+      if (result.action === "review") throw new LaunchReviewAgain(result.refusal, { code: "price_moved" });
       throw new PublicError(result.refusal, { code: result.action === "retry" ? "service_unavailable" : "insufficient_balance" });
     },
   };
@@ -919,8 +922,8 @@ async function runLaunch(
   const { own, worker } = payment.costs;
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
-  // The figures the person reviewed: a routed launch is quoted again against them.
-  const reviewedRoute = payment.routed?.routes.length && !postQuantum ? payment.routed : null;
+  // The figures the person reviewed (or the last press used): a routed launch is quoted again against them.
+  const reviewedRoute = reviewedRouteOf(current, payment.routed);
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
@@ -935,6 +938,8 @@ async function runLaunch(
   const routing = reviewedRoute && current.rules
     ? launchPaymentRouting({ reviewed: reviewedRoute, creator: signer.address, costs: payment.costs, fee: BigInt(current.rules.creation_fee), queries, options, reader })
     : undefined;
+  // A resume, after a cancel or a lost answer, is held to this press's figures, not to newer card quotes.
+  if (routing && reviewedRoute && sameDraft()) launchStore.set({ pressedRoute: reviewedRoute });
   return publishWithDraftLock("launch", draftId, signer.address, async () => {
     requireSameDraft();
     return publishLaunch({
@@ -1098,9 +1103,9 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
           deposit: error instanceof LaunchFundingError ? error.deposit : null,
-          ...routedStop(error),
           // A no in the wallet is a calm status, not an alert.
           ...launchStopped(error),
+          ...routedStop(error, Boolean(reconciled)),
         });
       })
       .finally(() => {
