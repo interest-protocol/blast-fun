@@ -262,3 +262,22 @@ test("Home's ⚡ pay key finds its wallet coin by key or coin type", () => {
   assert.equal(payKeyCoin(coins, DEEP)?.symbol, "DEEP");
   assert.equal(payKeyCoin(coins, WAL), null);
 });
+
+test("routeCandidates keeps its pre-payOrder output: dedupe, drops and order, case by case", () => {
+  const MEME: PayNeed = { coinType: "0x1::meme::MEME", symbol: "MEME", decimals: 6, atoms: 1n, usd: 10 };
+  const picks = (coins: readonly WalletCoinView[], need: PayNeed = NEED_USDC) =>
+    routeCandidates(coins, need, 100).map(({ coin: c }) => `${c.symbol}:${c.atoms}`);
+  const cases: ReadonlyArray<readonly [string, readonly WalletCoinView[], PayNeed, readonly string[]]> = [
+    ["a duplicate type: the first holding with atoms is the one considered", [deep(100), deep(5_000)], NEED_USDC, ["DEEP:100000000"]],
+    ["a duplicate whose first holding cannot cover: the type is spent, the second is not tried", [deep(10), deep(5_000)], NEED_USDC, []],
+    ["a zero-balance first duplicate does not spend the type", [deep(0), deep(5_000)], NEED_USDC, ["DEEP:5000000000"]],
+    ["an unpriced first duplicate spends the type", [coin(DEEP, "DEEP", 6, 1_000, null), deep(5_000)], NEED_USDC, []],
+    ["the needed coin never pays itself", [usdc(100), deep(100)], NEED_USDC, ["DEEP:100000000"]],
+    ["short and long SUI types are one type", [coin("0x2::sui::SUI", "SUI", 9, 10, 2.5), sui(20)], MEME, ["SUI:10000000000"]],
+    ["SUI at its reserve has nothing to route", [sui(0.02), usdc(50)], MEME, ["USDC:50000000"]],
+    ["unpriced SUI is ranked first but cannot be sized, so it drops", [coin(SUI_COIN_TYPE, "SUI", 9, 10, null), usdc(50)], MEME, ["USDC:50000000"]],
+    ["a malformed type is skipped", [coin("not a type", "BAD", 6, 1_000, 1), usdc(50)], MEME, ["USDC:50000000"]],
+    ["order: SUI, USDC, then dollar value, then coin type", [wal(2_000), deep(5_000), usdc(50), sui(10), wal(1)], MEME, ["SUI:10000000000", "USDC:50000000", "WAL:2000000000000", "DEEP:5000000000"]],
+  ];
+  for (const [name, coins, need, expected] of cases) assert.deepEqual(picks(coins, need), expected, name);
+});
