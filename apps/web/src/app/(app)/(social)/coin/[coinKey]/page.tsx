@@ -39,6 +39,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { refreshIntervalMs } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { parseCoinRouteKey, readCoinRoute } from "#web/modules/launchpad-coin/read.ts";
+import { coinKeyForName } from "#web/lib/backend-api/coin-name.ts";
 import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coin/share.ts";
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
@@ -80,7 +81,10 @@ const MIGRATION_ACTIONS: CoinActionSlots = {
 };
 
 async function resolveCoinPage(params: Params) {
-  const key = parseCoinRouteKey((await params).coinKey);
+  const raw = (await params).coinKey;
+  // A bought name (`/coin/x69`) is looked up only when the param is not a key.
+  const named = parseCoinRouteKey(raw) ? null : await coinKeyForName(raw);
+  const key = parseCoinRouteKey(named ?? raw);
   return key ? readCoinRoute(key) : { kind: "not-found" } as const;
 }
 

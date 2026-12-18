@@ -22,6 +22,7 @@ export const SOCIAL_HOME_HANDLERS = {
   "social.home.my_trades": (request, { client }) => socialHomeRoutes().MY_TRADES(request, client),
   "social.portfolio": (request, { client }) => socialPortfolioRoute().GET(request, client),
   "social.portfolio.coins": (request, { client }) => socialPortfolioRoute().COINS(request, client),
+  "social.portfolio.position": (request, { client }) => socialPortfolioRoute().POSITION(request, client),
   "social.account.history": (request, { client }) => socialPortfolioRoute().ACTIVITY(request, client),
   "social.portfolio.history": (request, { client }) => socialPortfolioRoute().HISTORY(request, client),
   "social.pnl": (request, { client }) => socialPnlRoutes().GET(request, client),

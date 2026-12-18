@@ -16,6 +16,7 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
+import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -226,7 +227,13 @@ function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>)
   return <span className={cx("sale-meta")}>
     <SaleCreator creator={detail.creator} />
     <CoinTypeTag coinType={detail.presale.sale_token} />
+    {coinNameSlot(saleNameCoin(detail.presale))}
   </span>;
+}
+
+/** A presale's name is keyed by its presale id, the key its page reads, from the first day of the raise. */
+function saleNameCoin(sale: SocialPresaleDetail["presale"]) {
+  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url };
 }
 
 /** The "…" menu also holds the watchlist action on a compact phone header. */
@@ -367,6 +374,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
     <span className={coinStyles.addresses}>
       <SaleCreator creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
+      {coinNameSlot(saleNameCoin(sale))}
     </span>
     <CoinProjectLinks links={links}>
       {editable ? <>

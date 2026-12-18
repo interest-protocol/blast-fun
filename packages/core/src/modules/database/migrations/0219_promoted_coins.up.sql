@@ -12,7 +12,7 @@
 --
 -- `coin_key` is the key Home ranks by: a launch id for a Blast launch, a coin type
 -- for anything else. Never a symbol: one coin is one key.
-CREATE TABLE mission_control_promoted_coin (
+CREATE TABLE IF NOT EXISTS mission_control_promoted_coin (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   coin_key TEXT NOT NULL CHECK (
     length(coin_key) BETWEEN 3 AND 512
@@ -54,19 +54,19 @@ CREATE TABLE mission_control_promoted_coin (
 );
 
 -- One coin cannot hold two spots, and cannot be bought again while it has one.
-CREATE UNIQUE INDEX mission_control_promoted_coin_live
+CREATE UNIQUE INDEX IF NOT EXISTS mission_control_promoted_coin_live
   ON mission_control_promoted_coin (coin_key)
   WHERE state IN ('held', 'paid');
 
 -- The live read: the paid days covering now, earliest payer first (that is the
 -- order the spots are given out in).
-CREATE INDEX mission_control_promoted_coin_window
+CREATE INDEX IF NOT EXISTS mission_control_promoted_coin_window
   ON mission_control_promoted_coin (started_at)
   WHERE state = 'paid';
 
 -- One buyer's open holds, for the per-account cap.
 -- A buyer's own list, and the count of holds they walked away from.
-CREATE INDEX mission_control_promoted_coin_buyer
+CREATE INDEX IF NOT EXISTS mission_control_promoted_coin_buyer
   ON mission_control_promoted_coin (buyer_address, created_at DESC);
 
 REVOKE ALL ON TABLE mission_control_promoted_coin FROM PUBLIC;
@@ -75,10 +75,10 @@ GRANT SELECT ON TABLE mission_control_promoted_coin TO blast_replica;
 
 -- The server builds the payment through the gas pool, so the reservation table
 -- has to know the intent that carries it.
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_intent_check;
+ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT IF EXISTS presale_sponsor_reservations_intent_check;
 ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_intent_check
   CHECK (intent IN ('commit','claim','settle','cancel','reward_claim','withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out','promote'));
 -- A promotion names no presale, like every other server-built intent.
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_presale_by_intent;
+ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT IF EXISTS presale_sponsor_reservations_presale_by_intent;
 ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_presale_by_intent
   CHECK ((presale_id IS NULL) = (intent IN ('withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out','promote')));

@@ -9,4 +9,4 @@
 -- refuses what `SPONSOR_INTENTS` does not list, so no new row can use it --
 -- while a rollback that cannot finish, or that destroys the evidence of a
 -- payment, is not.
-DROP TABLE mission_control_promoted_coin;
+DROP TABLE IF EXISTS mission_control_promoted_coin;

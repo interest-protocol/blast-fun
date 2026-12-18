@@ -1,5 +1,6 @@
 import { MAYAN_BRIDGE_OUT_PATH, MAYAN_BRIDGE_OUT_SETTLE_PATH } from "../../social/contracts/mayan-bridge-out.ts";
 import { PROMOTIONS_PATH, PROMOTION_SETTLE_PATH } from "../../social/contracts/promotions.ts";
+import { COIN_NAMES_PATH, COIN_NAME_SETTLE_PATH } from "../../social/contracts/coin-names.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 import type { RoutePath } from "../route-path.ts";
 
@@ -84,6 +85,26 @@ const routes: readonly PrivateRouteContract[] = [
     id: "social.promotions.settle",
     method: "POST",
     path: PROMOTION_SETTLE_PATH,
+    maxBodyBytes: 0,
+  },
+  {
+    id: "social.coin-names.mine",
+    method: "GET",
+    path: COIN_NAMES_PATH,
+    maxBodyBytes: 0,
+  },
+  {
+    id: "social.coin-names.buy",
+    method: "POST",
+    path: COIN_NAMES_PATH,
+    // A coin key and a name. Buying reads the coin's facts and dry-runs the payment.
+    maxBodyBytes: 1024, resourceClass: "provider-heavy",
+    workBudgetMs: 45_000,
+  },
+  {
+    id: "social.coin-names.settle",
+    method: "POST",
+    path: COIN_NAME_SETTLE_PATH,
     maxBodyBytes: 0,
   },
 ];

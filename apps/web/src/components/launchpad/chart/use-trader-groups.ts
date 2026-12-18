@@ -32,10 +32,10 @@ async function readGroups(coin: string, signal: AbortSignal) {
   const url = SMART_MONEY_PATH + "?" + new URLSearchParams({ coin, levels: "1" });
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error("Trader history unavailable");
-  const { levels }: SmartMoneyPage = await response.json();
+  const { levels, smartRule }: SmartMoneyPage = await response.json();
   if (!levels || levels.coin !== coin || ![levels.smart, levels.top].every(group =>
     group && Number.isSafeInteger(group.wallets) && Array.isArray(group.totals) && Array.isArray(group.recent))) throw new Error("Missing trader history");
-  return levels;
+  return { ...levels, rule: levels.rule ?? smartRule };
 }
 
 /** One cached read across both switches. Ranking depends on the ledger, not the current zoom. */
@@ -62,6 +62,6 @@ export function useTraderGroups(coin: string | null, market: TraderMarket, resto
   return coin ? {
     smart: { ...smart, wallets: data?.smart.wallets, levels: smartLevels },
     top: { ...top, wallets: data?.top.wallets, levels: topLevels },
-    marks, loading: query.isPending, profitable: data?.profitable,
+    marks, loading: query.isPending, profitable: data?.profitable, smartRule: data?.rule,
   } : null;
 }

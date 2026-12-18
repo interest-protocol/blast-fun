@@ -12,6 +12,8 @@ import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
+import { smartMoneyRule } from "./smart-money-rule.ts";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string }>;
@@ -19,7 +21,7 @@ type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
-type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number }>;
+type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number; smartRule?: SmartMoneyRule }>;
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
@@ -119,11 +121,11 @@ function SummaryRow(status: LevelStatus) {
 }
 
 function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
-  const { smart, top, loading, priced = true } = groups;
+  const { smart, top, loading, priced = true, smartRule } = groups;
   const smartStatus = { levels: smart.levels, loading, ready: priced && smart.wallets !== undefined };
   const topStatus = { levels: top.levels, loading, ready: priced && top.wallets !== undefined };
   return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint="Profitable across Blast" />
+    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint={smartMoneyRule(smartRule).short} />
     {info && smart.on && <SummaryRow {...smartStatus} />}
     <Choice info={info} title="Top Traders" highlight={highlight} setting={top} status={topStatus} count={top.wallets} hint="Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow {...topStatus} />}

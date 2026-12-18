@@ -120,6 +120,8 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_mayan_bridge_out_ip",
   "social_promotion_ip",
   "social_promotion_settle_ip",
+  "social_coin_name_ip",
+  "social_coin_name_settle_ip",
   "social_read_search",
   "social_read_presales",
   "social_read_prices",
@@ -587,6 +589,10 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // confirms. Sharing the buying bucket would let a run of failed buys starve
   // the one call a paying buyer must get through.
   social_promotion_settle_ip: socialPolicy("social_promotion_settle_ip", "ip", 120, 600),
+  // Coin names (`contracts/coin-names.ts`): the same shape as promotions. A
+  // buyer tries a few names and settles one; settling gets the roomier bucket.
+  social_coin_name_ip: socialPolicy("social_coin_name_ip", "ip", 30, 600),
+  social_coin_name_settle_ip: socialPolicy("social_coin_name_settle_ip", "ip", 120, 600),
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the
   // quote route's per-IP `social_read`. Each one asks Cetus's aggregator and

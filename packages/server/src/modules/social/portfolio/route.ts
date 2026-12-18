@@ -29,6 +29,9 @@ import { pricedBalances, readPortfolioPositions, readPortfolioPrices, readPortfo
 import { portfolioHistoryRange, readPortfolioHistory, readPortfolioTrend } from "@blast/server/modules/social/portfolio/trend.ts";
 import { SOCIAL_PORTFOLIO_HISTORY_ROUTE } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { readStep, readSteps } from "@blast/server/modules/social/read-steps.ts";
+import { SOCIAL_PORTFOLIO_POSITION_ROUTE } from "@blast/core/modules/social/contracts/portfolio-position.ts";
+import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
+import { readPortfolioPosition } from "./position.ts";
 
 export type SocialPortfolioRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -169,6 +172,16 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         }, "invalid_parameter");
         const addresses = await addressesOf(context.account.account_id, params);
         return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
+      },
+    ),
+    POSITION: kit.route(
+      { name: SOCIAL_PORTFOLIO_POSITION_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
+      async (context) => {
+        if (!context.account) throw new TypeError("The kit loads the account of a required-account route.");
+        const params = new URL(context.request.url).searchParams;
+        const coin = parseMarketCoin(params);
+        const addresses = await addressesOf(context.account.account_id, params);
+        return context.json(await readPortfolioPosition(database(), addresses, coin, now()));
       },
     ),
     ACTIVITY: kit.route(

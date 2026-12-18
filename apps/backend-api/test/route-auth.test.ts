@@ -70,6 +70,7 @@ test("only login admission skips the operator bearer, and every admin console pa
       .sort(),
     [
       "/api/admin/bonding-feature",
+      "/api/admin/coin-names",
       "/api/admin/coins/:coin_type/reward-blacklist",
       "/api/admin/feedback",
       "/api/admin/gas-pool/health",
