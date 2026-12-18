@@ -33,6 +33,21 @@ export const DECLINED = "You declined in your wallet. Batches already sent stay 
 type Phases = ReadonlyMap<number, Readonly<{ phase: BatchPhase; message: string | null }>>;
 
 /** `concurrency`: batches in flight at once after the first (`BLAST_AIRDROP_CONCURRENCY`). */
+/** One kept from before finished airdrops cleared themselves: show its result once, keep nothing. */
+function readSavedOnce(sender: string) {
+  const saved = readSavedRun(sender);
+  if (saved && runDone(saved)) forgetRun(sender);
+  return saved;
+}
+
+const hasEntries = (rows: readonly { address: string; amount: string }[]) => rows.some((row) => row.address || row.amount);
+
+const paidInFull = (outcome: string | AirdropRun): outcome is AirdropRun => typeof outcome !== "string" && runDone(outcome);
+
+/** Nothing in flight and the run is this wallet's, so it can be cleared for a new one. */
+const clearable = (run: AirdropRun | null, running: boolean, sender: string | null): run is AirdropRun =>
+  !!run && !running && run.sender === sender && !inFlight(run);
+
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
@@ -50,7 +65,15 @@ export function useAirdrop(concurrency: number) {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   if (sender && loadedFor !== sender) {
     setLoadedFor(sender);
-    setRun(readSavedRun(sender));
+    setRun(readSavedOnce(sender));
+    setPhases(new Map());
+    setError(null);
+  }
+
+  // A finished airdrop has cleared its list; its result stays in the card until the next list starts.
+  const finished = !!run && runDone(run);
+  if (finished && !running && hasEntries(draft.rows.rows)) {
+    setRun(null);
     setPhases(new Map());
     setError(null);
   }
@@ -60,8 +83,9 @@ export function useAirdrop(concurrency: number) {
 
   async function start() {
     if (running || !sender) return;
-    const fresh = !run;
-    const prepared = run ?? (issue === null && coin ? newRun({ sender, coinType: coin.coinType, symbol: coin.symbol, decimals, recipients: parsed.recipients, batchSize: AIRDROP_BATCH_SIZE }) : null);
+    const resumable = finished ? null : run;
+    const fresh = !resumable;
+    const prepared = resumable ?? (issue === null && coin ? newRun({ sender, coinType: coin.coinType, symbol: coin.symbol, decimals, recipients: parsed.recipients, batchSize: AIRDROP_BATCH_SIZE }) : null);
     if (!prepared) return;
     if (prepared.sender !== sender) {
       setError(SWITCHED);
@@ -94,12 +118,17 @@ export function useAirdrop(concurrency: number) {
     });
     setError(typeof outcome === "string" ? outcome : runProblem(outcome));
     setRunning(false);
+    // Every wallet paid: nothing is left to resume, so the list clears itself and this device keeps nothing.
+    if (paidInFull(outcome)) {
+      forgetRun(owner);
+      draft.rows.reset();
+    }
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 
   /** Clears a finished airdrop, or one where nothing is in flight, so a new one can start. */
   function clear() {
-    if (!run || running || run.sender !== sender || inFlight(run)) return;
+    if (!clearable(run, running, sender)) return;
     forgetRun(run.sender);
     setRun(null);
     setPhases(new Map());
@@ -119,12 +148,13 @@ export function useAirdrop(concurrency: number) {
     },
     estimate,
     run,
+    finished,
     batches,
     running,
     error,
     start,
     clear,
-    canClear: !!run && !running && run.sender === sender && !inFlight(run),
+    canClear: clearable(run, running, sender),
     node: signing.node,
   };
 }

@@ -39,13 +39,16 @@ type RowHandlers = Readonly<{
  * rows to fix; `fixRequest` (a count that goes up) opens that view from outside, on the first
  * row to fix. The last removal or clear can be undone.
  */
-export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo = null, fixRequest = 0, ...handlers }: RowHandlers & Readonly<{
+export function WalletRows({ rows, amounts, each = null, unit, notes, disabled = false, undo = null, fixRequest = 0, ...handlers }: RowHandlers & Readonly<{
   rows: readonly WalletRow[];
   /** Each row has its own amount. */
   amounts: boolean;
+  /** The amount every wallet gets when they all get the same: shown in each row's amount column, so both modes line up. */
+  each?: string | null;
   /** The amount's unit, the coin's symbol, shown once in the column head. */
   unit: string;
   notes: ReadonlyMap<number, WalletRowNote>;
+  /** Sending or stopped part-way: rows are read-only but can still be searched, paged and copied from. */
   disabled?: boolean;
   /** What the last removal or clear did, while it can be undone. */
   undo?: string | null;
@@ -62,10 +65,10 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
   const lastPage = shownPage === pages - 1;
 
   return (
-    <div className={styles.rows} data-amounts={amounts || undefined}>
+    <div className={styles.rows} data-amounts={amounts || each !== null || undefined}>
       <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
       {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
-      {amounts ? (
+      {amounts || each !== null ? (
         <div className={styles.rowHead} aria-hidden="true">
           <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span>
         </div>
@@ -78,6 +81,7 @@ export function WalletRows({ rows, amounts, unit, notes, disabled = false, undo 
             number={position.get(row.id) ?? 0}
             note={notes.get(row.id)}
             amounts={amounts}
+            each={each}
             unit={unit}
             disabled={disabled}
             autoFocus={focus === row.id}
@@ -181,7 +185,7 @@ function RowTools({ search, query, onQuery, amounts, fixCount, view, onView }: R
           <TextField aria-label="Find a wallet" autoCapitalize="off" autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} placeholder="Find a wallet" spellCheck={false} type="search" value={query} />
         </FieldGroup>
       ) : null}
-      {views.length > 1 ? <Seg aria-label="Order" items={views} value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
+      {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} size="sm" value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
     </div>
   );
 }
@@ -205,12 +209,13 @@ function Pager({ page, pages, total, onPage }: Readonly<{ page: number; pages: n
   );
 }
 
-function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholder, onChange, onRemove, onEnter, onPaste }: Readonly<{
+function Row({ row, number, note, amounts, each, unit, disabled, autoFocus, placeholder, onChange, onRemove, onEnter, onPaste }: Readonly<{
   row: WalletRow;
   /** The row's place in the whole list, as added. */
   number: number;
   note: WalletRowNote | undefined;
   amounts: boolean;
+  each: string | null;
   unit: string;
   disabled: boolean;
   autoFocus: boolean;
@@ -240,7 +245,7 @@ function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholde
         autoComplete="off"
         autoFocus={autoFocus}
         className={styles.address}
-        disabled={disabled}
+        readOnly={disabled}
         onChange={(event) => {
           setEditing("typed");
           onChange(row.id, { address: event.currentTarget.value });
@@ -266,6 +271,8 @@ function Row({ row, number, note, amounts, unit, disabled, autoFocus, placeholde
           onPaste={onPaste}
           value={row.amount}
         />
+      ) : each !== null ? (
+        <span className={styles.rowEach}>{each || "0"}</span>
       ) : null}
       <IconButton aria-label={`Remove wallet ${number}`} disabled={disabled} hit onClick={() => onRemove(row.id)} size="sm" tone="muted">
         <CloseIcon />
@@ -310,7 +317,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
       aria-label={label}
       autoComplete="off"
       className={styles.rowAmount}
-      disabled={disabled}
+      readOnly={disabled}
       inputMode="decimal"
       onKeyDown={onKeyDown}
       placeholder="0"

@@ -139,6 +139,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `disclosure-summary` | Load on open | both |
 | `disclosure-mounted` | Keep content mounted | both |
+| `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
 
 ### EmptyState
@@ -966,20 +967,18 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 
 [blocks/airdrop/AirdropProgress.tsx](blocks/airdrop/AirdropProgress.tsx) · examples [blocks/airdrop/AirdropProgress.example.tsx](blocks/airdrop/AirdropProgress.example.tsx) · `/dev/ui#blocks/airdrop/AirdropProgress`
 
-A running or finished airdrop, read in order: how much has gone out of the total, then how many wallets are paid, then the transactions being approved, sent or needing attention.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `airdrop-progress-running` | Progress: approving, sending, waiting | both |
 | `airdrop-progress-done` | Progress: every wallet paid | both |
 | `airdrop-progress-stuck` | Progress: one failed, one not confirmed | both |
-| `airdrop-progress-many` | Progress: 20 transactions, the rest behind All transactions | both |
+| `airdrop-progress-many` | Progress: 20 transactions behind All transactions | both |
 
 ### AirdropSummary
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-What the airdrop costs: the total sent first, then every fact in one short list (wallets, transactions, wallet approvals when an external wallet asks, network gas and the Blast fee, which is none).
+The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, or the next step while there is none), then one status line, a progress track that fills once sending starts, and the facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -987,6 +986,8 @@ What the airdrop costs: the total sent first, then every fact in one short list 
 | `airdrop-summary-estimating` | Summary: gas being estimated | both |
 | `airdrop-summary-ready` | Summary: 1,240 wallets, approvals in an external wallet | both |
 | `airdrop-summary-short` | Summary: the wallet holds less than the total | both |
+| `airdrop-summary-failed` | Summary: a transaction failed while sending | both |
+| `airdrop-summary-done` | Summary: every wallet paid | both |
 | `airdrop-summary-long` | Summary: a long total and symbol | both |
 
 ### WalletRows

@@ -1,21 +1,10 @@
-"use client";
-
-import { useState } from "react";
-
+import { Disclosure } from "../../Disclosure.tsx";
 import { AlertCircleIcon, CheckIcon, ExternalIcon } from "../../Icons.tsx";
-import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { LoadingIndicator } from "../../LoadingIndicator.tsx";
-import { ProgressBar } from "../../ProgressBar.tsx";
+import type { AirdropBatchPhase, AirdropBatchRow } from "./airdrop-status.ts";
 import styles from "./Airdrop.module.css";
 
-export type AirdropBatchPhase = "waiting" | "signing" | "sending" | "sent" | "failed" | "unconfirmed";
-
-export type AirdropBatchRow = Readonly<{
-  index: number;
-  recipients: number;
-  phase: AirdropBatchPhase;
-  digest: string | null;
-}>;
+export type { AirdropBatchPhase, AirdropBatchRow } from "./airdrop-status.ts";
 
 const PHASE_TEXT: Readonly<Record<AirdropBatchPhase, string>> = {
   waiting: "Waiting",
@@ -26,61 +15,44 @@ const PHASE_TEXT: Readonly<Record<AirdropBatchPhase, string>> = {
   unconfirmed: "Not confirmed",
 };
 
-/** Batches worth a look: being approved or sent, or needing the trader. */
-const LIVE = new Set<AirdropBatchPhase>(["signing", "sending", "failed", "unconfirmed"]);
+const count = (value: number) => value.toLocaleString("en-US");
 
 /**
- * A running or finished airdrop, read in order: how much has gone out of the total, then how
- * many wallets are paid, then the transactions being approved, sent or needing attention. The
- * rest wait behind "All transactions". Amounts arrive formatted with their unit.
+ * Every transaction behind one tap, at the foot of the card so opening it moves nothing above.
+ * A sent row is one link to the explorer, the whole row, not just its icon.
  */
-export function AirdropProgress({ sent, total, rows, explorerUrl }: Readonly<{
-  /** "12,000 PIP" landed so far. */
-  sent: string;
-  /** "51,200 PIP", the whole airdrop. */
-  total: string;
+export function AirdropTransactions({ rows, urls }: Readonly<{
   rows: readonly AirdropBatchRow[];
-  explorerUrl: (digest: string) => string | null;
+  /** Each row's explorer page, by its index; null before it has a digest. */
+  urls: readonly (string | null)[];
 }>) {
-  const [all, setAll] = useState(false);
-  const wallets = rows.reduce((sum, row) => sum + row.recipients, 0);
-  const paid = rows.reduce((sum, row) => sum + (row.phase === "sent" ? row.recipients : 0), 0);
-  const done = paid === wallets;
-  const live = rows.filter((row) => LIVE.has(row.phase));
-  const listed = all ? rows : live;
   return (
-    <div className={styles.summaryBody}>
-      <p className={styles.kicker}>{done ? "Airdrop sent" : "Sending airdrop"}</p>
-      <p className={styles.hero}>{sent}<span className={styles.heroOf}> of {total}</span></p>
-      <p aria-live="polite" className={styles.paid}><b>{paid.toLocaleString("en-US")}</b> of {wallets.toLocaleString("en-US")} wallets paid</p>
-      <ProgressBar label="Wallets paid" pct={wallets ? (paid / wallets) * 100 : 0} smooth />
-      {listed.length ? (
-        <ol className={styles.batches} aria-label="Transactions">
-          {listed.map((row) => <BatchRow key={row.index} row={row} url={row.digest ? explorerUrl(row.digest) : null} />)}
-        </ol>
-      ) : null}
-      {rows.length > live.length ? (
-        <DisclosureButton aria-expanded={all} className={styles.details} onClick={() => setAll(!all)} type="button">
-          All transactions · {rows.length.toLocaleString("en-US")}
-        </DisclosureButton>
-      ) : null}
-    </div>
+    <Disclosure flush keepMounted size="md" title={`All transactions · ${count(rows.length)}`}>
+      <ol className={styles.batches} aria-label="Transactions">
+        {rows.map((row) => <li key={row.index}><BatchRow row={row} url={urls[row.index] ?? null} /></li>)}
+      </ol>
+    </Disclosure>
   );
 }
 
 function BatchRow({ row, url }: Readonly<{ row: AirdropBatchRow; url: string | null }>) {
   const text = PHASE_TEXT[row.phase];
   const busy = row.phase === "signing" || row.phase === "sending";
-  return (
-    <li className={styles.batch}>
-      <span className={styles.batchName}>Transaction {row.index + 1} <span>· {row.recipients.toLocaleString("en-US")} wallets</span></span>
+  const body = (
+    <>
+      <span className={styles.batchName}>Transaction {count(row.index + 1)} <span>· {count(row.recipients)} wallets</span></span>
       <span className={styles.state} data-phase={row.phase}>
         {busy ? <LoadingIndicator label={text}>{text}</LoadingIndicator> : <>
           {row.phase === "sent" ? <CheckIcon /> : row.phase === "failed" || row.phase === "unconfirmed" ? <AlertCircleIcon /> : null}
           {text}
         </>}
-        {url ? <a aria-label={`Transaction ${row.index + 1} on the explorer`} href={url} rel="noopener noreferrer" target="_blank"><ExternalIcon /></a> : null}
       </span>
-    </li>
+      <span className={styles.batchLink} aria-hidden="true">{url ? <ExternalIcon /> : null}</span>
+    </>
+  );
+  return url ? (
+    <a aria-label={`Transaction ${count(row.index + 1)}, ${text}, on the explorer`} className={styles.batch} href={url} rel="noopener noreferrer" target="_blank">{body}</a>
+  ) : (
+    <div className={styles.batch}>{body}</div>
   );
 }
