@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
 
-import { historyDate, historyLine } from "./vesting-history.ts";
+import { historyDate, historyLine } from "./history-copy.ts";
 
 const ME = `0x${"1".repeat(64)}`;
 const THEM = `0x${"2".repeat(64)}`;

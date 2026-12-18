@@ -16,7 +16,8 @@ import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSch
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
 import { useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
-import { VestingHistory } from "#web/components/vesting/VestingHistory.tsx";
+import { VestingHistoryList } from "#web/components/blast-ui/blocks/profile/VestingHistoryList.tsx";
+import { useVestingHistory } from "#web/components/vesting/use-vesting-history.ts";
 
 const filters = [
   { value: "receiving", label: "Receiving" },
@@ -75,3 +76,7 @@ function ScheduleRecords({ loaded, rows, now, wallet, hidden, filter, identities
   return <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={receiving} {...(receiving ? {} : identities)} />;
 }
 
+
+function VestingHistory({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean }>) {
+  return <VestingHistoryList view={useVestingHistory(wallet)} wallet={wallet} hidden={hidden} />;
+}

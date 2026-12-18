@@ -20,7 +20,8 @@ import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.t
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
-import { VestingHistory } from "#web/components/vesting/VestingHistory.tsx";
+import { VestingHistoryList } from "#web/components/blast-ui/blocks/profile/VestingHistoryList.tsx";
+import { useVestingHistory } from "#web/components/vesting/use-vesting-history.ts";
 import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
@@ -196,4 +197,8 @@ function More({ read, visible }: Readonly<{ read: ReturnType<typeof useDirectory
       {isFetchNextPageError ? "Retry loading more" : "Load more"}
     </KitButton>
   </div>;
+}
+
+function VestingHistory({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean }>) {
+  return <VestingHistoryList view={useVestingHistory(wallet)} wallet={wallet} hidden={hidden} />;
 }
