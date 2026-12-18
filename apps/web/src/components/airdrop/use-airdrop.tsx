@@ -33,11 +33,10 @@ export const DECLINED = "You declined in your wallet. Batches already sent stay 
 type Phases = ReadonlyMap<number, Readonly<{ phase: BatchPhase; message: string | null }>>;
 
 /** `concurrency`: batches in flight at once after the first (`BLAST_AIRDROP_CONCURRENCY`). */
-/** One kept from before finished airdrops cleared themselves: show its result once, keep nothing. */
-function readSavedOnce(sender: string) {
+/** The kept airdrop to resume; a paid one stays kept only as a record, so there is nothing to show. */
+function readUnfinished(sender: string) {
   const saved = readSavedRun(sender);
-  if (saved && runDone(saved)) forgetRun(sender);
-  return saved;
+  return saved && runDone(saved) ? null : saved;
 }
 
 const hasEntries = (rows: readonly { address: string; amount: string }[]) => rows.some((row) => row.address || row.amount);
@@ -65,7 +64,7 @@ export function useAirdrop(concurrency: number) {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   if (sender && loadedFor !== sender) {
     setLoadedFor(sender);
-    setRun(readSavedOnce(sender));
+    setRun(readUnfinished(sender));
     setPhases(new Map());
     setError(null);
   }
@@ -81,8 +80,17 @@ export function useAirdrop(concurrency: number) {
   const estimate = useGasEstimate(sender, coin?.coinType ?? null, issue === null && !run ? parsed.recipients : null, transactions);
   const batches = useMemo(() => batchViews(run, phases), [run, phases]);
 
-  async function start() {
-    if (running || !sender) return;
+  // A second click lands before React re-renders `running`: this ref stops it starting a second send.
+  const starting = useRef(false);
+  function start(): Promise<void> {
+    if (running || starting.current || !sender) return Promise.resolve();
+    starting.current = true;
+    return send(sender).finally(() => {
+      starting.current = false;
+    });
+  }
+
+  async function send(sender: string) {
     const resumable = finished ? null : run;
     const fresh = !resumable;
     const prepared = resumable ?? (issue === null && coin ? newRun({ sender, coinType: coin.coinType, symbol: coin.symbol, decimals, recipients: parsed.recipients, batchSize: AIRDROP_BATCH_SIZE }) : null);
@@ -96,8 +104,11 @@ export function useAirdrop(concurrency: number) {
     setError(null);
     const owner = prepared.sender;
     const outcome = await withAirdropLock(owner, async () => {
-      // Another tab may have sent batches since this one loaded: start from what is kept now.
-      const current = fresh ? prepared : readSavedRun(owner) ?? prepared;
+      // Another tab may have sent batches since this one loaded: start from what is kept now. A different
+      // kept airdrop means this tab is stale (another tab finished this one, or started another): send nothing.
+      const kept = readSavedRun(owner);
+      if (kept && (fresh ? !runDone(kept) : kept.id !== prepared.id)) return fresh ? BUSY : STALE;
+      const current = fresh ? prepared : kept ?? prepared;
       if (!saveRun(current)) return NOT_SAVED;
       setRun(current);
       return runAirdrop(current, {
@@ -118,11 +129,9 @@ export function useAirdrop(concurrency: number) {
     });
     setError(typeof outcome === "string" ? outcome : runProblem(outcome));
     setRunning(false);
-    // Every wallet paid: nothing is left to resume, so the list clears itself and this device keeps nothing.
-    if (paidInFull(outcome)) {
-      forgetRun(owner);
-      draft.rows.reset();
-    }
+    // Every wallet paid: the list clears itself. The run stays kept as paid, so a stale tab's Resume finds
+    // nothing to send; the next airdrop overwrites it.
+    if (paidInFull(outcome)) draft.rows.reset();
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 
@@ -223,6 +232,7 @@ function signFailure(reason: string): string {
 export type AirdropForm = ReturnType<typeof useAirdrop>;
 
 const SWITCHED = "Your wallet changed. Switch back to the wallet that started this airdrop to resume it.";
+const STALE = "This airdrop changed in another tab. Reload to see where it stands.";
 const BUSY = "This airdrop is running in another tab. Finish it there, or close that tab and Resume here.";
 
 /** A kept transaction whose outcome is not known yet: clearing it could pay its wallets twice. */

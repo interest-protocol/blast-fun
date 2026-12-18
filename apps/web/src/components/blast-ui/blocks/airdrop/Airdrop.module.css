@@ -84,7 +84,8 @@
 .facts dt { color: var(--muted); font-size: 0.75rem; }
 .facts dd { margin: 0; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .action { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
-.action > button, .action > a { width: 100%; min-height: 3rem; }
+/* Only the primary action is the big button; Start over and the reason line keep their own size. */
+.action > :is(button, a):not(.secondary, .reason) { width: 100%; min-height: 3rem; }
 /* The line above Send: what it waits for (amber, a tap goes to the field), an error, or who pays the gas. One line kept in every state. */
 .reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 1.25rem; margin: 0; padding: 0; color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; }
 .reason svg { flex: none; width: 0.875rem; height: 0.875rem; color: var(--warn); }

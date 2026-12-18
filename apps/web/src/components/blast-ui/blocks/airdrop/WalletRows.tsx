@@ -88,8 +88,9 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
             placeholder={rows.length === 1 ? "Paste one wallet or a whole list" : "0x…"}
             onChange={handlers.onChange}
             onRemove={handlers.onRemove}
-            onEnter={() => { if (index === shown.length - 1 && appendable && lastPage) add(); }}
-            onPaste={(event) => { if (handlers.onPaste(row.id, event.clipboardData.getData("text"))) event.preventDefault(); }}
+            // Locked rows stay copyable but read-only: a paste or Enter there changes nothing.
+            onEnter={() => { if (!disabled && index === shown.length - 1 && appendable && lastPage) add(); }}
+            onPaste={(event) => { if (!disabled && handlers.onPaste(row.id, event.clipboardData.getData("text"))) event.preventDefault(); }}
           />
         ))}
       </ol>
@@ -326,7 +327,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
       // A list pasted here fills rows like one pasted into an address; a lone amount is the field's.
       onPaste={(event) => {
         onPaste(event);
-        if (!event.defaultPrevented) decimal.onPaste(event);
+        if (!disabled && !event.defaultPrevented) decimal.onPaste(event);
       }}
     />
   );
