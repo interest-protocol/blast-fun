@@ -4,6 +4,7 @@ import { Button, IconButton } from "./Button";
 
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { CheckIcon, CopyIcon } from "./Icons";
+import { HoverTip } from "./kit/HoverTip.tsx";
 import { useToast } from "./Toasts";
 import styles from "./CopyButton.module.css";
 
@@ -63,10 +64,12 @@ function CopyLabel({ copied, children }: Readonly<{ copied: boolean; children: R
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
  * `size`: xs 28 (default), sm 32, chip 36, md 40.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon }: Readonly<{
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon, tip }: Readonly<{
   onCopy: CopyAction;
   /** What is copied, when the copy glyph would not say it: a link icon for a page's address. Turns into the check the same way. */
   icon?: ReactNode;
+  /** A styled hover note in place of the browser's slow title: what the button copies, "Copy link: blast.fun/c/7Qm2xK". */
+  tip?: string;
   label: string;
   title?: string;
   children?: ReactNode;
@@ -84,12 +87,13 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   const stopHere = stopPropagation ? stopPress : undefined;
   const Control = children === undefined ? IconButton : Button;
   const glyph = children === undefined || variant !== "secondary";
+  const control = <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={tip ? undefined : copied ? COPIED : hoverExcerpt(title)} type="button">
+    {glyph ? <CopyGlyph copied={copied} icon={icon} /> : null}
+    {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
+  </Control>;
   return (
     <>
-      <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={copied ? COPIED : hoverExcerpt(title)} type="button">
-        {glyph ? <CopyGlyph copied={copied} icon={icon} /> : null}
-        {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
-      </Control>
+      {tip ? <HoverTip say={tip}>{control}</HoverTip> : control}
       <CopyStatus copied={copied} />
     </>
   );

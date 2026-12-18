@@ -106,12 +106,6 @@ test("an owner's server HTML uses the profile skeleton until hydration resolves 
   assert.doesNotMatch(owner, /data-gated="sign-in"/);
 });
 
-test("a private account shows its identity and the private note: no record and no sections", () => {
-  const html = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...KAI, private: true }} />);
-  assert.match(text(html), /This account is privateTheir actions don&#x27;t appear on Blast\./);
-  assert.doesNotMatch(text(html), /PnL|Positions|Theses/);
-});
-
 const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
 
 test("a marked holding keeps its value and cost explanation without inventing a gain", () => {
@@ -250,9 +244,8 @@ test("the record headline carries the PnL with its scope, and the claim row only
   assert.doesNotMatch(text(nothing), /Presale claims/);
 });
 
-test("a visitor sees no record unless the account made its portfolio public", () => {
-  const closed = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
-  assert.doesNotMatch(text(closed), /PnL/);
-  const open = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(text(open), /PnL · All time/);
+test("every profile is public: a visitor sees the record on any account", () => {
+  const html = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
+  assert.match(text(html), /PnL · All time/);
+  assert.doesNotMatch(text(html), /This account is private/);
 });

@@ -111,8 +111,8 @@ test("narrow Top coins aggregation keys preserve exact results and reduce sort w
         { coin_type: coin(67), usd_price: "2", as_of_ms: NOW, source: "pool" },
       ],
     });
-    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, privacy)
-      SELECT md5('aggregate-' || i)::uuid, 'did:privy:aggregate-' || i, 'aggregate_' || i, 'private'
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, privacy, sharing_since)
+      SELECT md5('aggregate-' || i)::uuid, 'did:privy:aggregate-' || i, 'aggregate_' || i, 'private', NULL
       FROM generate_series(1, 1000) i`);
     await admin.query(`INSERT INTO social_account_wallets (address, account_id, verified_at)
       SELECT '0x' || lpad(to_hex(i), 64, '0'), md5('aggregate-' || (1 + (i - 1) % 1000))::uuid, now()

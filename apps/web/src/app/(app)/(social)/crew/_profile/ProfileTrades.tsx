@@ -7,8 +7,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { openProfileTool } from "#web/components/social/profile/profile-tool.ts";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListNote, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinResults, SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
@@ -65,18 +64,14 @@ function Sales({ query, nowMs }: Readonly<{ query: ReturnType<typeof useSales>; 
   </section>;
 }
 
-export default function ProfileTrades({ callsign, nowMs, own, shared, hidden, pnl }: Readonly<{
-  callsign: string; nowMs: number; own: boolean; shared: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
+export default function ProfileTrades({ callsign, nowMs, own, hidden, pnl }: Readonly<{
+  callsign: string; nowMs: number; own: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
 }>) {
-  const query = useSales({ key: queryKeys.profiles.read(callsign, "sales"), read: (before, signal) => profileSales(callsign, before, signal) }, shared && !hidden);
+  const query = useSales({ key: queryKeys.profiles.read(callsign, "sales"), read: (before, signal) => profileSales(callsign, before, signal) }, !hidden);
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   return <>
-    {shared && query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
-    {shared ? <Sales query={query} nowMs={nowMs} /> : (
-      <EmptyState icon={<HelmetMark />} title="Your sales are private" action={
-        <KitButtonLink size="sm" id="profile-sales-history" href="#history" onClick={openProfileTool}>View history</KitButtonLink>
-      } />
-    )}
+    {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
+    <Sales query={query} nowMs={nowMs} />
     {own && pnl.status === "ready" ? <CoinResults pnl={pnl.value} callsign={callsign} own /> : null}
   </>;
 }

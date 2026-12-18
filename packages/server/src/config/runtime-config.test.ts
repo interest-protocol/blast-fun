@@ -179,3 +179,11 @@ test("quota and public read namespaces hash exactly as their functions do", () =
     assert.equal(config.publicReadNamespaces[scope], publicReadNamespace(scope, identity, environment));
   }
 });
+
+test("Home traders price at most a bounded number of candidates per window", () => {
+  assert.equal(parseRuntimeConfig(base).homeTraderCandidates, 100);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: "250" }).homeTraderCandidates, 250);
+  for (const value of ["0", "1001", "x"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: value }), /BLAST_HOME_TRADER_CANDIDATES/);
+  }
+});

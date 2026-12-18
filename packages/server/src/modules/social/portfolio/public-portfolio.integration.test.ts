@@ -12,7 +12,6 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
-import { createSocialSettingsRoute } from "@blast/server/modules/social/accounts/settings-route.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
@@ -26,10 +25,10 @@ import { hex } from "../../../../../core/test/kit.ts";
 
 /**
  * Social-feed UI-07 (owner decision OA-10): `GET
- * /api/social/profiles/{callsign}/portfolio`, the opt-in public read of a
- * portfolio, over the feed story. The public route reads as the replica role
- * (`blast_replica`); the owner's `/me/portfolio` and the settings route as
- * the web role (`blast_web`). Wallet balances are indexed fixture rows.
+ * /api/social/profiles/{callsign}/portfolio`, the public read of a
+ * portfolio (every live account's is public, 0211), over the feed story. The
+ * public route reads as the replica role (`blast_replica`); the owner's
+ * `/me/portfolio` as the web role (`blast_web`). Wallet balances are indexed fixture rows.
  */
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -62,7 +61,6 @@ function bearer(did: string): string {
 }
 const KAI = bearer("did:privy:feed-story-kai");
 const NOVA = bearer("did:privy:feed-story-nova");
-const GHOST = bearer("did:privy:feed-story-ghost");
 
 const BALANCES: Readonly<Record<string, string>> = {
   [`${W.kai}|${SUI}`]: "1500000000",
@@ -86,7 +84,6 @@ type Fixture = Readonly<{
   read(callsign: string, headers?: Record<string, string>): Promise<Response>;
   /** The owner's own portfolio. */
   own(token: string, query?: string): Promise<Response>;
-  settings(token: string, body: unknown): Promise<Response>;
 }>;
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
@@ -163,19 +160,12 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     const publicRoute = createSocialPublicPortfolioRoute({ kit, database: () => replicaDb, now: () => NOW });
     const webDb = autocommitReader(web, "social", { prepare: true });
     const ownRoute = createSocialPortfolioRoute({ kit, wallets: accounts, database: () => webDb, now: () => NOW });
-    const settingsRoute = createSocialSettingsRoute({ kit });
     await run({
       admin,
       replica,
       read: (callsign, headers = {}) =>
         publicRoute.GET(new Request(`${ORIGIN}/api/social/profiles/${callsign}/portfolio`, { headers: { "x-forwarded-for": "203.0.113.5", ...headers } }), testClient("203.0.113.5")),
       own: (token, query = "") => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { authorization: token } }), testClient()),
-      settings: (token, body) =>
-        settingsRoute.PUT(new Request(`${ORIGIN}/api/social/me/settings`, {
-          method: "PUT",
-          headers: { authorization: token, "content-type": "application/json" },
-          body: JSON.stringify(body),
-        }), testClient()),
     });
   } finally {
     await Promise.all([admin.end(), web.end(), replica.end()]);
@@ -200,16 +190,14 @@ async function portfolio(response: Response, cacheControl: string): Promise<Soci
   return body as SocialPortfolio;
 }
 
-test("UI-07 (OA-10): a portfolio is public only while its owner opted in and the account is public", { skip }, () =>
-  withFixture(async ({ admin, read, own, settings }) => {
-    // Off by default: refused, and errors are never cached.
-    await refused(await read("kai"), 403, "portfolio_private");
+test("UI-07 (OA-10, 0211): every live account's portfolio is public; a private (closed) account's is refused", { skip }, () =>
+  withFixture(async ({ read, own }) => {
+    // Ghost's row is private, the state only a closed account has now: refused, and errors are never cached.
     await refused(await read("ghost"), 403, "portfolio_private");
     await refused(await read("nobody_here"), 404, "not_found");
     await refused(await read("Not%20A%20Callsign"), 400, "invalid_parameter");
 
-    // Kai opts in: anyone reads exactly what Kai's own read shows, shared at the edge 10 s (OA-30), naming no wallet.
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
+    // Kai never opted in: anyone reads exactly what Kai's own read shows, shared at the edge 10 s (OA-30), naming no wallet.
     const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
     const mine = await portfolio(await own(KAI), "private, no-store");
     assert.deepEqual(shared, mine);
@@ -224,26 +212,12 @@ test("UI-07 (OA-10): a portfolio is public only while its owner opted in and the
 
     // A token changes nothing: the read never looks at the caller.
     assert.deepEqual(await portfolio(await read("kai", { authorization: NOVA }), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL), shared);
-
-    // Going private closes it even with the switch on; public again (switch still on) reopens it.
-    assert.equal((await settings(KAI, { private: true })).status, 200);
-    await refused(await read("kai"), 403, "portfolio_private");
-    assert.equal((await settings(KAI, { private: false })).status, 200);
-    await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
-    // Switching it off closes it.
-    assert.equal((await settings(KAI, { public_portfolio: false })).status, 200);
-    await refused(await read("kai"), 403, "portfolio_private");
-
-    // A private account cannot be read even after opting in (Ghost is private; onboard him first).
-    await admin.query("UPDATE social_accounts SET onboarded_at = now() WHERE account_id = $1", [FEED_STORY_ACCOUNTS.ghost]);
-    assert.equal((await settings(GHOST, { public_portfolio: true })).status, 200);
-    await refused(await read("ghost"), 403, "portfolio_private");
   }));
 
 test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, a private one carries none; only the public one is shared, 10 s", { skip }, () =>
-  withFixture(async ({ read, own, settings }) => {
-    // Private (the default): a refusal with no portfolio field at all, never cached.
-    const closed = await read("kai");
+  withFixture(async ({ read, own }) => {
+    // Private (a closed account): a refusal with no portfolio field at all, never cached.
+    const closed = await read("ghost");
     const refusal = await closed.clone().json() as Record<string, unknown>;
     await refused(closed, 403, "portfolio_private");
     assert.deepEqual(Object.keys(refusal), ["error"]);
@@ -257,8 +231,7 @@ test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, 
     assert.deepEqual(mine.coins, [{ coin_type: AGED_COIN, symbol: "AGED", name: "Aged", decimals: 9, icon_url: "https://i.blast.test/aged.png", presale_id: P.migratedLongAgo, balance: "1000000000000", value_usd: "500.00", value_usd_exact: "500", ...figures }]);
     assert.ok(mine.positions!.every((row) => "basis_usd" in row && "basis_complete" in row && "pnl_usd" in row && "pnl_multiple" in row));
 
-    // Public: the same fields and figures, shared at the edge 10 s and never stale (OA-30).
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
+    // Public (every live account): the same fields and figures, shared at the edge 10 s and never stale (OA-30).
     const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
     assert.deepEqual(shared.coins, mine.coins);
     assert.deepEqual(shared.positions, mine.positions);
@@ -346,7 +319,7 @@ test("receipt lag uses an earlier verified balance for every linked wallet or wi
   }));
 
 test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
-  withFixture(async ({ admin, own, settings, read }) => {
+  withFixture(async ({ admin, own, read }) => {
     await admin.query(`
       UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE checkpoint = 80001;
       UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
@@ -355,7 +328,6 @@ test("a raw synthetic buy before the PnL period names its missing classification
     const legacyCoin = legacy.coins?.find((coin) => coin.coin_type === AGED_COIN);
     assert.ok(legacyCoin);
     assert.equal("basis_unavailable_reason" in legacyCoin, false);
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
     const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
     assert.deepEqual(shared.coins, legacy.coins);
     const mine = await portfolio(await own(KAI, "?basis_reason=1"), "private, no-store");
@@ -409,12 +381,11 @@ test("PnL opening rows never multiply a real trade with the same chain coordinat
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], ["300.00", true, "200.00", "1.6667"]);
   }));
 
-test("OA-30 (amending R3-32-AC-7): the opted-in portfolio is shared 10 s and never stale; /me/portfolio stays private, no-store; a refusal is never cached", { skip }, () =>
-  withFixture(async ({ read, own, settings }) => {
-    const closed = await read("kai");
+test("OA-30 (amending R3-32-AC-7): a public portfolio is shared 10 s and never stale; /me/portfolio stays private, no-store; a refusal is never cached", { skip }, () =>
+  withFixture(async ({ read, own }) => {
+    const closed = await read("ghost");
     assert.equal(closed.status, 403);
     assert.equal(closed.headers.get("cache-control"), "no-store");
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
     const shared = await read("kai");
     assert.equal(shared.status, 200);
     assert.equal(shared.headers.get("cache-control"), "public, s-maxage=10");
@@ -426,7 +397,7 @@ test("OA-30 (amending R3-32-AC-7): the opted-in portfolio is shared 10 s and nev
   }));
 
 test("OA-25 Q16: a public portfolio's trend shows only its public history; the owner's own view shows all of it", { skip }, () =>
-  withFixture(async ({ admin, read, own, settings }) => {
+  withFixture(async ({ admin, read, own }) => {
     // A month of Kai's daily snapshots, from $2,000.00 30 days back to $2,300.00 today (+15%).
     await admin.query(
       `INSERT INTO social_portfolio_snapshots (account_id, day, value_usd, committed_usd, claimable_usd, tokens_usd, usdc_usd, sui_usd, taken_at_ms, checkpoint)
@@ -436,7 +407,7 @@ test("OA-25 Q16: a public portfolio's trend shows only its public history; the o
        CROSS JOIN LATERAL (SELECT (2000 + (30 - g.n) * 10)::numeric(20, 2) AS value) v`,
       [FEED_STORY_ACCOUNTS.kai, NOW],
     );
-    const closed = await read("kai");
+    const closed = await read("ghost");
     const refusal = JSON.stringify(await closed.clone().json());
     await refused(closed, 403, "portfolio_private");
     assert.equal(refusal.includes("trend"), false);
@@ -445,8 +416,8 @@ test("OA-25 Q16: a public portfolio's trend shows only its public history; the o
     assert.deepEqual([mine.trend?.points.length, mine.trend?.points[0]?.value_usd, mine.trend?.points.at(-1)?.value_usd, mine.trend?.change_bps], [31, "2000.00", "2300.00", "1500"]);
     const empty = { days: 30, points: [], change_bps: null };
 
-    // Opting in now: no day before today is public, so no line yet; the owner still sees the month.
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
+    // Kai's row was written just now, so public since now (0211's default): no day before today is public, so no
+    // line yet; the owner still sees the month.
     const since = async () => (await admin.query<{ since: Date | null }>("SELECT portfolio_public_since AS since FROM social_accounts WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai])).rows[0]!.since;
     const opted = await since();
     assert.ok(opted && Math.abs(opted.getTime() - Date.now()) < 60_000);
@@ -471,19 +442,6 @@ test("OA-25 Q16: a public portfolio's trend shows only its public history; the o
     await publicFor(90);
     assert.deepEqual((await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL)).trend, mine.trend);
 
-    // Going private closes it and forgets the public history; public again (the switch still on) starts over today.
-    assert.equal((await settings(KAI, { private: true })).status, 200);
-    assert.equal(await since(), null);
-    await refused(await read("kai"), 403, "portfolio_private");
-    assert.equal((await settings(KAI, { private: false })).status, 200);
-    assert.ok(((await since())?.getTime() ?? 0) > opted.getTime() - 1);
-    assert.deepEqual((await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL)).trend, empty);
-    // So does switching the portfolio off and on.
-    await publicFor(30);
-    assert.equal((await settings(KAI, { public_portfolio: false })).status, 200);
-    assert.equal(await since(), null);
-    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
-    assert.deepEqual((await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL)).trend, empty);
     // The owner's view never changed.
     assert.deepEqual((await portfolio(await own(KAI), "private, no-store")).trend, mine.trend);
   }));
