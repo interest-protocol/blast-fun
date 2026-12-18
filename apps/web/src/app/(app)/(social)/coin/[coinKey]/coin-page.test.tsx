@@ -486,9 +486,9 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    const interval = chart?.querySelector('button[aria-label^="Chart range and interval"]');
-    assert.equal(interval?.textContent, "15m");
-    assert.match(interval?.getAttribute("aria-label") ?? "", /All.*15m/);
+    // Desktop markup: the interval is one of the toolbar's buttons and the range is the return tile under the plot.
+    assert.equal(chart?.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent, "15m");
+    assert.equal(chart?.querySelector('[data-coin-returns] [aria-pressed="true"]')?.getAttribute("data-return-window"), "all");
     assert.ok(chart?.querySelector("[data-coin-returns]"));
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
