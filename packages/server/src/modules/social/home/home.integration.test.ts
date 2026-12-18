@@ -2185,7 +2185,8 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     // Until the reader may read the services view (today in production), the figures are as before: the treasury counts.
     await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
     const unlisted = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}`), "home-coins-page");
-    assert.deepEqual(unlisted.coins[0]?.top_holders.holders.map((holder) => holder.share_bps)[0], 3_000, "the treasury, 4.5 of 15, is the largest again");
+    // The treasury (4.5 of 15) and the burn address (1 of 15) count again.
+    assert.deepEqual(unlisted.coins[0]?.top_holders.holders.map((holder) => holder.share_bps), [3_000, 2_000, 1_000, 666]);
     await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
