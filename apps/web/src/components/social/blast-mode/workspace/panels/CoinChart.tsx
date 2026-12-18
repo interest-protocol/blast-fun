@@ -21,7 +21,7 @@ import {
   priceTierFor,
 } from "@blast/core/web/contracts/prices.ts";
 import { CANDLE_INTERVALS } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { ChartState } from "./ChartState";
 import type { PanelSetup } from "@blast/core/modules/social/blast-workspace/setup.ts";
 import { CoinDetails } from "./CoinDetails";
@@ -515,12 +515,12 @@ function ObservedPrice({
           ) : price == null ? (
             "Unavailable"
           ) : (
-            <InspectValue
+            <CopyValue
               value={`${price} ${quote?.symbol ?? "USD"}`}
               label="observed price"
             >
               {quote ? `${readablePrice(price)} ${quote.symbol}` : readableUsdPrice(price)}
-            </InspectValue>
+            </CopyValue>
           )}
         </strong>
       </p>

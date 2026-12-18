@@ -221,5 +221,5 @@ test("failed account settings never invent notification or privacy switch values
   // privacy rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
   assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
-  assert.match(html, /Inspect full Blast wallet address/);
+  assert.match(html, /Copy full Blast wallet address/);
 });

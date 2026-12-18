@@ -66,7 +66,7 @@ test("Competitions board: on its own page the card names the page's competition,
   const html = render(<CompetitionHero competition={COMPETITION} nowMs={NOW} />);
   assert.match(html, /<section aria-labelledby="competition-title" class="card hero">/);
   assert.match(html, /<h2 class="heroName" id="competition-title">WAL Volume Sprint<\/h2>/);
-  assert.match(html, /aria-label="Inspect full coin type"|coin type/);
+  assert.match(html, /aria-label="Copy full coin type"|coin type/);
   assert.match(html, /Announcement &amp; rules/);
   const plain = render(<CompetitionHero competition={{ ...COMPETITION, prize_description: null, rules_url: null }} nowMs={NOW} />);
   assert.doesNotMatch(plain, /class="stats"|Announcement/);

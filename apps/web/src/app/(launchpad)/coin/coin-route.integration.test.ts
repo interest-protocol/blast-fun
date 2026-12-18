@@ -416,5 +416,5 @@ test("WP2: the browser's market reads go through the app; the page and its CSP n
   const linkedTrade = await get(`/coin/${COIN_FIXTURE.launchId}?activity=${swap.position}`);
   assert.equal(linkedTrade.status, 200);
   const row = JSDOM.fragment(linkedTrade.html).getElementById(`activity-${swap.position}`);
-  assert.match(row?.querySelector('[aria-label^="Inspect full SUI amount"]')?.getAttribute("aria-label") ?? "", /Trade fee · 0\.003 SUI/);
+  assert.match(row?.querySelector('[aria-label^="Copy full SUI amount"]')?.getAttribute("aria-label") ?? "", /Trade fee · 0\.003 SUI/);
 });

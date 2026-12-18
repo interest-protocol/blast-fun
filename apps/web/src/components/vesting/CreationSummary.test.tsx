@@ -28,7 +28,7 @@ const draft: CreationInput = {
 test("a valid custom summary retains the exact amount and completed dates", () => {
   const html = renderToStaticMarkup(<LiveSummary draft={draft} coin={coin} />);
   assert.match(html, /&lt;0\.01 SUI/);
-  assert.match(html, /aria-label="Inspect full vesting amount: 0\.000000003 SUI"/);
+  assert.match(html, /aria-label="Copy full vesting amount: 0\.000000003 SUI"/);
   assert.doesNotMatch(html, /title="0\.000000003 SUI"/);
   assert.match(html, /2 release dates/);
   assert.doesNotMatch(html, /Add a valid amount|Complete schedule/);
@@ -63,7 +63,7 @@ test("a single checkpoint has one date and retains its exact amount", () => {
     />,
   );
   assert.match(html, /≈ 124.96M SUI/);
-  assert.match(html, /aria-label="Inspect full vesting amount: 124968397\.112711982 SUI"/);
+  assert.match(html, /aria-label="Copy full vesting amount: 124968397\.112711982 SUI"/);
   assert.doesNotMatch(html, /title="124968397\.112711982 SUI"/);
   assert.match(html, /1 release date/);
   assert.match(html, /Release date/);

@@ -223,7 +223,7 @@ test("Coin board: FDV is between the chart and trades, and the price card gets t
   // Without a pool read the liquidity tile is left out: FDV, Volume 24h, Holders.
   assert.deepEqual([...html.matchAll(/<dt>([^<]+)<\/dt><dd>/g)].map((match) => match[1]), ["FDV", "Holders", "Volume 24h"]);
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
-  assert.match(html, /Inspect full FDV in USD: \$412700000\.00/);
+  assert.match(html, /Copy full FDV in USD: \$412700000\.00/);
   assert.deepEqual(extras!.move, { usd: "0.0137", bps: 342 });
   // A read without a FDV or a dollar move leaves both out; a pending read holds the tile's place.
   const bare = fixtureCoinMarket({ fdv_usd: null });
@@ -249,7 +249,7 @@ test("Coin board: Volume 24h shows a compact total without a breakdown", () => {
   const unpriced = tile([amount(null, false)]);
   assert.match(unpriced, /<i class="[^"]*sale-volume-amount[^"]*">/, "no dollar figure: the coins, at the figure's size");
   assert.match(unpriced, />31\.7M USDC</, "compact like the neighbouring figures, never a wrapped long amount");
-  assert.doesNotMatch(unpriced, /data-inspect-value/);
+  assert.doesNotMatch(unpriced, /data-copy-value/);
   assert.doesNotMatch(renderToStaticMarkup(view(coin, { volume: [unnamed] })), /Volume 24h|an unlisted coin/);
   // A read with the day's sum (curve trades plus DEX swaps) shows Home's figure for the same coin, not the pool's own volume.
   const summed = { ...coin, dex_volume: { usd: "52340.5", usd_complete: false, venues: {
@@ -286,21 +286,10 @@ test("Coin board: Liquidity shows compact balances and copies exact values", asy
     else Reflect.deleteProperty(navigator, "clipboard");
   });
   await act(async () => root.render(marketView));
-  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Inspect liquidity: $9.42M"]')!.click());
-  const dialog = document.querySelector('[role="dialog"]')!;
-  assert.equal(dialog.querySelector("p")?.textContent, "12.5M KSTL, 0.0₁₇1 USDC");
-  assert.doesNotMatch(dialog.textContent!, /2026-10-27/);
-  await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Copy full liquidity"]')!.click());
+  // One press copies the exact values: no box opens first.
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy liquidity: $9.42M"]')!.click());
+  assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.deepEqual(copied, ["$9420000.00\n12500000 KSTL\n0.000000000000000001 USDC"]);
-  await act(async () => root.render(view(fixtureMarket(), {
-    coin: null,
-    liquidity: null,
-    market: fixtureCoinMarket({ pool, decimals: 18, quote: { ...fixtureMarket().quote, decimals: 18, symbol: " " }, liquidity_usd: "9420000.00" }),
-  })));
-  const unnamed = document.querySelector('[role="dialog"]')!;
-  const announcement = ["h2", "code", "p"].map((selector) => unnamed.querySelector(selector)!.textContent).join(" ");
-  assert.equal(announcement, "liquidity $9.42M Token: 12.5M, Quote: 0.0₁₇1");
-  assert.equal(announcement.split(/\s+/).length, 6);
   assert.doesNotMatch(renderToStaticMarkup(view(fixtureMarket(), { market: fixtureCoinMarket({ pool, liquidity_usd: null }) })), /Liquidity/);
 });
 

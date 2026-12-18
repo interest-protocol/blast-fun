@@ -77,7 +77,7 @@ test("PnL clears on account changes, protects hidden amounts and supports pendin
   try {
     await render(); await shows(/\+\$260/);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
-    assert.doesNotMatch(document.body.textContent!, /260|26%/); assert.equal(document.querySelector('[aria-label*="Inspect full current unrealized"]'), null);
+    assert.doesNotMatch(document.body.textContent!, /260|26%/); assert.equal(document.querySelector('[aria-label*="Copy full current unrealized"]'), null);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "shown"); notifyShellPrefs(); });
     state = "pending"; await render("B"); assert.ok(loading()); assert.doesNotMatch(document.body.textContent!, /260/);
     state = "error"; await render("C"); await waitFor(() => document.querySelector('[aria-label="Retry current PnL"]'), "PnL offers a retry");

@@ -20,7 +20,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -540,9 +540,9 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
-  const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
+  const amount = (n: bigint) => <CopyValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
-  </InspectValue>;
+  </CopyValue>;
   return <Card title="Tokenomics">
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
@@ -1308,9 +1308,9 @@ function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ mark
   if (totalSupplyAtoms !== undefined) {
     const supply = BigInt(totalSupplyAtoms);
     tabs.push({ value: "supply", label: "Supply", panel: <Card title="Supply"><dl className={styles.facts}>
-      <Fact label="Total supply"><InspectValue value={atomsGrouped(supply, decimals) + " " + symbol} label="full token amount">
+      <Fact label="Total supply"><CopyValue value={atomsGrouped(supply, decimals) + " " + symbol} label="token amount">
         <span className={styles.supplyAmount}>{compactTradeValue({ n: supply, scale: decimals }, symbol)}</span>
-      </InspectValue></Fact>
+      </CopyValue></Fact>
     </dl></Card> });
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
