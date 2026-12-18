@@ -67,7 +67,7 @@ test("the holder query keeps account grouping and deterministic balance order wh
   ]);
 });
 
-test("the holder query leaves out blast-infra's listed service wallets only once the reader may read them", async () => {
+test("the holder query keeps blast-infra's listed service wallets and tags them only once the reader may read them", async () => {
   const fact = { coin_type: "coin", presale_id: "sale", pool_id: "pool", launch_id: null } as FactsRow;
   const statements: string[] = [];
   const db = {
@@ -78,8 +78,8 @@ test("the holder query leaves out blast-infra's listed service wallets only once
   };
   await readTopHolders(db, [fact], { clockMs: 123 });
   await readTopHolders(db, [fact], { clockMs: 123, hasWalletServices: true });
-  const services = /NOT EXISTS \(SELECT 1 FROM chain_read_v1\.wallet_services ws WHERE ws\.owner = cb\.owner\)/g;
-  assert.equal(statements[0]?.match(services), null, "without the view the read names it nowhere");
-  // Both balance reads: the top balances, and a named account's other wallets.
-  assert.equal(statements[1]?.match(services)?.length, 2);
+  assert.equal(statements[0]?.includes("wallet_services"), false, "without the view the read names it nowhere");
+  // With it, the list stays whole (no wallet left out) and an unnamed listed wallet carries its tag.
+  assert.equal(statements[1]?.includes("NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services"), false);
+  assert.equal(statements[1]?.match(/LEFT JOIN chain_read_v1\.wallet_services ws ON ranked\.account_id IS NULL AND ws\.owner = ranked\.wallet/g)?.length, 1);
 });

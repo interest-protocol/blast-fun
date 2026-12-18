@@ -31,6 +31,8 @@ export type HolderHealthRow = Readonly<{
   launcher: string | null;
   dev_balance: string | null;
   dev_sold: boolean;
+  /** Read with blast-infra's listed service wallets left out of `top10` (the reader may read the list). */
+  services_excluded?: boolean;
 }>;
 
 /**
@@ -39,7 +41,7 @@ export type HolderHealthRow = Readonly<{
  *
  * - **Top 10**: the ten largest balances in `chain_read_v1.coin_balances`, one wallet each, as the
  *   indexer's holders read sums them. `0x0`, the sale's own object, any pool address and any listed
- *   service wallet are left out, as Home's top holders leave them (`holderBalanceSql`: they hold the
+ *   service wallet are left out (`holderBalanceSql`: they hold the
  *   supply, fees or burns, not a position).
  * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
  *   no launcher (a sale's, an ecosystem coin) has no dev.
@@ -79,7 +81,7 @@ export async function readHolderHealth(db: ReadableDatabase, coins: readonly Tra
   const excluded = [...new Set(coins.flatMap((coin) => [coin.presale_id, coin.pool_id, coin.launch_id].filter((id): id is string => typeof id === "string")))];
   const sql = bounds.hasWalletServices ? HOLDER_HEALTH_SERVICES_SQL : HOLDER_HEALTH_SQL;
   const { rows } = await db.read<HolderHealthRow>(sql, [coins.map((coin) => coin.coin_type), excluded, bounds.marketCheckpoint]);
-  return new Map(rows.map((row) => [row.coin_type, row]));
+  return new Map(rows.map((row) => [row.coin_type, bounds.hasWalletServices ? { ...row, services_excluded: true } : row]));
 }
 
 /**
@@ -287,5 +289,7 @@ export function traderStatsOf(health: HolderHealthRow | undefined, supply: strin
     dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,
+    // Only once the list is read, so the label that states the rule is never shown before the rule applies.
+    ...(health?.services_excluded ? { top10_excludes_services: true as const } : {}),
   };
 }

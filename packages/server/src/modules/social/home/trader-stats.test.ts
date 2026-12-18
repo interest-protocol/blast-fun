@@ -171,3 +171,9 @@ test("Top 10 leaves out blast-infra's listed service wallets only once the reade
   // The same parameters either way: the sale's and pool's own addresses, and the market checkpoint.
   assert.deepEqual(reads.map(([, params]) => params), [[["0x1::c::C"], ["0xsale", "0xpool"], 9], [["0x1::c::C"], ["0xsale", "0xpool"], 9]]);
 });
+
+test("Top 10 says it leaves out listed service wallets only when it was read without them", () => {
+  const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", launcher: null, dev_balance: null, dev_sold: false };
+  assert.equal("top10_excludes_services" in traderStatsOf(row, "1000", null, 1), false);
+  assert.equal(traderStatsOf({ ...row, services_excluded: true }, "1000", null, 1).top10_excludes_services, true);
+});

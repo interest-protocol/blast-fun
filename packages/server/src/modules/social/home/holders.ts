@@ -29,7 +29,7 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
-import { readPeople, readTopHolders, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
+import { readPeople, readTopHolders, serviceOf, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
@@ -574,9 +574,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    // The list keeps listed service wallets (they hold the coin, and blast-infra's holder list keeps them too);
-    // only the concentration figures (Top 10, Largest) leave them out.
-    readTopHolders(db, [facts], { ...bounds, hasWalletServices: false }, holderPageSize(limit, context.afterRank), context.afterRank, true),
+    readTopHolders(db, [facts], bounds, holderPageSize(limit, context.afterRank), context.afterRank, true),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
@@ -627,6 +625,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
         ? { holder_wallet: row.wallet } : {}),
       balance: row.balance,
       share_bps: shareBps(row.balance, supply),
+      ...serviceOf(row),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: why === null ? null : why.text,

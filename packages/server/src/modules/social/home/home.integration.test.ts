@@ -2172,21 +2172,24 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     });
     const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}&presale=${encodeURIComponent(helmet.coinType)}`), "home-coins-page");
     assert.deepEqual(saved.coins.map((coin) => [coin.symbol, coin.launched_ms]), [["ONE", 1_700_000_000_000], ["HELMET", 1_690_000_000_000]]);
-    // 3 and 1.5 of the node's 15 circulating: 20 % and 10 %, 30 % together.
+    // The lists keep every holder: 4.5, 3, 1.5 and 1 of the node's 15 circulating. The treasury and the burn
+    // address are tagged as listed services; only the Top 10 figure leaves them out.
     const [oneRow] = saved.coins;
-    assert.deepEqual(oneRow?.top_holders.holders.map((holder) => holder.share_bps), [2_000, 1_000]);
-    assert.equal(oneRow?.top_holders.share_bps, 3_000);
+    assert.deepEqual(oneRow?.top_holders.holders.map((holder) => [holder.share_bps, holder.service?.kind ?? null]), [[3_000, "blast"], [2_000, null], [1_000, null], [666, "service"]]);
+    assert.equal(oneRow?.top_holders.share_bps, 6_666);
     const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
-    assert.deepEqual([oneStats?.top10_bps, oneStats?.dev], [3_000, null], "an ecosystem coin: Top 10 of the node supply, no dev");
-    // Its holders list (the coin page's Holders panel) is not a 404 and keeps the listed service wallets:
-    // they hold the coin (as blast-infra's holder list has them); only the concentration figures leave them out.
+    // Top 10 without them: 3 and 1.5 of 15, 30 %; it says so.
+    assert.deepEqual([oneStats?.top10_bps, oneStats?.top10_excludes_services, oneStats?.dev], [3_000, true, null], "an ecosystem coin: Top 10 of the node supply, no dev");
+    // Its holders list (the coin page's Holders panel) has the same holders, tags and shares, not a 404.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(oneHolders.holders.map((holder) => holder.balance), ["4500000000", "3000000000", "1500000000", "1000000000"]);
-    // Until the reader may read the services view (today in production), the figures are as before: the treasury counts.
+    assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps, holder.service?.name ?? null]), [["4500000000", 3_000, "Blast treasury"], ["3000000000", 2_000, null], ["1500000000", 1_000, null], ["1000000000", 666, "Burn address"]]);
+    // Until the reader may read the services view (today in production), everything is as before: no tags, and
+    // the treasury and burn address count in Top 10 (10 of 15), with no claim that they are left out.
     await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
-    const unlisted = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}`), "home-coins-page");
-    // The treasury (4.5 of 15) and the burn address (1 of 15) count again.
-    assert.deepEqual(unlisted.coins[0]?.top_holders.holders.map((holder) => holder.share_bps), [3_000, 2_000, 1_000, 666]);
+    const unlistedStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    assert.deepEqual([unlistedStats?.top10_bps, unlistedStats?.top10_excludes_services], [6_666, undefined]);
+    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(unlisted.holders.map((holder) => holder.service ?? null), [null, null, null, null]);
     await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");

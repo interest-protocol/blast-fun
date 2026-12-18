@@ -387,7 +387,7 @@ export async function readDiscussionCounts(db: ReadableDatabase, presaleIds: rea
   return new Map(rows.map((row) => [row.sale, row.posts]));
 }
 
-export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; single_wallet?: boolean; balance: string }>;
+export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; single_wallet?: boolean; balance: string; service_kind?: string | null; service_name?: string | null }>;
 
 /**
  * Balances read per coin beyond the holders asked for, so an account whose
@@ -407,9 +407,10 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  * an account's wallets summed into one holder (the naming rule as of now),
  * an unnamed wallet its own; the sale's own object, its pool and any pool
  * address left out (they hold the supply, not a position), `0x0`, whose
- * burned balance the view lists but the live supply already subtracts, and,
- * once the reader may read them, the wallets blast-infra lists as services
- * (`holderBalanceSql`). $1
+ * burned balance the view lists but the live supply already subtracts. Listed
+ * service wallets stay (they hold the coin; only the Top 10 figure leaves them
+ * out): once the reader may read blast-infra's list, an unnamed one is tagged
+ * with its kind and name. $1
  * coin types, $2 the addresses left out, $3 the clock, $4 holders per coin,
  * $5 balances read per coin, $6 the rank to start after, $7 whether only
  * accounts that share their portfolio are named (the coin's Holders, which
@@ -438,7 +439,7 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = home_coin.coin_type AND ${holderBalanceSql(services)}
+      WHERE cb.coin_type = home_coin.coin_type AND ${holderBalanceSql(false)}
       ORDER BY cb.balance DESC, cb.owner
       LIMIT $5::int) top
   ),
@@ -461,7 +462,7 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     ) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = home_coin.coin_type AND cb.owner = ANY(home_coin.addresses) AND ${holderBalanceSql(services)}
+      WHERE cb.coin_type = home_coin.coin_type AND cb.owner = ANY(home_coin.addresses) AND ${holderBalanceSql(false)}
     ) held
   ),
   home_holders AS (
@@ -472,8 +473,10 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     LEFT JOIN (SELECT hn.address, hn.account_id FROM home_named hn UNION SELECT aw.address, aw.account_id FROM home_account_wallets aw) w ON w.address = b.owner
     GROUP BY b.coin_type, 2, w.account_id
   )
-  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.single_wallet, ranked.balance::text AS balance
-  FROM (SELECT h.*, row_number() OVER (PARTITION BY h.coin_type ORDER BY h.balance DESC, h.who) AS rn FROM home_holders h) ranked
+  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.single_wallet, ranked.balance::text AS balance,
+    ${services ? "ws.kind AS service_kind, ws.name AS service_name" : "NULL::text AS service_kind, NULL::text AS service_name"}
+  FROM (SELECT h.*, row_number() OVER (PARTITION BY h.coin_type ORDER BY h.balance DESC, h.who) AS rn FROM home_holders h) ranked${services ? `
+  LEFT JOIN chain_read_v1.wallet_services ws ON ranked.account_id IS NULL AND ws.owner = ranked.wallet` : ""}
   WHERE ranked.rn > $6::int AND ranked.rn <= $4::int + $6::int
   ORDER BY ranked.coin_type, ranked.rn`;
 const TOP_HOLDERS_SQL = `SELECT home_result.* FROM (${topHoldersSql(false)}) AS home_result`;
@@ -493,9 +496,14 @@ export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<
   return byCoin;
 }
 
+/** A listed service wallet's tag (blast-infra's kind and name), only on a holder that is one. */
+export function serviceOf(row: Pick<HolderRow, "service_kind" | "service_name">): { service?: { kind: string; name: string } } {
+  return row.service_kind && row.service_name ? { service: { kind: row.service_kind, name: row.service_name } } : {};
+}
+
 /** The holders as the item carries them: named where the naming rule names them now, each with its share of the supply. */
 export function topHoldersOf(rows: readonly HolderRow[], supply: string | null, identities: ReadonlyMap<string, IdentityRow>): HomeTopHolders {
-  const holders = rows.map((row) => ({ actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, identities), balance: row.balance, share_bps: shareBps(row.balance, supply) }));
+  const holders = rows.map((row) => ({ actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, identities), balance: row.balance, share_bps: shareBps(row.balance, supply), ...serviceOf(row) }));
   const balance = rows.reduce((sum, row) => sum + BigInt(row.balance), 0n);
   return { holders, share_bps: holders.length === 0 ? null : shareBps(balance.toString(), supply) };
 }
