@@ -23,8 +23,7 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { STAT_WORD, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { VERDICT, coinChecks } from "./coin-risk.ts";
+import { CHECK_WORD, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -395,32 +394,28 @@ export type LinkedCheckState = CheckState | "loading" | "failed" | undefined;
  * hold reads before anything else.
  */
 export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
-  stats: CoinStats; buyerCheck?: ReactNode;
+  stats: CheckStats; buyerCheck?: ReactNode;
   /**
    * The possibly-linked row and its band, which counts toward the verdict once it has a figure. While
    * its read is in flight the verdict waits, so it never shows OK and then turns to Risk.
    */
   linkedCheck?: Readonly<{ state: LinkedCheckState; row: ReactNode }>;
 }>) {
-  const linked = linkedCheck?.state;
-  const banded = linked === "ok" || linked === "watch" || linked === "risk" ? [{ name: "possibly linked wallets", state: linked }] : [];
-  const checks = coinChecks(stats, banded);
+  const { checks, verdict } = judgedChecks(stats, linkedCheck?.state);
   if (!checks) return null;
-  const { rows, worst, spoken } = checks;
-  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
+  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks" id="coin-checks-card" tabIndex={-1}>
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {/* An unread check could still be the risk, so no OK over it: a failed read shows no verdict
-          unless another row already says Risk. */}
-      {worst && linked !== "loading" && (linked !== "failed" || worst === "risk") ? <span role="group" aria-label={`${spoken}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {verdict ? <span role="group" aria-label={verdict.spoken} className={styles.verdict} data-state={verdict.state}>{verdict.word}</span> : null}
     </div>
     <dl className={styles.checkRows}>
-      {rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt>{STAT_WORD[key]}</dt>
+      {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
+        <dt>{CHECK_WORD[key]}</dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
-            phone, where there is no hover at all. */}
-        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+            phone, where there is no hover at all. A reason short and certain enough to be the
+            answer ("No dev wallet") is written instead. */}
+        <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
         {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
       {linkedCheck?.row}

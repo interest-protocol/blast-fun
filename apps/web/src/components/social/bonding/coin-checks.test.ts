@@ -3,6 +3,9 @@ import test from "node:test";
 
 import { frameHealth } from "./coin-checks.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { checkStatsOf, largestStat } from "./CoinChecks.tsx";
+import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
   ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null, ...health } } as LiveCoinStats);
@@ -35,4 +38,49 @@ test("measured live shares and a creator sale supersede conflicting read flags",
   assert.deepEqual(frameHealth(stats({ devSold: true, devBps: 0, top10Bps: 4_500 }), read),
     { devSold: true, devBps: 0, top10Bps: 4_500, sniperBps: 0 });
   assert.deepEqual(frameHealth(stats({ devSold: false }), { devSold: true }), { devSold: false });
+});
+
+// The Checks card's figures (`checkStatsOf`), from Home's row as a graduated sale's page reads it.
+const saleCoin = (patch: Partial<HomeCoin> = {}): HomeCoin => ({
+  ...fixtureMarket(10),
+  trader_stats: { top10_bps: 3_893, dev: null, net_usd: null, net_as_of_ms: null },
+  ...patch,
+});
+
+test("a graduated sale's row draws Top 10, the largest wallet, and no dev wallet as a fact, not a risk", () => {
+  const coin = saleCoin();
+  const top = coin.top_holders.holders[0]!;
+  const stats = checkStatsOf({ coin: { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...top, share_bps: 1_488 }, ...coin.top_holders.holders.slice(1)] } }, streamed: null, liquidityUsd: null });
+  assert.equal(stats.top10?.text, "38%");
+  assert.equal(stats.largest?.text, "14%");
+  assert.equal(stats.largest?.say, "The largest holder owns 14%");
+  assert.equal(stats.dev?.none, true);
+  assert.equal(stats.dev?.note, "No dev wallet");
+});
+
+// "No holder data" is a missing figure. The holder health read answers 0 for a Blast coin no wallet
+// holds, and drawn as 0% that is the cleanest Top 10 a coin can have: a claim nobody measured.
+test("a row with no holders shows Top 10 and the largest wallet as unavailable, never 0%", () => {
+  const stats = checkStatsOf({ coin: saleCoin({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 0, dev: null, net_usd: null, net_as_of_ms: null } }), streamed: null, liquidityUsd: null });
+  assert.equal(stats.top10?.none, true);
+  assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");
+  assert.equal(stats.largest?.none, true);
+  assert.equal(stats.largest?.say, "No holder data for this coin yet");
+});
+
+test("a frame that measured a share keeps it even when the row's holder list is empty", () => {
+  const drawn = checkStatsOf({ coin: saleCoin({ top_holders: { holders: [], share_bps: null } }), streamed: stats({ top10Bps: 2_100 }), liquidityUsd: null });
+  assert.equal(drawn.top10?.text, "21%");
+});
+
+test("the largest holder's share floors like every share, and its zero is a reading", () => {
+  const holder = fixtureMarket(1).top_holders.holders[0]!;
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 0 }], share_bps: 0 }).zero, true);
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 9 }], share_bps: 9 }).text, "<0.1%");
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: null }], share_bps: null }).none, true);
+});
+
+test("pool liquidity is drawn only when the read has a number for it", () => {
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: "11000.00" }).liq?.text, "$11K");
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).liq, undefined);
 });

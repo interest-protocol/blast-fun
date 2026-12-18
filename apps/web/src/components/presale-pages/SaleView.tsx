@@ -89,7 +89,8 @@ import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
-import { SaleMarket } from "./SaleMarket";
+import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
+import { CoinCheckVerdict, CoinChecks, type CheckSource } from "#web/components/social/bonding/CoinChecks.tsx";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -1468,6 +1469,23 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
   return <IndexedPoolTrades trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />;
 }
 
+/**
+ * The Checks card's source on a graduated sale: the reads the sale's market already makes (Home's
+ * row with its trader stats, the pool market, the pool's frame), so the card adds no request.
+ */
+function useSaleCheckSource(sale: Sale): CheckSource | null {
+  const { coin, market, stats } = useSaleMarketReads(sale);
+  return coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null;
+}
+
+function SaleChecks({ sale, ticker }: Readonly<{ sale: Sale; ticker: string }>) {
+  return <CoinChecks source={useSaleCheckSource(sale)} coinType={sale.sale_token} expected={null} units={{ symbol: ticker, decimals: sale.sale_decimals ?? null }} />;
+}
+
+function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
+  return <CoinCheckVerdict source={useSaleCheckSource(sale)} coinType={sale.sale_token} expected={null} />;
+}
+
 function TradingSale(props: TradingProps) {
   const { detail } = props;
   const sale = detail.presale;
@@ -1490,12 +1508,18 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
-            activity={() => <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
-              posts={<CoinPosts detail={detail} nowMs={nowMs} />} />} />
+            activity={() => <>
+              {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
+              {phone && supported && <SaleChecks sale={sale} ticker={ticker} />}
+              <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
+                posts={<CoinPosts detail={detail} nowMs={nowMs} />} />
+            </>} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} checks={<SaleRewards coinType={sale.sale_token} source={sale} />} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
+      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} />}
+        checks={<><SaleChecks sale={sale} ticker={ticker} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
+        execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
         <PresaleDetails {...props} metadata={details.metadata} />

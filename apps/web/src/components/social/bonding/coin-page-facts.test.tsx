@@ -264,15 +264,18 @@ test("the bands and their words, on the edges", () => {
 // The verdict names the checks it is drawn from, so a trader is never left asking which ones.
 test("the verdict is spoken with the checks it covers, not their number", () => {
   const spoken = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label");
-  assert.equal(spoken(paint()), "Risky on top 10 and dev");
+  assert.equal(spoken(paint()), "Risky on top 10, largest wallet and dev");
   assert.doesNotMatch(spoken(paint()) ?? "", /\d+ checks?/);
 });
 
-// A check with no figure draws a dash. On a sale's coin the dev row has nothing to say, and the
-// reason used to live only in a hover title, which a phone never shows.
-test("a check with no figure shows a dash, not an empty cell", () => {
+// A check with no figure draws a dash, or its answer when the reason is the answer. On a sale's coin
+// the dev row has no wallet to measure, and the reason used to live only in a hover title, which a
+// phone never shows; "No dev wallet" is now written in the row.
+test("a check with no figure shows a dash or its short answer, not an empty cell", () => {
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(doc, "Dev"), "Dev\u2014No dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
   assert.equal(verdictOf(doc), "Clean");
-  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10 and largest wallet");
+  const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
+  assert.equal(checkRow(empty, "Largest wallet"), "Largest wallet\u2014No holder data for this coin yet");
 });

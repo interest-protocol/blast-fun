@@ -4,14 +4,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { ChecksPanel } from "./CoinPageParts.tsx";
+import { shownVerdict, coinChecks, type CheckStats } from "./coin-risk.ts";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
+import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { coinStatsOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 
 const LIQUIDITY = { text: "$11K", label: "Pool liquidity", usd: 11_000 } as const;
 
-function panel(health: TraderHealth) {
-  const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity: LIQUIDITY });
+function panel(health: TraderHealth, largest?: CoinStat) {
+  const stats: CheckStats = { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity: LIQUIDITY }), ...(largest && { largest }) };
   return new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
 }
+
+const largest = (bps: number): CoinStat => ({ text: `${Math.floor(bps / 100)}%`, value: bps, say: `The largest holder owns ${Math.floor(bps / 100)}%` });
 
 const row = (doc: Document, label: string) =>
   [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].find((one) => one.textContent === label)?.parentElement?.textContent;
@@ -62,4 +67,49 @@ test("top ten and creator concentration use the board's exclusive bounds", () =>
   assert.equal(verdict(panel({ ...CLEAN, top10Bps: 2499, devBps: 499 })), "Clean");
   for (const health of [{ top10Bps: 2500 }, { devBps: 500 }]) assert.equal(verdict(panel({ ...CLEAN, ...health })), "Mixed");
   for (const health of [{ top10Bps: 4000 }, { devBps: 1200 }]) assert.equal(verdict(panel({ ...CLEAN, ...health })), "Risky");
+});
+
+// Item 3 of the Popular gap plan: one wallet is the smallest group there is, so the largest wallet
+// takes the possibly-linked row's bands -- clean under 5%, mixed under 15%, risky at or above.
+test("the largest wallet sits after Top 10 and counts toward the verdict on the linked bands", () => {
+  const doc = panel(CLEAN, largest(499));
+  const labels = [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].map((one) => one.textContent);
+  assert.deepEqual(labels, ["Top 10", "Largest wallet", "Dev", "Liq"]);
+  assert.equal(verdict(doc), "Clean");
+  assert.equal(verdict(panel(CLEAN, largest(500))), "Mixed");
+  assert.equal(verdict(panel(CLEAN, largest(1_499))), "Mixed");
+  assert.equal(verdict(panel(CLEAN, largest(1_500))), "Risky");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [role="group"]')?.getAttribute("aria-label"), "Clean on top 10, largest wallet and dev");
+});
+
+// A sale's coin has no launcher. That is a fact about the coin, so the row says it in words, and a
+// fact is not a band: the verdict is drawn from the checks that measured something.
+test("a coin with no dev wallet says so in the Dev row and is judged on the rest", () => {
+  const doc = panel({ top10Bps: 100, noDev: true });
+  assert.equal(row(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(doc.querySelector('[data-check="dev"]')?.getAttribute("data-state"), "none");
+  assert.equal(verdict(doc), "Clean");
+});
+
+test("a check with no holder data draws a dash and its reason, and adds no band", () => {
+  const doc = panel({ top10Missing: true, devBps: 10, devSold: false }, { text: "", value: 0, none: true, say: "No holder data for this coin yet" });
+  assert.equal(row(doc, "Top 10"), "Top 10\u2014No Top 10 share for this coin yet");
+  assert.equal(row(doc, "Largest wallet"), "Largest wallet\u2014No holder data for this coin yet");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [role="group"]')?.getAttribute("aria-label"), "Clean on dev");
+});
+
+// The word beside Buy and the card's badge are one decision (`shownVerdict`), so they never differ.
+test("the verdict beside Buy waits for the linked read as the card does, and names its checks", () => {
+  const stats: CheckStats = { top10: { text: "38%", value: 3_893, say: "" }, largest: largest(1_488) };
+  const checks = coinChecks(stats);
+  assert.equal(shownVerdict(checks, "loading"), null);
+  assert.equal(shownVerdict(checks, "failed"), null, "a failed read hides anything short of Risky");
+  assert.deepEqual(shownVerdict(checks, undefined), { state: "watch", word: "Mixed", spoken: "Mixed on top 10 and largest wallet" });
+  const risky = coinChecks({ ...stats, largest: largest(1_600) });
+  assert.equal(shownVerdict(risky, "failed")?.spoken, "Risky on top 10 and largest wallet; possibly linked wallets unavailable");
+  const html = renderToStaticMarkup(<CheckVerdict state="watch" word="Mixed" spoken="Mixed on top 10 and largest wallet" />);
+  const button = new JSDOM(html).window.document.querySelector("button[data-check-verdict]");
+  assert.equal(button?.textContent, "Mixed");
+  assert.equal(button?.getAttribute("data-state"), "watch");
+  assert.equal(button?.getAttribute("aria-label"), "Checks: Mixed on top 10 and largest wallet");
 });
