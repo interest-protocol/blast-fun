@@ -67,16 +67,31 @@ function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUni
 }
 
 /** The map in a dialog on desktop and a sheet on phones, opened from `trigger`. */
-function LinksOverlay({ read, units, trigger }: Readonly<{ read: LinksRead; units: LinkedUnits; trigger: ReactNode }>) {
+function LinksOverlay({ read, units, trigger, open: held, onOpenChange }: Readonly<{
+  read: LinksRead; units: LinkedUnits; trigger: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void;
+}>) {
   const phone = usePhoneLayout();
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = held ?? own;
   const body = <LinksBody read={read} units={units} />;
-  return <KitSheet open={open} onOpenChange={setOpen}>
+  return <KitSheet open={open} onOpenChange={onOpenChange ?? setOwn}>
     {trigger}
     {phone
       ? <KitSheetPopup><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
       : <KitDialogPopup wide className={LINKED_DIALOG_CLASS}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
   </KitSheet>;
+}
+
+/**
+ * The map behind any trigger (the coin header's map button): reads only once opened, sharing the
+ * Checks row's cached read. `trigger` is a `KitSheetTrigger`.
+ */
+export function LinkedWalletsDialog({ coinType, expected, units, trigger }: Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; trigger: ReactNode;
+}>) {
+  const [open, setOpen] = useState(false);
+  const read = useCoinLinks(coinType, expected, open);
+  return <LinksOverlay read={read} units={units} trigger={trigger} open={open} onOpenChange={setOpen} />;
 }
 
 /**
