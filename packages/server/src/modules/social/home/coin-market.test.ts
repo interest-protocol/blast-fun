@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingKinds, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -142,17 +142,27 @@ test("the holders path asks for buys only when told to", () => {
   assert.equal(parseHoldersExits(params({ buys: true })), false);
 });
 
-test("an account's wallets are the ones the primary names now, never the replica's grouping alone", () => {
-  const [a, b, unlinked, anon] = ["0xa", "0xb", "0xc", "0xd"];
+test("an account's wallets are the ones the primary names now, and only while the replica groups the same", () => {
+  const [a, b, unlinked, anon, k1, k2] = ["0xa", "0xb", "0xc", "0xd", "0xk1", "0xk2"];
   const rows = [
-    { who: "a:maya", account_id: "maya", wallet: unlinked }, // the replica still groups the unlinked wallet under Maya
+    { who: "a:maya", account_id: "maya", wallet: a }, // the replica still groups the unlinked wallet under Maya
+    { who: "a:kim", account_id: "kim", wallet: k1 }, // both agree on two wallets
     { who: "a:leo", account_id: "leo", wallet: b }, // private
     { who: "a:gone", account_id: "gone", wallet: "0xe" }, // shares, but the primary names no wallet of it
     { who: `w:${anon}`, account_id: null, wallet: anon },
   ];
-  const named = [{ account_id: "maya", address: a }, { account_id: "leo", address: b }];
-  const walletsOf = walletsOfHolders(rows, new Set(["maya", "gone"]), named);
-  assert.deepEqual([...walletsOf].map(([who, wallets]) => [who, [...wallets]]), [["a:maya", [a]], [`w:${anon}`, [anon]]]);
+  const named = [{ account_id: "maya", address: a }, { account_id: "kim", address: k2 }, { account_id: "kim", address: k1 }, { account_id: "leo", address: b }];
+  const shown = [{ account_id: "maya", address: a }, { account_id: "maya", address: unlinked }, { account_id: "kim", address: k1 }, { account_id: "kim", address: k2 }, { account_id: "leo", address: b }, { account_id: "gone", address: "0xe" }];
+  const walletsOf = walletsOfHolders(rows, new Set(["maya", "kim", "gone"]), named, shown);
+  assert.deepEqual([...walletsOf].map(([who, wallets]) => [who, [...wallets].sort()]), [["a:kim", [k1, k2]], [`w:${anon}`, [anon]]]);
+  // Once the replica has caught up, Maya's figures come back.
+  assert.deepEqual([...walletsOfHolders(rows, new Set(["maya"]), named, named).get("a:maya") ?? []], [a]);
+});
+
+test("a commitment counts as paying only for a claim that delivered tokens", () => {
+  const fill = (kind: string, coin_amount: string | null) => ({ kind, coin_amount }) as Parameters<typeof payingKinds>[0][number];
+  assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "0"), fill("trade_buy", "5")]), ["trade_buy", "presale_claim"]);
+  assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "25")]), ["trade_buy", "presale_claim", "presale_commit"]);
 });
 
 test("the first buy is the earliest buy or claim that delivered tokens", () => {

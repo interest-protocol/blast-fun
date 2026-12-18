@@ -18,7 +18,7 @@ import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-co
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, readHomeHolders, SHARING_SQL } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, CONSENT_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -500,7 +500,7 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
     // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers,
     // and a replica that lags the other way does not hide her.
-    const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === SHARING_SQL ? replica.read(`${text} AND false`, values) : replica.read(text, values, rowMode)) as never };
+    const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === CONSENT_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
     const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary }))
       .holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
     const withdrawn = await mayaFrom(replica, noSharing);
