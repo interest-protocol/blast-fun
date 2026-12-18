@@ -223,9 +223,8 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   ));
   await show(hidden);
   const legend = container.querySelector<HTMLElement>("[data-marker-notes]")!;
-  const style = legend.getAttribute("data-csp-style") ?? "";
-  assert.match(style, /inset-block-start: 300px/, "anchored to the pane's foot");
-  assert.match(style, /max-inline-size: calc\(100% - 72px\)/, "short of the price axis, and only as wide as its chips");
+  assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
+  assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
   assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
   const button = container.querySelector<HTMLButtonElement>("[data-marker-notes] button")!;
   assert.match(button.textContent ?? "", /Show all/);

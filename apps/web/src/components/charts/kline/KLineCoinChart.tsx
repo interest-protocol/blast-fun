@@ -8,6 +8,7 @@ import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
@@ -570,8 +571,10 @@ export function MarkerNotes({ signals, hidden, onShowAll, foot, axis }: Readonly
   foot: number;
   axis: number;
 }>) {
+  // Placed from the measured chart, after mount (the CSSOM): never a style attribute in server HTML, which the CSP drops.
+  const hydrated = useHydrated();
   if (!hidden && signals.length === 0) return null;
-  return <div className={styles.markerNotes} data-marker-notes="" {...dyn({ insetBlockStart: foot, maxInlineSize: `calc(100% - ${axis + 8}px)` })}>
+  return <div className={styles.markerNotes} data-marker-notes="" style={hydrated ? { "--legend-foot": `${foot}px`, "--legend-axis": `${axis + 8}px` } as CSSProperties : undefined}>
     {signals.length > 0 && <DevSignals events={signals} />}
     {hidden && <p className={styles.hiddenTrades} role="status">
       <span className={styles.hiddenWide}>{hidden.text}</span>

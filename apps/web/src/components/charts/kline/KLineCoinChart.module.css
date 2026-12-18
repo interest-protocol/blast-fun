@@ -116,7 +116,10 @@
  */
 .markerNotes {
   position: absolute;
+  /* The chart sets both once mounted: the measured foot of the pane it stands on, and the price axis it stops short of. */
+  inset-block-start: var(--legend-foot, 100%);
   inset-inline-start: .25rem;
+  max-inline-size: calc(100% - var(--legend-axis, 4.5rem));
   z-index: 3;
   display: flex;
   align-items: center;
