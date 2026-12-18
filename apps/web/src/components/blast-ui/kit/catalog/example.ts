@@ -18,12 +18,15 @@ export type KitExample = Readonly<{
   height?: number;
 }>;
 
-/** Where an example's component lives: Layer 2 components (`kit/`) or Layer 3 blocks (`blocks/`). */
+/**
+ * Where an example's component lives: Layer 2 components (`kit/`), Layer 3 blocks (`blocks/`),
+ * or a feature screen outside `blast-ui` (`src/app/dev/ui/screens/`).
+ */
 export type KitSource = Readonly<{
   component: string;
   /** Relative to `apps/web`. */
   path: string;
-  layer: 2 | 3;
+  layer: 2 | 3 | "screen";
 }>;
 
 export type CatalogExample = KitExample & Readonly<{ source: KitSource }>;

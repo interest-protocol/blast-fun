@@ -8,6 +8,7 @@ import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
 export function compactBalance(amount: string) {
   const value = exactDecimal(amount.replaceAll(",", ""));
@@ -144,6 +145,20 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
     path: null,
     verified: false,
   };
+}
+
+/**
+ * The viewer's own wallets read as the viewer's name. The holders read names an account only when it shares its
+ * portfolio, so an owner who does not would otherwise find their own position under a bare address. Only the
+ * signed-in account's own list decides this, in this browser; nothing here names anyone else's wallet. Its
+ * addresses are canonical, as the read's are, so they compare raw.
+ */
+export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<SocialMeAccount, "callsign" | "display_name" | "wallets"> | null | undefined): ReadonlyMap<string, string> {
+  if (!account?.wallets.length) return names;
+  const own = account.display_name ?? `@${account.callsign}`;
+  const named = new Map(names);
+  for (const { address } of account.wallets) named.set(address, own);
+  return named;
 }
 
 /** A positive holding below one basis point floors to zero in the snapshot. */

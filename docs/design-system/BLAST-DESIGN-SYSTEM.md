@@ -29,7 +29,7 @@ Use size, weight, contrast and spacing to make that order visible.
   [the audio policy](../social/audio.md) for music and effects.
 
 This is the current web standard. The [kit catalog](../../apps/web/src/components/blast-ui/CATALOG.md)
-shows the components and [Storybook](STORYBOOK.md) describes the checks.
+shows the components and [the UI catalog review](UI-CATALOG.md) describes the checks.
 Skills help apply these rules. Dated boards, proposals, audits and comparisons
 record their original context. Update this document when a design decision
 changes and remove superseded instructions from the skills.

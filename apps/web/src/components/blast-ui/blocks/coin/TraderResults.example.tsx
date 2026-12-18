@@ -8,7 +8,11 @@ const trader = {
   bought_usd: "12.00", sold_usd: "10.00", holding_usd: "0.00", pnl_usd: "-2.00",
 } as const;
 
-const data = { through_ms: 0, buyers_today: null, public_traders: [trader] };
+// An unnamed wallet ranks beside named traders under its short address and opens its wallet page.
+const address = `0x${"ad5e".padEnd(60, "0")}0606`;
+const wallet = { actor: { type: "address", address, short: "0xad5e…0606" }, bought_usd: "40.00", sold_usd: "71.20", holding_usd: "0.00", pnl_usd: "31.20" } as const;
+
+const data = { through_ms: 0, buyers_today: null, public_traders: [wallet, trader] };
 
 const examples: KitExample[] = [
   { id: "coin-traders-exit", title: "Full exit", frame: "both", render: () => <TraderResults data={data} hidden={false} /> },

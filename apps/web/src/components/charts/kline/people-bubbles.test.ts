@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, devPinTop, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -345,6 +345,19 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
+});
+
+test("a dev pin under the chart's legend lifts over it; one clear of it, or a legend in its own pane, leaves it be", () => {
+  const height = 300, floor = height - DEV_PIN - 4;
+  const legend = { right: 120, top: 268 };
+  const pin = (x: number, box: typeof legend | null = legend) => devPinTop([{ x, top: 200, bottom: 240 }], x, pinFloor(box, x, height));
+  assert.equal(pin(60), legend.top - 2 - DEV_PIN, "stands just over the legend, below its candle");
+  assert.ok(pin(60)! >= 240, "still clear of the candle");
+  assert.ok(pin(100 + DEV_PIN)! < floor, "half a pin past the legend's edge still stands over it");
+  assert.equal(pin(140), floor, "clear of the legend: on the floor");
+  assert.equal(pin(60, null), floor, "no legend: on the floor");
+  assert.ok(devPinTop([{ x: 60, top: 200, bottom: 250 }], 60, pinFloor(legend, 60, height))! + DEV_PIN <= 200, "a candle reaching down to the legend lifts the pin over the candle");
+  assert.equal(pin(60, { right: 120, top: height + 4 }), floor, "a legend below the price pane is no obstacle");
 });
 
 test("a dev pin sits on the floor under its candles, lifts over candles that reach the floor, or stays off", () => {
