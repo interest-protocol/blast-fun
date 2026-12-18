@@ -460,6 +460,16 @@ test("Home's ⚡ on a swap opens Buy paying SUI or USDC with its amount and slip
   assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "sell", coin, amount: "1", pay: "sui", slippageBps: 100 })), { side: "sell", coin });
 });
 
+test("a ⚡ only another wallet coin can pay opens Buy on that coin with its estimate", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "kstl" };
+  const deep = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
+  const opened = tradeOpening(encodeTradeAction({ side: "buy", coin, amount: "52.5", payKey: deep, slippageBps: 200 }))!;
+  assert.deepEqual(opened.screen, { kind: "trade", key: deep, out: "kstl", focus: "kstl", amount: "52.5", slippageBps: 200 });
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin, payKey: "" }))!.payKey, undefined);
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin, payKey: 7 }))!.payKey, undefined);
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "sell", coin, payKey: deep }))!.payKey, undefined);
+});
+
 test("the SUI page's Buy opens USDC to SUI with SUI in focus, so it reads Buy SUI", () => {
   const coin = { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: "3.1", presale_id: null };
   const screen = tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen;

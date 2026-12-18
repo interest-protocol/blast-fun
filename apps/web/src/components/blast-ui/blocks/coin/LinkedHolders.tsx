@@ -43,7 +43,7 @@ function seriesByCluster(links: CoinLinks): ReadonlyMap<number, string> {
   return new Map(ranked.map((cluster, rank) => [cluster.id, rank < 4 ? String(rank + 1) : "rest"]));
 }
 
-const linkKey = (link: HolderLink) => `${link.kind}:${link.from}:${link.to}`;
+const linkKey = (link: HolderLink) => `${link.kind}:${link.coinType}:${link.from}:${link.to}`;
 
 // ---------------------------------------------------------------------------------------------
 // Layout: the circle pack seeds every position; linked wallets then settle on springs for a fixed
@@ -450,14 +450,28 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
 
 // ---------------------------------------------------------------------------------------------
 
-/** The verb between two wallets; a transfer or a buy names its amount when the coin's decimals are known. */
-function linkWords(link: HolderLink, units: LinkedUnits): ReactNode {
-  const amount = link.kind === "gas" || units.decimals === null ? null : atomsValue(link.amount, units.decimals);
-  const coins = amount !== null && amount > 0 ? <>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></> : null;
-  if (link.kind === "gas") return "paid gas for";
-  if (link.kind === "sent_for") return coins ? <>bought or claimed {coins} for</> : "bought or claimed for";
-  return coins ? <>sent {coins} to</> : "sent coins to";
+/**
+ * The verb between two wallets. A transfer, buy or first funding names what moved in the coin that
+ * moved (this coin, SUI, a stable, another Blast coin) once its symbol and decimals are known.
+ */
+function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): ReactNode {
+  const coin = link.coinType === links.coin ? units : links.coins.get(link.coinType) ?? null;
+  const amount = link.kind === "gas" || coin?.decimals == null ? null : atomsValue(link.amount, coin.decimals);
+  const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
+  const priced = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : null;
+  return LINK_WORDS[link.kind](priced ?? ticker, priced);
 }
+
+/** Each kind's verb, with what moved when it is known. */
+const LINK_WORDS: Record<HolderLink["kind"], (coins: ReactNode, priced: ReactNode) => ReactNode> = {
+  gas: () => "paid gas for",
+  // Gas reads only as an amount: "paid $SUI of gas" says nothing.
+  sponsored: (_coins, priced) => priced ? <>paid {priced} of gas for</> : "paid gas for",
+  funded: (coins) => coins ? <>first sent {coins} to</> : "first funded",
+  sent_for: (coins) => coins ? <>bought or claimed {coins} for</> : "bought or claimed for",
+  transfer: (coins) => coins ? <>sent {coins} to</> : "sent coins to",
+  asset_transfer: (coins) => coins ? <>sent {coins} to</> : "sent coins to",
+};
 
 /**
  * Where to check a link: the day it happened when the engine has the time, and the transaction when it
@@ -557,7 +571,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
         {evidence.map((each) => {
           const key = linkKey(each);
           return <li key={key} data-on={key === link ? "" : undefined}>
-            <span><WalletName address={each.from} names={names} dev={dev} /> {linkWords(each, units)} <WalletName address={each.to} names={names} dev={dev} />{each.count > 1 ? <span className={styles.count}> · {countWords(each.count, "time", "times")}</span> : null}</span>
+            <span><WalletName address={each.from} names={names} dev={dev} /> {linkWords(each, units, links)} <WalletName address={each.to} names={names} dev={dev} />{each.count > 1 ? <span className={styles.count}> · {countWords(each.count, "time", "times")}</span> : null}</span>
             <Proof link={each} />
           </li>;
         })}

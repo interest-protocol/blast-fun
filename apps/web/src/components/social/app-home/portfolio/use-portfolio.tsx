@@ -421,7 +421,7 @@ function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: stri
   if (!buy) return { label: `Buy ${name}`, disabled: false, signs: false };
   // One wording for every bolt on Home, so a short one says what the wallet holds here too.
   // A drawer press always buys at once (no Shift dialog here), so its tip has no Shift line.
-  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs, tip: quickBuyTip(buy.pill, false) };
+  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough && !buy.pill.routes, signs: buy.pill.signs, tip: quickBuyTip(buy.pill, false) };
 }
 
 /**

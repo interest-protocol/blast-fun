@@ -1208,12 +1208,16 @@ Reserve the market and execution columns without a quote, account or action.
 
 [blocks/coin/CoinPosition.tsx](blocks/coin/CoinPosition.tsx) · examples [blocks/coin/CoinPosition.example.tsx](blocks/coin/CoinPosition.example.tsx) · `/dev/ui#blocks/coin/CoinPosition`
 
+`unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-held` | Open gain | both |
 | `coin-loss` | Open loss | both |
 | `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
+| `coin-transfer` | Tokens received by transfer | both |
+| `coin-wallets` | Held across two wallets | both |
 
 ### CoinQuote
 
@@ -2413,9 +2417,9 @@ Launch market caps and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `leaderboard-podium` | PnL leaderboard | both |
+| `leaderboard-podium` | PnL leaderboard, all time | both |
 | `leaderboard-pending` | Waiting for rankings | both |
-| `leaderboard-empty` | No ranked wallets | both |
+| `leaderboard-empty` | No ranked accounts | both |
 | `leaderboard-retry` | Rankings unavailable | both |
 
 ### TradeCard
