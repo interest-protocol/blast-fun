@@ -12,7 +12,6 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { SignalGlyph } from "#web/components/blast-ui/blocks/coin/SignalGlyph.tsx";
 import type { SignalStore } from "./signal-store.ts";
 import type { DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -23,7 +22,7 @@ import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
+import { SignalGlyph, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
@@ -175,7 +174,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   return <div ref={layer} className={styles.layer}>
     {/* Each dev event's pin sits on its candle's column at the foot of the plot; the list is the legend over the floor's left. */}
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
-      style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? "🔒" : "↗"}</span>)}
+      style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
     {bubbles.map((bubble) => bubble.kind === "person"
       ? <PersonBubble key={bubble.key} person={bubble.person} x={bubble.x} y={bubble.y} size={size} profile={profile(bubble.person)} allVenues={allVenues} />
       : <MoreBubble key={bubble.key} bubble={bubble} size={size} profile={profile} />)}
@@ -334,7 +333,7 @@ function visibleSpans(chart: Chart): BarSpan[] {
 
 function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
   if (person.labels.includes("deployer")) {
-    return <SignalGlyph name="Developer" side={person.buys && person.sells ? "both" : person.side} />;
+    return <SignalGlyph name="Dev" side={person.buys && person.sells ? "both" : person.side} />;
   }
   const count = person.buys + person.sells;
   const badge = person.labels[0];
@@ -342,7 +341,7 @@ function PersonMark({ person, who, size }: Readonly<{ person: Person; who: Retur
     {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
     {count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
-    {badge && <span className={styles.badge}><WalletLabelIcon label={badge} /></span>}
+    {badge && <span className={styles.badge}><WalletConceptIcon concept={badge} /></span>}
   </>;
 }
 
@@ -431,7 +430,7 @@ function CardLabels({ labels }: Readonly<{ labels: Person["labels"] }>) {
   return <>
     {labels.includes("deployer") && <p className={styles.cardLabels}>Dev trades · Up to 200 recent fills</p>}
     {labels.length > 0 && <p className={styles.cardLabels}>
-      {labels.map((label) => <span key={label}>{label !== "deployer" && <WalletLabelIcon label={label} />} {WALLET_LABELS[label].name}</span>)}
+      {labels.map((label) => <span key={label}><WalletConceptIcon concept={label} /> {WALLET_LABELS[label].name}</span>)}
     </p>}
   </>;
 }
@@ -502,7 +501,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       className={styles.more}
       aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
       {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
-    >+{shown}{dev && <span className={styles.groupDev} aria-hidden="true" />}</Popover.Trigger>
+    >+{shown}{dev && <span className={styles.groupDev} aria-hidden="true"><WalletConceptIcon concept="deployer" /></span>}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">

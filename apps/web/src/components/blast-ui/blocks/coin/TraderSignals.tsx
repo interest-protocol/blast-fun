@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { SignalGlyph, type SignalName } from "./SignalGlyph.tsx";
+import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
 export type SignalFill = {
-  side: Side; group: Exclude<SignalName, "Developer">; timestampMs: number; trader?: string | null;
+  side: Side; group: Exclude<SignalName, "Dev">; timestampMs: number; trader?: string | null;
   /** The fill's dollar size, its size in the quote coin and the market cap it traded at; null where unknown. */
   detail?: Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
 };

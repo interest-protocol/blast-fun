@@ -178,6 +178,20 @@ Competitions, Swap, phones and the shared library sheet.
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
   name shows beside the icon (2026-11-14 design pass).
+- **One concept, one icon, one name.** <a id="one-concept-one-icon-one-name"></a>
+  Each wallet or trade concept (Dev, Whale, Sniper, Smart Money, Vested) has one
+  glyph, one name and one hue, all drawn from
+  `blocks/coin/wallet-concepts.tsx`, with the names and definitions in
+  `launchpad/activity/wallet-labels.ts`. Use them unchanged in tags, rows,
+  menus, cards and chart markers: bare in the concept's hue, or knocked out of
+  a disc in that hue on the chart. Never redraw one, swap in an emoji or image,
+  or recolour it by context. Buy and sell show as the arrow badge or the
+  bubble's ring in `--coin-chart-up` / `--coin-chart-down`; the hue never
+  follows the side. A glyph means one concept only: the crown is a leaderboard
+  rank, the pink helmet is Known Deployer, the dashed line is "Your entry".
+  Blast's indexer defines each concept and the web follows its labels. A new
+  concept starts as a text chip and gets a glyph here once it is live
+  (2026-12-18, Jose).
 - **Charts.** Use KLineCharts for the coin detail chart. Use the existing
   Lightweight Charts components elsewhere. Preserve chart-specific
   options: line coloured by the move, a soft area fill, faint grid, muted

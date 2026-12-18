@@ -3,7 +3,7 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
-import { CreatorIcon, CollectIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CollectIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FeeAmounts } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
@@ -56,7 +56,7 @@ function RewardsCard({ units, vault, holders, creator }: Readonly<{ units: FeeUn
   const creatorRow = creator && (!holders || vault.creator > ZERO);
   return <section className={styles.creatorFees} aria-label="Pool rewards">
     <div className={styles.creatorTitle}>
-      <h2><span>{holders ? <CollectIcon /> : <CreatorIcon />}</span>{holders ? "Holder rewards" : "Creator"}</h2>
+      <h2><span><CollectIcon /></span>{holders ? "Holder rewards" : "Creator fees"}</h2>
       {holders && vault.holders > ZERO && <span className={styles.rewardShare}><strong>{bpsPercent(vault.holders)}</strong> of fees</span>}
     </div>
     <dl className={styles.feeSummary}>

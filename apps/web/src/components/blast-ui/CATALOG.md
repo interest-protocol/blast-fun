@@ -213,7 +213,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-creator-icons` | Creator and claim | both |
+| `coin-creator-icons` | Claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
 | `thesis-action-icons` | Thesis actions | both |
@@ -1420,7 +1420,7 @@ The whole view: headline, map and groups.
 | --- | --- | --- |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
-| `linked-holders-none` | No linked wallets | both |
+| `linked-holders-none` | No linked wallets, nine specks not drawn | both |
 
 ### LinkedWallets
 
@@ -1518,17 +1518,6 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | --- | --- | --- |
 | `sell-burn-tag` | Sell burn with its total | both |
 | `sell-burn-tag-fraction` | Fractional rate, supply not read yet | both |
-
-### SignalGlyph
-
-[blocks/coin/SignalGlyph.tsx](blocks/coin/SignalGlyph.tsx) · examples [blocks/coin/SignalGlyph.example.tsx](blocks/coin/SignalGlyph.example.tsx) · `/dev/ui#blocks/coin/SignalGlyph`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-signals-dev` | Creator buy and sell | both |
-| `coin-signals-smart` | Smart Money buy and sell | both |
-| `coin-signals-top` | Top trader buy and sell | both |
-| `coin-signals-large` | Large buy and sell | both |
 
 ### SupplyBar
 
@@ -1629,13 +1618,19 @@ A presale vault's fee rewards.
 | `coin-shared-rewards` | Creator and holders | both |
 | `coin-creator-rewards` | Creator only | both |
 
-### WalletLabelIcon
+### wallet-concepts
 
-[blocks/coin/WalletLabelIcon.tsx](blocks/coin/WalletLabelIcon.tsx) · examples [blocks/coin/WalletLabelIcon.example.tsx](blocks/coin/WalletLabelIcon.example.tsx) · `/dev/ui#blocks/coin/WalletLabelIcon`
+[blocks/coin/wallet-concepts.tsx](blocks/coin/wallet-concepts.tsx) · examples [blocks/coin/wallet-concepts.example.tsx](blocks/coin/wallet-concepts.example.tsx) · `/dev/ui#blocks/coin/wallet-concepts`
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-wallet-tags` | Wallet labels | both |
+| `coin-wallet-concepts` | Wallet concepts: one icon each, in tags and rows | both |
+| `coin-wallet-concepts-named` | Smart Money with its name, where a layout has room | both |
+| `coin-signals-dev` | Dev buy, sell and both | both |
+| `coin-signals-smart` | Smart Money buy, sell and both | both |
+| `coin-signals-top` | Top trader buy, sell and both (retiring into Smart Money) | both |
+| `coin-signals-large` | Whale buy, sell and both | both |
+| `coin-signals-groups` | A candle with several groups | both |
 
 ### AccountIdentity
 

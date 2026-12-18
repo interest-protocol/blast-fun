@@ -2,7 +2,7 @@
 
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
-import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
+import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
@@ -10,7 +10,6 @@ import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.
 import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { LockIcon } from "../../kit/icons.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
 import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
@@ -148,13 +147,13 @@ function tradeDate(at?: number) {
 }
 
 function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, number>; locked: boolean }>) {
-  const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><LockIcon /><span>Vested</span></span>;
+  const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><WalletConceptIcon concept="vested" /><span>Vested</span></span>;
   if (!tags?.size) return lock;
   const keys = [...tags.keys()];
   const label = [...keys.map(key => tagInfo[key][0]), ...(locked ? ["Vested"] : [])].join(", ");
   return <KitPopover>
     <KitPopoverTrigger className={styles.walletTags} openOnHover aria-label={label}>
-      {keys.map(key => <WalletLabelIcon key={key} label={key} />)}{lock}
+      {keys.map(key => <WalletConceptIcon key={key} concept={key} name={key === "smart-money" ? tagInfo[key][0] : undefined} />)}{lock}
     </KitPopoverTrigger>
     <KitPopoverNote label="Wallet tags">
       {keys.map(key => <div key={key}>

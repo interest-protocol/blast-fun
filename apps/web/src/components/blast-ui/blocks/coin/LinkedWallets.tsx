@@ -89,7 +89,7 @@ export function HoldersMapSwitch({ view, onView, read, units, children }: Readon
 }>) {
   return <>
     <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
-    {view === "map" ? <div data-holders-map=""><LinksBody read={read} units={units} /></div> : null}
-    <div hidden={view === "map"}>{children}</div>
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map=""><LinksBody read={read} units={units} /></div> : null}
+    <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
   </>;
 }
