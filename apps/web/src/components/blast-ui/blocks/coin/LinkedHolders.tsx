@@ -369,11 +369,17 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
 
 // ---------------------------------------------------------------------------------------------
 
-/** The verb between two wallets; a transfer or a buy names its amount when the coin's decimals are known. */
-function linkWords(link: HolderLink, units: LinkedUnits): ReactNode {
-  const amount = link.kind === "gas" || units.decimals === null ? null : atomsValue(link.amount, units.decimals);
-  const coins = amount !== null && amount > 0 ? <>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></> : null;
+/**
+ * The verb between two wallets. A transfer, buy or first funding names what moved in the coin that
+ * moved (this coin, SUI, a stable, another Blast coin) once its symbol and decimals are known.
+ */
+function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): ReactNode {
+  const coin = link.coinType === links.coin ? units : links.coins.get(link.coinType) ?? null;
+  const amount = link.kind === "gas" || coin?.decimals == null ? null : atomsValue(link.amount, coin.decimals);
+  const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
+  const coins = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : ticker;
   if (link.kind === "gas") return "paid gas for";
+  if (link.kind === "funded") return coins ? <>first funded with {coins}</> : "first funded";
   if (link.kind === "sent_for") return coins ? <>bought or claimed {coins} for</> : "bought or claimed for";
   return coins ? <>sent {coins} to</> : "sent coins to";
 }
@@ -476,7 +482,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
         {evidence.map((each) => {
           const key = linkKey(each);
           return <li key={key} data-on={key === link ? "" : undefined}>
-            <span><WalletName address={each.from} names={names} dev={dev} /> {linkWords(each, units)} <WalletName address={each.to} names={names} dev={dev} />{each.count > 1 ? <span className={styles.count}> · {countWords(each.count, "time", "times")}</span> : null}</span>
+            <span><WalletName address={each.from} names={names} dev={dev} /> {linkWords(each, units, links)} <WalletName address={each.to} names={names} dev={dev} />{each.count > 1 ? <span className={styles.count}> · {countWords(each.count, "time", "times")}</span> : null}</span>
             <Proof link={each} />
           </li>;
         })}
