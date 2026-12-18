@@ -47,7 +47,10 @@ export function LaunchLoadingFields() {
         </div>
       </div>
       <div className={styles.disclosures}>
-        <div className={styles.advanced}><SkeletonBox className={styles.waitRow} /></div>
+        <div className={styles.advanced}>
+          <SkeletonBox className={styles.waitRow} />
+          <p className={clsx(styles.gas, styles.rowNote)}><SkeletonText>Fees go to the wallet you launch with. Sign in the same way to claim them.</SkeletonText></p>
+        </div>
         <div className={styles.advanced}><SkeletonBox className={styles.waitRow} /></div>
       </div>
       <div className={styles.finish}>
