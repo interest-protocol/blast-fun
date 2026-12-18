@@ -81,6 +81,14 @@ export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
  */
 export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
 /**
+ * The cap for a launch or presale creation step, which the server builds itself. Since Sui
+ * protocol 147 (mainnet epoch 1345, 2026-12-18) publishing the coin template costs about
+ * 1.1 SUI and the node refuses a smaller budget outright, so the general cap cannot cover it.
+ * The budget sent is still the simulated cost plus a fifth; this only bounds it. The gas
+ * pool's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST` must be at least this.
+ */
+export const SPONSOR_CREATE_GAS_CAP = 2_000_000_000n;
+/**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
  * skip it (`capsNetStorage`). The sponsor pre-pays every object a kind creates
@@ -822,7 +830,9 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP : config.maxGasMist;
+    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP
+      : body.intent === "create" ? SPONSOR_CREATE_GAS_CAP
+      : config.maxGasMist;
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,

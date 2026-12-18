@@ -279,13 +279,23 @@ export function createSponsorChain(
       return { price: BigInt(systemState.referenceGasPrice), epoch: BigInt(systemState.epoch) };
     },
     async simulate(transactionBytes, options = {}) {
-      return simulationOutcome(
-        await core.simulateTransaction({
-          transaction: transactionBytes,
-          include: { effects: true },
-          signal: options.signal,
-        }),
-      );
+      try {
+        return simulationOutcome(
+          await core.simulateTransaction({
+            transaction: transactionBytes,
+            include: { effects: true },
+            signal: options.signal,
+          }),
+        );
+      } catch (error) {
+        // The node refuses a budget under its minimum before running anything (INVALID_ARGUMENT
+        // "Gas budget: … is lower than min: …"). That is the cap being too small, not an outage.
+        if (error instanceof Error && /gas budget: \d+ is lower than min/i.test(error.message)) {
+          recordPresaleMetric("presale.sponsor", { outcome: "dry_run_failed", failure: "budget_below_minimum" });
+          throw new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "gas_cap_exceeded" } });
+        }
+        throw error;
+      }
     },
   });
 }
