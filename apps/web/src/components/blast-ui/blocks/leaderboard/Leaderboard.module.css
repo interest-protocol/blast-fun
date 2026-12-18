@@ -194,8 +194,11 @@
   min-width: 0;
   text-align: left;
 }
+/* Two lines, the second kept when there is no handle, so every name sits at the same height. */
 .identity > div {
   min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1rem;
 }
 .identity b {
   display: block;
