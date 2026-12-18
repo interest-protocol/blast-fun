@@ -362,15 +362,16 @@
 }
 /*
  * The server's page has not measured where the plot starts, so a coin page estimates it from its header (one line, or
- * two under 52rem) and the plot opens at its own height. The measurement replaces this before the page can be used.
+ * two under 52rem) and the plot opens at its own height. The measurement replaces this before the page can be used; the
+ * full-screen dialog sizes itself.
  */
 @media (min-width: 80rem) and (pointer: fine), (min-width: 80rem) and (pointer: none) {
-  :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"]) {
+  :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) {
     --coin-plot-top: 11rem;
     --kline-grow: calc(clamp(260px, 100svh - var(--coin-plot-top) - .5rem, 640px) - 26rem);
   }
   @container (width < 52rem) {
-    :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"]) { --coin-plot-top: 15.25rem; }
+    :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) { --coin-plot-top: 15.25rem; }
   }
 }
 /*
@@ -395,8 +396,9 @@
   }
 }
 @media (max-width: 760px) {
-  /* The room the coin page's header, toolbar, return tiles and Trade dock take, until they are measured. */
-  :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart] {
+  /* The room the coin page's header, toolbar, return tiles and Trade dock take, until the dock replaces the server's
+     trade column and is measured. A page with no trading has neither. */
+  :global([data-coin-page]:has(#coin-trade):not([data-sale-page])) .chart[data-compact-chart] {
     --coin-chart-dock-chrome: calc(18rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
