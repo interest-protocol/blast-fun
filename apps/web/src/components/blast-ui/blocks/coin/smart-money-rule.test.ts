@@ -16,14 +16,17 @@ describe("smartMoneyRule", () => {
     const neutral = { short: "Top trader on Blast", long: "Top trader on Blast." };
     assert.deepEqual(smartMoneyRule(), neutral);
     assert.deepEqual(smartMoneyRule(null), neutral);
-    assert.deepEqual(smartMoneyRule({ basis: "net", cutoff: null }), { short: "Profitable across Blast", long: "Net realized profit above zero across Blast." });
+    assert.deepEqual(smartMoneyRule({ basis: "net", cutoff: null }), {
+      short: "Top trader by net realized profit on Blast",
+      long: "Top trader by net realized profit on Blast, in profit only.",
+    });
   });
 
   it("never prints a cutoff that is not a positive whole number", () => {
     for (const cutoff of [null, 0, -3, 2.5, Number.NaN]) {
       assert.deepEqual(smartMoneyRule({ basis: "realized", cutoff }), {
-        short: "Profitable across Blast",
-        long: "Realized profit above zero across Blast.",
+        short: "Top trader by realized profit on Blast",
+        long: "Top trader by realized profit on Blast, in profit only.",
       });
     }
   });
