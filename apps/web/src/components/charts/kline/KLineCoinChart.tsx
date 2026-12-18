@@ -1,6 +1,6 @@
 "use client";
 
-import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
+import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type IndicatorCreateTooltipDataSourceParams, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -26,7 +26,8 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
+import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
+import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { signalHitSize } from "./trader-marks.ts";
@@ -138,7 +139,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const dollar = Boolean(quoteUsd);
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
-  const plotHeight = plotHeightFor(floorVolume, mobile);
+  const indicators = useContext(ChartIndicators);
+  // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
+  // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
+  const plotHeight = plotHeightFor(floorVolume, mobile) + indicatorRoom(indicators);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
@@ -350,6 +354,20 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [latestAvailable, marks.high, marks.low, theme, marketCap]);
 
   useChartVolume(chart, host, layout, theme);
+  // Arrow keys step the readout without moving the library's crosshair, so the pane legends read the stepped bar from here.
+  const stepped = useRef<() => number | null>(() => null);
+  useLayoutEffect(() => {
+    stepped.current = () => stepping ? view.hovered.get() : null;
+  }, [stepping, view]);
+  useChartIndicators(chart, host, indicators, { theme, precision, stepped });
+  useEffect(() => {
+    if (!stepping || indicators.length === 0) return;
+    // The first step landed before this subscribed: redraw once for it, then on every step.
+    chart.current?.resize();
+    const unsubscribe = view.hovered.subscribe(() => chart.current?.resize());
+    // Leaving the keyboard hands the legends back to the crosshair.
+    return () => { unsubscribe(); chart.current?.resize(); };
+  }, [stepping, indicators, view]);
 
   // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
@@ -472,7 +490,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
-          onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
+          onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <MarkerNotes signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
@@ -561,6 +579,83 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} /> : null;
+}
+
+/**
+ * The Indicators menu's choices, as KLineCharts built-ins: averages and bands over the candles, MACD and RSI in their own
+ * panes. A pane names itself and its values at its top left; lines over the price stay unlabelled so the readout keeps
+ * its corner. One colour per line: ink and muted for the first average set, the info blue for the second.
+ */
+type IndicatorScale = Readonly<{ theme: number; precision: number; stepped: RefObject<() => number | null> }>;
+
+function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped }: IndicatorScale) {
+  useLayoutEffect(() => {
+    const current = chart.current;
+    const element = host.current;
+    if (!current || !element || on.length === 0) return;
+    const colors = palette(element);
+    const line = (color: string, dashed = false) => ({ color, size: 1, smooth: false, style: dashed ? "dashed" as const : "solid" as const, dashedValue: [4, 3] });
+    // Bands are dashed, so with averages on too every line still reads as its own.
+    const lines: Record<ChartIndicatorId, ReturnType<typeof line>[]> = {
+      MA: [line(colors.ink2), line(colors.muted)],
+      EMA: [line(colors.info), line(faded(colors.info, .6))],
+      BOLL: [line(colors.muted, true), line(colors.ink2, true), line(colors.muted, true)],
+      MACD: [line(colors.ink2), line(colors.info)],
+      RSI: [line(colors.info)],
+    };
+    const ids: string[] = [];
+    for (const item of CHART_INDICATORS) {
+      if (!on.includes(item.id)) continue;
+      const pane = item.kind === "pane";
+      const id = `blast-${item.id}`;
+      ids.push(id);
+      // MACD is in the price's unit, so it takes the price's digits (a coin under a cent would otherwise read 0); RSI is 0–100.
+      const digits = item.id === "MACD" ? precision : 2;
+      current.createIndicator({
+        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: [...item.params], ...(pane ? { precision: digits } : {}),
+        styles: { lines: lines[item.id], bars: [{ upColor: faded(colors.up, .5), downColor: faded(colors.down, .5), noChangeColor: faded(colors.muted, .5) }] },
+        createTooltipDataSource: pane ? paneLegend(item, { colors: lines[item.id].map(({ color }) => color), muted: colors.muted, digits, stepped }) : emptyLegend,
+      }, !pane);
+      if (pane) current.setPaneOptions({ id: `pane_${item.id}`, height: INDICATOR_PANE, minHeight: Math.round(INDICATOR_PANE * .7) });
+    }
+    current.resize();
+    return () => {
+      for (const id of ids) current.removeIndicator({ id });
+      current.resize();
+    };
+  }, [chart, host, on, theme, precision, stepped]);
+}
+
+const emptyLegend = () => ({ name: "", calcParamsText: "", features: [], legends: [] });
+
+/** The figures each pane's legend names, in the line colours' order: key in the library's result, then its label. */
+const PANE_FIGURES: Partial<Record<ChartIndicatorId, readonly (readonly [string, string])[]>> = {
+  MACD: [["dif", "DIF"], ["dea", "DEA"], ["macd", "Hist"]],
+  RSI: [["rsi1", ""]],
+};
+
+/**
+ * A pane's legend: its name and settings ("RSI 14"), then each figure's value on the hovered bar or, at rest, the latest.
+ * Too few candles for a value says so, rather than leaving an empty pane that looks broken.
+ */
+function paneLegend(item: (typeof CHART_INDICATORS)[number], { colors, muted, digits, stepped }: Readonly<{ colors: readonly string[]; muted: string; digits: number; stepped: RefObject<() => number | null> }>) {
+  const figures = PANE_FIGURES[item.id] ?? [];
+  return ({ chart, indicator, crosshair }: IndicatorCreateTooltipDataSourceParams<unknown>) => {
+    const result = indicator.result as readonly (Readonly<Record<string, unknown>> | undefined)[];
+    // The library sets the crosshair's bar on hover and the latest bar at rest; a keyboard step names its own.
+    const at = stepped.current();
+    const bar = at === null ? crosshair.dataIndex : chart.getDataList().findIndex(({ timestamp }) => timestamp === at);
+    const row = result[bar ?? -1] ?? {};
+    const name = `${item.id} ${item.params.join(" ")}`;
+    const values = figures.map(([key, label], index) => {
+      const value = row[key];
+      // Lines take their own colour; the histogram's bars are up or down, so its figure stays muted.
+      const color = colors[index] ?? muted;
+      return typeof value === "number" && Number.isFinite(value) ? { title: { text: label ? `${label} ` : "", color }, value: { text: value.toFixed(digits), color } } : null;
+    });
+    const legends = values.every(value => value === null) ? [{ title: { text: "", color: muted }, value: { text: "Not enough candles yet", color: muted } }] : values.filter(value => value !== null);
+    return { name, calcParamsText: "", features: [], legends };
+  };
 }
 
 /** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
@@ -787,7 +882,7 @@ function fitBars(chart: Chart, element: HTMLElement | null, count: number, showA
   }
 }
 
-type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "tint1" | "tint2" | "tint3" | "family", string>>;
+type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;
 
 /** The page's tokens resolved to colours the canvas can use. */
 function palette(element: HTMLElement): Palette {
@@ -797,7 +892,7 @@ function palette(element: HTMLElement): Palette {
     probe.style.color = `var(${token})`;
     return getComputedStyle(probe).color;
   };
-  const tokens = { up: "--coin-chart-up", down: "--coin-chart-down", ink: "--ink", muted: "--muted", hair: "--hair", card: "--card", ink2: "--ink-2", tint1: "--ink-tint-1", tint2: "--ink-tint-2", tint3: "--ink-tint-3" };
+  const tokens = { up: "--coin-chart-up", down: "--coin-chart-down", ink: "--ink", muted: "--muted", hair: "--hair", card: "--card", ink2: "--ink-2", info: "--info", tint1: "--ink-tint-1", tint2: "--ink-tint-2", tint3: "--ink-tint-3" };
   const colors = Object.fromEntries(Object.entries(tokens).map(([key, token]) => [key, resolve(token)]));
   probe.remove();
   return { ...colors, family: getComputedStyle(element).fontFamily } as Palette;
@@ -839,7 +934,12 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
       // The readout over the plot carries the bar's time, prices and volume.
       tooltip: { showRule: "none" },
     },
-    indicator: { bars: [{ upColor: up, downColor: down, noChangeColor: muted }], tooltip: { showRule: "none" } },
+    // Only the Indicators menu's panes fill their tooltip (a legend at the pane's top left, latest bar or the hovered one);
+    // every study on the price pane returns an empty one, so the readout keeps its corner (`useChartIndicators`).
+    indicator: {
+      bars: [{ upColor: up, downColor: down, noChangeColor: muted }],
+      tooltip: { showRule: "always", offsetLeft: 8, offsetTop: 4, title: { show: true, showName: true, showParams: false, ...text, size: 11 }, legend: { ...text, size: 11 } },
+    },
     xAxis: { axisLine: { color: hair }, tickLine: { color: hair }, tickText: text },
     yAxis: { axisLine: { color: hair }, tickLine: { color: hair }, tickText: text },
     separator: { color: hair },
