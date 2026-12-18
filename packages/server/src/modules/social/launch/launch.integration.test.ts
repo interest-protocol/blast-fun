@@ -2954,18 +2954,6 @@ test("a routed creation replaced past its quotes or for a routed request is reco
       { digest: unrouted, reason: "unrouted", outcome: "open", routed: false },
       { digest: routed, reason: "route_expired", outcome: "open", routed: true },
     ]);
-
-    // With sixteen open the route refuses the next replacement, and answers the plan the draft still holds.
-    for (let index = 0; index < 14; index++) await seedSuperseded(admin, { draftId: id });
-    const held = (await admin.query<{ step: { digest: string; plan: LaunchPublishPlan } }>("SELECT publication #> '{steps,create_launch}' AS step FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0]!.step;
-    now += 21_000;
-    const full = await refusal(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
-      version: draft.version, creator: KAI.wallet, fee: "wallet", step: "create_launch", coin, first_buy_quote_id: await quoteId(),
-    } }), testClient()), 400, "invalid_request");
-    assert.equal(full.reason, "replacement_limit");
-    assert.deepEqual(full.plan, held.plan);
-    assert.equal(await storedDigest(admin, id, "create_launch"), held.digest);
-    assert.equal((await history(admin, id)).length, 16);
   }));
 
 test("a draft step holds at most 16 open digests: a full history is checked, then refuses, and keeps 32 settled", { skip }, () =>
