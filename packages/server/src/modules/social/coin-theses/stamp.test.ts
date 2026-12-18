@@ -3,9 +3,9 @@ import test from "node:test";
 import type { QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coinThesisStampSchema } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { coinThesisStampSchema, type CoinThesisSharedStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { COIN_SQL } from "@blast/server/modules/social/home/holders.ts";
-import { STAMP_SQL, TRADED_SQL, checkEligibility, readListedCoin, walletsDigest, type ListedCoin } from "./stamp.ts";
+import { STAMP_SQL, TRADED_SQL, checkEligibility, readListedCoin, walletsDigest, type ListedCoin, type ThesisEligibility } from "./stamp.ts";
 
 const NOW = 1_800_000_000_000;
 const COIN = `0x${"c0".repeat(32)}::coin::COIN`;
@@ -19,6 +19,8 @@ type Chain = Readonly<{
   sync?: Readonly<Record<string, Sync>>;
   balances?: Readonly<Record<string, string>>;
   probe?: Readonly<{ traded: boolean; capped: boolean }>;
+  /** The wallets whose newest rows have a trade of the coin, when the probe's answer depends on them. */
+  traders?: readonly string[];
 }>;
 
 const result = <Row extends QueryResultRow>(rows: readonly unknown[]) => ({ rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] });
@@ -27,7 +29,7 @@ const result = <Row extends QueryResultRow>(rows: readonly unknown[]) => ({ rows
  * The chain as `STAMP_SQL` and `TRADED_SQL` see it. The stamp statement is answered as Postgres would: a wallet with
  * no sync row has a null status, and `bool_and(status IS NOT DISTINCT FROM 'ready')` is false for it.
  */
-function chain({ sync = {}, balances = {}, probe = { traded: false, capped: false } }: Chain) {
+function chain({ sync = {}, balances = {}, probe = { traded: false, capped: false }, traders }: Chain) {
   const reads: string[] = [];
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string, values: readonly unknown[] = []) {
@@ -46,7 +48,7 @@ function chain({ sync = {}, balances = {}, probe = { traded: false, capped: fals
       }
       if (sql === TRADED_SQL) {
         reads.push(`probe:${values[3]}`);
-        return result<Row>([probe]);
+        return result<Row>([traders ? { traded: (values[0] as string[]).some((owner) => traders.includes(owner)), capped: false } : probe]);
       }
       throw new Error(`unexpected statement ${sql.slice(0, 60)}`);
     },
@@ -56,8 +58,16 @@ function chain({ sync = {}, balances = {}, probe = { traded: false, capped: fals
 
 const ready = (checkpoint = 500, timestamp_ms = NOW - 1_000): Sync => ({ status: "ready", checkpoint, timestamp_ms });
 const input = (wallets: readonly string[], extra: Partial<Parameters<typeof checkEligibility>[1]> = {}) => ({
-  callsign: "maya", wallets: async () => wallets, coin: LISTED, hiddenKinds: [], ...extra,
+  callsign: "maya", wallets: async () => wallets, sharedOf: async (linked: readonly string[]) => linked, coin: LISTED, hiddenKinds: [], ...extra,
 });
+/** The wallets the account shares among its linked ones. */
+const sharing = (...shared: readonly string[]) => ({ sharedOf: async () => shared });
+
+/** The gate's stamp, which must carry a shared position. */
+function shared(gate: ThesisEligibility): CoinThesisSharedStamp {
+  assert.equal(gate.stamp?.position, "shared");
+  return gate.stamp as CoinThesisSharedStamp;
+}
 
 test("the stamp statement reads a wallet without a sync row as syncing", () => {
   assert.match(STAMP_SQL, /bool_and\(s\.status IS NOT DISTINCT FROM 'ready'\)/);
@@ -69,7 +79,7 @@ test("a holder's stamp freezes the balance at the lowest sync cut with the coin'
   const gate = await checkEligibility(db, input([A, B]));
   assert.equal(gate.reason, "holds");
   assert.deepEqual(gate.stamp, {
-    eligibility: "holds", as_of_checkpoint: 480, as_of_ms: NOW - 3_000, balance_atoms: "1234", decimals: 9,
+    position: "shared", eligibility: "holds", as_of_checkpoint: 480, as_of_ms: NOW - 3_000, balance_atoms: "1234", decimals: 9,
     supply_atoms: LISTED.supply_atoms, price_usd: "0.0042",
     basis_complete: false, avg_entry_usd: null, bought_usd: null, sold_usd: null, realized_usd: null,
   });
@@ -82,7 +92,7 @@ test("dust is a holding: one atom stamps as held", async () => {
   const { db } = chain({ sync: { [A]: ready() }, balances: { [A]: "1" } });
   const gate = await checkEligibility(db, input([A]));
   assert.equal(gate.reason, "holds");
-  assert.equal(gate.stamp?.balance_atoms, "1");
+  assert.equal(shared(gate).balance_atoms, "1");
 });
 
 test("the coin's price is stamped only while fresh, and a missing supply stays null", async () => {
@@ -108,8 +118,8 @@ test("the coin's price is stamped only while fresh, and a missing supply stays n
 test("a stamp with no price or supply keeps both null and still parses", async () => {
   const { db } = chain({ sync: { [A]: ready() }, balances: { [A]: "5" } });
   const gate = await checkEligibility(db, input([A], { coin: { ...LISTED, supply_atoms: null, price_usd: null } }));
-  assert.equal(gate.stamp?.price_usd, null);
-  assert.equal(gate.stamp?.supply_atoms, null);
+  assert.equal(shared(gate).price_usd, null);
+  assert.equal(shared(gate).supply_atoms, null);
   coinThesisStampSchema.parse(gate.stamp);
 });
 
@@ -117,8 +127,8 @@ test("a zero balance is eligible only through a trade of the coin in each wallet
   const traded = chain({ sync: { [A]: ready() }, probe: { traded: true, capped: true } });
   const gate = await checkEligibility(traded.db, input([A]));
   assert.equal(gate.reason, "traded");
-  assert.equal(gate.stamp?.eligibility, "traded");
-  assert.equal(gate.stamp?.balance_atoms, "0");
+  assert.equal(shared(gate).eligibility, "traded");
+  assert.equal(shared(gate).balance_atoms, "0");
   assert.deepEqual(traded.reads, ["stamp", "probe:10000"], "the probe reads COST_BASIS_ROWS_PER_WALLET + 1 rows per wallet");
   const miss = chain({ sync: { [A]: ready() } });
   assert.deepEqual(await checkEligibility(miss.db, input([A])), { reason: "not_found_trade", stamp: null, digest: null });
@@ -153,11 +163,45 @@ test("no callsign refuses before any wallet is read; no linked wallet is no_wall
   assert.deepEqual(reads, []);
 });
 
+test("an account that shares no wallet may post, with a private stamp and no digest, whatever its wallets hold", async () => {
+  const chains: readonly Chain[] = [
+    { balances: { [A]: "1000" } }, { balances: { [A]: "7" } }, { traders: [A] },
+  ];
+  const gates = [];
+  for (const more of chains) {
+    const { db, reads } = chain({ sync: { [A]: ready() }, ...more });
+    gates.push(await checkEligibility(db, input([A], sharing())));
+    assert.equal(reads.filter((read) => read === "stamp").length, 1, "nothing more is read for the stamp");
+  }
+  assert.deepEqual(gates.map((gate) => gate.reason), ["holds", "holds", "traded"]);
+  for (const gate of gates) assert.deepEqual([gate.stamp, gate.digest], [{ position: "private" }, null]);
+  assert.deepEqual(coinThesisStampSchema.parse(gates[0]!.stamp), { position: "private" });
+  assert.equal(coinThesisStampSchema.safeParse({ position: "private", balance_atoms: "0" }).success, false, "private carries no other field");
+});
+
+test("a partly shared account is stamped from the shared wallets alone", async () => {
+  // A is shared; B is linked only, holds more, synced at a lower checkpoint and traded the coin.
+  const sync = { [A]: ready(500, NOW - 2_000), [B]: ready(480, NOW - 3_000) };
+  const gateOf = (more: Chain) => checkEligibility(chain({ sync, ...more }).db, input([A, B], sharing(A)));
+  const both = await gateOf({ balances: { [A]: "10", [B]: "1000" } });
+  assert.deepEqual([shared(both).balance_atoms, shared(both).eligibility, shared(both).as_of_checkpoint, shared(both).as_of_ms], ["10", "holds", 500, NOW - 2_000]);
+  assert.equal(both.digest, walletsDigest([A]));
+  // The shared wallet is empty: its own trades decide, never B's balance or trades.
+  const held = await gateOf({ balances: { [B]: "1000" } });
+  const traded = await gateOf({ traders: [B] });
+  assert.deepEqual([held.reason, traded.reason], ["holds", "traded"]);
+  assert.deepEqual(held.stamp, traded.stamp);
+  assert.deepEqual([shared(held).balance_atoms, shared(held).eligibility], ["0", null]);
+  assert.equal(shared(await gateOf({ balances: { [B]: "1000" }, traders: [A] })).eligibility, "traded");
+  // A shared balance alone makes the account eligible as before.
+  assert.deepEqual((await gateOf({ balances: { [A]: "10" } })).stamp, both.stamp);
+});
+
 test("the ledger columns are never filled: no listed coin has a complete basis", async () => {
   for (const balances of [{ [A]: "10" }, {}]) {
     const { db } = chain({ sync: { [A]: ready() }, balances, probe: { traded: true, capped: false } });
-    const { stamp } = await checkEligibility(db, input([A]));
-    assert.deepEqual([stamp?.basis_complete, stamp?.avg_entry_usd, stamp?.bought_usd, stamp?.sold_usd, stamp?.realized_usd], [false, null, null, null, null]);
+    const stamp = shared(await checkEligibility(db, input([A])));
+    assert.deepEqual([stamp.basis_complete, stamp.avg_entry_usd, stamp.bought_usd, stamp.sold_usd, stamp.realized_usd], [false, null, null, null, null]);
   }
 });
 
