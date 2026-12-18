@@ -23,8 +23,8 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { CHECK_WORD, checkLabel, judgedChecks, type CheckStats } from "./coin-risk.ts";
-import { TOP10_NOTE, TOP10_SERVICES_NOTE } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { TOP10_NOTE } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -415,7 +415,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
     </div>
     <dl className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt>{stat.excludesServices ? <Explained note={TOP10_SERVICES_NOTE}>{checkLabel(key, stat)}</Explained> : CHECK_WORD[key]}</dt>
+        <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
             phone, where there is no hover at all. A reason short and certain enough to be the
@@ -499,6 +499,11 @@ export function CoinTradingActivity({ trades, holders, posts, recentTraders, top
       </SectionBoundary></Activity>}
     </div>)}
   </section>;
+}
+
+/** A check's name, explained when it states a rule (service wallets left out). */
+function CheckName({ name, note }: Readonly<{ name: string; note: string | undefined }>) {
+  return note ? <Explained note={note}>{name}</Explained> : name;
 }
 
 /** A label whose meaning needs a sentence: hover, focus or tap opens it. Nothing to copy. */

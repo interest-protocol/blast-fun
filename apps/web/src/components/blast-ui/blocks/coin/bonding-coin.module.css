@@ -828,6 +828,7 @@
 }
 .balance { min-inline-size: 0; margin-inline-start: auto; text-align: end; }
 .balance > span:first-child, .extraDetails, .mobilePosition, .entryLine { display: none; }
+.serviceBeside { display: inline-flex; flex: none; }
 .holderDetails .explorer { flex: none; color: var(--ink-2); }
 .holderGrid .holderDetails .explorer::before { content: none; }
 .holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
@@ -954,7 +955,9 @@
   .mobilePosition strong { font-weight: 600; }
   .mobilePosition button > span > span { color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
   .mobilePosition button > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .holderGrid .serviceBeside { display: none; }
   .holderGrid .entryLine {
+    gap: .375rem;
     position: absolute;
     inset-inline-start: .25rem;
     inset-block-end: .5rem;

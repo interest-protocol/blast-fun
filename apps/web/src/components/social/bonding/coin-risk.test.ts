@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { checkLabel, coinChecks, coinRiskModel, dockVerdictState, type DockVerdict } from "./coin-risk.ts";
+import { checkLabel, checkNote, coinChecks, coinRiskModel, dockVerdictState, type DockVerdict } from "./coin-risk.ts";
 
 const share: CoinShareModel = {
   coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
@@ -105,6 +105,9 @@ describe("Top 10 that leaves out service wallets", () => {
     assert.match(text.label, /Top 10 hold 25\.5%, service wallets left out/);
     assert.equal(checkLabel("top10", top10), "Top 10 excl. service wallets");
     assert.equal(checkLabel("top10", share10(2_550)), "Top 10");
-    assert.equal(checkLabel("largest", top10), "Largest holder");
+    assert.equal(checkLabel("largest", top10), "Largest excl. service wallets");
+    assert.equal(checkLabel("largest", share10(900)), "Largest holder");
+    assert.match(checkNote("largest", top10) ?? "", /^Largest holder’s share, leaving out .*gas station/);
+    assert.equal(checkNote("top10", share10(2_550)), undefined);
   });
 });

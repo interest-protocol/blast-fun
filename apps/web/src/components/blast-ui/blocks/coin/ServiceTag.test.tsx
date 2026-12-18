@@ -6,7 +6,7 @@ import { JSDOM } from "jsdom";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { holderRows } from "./holders-tape.ts";
 import { ServiceTag } from "./ServiceTag.tsx";
-import { SERVICE_LABELS, serviceSaid, serviceWord } from "./service-wallets.ts";
+import { SERVICE_LABELS, serviceSaid, serviceTagWord, serviceWord } from "./service-wallets.ts";
 
 const tag = (service: Parameters<typeof ServiceTag>[0]["service"]) =>
   new JSDOM(renderToStaticMarkup(<ServiceTag service={service} />)).window.document.body;
@@ -20,7 +20,15 @@ test("a service wallet's tag shows the kind's word, and its name on hover and to
   assert.equal(pill.querySelector(".vh")?.textContent, "Router wallet: Cetus Aggregator");
 });
 
-test("a burn address reads as a Service, and a kind this release does not know falls back to Service", () => {
+test("a generic or unknown service shows its own name, so a burn address reads as one on a phone", () => {
+  const burn = tag({ kind: "service", name: "Burn address" }).querySelector(".k-tag");
+  assert.equal(burn?.querySelector('[aria-hidden="true"]')?.textContent, "Burn address");
+  assert.equal(serviceTagWord({ kind: "market_maker", name: "Wintermute" }), "Wintermute");
+  assert.equal(serviceTagWord({ kind: "gas_station", name: "Shinami gas station" }), "Gas station", "a known kind keeps its short word");
+  const long = "A".repeat(64);
+  const pill = tag({ kind: "service", name: long }).querySelector(".k-tag");
+  assert.equal(pill?.getAttribute("title"), long, "a long name is cut on screen, whole on hover");
+  assert.equal(pill?.querySelector(".vh")?.textContent, `Service wallet: ${long}`, "and whole for screen readers");
   assert.equal(serviceWord("service"), "Service");
   assert.equal(serviceSaid({ kind: "service", name: "Burn address" }), "Service wallet: Burn address");
   assert.equal(serviceWord("market_maker"), "Service");

@@ -118,10 +118,13 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
       </KitButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
-      <ServiceTag service={row.service} />
+      {/* Beside the name where the row has room; on a phone it moves to the line under the name
+          (`entryLine`), so the short address stays whole. Only one of the two is ever displayed. */}
+      {row.service && <span className={styles.serviceBeside}><ServiceTag service={row.service} /></span>}
       <WalletTags tags={tags} locked={locked} />
-      {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
-        {entryLabel(row)}
+      {(!hidden || row.service) && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
+        <ServiceTag service={row.service} />
+        {!hidden && entryLabel(row)}
       </span>}
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />

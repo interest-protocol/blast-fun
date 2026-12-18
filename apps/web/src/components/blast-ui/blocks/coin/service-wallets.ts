@@ -20,6 +20,15 @@ export function serviceWord(kind: string): string {
   return knownKind(kind) ? SERVICE_LABELS[kind] : SERVICE_LABELS.service;
 }
 
+/**
+ * The word a holder row shows: the kind's short word ("Router", "Blast", "Gas station"), or the
+ * service's own name ("Burn address") when the kind is the generic `service` or one this release does
+ * not know, since "Service" alone tells a phone user nothing.
+ */
+export function serviceTagWord(service: HolderService): string {
+  return knownKind(service.kind) && service.kind !== "service" ? SERVICE_LABELS[service.kind] : service.name;
+}
+
 /** What a screen reader hears after the holder's name: "Router wallet: Cetus Aggregator". */
 export function serviceSaid(service: HolderService): string {
   return `${serviceWord(service.kind)} wallet: ${service.name}`;

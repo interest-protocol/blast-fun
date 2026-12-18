@@ -148,6 +148,9 @@ test("a Mixed or Risky chip names the check that made it so; Clean names none", 
 test("Top 10's label states that service wallets are left out only when the read says so", () => {
   const ruled = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true });
   assert.equal(row(ruled, "Top 10 excl. service wallets"), "Top 10 excl. service wallets22%Top 10 holders own 22%, service wallets left out");
-  assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange/);
+  assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange, bridge, gas station/);
+  const outside = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true }, { ...largest(900), excludesServices: true });
+  assert.equal(outside.querySelector('[data-check="largest"] dt')?.textContent, "Largest excl. service wallets");
+  assert.equal(panel(CLEAN, largest(900)).querySelector('[data-check="largest"] dt')?.textContent, "Largest holder");
   assert.equal(row(panel({ ...CLEAN, top10Bps: 2_200 }), "Top 10"), "Top 1022%Top 10 holders own 22%");
 });

@@ -31,7 +31,7 @@ export const STAT_WORD: Readonly<Record<StatKey, string>> = {
  */
 export const TOP10_SERVICES_WORD = "Top 10 excl. service wallets";
 export const TOP10_NOTE = "Share of supply held by the ten largest holders";
-export const TOP10_SERVICES_NOTE = "Ten largest holders’ share, leaving out Blast, burn, router, exchange, bridge, gas and payout wallets";
+export const TOP10_SERVICES_NOTE = "Ten largest holders’ share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
 
 /** A stat's label where the row has room for the rule: Top 10 names what it leaves out. */
 export function statLabel(key: StatKey, stat: Pick<CoinStat, "excludesServices"> | undefined): string {

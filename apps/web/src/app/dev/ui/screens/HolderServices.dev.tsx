@@ -41,13 +41,13 @@ const positions = (services: boolean): readonly Position[] => [
 function checks(excluded: boolean, services: boolean) {
   const holders = positions(services).map(({ actor, balance, share_bps, service }) => ({ actor, balance, share_bps, ...(service && { service }) }));
   const health = { top10Bps: excluded ? 1_060 : 5_160, devBps: 120, devSold: false, sniperBps: 40, ...(excluded && { top10ExcludesServices: true as const }) };
-  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity: { text: "$22K", label: "Pool liquidity", usd: 22_000 } }), largest: largestStat({ holders, share_bps: null }) };
+  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity: { text: "$22K", label: "Pool liquidity", usd: 22_000 } }), largest: largestStat({ holders, share_bps: null }, excluded) };
 }
 
 /** The coin page's facts row, Checks and Holders, with or without service wallets and the read's flag. */
 export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: boolean; services: boolean }>) {
   const facts = coinMarketFacts({ liquidity: "$22K", volume: "$8.4K", buyers: 37, holders: 412, top: excluded ? 1_060 : 5_160, topExcludesServices: excluded, fdv: "$50K", holdersFirst: false });
-  return <div data-bonding-coin="" className={layout.page}>
+  return <div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={styles.activity}>
       <MarketOverview facts={facts} />
       <ChecksPanel stats={checks(excluded, services)} />

@@ -1532,7 +1532,8 @@ The holder rows' service-wallet pill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `service-tag` | Every service kind, its name on hover | both |
+| `service-tag` | Every service kind: its word, or a generic service’s own name | both |
+| `service-tag-long-name` | A long service name, cut on screen and whole on hover | both |
 
 ### SupplyBar
 
