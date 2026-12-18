@@ -1,5 +1,6 @@
 import { AGENT_SIGN_REASONS as R } from "./agent-sign-copy.ts";
 import { AgentSignView } from "./AgentSignView.tsx";
+import { AgentSignRetryExample } from "./AgentSignView.example.client.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const sender = "0x93d198f1" + "0".repeat(48) + "00c26fde";
@@ -10,8 +11,8 @@ const examples: KitExample[] = [
   { id: "agent-sign-session", title: "Session starting", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "session" }} signInHref="/sign-in" /> },
   { id: "agent-sign-wallet", title: "Waiting for wallet", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.wallet }} signInHref="/sign-in" /> },
   { id: "agent-sign-checking", title: "Checking Sui", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.checking }} signInHref="/sign-in" /> },
-  { id: "agent-sign-read-failed", title: "Read failed", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.read, retry: () => {} }} signInHref="/sign-in" /> },
-  { id: "agent-sign-ai-failed", title: "AI wallet read failed", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.aiRead, retry: () => {} }} signInHref="/sign-in" /> },
+  { id: "agent-sign-read-failed", title: "Read failed", frame: "both", render: () => <AgentSignRetryExample action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" reason={R.read} signInHref="/sign-in" /> },
+  { id: "agent-sign-ai-failed", title: "AI wallet read failed", frame: "both", render: () => <AgentSignRetryExample action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" reason={R.aiRead} signInHref="/sign-in" /> },
   { id: "agent-sign-no-ai", title: "No AI wallet", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.noAi }} signInHref="/sign-in" /> },
   { id: "agent-sign-privy", title: "Wallet session", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.privy }} signInHref="/sign-in" /> },
   { id: "agent-sign-account", title: "Another account", frame: "both", render: () => <AgentSignView action={{ op: "withdraw", amountText: "1.5" }} sender={sender} gasText="0.004" step={{ phase: "review", reason: R.account }} signInHref="/sign-in" /> },

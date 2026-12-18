@@ -6,17 +6,21 @@ import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.t
 
 /**
  * The dev component catalog (`src/app/dev/ui`, Jose 2026-12-03) is named `page.dev.tsx`, so it is a
- * route only in `next dev` and on non-production Vercel builds (dev.blast.fun, behind its password).
- * Production builds, and every local production build, leave it out. Its pages also 404 themselves
+ * route only in `next dev`, on non-production Vercel builds (dev.blast.fun, behind its password) and
+ * in the catalog check's own build (`BLAST_CATALOG_BUILD=1`, written to `.next-catalog`). Production
+ * builds, and every other local production build, leave it out. Its pages also 404 themselves
  * wherever `catalogEnabled` says off.
  */
+const CATALOG_BUILD = process.env.BLAST_CATALOG_BUILD === "1";
+
 function withDevPages(phase: string): readonly string[] {
-  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
+  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || CATALOG_BUILD || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
   return devBuild ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
 }
 
 const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
+  ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
   ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
     turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
