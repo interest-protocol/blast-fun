@@ -958,6 +958,19 @@ function reviewSavedRecipient(attempted: LaunchState["draft"], error: unknown): 
   return true;
 }
 
+/**
+ * The draft read back after a failure already says what to do next: review
+ * a recipient another tab changed, or a refund the server unwound, which the
+ * card names above a draft that is editable again.
+ */
+function answeredByReadBack(attempted: LaunchState, error: unknown): boolean {
+  if (reviewSavedRecipient(attempted.draft, error)) return true;
+  const refund = launchRefundNotice(launchStore.get());
+  if (!refund || refund.refund_digest === attempted.stored?.recovery?.refund?.refund_digest) return false;
+  launchStore.set({ sheetOpen: false, publishStep: null, publishError: null });
+  return true;
+}
+
 async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
   const [{ launchReceipt }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"), import("../sponsored-transaction.ts"),
@@ -1074,14 +1087,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           return;
         }
         const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
-        if (reconciled && reviewSavedRecipient(current.draft, error)) return;
-        // The server refunded the publishing fee and unwound the publication:
-        // the card's notice says what came back, and the draft is editable.
-        const refund = reconciled ? launchRefundNotice(launchStore.get()) : null;
-        if (refund && refund.refund_digest !== current.stored?.recovery?.refund?.refund_digest) {
-          launchStore.set({ sheetOpen: false, publishStep: null, publishError: null });
-          return;
-        }
+        if (reconciled && answeredByReadBack(current, error)) return;
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
