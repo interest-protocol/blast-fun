@@ -472,7 +472,7 @@ function ownPost(post: PostView): boolean {
   return post.header.kind === "account" && post.header.own;
 }
 
-/** One of a thesis's own actions (§3.7); `PostActions` renders each as an icon on its last line. */
+/** One of a thesis's own actions (§3.7); `ThesisActions` renders each as an icon on its last line. */
 export type PostMenuItemKind = "copy-link" | "transaction" | "report-why" | "delete-why";
 
 /**

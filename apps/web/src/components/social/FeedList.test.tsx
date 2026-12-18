@@ -60,7 +60,7 @@ test("T-007: an empty feed offers the next action; a failed server read leaves t
 
 test("UI-02: a visitor's feed has no follow buttons and its rockets link to sign-in; a signed-in viewer's are buttons", () => {
   const visitor = list({});
-  // The rocket, the presale call to action and Report each go through sign-in.
+  // Each thesis's rocket, and Report on the one with a why, go through sign-in.
   assert.equal(visitor.match(/data-gated="sign-in"/g)?.length, 3);
   assert.match(visitor, /<a[^>]*aria-label="Rocket, 41\. Sign in to react"[^>]*href="\/sign-in\?next=%2F"/);
   assert.doesNotMatch(visitor, />Follow</);

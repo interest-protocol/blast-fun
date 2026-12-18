@@ -316,7 +316,11 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
   });
   const moves = useCoinMoves(item.kind === "trade_buy");
   const post = postView(shown, viewer.callsign, moves);
-  const actions = useThesisActions(post, () => why.set(null));
+  const actions = useThesisActions(post, () => {
+    why.set(null);
+    // The bin is gone with the why: keep focus on this thesis, not the page.
+    document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
+  });
   if (!post) return null;
   const action = actionOf(post.body);
   const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
@@ -348,8 +352,8 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
         lead={<Through post={post} />}
         actions={(
           <>
-            <RocketButton count={post.rockets} entryId={post.entryId} />
             <ThesisActions {...actions} />
+            <RocketButton count={post.rockets} entryId={post.entryId} />
           </>
         )}
         buy={<ThesisCta item={item} nowMs={nowMs} post={post} />}
