@@ -125,7 +125,10 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
     "Realized + unrealized across linked wallets on Blast coins, in USD",
   );
   const list = host.querySelector('[role="list"][aria-label="Accounts"]')!;
-  assert.equal(list.querySelectorAll('[role="listitem"]').length, 5);
+  // Five account rows, plus the (closed) account-detail panel, itself an item so the list holds only items.
+  assert.equal(list.querySelectorAll('[role="listitem"][data-stat]').length, 5);
+  assert.equal(list.querySelectorAll('[role="listitem"]').length, 6);
+  assert.equal(list.querySelectorAll(':scope > :not([role="listitem"]):not([aria-hidden="true"])').length, 0);
   assert.equal(host.querySelector('[class*="total"]')!.getAttribute("role"), "status");
   assert.match(host.textContent!, /8 accounts/);
   const solstice = host.querySelector('[data-stat="c:solstice"]')!;
@@ -242,6 +245,8 @@ test("search is debounced, names its term when empty, and every page is reachabl
     "search empty state",
   );
   assert.match(empty.textContent!, /No accounts match “nobody”/);
+  // The always-mounted count announces the miss too.
+  assert.match(host.querySelector('[role="status"][class*="total"]')!.textContent!, /^0 of [\d,]+ accounts$/);
   await click(
     [...empty.querySelectorAll("button")].find((b) => b.textContent === "Clear search")!,
   );

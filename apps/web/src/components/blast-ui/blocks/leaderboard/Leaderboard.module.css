@@ -70,6 +70,10 @@
   --metal: var(--podium-first);
   --rise: 2.5rem;
 }
+/* Placed, so a podium of one or two still centres the leader. */
+.stand[data-place="1"] {
+  grid-area: 1/2;
+}
 .stand[data-place="2"] {
   grid-area: 1/1;
   --metal: var(--podium-second);

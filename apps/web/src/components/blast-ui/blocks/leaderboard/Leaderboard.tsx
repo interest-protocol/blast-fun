@@ -2,6 +2,7 @@
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
 import {
+  useCallback,
   useState,
   useEffect,
   useLayoutEffect,
@@ -504,14 +505,17 @@ function Standings({
   const [lastKey, remember] = useState(selected?.key);
   if (selected && selected.key !== lastKey) remember(selected.key);
   const shown = selected ?? rows.find((t) => t.key === lastKey);
+  // A list item itself while the table is a list, so the list holds only items.
   const panel = (
-    <Collapse key="account-detail" open={!!selected} keepMounted={false}>
-      {shown && (
-        <FollowHeight identity={shown.key}>
-          <AccountDetail key={shown.key} t={shown} load={loadAccount} />
-        </FollowHeight>
-      )}
-    </Collapse>
+    <div key="account-detail" role={table.length ? "listitem" : undefined}>
+      <Collapse open={!!selected} keepMounted={false}>
+        {shown && (
+          <FollowHeight identity={shown.key}>
+            <AccountDetail key={shown.key} t={shown} load={loadAccount} />
+          </FollowHeight>
+        )}
+      </Collapse>
+    </div>
   );
   // Keep the same disclosure mounted across podium switches and rank changes.
   const items: ReactNode[] = [];
@@ -637,7 +641,8 @@ function Tools({
       </FieldBox>
       {/* Mounted while empty so a search's new count is announced. */}
       <span className={styles.total} role="status">
-        {data.traders.length > 0 &&
+        {/* "0 of N accounts" too: the status announces a search with no match. */}
+        {(data.traders.length > 0 || !!data.search) &&
           (data.search
             ? count(data.total) + " of " + count(data.global_total)
             : count(data.global_total)) +
@@ -715,13 +720,19 @@ export function Leaderboard({
   loadAccount?: LoadAccount;
 }) {
   const [draft, edit] = useState("");
-  const [query, ask] = useState<BoardQuery>({ search: "", page: 1 });
+  const [query, setQuery] = useState<BoardQuery>({ search: "", page: 1 });
   const [loaded, set] = useState<Loaded>();
   const [pass, announce] = useState("");
   const prior = useRef<string | undefined>(undefined);
   // A failure belongs to the query that failed: asking another page or search
   // never shows the last one's error while the new read is in flight.
   const [failedQuery, fail] = useState<BoardQuery>();
+  // A new ask forgets the last failure, so returning to a page that failed
+  // shows its pending state, not its old error, while it loads again.
+  const ask = useCallback((next: BoardQuery) => {
+    fail(undefined);
+    setQuery(next);
+  }, []);
   const [attempt, retry] = useState(0);
   const [openKey, focus] = useState<string>();
   const start = useRef<HTMLDivElement>(null);
@@ -734,7 +745,7 @@ export function Leaderboard({
       SEARCH_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [draft, query.search]);
+  }, [ask, draft, query.search]);
 
   useEffect(() => {
     let ctrl: AbortController | undefined;

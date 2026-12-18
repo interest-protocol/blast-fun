@@ -58,6 +58,8 @@ export function accountScores(
       throw error;
     });
     value = pending;
+    // Re-set at the end, so eviction takes the oldest entry, not this fresh one.
+    accounts.delete(callsign);
     accounts.set(callsign, { until: Date.now() + boardInterval, value });
   }
   return new Promise((resolve, reject) => {
