@@ -424,8 +424,8 @@ export function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search
 }
 
 /**
- * blast-infra's ranking (`chain_read_v1.account_pnl_rank`, `BLAST_HOME_TRADERS_INFRA_RANK`) with the
- * stored ranking's search and paging: infra's listed accounts that are listable here right now (infra's
+ * blast-infra's ranking (`chain_read_v1.account_pnl_rank`, `BLAST_HOME_TRADERS_INFRA_RANK`), paged as
+ * the stored ranking and searched by display name, callsign and X handle: infra's listed accounts that are listable here right now (infra's
  * `listed` is up to 30 s old, so a closed account leaves on the next read), ranked among themselves by
  * infra's `total_rank` (ties share a rank, the first is 1: unlisted accounts and lone wallets ranked
  * above leave no gap). The entity of an account row is its id as lowercase text; a wallet's is an
@@ -440,13 +440,12 @@ const INFRA_MATCHED_WITH = `WITH listed AS (
     JOIN social_accounts a ON a.account_id::text = r.entity
     JOIN social_account_identities i ON i.account_id = a.account_id
     WHERE r.entity_kind = 'account' AND r.listed AND ${LISTABLE_ACCOUNT_SQL}
-  ), wallet_hits AS (
-    SELECT DISTINCT o.account_id FROM social_wallet_owners o WHERE $1 <> '' AND strpos(lower(o.address), $1) > 0
   ), matched AS (
+    -- Never by a linked wallet: a wallet search would tell anyone which account owns an address (and a
+    -- substring match would spell an account's address out one character at a time).
     SELECT l.* FROM listed l
     WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
       OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
-      OR l.account_id IN (SELECT h.account_id FROM wallet_hits h)
   )`;
 
 const INFRA_RANKED_WITH = `${INFRA_MATCHED_WITH}, page AS (

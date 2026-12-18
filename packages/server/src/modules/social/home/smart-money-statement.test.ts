@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import { SMART_MONEY_COLUMNS } from "./account-pnl-rank.ts";
 import { SMART_MONEY_LEADERBOARD_LIMIT, SMART_MONEY_MIN_REALIZED_USD, SMART_MONEY_RANK_CUTOFF } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { parseSmartMoney, smartMoneyStatement } from "./smart-money.ts";
+import { parseSmartMoney, smartMoneyStatement, type SmartSource } from "./smart-money.ts";
 
 const COIN = "0x" + "0".repeat(63) + "b::coin::ORBIT";
 const WALLET = "0x" + "1".repeat(64);
 /**
  * Every mode's statement text with the switch off, as main served it before blast-infra's ranking
  * (sha-256 of its text before this change, at e574f7602): `BLAST_SMART_MONEY_INFRA_RANK=0` is provably unchanged.
+ * Any deliberate edit to a worker statement must re-pin these digests in the same change.
  */
 const WORKER_STATEMENTS: Readonly<Record<string, string>> = {
   "leaderboard=1": "8e747b6a0154009cde227cda1e2fb0c75e9d503f62f9e6d35fb0cdc5f833cdc3",
@@ -22,7 +24,7 @@ const WORKER_STATEMENTS: Readonly<Record<string, string>> = {
   [`wallet=${WALLET}&outcome=all`]: "77b6bfa22f79664de6fb33c59e8f8f0e1613d72e8a959530b5948f4423ae204f",
 };
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-const statementOf = (query: string, source?: "worker" | "infra") => smartMoneyStatement(parseSmartMoney(new URLSearchParams(query)), source);
+const statementOf = (query: string, source?: SmartSource) => smartMoneyStatement(parseSmartMoney(new URLSearchParams(query)), source);
 
 test("with the switch off, every mode's statement is byte for byte the one before blast-infra's ranking", () => {
   for (const [query, digest] of Object.entries(WORKER_STATEMENTS)) {
@@ -32,22 +34,32 @@ test("with the switch off, every mode's statement is byte for byte the one befor
   }
 });
 
-test("on blast-infra's ranking, smart is the realized-rank lookup everywhere it was the positive net; nothing else changes", () => {
+for (const source of ["label", "rank"] as const) test(`on blast-infra's ranking (${source}), smart is the Smart Money lookup everywhere it was the positive net; nothing else changes`, () => {
   for (const query of Object.keys(WORKER_STATEMENTS)) {
-    const infra = statementOf(query, "infra");
+    const infra = statementOf(query, source);
     assertChainReadThroughViews(infra);
     const worker = statementOf(query);
     for (const smart of ["'smart',coalesce(net>0,false)", "'smart',coalesce(s.net>0,false)", "coalesce(s.net>0,false) AS smart", "WHERE s.net > 0"]) {
       assert.ok(!infra.includes(smart), `${query}: ${smart}`);
     }
     assert.ok(infra.includes("FROM smart_wallets sw WHERE sw.wallet="), `${query}: every mode computes smart`);
-    assert.ok(infra.includes(`r.realized_rank <= ${SMART_MONEY_RANK_CUTOFF} AND r.realized_usd > ${SMART_MONEY_MIN_REALIZED_USD}`), query);
+    // blast-infra's label when its columns are there; our copy of its rule only while they are not.
+    const rule = `r.realized_rank <= ${SMART_MONEY_RANK_CUTOFF} AND r.realized_usd > ${SMART_MONEY_MIN_REALIZED_USD}`;
+    assert.equal(infra.includes(rule), source === "rank", query);
+    assert.equal(infra.includes(`WHERE w.${SMART_MONEY_COLUMNS.tag}\n`), source === "label", query);
     // Only `smart` (and the leaderboard's list, which is its Smart Money) moves: replacing the lookups with
     // the worker's figure gives back the worker's statement.
+    // A wallet's own read tags an account's wallet only when its link is public (`shared`).
+    const wallet = query.startsWith("wallet=");
+    assert.equal(infra.includes("(sw.entity_kind='wallet' OR shared)") && infra.includes("(sw.entity_kind='wallet' OR s.shared)"), wallet, query);
+    assert.equal(infra.includes(") IS TRUE AS shared FROM totals h"), wallet, query);
     const restored = infra
       .replace(/\n {4}smart_wallets AS MATERIALIZED \([\s\S]*?\n {4}\),/, "")
+      .replace(/, \(\(a\.portfolio_public[\s\S]*?\) IS TRUE AS shared FROM totals h/, " FROM totals h")
+      .replaceAll(" AND (sw.entity_kind='wallet' OR shared))", ")")
+      .replaceAll(" AND (sw.entity_kind='wallet' OR s.shared))", ")")
       .replace("actors AS MATERIALIZED (SELECT wallet AS actor FROM smart_wallets)", "actors AS MATERIALIZED (SELECT DISTINCT actor FROM social_smart_positions WHERE sells > 0)")
-      .replace("ORDER BY (SELECT sw.realized_rank FROM smart_wallets sw WHERE sw.wallet=actor), actor", `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`)
+      .replace("ORDER BY (SELECT min(sw.realized_rank) FROM smart_wallets sw WHERE sw.wallet=actor), actor", `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`)
       .replace("WHERE EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=t.actor)", "WHERE s.net > 0")
       .replaceAll("EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=t.actor)", "coalesce(s.net>0,false)")
       .replaceAll("EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=s.actor)", "coalesce(s.net>0,false)")
@@ -55,7 +67,7 @@ test("on blast-infra's ranking, smart is the realized-rank lookup everywhere it 
     assert.equal(restored, worker, query);
   }
   // The leaderboard's list on blast-infra's ranking is its Smart Money wallets, by rank, with no other cut.
-  const leaderboard = statementOf("leaderboard=1", "infra");
+  const leaderboard = statementOf("leaderboard=1", source);
   assert.ok(leaderboard.includes("actors AS MATERIALIZED (SELECT wallet AS actor FROM smart_wallets)"));
   assert.ok(!leaderboard.includes("LIMIT 50") && !leaderboard.includes("WHERE net>0"));
 });

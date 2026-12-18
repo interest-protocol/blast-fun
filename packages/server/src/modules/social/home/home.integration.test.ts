@@ -1767,7 +1767,10 @@ function captureRankMetrics(t: TestContext): { metrics: () => Record<string, unk
   const warn: string[] = [];
   const previous = process.env.MISSION_CONTROL_METRICS;
   process.env.MISSION_CONTROL_METRICS = "on";
-  t.after(() => { process.env.MISSION_CONTROL_METRICS = previous; });
+  t.after(() => {
+    if (previous === undefined) delete process.env.MISSION_CONTROL_METRICS;
+    else process.env.MISSION_CONTROL_METRICS = previous;
+  });
   t.mock.method(console, "info", (line: string) => { info.push(String(line)); });
   t.mock.method(console, "warn", (line: string) => { warn.push(String(line)); });
   const parse = (lines: string[]) => lines.flatMap((line) => {
@@ -1840,9 +1843,11 @@ test("Traders on blast-infra's ranking: listed accounts ranked among themselves 
     await admin.query("DELETE FROM social_trader_pnl WHERE account_id = $1", [A.leo]);
     const bare = await ok<HomeTradersPage>(await tradersInfra("?search=@leo"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([bare.traders[0]!.portfolio.value_usd, bare.traders[0]!.holdings, bare.traders[0]!.holdings_total, bare.traders[0]!.rank], [null, [], 0, leo!.rank]);
-    // Search keeps the board's rank and today's four matches; a page past the end is the last page.
+    // Search keeps the board's rank and matches name, callsign and X handle, never a linked wallet (in part
+    // or in full: either would tell anyone which account owns an address); a page past the end is the last page.
     const searches: readonly [string, string[]][] = [
-      ["?search=Name%20jules", ["c:jules"]], ["?search=%40SATOSHI", ["c:satoshi"]], [`?search=${W.mayaB.slice(-6).toUpperCase()}`, ["c:maya"]],
+      ["?search=Name%20jules", ["c:jules"]], ["?search=%40SATOSHI", ["c:satoshi"]],
+      [`?search=${W.mayaB.slice(-6).toUpperCase()}`, []], [`?search=${W.mayaB}`, []],
       ["?search=%40priv", []], ["?search=%40ben", []],
     ];
     for (const [query, keys] of searches) {
@@ -1906,14 +1911,16 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
       SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(900000 + n), 64, '0'), now() FROM generate_series(1, $1::int) n`, [count]);
     await createAccountPnlRank(admin);
     await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
-        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
-      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint
+        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms,
+         smart_money, smart_money_basis, smart_money_cutoff)
+      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint,
+        false, 'realized', 10
       FROM (
         SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0')) AS entity, 'account' AS kind, (n - $1::int / 2)::numeric AS figure FROM generate_series(1, $1::int) n
         UNION ALL SELECT '0x' || lpad(to_hex(2000000 + n), 64, '0'), 'wallet', (n % 7000 - 3500)::numeric FROM generate_series(1, 20000) n
       ) e`, [count, now]);
     const timings: number[] = [];
-    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77", `?search=${(900000 + 1234).toString(16)}`];
+    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77"];
     let first: HomeTradersPage | undefined;
     for (let round = 0; round < 10; round += 1) {
       for (const query of queries) {
