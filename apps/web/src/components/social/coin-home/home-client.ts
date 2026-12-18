@@ -140,7 +140,9 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
     queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
     staleTime: PUBLIC_STALE_MS,
     ...marketReadPolicy,
-    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
+    // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
+    // holder-health budget, as Trending's rows do, instead of blanking to "—".
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsByIds)),
     enabled: presaleIds.length > 0,
   });
 }
@@ -160,7 +162,7 @@ export function followedFiguresQuery(presaleIds: readonly string[], window: Home
     // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
     // graduated meanwhile) never replaces its fresh one.
     refetchOnWindowFocus: true,
-    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsByIds)),
     enabled: presaleIds.length > 0,
   });
 }

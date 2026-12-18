@@ -3,7 +3,7 @@ import test from "node:test";
 import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
-import { discoverQuery } from "./home-client";
+import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
@@ -142,4 +142,16 @@ test("a sale row keeps the furthest it has been seen, and an unchanged answer ke
   const old = row("open", "5", 4);
   assert.equal(replaceEqualDeep(old, keepSaleProgress(old, row("open", "5", 4))), old, "nothing changed: the old object");
   assert.notEqual(replaceEqualDeep(old, keepSaleProgress(old, row("open", "6", 4))), old);
+});
+
+test("a coin page refresh without trader stats keeps the coin's last Top 10 and dev share", async () => {
+  const client = new QueryClient();
+  const options = coinsByIdsQuery(["type-a"], "24h", undefined, "row");
+  const read = async (page: ReturnType<typeof at>) => {
+    await client.fetchQuery({ ...options, queryFn: async () => page as never, staleTime: 0 });
+    return client.getQueryData(options.queryKey)!.coins[0]!.trader_stats;
+  };
+  assert.equal((await read(at(T0, traded("a", known))))?.top10_bps, 2_200);
+  assert.deepEqual((await read(at(T0 + 2_000, traded("a"))))?.dev, known.dev, "one read that missed the holder-health budget keeps the figures");
+  assert.equal(await read(at(T0 + TRADER_STATS_HOLD_MS + 1, traded("a"))), undefined, "past the hold they go, as on Trending");
 });
