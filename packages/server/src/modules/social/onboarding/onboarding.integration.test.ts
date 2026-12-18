@@ -263,13 +263,14 @@ type AccountRow = {
   launch_code_follow_applied_at: string | null;
   privacy: string;
   sharing_since: string | null;
+  created_at: string;
 };
 
 async function accountOf(db: Pool, where: { profile: string } | { id: string }): Promise<AccountRow | undefined> {
   const [column, value] = "profile" in where ? ["profile_id", where.profile] : ["account_id", where.id];
   return (await db.query<AccountRow>(
     `SELECT account_id, onboarding_shown_at::text, onboarded_at::text, default_follows_applied_at::text,
-       launch_code_follow_applied_at::text, privacy, sharing_since::text
+       launch_code_follow_applied_at::text, privacy, sharing_since::text, created_at::text
      FROM social_accounts WHERE ${column} = $1`,
     [value],
   )).rows[0];
@@ -345,33 +346,32 @@ test("T-013-AC-2 (AC-030): a removed launch-code or default follow is never re-a
     const expected = defaultFollows().filter((follow) => follow.account_id !== DEFAULTS[2]!.id);
     assert.deepEqual(await shownFollows(routes, memberDid("recruit")), expected);
     // Completing (which also runs the shown step when needed) does not re-add them either.
-    await ok(await routes.complete.POST(post("complete", memberDid("recruit"), { private: false }), testClient()), "onboarding-complete-response");
+    await ok(await routes.complete.POST(post("complete", memberDid("recruit"), {}), testClient()), "onboarding-complete-response");
     assert.equal((await followsOf(admin, recruit.account_id)).length, SOCIAL_DEFAULT_ACCOUNT_COUNT - 1);
     assert.deepEqual(await shownFollows(routes, memberDid("recruit")), expected);
   }));
 
-test("T-013-AC-3 (AC-020): complete stores the choice; public starts sharing at the server's time, private shares nothing", { skip }, () =>
+test("T-013-AC-3 (AC-020, 0211): complete leaves every account public, sharing since it was created; an old private choice is ignored", { skip }, () =>
   withDatabase(async ({ admin, routes, me }) => {
-    // Public, after shown.
+    // After shown, with the empty body: public, and the sharing start the account was born with is kept.
     await shownFollows(routes, memberDid("recruit"));
     const started = Date.now();
     const done = await ok<SocialOnboardingCompleteResponse>(
-      await routes.complete.POST(post("complete", memberDid("recruit"), { private: false }), testClient()),
+      await routes.complete.POST(post("complete", memberDid("recruit"), {}), testClient()),
       "onboarding-complete-response",
     );
-    const ended = Date.now();
     assert.equal(done.privacy, "public");
     assert.deepEqual(done.onboarding, { shown: true, completed: true });
-    assert.ok(done.sharing_since_ms !== null && done.sharing_since_ms >= started - 1_000 && done.sharing_since_ms <= ended + 1_000);
+    assert.ok(done.sharing_since_ms !== null && done.sharing_since_ms <= started + 1_000, "sharing started before onboarding completed");
     const recruit = (await accountOf(admin, { profile: profileId("recruit") }))!;
     assert.ok(recruit.onboarded_at);
     assert.equal(recruit.privacy, "public");
-    assert.equal(recruit.sharing_since, recruit.onboarded_at, "sharing starts when onboarding completes");
+    assert.equal(recruit.sharing_since, recruit.created_at, "sharing starts when the account was created");
     const meRecruit = (await me(memberDid("recruit"))).account!;
     assert.deepEqual(meRecruit.onboarding, { shown: true, completed: true });
     assert.equal(meRecruit.sharing_since_ms, done.sharing_since_ms);
 
-    // Already onboarded: the current state comes back and nothing changes.
+    // Already onboarded: the current state comes back and nothing changes, even for an old page's private choice.
     const again = await ok<SocialOnboardingCompleteResponse>(
       await routes.complete.POST(post("complete", memberDid("recruit"), { private: true }), testClient()),
       "onboarding-complete-response",
@@ -379,18 +379,32 @@ test("T-013-AC-3 (AC-020): complete stores the choice; public starts sharing at 
     assert.deepEqual(again, done);
     assert.deepEqual(await accountOf(admin, { id: recruit.account_id }), recruit);
 
-    // Private, never shown: complete applies the shown step first in the same transaction.
+    // Never shown, from an old page that still sends private: true. Complete applies the shown step first in the
+    // same transaction, and the account stays public with a sharing start.
     const done2 = await ok<SocialOnboardingCompleteResponse>(
       await routes.complete.POST(post("complete", memberDid("plain"), { private: true }), testClient()),
       "onboarding-complete-response",
     );
-    assert.deepEqual(done2, { onboarding: { shown: true, completed: true }, privacy: "private", sharing_since_ms: null });
+    assert.equal(done2.privacy, "public");
+    assert.deepEqual(done2.onboarding, { shown: true, completed: true });
+    assert.ok(done2.sharing_since_ms !== null);
     const plain = (await accountOf(admin, { profile: profileId("plain") }))!;
     assert.ok(plain.onboarded_at && plain.onboarding_shown_at && plain.default_follows_applied_at && plain.launch_code_follow_applied_at);
-    assert.equal(plain.privacy, "private");
-    assert.equal(plain.sharing_since, null);
+    assert.equal(plain.privacy, "public");
+    assert.equal(plain.sharing_since, plain.created_at);
     assert.equal((await followsOf(admin, plain.account_id)).length, SOCIAL_DEFAULT_ACCOUNT_COUNT);
     assert.deepEqual((await me(memberDid("plain"))).account!.onboarding, { shown: true, completed: true });
+
+    // An account with no sharing start (written before 0211) starts sharing from its creation.
+    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [NEW_ACCOUNT.id]);
+    const done3 = await ok<SocialOnboardingCompleteResponse>(
+      await routes.complete.POST(post("complete", NEW_ACCOUNT.did, { private: false }), testClient()),
+      "onboarding-complete-response",
+    );
+    assert.equal(done3.privacy, "public");
+    const fresh = (await accountOf(admin, { id: NEW_ACCOUNT.id }))!;
+    assert.equal(fresh.sharing_since, fresh.created_at);
+    assert.equal(done3.sharing_since_ms, (await me(NEW_ACCOUNT.did)).account!.sharing_since_ms);
   }));
 
 test("T-013-AC-4 (AC-032, REQ-006): fewer than five defaults apply as configured; sticky, team and creator codes and new accounts get no launch-code follow; nobody follows themself", { skip }, () =>
@@ -419,16 +433,15 @@ function launchCodeFollow(referrer: AccountRow | undefined) {
   return { account_id: referrer.account_id, callsign: "ref_owner", display_name: "Ref Owner", avatar_url: null, x_handle: "ref_owner", source: "launch_code" as const };
 }
 
-test("T-013 refusals: no token, no account, a body on shown, an open or mistyped complete body", { skip }, () =>
+test("T-013 refusals: no token, no account, a body on shown, a missing or malformed complete body", { skip }, () =>
   withDatabase(async ({ routes }) => {
     await refusal(await routes.shown.POST(post("shown", null), testClient()), 401, "unauthorized");
-    await refusal(await routes.complete.POST(post("complete", null, { private: false }), testClient()), 401, "unauthorized");
+    await refusal(await routes.complete.POST(post("complete", null, {}), testClient()), 401, "unauthorized");
     await refusal(await routes.shown.POST(post("shown", NOBODY_DID), testClient()), 409, "account_required");
-    await refusal(await routes.complete.POST(post("complete", NOBODY_DID, { private: false }), testClient()), 409, "account_required");
+    await refusal(await routes.complete.POST(post("complete", NOBODY_DID, {}), testClient()), 409, "account_required");
     await refusal(await routes.shown.POST(post("shown", NEW_ACCOUNT.did, {}), testClient()), 400, "invalid_request");
-    await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did, {}), testClient()), 400, "invalid_request");
-    await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did, { private: "yes" }), testClient()), 400, "invalid_request");
-    await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did, { private: true, extra: 1 }), testClient()), 400, "invalid_request");
+    await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did), testClient()), 400, "invalid_request");
+    await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did, [true]), testClient()), 400, "invalid_request");
     await refusal(await routes.complete.POST(post("complete", NEW_ACCOUNT.did, "{"), testClient()), 400, "invalid_request");
   }));
 
@@ -439,7 +452,7 @@ test("T-013-AC-7 (AC-126): social_account_update allows 30 per 10 minutes per ac
     }
     for (const response of [
       await routes.shown.POST(post("shown", memberDid("team")), testClient()),
-      await routes.complete.POST(post("complete", memberDid("team"), { private: false }), testClient()),
+      await routes.complete.POST(post("complete", memberDid("team"), {}), testClient()),
     ]) {
       await refusal(response.clone(), 429, "rate_limited");
       const retryAfter = Number(response.headers.get("retry-after"));
@@ -447,9 +460,9 @@ test("T-013-AC-7 (AC-126): social_account_update allows 30 per 10 minutes per ac
     }
 
     for (let index = 0; index < 30; index += 1) {
-      assert.equal((await routes.complete.POST(post("complete", memberDid("sticky"), { private: true }), testClient())).status, 200);
+      assert.equal((await routes.complete.POST(post("complete", memberDid("sticky"), {}), testClient())).status, 200);
     }
-    const limited = await routes.complete.POST(post("complete", memberDid("sticky"), { private: true }), testClient());
+    const limited = await routes.complete.POST(post("complete", memberDid("sticky"), {}), testClient());
     await refusal(limited.clone(), 429, "rate_limited");
     assert.ok(Number(limited.headers.get("retry-after")) > 0);
   }));
