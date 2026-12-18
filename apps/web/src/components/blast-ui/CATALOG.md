@@ -1230,6 +1230,18 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
+### LinkedHolders
+
+[blocks/coin/LinkedHolders.tsx](blocks/coin/LinkedHolders.tsx) · examples [blocks/coin/LinkedHolders.example.tsx](blocks/coin/LinkedHolders.example.tsx) · `/dev/ui#blocks/coin/LinkedHolders`
+
+The whole view.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
+| `linked-holders-small` | One small cluster | both |
+| `linked-holders-none` | No linked wallets | both |
+
 ### OrderTicket
 
 [blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`

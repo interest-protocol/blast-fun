@@ -1,0 +1,104 @@
+{
+  "provenance": {
+    "network": "mainnet",
+    "deployment_fingerprint": "5d2f2a4be1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c",
+    "checkpoint": 326274009,
+    "timestamp_ms": 1790235061218,
+    "observed_ms": 1790235061630,
+    "lag_ms": 412
+  },
+  "coin": "0x3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c::froggy::FROGGY",
+  "live_supply": "1000000000000000",
+  "linked_share_bps": "3240",
+  "linked_clusters": 1,
+  "holders": [
+    {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000011",
+      "balance": "150000000000000",
+      "share_bps": "1500",
+      "cluster": 0,
+      "bundled": false
+    },
+    {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000022",
+      "balance": "120000000000000",
+      "share_bps": "1200",
+      "cluster": 0,
+      "bundled": true
+    },
+    {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000033",
+      "balance": "54000000000000",
+      "share_bps": "540",
+      "cluster": 0,
+      "bundled": false
+    },
+    {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000044",
+      "balance": "30000000000000",
+      "share_bps": "300",
+      "cluster": null,
+      "bundled": false
+    }
+  ],
+  "clusters": [
+    {
+      "id": 0,
+      "members": [
+        "0x0000000000000000000000000000000000000000000000000000000000000011",
+        "0x0000000000000000000000000000000000000000000000000000000000000022",
+        "0x0000000000000000000000000000000000000000000000000000000000000033"
+      ],
+      "balance": "324000000000000",
+      "share_bps": "3240",
+      "grade": "strong",
+      "bought_meme": "400000000000000",
+      "bought_quote": "2100000000000",
+      "sold_meme": "76000000000000",
+      "sold_bps": "1900"
+    }
+  ],
+  "links": [
+    {
+      "kind": "gas",
+      "from": "0x0000000000000000000000000000000000000000000000000000000000000011",
+      "to": "0x0000000000000000000000000000000000000000000000000000000000000033",
+      "count": 2,
+      "amount": "0",
+      "first": {
+        "digest": "8Lq3nTw9vXc2JbZp5RkHf7Ym4Ds1Ga6Ue2Wq9Nt3Hx5P",
+        "checkpoint": 326100120,
+        "tx_slot": 14
+      },
+      "last": {
+        "digest": "4Fz7Kd2Rm9Vt1Qw8Bn5Hj3Xc6Ls2Pe7Ya4Gu9Tk1Md3S",
+        "checkpoint": 326100410,
+        "tx_slot": 3
+      }
+    },
+    {
+      "kind": "transfer",
+      "from": "0x0000000000000000000000000000000000000000000000000000000000000011",
+      "to": "0x0000000000000000000000000000000000000000000000000000000000000022",
+      "count": 1,
+      "amount": "120000000000000",
+      "first": {
+        "digest": null,
+        "checkpoint": 326100050,
+        "tx_slot": 7
+      },
+      "last": {
+        "digest": null,
+        "checkpoint": 326100050,
+        "tx_slot": 7
+      }
+    }
+  ],
+  "coverage": {
+    "holders": 4,
+    "changes_per_holder": 2000,
+    "dust_floor": "100000000000"
+  },
+  "checkpoint": 326274009,
+  "timestamp_ms": 1790235061218
+}

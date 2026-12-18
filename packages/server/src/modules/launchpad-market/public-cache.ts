@@ -51,6 +51,9 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
     return { status: response.status, text };
   }
 
+  /** Linked holders are blast-infra's heaviest read (two at once there) and change slowly: one origin read a minute per coin, as the CDN keeps them. */
+  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/links$/.test(new URL(key).pathname) ? 60_000 : 5_000);
+
   async function shared(key: string, input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {
     try {
       const text = await publicRead(key, async () => {
@@ -59,7 +62,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
         try { JSON.parse(reply.text); }
         catch { throw new UncachedResponse(reply); }
         return reply.text;
-      }, 5_000);
+      }, sharedMs(key));
       return { status: 200, text };
     } catch (error) {
       if (error instanceof UncachedResponse) return error.reply();

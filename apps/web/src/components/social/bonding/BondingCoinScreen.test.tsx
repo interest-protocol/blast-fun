@@ -476,7 +476,10 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
     const tab = doc.getElementById(panel.getAttribute("aria-labelledby")!);
     assert.equal(tab?.getAttribute("aria-controls"), panel.id);
   }
-  assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
+  const shown = panels.filter((panel) => !panel.hasAttribute("hidden"));
+  assert.deepEqual(shown.map((panel) => panel.textContent), ["ListMapTop holders fixture"]);
+  // Holders opens on the list; the List/Map switch reads linked wallets only once Map is chosen.
+  assert.equal(shown[0]!.querySelector('[aria-label="Holders view"] [aria-pressed="true"], [aria-label="Holders view"] [aria-checked="true"]')?.textContent, "List");
 });
 
 test("QSUI bonding progress labels both amounts in ONE", () => {

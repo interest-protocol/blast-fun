@@ -377,7 +377,9 @@ const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number
   snipers: [300, 800],
 };
 
-type CheckState = "ok" | "watch" | "risk";
+export type CheckState = "ok" | "watch" | "risk";
+/** The linked row: its band, or its read still in flight or failed; undefined before it is read. */
+export type LinkedCheckState = CheckState | "loading" | "failed" | undefined;
 
 /**
  * The checks the board names, in its order, less the ones no read answers.
@@ -419,19 +421,32 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  * the shape of the block leaking out through a number; the names say the same thing without the
  * question, and stay right when a third band arrives.
  */
-export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
+export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
+  stats: CoinStats; buyerCheck?: ReactNode;
+  /**
+   * The possibly-linked row and its band, which counts toward the verdict once it has a figure. While
+   * its read is in flight the verdict waits, so it never shows OK and then turns to Risk.
+   */
+  linkedCheck?: Readonly<{ state: LinkedCheckState; row: ReactNode }>;
+}>) {
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
     return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
   });
   if (rows.length === 0) return null;
   const judged = rows.filter(([, , state]) => state !== undefined);
+  const names = judged.map(([key]) => STAT_WORD[key].toLowerCase());
   const states = judged.map(([, , state]) => state);
+  const linked = linkedCheck?.state;
+  if (linked === "ok" || linked === "watch" || linked === "risk") {
+    names.push("possibly linked wallets");
+    states.push(linked);
+  }
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {worst && linked !== "loading" ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(names)}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
@@ -441,6 +456,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
             phone, where there is no hover at all. */}
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
       </div>)}
+      {linkedCheck?.row}
       {buyerCheck}
     </dl>
   </section>;
