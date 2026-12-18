@@ -689,7 +689,7 @@ function Inflows({ inflows, units, links, names, dev, limit, children }: Readonl
         </li>;
       })}
     </ul>
-    {links.inflowsTruncated ? <p className={styles.note}>Only the coin’s 100 largest transfers in are listed.</p> : null}
+    {links.inflowsTruncated ? <p className={styles.note}>Only the coin’s largest transfers in are listed.</p> : null}
   </section>;
 }
 
@@ -776,6 +776,11 @@ function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Re
   </div>;
 }
 
+/** What the engine left out to bound its answer, under the map (links) or the list (ties): "+12 links not shown". */
+function Omitted({ count, one, many }: Readonly<{ count: number; one: string; many: string }>) {
+  return count > 0 ? <p className={styles.dust}>+{countWords(count, one, many)} not shown</p> : null;
+}
+
 const MEDIUM_SHOWN = 8;
 
 /** Weaker ties, the largest first: what ties them and the share they hold, eight then the rest on a press. */
@@ -807,6 +812,7 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
       </li>)}
     </ol>
     {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={onAll}>Show {groups.length - shown.length} more</BoardAction> : null}
+    <Omitted count={links.mediumGroupsOmitted} one="weaker tie" many="weaker ties" />
   </div>;
 }
 
@@ -829,6 +835,12 @@ function FunderLine({ holder, units, links, names, dev, member = false }: Readon
   </p>;
 }
 
+/** A wallet with no tie listed; when the answer left ties out, it only says none is shown. */
+function unlinkedStatus(links: CoinLinks, top: number): string {
+  if (links.balanceHistory === "none") return "No transfer history to read";
+  return links.mediumGroupsOmitted > 0 ? `No link shown to another top-${top} holder` : `Not linked to another top-${top} holder`;
+}
+
 /** Where a wallet outside groups stands: a service left out by rule, its weaker ties (each opens), or no ties. */
 function WalletStatus({ links, holder, top, onOpenTie }: Readonly<{
   links: CoinLinks; holder: LinkedHolder; top: number; onOpenTie: (group: MediumGroup) => void;
@@ -837,7 +849,7 @@ function WalletStatus({ links, holder, top, onOpenTie }: Readonly<{
   if (service) return <p className={styles.status}><LinkIcon aria-hidden="true" />{service}</p>;
   const ties = sortedMedium(links).filter((group) => group.members.includes(holder.address));
   if (ties.length === 0) {
-    return <p className={styles.status}><LinkIcon aria-hidden="true" />{links.balanceHistory === "none" ? "No transfer history to read" : `Not linked to another top-${top} holder`}</p>;
+    return <p className={styles.status}><LinkIcon aria-hidden="true" />{unlinkedStatus(links, top)}</p>;
   }
   return <ul className={styles.ties} aria-label="Weaker ties">
     {ties.map((group) => <li key={mediumKey(group)}>
@@ -1105,6 +1117,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
         selectedCluster={openCluster?.id ?? null} selectedWallet={openWallet?.address ?? null}
         selectedMembers={openMedium ? new Set(openMedium.members) : null} onSelect={choose} />
       {placed.dust > 0 ? <p className={styles.dust}>+{countWords(placed.dust, "wallet", "wallets")} under 0.01% not drawn</p> : null}
+      <Omitted count={shown.linksOmitted} one="link" many="links" />
     </div>
     <div ref={side} className={styles.side} data-empty={empty ? "" : undefined}>
       <SidePanel links={shown} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}

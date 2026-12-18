@@ -152,6 +152,9 @@ export type CoinLinks = Readonly<{
   mediumGroups: readonly MediumGroup[];
   inflows: readonly LinkInflow[];
   inflowsTruncated: boolean;
+  /** Rows the engine left out to bound its answer; 0 from an engine before the cap. */
+  linksOmitted: number;
+  mediumGroupsOmitted: number;
   /** Symbol and decimals of every coin a link, funder or inflow names. */
   coins: ReadonlyMap<string, LinkCoin>;
   history: LinkHistory | null;
@@ -171,7 +174,7 @@ const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const NAME = /^[a-z0-9_]{1,64}$/;
 const addressSchema = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const BODY_KEYS = ["coin", "live_supply", "linked_share_bps", "linked_clusters", "holders", "clusters", "links", "coverage", "checkpoint", "timestamp_ms"];
-const LATER_BODY_KEYS = ["provenance", "possible_share_bps", "possible_wallets", "medium_groups", "inflows", "inflows_truncated", "coins", "service_share_bps"];
+const LATER_BODY_KEYS = ["provenance", "possible_share_bps", "possible_wallets", "medium_groups", "inflows", "inflows_truncated", "coins", "service_share_bps", "links_omitted", "medium_groups_omitted"];
 const INFLOW_CEILING = 100;
 const PROOF_CEILING = 10;
 /** Shown at most; the engine sets no cap, so more are dropped here rather than failing the answer. */
@@ -474,6 +477,8 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     mediumGroups: mediumGroups(answer.medium_groups, mapped, liveSupply),
     inflows: inflows(answer.inflows, mapped),
     inflowsTruncated: absent(answer.inflows_truncated) ? false : flag(answer.inflows_truncated, "inflows_truncated"),
+    linksOmitted: absent(answer.links_omitted) ? 0 : parseCount(answer.links_omitted, "links_omitted"),
+    mediumGroupsOmitted: absent(answer.medium_groups_omitted) ? 0 : parseCount(answer.medium_groups_omitted, "medium_groups_omitted"),
     coins: coins(answer.coins),
     history: history(coverage.history),
     balanceHistory: balanceHistory(coverage.balance_history),

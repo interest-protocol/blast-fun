@@ -63,7 +63,7 @@ export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
-    const kind = links.mediumGroups.length > 0 ? "strong " : "";
+    const kind = links.mediumGroups.length + links.mediumGroupsOmitted > 0 ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
@@ -72,9 +72,11 @@ export function linkedHeadline(links: CoinLinks): string {
 
 /**
  * The top holders with no tie at all, and what they hold together: "64 top holders with no ties hold 47.3%".
- * Services and wallets in a weaker tie are left out: neither is "no ties".
+ * Services and wallets in a weaker tie are left out: neither is "no ties". Silent when the answer left ties out:
+ * a wallet with none listed may have one.
  */
 export function unlinkedLine(links: CoinLinks): string | null {
+  if (links.mediumGroupsOmitted > 0) return null;
   const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
   const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
   if ((links.clusters.length === 0 && links.mediumGroups.length === 0) || loose.length === 0) return null;

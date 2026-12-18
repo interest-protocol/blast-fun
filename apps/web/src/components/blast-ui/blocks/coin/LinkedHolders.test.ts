@@ -16,7 +16,7 @@ const cluster = (id: number, balance: bigint): HolderCluster => ({
 const links = (clusters: HolderCluster[]): CoinLinks => ({
   coin: "0x9::c::C", liveSupply: SUPPLY, holders: Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: null })),
   clusters, links: [], checkpoint: 1, timestampMs: 1,
-  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, coins: new Map(), history: null, balanceHistory: null,
+  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null,
   linkedShareBps: (clusters.reduce((sum, row) => sum + row.balance, 0n) * 10_000n) / SUPPLY,
 });
 
@@ -68,6 +68,13 @@ test("no ties leaves out services and weaker-tie members", () => {
   const tied = new Set(full.mediumGroups.flatMap((group) => group.members));
   const loose = full.holders.filter((holder) => holder.cluster === null).length - services - tied.size;
   assert.match(unlinkedLine(full)!, new RegExp(`^${loose} top holders with no ties hold`));
+});
+
+test("a capped answer never claims a wallet has no ties", () => {
+  const whole = evidenceFixture();
+  assert.notEqual(unlinkedLine(whole), null);
+  assert.equal(unlinkedLine({ ...whole, mediumGroupsOmitted: 3 }), null);
+  assert.equal(linkedHeadline({ ...links([]), mediumGroupsOmitted: 3 }), "No strong links found among the top 200 holders");
 });
 
 test("history: counted while it reads, quiet when fresh, dated when old; no verdict over a presale with no history", () => {

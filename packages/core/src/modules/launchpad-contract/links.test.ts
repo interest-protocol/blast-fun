@@ -114,6 +114,20 @@ test("an answer from before slice 2 still parses, with the new parts empty", () 
   assert.deepEqual(before.holders.map((holder) => [holder.funder, holder.service]), before.holders.map(() => [null, null]));
 });
 
+test("a capped answer says what it left out; one from before the cap left out nothing", () => {
+  const before = parseCoinLinks(TWO_COIN, two());
+  assert.deepEqual([before.linksOmitted, before.mediumGroupsOmitted], [0, 0]);
+  const whole = parseCoinLinks(TWO_COIN, { ...two(), links_omitted: 0, medium_groups_omitted: 0 });
+  assert.deepEqual([whole.linksOmitted, whole.mediumGroupsOmitted], [0, 0]);
+  const body = two();
+  // Groups come in the engine's order, and a size cap can cut the transfers in below 100.
+  const capped = parseCoinLinks(TWO_COIN, { ...body, medium_groups: [...body.medium_groups].reverse(), inflows_truncated: true, links_omitted: 12, medium_groups_omitted: 340 });
+  assert.deepEqual([capped.linksOmitted, capped.mediumGroupsOmitted, capped.inflowsTruncated], [12, 340, true]);
+  assert.equal(capped.mediumGroups.length, before.mediumGroups.length);
+  assert.ok(capped.inflows.length < 100);
+  assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), links_omitted: -1 }), /links_omitted/);
+});
+
 test("a relation, link kind or service kind added later is read around, not a failed answer", () => {
   const later = two();
   later.medium_groups.push({ ...later.medium_groups[0], id: 99, relation: "a_later_relation" });
