@@ -241,7 +241,7 @@ const LISTS = {
   fees: {
     title: "Launch fees",
     skeleton: { label: "Loading launch fees" },
-    empty: { title: "No launch fees yet", hint: "Trading fees from your launches appear here." },
+    empty: { title: "No launch fees yet" },
   },
   rights: {
     title: "Creator caps",
@@ -254,8 +254,8 @@ const LISTS = {
 /** A section's one empty state, once every linked wallet's read has answered with no rows. */
 function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: number | undefined }>) {
   if (rows !== 0) return null;
-  const { title, hint } = LISTS[list].empty;
-  return <EmptyState compact icon={<BoltIcon />} title={title}>{hint}</EmptyState>;
+  const { title } = LISTS[list].empty;
+  return <EmptyState compact icon={<BoltIcon />} title={title} />;
 }
 
 /** Reports a wallet's list to its section: rows read (for the one empty state) and, for fees, ledgers to claim now. */

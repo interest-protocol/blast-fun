@@ -779,7 +779,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }
 
 function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet">Be the first to share your take on this presale.</EmptyState>;
+  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet" />;
   return (
     <div className={cx("theses")}>
       {detail.theses.map((thesis) => (
@@ -837,7 +837,7 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
 function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
   const agoNow = useAgoClock(now);
   const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty}>New updates for this presale will appear here.</EmptyState>;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty} />;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>

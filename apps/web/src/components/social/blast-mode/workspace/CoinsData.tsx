@@ -662,7 +662,7 @@ function WatchlistCoins({
     );
   if (snapshot.status !== "ready") return <CoinsPending />;
   if (!ids.length)
-    return <EmptyState compact role="status" title="No saved coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>}>Save a coin to find it here.</EmptyState>;
+    return <EmptyState compact role="status" title="No saved coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>} />;
   const pages = Math.max(
     1,
     Math.ceil((read.data?.coins.length ?? 0) / controls.rows),
