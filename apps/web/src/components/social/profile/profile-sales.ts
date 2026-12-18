@@ -8,13 +8,13 @@ export async function profileSales(callsign: string, before: string | null, sign
   return ownerSales({ callsign }, before, signal);
 }
 
-/** One wallet’s sales: the same read, by address. The wallet page asks only for addresses no account holds. */
+/** One wallet’s sales: the same read, by address. A row may carry the callsign the naming rule gives that wallet. */
 export async function walletSales(wallet: string, before: string | null, signal: AbortSignal) {
   return ownerSales({ wallet }, before, signal);
 }
 
 function belongs(owner: SalesOwner, row: Readonly<{ wallet: string | null; callsign: string | null }>) {
-  return "callsign" in owner ? row.wallet === null && row.callsign === owner.callsign : row.wallet === owner.wallet && row.callsign === null;
+  return "callsign" in owner ? row.wallet === null && row.callsign === owner.callsign : row.wallet === owner.wallet;
 }
 
 async function ownerSales(owner: SalesOwner, before: string | null, signal: AbortSignal) {

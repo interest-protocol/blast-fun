@@ -16,6 +16,7 @@ import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedS
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
+import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 
 /**
@@ -39,6 +40,18 @@ const QUIET = hex("5c5c");
 /** An address two accounts claim: it is named for neither, and held all the same. */
 const CONTESTED = hex("5d5d");
 const RECEIPTS = 100_000;
+
+/** The fullnode's view: every address holds 2.5 SUI and 10 USDC, and the stranger its AGED too. */
+const FULLNODE: CoinsFullnode = {
+  async listBalances({ owner }) {
+    const balances = [{ coinType: PORTFOLIO_COIN_TYPES.sui, balance: "2500000000" }, { coinType: PORTFOLIO_COIN_TYPES.usdc, balance: "10000000" }];
+    if (owner === STRANGER) balances.push({ coinType: AGED_COIN, balance: "1000000000000" });
+    return { balances, hasNextPage: false, cursor: null };
+  },
+  async getBalance({ coinType }) {
+    return { balance: { balance: coinType === PORTFOLIO_COIN_TYPES.sui ? "2500000000" : "10000000" } };
+  },
+};
 
 async function withRoute(run: (read: (address: string) => Promise<Response>, admin: Pool) => Promise<void>): Promise<void> {
   const database = await freshTestDatabase();
@@ -70,6 +83,7 @@ async function withRoute(run: (read: (address: string) => Promise<Response>, adm
     prices: [
       { coin_type: PORTFOLIO_COIN_TYPES.usdc, usd_price: "1", as_of_ms: NOW - 10_000, source: "pyth" },
       { coin_type: AGED_COIN, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" },
+      { coin_type: PORTFOLIO_COIN_TYPES.sui, usd_price: "3", as_of_ms: NOW - 10_000, source: "pyth" },
     ],
   });
   await seedTradeReceipts(admin, RECEIPTS);
@@ -100,7 +114,7 @@ async function withRoute(run: (read: (address: string) => Promise<Response>, adm
     });
     const webDb = autocommitReader(web, "social", { prepare: true });
     const replicaDb = autocommitReader(replica, "social", { prepare: true });
-    const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb });
+    const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb, fullnode: () => FULLNODE });
     await run((address) => route.GET(new Request(`${ORIGIN}/api/social/wallets/${address}`, { headers: { "x-forwarded-for": "203.0.113.9" } }), testClient("203.0.113.9")), admin);
   } finally {
     await Promise.all([admin.end(), web.end(), replica.end()]);
@@ -114,12 +128,6 @@ async function page(response: Response): Promise<SocialWalletPage> {
   return socialWalletPageSchema.parse(body);
 }
 
-async function refusal(response: Response): Promise<string> {
-  const body = await response.json() as { error: { code: string } };
-  assert.equal(response.status, 403, JSON.stringify(body));
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  return body.error.code;
-}
 
 test("a wallet no account holds reads its PnL at the receipts' checkpoint, even while the market is ahead", { skip }, () =>
   withRoute(async (read, admin) => {
@@ -150,16 +158,26 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
     assert.equal((await page(await read(STRANGER))).pnl?.wallet_sync.status, "stale");
   }));
 
-test("a held address answers its public callsign or a refusal that names no account", { skip }, () =>
+test("every address shows what it holds; only a public, sharing account's wallet names it", { skip }, () =>
   withRoute(async (read) => {
-    // Kai is public and sharing: only the callsign, no figures.
-    assert.deepEqual(await page(await read(W.kai)), { address: W.kai, callsign: "kai", pnl: null });
-    // Ghost is private; Late is public but not sharing. Both are refused the same way.
-    for (const address of [W.ghost, W.late]) {
+    const stranger = await page(await read(STRANGER));
+    assert.deepEqual(stranger.coins?.map((coin) => [coin.symbol, coin.balance, coin.value_usd]), [
+      // By value: $500 of AGED, $10 of USDC, $7.50 of SUI.
+      ["AGED", "1000000000000", "500.00"], ["USDC", "10000000", "10.00"], ["SUI", "2500000000", "7.50"],
+    ]);
+    // Kai is public and sharing: named, with the same chain figures any wallet has.
+    const kai = await page(await read(W.kai));
+    assert.equal(kai.callsign, "kai");
+    assert.ok(kai.pnl.totals && kai.coins?.length);
+    // Ghost is private, Late public but not sharing, and two accounts claim the contested address:
+    // each reads exactly like an address no account holds, figures and all, naming nobody.
+    for (const address of [W.ghost, W.late, CONTESTED]) {
       const response = await read(address);
       const text = await response.clone().text();
-      assert.equal(await refusal(response), "portfolio_private");
-      assert.doesNotMatch(text, /ghost|late_one/i);
+      const answer = await page(response);
+      assert.equal(answer.callsign, null);
+      assert.equal(answer.coins?.length, 2);
+      assert.doesNotMatch(text, /ghost|late_one|contested|kai/i);
     }
   }));
 
@@ -170,12 +188,4 @@ test("a sale realizes its share of the basis, and a wallet with no Blast activit
     const quiet = (await page(await read(QUIET))).pnl;
     assert.deepEqual(quiet?.totals, { total_usd: "0.00", unrealized_usd: "0.00", realized_usd: "0.00" });
     assert.deepEqual(quiet?.assets, []);
-  }));
-
-test("an address two accounts claim is named for neither and refused like any held address", { skip }, () =>
-  withRoute(async (read) => {
-    const response = await read(CONTESTED);
-    const text = await response.clone().text();
-    assert.equal(await refusal(response), "portfolio_private");
-    assert.doesNotMatch(text, /kai/i);
   }));

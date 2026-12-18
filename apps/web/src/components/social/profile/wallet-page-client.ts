@@ -10,13 +10,13 @@ export function fetchWalletPage(address: string, signal?: AbortSignal) {
     socialWalletPageSchema.refine((page) => page.address === address));
 }
 
-/** The wallet page's one read, refreshed each minute while it shows figures; a named or private answer stays as it is. */
+/** The wallet page's one read, refreshed each minute; a failed read waits for Try again. */
 export function walletPageQuery(address: string) {
   return queryOptions({
     queryKey: queryKeys.wallets.read(address, "page"),
     queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPage(address, signal)),
     staleTime: PUBLIC_STALE_MS,
-    refetchInterval: (query) => query.state.data?.pnl && query.state.status !== "error" ? 60_000 : false,
+    refetchInterval: (query) => query.state.status === "error" ? false : 60_000,
     retry: false,
   });
 }

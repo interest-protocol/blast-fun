@@ -37,7 +37,7 @@ const WALLET = `0x${"3c".repeat(32)}`;
 const OTHER = `0x${"4d".repeat(32)}`;
 const sale = (wallet: string | null, callsign: string | null) => ({ wallet, callsign, side: "sell", profitUsd: "12.50", timestampMs: 1789448400000 });
 
-test("a wallet's sales are read by address and accepted only for that address", async t => {
+test("a wallet's sales are read by address and accepted only for that address, named or not", async t => {
   let trades = [sale(WALLET, null)];
   const paths: string[] = [];
   t.mock.method(globalThis, "fetch", async (path: string) => {
@@ -46,8 +46,10 @@ test("a wallet's sales are read by address and accepted only for that address", 
   });
   const read = () => walletSales(WALLET, null, new AbortController().signal);
   assert.equal((await read()).trades.length, 1);
+  trades = [sale(WALLET, "kai")];
+  assert.equal((await read()).trades.length, 1);
   assert.equal(paths[0], `/api/social/home/smart-money?wallet=${WALLET}&outcome=all`);
-  for (const row of [sale(OTHER, null), sale(null, "kai"), sale(WALLET, "kai")]) {
+  for (const row of [sale(OTHER, null), sale(null, "kai")]) {
     trades = [row];
     await assert.rejects(read(), /Unexpected sales/);
   }

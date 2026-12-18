@@ -74,6 +74,18 @@ const CHAIN_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
     ${HOLDING_DETAILS}`;
 assertChainReadThroughViews(CHAIN_HOLDINGS_SQL);
 
+/**
+ * One address's balances as the fullnode reports them ($1: `[{coin_type, balance}]`, $3: the
+ * owner), with the same metadata, prices and Blast-coin facts as every other holding read. This is
+ * the wallet page's "what it holds": every coin, SUI and stablecoins included, current to the node.
+ */
+const FULLNODE_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
+    FROM (SELECT $3::text AS owner) w
+    CROSS JOIN (SELECT 'ready'::text AS status, NULL::bigint AS checkpoint, NULL::bigint AS timestamp_ms) s
+    CROSS JOIN LATERAL jsonb_to_recordset($1::jsonb) AS b(coin_type text, balance numeric)
+    ${HOLDING_DETAILS}`;
+assertChainReadThroughViews(FULLNODE_HOLDINGS_SQL);
+
 const DISPLAY_QUOTE_TYPES = [...Object.values(PORTFOLIO_COIN_TYPES), CREATE_TEST_SUI_QUOTE_TYPE];
 
 /** One database snapshot, including empty and not-yet-synchronized wallets. Prices never filter holdings. */
@@ -90,6 +102,14 @@ export async function readChainHoldings(db: ReadableDatabase, wallets: readonly 
   if (wallets.length === 0) return { holdings: [], sync: { status: "ready", checkpoint: null, as_of_ms: null } };
   const { rows } = await db.read<Row>(CHAIN_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
   return holdingsOf(rows);
+}
+
+/** `balances` (atoms by coin type, from the fullnode) as holdings; zero balances are left out. */
+export async function readFullnodeHoldings(db: ReadableDatabase, owner: string, balances: ReadonlyMap<string, bigint>): Promise<readonly WalletHolding[]> {
+  const held = [...balances].filter(([, atoms]) => atoms > 0n).map(([coin_type, atoms]) => ({ coin_type, balance: atoms.toString() }));
+  if (held.length === 0) return [];
+  const { rows } = await db.read<Row>(FULLNODE_HOLDINGS_SQL, [JSON.stringify(held), DISPLAY_QUOTE_TYPES, owner]);
+  return holdingsOf(rows).holdings;
 }
 
 function holdingsOf(rows: readonly Row[]): WalletHoldings {
