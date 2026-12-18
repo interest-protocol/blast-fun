@@ -98,7 +98,7 @@ export function ProfileTheses({ callsign, nowMs, own }: Readonly<{ callsign: str
   return (
     <OwnProfileActivity value={own}>
       <FeedList
-        empty={<EmptyState icon={<HelmetMark />} title="No theses yet">{own ? "Theses you post on a coin appear here." : "Public theses from this trader will appear here."}</EmptyState>}
+        empty={<EmptyState icon={<HelmetMark />} title="No theses yet" />}
         endpoint={socialProfileItemsPath(callsign)}
         heading={`@${callsign}'s posts`}
         initial={null}

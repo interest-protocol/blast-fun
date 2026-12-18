@@ -89,7 +89,7 @@ export function RewardsSection({
 
 const MetaContext = createContext<RewardCoinMeta>(new Map());
 
-/** An open coin's rounds from `GET /api/social/me/rewards?presale=`: five, then ten more a page. */
+/** An open coin's rounds from `GET /api/social/me/rewards?presale=`: five, then ten more each "Show more", to the last. */
 function LiveRounds({ coin, open, children }: Parameters<RoundsSource>[0]) {
   const meta = useContext(MetaContext);
   const read = useRewardCoinPayouts(coin.sourceId, meta, open);
