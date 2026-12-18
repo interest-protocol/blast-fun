@@ -13,7 +13,7 @@ import { fixtureTradeQuote, fixtureWallet } from "../../../../test/fixtures/soci
 import { SUI_FEE_RESERVE_ATOMS } from "../coins/coin-model";
 import type { TradeKit } from "../trade/trade-kit";
 import { heldBuy } from "./portfolio/portfolio-model.ts";
-import { exactInRetry, exactOutAsk, quickBaseRoute, quickCurveExactOut, readQuickWallet } from "./quick-pay-route.ts";
+import { exactInRetry, exactOutAsk, quickBaseRoute, quickCurveExactOut, readQuickWallet, reviewAction } from "./quick-pay-route.ts";
 import { quickPayFacts } from "./phone-home-model.ts";
 import { quickBuyPress } from "./use-home-controller.ts";
 
@@ -116,7 +116,7 @@ test("a near miss retries the same coin once, exact-in, within the two-quote bud
   const asked: SocialTradeQuoteRequest[] = [];
   const kit = kitWith(wallet({ usdc: 100 }), (request) => request.amount_out
     ? { amount_in: "10000000", amount_out: request.amount_out, min_out: "3999999999" }
-    : { amount_in: request.amount_in!, amount_out: "4100000000", min_out: "4050000000" }, asked);
+    : { amount_in: request.amount_in!, amount_out: "4080000000", min_out: "4020000000" }, asked);
   const read = await readQuickWallet(kit, buy);
   assert.ok(!("failed" in read));
   const routed = await quickCurveExactOut(kit, buy, read, launch);
@@ -146,7 +146,60 @@ test("a quote that needs more than the coin can spend is refused", async () => {
   const kit = kitWith(wallet({ usdc: 10.5 }), (request) => ({ amount_in: "10600000", amount_out: request.amount_out!, min_out: "4000000000" }));
   const read = await readQuickWallet(kit, buy);
   assert.ok(!("failed" in read));
-  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "Not enough USDC once the swap is sized. Nothing was sent." });
+  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "USDC can spend 10.5\u00a0USDC; this buy needs 10.6\u00a0USDC. Nothing was sent." });
+});
+
+test("SUI that covers only by eating its gas reserve is not offered", async () => {
+  const launch = await fixtureLaunch();
+  const buy = buyOf("curve", "usdc", "10");
+  const kit = kitWith(wallet({ sui: 4.05 }), (request) => ({ amount_in: "4040000000", amount_out: request.amount_out!, min_out: "10000000" }));
+  const read = await readQuickWallet(kit, buy);
+  assert.ok(!("failed" in read));
+  // 4.05 SUI ranks ($10.125 ≥ $10 grown by 1%) only before the reserve: it is not a candidate at all.
+  const result = await quickCurveExactOut(kit, buy, read, launch);
+  assert.ok("failed" in result);
+  assert.match(result.failed, /^No single coin covers 10\u00a0USDC/);
+});
+
+test("a route that lands more than 1% over the Quick Buy amount is refused with its figures", async () => {
+  const launch = await fixtureLaunch();
+  const buy = buyOf("curve", "sui", "4");
+  const kit = kitWith(wallet({ usdc: 100 }), () => ({ amount_in: "15000000", amount_out: "6000000000", min_out: "5900000000" }));
+  const read = await readQuickWallet(kit, buy);
+  assert.ok(!("failed" in read));
+  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "The swap would land 5.9\u00a0SUI for a 4 SUI buy. Nothing was sent." });
+});
+
+test("a quote refused for balance says what the coin can spend; an unoffered quote finds no swap", async () => {
+  const launch = await fixtureLaunch();
+  const buy = buyOf("curve", "sui", "4");
+  const refused = kitWith(wallet({ usdc: 100 }), (request) => ({ amount_in: "10200000", amount_out: request.amount_out!, min_out: "4000000000", offer_refused: "insufficient_balance", quote_id: null }));
+  const read = await readQuickWallet(refused, buy);
+  assert.ok(!("failed" in read));
+  assert.deepEqual(await quickCurveExactOut(refused, buy, read, launch), { failed: "USDC can spend 100\u00a0USDC; this buy needs 10.2\u00a0USDC. Nothing was sent." });
+  const unoffered = kitWith(wallet({ usdc: 100 }), (request) => ({ amount_in: "10200000", amount_out: request.amount_out!, min_out: "4000000000", quote_id: null }));
+  assert.deepEqual(await quickCurveExactOut(unoffered, buy, read, launch), { failed: "Couldn’t find a swap for this buy. Nothing was sent." });
+});
+
+test("a curve review never carries an amount in the paying coin", async () => {
+  const buy = buyOf("curve", "sui", "4");
+  const kit = kitWith(wallet({ usdc: 2, deep: 500 }), () => ({ amount_in: "10000000", amount_out: "4000000000", min_out: "4000000000" }));
+  const read = await readQuickWallet(kit, buy);
+  assert.ok(!("failed" in read));
+  const plan = await quickBaseRoute(kit, buy, read, (coin, atoms) => reviewAction(buy, coin, atoms));
+  assert.ok(plan.kind === "review");
+  assert.equal(plan.action.payKey, DEEP);
+  assert.equal(plan.action.amount, undefined);
+  assert.ok(plan.action.coin.launch_id);
+});
+
+test("a sizing answer whose output strays from the Quick Buy amount is not used as a price", async () => {
+  const buy = buyOf("swap", "sui", "4");
+  const kit = kitWith(wallet({ usdc: 50 }), () => ({ amount_in: "5000000", amount_out: "2000000000", min_out: "1900000000" }));
+  const read = await readQuickWallet(kit, buy);
+  assert.ok(!("failed" in read));
+  const plan = await quickBaseRoute(kit, buy, read, () => assert.fail("nothing to review"));
+  assert.equal(plan.kind, "failed");
 });
 
 test("no single coin covers it: the refusal says how much was needed and the most one coin gives", async () => {
@@ -163,7 +216,7 @@ test("no single coin covers it: the refusal says how much was needed and the mos
 test("a pool buy short of SUI pays the router's USDC price for the Quick Buy amount", async () => {
   const buy = buyOf("swap", "sui", "4");
   const asked: SocialTradeQuoteRequest[] = [];
-  const kit = kitWith(wallet({ sui: 0.1, usdc: 50 }), () => ({ amount_in: "10050000", min_out: "4000000000" }), asked);
+  const kit = kitWith(wallet({ sui: 0.1, usdc: 50 }), () => ({ amount_in: "10050000", amount_out: "4000000000", min_out: "3960000000" }), asked);
   const read = await readQuickWallet(kit, buy);
   assert.ok(!("failed" in read));
   const plan = await quickBaseRoute(kit, buy, read, () => assert.fail("USDC covers"));
@@ -176,7 +229,7 @@ test("a pool buy short of SUI pays the router's USDC price for the Quick Buy amo
 
 test("a pool buy only a long-tail coin covers opens the trade sheet on that coin", async () => {
   const buy = buyOf("swap", "sui", "4");
-  const kit = kitWith(wallet({ usdc: 2, deep: 500 }), () => ({ amount_in: "10000000", min_out: "4000000000" }));
+  const kit = kitWith(wallet({ usdc: 2, deep: 500 }), () => ({ amount_in: "10000000", amount_out: "4000000000", min_out: "3960000000" }));
   const read = await readQuickWallet(kit, buy);
   assert.ok(!("failed" in read));
   const plan = await quickBaseRoute(kit, buy, read, (coin, atoms) => ({ ...buy.action, payKey: coin.key, amount: atoms.toString() }));

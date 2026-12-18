@@ -25,7 +25,7 @@ import type { RowBuy } from "./phone-home-model";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 
 /** One ⚡ tap: the row's coin and what it buys. */
-export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walletAddress: string; source: "board" | "portfolio"; isCurrentViewer: () => boolean }>;
+export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walletAddress: string; source: "board" | "portfolio"; isCurrentViewer: () => boolean; href?: string }>;
 
 /**
  * How a tap ended. `ok`: filled or sent. `fallback`: one tap cannot finish it
@@ -111,12 +111,21 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
   const chosen = useRef(false);
   /** What a routed tap spent, for the receipt; undefined when it paid the Quick Buy amount. */
   const paid = useRef<string | undefined>(undefined);
+  /** False once this tap's session unmounts: a route still being priced must not submit or report then. */
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   // Once the curve and the trade wallet are read (and the curve is this coin's), Buy starts at the
   // tap's amount, signed in the wallet. Submitting before the wallet loads finds no signer.
   useEffect(() => {
     if (preparing.current || settled.current || (!direct && session.curve.status === "reading") || walletPending) return;
     const stop = (outcome: Extract<QuickBuyOutcome, { kind: "failed" | "review" }>) => {
+      if (!live.current || settled.current) return;
       settled.current = true;
       onSettled(job, outcome);
       onDone(job);
@@ -125,6 +134,7 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
     if (!isCurrentWallet()) return fail(NOT_SENT);
     preparing.current = true;
     const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: Pick<CurveTradeInput, "payment" | "minimumOut">, spend?: Readonly<{ amount: string; paid: string }>) => {
+      if (!live.current || settled.current) return;
       if (!isCurrentWallet()) return fail(NOT_SENT);
       paid.current = spend?.paid;
       buy.edit({ ...buy.getState().input, direction: "buy", amount: spend?.amount ?? job.buy.amount,
@@ -142,7 +152,8 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
     if (!sameCoinType(launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
     const types = { quoteType: launch.quoteType, memeType: launch.memeType };
     const failed = (error: unknown) => fail(error instanceof Error ? shortMessage(error.message) : NOT_SENT);
-    if (job.buy.pill.routes && kit) {
+    if (job.buy.pill.routes) {
+      if (!kit) return fail(NOT_SENT);
       void routeCurve(kit, launch, types).catch(failed);
       return;
     }

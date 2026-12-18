@@ -21,8 +21,8 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
-import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
-import { firstRoute, mostRoutable, nothingCoversText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
+import { SUI_FEE_RESERVE_ATOMS, walletCoinViews, type WalletCoinView } from "../coins/coin-model";
+import { amountWithSymbol, firstRoute, mostRoutable, nothingCoversText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
 import type { TradeAction } from "../coins/swap-model";
 import type { TradeKit } from "../trade/trade-kit";
 import { tradeSide } from "../trade/trade-ticket";
@@ -33,6 +33,10 @@ import { homeSlippage, NOT_SENT } from "./quick-buy-model";
 export const WALLET_UNREAD = "Couldn’t read your wallet. Nothing was sent.";
 const PRICE_UNKNOWN = "Couldn’t price the Quick Buy amount. Nothing was sent.";
 const ROUTE_FAILED = "Couldn’t find a swap for this buy. Nothing was sent.";
+
+/** The most a routed leg may land above the Quick Buy amount (1%): a route that overshoots would spend more than asked. */
+const OVERSHOOT_BPS = 100n;
+const within = (atoms: bigint, want: bigint) => atoms * 10_000n <= want * (10_000n + OVERSHOOT_BPS);
 
 /** Exact-out asks miss `min_out` by rounding; this pad (10 bps) and one atom keep a near miss rare (Fable). */
 const NEAR_MISS_PAD_BPS = 10n;
@@ -90,26 +94,57 @@ function quickNeed(buy: RowBuy, wallet: Wallet, usd: number | null): PayNeed {
 }
 
 /**
+ * The router's price for the Quick Buy amount in the other base coin: an exact-out quote's input,
+ * used only when the answer echoes the pair and its output is within 1% of the amount asked.
+ */
+async function routerQuickCost(kit: TradeKit, buy: RowBuy, want: bigint): Promise<bigint | null> {
+  const baseType = otherBase(buy);
+  const quickType = SOCIAL_TRADE_BASE_COINS[buy.pay];
+  const request: SocialTradeQuoteRequest = { in_coin: baseType, out_coin: quickType, side: tradeSide(baseType, quickType), amount_out: want.toString(), slippage_bps: homeSlippage(buy.action.slippageBps) };
+  const answer = await kit.quote(request).catch(() => null);
+  if (answer?.status !== "ok") return null;
+  const quote = answer.quote;
+  if (quote.unavailable_reason !== null || quote.amount_in === null || quote.amount_out === null || quote.side !== request.side
+    || !sameCoinType(quote.in_coin, request.in_coin) || !sameCoinType(quote.out_coin, request.out_coin)) return null;
+  const out = BigInt(quote.amount_out);
+  const cost = BigInt(quote.amount_in);
+  // Within 1% either way of the amount asked, or the price it implies is not this amount's.
+  return cost > 0n && out * 10_000n >= want * (10_000n - OVERSHOOT_BPS) && within(out, want) ? cost : null;
+}
+
+/** The SUI price the router implies for `want` SUI at `cost` USDC; null for a USDC Quick Buy. */
+function routerSuiUsd(buy: RowBuy, want: bigint, cost: bigint | null): number | null {
+  return cost === null || buy.pay !== "sui" ? null : Number(cost) / 1e6 / (Number(want) / 1e9);
+}
+
+/** What a coin can spend against what a leg needs, in words. */
+function shortText(coin: WalletCoinView, needed: bigint): string {
+  const can = amountWithSymbol(spendableAtoms(coin), coin.decimals, coin.symbol);
+  const reserve = sameCoinType(coin.coinType, SUI_COIN_TYPE) ? ` (${amountWithSymbol(SUI_FEE_RESERVE_ATOMS, 9, "SUI")} stays for gas)` : "";
+  return `${coin.symbol} can spend ${can}${reserve}; this buy needs ${amountWithSymbol(needed, coin.decimals, coin.symbol)}. Nothing was sent.`;
+}
+
+/**
  * A price-sized ⚡ (a pool coin, or a curve whose quote coin is not the Quick Buy coin): the other
  * base coin pays the router's price for the Quick Buy amount. Any other coin opens `review`.
  */
 export async function quickBaseRoute(kit: TradeKit, buy: RowBuy, wallet: Wallet, review: (coin: WalletCoinView, atoms: bigint) => TradeAction): Promise<QuickRoute> {
   if (wallet.quick && wallet.quick.atoms >= wallet.want) return { kind: "direct" };
   const baseType = otherBase(buy);
+  const baseSymbol = buy.pay === "sui" ? "USDC" : "SUI";
+  // Buying the other base coin itself: paying with it would be a swap into itself.
+  if (sameCoinType(buy.action.coin.coin_type, baseType)) return { kind: "failed", message: `Not enough ${buy.pill.coin} for ${buy.amount} ${buy.pill.coin}. Nothing was sent.` };
   const base = wallet.coins.find((coin) => sameCoinType(coin.coinType, baseType)) ?? null;
-  const quickType = SOCIAL_TRADE_BASE_COINS[buy.pay];
-  // The router's price for the Quick Buy amount in the other base coin: what it costs to buy it.
-  const answer = await kit.quote({ in_coin: baseType, out_coin: quickType, side: tradeSide(baseType, quickType), amount_out: wallet.want.toString(), slippage_bps: homeSlippage(buy.action.slippageBps) }).catch(() => null);
-  const cost = answer?.status === "ok" && answer.quote.unavailable_reason === null && answer.quote.amount_in !== null ? BigInt(answer.quote.amount_in) : null;
-  if (base && cost !== null && cost > 0n && cost <= spendableAtoms(base)) return { kind: "base", coin: base, atoms: cost };
-  const routerUsd = cost === null ? null : buy.pay === "sui" ? Number(cost) / 1e6 / (Number(wallet.want) / 1e9) : null;
-  const need = quickNeed(buy, wallet, quickUsd(buy, wallet, routerUsd));
+  const cost = await routerQuickCost(kit, buy, wallet.want);
+  if (base && cost !== null && cost <= spendableAtoms(base)) return { kind: "base", coin: base, atoms: cost };
+  const need = quickNeed(buy, wallet, quickUsd(buy, wallet, routerSuiUsd(buy, wallet.want, cost)));
   if (need.usd === null) return { kind: "failed", message: PRICE_UNKNOWN };
   const other = routeCandidates(wallet.coins, need, homeSlippage(buy.action.slippageBps)).find(({ coin }) => !sameCoinType(coin.coinType, baseType));
   if (other) {
     return { kind: "review", action: review(other.coin, other.estimateAtoms),
-      message: `Not enough ${buy.pill.coin} or ${base?.symbol ?? (buy.pay === "sui" ? "USDC" : "SUI")} for ${buy.amount} ${buy.pill.coin}. Review the buy with ${other.coin.symbol}.` };
+      message: `Not enough ${buy.pill.coin} or ${baseSymbol} for ${buy.amount} ${buy.pill.coin}. Review the buy with ${other.coin.symbol}.` };
   }
+  if (base && cost !== null) return { kind: "failed", message: shortText(base, cost) };
   return { kind: "failed", message: nothingCoversText(need, mostRoutable(wallet.coins, need.coinType)) };
 }
 
@@ -134,30 +169,43 @@ function quoteMatches(quote: SocialTradeQuote, request: SocialTradeQuoteRequest)
 export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wallet, launch: Curve["launch"]): Promise<Readonly<{ ok: QuickCurveRoute }> | Readonly<{ failed: string }>> {
   const tolerance = homeSlippage(buy.action.slippageBps);
   const slippage = Math.max(1, Math.floor(tolerance / 2));
-  const need = quickNeed(buy, wallet, quickUsd(buy, wallet, null));
+  // Ranking needs the amount in dollars; with no wallet price for SUI, the router's price stands in.
+  const known = quickUsd(buy, wallet, null);
+  const need = quickNeed(buy, wallet, known ?? quickUsd(buy, wallet, routerSuiUsd(buy, wallet.want, await routerQuickCost(kit, buy, wallet.want))));
   const quoteType = normalizeStructTag(launch.quoteType);
   const candidates = routeCandidates(wallet.coins, need, slippage);
   if (candidates.length === 0) return { failed: need.usd === null ? PRICE_UNKNOWN : nothingCoversText(need, mostRoutable(wallet.coins, need.coinType)) };
   let quotes = 0;
   let last = ROUTE_FAILED;
+  /** This coin's balance refusal, with its figures, when the server refused the quote for balance. */
+  let short: string | null = null;
   const ask = async (coin: WalletCoinView, amount: Readonly<{ amount_in: string } | { amount_out: string }>) => {
     quotes += 1;
     const request: SocialTradeQuoteRequest = { in_coin: coin.coinType, out_coin: quoteType, side: tradeSide(coin.coinType, quoteType), slippage_bps: slippage, ...amount };
     const answer = await kit.quote(request).catch(() => null);
+    if (answer?.status === "ok" && answer.quote.offer_refused === "insufficient_balance") {
+      short = answer.quote.amount_in === null ? `Not enough ${coin.symbol}. Nothing was sent.` : shortText(coin, BigInt(answer.quote.amount_in));
+      return null;
+    }
     return answer?.status === "ok" && quoteMatches(answer.quote, request) ? answer.quote : null;
   };
   const attempt = async ({ coin }: RouteCandidate): Promise<RouteAttempt<QuickCurveRoute>> => {
     if (quotes >= 2) return { stop: last };
+    short = null;
     const target = exactOutAsk(wallet.want, slippage);
     let quote = await ask(coin, { amount_out: target.toString() });
     if (quote && BigInt(quote.min_out!) < wallet.want && quotes < 2) {
       quote = await ask(coin, { amount_in: exactInRetry(BigInt(quote.amount_in!), target, BigInt(quote.amount_out!)).toString() });
     }
-    if (!quote) return { next: (last = ROUTE_FAILED) };
+    if (!quote) return { next: (last = short ?? ROUTE_FAILED) };
     const amountIn = BigInt(quote.amount_in!);
     const landed = BigInt(quote.min_out!);
     if (landed < wallet.want) return { next: (last = ROUTE_FAILED) };
-    if (amountIn > spendableAtoms(coin)) return { next: (last = `Not enough ${coin.symbol} once ${coin.symbol === "SUI" ? "the gas reserve is kept" : "the swap is sized"}. Nothing was sent.`) };
+    // The curve buys with all of `min_out`: a route that lands much more would spend more than asked.
+    if (!within(landed, wallet.want)) {
+      return { next: (last = `The swap would land ${amountWithSymbol(landed, need.decimals, need.symbol)} for a ${buy.amount} ${buy.pill.coin} buy. Nothing was sent.`) };
+    }
+    if (amountIn > spendableAtoms(coin)) return { next: (last = shortText(coin, amountIn)) };
     const impact = routeImpactRefusal(quote.price_impact_bps, QUICK_COMMIT_MAX_IMPACT_BPS, coin.symbol);
     if (impact !== null) return { next: (last = impact) };
     const expected = previewBuy(launch, BigInt(quote.amount_out!)).memeOutNet;
@@ -178,5 +226,7 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
 export function reviewAction(buy: RowBuy, coin: WalletCoinView, atoms: bigint): TradeAction {
   const { side, coin: bought, slippageBps } = buy.action;
   const text = atomsText(atoms, coin.decimals).replace(/(\.\d{9})\d+$/, "$1");
-  return { side, coin: bought, payKey: coin.key, ...(slippageBps ? { slippageBps } : {}), ...(/^\d{1,12}(\.\d{1,9})?$/.test(text) ? { amount: text } : {}) };
+  // A curve's buy sheet reads `amount` in its own quote coin: never hand it an amount in `coin`.
+  const amount = bought.launch_id === undefined && /^\d{1,12}(\.\d{1,9})?$/.test(text) ? { amount: text } : {};
+  return { side, coin: bought, payKey: coin.key, ...(slippageBps ? { slippageBps } : {}), ...amount };
 }

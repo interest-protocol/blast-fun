@@ -137,7 +137,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (outcome.kind === "review") {
       // Only a coin a tap cannot route on its own could pay: the trade sheet shows the route first.
       kitToast({ tone: "neutral", text: outcome.message, wrapText: true }, { id: `quick-buy:${job.key}` });
-      run("openTrade", encodeTradeAction(outcome.action));
+      if (!run("openTrade", encodeTradeAction(outcome.action)) && job.href) router.push(job.href);
       return;
     }
     if (outcome.kind === "failed" || outcome.kind === "cancelled") {
@@ -154,7 +154,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       digest: outcome.digest,
       paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
     });
-  }, [dispatch, showReceipt, run]);
+  }, [dispatch, showReceipt, run, router]);
 
   // A wallet that checks out (a background recheck, or a link made elsewhere) retires any reconnect
   // or sign-in-again notice: it no longer describes the trader's wallet.
@@ -271,7 +271,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (!walletAddress) return;
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer() };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer(), href: coin.href };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
       void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));
