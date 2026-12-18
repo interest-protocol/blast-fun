@@ -51,7 +51,7 @@ test("Smart Money averages top_trader fills, and a fill with both labels counts 
   const tape = [{ ...whale(buy("a", 9_000n, 3n)), topTrader: true as const }, { ...buy("b", 7_000n), topTrader: true as const },
     whale(buy("c", 1_000n)), buy("d", 900_000n)];
   assert.deepEqual(shape(tape), [["Whale", "buy", 2, 2.5], ["Smart Money", "buy", 2, 4]]);
-  assert.deepEqual(shape(tape.map(({ whale: _, ...row }) => row)), [["Smart Money", "buy", 2, 4]]);
+  assert.deepEqual(shape(tape.map(row => { const copy: Trade = { ...row }; delete copy.whale; return copy; })), [["Smart Money", "buy", 2, 4]]);
 });
 
 test("hidden tiny swaps roll the whole window forward and a replay never displaces a trade", () => {

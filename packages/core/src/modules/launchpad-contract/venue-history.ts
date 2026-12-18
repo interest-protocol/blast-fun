@@ -376,6 +376,12 @@ function parseTradeIdentity(trade: Record<string, unknown>, poolKey: string, ven
   return { cursor: trade.cursor, digest: trade.digest };
 }
 
+/** The indexer labels this repo reads off a trade; other labels are ignored. */
+function labelFlags(labels: unknown) {
+  const has = (label: string) => Array.isArray(labels) && labels.includes(label);
+  return { ...(has("whale") && { whale: true as const }), ...(has("top_trader") && { topTrader: true as const }) };
+}
+
 function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {
   const trade = record(value, field);
   const identity = parseTradeIdentity(trade, poolKey, venue, field);
@@ -395,8 +401,7 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
     ...identity,
     timestampMs: parseCount(trade.timestamp_ms, `${field}.timestamp_ms`),
     trader,
-    ...(Array.isArray(trade.labels) && trade.labels.includes("whale") ? { whale: true as const } : {}),
-    ...(Array.isArray(trade.labels) && trade.labels.includes("top_trader") ? { topTrader: true as const } : {}),
+    ...labelFlags(trade.labels),
     ...(venue === "bluefin" && trade.coin_swap_alternate === true ? { coinSwapAlternate: true as const } : {}),
     side: trade.side,
     kind: trade.kind,
