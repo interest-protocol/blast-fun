@@ -15,7 +15,15 @@ import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
 export type LaunchCreatorX = Readonly<{ commitment: Buffer; subject: string }>;
 
-export type LaunchStepPlan = Readonly<{ digest: string; plan: LaunchPublishPlan }>;
+export type LaunchStepPlan = Readonly<{
+  digest: string;
+  plan: LaunchPublishPlan;
+  /**
+   * A routed `create_launch`'s earliest quote expiry (`routed-payment.ts`):
+   * after it an unsubmitted plan may be replaced. Absent on every other plan.
+   */
+  routeExpiresAtMs?: number;
+}>;
 export type PostQuantumPublication = LaunchPostQuantumTerms & Readonly<{
   prepayment?: Prepayment;
   handoff?: PublisherTransaction;

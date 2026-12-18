@@ -372,7 +372,11 @@ type SponsorTarget = {
     presaleId: Intent extends PresaleSponsorIntent ? string : null;
     /** Internal durable withdrawal identity; the public sponsor route never accepts this field. */
     reservationId?: Intent extends KeyedSponsorIntent ? string : never;
-    validBeforeMs?: Intent extends "bridge_out" ? number : never;
+    /**
+     * The latest the reservation may live: the Mayan bridge's signed quote,
+     * or a routed launch creation's trade quotes plus a little grace.
+     */
+    validBeforeMs?: Intent extends "bridge_out" | "create" ? number : never;
   }>;
 }[SponsorIntent];
 
@@ -843,7 +847,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     ]);
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
-    checkBridgeOutSigningTime(body.validBeforeMs, clock);
+    checkSigningTime(body.intent, body.validBeforeMs, clock);
     if (request.reservationId !== undefined) {
       const completed = await firstKeyedBudgetAttempt(dependencies, request, request.reservationId, clock());
       if (completed) return completed;
@@ -894,8 +898,13 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
   };
 }
 
-function checkBridgeOutSigningTime(validBeforeMs: number | undefined, clock: () => Date) {
-  if (validBeforeMs !== undefined && validBeforeMs <= clock().getTime() + 10_000) {
+/**
+ * Refuses bytes that could not be signed in time: the bridge keeps ten
+ * seconds for the Mayan quote, any other capped intent only needs time left.
+ */
+function checkSigningTime(intent: SponsorIntent, validBeforeMs: number | undefined, clock: () => Date) {
+  const margin = intent === "bridge_out" ? 10_000 : 0;
+  if (validBeforeMs !== undefined && validBeforeMs <= clock().getTime() + margin) {
     throw new PresaleRouteError("service_unavailable");
   }
 }

@@ -29,6 +29,8 @@ export const LAUNCH_STEP_FAILURES = {
   launch_step_creation_refs_missing: "Creation needs the ticket and the shared currency.",
   /** The first step was asked for without a creator fee recipient. */
   launch_step_recipient_missing: "Publication needs a creator fee recipient.",
+  /** A routed creation was asked for with settings the hand-built sequence does not copy (an opening round, a partner, a post-quantum fee). */
+  launch_step_routing_unsupported: "A routed creation supports only the server's own launch settings.",
 } as const satisfies Record<string, string>;
 
 export type LaunchStepFailure = keyof typeof LAUNCH_STEP_FAILURES;

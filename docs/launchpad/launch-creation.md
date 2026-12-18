@@ -36,6 +36,66 @@ Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual
 mainnet publication still require an explicit launch from the user.
 
+### Paying with any coin
+
+A Blast wallet may pay the creation fee (SUI) and the first buy (the quote
+coin) from another coin it holds. The publish body (`POST
+/api/social/me/drafts/{id}/publish`, at most 12 KiB) takes two optional sealed
+trade quote ids from `POST /api/social/trades/quote`:
+
+- `fee_quote_id`: swaps into SUI, with a minimum covering the creation fee.
+- `first_buy_quote_id`: swaps into the quote coin, with a minimum covering the
+  first buy. When the quote coin is SUI, this one quote pays both, and its
+  minimum must cover the fee plus the first buy. `fee_quote_id` is used alone
+  only when there is no first buy.
+
+`create_launch` swaps inside its own transaction. It splits exactly the fee
+and the first buy from the swap outputs, returns the rest to the creator, and
+dry-runs the whole step before it is stored or sponsored.
+
+`publish_coin` takes the same ids only to weigh the wallet in the coins they
+spend. It swaps nothing and stores no quote. `register_currency` and
+`post_quantum` refuse them.
+
+A routed plan stores its quotes' expiry. Once that has passed, an unsubmitted
+plan is replaced: a sponsored one is revoked first, and its reservation never
+outlives the quotes by more than 5 seconds. A request with quotes is never
+handed a plan built without them. `create_launch` builds on the live
+references of the ticket and sealed treasury cap. A step that executed and
+aborted has moved both to new versions, so building from the published
+references would fail.
+
+Refusals:
+
+- `invalid_request` with `field` and `reason`. The reasons are:
+  - `blast_wallet_only`: the wallet is not the account's Blast wallet.
+  - `quote_invalid`: the quote id cannot be read.
+  - `quote_not_yours`: the quote is not this account's or this wallet's.
+  - `quote_expired`
+  - `quote_fee_changed`: the Blast fee has changed since the quote.
+  - `quote_coin`: the quote swaps the wrong coins.
+  - `quote_short`: the quote's minimum is too low. Carries `need_atoms` and
+    `min_out_atoms`.
+  - `nothing_to_pay`: there is no fee or no first buy for that quote to pay.
+  - `one_quote_for_sui`: a SUI quote coin was sent more than one quote.
+  - `post_quantum`
+  - `wallet_fee_needs_digest`: a wallet-paid launch whose creator fees go to
+    an X account.
+  - `plan_already_built`: a plan built without quotes can no longer be
+    replaced; ask again without quotes to get it.
+  - `not_owned`, with `field: "coin"`: the creator no longer holds the ticket
+    or the sealed treasury cap.
+- `insufficient_gas` / `insufficient_first_buy` for a routed leg add:
+  - `payment_coin`: the coin the quote spends.
+  - `required_atoms` and `available_atoms`, in that coin.
+- A quote that swaps SUI never takes the wallet below 0.02 SUI
+  (`SUI_FEE_RESERVE_ATOMS`), even when Blast pays the gas. When the wallet
+  pays, it must also keep the step's gas budget if that is more. Either
+  refusal is `insufficient_gas` with `funding` figures.
+- `dry_run_failed` carries `reason`. For a Move abort it also carries
+  `abort_code`, `abort_module`, `abort_function` and, when known,
+  `abort_constant`.
+
 The coin-page backend exposes only a published draft's tagline, cover and
 validated links, selected by `published_launch_id`. Draft bodies, account IDs
 and publication plans are never returned by that public projection. A missing
