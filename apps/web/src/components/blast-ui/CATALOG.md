@@ -2393,7 +2393,7 @@ The list itself: the rows this page shows, then its own end.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `positions-search` | Search and small holdings | both |
+| `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
 | `positions-empty` | No holdings | both |
 

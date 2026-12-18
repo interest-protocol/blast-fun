@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
@@ -120,6 +121,24 @@ test("a marked holding keeps its value and cost explanation without inventing a 
   const hidden = at(<ProfilePositionRow coin={{ ...coin, value: "••••", gainMissing: { text: "••••" } }} />);
   assert.match(text(hidden), /••••/);
   assert.doesNotMatch(hidden, /52\.80|gain unavailable/);
+});
+
+test("a holding row tells real coins apart: Blast's check after the ticker and the short address that copies the full type", () => {
+  const coin = { key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null };
+  const KITE = `0x${"4b".repeat(32)}::kite::KITE`;
+  const verified = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" verified onOpen={() => {}} action="Sell" />);
+  assert.match(verified, /aria-label="Known deployer"/);
+  assert.match(verified, /data-typed=""/);
+  // The copy control sits outside the row's own button and Sell, so a tap copies without opening the position.
+  const copy = new JSDOM(verified).window.document.querySelector('button[aria-label^="Address "]')!;
+  assert.equal(copy.getAttribute("aria-label"), "Address 0x4b4b…4b4b::KITE. Copy full coin address");
+  assert.equal(copy.parentElement!.closest("button"), null);
+  const plain = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" />);
+  assert.doesNotMatch(plain, /Known deployer/);
+  assert.match(plain, /aria-label="Address 0x4b4b…4b4b::KITE\. Copy full coin address"/);
+  // A core coin reads by name, as in the Swap picker.
+  const sui = at(<ProfilePositionRow coin={{ ...coin, key: "sui", symbol: "SUI" }} coinType="0x2::sui::SUI" holding="12.5 SUI" />);
+  assert.doesNotMatch(sui, /aria-label="Address|data-typed/);
 });
 
 test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {

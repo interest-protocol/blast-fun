@@ -18,6 +18,9 @@ import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import styles from "./ProfileBoard.module.css";
 
@@ -249,11 +252,11 @@ const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "
  * keeps what you paid, which is the figure the gain is measured from. Two elements, so CSS drops
  * one rather than the page building a different string per width.
  */
-function RowName({ coin, holding, onOpen }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null; onOpen?: () => void }>) {
+function RowName({ coin, holding, verified, onOpen }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null; verified: boolean; onOpen?: () => void }>) {
   const paid = coin.value && coin.cost ? `Cost ${coin.cost}` : null;
   const body = (
     <>
-      <b>{coin.symbol}</b>
+      <b>{coin.symbol}{verified ? <>{"\u00a0"}<CoinVerifiedMark /></> : null}</b>
       {holding || paid ? (
         <span>
           {holding ? <span className={paid ? styles.hold : undefined}>{holding}{paid ? " · " : null}</span> : null}
@@ -294,8 +297,15 @@ function PositionValue({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; o
  * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
  * price stream rather than waiting for a read.
  */
-export function ProfilePositionRow({ coin, action, holding, onOpen }: Readonly<{
+export function ProfilePositionRow({ coin, action, holding, verified = false, coinType, onOpen }: Readonly<{
   coin: DesktopPortfolioCoin;
+  /** Blast checked who is behind the coin: its check follows the ticker, as on every coin row. */
+  verified?: boolean;
+  /**
+   * The coin's full type, so a copy of a ticker can be told apart: its short form under the row
+   * copies the whole type. Core coins (SUI, USDC…) read by name alone, as in the Swap picker.
+   */
+  coinType?: string | null;
   /** Opens the position's sheet: the whole row presses, except its action. */
   onOpen?: () => void;
   /** Sell (yours), or the shared ⚡ buy on someone else's. */
@@ -303,14 +313,17 @@ export function ProfilePositionRow({ coin, action, holding, onOpen }: Readonly<{
   /** How much you hold ("1.2M"); the phone drops it and keeps what you paid. */
   holding?: string | null;
 }>) {
+  const typed = coinType && !coreCoin(coinType) ? coinType : null;
   return (
-    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-slot="profile-position">
+    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-      <RowName coin={coin} holding={holding} onOpen={onOpen} />
+      <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />
       <span className={styles.fig}>
         {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
+      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
+      {typed ? <span className={styles.rowType}><CopyAddress inline value={typed} label="Address" copyLabel="Copy full coin address" stopPropagation /></span> : null}
     </div>
   );
 }

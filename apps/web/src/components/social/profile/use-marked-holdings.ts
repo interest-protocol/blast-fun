@@ -13,7 +13,7 @@ import { liveCoin, liveSummary } from "../app-home/portfolio/portfolio-model";
 export function position(coin: PortfolioCoin, hidden: boolean): Position {
   const view = portfolioCoinOf(coin, hidden);
   const missing = hidden || view.gain ? view.gainMissing : { note: "Gain requires a current price and complete cost." };
-  return { ...view, small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
+  return { ...view, coinType: coin.coin_type, verified: coin.verified_team === true, small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
 }
 
 /** The value and rows must use the same snapshot and the same live marks. */
