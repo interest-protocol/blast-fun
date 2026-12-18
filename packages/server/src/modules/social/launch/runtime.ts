@@ -25,8 +25,8 @@ import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reserva
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { createBluefinOptions, createCetusTiers, createNode } from "@blast/server/modules/social/create/runtime.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import { planFence, readPublishedLaunch, resolveSupersededPlan, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
-import { sweepSupersededPlans } from "./superseded.ts";
+import { planFence, readLandedPlan, readPublishedLaunch, resolveSupersededPlan, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { deploymentIdentity, sweepSupersededPlans } from "./superseded.ts";
 import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
@@ -142,6 +142,11 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
           ?? context.transaction((social) => creatorCommitmentOf(social, accountId), { label: "social.creator_commitment" });
       },
       readPublishedLaunch: confirmedLaunchPublication,
+      readLandedPlan(row, signal) {
+        const client = createNode();
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        return withNamedSuiErrors(readLandedPlan(client, row, signal));
+      },
       resolveSupersededPlan(row, signal) {
         const client = createNode();
         if (!client) throw new LaunchStepError("launch_node_unconfigured");
@@ -260,13 +265,14 @@ export async function recoverLaunchPayments() {
 
 /**
  * The superseded-digest sweep (`superseded.ts`): whenever a deployment and a
- * node exist, settles due rows of `social_launch_superseded_plans` as landed or
- * void. Record-only: nothing is attached to a draft.
+ * node exist, settles due rows of `social_launch_superseded_plans`, attaching
+ * one that landed to its draft when the draft can take it.
  */
 export async function recoverSupersededPlans() {
   const client = createNode();
-  if (!client || !launchDeployment()) return;
+  const deployment = launchDeployment();
+  if (!client || !deployment) return;
   await sweepSupersededPlans({
     transaction: (run, options) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social"), tx), options),
-  }, (row, signal) => withNamedSuiErrors(resolveSupersededPlan(client, row, signal)));
+  }, (row, signal) => withNamedSuiErrors(resolveSupersededPlan(client, row, signal)), deploymentIdentity(deployment));
 }

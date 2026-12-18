@@ -36,6 +36,47 @@ Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual
 mainnet publication still require an explicit launch from the user.
 
+### Recovering an earlier approval
+
+A draft keeps one plan per step. Every digest it lets go of is recorded in
+`social_launch_superseded_plans` (0218), because wallet-paid bytes never expire
+and the creator may still sign them. When one lands:
+
+- A replaced `create_launch` is recorded as the draft's launch, and the draft's
+  other replaced creations are void: the launch spent the ticket they need. If
+  a later first-buy change had replaced it, the draft's `first_buy` goes back to
+  the amount that executed, and the change is kept beside it.
+- A first step reset before it landed brings its draft back with the coin, at
+  the same version.
+- Anything else (a late payment, a worker's bytes after their refund, a coin
+  built for another deployment) is kept as `landed`, counted as `social.launch`
+  `{operation: "superseded", outcome: "landed"}` and logged as the error
+  `social.launch_superseded_landed`. An operator settles it. Nothing refunds it
+  automatically.
+
+The backend's sweep checks these digests every minute at first, then less often
+for 30 days. A publish or first-buy save checks the draft's open creations
+itself (8 seconds at most), so a creator never signs a launch that already
+exists. `POST .../published` settles them with the launch it records.
+
+A refunded post-quantum publishing fee unwinds the draft in the transaction that
+records the refund: it is editable again at the next version, and the daily slot
+the payment took is returned (0222). A retry at the old version is
+`draft_conflict` with the draft.
+
+With `launch_recovery=1`:
+
+- a draft answers `recovery`: `recovered` (the latest coin or launch attached),
+  `refund` (the latest refunded fee) and `unresolved` (replaced creations that
+  may still land, 16 at most);
+- the list answers `recovered`, at most five, newest first and one per draft:
+  attached launches for 7 days, attached coins until they launch, and coins or
+  launches left to support (`adopted: false`) for 30 days;
+- a publish refused with `draft_published` carries `published_launch_id` when
+  the draft is already a launch.
+
+Without it every answer is unchanged.
+
 ### Paying with any coin
 
 A Blast wallet may pay the creation fee (SUI) and the first buy (the quote

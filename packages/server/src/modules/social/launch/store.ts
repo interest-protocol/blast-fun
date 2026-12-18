@@ -1,12 +1,29 @@
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { LaunchDraftSummary, LaunchPostQuantumDelivery, LaunchPostQuantumTerms, LaunchPublishPlan, LaunchPublishStepKind, LaunchShowImages } from "@blast/core/modules/social/contracts/launch.ts";
+import {
+  LAUNCH_RECOVERED_LIMIT,
+  LAUNCH_UNRESOLVED_LIMIT,
+  launchRecoveredDraftSchema,
+  launchRecoveredSchema,
+  launchRefundSchema,
+  type LaunchDraftSummary,
+  type LaunchPostQuantumDelivery,
+  type LaunchPostQuantumTerms,
+  type LaunchPublishPlan,
+  type LaunchPublishStepKind,
+  type LaunchRecovered,
+  type LaunchRecoveredDraft,
+  type LaunchRefund,
+  type LaunchShowImages,
+} from "@blast/core/modules/social/contracts/launch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
 import type { Prepayment } from "./prepayment.ts";
 import type { PublisherTransaction } from "./post-quantum.ts";
-import { storedFence, type PlanFence, type SupersededVerdict } from "./reconcile.ts";
+import { storedFence, type LandedPlan, type PlanFence, type SupersededVerdict } from "./reconcile.ts";
 import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
 /**
@@ -101,6 +118,12 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
   createdAtMs: Number(row.created_at_ms),
   updatedAtMs: Number(row.updated_at_ms),
 });
+
+/** A coin type in the form the table stores (`0x` + 64 hex digits). */
+export const storedCoinType = (coinType: string): string => {
+  const [address, ...rest] = normalizeStructTag(coinType).split("::");
+  return [normalizeSuiAddress(address!), ...rest].join("::");
+};
 
 /** Hide incompatible drafts before pagination and protect them against writes by stale tabs. */
 export type LaunchDraftClient = Readonly<{ recipient: boolean; hiddenQuotes: readonly string[] }>;
@@ -423,22 +446,27 @@ export type LaunchPublishedOutcome =
   | Readonly<{ kind: "conflict" }>
   | Readonly<{ kind: "not_found" }>;
 
-/** Records, once, the launch the draft became. */
-export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string, confirmedDigest?: string): Promise<LaunchPublishedOutcome> {
+/**
+ * Records, once, the launch the draft became, and settles the draft's open
+ * superseded creations in the same transaction (`settleOpenCreations`):
+ * `landed` names the ones the caller read as landed, so the one that created
+ * this launch is adopted and the rest, which can no longer launch, go void.
+ */
+export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string, confirmedDigest?: string, landed: ReadonlyMap<string, LandedPlan> = new Map()): Promise<LaunchPublishedOutcome> {
   const { rows: before } = await social.read<RawRow>(
     `${READ_SQL} FOR UPDATE`,
     [draftId, accountId],
   );
   const current = before[0];
   if (!current) return { kind: "not_found" };
-  if (current.published_launch_id === launchId) return { kind: "already", row: toRow(current) };
+  if (current.published_launch_id === launchId) return { kind: "already", row: toRow(await settleOpenCreations(social, accountId, current, launchId, landed)) };
   if (current.published_launch_id !== null || current.coin_type === null) return { kind: "conflict" };
   if (current.publication?.postQuantum && (!confirmedDigest || current.publication.steps.create_launch?.digest !== confirmedDigest)) return { kind: "conflict" };
   const taken = await social.read<{ draft_id: string }>(`SELECT draft_id::text FROM ${TABLE} WHERE published_launch_id = $1`, [launchId]);
   if (taken.rows.length > 0) return { kind: "conflict" };
   const { rows } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [draftId, accountId, launchId]);
   if (!rows[0]) return { kind: "conflict" };
-  return { kind: "recorded", row: toRow(rows[0]) };
+  return { kind: "recorded", row: toRow(await settleOpenCreations(social, accountId, rows[0], launchId, landed)) };
 }
 
 /** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */
@@ -629,6 +657,14 @@ export type SupersededPlan = Readonly<{
   executed: Readonly<{ digest: string; transaction: string }>;
   /** Whether the digest may still land. A void row never counts against the cap. */
   open: boolean;
+  /**
+   * A void row's one confirming re-check ten minutes on (default). Off for a
+   * row whose digest is known executed or failed: a refunded payment landed by
+   * definition, and a re-check would read it as a late landing.
+   */
+  recheck?: boolean;
+  /** Recorded even past `SUPERSEDED_OPEN_LIMIT`: a refund's unwind is never refused. */
+  uncapped?: boolean;
   figures?: Readonly<Record<string, string | number | boolean | null>>;
   /** Extra fields for the `replacement_limit` refusal, so the caller can hand back what it already holds. */
   refusal?: Readonly<Record<string, unknown>>;
@@ -639,13 +675,15 @@ const OPEN_COUNT_SQL = `SELECT count(*)::int AS open FROM ${SUPERSEDED}
 
 // A void row gets one confirming re-check ten minutes on (the sweep clears it):
 // a route's `failed` may rest on a fence proof rather than an on-chain failure.
+// `$16` turns that re-check off for a row whose verdict is already certain.
 const RECORD_SQL = `INSERT INTO ${SUPERSEDED} (digest, draft_id, account_id, step, creator, fee, reason, plan_version,
     deployment_fingerprint, launchpad_original_package_id, core_original_package_id, reservation_id, fence, figures,
     outcome, settled_at, next_check_at)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid, $13::jsonb, $14::jsonb,
     CASE WHEN $15::boolean THEN 'open' ELSE 'void' END,
     CASE WHEN $15::boolean THEN NULL ELSE clock_timestamp() END,
-    clock_timestamp() + CASE WHEN $15::boolean THEN interval '1 minute' ELSE interval '10 minutes' END)
+    CASE WHEN $15::boolean THEN clock_timestamp() + interval '1 minute'
+      WHEN $16::boolean THEN clock_timestamp() + interval '10 minutes' END)
   ON CONFLICT (digest) DO NOTHING`;
 
 const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND digest IN (
@@ -661,7 +699,7 @@ const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND digest I
  */
 export async function recordSupersededPlan(social: ModuleTransaction<"social">, superseded: SupersededPlan): Promise<void> {
   const { draftId, accountId, step, plan, executed } = superseded;
-  if (superseded.open) {
+  if (superseded.open && !superseded.uncapped) {
     const { rows } = await social.read<{ open: number }>(OPEN_COUNT_SQL, [draftId, step, executed.digest]);
     if ((rows[0]?.open ?? 0) >= SUPERSEDED_OPEN_LIMIT) {
       recordMetric("social.launch", { operation: "superseded", outcome: "replacement_limit" });
@@ -673,6 +711,7 @@ export async function recordSupersededPlan(social: ModuleTransaction<"social">, 
     executed.digest, draftId, accountId, step, superseded.creator, superseded.fee, superseded.reason, plan.version,
     plan.deployment_fingerprint ?? null, plan.launchpad_original_package_id, plan.core_original_package_id ?? null, reservation,
     JSON.stringify(storedFence(executed.transaction)), superseded.figures ? JSON.stringify(superseded.figures) : null, superseded.open,
+    superseded.recheck ?? true,
   ]);
   if (!superseded.open) await pruneSupersededPlans(social, draftId, step);
 }
@@ -848,4 +887,382 @@ export async function settleSupersededPlan(social: ModuleTransaction<"social">, 
       next_check_at = CASE WHEN outcome = 'open' THEN next_check_at END
     WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome]);
   return row.outcome === "open" ? "open" : "void";
+}
+
+/*
+ * Adoption (#323 gap 2, #596 box 4): a superseded digest that landed is
+ * attached to its draft when the draft can still take it, and otherwise kept
+ * as `landed` for an operator (owner rulings 2-3: no automatic refund). Lock
+ * order is the draft row, then its history rows, as everywhere above.
+ */
+
+/** The deployment a process builds on now, in the terms a superseded row records. */
+export type DeploymentIdentity = Readonly<{ fingerprint: string; launchpadOriginalPackageId: string; coreOriginalPackageId: string }>;
+
+/**
+ * What an adoption did: `adopted` attached the digest to its draft (or found
+ * it already attached), `landed` kept it for an operator, `unchanged` left
+ * the row as it was (already settled, or nothing to judge it by yet), `gone`
+ * found no row. `row` is the draft as it now reads, when it exists.
+ */
+export type Adoption = Readonly<{ outcome: "adopted" | "landed" | "unchanged" | "gone"; row: LaunchDraftRow | null }>;
+
+type AdoptableRow = Readonly<{
+  digest: string;
+  draft_id: string;
+  account_id: string;
+  step: SupersededStep;
+  reason: SupersededReason;
+  outcome: SupersededOutcome;
+  figures: Readonly<Record<string, unknown>> | null;
+  deployment_fingerprint: string | null;
+  launchpad_original_package_id: string;
+  core_original_package_id: string | null;
+}>;
+
+const ADOPTABLE_COLUMNS = `digest, draft_id::text, account_id::text, step, reason, outcome, figures, deployment_fingerprint,
+  launchpad_original_package_id, core_original_package_id`;
+
+/** The draft row, abandoned or not, locked for an adoption. */
+const LOCK_ANY_DRAFT_SQL = `SELECT ${COLUMNS}, abandoned_at IS NOT NULL AS abandoned FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 FOR UPDATE`;
+type LockedDraft = RawRow & Readonly<{ abandoned: boolean }>;
+
+/** A box 4 coin: the abandoned draft comes back holding the coin its first step published. Version and stamp stay. */
+const UNABANDON_SQL = `UPDATE ${TABLE} SET abandoned_at = NULL, coin_type = $3, updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2 AND abandoned_at IS NOT NULL AND coin_type IS NULL AND published_launch_id IS NULL
+  RETURNING ${COLUMNS}`;
+
+/** Owner ruling 8: an adopted launch's draft shows the first buy that executed, not the later change that never did. */
+const RESTORE_FIRST_BUY_SQL = `UPDATE ${TABLE} SET body = jsonb_set(body, '{first_buy}', $3::jsonb), updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2 RETURNING ${COLUMNS}`;
+
+const safeCoinType = (coinType: string | null): string | null => {
+  if (!coinType) return null;
+  try {
+    return storedCoinType(coinType);
+  } catch {
+    return null;
+  }
+};
+
+const finiteAmount = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+type AdoptionDecision = "launch" | "coin" | "recorded" | "landed" | "defer";
+
+/**
+ * Whether a landed digest can be attached. Its effects must name what the step
+ * creates, and the deployment it was built for must still be the current one:
+ * a row with neither, or built before fingerprints were kept, is refused, as
+ * `publicationCoinOf` refuses it. A creation needs the draft that holds its
+ * coin, unpublished, with no X assignment or post-quantum worker (both verify
+ * the launch by the draft's current digest). An abandoned first step needs its
+ * draft still abandoned with that very step, no coin recorded, and its ticket
+ * delivered to the creator. Everything else that landed (a payment, a worker's
+ * bytes, a reopened or renewed step) is an operator's.
+ */
+function adoptionOf(history: AdoptableRow, draft: LockedDraft | undefined, landed: LandedPlan, deployment: DeploymentIdentity | null): AdoptionDecision {
+  const coin = safeCoinType(landed.coin_type);
+  if (history.step === "create_launch") {
+    if (!draft || !coin || !landed.launch_id) return "landed";
+    if (draft.published_launch_id === landed.launch_id) return "recorded";
+    if (draft.published_launch_id !== null || draft.coin_type !== coin || draft.creator_x_subject !== null || draft.publication?.postQuantum) return "landed";
+    if (!deployment) return "defer";
+    return sameDeployment(history, deployment) ? "launch" : "landed";
+  }
+  if (history.step !== "publish_coin" || history.reason !== "abandoned") return "landed";
+  if (!deployment) return "defer";
+  if (!draft || !coin || !landed.ticket_id) return "landed";
+  const first = draft.publication?.steps.publish_coin;
+  if (!draft.abandoned && draft.coin_type === coin && first?.digest === history.digest) return "recorded";
+  if (!draft.abandoned || draft.coin_type !== null || draft.published_launch_id !== null || first?.digest !== history.digest || draft.publication?.postQuantum) return "landed";
+  return sameDeployment(history, deployment) ? "coin" : "landed";
+}
+
+/** The lineage check of `publicationCoinOf`: a null fingerprint or core package matches no deployment. */
+function sameDeployment(history: AdoptableRow, deployment: DeploymentIdentity): boolean {
+  return history.deployment_fingerprint === deployment.fingerprint
+    && history.launchpad_original_package_id === deployment.launchpadOriginalPackageId
+    && history.core_original_package_id === deployment.coreOriginalPackageId;
+}
+
+/**
+ * Attaches a landed superseded digest to its draft, once, in the caller's
+ * transaction. The history row names the draft and account; a request never
+ * does. A creation runs `recordLaunchPublished`'s write (and owner ruling 8's
+ * first-buy restore), then voids the draft's other open creations, which the
+ * spent ticket can no longer launch. An abandoned first step brings its draft
+ * back with the coin recorded. Anything else is marked `landed` for an
+ * operator; the caller alerts on it (`observeSuperseded`).
+ */
+export async function adoptLandedPlan(social: ModuleTransaction<"social">, digest: string, landed: LandedPlan, deployment: DeploymentIdentity | null): Promise<Adoption> {
+  const { rows: found } = await social.read<AdoptableRow>(`SELECT ${ADOPTABLE_COLUMNS} FROM ${SUPERSEDED} WHERE digest = $1`, [digest]);
+  const unlocked = found[0];
+  if (!unlocked) return { outcome: "gone", row: null };
+  const { rows: drafts } = await social.read<LockedDraft>(LOCK_ANY_DRAFT_SQL, [unlocked.draft_id, unlocked.account_id]);
+  const { rows: locked } = await social.read<AdoptableRow>(`SELECT ${ADOPTABLE_COLUMNS} FROM ${SUPERSEDED} WHERE digest = $1 FOR UPDATE`, [digest]);
+  const history = locked[0];
+  if (!history) return { outcome: "gone", row: null };
+  const draft = drafts[0];
+  const row = draft ? toRow(draft) : null;
+  if (history.outcome === "adopted") return { outcome: "unchanged", row };
+  const decision = adoptionOf(history, draft, landed, deployment);
+  if (decision === "defer") return { outcome: "unchanged", row };
+  if (decision === "landed") return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+  if (decision === "recorded") {
+    await markAdopted(social, history.digest, landed);
+    if (history.step === "create_launch") await voidOpenCreations(social, history.draft_id, history.account_id, history.digest);
+    return { outcome: "adopted", row };
+  }
+  if (decision === "launch") {
+    const taken = await social.read(`SELECT 1 FROM ${TABLE} WHERE published_launch_id = $1`, [landed.launch_id]);
+    if (taken.rows.length > 0) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+    const { rows: published } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [history.draft_id, history.account_id, landed.launch_id]);
+    if (!published[0]) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+    return { outcome: "adopted", row: toRow(await adoptCreation(social, published[0], history, landed)) };
+  }
+  const { rows: back } = await social.write<RawRow>(TABLE, UNABANDON_SQL, [history.draft_id, history.account_id, safeCoinType(landed.coin_type)]);
+  if (!back[0]) return { outcome: await markLanded(social, history.digest, landed) ? "landed" : "unchanged", row };
+  await markAdopted(social, history.digest, landed);
+  return { outcome: "adopted", row: toRow(back[0]) };
+}
+
+/**
+ * Marks a creation adopted on a draft already recorded as its launch, restores
+ * the first buy it executed when a later change had replaced it (owner ruling
+ * 8, keeping the change in `landed.requested_first_buy`), and voids the draft's
+ * other open creations. Answers the draft as it now reads.
+ */
+async function adoptCreation(social: ModuleTransaction<"social">, current: RawRow, history: AdoptableRow, landed: LandedPlan): Promise<RawRow> {
+  const changed = history.reason === "first_buy_changed";
+  const executed = changed ? finiteAmount(history.figures?.first_buy) : null;
+  const body = (typeof current.body === "object" && current.body !== null ? current.body : {}) as Record<string, unknown>;
+  const requested = changed ? finiteAmount(body.first_buy) : null;
+  let row = current;
+  if (executed !== null) {
+    const { rows } = await social.write<RawRow>(TABLE, RESTORE_FIRST_BUY_SQL, [history.draft_id, history.account_id, JSON.stringify(executed)]);
+    row = rows[0] ?? row;
+  }
+  await markAdopted(social, history.digest, requested === null ? landed : { ...landed, requested_first_buy: requested });
+  await voidOpenCreations(social, history.draft_id, history.account_id, history.digest);
+  return row;
+}
+
+/**
+ * The open creations of a draft just recorded as `launchId`: the one the
+ * caller read as having created it is adopted; the others go void with no
+ * re-check, because the launch spent the ticket every one of them needs.
+ */
+async function settleOpenCreations(social: ModuleTransaction<"social">, accountId: string, current: RawRow, launchId: string, landed: ReadonlyMap<string, LandedPlan>): Promise<RawRow> {
+  const { rows } = await social.read<AdoptableRow>(`SELECT ${ADOPTABLE_COLUMNS} FROM ${SUPERSEDED}
+    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open'
+    ORDER BY superseded_at, digest FOR UPDATE`, [current.draft_id, accountId]);
+  const creator = rows.find((row) => landed.get(row.digest)?.launch_id === launchId);
+  if (creator) return adoptCreation(social, current, creator, landed.get(creator.digest)!);
+  if (rows.length > 0) await voidOpenCreations(social, current.draft_id, accountId, null);
+  return current;
+}
+
+async function markAdopted(social: ModuleTransaction<"social">, digest: string, landed: Readonly<Record<string, unknown>>): Promise<void> {
+  await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
+    SET outcome = 'adopted', landed = $2::jsonb, settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = NULL
+    WHERE digest = $1`, [digest, JSON.stringify(landed)]);
+}
+
+/** Keeps a landed digest for an operator; answers false when the row was already settled as landed. */
+async function markLanded(social: ModuleTransaction<"social">, digest: string, landed: LandedPlan): Promise<boolean> {
+  const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
+    SET outcome = 'landed', landed = $2::jsonb, settled_at = COALESCE(settled_at, clock_timestamp()), checked_at = clock_timestamp(), next_check_at = NULL
+    WHERE digest = $1 AND outcome IN ('open', 'void')`, [digest, JSON.stringify(landed)]);
+  return (rowCount ?? 0) > 0;
+}
+
+/** Voids a draft's open creations but `except`, with no re-check: its launch spent the ticket they need. */
+async function voidOpenCreations(social: ModuleTransaction<"social">, draftId: string, accountId: string, except: string | null): Promise<void> {
+  const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
+    SET outcome = 'void', settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = NULL
+    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open' AND digest IS DISTINCT FROM $3`, [draftId, accountId, except]);
+  if (rowCount) await pruneSupersededPlans(social, draftId, "create_launch");
+}
+
+/*
+ * The refund unwind (#596 box 3). A refunded post-quantum publication can
+ * never be finished: its worker was paid back. The draft goes back to editing
+ * in the same transaction as the refund is recorded, so no reader sees a
+ * refunded publication pinned to a draft.
+ */
+
+/** What became of the worker's publish bytes when the refund was decided: only an on-chain failure rules them out. */
+export type RefundedWorker = "failed" | "unknown";
+
+const UNWIND_SQL = `UPDATE ${TABLE}
+  SET publication = NULL, creator_x_subject = NULL, creator_x_commitment = NULL, version = version + 1, updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2
+    AND publication #> '{postQuantum,prepayment}' = $3::jsonb
+    AND publication #>> '{steps,publish_coin,digest}' = $4
+    AND published_launch_id IS NULL AND coin_type IS NULL
+    AND NOT (publication->'postQuantum' ?| array['delivery', 'handoff'])`;
+
+/**
+ * Unwinds a publication whose fee the chain has confirmed refunded: the
+ * draft drops it (editable again, possibly over `LAUNCH_DRAFT_LIMIT`, owner
+ * ruling 6), the payment is recorded void with the refund's figures, the
+ * worker's bytes are recorded void when the node reported them failed and
+ * open otherwise, for the sweep to notice a late landing, and the day's
+ * post-quantum slot the payment took is given back (ruling 5). `before` is
+ * the stored prepayment the caller read; any other is `draft_conflict`.
+ */
+export async function unwindRefundedPublication(social: ModuleTransaction<"social">, input: Readonly<{
+  accountId: string;
+  draftId: string;
+  publication: LaunchPublication;
+  before: Prepayment;
+  refunded: Prepayment;
+  worker: RefundedWorker;
+}>): Promise<void> {
+  const { accountId, draftId, publication, before, refunded, worker } = input;
+  const saved = publication.steps.publish_coin;
+  const terms = publication.postQuantum;
+  if (!saved || !terms) throw new SocialRouteError("draft_incomplete");
+  const { rowCount } = await social.write(TABLE, UNWIND_SQL, [draftId, accountId, JSON.stringify(before), saved.digest]);
+  if (rowCount !== 1) throw new SocialRouteError("draft_conflict");
+  const base = { draftId, accountId, creator: publication.creator, reason: "refunded", plan: saved.plan, uncapped: true } as const;
+  await recordSupersededPlan(social, {
+    ...base, step: "payment", fee: "wallet", executed: before.payment, open: false, recheck: false,
+    figures: { fee_mist: terms.fee_mist, refund_digest: refunded.refund?.digest ?? null },
+  });
+  await recordSupersededPlan(social, {
+    ...base, step: "publish_coin", fee: "worker", executed: { digest: saved.digest, transaction: saved.plan.steps[0].transaction },
+    open: worker !== "failed", recheck: false,
+  });
+  if (before.quota_day) await returnPostQuantumSlot(social, accountId, before.quota_day);
+}
+
+/** Gives back one account's slot on the UTC day its payment took it (0222 lets the day reach zero). */
+async function returnPostQuantumSlot(social: ModuleTransaction<"social">, accountId: string, day: string): Promise<void> {
+  const quota = "social_launch_post_quantum_quota";
+  await social.write(quota, `UPDATE ${quota}
+    SET used = used - 1, accounts = jsonb_set(accounts, ARRAY[$1::text], to_jsonb((accounts->>$1)::int - 1))
+    WHERE utc_day = $2::date AND used > 0 AND COALESCE((accounts->>$1)::int, 0) > 0`, [accountId, day]);
+}
+
+/** The UTC day `reservePostQuantumPublication` charges in this transaction. */
+export async function postQuantumQuotaDay(social: ModuleTransaction<"social">): Promise<string> {
+  const { rows } = await social.read<{ day: string }>(`SELECT ((transaction_timestamp() AT TIME ZONE 'UTC')::date)::text AS day`);
+  return rows[0]!.day;
+}
+
+/*
+ * What a draft and the draft list say about recoveries, behind
+ * `LAUNCH_RECOVERY_CAPABILITY`, read from the history table alone (never the
+ * node). Each entry is checked against its contract schema and left out when
+ * it does not match.
+ */
+
+export type LaunchRecovery = Readonly<{ recovered?: LaunchRecovered; refund?: LaunchRefund; unresolved: number }>;
+
+type RawRecovery = Readonly<{
+  recovered: Readonly<{ step: SupersededStep; digest: string; reason: string; figures: Record<string, unknown> | null; landed: Record<string, unknown> | null; at_ms: number }> | null;
+  refund: Readonly<{ digest: string; creator: string; figures: Record<string, unknown> | null; at_ms: number }> | null;
+  unresolved: number;
+}>;
+
+const msOf = (column: string) => `(extract(epoch FROM ${column}) * 1000)::bigint`;
+
+const RECOVERY_SQL = `SELECT
+  (SELECT jsonb_build_object('step', step, 'digest', digest, 'reason', reason, 'figures', figures, 'landed', landed, 'at_ms', ${msOf("settled_at")})
+    FROM ${SUPERSEDED} WHERE draft_id = $1 AND account_id = $2 AND outcome = 'adopted'
+    ORDER BY settled_at DESC, digest DESC LIMIT 1) AS recovered,
+  (SELECT jsonb_build_object('digest', digest, 'creator', creator, 'figures', figures, 'at_ms', ${msOf("COALESCE(settled_at, superseded_at)")})
+    FROM ${SUPERSEDED} WHERE draft_id = $1 AND account_id = $2 AND step = 'payment' AND reason = 'refunded'
+    ORDER BY superseded_at DESC, digest DESC LIMIT 1) AS refund,
+  (SELECT count(*)::int FROM ${SUPERSEDED} WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open') AS unresolved`;
+
+const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+/**
+ * A draft's `recovery`: the latest adopted digest (with both first-buy figures
+ * when a first-buy change had replaced it), the latest refunded payment (paid
+ * by the row's creator), and how many replaced creations may still land.
+ */
+export async function readLaunchRecovery(db: ReadableDatabase, accountId: string, draftId: string): Promise<LaunchRecovery> {
+  const { rows } = await db.read<RawRecovery>(RECOVERY_SQL, [draftId, accountId]);
+  const raw = rows[0];
+  const recovered = raw?.recovered ? recoveredOf(raw.recovered) : undefined;
+  const refund = raw?.refund ? refundOf(raw.refund) : undefined;
+  return {
+    ...(recovered ? { recovered } : {}),
+    ...(refund ? { refund } : {}),
+    unresolved: Math.min(raw?.unresolved ?? 0, LAUNCH_UNRESOLVED_LIMIT),
+  };
+}
+
+function recoveredOf(raw: NonNullable<RawRecovery["recovered"]>): LaunchRecovered | undefined {
+  const landed = raw.landed ?? {};
+  const executed = finiteAmount(raw.figures?.first_buy);
+  const requested = finiteAmount(landed.requested_first_buy);
+  const parsed = launchRecoveredSchema.safeParse({
+    kind: raw.step === "create_launch" ? "launch" : "coin",
+    digest: raw.digest,
+    coin_type: safeCoinType(textOf(landed.coin_type)),
+    launch_id: textOf(landed.launch_id),
+    ...(raw.reason === "first_buy_changed" && executed !== null && requested !== null ? { first_buy: { executed, requested } } : {}),
+    reason: raw.reason,
+    recovered_at_ms: Number(raw.at_ms),
+  });
+  return parsed.success ? parsed.data : undefined;
+}
+
+function refundOf(raw: NonNullable<RawRecovery["refund"]>): LaunchRefund | undefined {
+  const parsed = launchRefundSchema.safeParse({
+    fee_mist: raw.figures?.fee_mist,
+    recipient: raw.creator,
+    payment_digest: raw.digest,
+    refund_digest: raw.figures?.refund_digest,
+    refunded_at_ms: Number(raw.at_ms),
+  });
+  return parsed.success ? parsed.data : undefined;
+}
+
+type RawRecoveredDraft = Readonly<{
+  draft_id: string; symbol: string; step: SupersededStep; coin_type: string | null; launch_id: string | null; digest: string; adopted: boolean; at_ms: string;
+}>;
+
+const RECOVERED_DAY_LIMITS = { launch: 7, landed: 30 } as const;
+
+// Landed rows come through the account's partial index; adopted ones through
+// the account's drafts (an adopted draft holds a coin, so it is never deleted).
+const RECOVERED_SQL = `SELECT draft_id, symbol, step, coin_type, launch_id, digest, adopted, at_ms FROM (
+    SELECT DISTINCT ON (r.draft_id) r.* FROM (
+      SELECT s.draft_id::text, left(COALESCE(d.body->>'symbol', ''), 32) AS symbol, s.step, s.landed->>'coin_type' AS coin_type,
+        s.landed->>'launch_id' AS launch_id, s.digest, false AS adopted, s.settled_at
+      FROM ${SUPERSEDED} s LEFT JOIN ${TABLE} d ON d.draft_id = s.draft_id AND d.account_id = s.account_id
+      WHERE s.account_id = $1 AND s.outcome = 'landed' AND s.step <> 'payment'
+        AND s.settled_at > now() - interval '${RECOVERED_DAY_LIMITS.landed} days'
+      UNION ALL
+      SELECT s.draft_id::text, left(COALESCE(d.body->>'symbol', ''), 32), s.step, s.landed->>'coin_type', s.landed->>'launch_id', s.digest, true, s.settled_at
+      FROM ${TABLE} d JOIN ${SUPERSEDED} s ON s.draft_id = d.draft_id AND s.account_id = d.account_id
+      WHERE d.account_id = $1 AND s.outcome = 'adopted'
+        AND ((s.step = 'create_launch' AND s.settled_at > now() - interval '${RECOVERED_DAY_LIMITS.launch} days')
+          OR (s.step = 'publish_coin' AND d.published_launch_id IS NULL))
+    ) r WHERE r.coin_type IS NOT NULL
+    ORDER BY r.draft_id, r.settled_at DESC, r.digest DESC
+  ) latest
+  CROSS JOIN LATERAL (SELECT ${msOf("latest.settled_at")}::text AS at_ms) stamped
+  ORDER BY latest.settled_at DESC, latest.digest DESC LIMIT ${LAUNCH_RECOVERED_LIMIT}`;
+
+/**
+ * The list's `recovered`: the account's recent recoveries, newest first and
+ * one per draft. An adopted launch shows for 7 days, an adopted coin until its
+ * draft launches, and a landed digest that could not be attached for 30 days.
+ * A gone draft's symbol is empty.
+ */
+export async function readRecoveredDrafts(db: ReadableDatabase, accountId: string): Promise<LaunchRecoveredDraft[]> {
+  const { rows } = await db.read<RawRecoveredDraft>(RECOVERED_SQL, [accountId]);
+  return rows.flatMap((row) => {
+    const parsed = launchRecoveredDraftSchema.safeParse({
+      draft_id: row.draft_id, symbol: row.symbol, kind: row.step === "create_launch" ? "launch" : "coin",
+      coin_type: safeCoinType(row.coin_type), launch_id: row.launch_id, digest: row.digest, adopted: row.adopted, at_ms: Number(row.at_ms),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
 }
