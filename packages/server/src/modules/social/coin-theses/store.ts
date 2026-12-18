@@ -85,24 +85,25 @@ export async function readThesisRows(db: ReadableDatabase, query: ThesesQuery): 
 export const THESIS_LOCKS_SQL = `SELECT pg_advisory_xact_lock(hashtext('social_coin_thesis:' || $1::text || ':' || $2::text)),
   pg_advisory_xact_lock(hashtext('social_coin_thesis:' || $2::text))`;
 
+/** The author's theses on the coin in the last 24 hours, any state (`social_coin_theses_author_idx`). */
+const accountDaySql = (coin: string, author: string) => `SELECT count(*) FROM social_coin_theses
+  WHERE author_account_id = ${author}::uuid AND coin_type = ${coin}::text AND created_at > now() - interval '24 hours'`;
+
 /**
  * Inserts the thesis only while both caps hold, counted in the same statement: the author's theses on the coin
- * in the last 24 hours (any state, `social_coin_theses_author_idx`) under $13, and the coin's active theses in
- * the last hour (`social_coin_theses_coin_idx`) under $14. Answers both counts, and the row's time when stored.
+ * in the last 24 hours under $13, and the coin's active theses in
+ * the last hour (`social_coin_theses_coin_idx`) under $14. Returns the row's time when stored, else nothing.
  */
-export const THESIS_INSERT_SQL = `WITH caps AS (
-    SELECT (SELECT count(*) FROM social_coin_theses
-              WHERE author_account_id = $3::uuid AND coin_type = $2::text AND created_at > now() - interval '24 hours')::int AS mine,
-           (SELECT count(*) FROM social_coin_theses
-              WHERE coin_type = $2::text AND state = 'active' AND created_at > now() - interval '1 hour')::int AS coin
-  ), inserted AS (
-    INSERT INTO social_coin_theses (thesis_id, coin_type, author_account_id, text, eligibility, wallets_digest,
-      as_of_checkpoint, as_of_ms, balance_atoms, decimals, supply_atoms, price_usd, basis_complete)
-    SELECT $1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::bigint, $8::bigint, $9::numeric, $10::smallint, $11::numeric, $12::numeric, false
-    FROM caps WHERE caps.mine < $13::int AND caps.coin < $14::int
-    RETURNING (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
-  )
-  SELECT caps.mine, caps.coin, (SELECT created_ms FROM inserted) AS created_ms FROM caps`;
+export const THESIS_INSERT_SQL = `INSERT INTO social_coin_theses (thesis_id, coin_type, author_account_id, text, eligibility, wallets_digest,
+    as_of_checkpoint, as_of_ms, balance_atoms, decimals, supply_atoms, price_usd, basis_complete)
+  SELECT $1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::bigint, $8::bigint, $9::numeric, $10::smallint, $11::numeric, $12::numeric, false
+  WHERE (${accountDaySql("$2", "$3")}) < $13::int
+    AND (SELECT count(*) FROM social_coin_theses
+          WHERE coin_type = $2::text AND state = 'active' AND created_at > now() - interval '1 hour') < $14::int
+  RETURNING (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms`;
+
+/** $1 the coin, $2 the author: read only after a refusal, to tell which cap refused it. */
+const ACCOUNT_DAY_COUNT_SQL = `SELECT (${accountDaySql("$1", "$2")})::int AS mine`;
 
 export type ThesisInsert = Readonly<{
   thesisId: string;
@@ -118,12 +119,12 @@ export type ThesisInsert = Readonly<{
 export async function insertThesis(social: ModuleTransaction<"social">, input: ThesisInsert): Promise<Readonly<{ created_ms: number } | { refused: "thesis_limit" | "coin_busy" }>> {
   await social.read(THESIS_LOCKS_SQL, [input.accountId, input.coinType]);
   const { stamp } = input;
-  const { rows } = await social.write<{ mine: number; coin: number; created_ms: string | null }>("social_coin_theses", THESIS_INSERT_SQL, [
+  const { rows } = await social.write<{ created_ms: string }>("social_coin_theses", THESIS_INSERT_SQL, [
     input.thesisId, input.coinType, input.accountId, input.text, stamp.eligibility, input.digest,
     stamp.as_of_checkpoint, stamp.as_of_ms, stamp.balance_atoms, stamp.decimals, stamp.supply_atoms, stamp.price_usd,
     COIN_THESES_PER_ACCOUNT_DAY, input.perCoinHour,
   ]);
-  const row = rows[0]!;
-  if (row.created_ms !== null) return { created_ms: Number(row.created_ms) };
-  return { refused: row.mine >= COIN_THESES_PER_ACCOUNT_DAY ? "thesis_limit" : "coin_busy" };
+  if (rows[0]) return { created_ms: Number(rows[0].created_ms) };
+  const mine = (await social.read<{ mine: number }>(ACCOUNT_DAY_COUNT_SQL, [input.coinType, input.accountId])).rows[0]!.mine;
+  return { refused: mine >= COIN_THESES_PER_ACCOUNT_DAY ? "thesis_limit" : "coin_busy" };
 }

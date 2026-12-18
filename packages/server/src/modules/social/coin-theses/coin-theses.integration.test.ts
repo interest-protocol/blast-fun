@@ -276,7 +276,7 @@ test("the list pages by keyset, one row per author, and leaves out closed accoun
     assert.deepEqual(first.theses[0]!.author.callsign, "maya");
     assert.equal(first.theses[0]!.earlier_count, 2);
     // A closed account and an account without a callsign never show.
-    await admin.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', portfolio_public = false, privy_did = NULL WHERE account_id = $1", [A.maya]);
+    await admin.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', portfolio_public = false, sharing_since = NULL, privy_did = NULL WHERE account_id = $1", [A.maya]);
     const noCallsign = uuid(0xf01);
     await account(noCallsign, null, hex("ff01"));
     await thesis(uuid(0xf02), noCallsign, NOW + 5_000);
