@@ -216,6 +216,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
 
@@ -1513,6 +1514,20 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+
+### ThesisActions
+
+[blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
+
+A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action must read without hunting).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `thesis-actions-reader` | Someone else's thesis: share, report | both |
+| `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
+| `thesis-actions-own` | Your own thesis: delete takes two presses | both |
+| `thesis-actions-share-only` | No report or delete: share only | both |
+| `thesis-proof` | The on-chain proof link, on the evidence side | both |
 
 ### ThesisPost
 

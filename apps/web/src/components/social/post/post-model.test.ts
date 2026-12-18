@@ -7,7 +7,7 @@ import { feedItem, fixturePresale, FIXTURE_ADDRESS, FIXTURE_NOW } from "../../..
 import { TRADE_STORY_MOVES, TRADE_STORY_SALES, tradeStoryItems } from "../../../../test/fixtures/social/home/trade-story.ts";
 import { coinMovesOf, whyNowLine } from "./coin-moves-model.ts";
 import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
-import { canAddWhy, facepile, menuProfilePath, postMenuItems, postView, whyPrompt } from "./post-model.ts";
+import { canAddWhy, facepile, postMenuItems, postView, whyPrompt } from "./post-model.ts";
 
 /** UI-03 (FEATURE-MAP §0.2, §3): the design's formats and every post variant's words, without a DOM. */
 
@@ -222,15 +222,6 @@ test("§3.7 and T-022: the More menu lists the link, the transaction, and one de
   // The why the items act on travels with the post.
   assert.equal(postView(feedItem(), "mirachen")?.whyId, "00000000-0000-4000-8000-0000000000aa");
   assert.equal(postView(feedItem({ why: null }), "mirachen")?.whyId, null);
-});
-
-test("View profile is offered everywhere but on the author's own profile feed, the page it would open", () => {
-  const header = postView(feedItem(), "mirachen")!.header;
-  assert.equal(menuProfilePath(header, null), "/@mirachen");
-  assert.equal(menuProfilePath(header, "kaimoreno"), "/@mirachen");
-  assert.equal(menuProfilePath(header, "mirachen"), undefined);
-  assert.equal(menuProfilePath(header, "MiraChen"), undefined);
-  assert.equal(menuProfilePath(postView(feedItem({ kind: "presale_funded", actor: null, why: null }), null)!.header, null), undefined);
 });
 
 // Fails if the through total prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
