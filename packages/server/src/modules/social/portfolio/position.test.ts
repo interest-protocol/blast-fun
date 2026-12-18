@@ -97,6 +97,9 @@ test("a presale committed before the PnL period keeps its cost in the basis scop
     basis_usd: "10.00", basis_complete: true, pnl_usd: "10.00", pnl_multiple: "2.0000",
   });
   assert.ok(reads.includes(`movements:${SALE}`), "the movements read covers only the page's coin");
+  const exact = await readPortfolioPosition(db, [A], COIN, NOW, true);
+  socialPortfolioPositionSchema.parse(exact);
+  assert.deepEqual(exact, { ...position, basis_usd_exact: "10" });
 });
 
 test("a routed buy the indexer could not settle keeps the presale cost and leaves only its own cost unknown", async () => {

@@ -53,6 +53,8 @@ export const ACTIVE_PORTFOLIO_WALLET = "active";
 export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
 /** Owner reads opt into the additional row field so older strict parsers retain their response shape. */
 export const PORTFOLIO_BASIS_REASON_PARAM = "basis_reason";
+/** Portfolio and position reads opt into `basis_usd_exact`, for the same reason. */
+export const PORTFOLIO_BASIS_EXACT_PARAM = "basis_exact";
 /** Summary clients opt into the rolling move to preserve older clients’ strict response shape. */
 export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
 
@@ -92,7 +94,7 @@ export type PortfolioPositionStatus = (typeof PORTFOLIO_POSITION_STATUSES)[numbe
 export type CostBasisFigures = Readonly<
   Pick<
     z.infer<typeof portfolioPositionSchema>,
-    "basis_usd" | "basis_complete" | "basis_unavailable_reason" | "pnl_usd" | "pnl_multiple"
+    "basis_usd" | "basis_usd_exact" | "basis_complete" | "basis_unavailable_reason" | "pnl_usd" | "pnl_multiple"
   >
 >;
 
@@ -264,6 +266,14 @@ export const portfolioBasisUsdSchema = z
     id: "basis_usd",
   });
 
+export const portfolioBasisUsdExactSchema = z
+  .string()
+  .regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/)
+  .register(portfolioSchemaMetadata, {
+    description: "basis_usd before rounding to cents, for a percent on a small cost; sent when asked and basis_complete.",
+    id: "basis_usd_exact",
+  });
+
 export const portfolioBasisCompleteSchema = z.boolean().register(portfolioSchemaMetadata, {
   description:
     "R3-32: false when part of what is held came with no priced acquisition (a transfer in, an airdrop, a reward, a vesting claim, an unpriced commit or trade), or the basis could not be read.",
@@ -317,6 +327,7 @@ export const portfolioPositionSchema = z
       .refine(Number.isInteger)
       .register(portfolioSchemaMetadata, { type: "integer" }),
     basis_usd: portfolioBasisUsdSchema,
+    basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
     basis_complete: portfolioBasisCompleteSchema,
     basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
@@ -354,6 +365,7 @@ export const portfolioCoinSchema = z
       .nullable()
       .optional(),
     basis_usd: portfolioBasisUsdSchema,
+    basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
     basis_complete: portfolioBasisCompleteSchema,
     basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
@@ -537,6 +549,7 @@ export const socialPortfolioHistorySchema = z
  */
 export const portfolioCoinPageRowSchema = portfolioCoinSchema.omit({
   basis_usd: true,
+  basis_usd_exact: true,
   basis_complete: true,
   basis_unavailable_reason: true,
   pnl_usd: true,

@@ -39,7 +39,7 @@ function basisReason(figures: CostBasisFigures, ledger: CostBasisLedger | null):
  * The profile's cost basis of one coin across the account's wallets (`assemblePortfolio`'s coins, kept
  * to `coinType`): the same snapshot, settled ledger and figures, so the coin page and the profile agree.
  */
-export async function readPortfolioPosition(db: ReadableDatabase, addresses: readonly string[], coinType: string, nowMs: number): Promise<SocialPortfolioPosition> {
+export async function readPortfolioPosition(db: ReadableDatabase, addresses: readonly string[], coinType: string, nowMs: number, includeExactBasis = false): Promise<SocialPortfolioPosition> {
   const [wallet, { rows: wallets }] = await Promise.all([
     readWalletHoldings(db, addresses),
     addresses.length ? db.read<{ address: string; balance: string }>(WALLET_BALANCES_SQL, [[...addresses], coinType]) : { rows: [] },
@@ -50,7 +50,7 @@ export async function readPortfolioPosition(db: ReadableDatabase, addresses: rea
   const ledger = holding && holding.decimals !== null && launch !== null
     ? await readSettledBasis(db, addresses, { ...wallet, holdings: [holding] }, [launch]) : null;
   const figures = !holding ? NO_COST_BASIS : holding.decimals === null || launch === null ? UNKNOWN_BASIS
-    : costBasisFiguresOf(ledger, [{ ...holding, decimals: holding.decimals, price: holding.priceUnavailable ? null : holding.price }], nowMs, true)(coinType);
+    : costBasisFiguresOf(ledger, [{ ...holding, decimals: holding.decimals, price: holding.priceUnavailable ? null : holding.price }], nowMs, { includeUnavailableReason: true, includeExactBasis })(coinType);
   const reason = basisReason(figures, ledger);
   return {
     coin_type: coinType,
@@ -58,6 +58,7 @@ export async function readPortfolioPosition(db: ReadableDatabase, addresses: rea
     balance: holding?.balance ?? "0",
     wallets: wallets.map(({ address, balance }) => ({ address, balance })),
     basis_usd: figures.basis_usd,
+    ...(figures.basis_usd_exact === undefined ? {} : { basis_usd_exact: figures.basis_usd_exact }),
     basis_complete: figures.basis_complete,
     ...(reason ? { basis_unavailable_reason: reason } : {}),
     pnl_usd: figures.pnl_usd,

@@ -17,6 +17,11 @@
       "description": "R3-32: USD paid for the sale coin held now (average cost, at each acquisition's event time); the known part when basis_complete is false; null when nothing was acquired or nothing of it is known.",
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/usd" }]
     },
+    "basis_usd_exact": {
+      "description": "basis_usd before rounding to cents, for a percent on a small cost; sent when asked and basis_complete.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
     "basis_complete": {
       "description": "R3-32: false when part of what is held came with no priced acquisition (a transfer in, an airdrop, a reward, a vesting claim, an unpriced commit or trade), or the basis could not be read.",
       "type": "boolean"
@@ -52,6 +57,7 @@
         "quote_decimals": { "type": "integer", "minimum": 0, "maximum": 255 },
         "sale_decimals": { "type": "integer", "minimum": 0, "maximum": 255 },
         "basis_usd": { "$ref": "#/$defs/basis_usd" },
+        "basis_usd_exact": { "$ref": "#/$defs/basis_usd_exact" },
         "basis_complete": { "$ref": "#/$defs/basis_complete" },
         "basis_unavailable_reason": {"type": "string", "const": "missing_trade_classification"},
         "pnl_usd": { "$ref": "#/$defs/pnl_usd" },
@@ -87,6 +93,7 @@
         "value_usd": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/usd" }] },
         "value_usd_exact": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$" },
         "basis_usd": { "$ref": "#/$defs/basis_usd" },
+        "basis_usd_exact": { "$ref": "#/$defs/basis_usd_exact" },
         "basis_complete": { "$ref": "#/$defs/basis_complete" },
         "basis_unavailable_reason": {"type": "string", "const": "missing_trade_classification"},
         "pnl_usd": { "$ref": "#/$defs/pnl_usd" },
