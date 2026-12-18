@@ -1,6 +1,7 @@
 # Closing the feature gaps with Popular
 
-Status: plan, 2026-12-18. Code read at blast-fun `dev` `a39a0ddf2` and blast-infra `main`.
+Status: plan, 2026-12-18. Code read at blast-fun `dev` `a39a0ddf2` and blast-infra `main`; rechecked
+at `dev` `810e49a92` after #1019, #1037 and #1046 (Fable review, GREEN).
 Statuses below are checked in code. Live checks on dev.blast.fun and popularfi.xyz are listed per
 item and still need a browse-only pass; nothing here was signed or traded.
 
@@ -11,9 +12,9 @@ server fixes that can run in parallel: the coin page reads your position from th
 across all your wallets; Holders and Top traders show every holder's on-chain figures and name only
 accounts that share their portfolio; graduated coins get the same Checks as curve coins, with the
 risk verdict next to Buy; and the chart's overlay control, labels and phone intervals are fixed.
-Release 2 is already half shipped: every address opens a profile-style page (#1013, #1028 in `dev`;
-its API is #1034 into `main`, waiting for a backend deploy). The linked-holders map's engine route
-is merged in blast-infra (#375); what remains is the web side. The transfer-pair worker for Medium
+Release 2 is mostly shipped: every address opens a profile-style page (#1013, #1028, #1045 in `dev`;
+API #1034 live, #1044 queued), and the linked-holders map's first slice is live on `dev` (engine
+blast-infra #375; web #1019 and #1046: Checks row, bubble map, List/Map on Holders). The transfer-pair worker for Medium
 and Weak links, the airdrop extensions, PnL charts, orders and dashboard extras follow.
 
 ## Status
@@ -29,7 +30,7 @@ Effort is engineering days, estimated from the code read.
 | 3 | Checks on graduated coins | Confirmed in code | `SaleView.tsx:1498` fills the checks slot with `SaleRewards` only; `SaleMarket.tsx:475` asks for `"market"` detail, which omits `trader_stats`, so Top 10 is blank. Phone places Checks after activity. | 2–3 | — | Low |
 | 4 | Chart overlays | Mostly confirmed; partly stale | Phone trigger is icon-only; averages off and last in the list; labels don't dodge key-level names; dev pins sit at a fixed height; dense candles collapse to "Dev+"; phone interval is inside a sheet. "Last 12 closes" was removed in #1012. ATH exists for curve coins. | 2–3 | Chart Phase 1 work (#1031) | Low |
 | 5 | A page for every address | Shipped to `dev` | #1013 and #1028 merged. API #1034 into `main` waits for merge and a `blast-backend-api` deploy. | Done | #1034, backend deploy | Low |
-| 6 | Linked-holders map | Engine slice 1 merged | blast-infra #375 adds `GET /v1/coins/{coin_type}/links`. Web side not built. Presale coins excluded by the route's holder view. Slice 2 worker approved, not started. | 6–9 web; 8–12 infra | #375 live on both readers | Medium (copy precision) |
+| 6 | Linked-holders map | Slice 1 shipped to `dev` | Engine blast-infra #375; web #1019 and #1046 (Checks row, bubble map, List/Map on Holders, 60 s `links` cache). Presale coins excluded by the route's holder view. Slice 2 worker approved, not started. | 8–12 infra (slice 2) | #1047 backend half | Medium (copy precision) |
 | 7 | Airdrop tool | Exists, partial | `/airdrop` already batches (500 per transaction), simulates gas and resumes. Missing: coin-page entry, SuiNS, holder lists, pro-rata, minimum holding. | 3–5 | Full holder export | Medium (money path) |
 | 8 | PnL detail | Partly exists | Realised profit per sale exists on profiles. No PnL time series. Trade cap is blank when the feed lacks supply. | 3–4 | — | Low |
 | 9 | Orders and alerts | Partly exists | Limit, DCA (≥ 1 h) and stop loss via Aftermath. No trailing stop. Telegram posts only to fixed chats. | 2–6 | Aftermath limits | Medium |
@@ -37,7 +38,15 @@ Effort is engineering days, estimated from the code read.
 
 ## Releases
 
-**Release 1 — small fixes from items 1–4.** Four independent tracks, separate files:
+**Release 1 — small fixes from items 1–4.** Four tracks, running as parallel sessions. They share a
+few files, so each owns part of them and asks the other before editing:
+
+- `ChartView.tsx` (`key-entry`) and `level-study.ts`: D edits; A asks D for the entry line and own marks.
+- `CoinTerminal.tsx`: A owns `CoinPositionSlot`; C owns `CoinTradePlacement`.
+- `BondingCoinScreen.tsx`: C edits (Checks placement); B asks C. The bubble-map session owns
+  `LinkedHolders*`, `LinkedWallets*` and `coin-linked-holders.ts`.
+
+Tracks:
 
 - A: item 1 (coin-page position) and 1b (presale cost, once the query names the cause).
 - B: items 2a and 2b (Holders and Top traders).
@@ -46,10 +55,10 @@ Effort is engineering days, estimated from the code read.
 
 **Release 2 — wallet pages and map slice 1.**
 
-- Finish item 5: merge #1034 into `main`, deploy `blast-backend-api`, deploy `dev`, check on
-  desktop and phone. Then link every remaining address surface (leaderboard, Top traders, chart
+- Item 5: #1034 is live; #1044 (server read for the owned-wallet redirect) is queued for `main` and
+  #1045 is in `dev`. Then link every remaining address surface (leaderboard, Top traders, chart
   marks) to the page.
-- Item 6 web slice 1: Checks headline, cluster list with proof links, then the bubble map.
+- Item 6 web slice 1: shipped to `dev` (#1019, #1046); backend half #1047.
 
 **Later.** Item 6 slice 2 (transfer pairs, first funders, Medium and Weak grades), item 7 extensions,
 items 8–10.
@@ -62,7 +71,8 @@ items 8–10.
   at a read built on `readSettledBasis` + `costBasisFiguresOf`
   (`packages/server/src/modules/social/portfolio/route.ts:76-108`) for the signed-in account's
   wallets, filtered to one coin. Extend `/me/portfolio` with a `coin` filter, or add
-  `/me/position?coin=` beside it; no new tables.
+  `/me/position?coin=` beside it; no new tables. The new read replaces the coin page's `/me/pnl`
+  read (one request, `no-store`), never adds a second.
 - **Chart:** draw the average buy as the existing `key-entry` line; load own trade marks from the
   wallet's trades for the coin (the profile already pages sales) rather than only from tape rows.
 - **Presale cost (1b):** run one replica query comparing `blast_pnl_receipt_coverage` rows for the
@@ -84,24 +94,37 @@ items 8–10.
     shows the figures under its short address, never its name.
   - Top traders ranks every wallet from the same ledger; unnamed wallets show as addresses that open
     their wallet page.
+  - A non-sharing account's wallets are separate rows, one per address. `walletsOfHolders` folds an
+    account's wallets into one `a:` row today; keeping that fold for an unnamed account would reveal
+    which wallets belong together.
+  - The viewer's own row is named in the browser, never in the response: Holders and Top traders are
+    shared cached reads.
+  - State whether named rows keep the attribution-date rule (`buyPriceOf`, `named_from_ms` in
+    `coin-insights.ts`), which ignores trades made before the wallet was linked.
 - **Files:** `packages/server/src/modules/social/home/holders.ts` (`SHARING_SQL`,
   `walletsOfHolders`), `holder-pages.ts`, `coin-insights.ts` (RANKING), web `holders-tape.ts`,
   `CoinTopTraders`.
-- **Edge cases:** the account owner always sees their own row named; a private account's wallet
+- **Edge cases:** a private account's wallet
   never joins to its callsign in any response; the 20,000-row and 750 ms limits in `coin-insights`
   keep returning a stated "Not available" instead of an empty list.
 - **Tests:** `coin-market.integration.test.ts` (add a non-sharing account), `holders-tape.test.ts`,
   `CoinTopTraders.test.tsx`, `smart-money.integration.test.ts`.
+- **Merge gate:** `EXPLAIN ANALYZE` of the new ranking on a busy coin stays inside the 650/750 ms
+  budget (ranking every actor drops the small `named` join); routers, pools, the coin's own objects
+  and known bots are excluded; the PR states added requests per second.
 - **Browser check:** QSUI Holders shows figures for named and unnamed holders; Top traders includes
   0xad5e…0606 if its sale qualifies.
 
 ### Item 3: Checks on graduated coins
 
 - **Change:** `SaleMarket.tsx:475` asks for `"row"` detail (the server already computes migrated
-  coins' stats, `home/coins.ts:1238`); mount the shared `CoinChecks` in the `SaleView.tsx:1498`
-  slot beside `SaleRewards`; on phone, move `CoinChecks` above the activity tabs
-  (`BondingCoinScreen.tsx:868`); show the worst risk verdict beside Buy in `CoinTradePlacement`
-  (`CoinTerminal.tsx:99-119`).
+  coins' stats, `home/coins.ts:1238`); mount the shared `CoinChecks` in both
+  `SaleView.tsx` slots beside `SaleRewards` (desktop ~1498 and the phone-only ~1500); on phone, move
+  `CoinChecks` above the activity tabs (`BondingCoinScreen.tsx`, mounts at ~878 and ~1566); show the
+  worst verdict from `coinRiskModel` (`coin-risk.ts`, #1037) beside Buy in `CoinTradePlacement`
+  (`CoinTerminal.tsx` ~100–106).
+- **Follow-up (competitors):** GMGN's indicator row also shows snipers, insiders and bundlers. Not in
+  Release 1.
 - **Data:** Top 10 already excludes 0x0, pools and the coin's presale, pool and launch objects. Add
   vesting and locker escrow owners and Blast's own wallets to the exclusion list once their owners
   in `coin_balances` are confirmed. Add "Largest wallet" from `top_holders`.
@@ -145,17 +168,10 @@ items 8–10.
   gas paid by another holder. It returns clusters with share, grade, average buy, amount sold and
   proof (`first_digest`, `last_digest`, count). Approved plan:
   blast-infra `docs/architecture/linked-wallets-and-wallet-pages.md`.
-- **Web:**
-  - A `launchpad-market` public cache entry that coalesces `links` per coin for 60 s and caches
-    failures briefly. Fetched only when Checks or the map opens, never by the live socket.
-  - Checks headline: "N clusters of possibly linked wallets hold X% of supply".
-  - A cluster list with each member, share, average buy, amount sold and a proof drawer linking each
-    transaction. Then the bubble map over the same answer.
-  - Holders render exactly as in Holders: a sharing profile as that profile, everyone else by address.
-- **Edge cases:** presale coins have no map until the route's holder view includes them (say so in
-  the panel); `coverage` from the route is shown when a heavy trader's history was capped; a proof
-  without a digest resolves it from Sui.
-- **Before release:** confirm #375 is live on both readers and the writer, run `EXPLAIN (ANALYZE,
+- **Web (shipped to `dev`, #1019 and #1046):** the `links` public cache (60 s,
+  `launchpad-market/public-cache.ts`), the Checks row, the cluster list and the bubble map
+  (`LinkedHolders.tsx`, `coin-linked-holders.ts`), and List/Map on Holders. Backend half: #1047.
+- **Before slice 2:** confirm #375 is live on both readers and the writer, run `EXPLAIN (ANALYZE,
   BUFFERS)` on the busiest production coin, and hand-check false positives on a few coins.
 
 ## Later items
@@ -194,5 +210,4 @@ items 8–10.
 
 Settled: average buy and profit are public for every holder (no figure privacy).
 
-1. **Who builds the map's web side.** Recommended: a new session after Release 1's track B, since it
-   reuses the same holder naming rule.
+None open. The map's web side was built by the bubble-map session (#1019, #1046).
