@@ -1507,10 +1507,11 @@ A thesis's own actions, one quiet icon each, for its last line beside the rocket
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `thesis-actions-reader` | Someone else's thesis: on-chain link, share, report | both |
+| `thesis-actions-reader` | Someone else's thesis: share, report | both |
 | `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
-| `thesis-actions-own` | Your own thesis: delete takes two taps | both |
-| `thesis-actions-no-tx` | No transaction: share only | both |
+| `thesis-actions-own` | Your own thesis: delete takes two presses | both |
+| `thesis-actions-share-only` | No report or delete: share only | both |
+| `thesis-proof` | The on-chain proof link, on the evidence side | both |
 
 ### ThesisPost
 

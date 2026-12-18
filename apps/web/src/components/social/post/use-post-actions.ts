@@ -26,20 +26,22 @@ export function usePostActions({ postId, txDigest, items, whyId, onWhyDeleted }:
   whyId: string | null;
   /** Called once the author's why is gone, so the card drops it without a reload. */
   onWhyDeleted?: () => void;
-}>): ComponentProps<typeof ThesisActions> {
+}>): Readonly<{ actions: ComponentProps<typeof ThesisActions>; txHref: string | null }> {
   const toast = useToast();
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const busy = useRef(false);
   const txUrl = useExplorerUrl("tx", txDigest);
 
+  /** Copies the thesis link; Share shows its own check on success, and a blocked clipboard shows the link to copy by hand. */
   async function copyLink() {
     const link = `${window.location.origin}/p/${postId}`;
     try {
       await navigator.clipboard.writeText(link);
-      toast("Link copied");
+      return true;
     } catch {
       toast(link);
+      return false;
     }
   }
 
@@ -64,9 +66,11 @@ export function usePostActions({ postId, txDigest, items, whyId, onWhyDeleted }:
 
   const reportable = items.includes("report-why");
   return {
-    onCopyLink: () => void copyLink(),
+    actions: {
+      onCopyLink: copyLink,
+      report: !reportable ? undefined : gate.signedIn ? { onReport: () => void act("report-why") } : { signInHref: gate.signInHref, onSignIn: (event) => gate.openSignIn(event) },
+      onDelete: items.includes("delete-why") ? () => void act("delete-why") : undefined,
+    },
     txHref: items.includes("transaction") ? txUrl : null,
-    report: !reportable ? undefined : gate.signedIn ? { onReport: () => void act("report-why") } : { signInHref: gate.signInHref, onSignIn: (event) => gate.openSignIn(event) },
-    onDelete: items.includes("delete-why") ? () => void act("delete-why") : undefined,
   };
 }

@@ -15,12 +15,13 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { SocialViewerProvider } = await import("../SignInGate");
-const { ThesisActions } = await import("#web/components/blast-ui/blocks/coin/ThesisActions.tsx");
+const { ThesisActions, ThesisProof } = await import("#web/components/blast-ui/blocks/coin/ThesisActions.tsx");
 const { usePostActions } = await import("./use-post-actions");
 type Kinds = Parameters<typeof usePostActions>[0]["items"];
 
 function PostActions(props: Parameters<typeof usePostActions>[0]) {
-  return <ThesisActions {...usePostActions(props)} />;
+  const { actions, txHref } = usePostActions(props);
+  return <>{txHref ? <ThesisProof href={txHref} /> : null}<ThesisActions {...actions} /></>;
 }
 
 const DIGEST = "9xQ".padEnd(44, "1");
@@ -56,7 +57,7 @@ test("§3.7: no More menu; the on-chain link, share and report, in that order", 
   const root = await mount(t, ["copy-link", "transaction", "report-why"]);
   assert.equal(root.querySelector('[aria-label="More"]'), null, "no dots");
   const icons = [...root.querySelectorAll<HTMLElement>("button, a")];
-  assert.deepEqual(icons.map((icon) => icon.getAttribute("aria-label")), ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
+  assert.deepEqual(icons.map((icon) => icon.getAttribute("aria-label")), ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
   assert.equal(icons[0]!.textContent, "On-chain", "the proof link says what it is");
   assert.ok(icons.slice(1).every((icon) => icon.querySelector("svg") && icon.textContent === ""), "share and report are icons, named for screen readers");
   const tx = icons[0]!;
@@ -94,4 +95,20 @@ test("§3.7 T-022: the author's bin turns red on the first tap and deletes only 
   await tap(bin());
   assert.equal(bin().getAttribute("aria-label"), "Delete this thesis");
   assert.equal(requests.filter((request) => request.startsWith("DELETE")).length, 1, "the second tap deletes");
+});
+
+test("Share copies the link and shows Home's check; a blocked clipboard shows the link instead", async (t) => {
+  const writes: string[] = [];
+  let allow = true;
+  const clipboard = { writeText: async (text: string) => { if (!allow) throw new Error("blocked"); writes.push(text); } };
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+  t.after(() => { Reflect.deleteProperty(navigator, "clipboard"); });
+  const root = await mount(t, ["copy-link"]);
+  const share = () => root.querySelector<HTMLElement>("button") as TestElement;
+  await tap(share());
+  assert.equal(share().getAttribute("aria-label"), "Link copied");
+  assert.match(writes[0] ?? "", /\/p\//);
+  allow = false;
+  await tap(share());
+  assert.equal(writes.length, 1, "nothing more was copied");
 });

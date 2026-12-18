@@ -11,7 +11,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { PositionWell, type ThesisStat } from "#web/components/blast-ui/blocks/coin/PositionWell.tsx";
 import { ThesisPost, ThesisTag, type ThesisAction } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { ThesisActions } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
+import { ThesisActions, ThesisProof } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
@@ -267,6 +267,12 @@ function Through({ post }: Readonly<{ post: PostView }>) {
   );
 }
 
+/** The last line's evidence: who came through this thesis, then its on-chain proof. */
+function ThesisLead({ post, txHref }: Readonly<{ post: PostView; txHref: string | null }>) {
+  if (!post.through && !txHref) return null;
+  return <span className={styles.lead}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;
+}
+
 /** A news thesis's second line, and when the sale closes. */
 function NewsLine({ body }: Readonly<{ body: PostBody }>) {
   if (body.kind !== "news" || (!body.sub && body.closesAtMs === undefined)) return null;
@@ -316,7 +322,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
   });
   const moves = useCoinMoves(item.kind === "trade_buy");
   const post = postView(shown, viewer.callsign, moves);
-  const actions = useThesisActions(post, () => {
+  const thesis = useThesisActions(post, () => {
     why.set(null);
     // The bin is gone with the why: keep focus on this thesis, not the page.
     document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
@@ -349,10 +355,10 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
           </>
         )}
         well={wellOf(post)}
-        lead={<Through post={post} />}
+        lead={<ThesisLead post={post} txHref={thesis.txHref} />}
         actions={(
           <>
-            <ThesisActions {...actions} />
+            <ThesisActions {...thesis.actions} />
             <RocketButton count={post.rockets} entryId={post.entryId} />
           </>
         )}

@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
-import { KitButtonLink } from "../../kit/KitButton.tsx";
-import { ShareIcon } from "../profile/identity-actions.tsx";
+import { ShareIcon, SharedIcon } from "../home/posts/post-icons.tsx";
 import { ExternalIcon, FlagIcon, TrashIcon } from "../../Icons.tsx";
 import styles from "./ThesisActions.module.css";
 
 /** How long a first press on the bin waits for the second that deletes. */
 const ARMED_MS = 4000;
+/** How long Share shows its check after the link is copied. */
+const COPIED_MS = 2000;
 /** A second press sooner than this is a double-tap, not a decision, so it does not delete. */
 const SETTLE_MS = 400;
 
@@ -35,6 +36,36 @@ function ReportAction({ report }: Readonly<{ report: ThesisReport }>) {
       <IconButtonLink aria-label="Report thesis. Sign in first" size="sm" tone="muted" data-gated="sign-in" href={report.signInHref} prefetch={false} onClick={report.onSignIn}>
         <FlagIcon />
       </IconButtonLink>
+    </HoverTip>
+  );
+}
+
+/**
+ * The thesis's proof: its transaction in the explorer, as quiet evidence on the left of the
+ * last line (beside "N bought too"), never a button that competes with the rocket and the buy.
+ */
+export function ThesisProof({ href }: Readonly<{ href: string }>) {
+  return (
+    <a className={styles.proof} aria-label="On-chain: open this transaction in the explorer" href={href} rel="noopener noreferrer" target="_blank">
+      On-chain<ExternalIcon />
+    </a>
+  );
+}
+
+/** Share: copies the link and shows a check for two seconds, as Home's posts do. */
+function ShareAction({ onCopyLink }: Readonly<{ onCopyLink: () => Promise<boolean> }>) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <HoverTip say={copied ? "Link copied" : "Share: copy the link"}>
+      <IconButton aria-label={copied ? "Link copied" : "Share: copy the link to this thesis"} size="sm" tone="muted"
+        onClick={() => void onCopyLink().then((ok) => setCopied(ok))}>
+        {copied ? <SharedIcon /> : <ShareIcon form="desktop" />}
+      </IconButton>
     </HoverTip>
   );
 }
@@ -83,30 +114,20 @@ function DeleteAction({ onDelete }: Readonly<{ onDelete: () => void }>) {
 /**
  * A thesis's own actions, one quiet icon each, for its last line beside the
  * rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action
- * must read without hunting). A small "On-chain ↗" proof link to the explorer
- * when the thesis has a transaction, Share (copies the link), then Report on
- * someone else's thesis or Delete on one's own. Delete takes a second press:
+ * must read without hunting). Share (copies the link), then Report on someone
+ * else's thesis or Delete on one's own. The transaction is `ThesisProof`, on
+ * the line's evidence side. Delete takes a second press:
  * the first turns the bin red, renames it and says so to a screen reader; a
  * blur (where the browser focuses buttons) or four seconds cancel.
  */
-export function ThesisActions({ onCopyLink, txHref, report, onDelete }: Readonly<{
-  onCopyLink: () => void;
-  txHref?: string | null;
+export function ThesisActions({ onCopyLink, report, onDelete }: Readonly<{
+  onCopyLink: () => Promise<boolean>;
   report?: ThesisReport;
   onDelete?: () => void;
 }>) {
   return (
     <span className={styles.actions}>
-      {txHref ? (
-        <KitButtonLink variant="text" size="xs" aria-label="On-chain: open this trade in the explorer" href={txHref} rel="noopener noreferrer" target="_blank">
-          On-chain<ExternalIcon />
-        </KitButtonLink>
-      ) : null}
-      <HoverTip say="Share: copy the link">
-        <IconButton aria-label="Share: copy the link to this thesis" size="sm" tone="muted" onClick={onCopyLink}>
-          <ShareIcon />
-        </IconButton>
-      </HoverTip>
+      <ShareAction onCopyLink={onCopyLink} />
       {report ? <ReportAction report={report} /> : null}
       {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
     </span>

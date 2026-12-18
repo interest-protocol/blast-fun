@@ -35,7 +35,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "
 /** No More menu (Jose, 2026-12-18): the thesis's own actions are icons on its last line, beside the rocket. */
 function assertActionIcons(html: string, labels: readonly string[], label?: string): void {
   assert.doesNotMatch(html, /aria-label="More"/, label);
-  const names = [...html.matchAll(/aria-label="((?:On-chain: open this trade in the explorer|Share: copy the link to this thesis|Report thesis[^"]*|Delete this thesis))"/g)].map((match) => match[1]);
+  const names = [...html.matchAll(/aria-label="((?:On-chain: open this transaction in the explorer|Share: copy the link to this thesis|Report thesis[^"]*|Delete this thesis))"/g)].map((match) => match[1]);
   assert.deepEqual(names, labels, label);
 }
 
@@ -64,7 +64,7 @@ test("§3.1 a named commit is a thesis: avatar link, name with the check, 6m lin
   const withDialog = at(<FeedOverlaysProvider value={{ openCommit: () => undefined }}><PostCard item={feedItem()} nowMs={FIXTURE_NOW} /></FeedOverlaysProvider>);
   assert.match(withDialog, ctaButton("Blast"));
   // Its own actions: the on-chain proof link, share, report (a visitor's goes through sign-in).
-  assertActionIcons(html, ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
+  assertActionIcons(html, ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
 });
 
 test("§3.1: user text is plain text: a display name and a why with markup and a domain are never markup or links", () => {
@@ -182,18 +182,18 @@ test("T-021: the author's own item without words offers Add thesis (collapsed to
 
 test("§3.7 and T-022: each viewer sees the thesis's own actions as icons: a reader reports, the author deletes, a visitor signs in to report", () => {
   const expected = {
-    kaimoreno: ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Report thesis"],
-    mirachen: ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Delete this thesis"],
-    visitor: ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"],
+    kaimoreno: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis"],
+    mirachen: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Delete this thesis"],
+    visitor: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"],
   } as const;
   for (const viewer of ["kaimoreno", "mirachen", undefined] as const) {
     assertActionIcons(card(feedItem(), viewer), expected[viewer ?? "visitor"], viewer ?? "a visitor");
   }
 });
 
-test("OA-24: who came through the thesis sits on its last line at every width, and nobody through it draws nothing", () => {
+test("OA-24: who came through the thesis, then its on-chain proof, sit on its last line at every width, and nobody through it draws nothing", () => {
   const html = card(feedItem());
-  assert.match(html, /<div class="tail"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><div class="footer">/s);
+  assert.match(html, /<div class="tail"><span class="lead"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><a class="proof" aria-label="On-chain: open this transaction in the explorer"[^>]*>On-chain<svg.*?<\/a><\/span><div class="footer">/s);
   assert.doesNotMatch(card(feedItem({ through: { people: 0, volume_usd: "0.00" } })), /class="thru"|blasted too/);
 });
 
