@@ -324,7 +324,8 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // and Liquidity are gone entirely, being figures this state can never produce rather than ones
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212");
+  // The curve's own history still answers for its high, so ATH holds its place too.
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212ATH\u2014No figure");
   assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);

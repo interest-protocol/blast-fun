@@ -1134,6 +1134,8 @@
       inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
     }
   }
+  /* Follow arrives after the creator's account is read. Its button is taller than the row, so it overlaps the row's edges. */
+  .page[data-coin-page] .terminalHeader .headerMetadata .coinActions > :global([data-feel-follow]) { margin-block: -.25rem; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: 0; }
   /* Gaps are margins on the figures, so the full-width lines under them add nothing to the column. */
   .page[data-coin-page] .headerPrice .marketPrice {
@@ -1141,6 +1143,10 @@
   }
   .page[data-coin-page] .headerPrice .marketPrice > :is(.capPrice, .headerFacts) { margin-inline-start: 1rem; }
   .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
+  /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */
+  .page[data-coin-page] .headerPrice .marketPrice .quote { min-inline-size: 4.5rem; }
+  .page[data-coin-page] .headerPrice .marketPrice .capPrice { min-inline-size: 4rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="ATH"] { min-inline-size: 3rem; }
   /* Label over value; a 24h move, where a page passes one, sits beside the value. */
   .page[data-coin-page] .headerPrice .quote {
     display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
@@ -1169,6 +1175,10 @@
   .page[data-coin-page] .headerPrice .marketPrice > :is(:global([data-chart-last-trade="headline"]), .holderLine) {
     flex-basis: 100%; justify-content: flex-end; font-size: .75rem; line-height: 1rem;
     contain: inline-size; /* the figures, not these lines, size the column */
+  }
+  /* One line from the first paint, so the chart under it stays put when the trade and the wider figures arrive. */
+  .page[data-coin-page] .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) {
+    flex-wrap: nowrap; min-block-size: 1.125rem; white-space: nowrap;
   }
   /* Too narrow for the figures beside the name (six of them on a graduated coin): they take their own line under it. */
   @container (width < 52rem) {
@@ -1219,6 +1229,8 @@
     gap: .25rem .5rem;
     padding: .5rem .5rem .25rem;
   }
+  /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
+  .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }

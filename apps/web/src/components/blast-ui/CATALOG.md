@@ -1194,6 +1194,8 @@ Reserve the market and execution columns without a quote, account or action.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-opening` | Opening coin | both |
+| `coin-trade-opening` | Opening the trade ticket | both |
+| `coin-checks-opening` | Checks on their way | both |
 
 ### CoinMetadataRow
 
