@@ -5,7 +5,9 @@ import { socialUuidSchema } from "./primitives.ts";
 
 /**
  * Theses on a listed coin (a tracked pool's coin, `INDEXED_POOL_COINS`), each with the position its
- * author wrote it from, frozen at posting (migration 0217, `server/modules/social/coin-theses/`).
+ * author wrote it from, frozen at posting (migrations 0217 and 0223, `server/modules/social/coin-theses/`).
+ * A position counts the author's shared wallets only: the ones the wallet page names. With none it is
+ * `{ "position": "private" }`.
  * A coin that is not tracked-pool-only is `404 not_found` on every route.
  *
  * - `GET /api/social/home/theses?coin=&before=&author=`: no authentication, bucket `social_read`,
@@ -14,14 +16,16 @@ import { socialUuidSchema } from "./primitives.ts";
  *   `author=<callsign>`, that author's theses. Newest first; `before` is the previous page's
  *   `next_cursor`. Closed accounts and accounts without a callsign are left out.
  * - `GET /api/social/me/home/theses/eligibility?coin=`: account required, bucket `social_read`, read on
- *   the replica, `private, no-store`. Whether the caller may post, and the stamp a post would carry.
+ *   the replica, `private, no-store`. Whether the caller may post, from all their linked wallets, and
+ *   the stamp a post would carry, from the shared ones: `reason` can be `holds` with a private stamp.
  * - `POST /api/social/me/home/theses { coin_type, text }`: account required, bucket `social_why`, on the
  *   primary. `201` with the new list item. Refusals: the why text codes and `blocked_term` (422),
  *   `403 not_eligible` with `reason`, `503 position_syncing`, `429 thesis_limit` (3 per account per coin
  *   per 24 h), `429 coin_busy` (the per-coin hourly cap).
  *
  * Stamp figures are atoms and decimals; the browser derives the share (`balance_atoms / supply_atoms`)
- * and the value (`balance × price_usd`). The ledger fields are null in this release.
+ * and the value (`balance × price_usd`). The ledger fields are null in this release. A private position
+ * reads `COIN_THESIS_POSITION_PRIVATE_COPY`.
  *
  * Clients render a refusal from its `code` and, for `not_eligible`, its `reason` through
  * `COIN_THESIS_REFUSAL_COPY`, never from `message`.
@@ -51,13 +55,21 @@ export const COIN_THESIS_REFUSAL_COPY: Readonly<Record<CoinThesisRefusal, string
   unknown: "We couldn't confirm your trades of {symbol} yet",
 };
 
+/** The copy for a `private` position, in place of its figures. */
+export const COIN_THESIS_POSITION_PRIVATE_COPY = "Position private";
+
 const atoms = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const decimal = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
 const millis = z.number().int().nonnegative();
 const coinType = z.string().regex(/^0x[0-9a-f]{64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/);
 
-export const coinThesisStampSchema = z.strictObject({
-  eligibility: z.enum(["holds", "traded"]),
+/**
+ * The position of the author's shared wallets when they posted. A `balance_atoms` of 0 is a shared position of
+ * none. `eligibility` is what those wallets show: null when they hold none and no trade of the coin is known.
+ */
+export const coinThesisSharedStampSchema = z.strictObject({
+  position: z.literal("shared"),
+  eligibility: z.enum(["holds", "traded"]).nullable(),
   as_of_checkpoint: millis,
   as_of_ms: millis,
   balance_atoms: atoms,
@@ -70,15 +82,22 @@ export const coinThesisStampSchema = z.strictObject({
   sold_usd: decimal.nullable(),
   realized_usd: decimal.nullable(),
 });
+export type CoinThesisSharedStamp = Readonly<z.infer<typeof coinThesisSharedStampSchema>>;
+
+/** `position` tells a shared position from a `private` one, which carries no other field. */
+export const coinThesisStampSchema = z.discriminatedUnion("position", [
+  coinThesisSharedStampSchema,
+  z.strictObject({ position: z.literal("private") }),
+]);
 export type CoinThesisStamp = Readonly<z.infer<typeof coinThesisStampSchema>>;
 
 /** The largest `change_pct` answered; a bigger move reads as this. */
 export const COIN_THESIS_CHANGE_PCT_MAX = 9_999;
 
 /**
- * The author's position now against the stamp, from their current linked wallets: null while any of
- * them syncs, or for a stamp of 0 they still don't hold. `wallets_changed`: the linked set differs from
- * the one stamped. `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
+ * The author's position now against the stamp, from their current shared wallets: null while any of
+ * them syncs, for a stamp of 0 they still don't hold, or for a private stamp. `wallets_changed`: the shared
+ * set differs from the one stamped. `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
  */
 export const coinThesisLiveSchema = z.union([
   z.strictObject({ state: z.enum(["still_holds", "exited", "back_in", "wallets_changed"]) }),

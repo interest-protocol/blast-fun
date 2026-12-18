@@ -1,14 +1,10 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesisSharedStamp, type CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import type { IdentityRow } from "@blast/server/modules/social/home/aggregate.ts";
 
-/** A thesis row with its author's public identity, as the list reads it. */
-export type ThesisRow = IdentityRow & Readonly<{
-  thesis_id: string;
-  text: string;
-  created_ms: string;
-  earlier_count?: number;
-  eligibility: CoinThesisStamp["eligibility"];
+/** A shared position as the row keeps it. Migration 0223 holds it whole or absent. */
+type StampColumns = Readonly<{
+  eligibility: CoinThesisSharedStamp["eligibility"];
   wallets_digest: string;
   as_of_checkpoint: string;
   as_of_ms: string;
@@ -22,6 +18,14 @@ export type ThesisRow = IdentityRow & Readonly<{
   sold_usd: string | null;
   realized_usd: string | null;
 }>;
+
+/** A thesis row with its author's public identity, as the list reads it. `balance_atoms` is null without a position. */
+export type ThesisRow = IdentityRow & Readonly<{
+  thesis_id: string;
+  text: string;
+  created_ms: string;
+  earlier_count?: number;
+}> & (StampColumns | Readonly<{ balance_atoms: null }>);
 
 const THESIS_COLUMNS = `t.thesis_id::text, t.author_account_id::text AS account_id, t.text,
     (extract(epoch FROM t.created_at) * 1000)::bigint::text AS created_ms,
@@ -115,17 +119,20 @@ export type ThesisInsert = Readonly<{
   accountId: string;
   text: string;
   stamp: CoinThesisStamp;
-  digest: string;
+  /** The stamped wallets' digest; null with a private stamp. */
+  digest: string | null;
   perCoinHour: number;
 }>;
 
 /** The stored row's time in ms, or which cap refused it. */
 export async function insertThesis(social: ModuleTransaction<"social">, input: ThesisInsert): Promise<Readonly<{ created_ms: number } | { refused: "thesis_limit" | "coin_busy" }>> {
   await social.read(THESIS_LOCKS_SQL, [input.accountId, input.coinType]);
-  const { stamp } = input;
+  // A private stamp stores no position at all (migration 0223).
+  const stamp = input.stamp.position === "shared" ? input.stamp : null;
   const { rows } = await social.write<{ created_ms: string }>("social_coin_theses", THESIS_INSERT_SQL, [
-    input.thesisId, input.coinType, input.accountId, input.text, stamp.eligibility, input.digest,
-    stamp.as_of_checkpoint, stamp.as_of_ms, stamp.balance_atoms, stamp.decimals, stamp.supply_atoms, stamp.price_usd,
+    input.thesisId, input.coinType, input.accountId, input.text, stamp?.eligibility ?? null, input.digest,
+    stamp?.as_of_checkpoint ?? null, stamp?.as_of_ms ?? null, stamp?.balance_atoms ?? null, stamp?.decimals ?? null,
+    stamp?.supply_atoms ?? null, stamp?.price_usd ?? null,
     COIN_THESES_PER_ACCOUNT_DAY, input.perCoinHour,
   ]);
   if (rows[0]) return { created_ms: Number(rows[0].created_ms) };

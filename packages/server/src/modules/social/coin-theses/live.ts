@@ -14,7 +14,7 @@ export const LIVE_SQL = `SELECT w.author, bool_and(s.status IS NOT DISTINCT FROM
   GROUP BY w.author`;
 assertChainReadThroughViews(LIVE_SQL);
 
-/** An author's position now: null while any wallet syncs (or none is linked). */
+/** An author's position now: null while any wallet syncs (or none is shared). */
 export type LivePosition = Readonly<{ balance: string; digest: string }> | null;
 
 /** Inside this share of the stamped balance, either way, the author still holds. */
@@ -22,11 +22,11 @@ const STILL_HOLDS_PCT = 5n;
 
 /**
  * The live line of a stamp against the author's position now: nothing while the wallets sync; `wallets_changed`
- * when the linked set differs from the stamped one; for a stamp above 0, `exited` at 0, `still_holds` inside 5%,
+ * when the shared set differs from the stamped one; for a stamp above 0, `exited` at 0, `still_holds` inside 5%,
  * else `sold` or `added` with the floored percentage (at most 9,999); for a stamp of 0, `back_in` once they hold. Sold and exited
- * are read from the balance, so a transfer to an unlinked wallet reads as a sale.
+ * are read from the balance, so a transfer to a wallet outside the set reads as a sale.
  */
-export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_digest: string }>, now: LivePosition): CoinThesisLive | null {
+export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_digest: string | null }>, now: LivePosition): CoinThesisLive | null {
   if (now === null) return null;
   if (now.digest !== stamp.wallets_digest) return { state: "wallets_changed" };
   const before = BigInt(stamp.balance_atoms);
@@ -38,7 +38,7 @@ export function liveLineOf(stamp: Readonly<{ balance_atoms: string; wallets_dige
   return { state: after < before ? "sold" : "added", change_pct: Math.min(Number((moved * 100n) / before), COIN_THESIS_CHANGE_PCT_MAX) };
 }
 
-/** Each author's position now (`LIVE_SQL`) over their current linked wallets, keyed by account id. */
+/** Each author's position now (`LIVE_SQL`) over their current shared wallets, keyed by account id. */
 export async function readLivePositions(
   db: ReadableDatabase,
   walletsOf: ReadonlyMap<string, readonly string[]>,

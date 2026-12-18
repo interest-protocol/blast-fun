@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { Pool } from "pg";
@@ -17,6 +18,8 @@ import {
   type CoinThesesPage,
   type CoinThesis,
   type CoinThesisEligibility,
+  type CoinThesisSharedStamp,
+  type CoinThesisStamp,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -167,17 +170,22 @@ const created = async (response: Response): Promise<CoinThesis> => {
   assert.equal(response.status, 201, await response.clone().text());
   return coinThesisSchema.parse(await response.json());
 };
+/** A stamp that must carry a shared position. */
+const figures = (stamp: CoinThesisStamp | null): CoinThesisSharedStamp => {
+  assert.ok(stamp?.position === "shared", JSON.stringify(stamp));
+  return stamp;
+};
 const refusal = async (response: Response) => ({ status: response.status, ...((await response.json()) as { error: { code: string; reason?: string } }).error });
 
 test("two posts keep two stamps; the list shows each author's newest with its earlier count and live line", { skip }, () =>
   withFixture(async ({ admin, post, list, hold }) => {
     await hold(W.maya, "1000");
     const first = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
-    assert.deepEqual([first.author.callsign, first.stamp.eligibility, first.stamp.balance_atoms, first.live], ["maya", "holds", "1000", { state: "still_holds" }]);
-    assert.equal(first.stamp.basis_complete, false);
+    assert.deepEqual([first.author.callsign, figures(first.stamp).eligibility, figures(first.stamp).balance_atoms, first.live], ["maya", "holds", "1000", { state: "still_holds" }]);
+    assert.equal(figures(first.stamp).basis_complete, false);
     await hold(W.maya, "400");
     const second = await created(await post("maya", { coin_type: COIN, text: "Trimmed, still in" }));
-    assert.equal(second.stamp.balance_atoms, "400");
+    assert.equal(figures(second.stamp).balance_atoms, "400");
     const stored = await admin.query<{ balance_atoms: string; wallets_digest: string }>(
       "SELECT balance_atoms::text, wallets_digest FROM social_coin_theses WHERE author_account_id = $1 ORDER BY created_at", [A.maya]);
     assert.deepEqual(stored.rows.map((row) => row.balance_atoms), ["1000", "400"], "each post froze its own stamp");
@@ -253,13 +261,13 @@ test("a past trader with no balance is eligible as traded; a full probe window i
     assert.deepEqual(await read(await eligibility("nova")), { coin_type: COIN, eligible: false, reason: "not_found_trade", stamp: null });
     await seedChainRead(admin, { activity: [trade(W.nova, COIN, NOW - 40 * 86_400_000, "trade_sell")] });
     const traded = await read(await eligibility("nova"));
-    assert.deepEqual([traded.eligible, traded.reason, traded.stamp?.eligibility, traded.stamp?.balance_atoms], [true, "traded", "traded", "0"]);
+    assert.deepEqual([traded.eligible, traded.reason, figures(traded.stamp).eligibility, figures(traded.stamp).balance_atoms], [true, "traded", "traded", "0"]);
     // Two newer rows of another coin fill a one-row window before the trade.
     await seedChainRead(admin, { activity: [trade(W.nova, OTHER_COIN, NOW - 2_000), trade(W.nova, OTHER_COIN, NOW - 1_000)] });
     assert.equal((await read(await eligibility("nova", COIN, { rowsPerWallet: 1 }))).reason, "unknown");
     assert.equal((await read(await eligibility("nova"))).reason, "traded");
     const posted = await created(await post("nova", { coin_type: COIN, text: "Sold too early" }));
-    assert.deepEqual([posted.stamp.eligibility, posted.stamp.balance_atoms, posted.live], ["traded", "0", null]);
+    assert.deepEqual([figures(posted.stamp).eligibility, figures(posted.stamp).balance_atoms, posted.live], ["traded", "0", null]);
     // A coin that is not a tracked pool's is not found.
     assert.equal((await eligibility("nova", OTHER_COIN)).status, 404);
   }));
@@ -274,6 +282,121 @@ test("one ready wallet plus one with no sync row: eligibility is syncing, a post
     // A thesis stamped over both wallets: only the missing sync row keeps the live line off.
     await thesis(uuid(0xb01), A.kai, NOW - 5_000, { balance: "1000", digest: walletsDigest([W.kai, W.kaiNew]) });
     assert.deepEqual((await list({})).theses.map((row) => [row.author.callsign, row.live]), [["kai", null]]);
+  }));
+
+const PRIVATE = { position: "private" } as const;
+/** What a thesis shows besides its own id, time and text. */
+const shown = ({ stamp, live }: CoinThesis) => ({ stamp, live });
+const setPortfolio = (admin: Pool, account: string, visible: boolean) =>
+  admin.query("UPDATE social_accounts SET portfolio_public = $2 WHERE account_id = $1", [account, visible]);
+
+test("an author who shares no wallet posts without a position, and the list answers the same as their balance moves", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post, list, hold }) => {
+    await setPortfolio(admin, A.maya, false);
+    await hold(W.maya, "1000");
+    const gate = async () => coinThesisEligibilitySchema.parse(await (await eligibility("maya")).json());
+    assert.deepEqual(await gate(), { coin_type: COIN, eligible: true, reason: "holds", stamp: PRIVATE });
+    const holding = await created(await post("maya", { coin_type: COIN, text: "Still early" }));
+    assert.deepEqual(shown(holding), { stamp: PRIVATE, live: null });
+    const before = await list({ author: "maya" });
+
+    await hold(W.maya, "7");
+    assert.deepEqual((await list({ author: "maya" })).theses, before.theses);
+    await hold(W.maya, "0");
+    await seedChainRead(admin, { activity: [trade(W.maya, COIN, NOW - 60_000, "trade_sell")] });
+    assert.deepEqual((await list({ author: "maya" })).theses, before.theses);
+    assert.equal((await gate()).reason, "traded", "the author's own read gives the reason");
+    const past = await created(await post("maya", { coin_type: COIN, text: "Still early" }));
+    const { thesis_id: _a, created_at_ms: _b, ...first } = holding;
+    const { thesis_id: _c, created_at_ms: _d, ...second } = past;
+    assert.deepEqual(second, first, "both posts answer alike");
+    await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [W.maya]);
+    assert.deepEqual((await list({ author: "maya" })).theses.map(shown), [shown(past), shown(holding)]);
+
+    const { rows } = await admin.query("SELECT * FROM social_coin_theses WHERE author_account_id = $1", [A.maya]);
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      for (const column of ["eligibility", "wallets_digest", "as_of_checkpoint", "as_of_ms", "balance_atoms", "decimals", "supply_atoms", "price_usd"]) {
+        assert.equal(row[column], null, column);
+      }
+    }
+    // Sharing later adds no position to a thesis posted without one.
+    await setPortfolio(admin, A.maya, true);
+    assert.deepEqual((await list({ author: "maya" })).theses.map(shown), [shown(past), shown(holding)]);
+  }));
+
+test("a stored position is private while its author shares no wallet, and reads again once they do", { skip }, () =>
+  withFixture(async ({ admin, post, list, hold }) => {
+    await hold(W.maya, "1000");
+    const posted = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
+    await hold(W.maya, "400");
+    const current = async () => (await list({})).theses.map(shown);
+    const open = [{ stamp: posted.stamp, live: { state: "sold", change_pct: 60 } }];
+    assert.deepEqual(await current(), open);
+    await setPortfolio(admin, A.maya, false);
+    assert.deepEqual(await current(), [{ stamp: PRIVATE, live: null }], "portfolio hidden");
+    await setPortfolio(admin, A.maya, true);
+    assert.deepEqual(await current(), open);
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [A.maya]);
+    assert.deepEqual(await current(), [{ stamp: PRIVATE, live: null }], "account private");
+  }));
+
+test("with some wallets shared, the public answer reads those alone", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post, list, hold, sync }) => {
+    // Linked, and named only from tomorrow: the account holds it and does not share it yet.
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now() + interval '1 day')", [W.kaiNew, A.kai]);
+    await sync(W.kaiNew);
+    await hold(W.kaiNew, "5000");
+    const gate = coinThesisEligibilitySchema.parse(await (await eligibility("kai")).json());
+    const posted = await created(await post("kai", { coin_type: COIN, text: "Watching" }));
+    assert.deepEqual([gate.eligible, gate.reason], [true, "holds"]);
+    assert.deepEqual([figures(posted.stamp).balance_atoms, figures(posted.stamp).eligibility, posted.live], ["0", null, null]);
+    assert.deepEqual(gate.stamp, posted.stamp, "the author sees the stamp the post carries");
+    const stored = await admin.query("SELECT wallets_digest FROM social_coin_theses WHERE author_account_id = $1", [A.kai]);
+    assert.equal(stored.rows[0].wallets_digest, walletsDigest([W.kai]));
+
+    const before = (await list({})).theses;
+    await hold(W.kaiNew, "1");
+    assert.deepEqual((await list({})).theses, before);
+    await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [W.kaiNew]);
+    await hold(W.kai, "10");
+    assert.deepEqual((await list({})).theses.map((thesis) => thesis.live), [{ state: "back_in" }], "the other wallet's sync does not hold the line back");
+    // Sharing the second wallet changes the set.
+    await sync(W.kaiNew);
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() - interval '1 minute' WHERE address = $1", [W.kaiNew]);
+    assert.deepEqual((await list({})).theses.map((thesis) => thesis.live), [{ state: "wallets_changed" }]);
+  }));
+
+test("0223 keeps a position whole or absent, clears one stamped before it, and refuses to roll back over an absent one", { skip }, () =>
+  withFixture(async ({ admin, thesis }) => {
+    const migration = (direction: "up" | "down") => readFile(
+      new URL(`../../../../../core/src/modules/database/migrations/0223_social_coin_theses_private_position.${direction}.sql`, import.meta.url), "utf8");
+    const apply = async (sql: string) => {
+      const client = await admin.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(sql);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    };
+    await thesis(uuid(0xb11), A.maya, NOW - 5_000, { balance: "1000" });
+    for (const change of ["balance_atoms = NULL", "wallets_digest = NULL", "eligibility = NULL", "as_of_ms = NULL"]) {
+      await assert.rejects(admin.query(`UPDATE social_coin_theses SET ${change}`), { code: "23514" }, change);
+    }
+    await apply(await migration("down"));
+    await assert.rejects(admin.query("UPDATE social_coin_theses SET balance_atoms = NULL"), { code: "23502" });
+    await apply(await migration("up"));
+    const { rows } = await admin.query("SELECT text, state, balance_atoms, eligibility, wallets_digest, as_of_checkpoint, decimals FROM social_coin_theses");
+    assert.deepEqual(rows, [{ text: "Thesis b11", state: "active", balance_atoms: null, eligibility: null, wallets_digest: null, as_of_checkpoint: null, decimals: null }]);
+    for (const change of ["eligibility = 'holds'", "price_usd = 1", "decimals = 9", "wallets_digest = 'x'"]) {
+      await assert.rejects(admin.query(`UPDATE social_coin_theses SET ${change}`), { code: "23514" }, change);
+    }
+    await assert.rejects(migration("down").then(apply), /cannot roll back while a thesis has no position/);
   }));
 
 test("the list pages by keyset, one row per author, and leaves out closed accounts and removed theses", { skip }, () =>
