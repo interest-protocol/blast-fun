@@ -1379,7 +1379,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.unknownCost { color: var(--muted); font-size: .8125rem; }
+/* As tall as the cost row it stands in for (a .75rem and a .875rem line, .125rem apart), so the cards below stay put. */
+.unknownCost { min-block-size: 2.5625rem; color: var(--muted); font-size: .8125rem; }
 .positionCard h2 {
   margin: 0;
   font-size: .875rem;
@@ -1489,6 +1490,7 @@
     border-radius: var(--rd-l);
   }
   .positionCard summary { cursor: pointer; }
+  .unknownCost { min-block-size: 0; }
   .positionCard summary > span:first-child, .positionCard[data-value-only] h2 {
     display: flex;
     flex-basis: 100%;

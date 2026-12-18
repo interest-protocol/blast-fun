@@ -21,7 +21,7 @@ import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
-import { coinGain, coinUnits, estimateBasis } from "../desktop/desktop-home-model.ts";
+import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. */
@@ -72,13 +72,14 @@ export function liveCoin(coin: PortfolioCoin, price: number | undefined): Portfo
   const snapshot = coin.value_usd_exact == null ? null : Number(coin.value_usd_exact);
   if (snapshot !== null && Math.abs(value - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
   const dollars = value.toFixed(2);
-  const basis = estimateBasis(coin, dollars);
+  const cost = knownCost(coin);
   return {
     ...coin,
     value_usd: dollars,
     value_usd_exact: value.toFixed(20).replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, "$1"),
-    pnl_usd: basis === null ? null : (value - basis).toFixed(2),
-    pnl_multiple: basis === null ? null : (value / basis).toFixed(4),
+    // Measured from the cost as shown. The percent is read from the exact cost (`coinGain`), never from these cents.
+    pnl_usd: cost === null ? null : (value - cost).toFixed(2),
+    pnl_multiple: null,
   };
 }
 
@@ -288,7 +289,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
     icon: coin.icon_url ?? null,
     amount: hidden ? HIDDEN_AMOUNT : units === null ? "" : coinUnits(units),
     usd: hidden || usd === null ? null : cents(usd),
-    ...(gain ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
+    ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
   };
 }
 

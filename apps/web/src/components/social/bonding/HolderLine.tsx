@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
 import { isValidStructTag, isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -29,14 +29,22 @@ const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
  * another linked wallet still show. A transfer with unknown costs stays unknown. */
 export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: PositionUnits | null }>) {
   const supply = useContext(ChartMarketCapSupply);
-  const { canRead, holding, asset, isFetching } = useHolderPosition(coinType, supply != null);
+  const { canRead, holding, asset, pending } = useHolderPosition(coinType, supply != null);
   if (!canRead || !holding || !supply) return null;
   // A verified wallet quantity remains useful while indexing catches up. Never infer its cost.
   const current = asset ?? (units ? { tracked_balance: holding.atoms.toString(), basis_usd: null, wallets: 1, transfer: false, elsewhere: false } : null);
   const line = holderLine(current, supply.atoms, capUsd);
-  if (!line || !current) return isFetching && holding.atoms > ZERO_ATOMS ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  // Only a holder waits on screen: a viewer whose active wallet has none may hold nothing at all.
+  const waiting = pending && holding.atoms > ZERO_ATOMS;
+  if (!line || !current) return waiting ? <PendingLine /> : null;
   const balance = formatHolding(BigInt(current.tracked_balance), units, current.wallets, current.elsewhere);
+  if (waiting) return <CoinPosition line={line} balance={balance} label="Your position" pending><PendingLine /></CoinPosition>;
   return <PositionSummary line={line} balance={balance} unknownCost={current.transfer ? TRANSFER_COST : undefined} />;
+}
+
+/** Holds the header line's height while the position is read. */
+function PendingLine() {
+  return <span className={styles.holderLine} data-holder-line="" aria-hidden />;
 }
 
 /**
@@ -53,8 +61,8 @@ export function useHolderPosition(coinType: string | null, enabled = true) {
   const canRead = enabled && !!coinType && canReadHolderPnl(viewer, amountsHidden);
   const phoneHolding = usePhoneHolderBalance(coinType ?? "", phone && canRead);
   const holding = phone ? phoneHolding : held;
-  const { asset, isFetching } = useAccountPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
-  return { canRead, holding, asset: canRead && holding ? asset : null, isFetching };
+  const { asset, pending } = useAccountPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
+  return { canRead, holding, asset: canRead && holding ? asset : null, pending };
 }
 
 function PositionSummary({ line, balance, unknownCost }: Readonly<{ line: PositionLine; balance: string | null; unknownCost?: string }>) {
@@ -64,7 +72,7 @@ function PositionSummary({ line, balance, unknownCost }: Readonly<{ line: Positi
   return <CoinPosition line={line} balance={balance} label="Your position"><span className={styles.holderLine} data-holder-line="">
     <span className={styles.positionLabel}>Your position </span>
     <span>Entry at current supply {line.entry} </span>
-    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
+    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl}{line.percent && ` · ${line.percent}`}</span>
   </span></CoinPosition>;
 }
 
@@ -78,7 +86,10 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
   const client = useAppQueryClient();
   const address = holding?.address ?? "";
   const atoms = holding?.atoms;
-  const { data, isFetching, isError, refetch } = useQuery({
+  // The balance whose one retry has answered.
+  const [retried, setRetried] = useState<string | null>(null);
+  const balance = `${address}:${atoms}:${coinType}`;
+  const { data, isError, refetch } = useQuery({
     ...portfolioPositionQuery(getAccessToken, address, normalizedCoin(coinType)),
     enabled: !!holding && isValidStructTag(coinType),
     staleTime: HOLDER_STALE_MS,
@@ -95,10 +106,12 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
   // change. An unindexed transfer must never turn into an endless poll.
   useEffect(() => {
     if (!mismatch) return;
-    const timer = setTimeout(() => { void refetch({ cancelRefetch: false }); }, spreadMs(5_000, Date.now()));
+    const timer = setTimeout(() => { void refetch({ cancelRefetch: false }).finally(() => setRetried(balance)); }, spreadMs(5_000, Date.now()));
     return () => clearTimeout(timer);
-  }, [mismatch, address, atoms, coinType, refetch]);
-  return { asset, isFetching };
+  }, [mismatch, balance, refetch]);
+  // Waiting until the index has a say on this balance: a wallet still syncing is read again, a mismatch once.
+  const pending = !isError && (!ready || (mismatch && retried !== balance));
+  return { asset, pending };
 }
 
 type PositionQuery = Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ data?: SocialPortfolioPosition }> }>;
@@ -121,6 +134,7 @@ function agreedPosition(data: SocialPortfolioPosition, address: string, atoms: b
   return {
     tracked_balance: data.balance,
     basis_usd: data.basis_complete ? data.basis_usd : null,
+    basis_usd_exact: data.basis_usd_exact,
     wallets: data.wallets.length,
     transfer: data.basis_unavailable_reason === "transfer_in",
     elsewhere: atoms === ZERO_ATOMS,

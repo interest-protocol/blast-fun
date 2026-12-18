@@ -1,14 +1,14 @@
-import { divideExact, exactAtoms, exactDecimal, exactText, groupedExact, multiplyExact, shiftExact, subtractExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
+import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, subtractExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
-import { compactFigure, readableUsd } from "#web/lib/market-format.ts";
+import { compactFigure, gainOver, readableUsd } from "#web/lib/market-format.ts";
 
-/** A holder's coin in the active wallet's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
-export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
+/** A holder's coin in the active wallet's PnL: the basis of the coins its history accounts for (null when unknown), the same before rounding to cents, and those coins, in atoms. */
+export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance"> & Readonly<{ basis_usd_exact?: string }>;
 
-/** "Entry cap $12K · +$340 · +600%": the entry price scaled to today’s supply, and the P&L at today's. */
+/** "Entry cap $12K · +$340 · +600.0%": the entry price scaled to today’s supply, and the P&L at today's. `percent` is null until the read carries the exact cost. */
 export type HolderLine =
   | Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }>
-  | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
+  | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string | null; tone: "up" | "down" | "flat" }>;
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
@@ -24,36 +24,30 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const value = divideExact(multiplyExact(cap, balance), supply);
   if (!value) return null;
   const basis = exactDecimal(held.basis_usd);
-  if (!basis?.n) return { value: readableUsd(exactText(value)), basis: null };
-  const entry = divideExact(multiplyExact(basis, supply), balance);
+  const exact = exactDecimal(held.basis_usd_exact);
+  const cost = exact ?? basis;
+  if (!basis || !cost?.n) return { value: readableUsd(exactText(value)), basis: null };
+  const entry = divideExact(multiplyExact(cost, supply), balance);
   if (!entry) return null;
-  return openPosition(value, basis, entry);
+  return openPosition(value, basis, exact && gainOver(value, exact), entry);
 }
 
-function openPosition(value: Exact, basis: Exact, entry: Exact): HolderLine | null {
+/** The dollars are measured from the cost as shown, so the figures add up; the direction and percent from the exact one. */
+function openPosition(value: Exact, basis: Exact, over: ReturnType<typeof gainOver>, entry: Exact): HolderLine | null {
   const gain = subtractExact(value, basis);
-  const loss = gain ? null : subtractExact(basis, value);
-  const move = gain ?? loss;
+  const move = gain ?? subtractExact(basis, value);
   if (!move) return null;
-  // Under half a cent is no move, as Home's P&L reads: `$0`, flat.
-  const flat = unitsAt(move, 2, "half-up") === 0n;
-  const tone = flat ? "flat" : gain ? "up" : "down";
+  const subcent = unitsAt(move, 2, "half-up") === 0n;
+  const tone = over?.dir ?? (subcent ? "flat" : gain ? "up" : "down");
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
-  const ratio = divideExact(move, basis, 3);
-  if (!ratio) return null;
   return {
     value: readableUsd(exactText(value)),
-    basis: readableUsd(exactText(basis)),
+    basis: basis.n === 0n ? "<$0.01" : readableUsd(exactText(basis)),
     entry: readableUsd(exactText(entry)),
-    pnl: flat ? "$0" : `${sign}${readableUsd(exactText(move))}`,
-    percent: flat ? "0%" : `${sign}${gainPercent(ratio)}%`,
+    pnl: tone === "flat" ? "$0" : `${sign}${subcent ? "<$0.01" : readableUsd(exactText(move))}`,
+    percent: over?.pct ?? null,
     tone,
   };
-}
-
-/** A non-flat P&L must not read as signed zero. Keep tenths without rounding up to a milestone. */
-function gainPercent(ratio: Exact) {
-  return ratio.n === 0n ? "<0.1" : groupedExact(shiftExact(ratio, -2), 1);
 }
 
 /** The coin's ticker and decimals, to print a balance. */

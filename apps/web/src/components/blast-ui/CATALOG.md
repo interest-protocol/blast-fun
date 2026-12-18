@@ -1250,6 +1250,7 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
 | `coin-transfer` | Tokens received by transfer | both |
+| `coin-reading` | Cost still being read | both |
 | `coin-wallets` | Held across two wallets | both |
 
 ### CoinQuote

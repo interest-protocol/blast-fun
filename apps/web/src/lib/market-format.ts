@@ -1,14 +1,19 @@
 import {
   amtExact,
   atLeastPow10,
+  divideExact,
   exactAtoms,
   exactDecimal,
   fixedExact,
+  groupDigits,
   groupedExact,
   numShortExact,
   qtyExact,
+  shiftExact,
   subscriptZeros,
+  subtractExact,
   unitsAt,
+  type Exact,
 } from "@blast/core/lib/exact-amount.ts";
 
 /** The site's subscript-zero rule (`0.0000812` → `0.0₄812`), shared with the coin-quoted prices in core. */
@@ -89,4 +94,19 @@ export function readableUsdWhole(raw: string): string {
 export function readableUsdPrice(raw: string): string {
   const price = readablePrice(raw);
   return price === "—" ? price : `$${price}`;
+}
+
+/**
+ * A gain's direction and percent over what was paid: the one rule for the coin page and the profile. Pass the cost
+ * before its rounding to cents, or a small position reads several points off. Tenths are cut, so a gain never rounds
+ * up to a milestone, and a real move under a tenth reads `<0.1%`. Null when nothing was paid.
+ */
+export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string }> | null {
+  const gain = subtractExact(value, cost);
+  const move = gain ?? subtractExact(cost, value);
+  const ratio = move && divideExact(move, cost, 3);
+  if (!move || !ratio) return null;
+  if (move.n === 0n) return { dir: "flat", pct: "0.0%" };
+  const tenths = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), 1));
+  return gain ? { dir: "up", pct: `+${tenths}%` } : { dir: "down", pct: `−${tenths}%` };
 }
