@@ -779,7 +779,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }
 
 function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet">Be the first to share your take on this presale.</EmptyState>;
+  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet" />;
   return (
     <div className={cx("theses")}>
       {detail.theses.map((thesis) => (
@@ -837,7 +837,7 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
 function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
   const agoNow = useAgoClock(now);
   const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty}>New updates for this presale will appear here.</EmptyState>;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty} />;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>
@@ -1481,12 +1481,12 @@ function useSaleCheckSource(sale: Sale): CheckSource | null {
   return coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null;
 }
 
-function SaleChecks({ sale, ticker }: Readonly<{ sale: Sale; ticker: string }>) {
+function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
   const source = useSaleCheckSource(sale);
-  const { rowRef, read } = useCheckLinks(sale.sale_token, null);
+  const { rowRef, read, open, onOpenChange } = useCheckLinks(sale.sale_token, null, creator);
   if (!source) return null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={sale.sale_token}
-    linked={{ read, rowRef, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
+    linked={{ read, rowRef, open, onOpenChange, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
 }
 
 function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
@@ -1517,7 +1517,7 @@ function TradingSale(props: TradingProps) {
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
-              {phone && supported && <SaleChecks sale={sale} ticker={ticker} />}
+              {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
               <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
                 posts={<CoinPosts detail={detail} nowMs={nowMs} />} />
             </>} />
@@ -1525,7 +1525,7 @@ function TradingSale(props: TradingProps) {
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
       {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} />}
-        checks={<><SaleChecks sale={sale} ticker={ticker} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
+        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}

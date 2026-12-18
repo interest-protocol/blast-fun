@@ -216,6 +216,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
 
@@ -765,6 +766,7 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-metric` | Selected range | both |
+| `coin-metric-compact` | Slim row under a chart | both |
 
 ### MoreButton
 
@@ -1076,6 +1078,29 @@ The coin after an amount as its 16px logo: the coin's own icon, a known quote's 
 | `coin-bond-remaining` | Long amount remaining | both |
 | `coin-bond-estimate` | Trade preview | both |
 | `coin-bond-filled` | Filled | both |
+
+### ChartIndicatorsMenu
+
+[blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`
+
+The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch per indicator, grouped by where it draws.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-indicators-off` | Indicators: all off (the default) | desktop |
+| `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
+
+### ChartLegend
+
+[blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
+
+The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
+| `coin-chart-legend-dev` | Chart legend: dev only | both |
+| `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
 
 ### ChartPriceStatus
 
@@ -1518,6 +1543,20 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
 
+### ThesisActions
+
+[blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
+
+A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action must read without hunting).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `thesis-actions-reader` | Someone else's thesis: share, report | both |
+| `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
+| `thesis-actions-own` | Your own thesis: delete takes two presses | both |
+| `thesis-actions-share-only` | No report or delete: share only | both |
+| `thesis-proof` | The on-chain proof link, on the evidence side | both |
+
 ### ThesisPost
 
 [blocks/coin/ThesisPost.tsx](blocks/coin/ThesisPost.tsx) · examples [blocks/coin/ThesisPost.example.tsx](blocks/coin/ThesisPost.example.tsx) · `/dev/ui#blocks/coin/ThesisPost`
@@ -1556,6 +1595,8 @@ Trade averages and markers in the Traders popover and phone sheet.
 ### TraderResults
 
 [blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
+
+`names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2501,6 +2542,7 @@ Keep the opener focused through the first code load.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `card-account` | Account card | both |
+| `card-account-skips` | Account card, total skips coins | both |
 | `card-coin` | Coin card | both |
 
 ### PnlReplayCard
@@ -2514,6 +2556,7 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 | `replay-trade-gain` | Trade replay, open in profit | both |
 | `replay-trade-loss` | Trade replay, closed at a loss | both |
 | `replay-portfolio-approx` | Portfolio replay, approximate total | both |
+| `replay-portfolio-skips` | Portfolio replay, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
 | `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 
@@ -2623,6 +2666,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | --- | --- | --- |
 | `profile-pnl-ranges` | Wallet periods and claim | both |
 | `profile-pnl-unpriced-coin` | A coin without a dollar value | both |
+| `profile-pnl-skips-card` | A total that skips a coin keeps its PnL card | both |
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-owner-loading` | Your record while it loads | both |
 | `profile-pnl-public` | Public record | both |

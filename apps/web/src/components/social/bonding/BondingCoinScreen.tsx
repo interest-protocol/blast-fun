@@ -1300,10 +1300,10 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
 }>) {
   const source = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
-  const { rowRef, read } = useCheckLinks(coinType, expected);
+  const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
   if (!coinType || !source) return null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType}
-    linked={{ read, rowRef, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
+    linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
 /** The Checks verdict beside Buy, from the card's own source: same reads, no request of its own. */
@@ -1316,11 +1316,11 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
 }
 
 /** The Holders tab with its List/Map switch; the map reads only once chosen. */
-function HoldersWithMap({ coinType, expected, units, children }: Readonly<{
-  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; children: ReactNode;
+function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; dev: string | null; children: ReactNode;
 }>) {
   const [view, setView] = useState<HoldersView>("list");
-  const read = useCoinLinks(coinType, expected, view === "map");
+  const read = useCoinLinks(coinType, expected, view === "map", dev, view === "map");
   return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
 }
 
@@ -1508,7 +1508,7 @@ function TradingActivity({ page, coinType, symbol, decimals, expected, slots, sl
   anchored: boolean;
 }>) {
   return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
-    holders={coinType ? <HoldersWithMap coinType={coinType} expected={expected} units={{ symbol, decimals }}>{slot("holders")}</HoldersWithMap> : slot("holders")}
+    holders={coinType ? <HoldersWithMap coinType={coinType} expected={expected} units={{ symbol, decimals }} dev={coinCreatorAddress(page)}>{slot("holders")}</HoldersWithMap> : slot("holders")}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}

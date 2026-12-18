@@ -49,3 +49,22 @@ export function pricedTotals(value: SocialPnl): Readonly<{ totals: PnlFigures; e
     excluded,
   };
 }
+
+/** Up to two coins by name, then how many more: "BCAT, NPCS and 4 more". */
+export function coinList(symbols: readonly string[]): string {
+  return symbols.length <= 2 ? symbols.join(" and ") : symbols.slice(0, 2).join(", ") + " and " + (symbols.length - 2) + " more";
+}
+
+/** What an approximate total leaves out, in the profile badge's words: "Skips BCAT, NPCS and 4 more", or "Approximate". */
+export function skipNote(excluded: readonly string[]): string {
+  return excluded.length ? "Skips " + coinList(excluded) : "Approximate";
+}
+
+/** Beyond this the card's note line would run into its chart tag, so it counts the coins instead of naming them. */
+const CARD_NOTE_CHARS = 30;
+
+/** The badge's words on the shareable card, counted rather than named when two long tickers would not fit its line. */
+export function cardSkipNote(excluded: readonly string[]): string {
+  const note = skipNote(excluded);
+  return note.length <= CARD_NOTE_CHARS ? note : "Skips " + excluded.length + (excluded.length === 1 ? " coin" : " coins");
+}

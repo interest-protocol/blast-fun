@@ -131,6 +131,13 @@ test("a holding row tells real coins apart: Blast's check after the ticker and t
   assert.equal(copy.textContent, "0x4b4b…4b4b");
   assert.equal(copy.getAttribute("title"), KITE);
   assert.equal(copy.parentElement!.closest("button"), null);
+  // The address stacks under the name in one column, so the mark, the figures and Sell are the row's own children
+  // and centre on all three lines, not on the first two (Jose, 2026-12-18: they sat about 9px high).
+  const row = copy.closest('[data-slot="profile-position"]')!;
+  const stack = copy.parentElement!.parentElement!;
+  assert.equal(stack.parentElement, row);
+  assert.ok(stack.querySelector('button[aria-haspopup="dialog"]'), "the name and the address share one column");
+  assert.equal(row.children.length, 4, "mark, name with address, figures, Sell");
   const plain = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" />);
   assert.doesNotMatch(plain, /Known deployer/);
   assert.match(plain, /aria-label="0x4b4b…4b4b\. Copy full coin address"/);
@@ -162,6 +169,10 @@ test("a missing scoped record leaves positions and verified claims available unt
   const ready = screen({ status: "ready", value: PROFILE_PNL }, null);
   assert.match(ready, /Trading PnL period/);
   assert.match(ready, /PnL card/);
+  // A sync in progress keeps the known total on the headline, so it keeps the card beside it too.
+  const syncing = screen({ status: "ready", value: { ...PROFILE_PNL, wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }, null);
+  assert.match(text(syncing), /−\$170\.00/);
+  assert.match(syncing, />PnL card</);
 });
 
 test("the selected interval is independent of the lifetime result", () => {
@@ -183,15 +194,19 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   const pnl = { ...PROFILE_PNL, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...PROFILE_PNL.assets, unvalued] };
   const screen = (period: NonNullable<ProfileScreenData["period"]>) => at(<ProfileScreen data={{ ...OWN, pnl: { status: "ready", value: pnl }, period }}
     nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
-  const all = text(screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} }));
+  const allHtml = screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} });
+  const all = text(allHtml);
   assert.match(all, /≈\u00a0−\$170\.00Realized −\$130\.00 · Unrealized −\$40\.00Skips QSUI/);
+  // Owner rule: a shown total always has its card, which carries the same figure and names what it skips.
+  assert.match(allHtml, />PnL card</);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = text(screen({ range: "1w", result: { status: "ready", value: week }, setRange: () => {}, retry: () => {} }));
   assert.match(empty, /PnL · 7 days.*No 7-day total: Blast can’t value every trade in this range\./);
-  assert.doesNotMatch(empty, /Skips|≈|170\.00/);
+  assert.doesNotMatch(empty, /Skips|≈|170\.00|PnL card/, "no total, no card");
   const estimate = { total_usd: "4.20", realized_usd: "5.00", unrealized_change_usd: "-0.80", excluded: ["QSUI"] };
   const approx = text(screen({ range: "1w", result: { status: "ready", value: { ...week, estimate } }, setRange: () => {}, retry: () => {} }));
   assert.match(approx, /PnL · 7 days.*≈\u00a0\+\$4\.20Realized \+\$5\.00 · Change in unrealized −\$0\.80Skips QSUI/);
+  assert.match(approx, /PnL card/);
   assert.doesNotMatch(approx, /No 7-day total/);
 });
 

@@ -33,7 +33,7 @@
 .action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .note, .failure { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .failure { color: var(--down); }
-/* Storybook only: the phone sheet's dock, a sticky band on the card. */
+/* Catalog example only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }
 /*
  * Words line up with the market ticket's cost rows (CoinQuote's inset), so switching Market and

@@ -126,6 +126,8 @@
     100% { mask-position: top; }
   }
 }
+/* The Holders map takes the page's scroll: its headline must not scroll away inside the card. */
+.page[data-coin-page] .activityPanel:has([data-holders-map]) { max-block-size: none; overflow: visible; }
 .activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
   .activityPanel { max-block-size: min(50dvh, 30rem); }

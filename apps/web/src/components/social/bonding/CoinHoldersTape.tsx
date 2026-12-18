@@ -20,7 +20,8 @@ import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResult
 import { leaderboard } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
-import { holderTags, holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useDevHolding, useWalletHolders, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
@@ -226,7 +227,9 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const native = snapshot.data?.pages;
   const holders = usePositions(legacy, showWallets, ranking, snapshot);
   const supply = useContext(ChartMarketCapSupply);
-  const suiNames = useHolderNames(holders, visible, ranking.isError);
+  // The page's shared account only: never a second `me` read of this panel's own.
+  const account = useContext(SocialAccountContext)?.account;
+  const suiNames = withOwnNames(useHolderNames(holders, visible, ranking.isError), account);
   const mode = legacy ? {
     accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
     accountCount: ranking.accountCount,
