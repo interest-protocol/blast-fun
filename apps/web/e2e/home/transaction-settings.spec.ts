@@ -5,7 +5,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/con
 import { openHome } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: transaction delay defaults off and saves independently of trade review`, async (t) => {
+  test(`${frame}: transaction delay defaults off and saves on its own`, async (t) => {
     const { page } = await openHome(t, { frame, path: "/settings", signedIn: true, theme: frame === "phone" ? "light" : "dark" });
     if (frame === "phone") await page.locator("details#settings-transactions > summary").tap();
     const control = page.getByRole("switch", { name: "Transaction delay" });
@@ -20,7 +20,7 @@ for (const frame of ["desktop", "phone"] as const) {
         writes.push(body.withdrawal_undo);
       }
       await route.fulfill({ json: {
-        privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false,
+        privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: true,
         explorer: "suiscan", sound: true, blast_mode_confirm_actions: true,
         withdrawal_undo: writes.at(-1) ?? false, notifications: DEFAULT_NOTIFICATION_PREFERENCES,
       } });
@@ -32,8 +32,8 @@ for (const frame of ["desktop", "phone"] as const) {
       else await control.press("Space");
       await saved;
       await page.getByRole("switch", { name: "Transaction delay", checked: enabled }).waitFor();
-      assert.equal(await page.getByRole("switch", { name: "Confirm Blast mode trades" }).getAttribute("aria-checked"), "true");
     }
     assert.deepEqual(writes, [true, false]);
+    assert.equal(await page.getByRole("switch", { name: "Confirm Blast mode trades" }).count(), 0);
   });
 }
