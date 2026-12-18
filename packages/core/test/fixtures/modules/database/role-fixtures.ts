@@ -935,11 +935,12 @@ export function accountPnlRankFixture(label: boolean): string {
     entity TEXT PRIMARY KEY,
     entity_kind TEXT NOT NULL CHECK (entity_kind IN ('account', 'wallet')),
     listed BOOLEAN NOT NULL,
-    realized_usd NUMERIC NOT NULL,
-    unrealized_usd NUMERIC NOT NULL,
-    total_usd NUMERIC NOT NULL,
-    realized_rank BIGINT NOT NULL,
-    total_rank BIGINT NOT NULL,
+    -- Null figures and ranks: an account whose book infra could not read still has a row.
+    realized_usd NUMERIC,
+    unrealized_usd NUMERIC,
+    total_usd NUMERIC,
+    realized_rank BIGINT,
+    total_rank BIGINT,
     complete BOOLEAN NOT NULL,
     wallets INT NOT NULL,
     as_of_ms BIGINT NOT NULL,
@@ -976,9 +977,12 @@ export type AccountPnlRankEntity = Readonly<{
   entity: string;
   entity_kind?: "account" | "wallet";
   listed?: boolean;
-  realized_usd: string;
+  /** Null: infra has no figure for it, so its total and both ranks are null too. */
+  realized_usd: string | null;
   unrealized_usd?: string;
   complete?: boolean;
+  /** Both ranks null beside its figures. */
+  unranked?: boolean;
   wallets?: readonly string[];
   as_of_ms: number;
   /** blast-infra's label; by default its rule (realized rank at most the cutoff, realized USD above 0). */
@@ -991,7 +995,8 @@ export async function createAccountPnlRank(admin: Pool, options: Readonly<{ labe
 
 /**
  * Replaces the ranking with `rows`, both ranks as the contract defines them: 1 + the number of
- * entities with a strictly greater figure (`rank()` descending), so ties share a rank. The label's
+ * entities with a strictly greater figure (`rank()` descending), so ties share a rank; null without a
+ * figure. The label's
  * stamp is `rule` on every row (blast-infra's: realized, 10).
  */
 export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlRankEntity[],
@@ -999,18 +1004,19 @@ export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlR
   const values = rows.map((row) => ({
     entity: row.entity, entity_kind: row.entity_kind ?? "account", listed: row.listed ?? (row.entity_kind ?? "account") === "account",
     realized_usd: row.realized_usd, unrealized_usd: row.unrealized_usd ?? "0", complete: row.complete ?? true,
-    wallets: row.wallets ?? [], as_of_ms: row.as_of_ms, smart_money: row.smart_money ?? null,
+    wallets: row.wallets ?? [], as_of_ms: row.as_of_ms, smart_money: row.smart_money ?? null, unranked: row.unranked ?? false,
   }));
   await admin.query("TRUNCATE blast_infra_fixture.account_pnl_ranks CASCADE");
   await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
       (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms,
        smart_money, smart_money_basis, smart_money_cutoff)
     SELECT r.entity, r.entity_kind, r.listed, r.realized_usd, r.unrealized_usd, r.realized_usd + r.unrealized_usd,
-      rank() OVER (ORDER BY r.realized_usd DESC), rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC),
+      CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) END,
+      CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC NULLS LAST) END,
       r.complete, jsonb_array_length(r.wallets), r.as_of_ms,
-      coalesce(r.smart_money, rank() OVER (ORDER BY r.realized_usd DESC) <= $3::bigint AND r.realized_usd > 0), $2, $3::bigint
+      coalesce(r.smart_money, rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) <= $3::bigint AND r.realized_usd > 0, false), $2, $3::bigint
     FROM jsonb_to_recordset($1::jsonb) AS r(entity text, entity_kind text, listed boolean, realized_usd numeric,
-      unrealized_usd numeric, complete boolean, wallets jsonb, as_of_ms bigint, smart_money boolean)`, [JSON.stringify(values), rule.basis, rule.cutoff]);
+      unrealized_usd numeric, complete boolean, wallets jsonb, as_of_ms bigint, smart_money boolean, unranked boolean)`, [JSON.stringify(values), rule.basis, rule.cutoff]);
   await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_rank_members (wallet, entity)
     SELECT w.wallet, r.entity FROM jsonb_to_recordset($1::jsonb) AS r(entity text, wallets jsonb)
     CROSS JOIN LATERAL jsonb_array_elements_text(r.wallets) AS w(wallet)`, [JSON.stringify(values)]);

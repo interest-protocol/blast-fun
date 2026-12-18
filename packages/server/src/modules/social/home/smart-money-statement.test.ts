@@ -46,24 +46,27 @@ for (const source of ["label", "rank"] as const) test(`on blast-infra's ranking 
     // blast-infra's label when its columns are there; our copy of its rule only while they are not.
     const rule = `r.realized_rank <= ${SMART_MONEY_RANK_CUTOFF} AND r.realized_usd > ${SMART_MONEY_MIN_REALIZED_USD}`;
     assert.equal(infra.includes(rule), source === "rank", query);
-    assert.equal(infra.includes(`WHERE w.${SMART_MONEY_COLUMNS.tag}\n`), source === "label", query);
+    assert.equal(infra.includes(`WHERE w.${SMART_MONEY_COLUMNS.tag} AND w.realized_rank IS NOT NULL AND r.realized_usd IS NOT NULL\n`), source === "label", query);
     // Only `smart` (and the leaderboard's list, which is its Smart Money) moves: replacing the lookups with
     // the worker's figure gives back the worker's statement.
-    // A wallet's own read tags an account's wallet only when its link is public (`shared`).
-    const wallet = query.startsWith("wallet=");
-    assert.equal(infra.includes("(sw.entity_kind='wallet' OR shared)") && infra.includes("(sw.entity_kind='wallet' OR s.shared)"), wallet, query);
-    assert.equal(infra.includes(") IS TRUE AS shared FROM totals h"), wallet, query);
+    // In every mode an account's row tags a wallet only while its link is public; a lone wallet's row always may.
+    const lookup = (actor: string, linked: string) => `EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=${actor} AND (sw.entity_kind='wallet' OR ${linked}))`;
+    const lookups = infra.split("FROM smart_wallets sw WHERE sw.wallet=").length - 1;
+    const guarded = infra.split(/FROM smart_wallets sw WHERE sw\.wallet=[a-z.]+ AND \(sw\.entity_kind='wallet' OR (?:s\.)?linked\)/).length - 1;
+    const own = infra.split(/'ownTag',EXISTS \(SELECT 1 FROM smart_wallets sw WHERE sw\.wallet=[a-z.]+ AND sw\.entity_kind='wallet'\),/).length - 1;
+    assert.equal(guarded + own, lookups, `${query}: no unguarded lookup`);
+    assert.ok(infra.includes("SELECT h.*, (a.portfolio_public AND n.named_from_ms <= h.first_ms) IS TRUE AS linked FROM totals h"), query);
     const restored = infra
       .replace(/\n {4}smart_wallets AS MATERIALIZED \([\s\S]*?\n {4}\),/, "")
-      .replace(/, \(\(a\.portfolio_public[\s\S]*?\) IS TRUE AS shared FROM totals h/, " FROM totals h")
-      .replaceAll(" AND (sw.entity_kind='wallet' OR shared))", ")")
-      .replaceAll(" AND (sw.entity_kind='wallet' OR s.shared))", ")")
+      .replace(", (a.portfolio_public AND n.named_from_ms <= h.first_ms) IS TRUE AS linked FROM totals h", " FROM totals h")
+      .replaceAll(/'ownTag',EXISTS \([^)]*\),/g, "")
       .replace("actors AS MATERIALIZED (SELECT wallet AS actor FROM smart_wallets)", "actors AS MATERIALIZED (SELECT DISTINCT actor FROM social_smart_positions WHERE sells > 0)")
-      .replace("ORDER BY (SELECT min(sw.realized_rank) FROM smart_wallets sw WHERE sw.wallet=actor), actor", `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`)
-      .replace("WHERE EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=t.actor)", "WHERE s.net > 0")
-      .replaceAll("EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=t.actor)", "coalesce(s.net>0,false)")
-      .replaceAll("EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=s.actor)", "coalesce(s.net>0,false)")
-      .replaceAll("EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=actor)", "coalesce(net>0,false)");
+      .replace(`WHERE ${lookup("actor", "linked")} ORDER BY (SELECT min(sw.realized_rank) FROM smart_wallets sw WHERE sw.wallet=actor AND (sw.entity_kind='wallet' OR linked)), actor`,
+        `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`)
+      .replace(`WHERE ${lookup("t.actor", "s.linked")}`, "WHERE s.net > 0")
+      .replaceAll(lookup("t.actor", "s.linked"), "coalesce(s.net>0,false)")
+      .replaceAll(lookup("s.actor", "s.linked"), "coalesce(s.net>0,false)")
+      .replaceAll(lookup("actor", "linked"), "coalesce(net>0,false)");
     assert.equal(restored, worker, query);
   }
   // The leaderboard's list on blast-infra's ranking is its Smart Money wallets, by rank, with no other cut.

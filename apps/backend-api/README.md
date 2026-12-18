@@ -547,23 +547,33 @@ than `1`, `true`, `0` or `false` stops boot.
 
 | Variable | On (`1`) |
 | --- | --- |
-| `BLAST_HOME_TRADERS_INFRA_RANK` | `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by `total_rank`, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's; holdings stay the stored rows'. Home's pro traders and Blast mode's Top traders filter (the board's first ten) follow it. |
-| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills, the chart filter and the `levels` Smart Money group) is blast-infra's own label, `account_pnl_rank_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. While the label columns are absent, our copy of infra's rule applies (`realized_rank <= 10` with positive realized USD: `SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). Trades, figures and visibility stay the worker's. |
+| `BLAST_HOME_TRADERS_INFRA_RANK` | `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by the PnL shown, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's, incomplete books included. Without a usable infra figure (null, or 0 on an incomplete book) they are the stored row's; with neither, the account is not listed. Holdings stay the stored rows'. Home's pro traders and Blast mode's Top traders filter (the board's first ten) follow it. |
+| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills, the chart filter and the `levels` Smart Money group) is blast-infra's own label, `account_pnl_rank_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. While the label cannot be read, our copy of infra's rule applies (`realized_rank <= 10` with positive realized USD: `SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). Trades, figures and visibility stay the worker's. |
 
 Each page says which Smart Money rule it applied: `smartRule` is `{ "basis": "net", "cutoff": 50 }` on the
 worker's leaderboard read (the best 50 by positive net), `{ "basis": "net", "cutoff": null }` on its other
 reads (any positive net), or infra's stamp (today `{ "basis": "realized", "cutoff": 10 }`) on every read on
 infra's ranking. Read the rule from there rather than hard-coding it.
 
-While a view is missing, unreadable or empty (for the board: no listed account), each surface serves today's
-answer. A process checks this every 30 s, and a failed check counts as unavailable until the next one. A read
-that finds the views gone falls back for that request and, for that surface only, until the next check.
-The board never searches by wallet address. In `?wallet=` reads, an account's wallet carries infra's tag
-only when its link is shared; a wallet ranked on its own carries its own. Watch `social.account_pnl_rank`:
+While a view is missing, unreadable or empty (for the board: no listed account with a figure), each surface
+serves today's answer. Each surface checks this every 30 s per process, and a failed check counts as
+unavailable until the next one. Any failed read, whatever the error, also falls back for that request and,
+for that surface only, until the next check.
+
+Nobody is dropped from the board: each check counts the accounts the stored ranking has and infra has no
+listed row for. More than 5 (or 1%, if that is more) take the board back to the stored ranking at once. Fewer
+are tolerated for 2 minutes, the lag of infra's refresh for a new account. Once the board has left, it returns
+only when a check finds none missing.
+
+The board never searches by wallet address. An account's wallet carries infra's tag only while its link to the
+account is public; a wallet ranked on its own carries its own. Watch `social.account_pnl_rank`:
 
 - `surface` (`board`, `smart_money`) and `outcome`: `infra` (with `age_ms`, how far infra's latest market cut
-  is behind), `fallback` (with `reason`: `view_missing`, `no_privilege`, `empty`, `read_failed`), or `stale`.
-  Smart Money on infra's ranking without its label columns reports `outcome=infra`, `reason=rule_columns_missing`.
+  is behind), `fallback` (with `reason`: `view_missing`, `no_privilege`, `empty`, `partial`, `read_failed`),
+  or `stale`. The board adds `missing`, how many accounts infra has no row for. A failed read adds `cause`, its
+  SQLSTATE or error name.
+- Smart Money on our copy of infra's rule reports `outcome=infra` with `reason`: `rule_columns_missing`,
+  `rule_stamp_unusable` (infra's stamp is not one realized rule on every row) or `label_read_failed`.
 - `outcome=stale` means infra's ranking is more than 5 minutes behind. Its last figures are still served, and
   the same line is written at warn level. It repeats about every 30 s per process and surface while the
   ranking stays behind, so deduplicate it in the alert. Alert on any `stale`, and on `fallback` while a switch is on.

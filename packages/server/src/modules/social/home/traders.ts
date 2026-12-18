@@ -25,7 +25,7 @@ import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
 import { readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
-import { accountPnlRankAvailable, accountPnlRankReadFailed, isAccountPnlRankUnavailable } from "@blast/server/modules/social/home/account-pnl-rank.ts";
+import { accountPnlRankReadFailed, boardInfraFallback, isAccountPnlRankFailure } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 
 /**
  * The traders read's context: the page's, plus the accounts' visibility (the
@@ -259,10 +259,25 @@ type ReadStep = ReturnType<typeof readSteps>;
 /** Where a ranked board reads its page and its accounts in profit. */
 type RankingReads = Readonly<{
   page: (db: ReadableDatabase, query: HomeTradersQuery) => Promise<RankedTradersPage>;
-  profitable: (db: ReadableDatabase, limit: number) => Promise<readonly string[]>;
+  profitable: (db: ReadableDatabase, limit: number, nowMs: number) => Promise<readonly string[]>;
 }>;
 const STORED_RANKING: RankingReads = { page: readRankedTraders, profitable: readProfitableTraders };
-const INFRA_RANKING: RankingReads = { page: readInfraRankedTraders, profitable: readInfraProfitableTraders };
+const INFRA_RANKING: RankingReads = { page: readInfraRankedTraders, profitable: readInfraProTraders };
+
+/**
+ * The pro traders of a board served from blast-infra's ranking. This read comes after the page's, so it
+ * falls back on its own: a failure takes the board off the ranking too, and the stored ranking's accounts
+ * in profit are used once that ranking is ready (none before, which leaves the held set as it is).
+ */
+export async function readInfraProTraders(db: ReadableDatabase, limit: number, nowMs: number): Promise<readonly string[]> {
+  try {
+    return await readInfraProfitableTraders(db, limit);
+  } catch (error) {
+    if (!isAccountPnlRankFailure(error)) throw error;
+    accountPnlRankReadFailed("board", error, nowMs);
+    return (await traderRankingReady(db, nowMs)) ? readProfitableTraders(db, limit) : [];
+  }
+}
 
 /** A page of an all-time ranking (stored, or blast-infra's), each row with its fresh identity and the figure's time. */
 async function selectRankedTraders(reads: RankingReads, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
@@ -270,7 +285,7 @@ async function selectRankedTraders(reads: RankingReads, window: HomeV1Window, co
   // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
   // board's default view only, and read only when the day's set is due.
   if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
-    void noteLeaderboard(() => reads.profitable(context.portfolios.db, PRO_TRADERS), context.nowMs);
+    void noteLeaderboard(() => reads.profitable(context.portfolios.db, PRO_TRADERS, context.nowMs), context.nowMs);
   }
   const ids = ranked.rows.map((row) => row.account_id);
   const people = ids.length ? await step("people", () => readPeople(context.portfolios.db, ids)) : { identities: new Map(), followers: new Map() };
@@ -389,26 +404,26 @@ type TradersSelection = Readonly<{ selected: readonly HomeTrader[]; accountByKey
 type TradersSource = "infra" | "stored" | "live";
 
 /**
- * blast-infra's ranking when the switch is on (`BLAST_HOME_TRADERS_INFRA_RANK`) and its view is readable
- * and filled; else the stored ranking once it has its first figures (`traderRankingReady`); else live.
+ * blast-infra's ranking when the switch is on (`BLAST_HOME_TRADERS_INFRA_RANK`) and it covers the board
+ * (`boardInfraFallback`); else the stored ranking once it has its first figures (`traderRankingReady`); else live.
  * With the switch off this is exactly the stored-or-live choice, and blast-infra's views are never read.
  */
 async function tradersSource(context: HomeTradersContext, step: ReadStep): Promise<TradersSource> {
-  if (context.infraRank === true && (await step("source", () => accountPnlRankAvailable(context.portfolios.db, "board", context.nowMs))) === null) return "infra";
+  if (context.infraRank === true && (await step("source", () => boardInfraFallback(context.portfolios.db, context.nowMs))) === null) return "infra";
   return (await step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs))) ? "stored" : "live";
 }
 
 /**
- * The page from its source. A read of blast-infra's ranking that finds the view gone, unreadable or
- * changed (`isAccountPnlRankUnavailable`) serves this request from the web's own ranking instead, and
- * keeps the board there until the next probe.
+ * The page from its source. Any failure on blast-infra's ranking (`isAccountPnlRankFailure`) serves this
+ * request from the web's own ranking instead, and keeps the board there until the next probe. If that
+ * fails too, its error is the request's.
  */
 async function selectTraders(source: TradersSource, db: ReadableDatabase, window: HomeV1Window, span: ReturnType<typeof homeSpan>, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   if (source === "infra") {
     try {
       return await selectRankedTraders(INFRA_RANKING, window, context, query, step);
     } catch (error) {
-      if (!isAccountPnlRankUnavailable(error)) throw error;
+      if (!isAccountPnlRankFailure(error)) throw error;
       accountPnlRankReadFailed("board", error, context.nowMs);
       const stored = await step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs));
       return selectTraders(stored ? "stored" : "live", db, window, span, context, query, step);

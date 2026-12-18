@@ -170,13 +170,14 @@ export type RuntimeConfig = Readonly<{
   homeNetFromSides: boolean;
   /**
    * `BLAST_HOME_TRADERS_INFRA_RANK`, off unless `1` or `true`: the Home PnL board (and Home's pro traders) rank
-   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing or empty the board keeps its
-   * stored ranking (`social_trader_pnl`).
+   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing, empty, failing or
+   * without accounts the stored ranking (`social_trader_pnl`) has, the board keeps that one.
    */
   homeTradersInfraRank: boolean;
   /**
-   * `BLAST_SMART_MONEY_INFRA_RANK`, off unless `1` or `true`: Smart Money's `smart` is blast-infra's realized
-   * rank (`SMART_MONEY_RANK_CUTOFF`) instead of the worker's positive net. Missing views keep the worker's rule.
+   * `BLAST_SMART_MONEY_INFRA_RANK`, off unless `1` or `true`: Smart Money's `smart` is blast-infra's own label
+   * instead of the worker's positive net. While the label cannot be read, our copy of its rule applies
+   * (`SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`); while the ranking cannot, the worker's does.
    */
   smartMoneyInfraRank: boolean;
   /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */

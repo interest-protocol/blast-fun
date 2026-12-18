@@ -46,9 +46,9 @@ import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
-import { createTraderPnlRefresher, readInfraProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
-import { resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
+import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
+import { createTraderPnlRefresher, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -1808,7 +1808,7 @@ test("Traders, blast-infra's ranking switched on but its view absent: the stored
       [{ surface: "board", outcome: "fallback", reason: "view_missing" }]);
   }));
 
-test("Traders on blast-infra's ranking: listed accounts ranked among themselves by total, ties kept, searched and paged; holdings from the stored rows; a dropped view falls back", { skip }, (t) =>
+test("Traders on blast-infra's ranking: listed accounts ranked among themselves by the figure shown, ties kept, searched and paged; holdings from the stored rows; a dropped view falls back", { skip }, (t) =>
   withFixture(async ({ admin, traders, tradersInfra, web, now }) => {
     const { metrics, warnings } = captureRankMetrics(t);
     await storeFixtureRanking(admin, now);
@@ -1868,7 +1868,7 @@ test("Traders on blast-infra's ranking: listed accounts ranked among themselves 
     // The switched-off route still serves the stored ranking.
     const stored = await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10");
     assert.notDeepEqual(keysOf(stored.traders), keysOf(closed.traders));
-    assert.deepEqual(metrics().map(({ surface, outcome, age_ms }) => ({ surface, outcome, age_ms })), [{ surface: "board", outcome: "infra", age_ms: 45_000 }]);
+    assert.deepEqual(metrics().map(({ surface, outcome, age_ms, missing }) => ({ surface, outcome, age_ms, missing })), [{ surface: "board", outcome: "infra", age_ms: 45_000, missing: 4 }]);
     assert.deepEqual(warnings(), []);
 
     // A writer more than five minutes behind is still served, with the stale alert.
@@ -1901,8 +1901,127 @@ test("Traders on blast-infra's ranking: a view with no listed account yet keeps 
     assert.deepEqual(metrics().map(({ outcome, reason }) => ({ outcome, reason })), [{ outcome: "fallback", reason: "empty" }]);
   }));
 
+test("Traders on blast-infra's ranking: an account infra has no figure for keeps its stored one, or is left out, never shown as 0 or counted missing", { skip }, (t) =>
+  withFixture(async ({ admin, tradersInfra, web, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    const stored = now - HOUR;
+    const asOf = now - 45_000;
+    await storeFixtureRanking(admin, stored);
+    await createAccountPnlRank(admin);
+    const figure = (id: string, pnl: string) => admin.query("UPDATE social_trader_pnl SET pnl_usd = $2 WHERE account_id = $1", [id, pnl]);
+    await figure(A.jules, "75.25");
+    await figure(A.satoshi, "20.10");
+    await figure(A.solo, "-3.00");
+    // Priced by neither side: the stored ranking has no figure for these two.
+    await admin.query("UPDATE social_trader_pnl SET state = 'pending', pnl_usd = NULL, computed_ms = NULL WHERE account_id = ANY($1::uuid[])", [[A.cy, A.ben]]);
+    const row = { as_of_ms: asOf };
+    await seedAccountPnlRank(admin, [
+      { ...row, entity: A.maya, realized_usd: "50", complete: false },
+      // A figure without a rank is still ranked here.
+      { ...row, entity: A.leo, realized_usd: "60.004", unranked: true },
+      { ...row, entity: A.jules, realized_usd: "0", complete: false },
+      { ...row, entity: A.satoshi, realized_usd: null, complete: false },
+      { ...row, entity: A.cy, realized_usd: "0", complete: false },
+      { ...row, entity: A.ben, realized_usd: null, complete: false },
+      // A complete book's 0 is a real one.
+      { ...row, entity: A.late, realized_usd: "0" },
+      { ...row, entity: A.solo, realized_usd: null },
+    ]);
+    const page = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(page.traders.map((trader) => [trader.key, trader.rank, trader.portfolio.pnl_usd, trader.pnl_as_of_ms]), [
+      ["c:jules", 1, "75.25", stored],
+      ["c:leo", 2, "60.00", asOf],
+      ["c:maya", 3, "50.00", asOf],
+      ["c:satoshi", 4, "20.10", stored],
+      ["c:late", 5, "0.00", asOf],
+      ["c:solo", 6, "-3.00", stored],
+    ]);
+    assert.deepEqual([page.total, page.global_total], [6, 6]);
+    const paged = await ok<HomeTradersPage>(await tradersInfra("?limit=2&page=2"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([keysOf(paged.traders), paged.global_total], [["c:maya", "c:satoshi"], 6]);
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?search=@ben"), "home-traders-page", "public, s-maxage=10")).total, 0);
+    assert.deepEqual(await readInfraProfitableTraders(web, 1_000), [A.jules, A.leo, A.maya, A.satoshi]);
+    assert.deepEqual(metrics().map(({ outcome, reason, missing }) => ({ outcome, reason, missing })), [{ outcome: "infra", reason: undefined, missing: 0 }]);
+    // Listed rows with no figure on either side are no board: the stored or live read serves.
+    await admin.query("DELETE FROM social_trader_pnl");
+    await seedAccountPnlRank(admin, [{ ...row, entity: A.maya, realized_usd: null, complete: false }]);
+    resetAccountPnlRankProbe();
+    assert.equal(await boardInfraFallback(web, now), "empty");
+  }));
+
+test("Traders on blast-infra's ranking: nobody on the stored board is dropped; it serves while infra misses them", { skip }, (t) => {
+  let elapsed = 0;
+  return withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    const everyone = [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo];
+    const seed = (ids: readonly string[]) => seedAccountPnlRank(admin, ids.map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    const read = async (route: typeof traders) => ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    const last = () => { const { outcome, reason, missing } = metrics().at(-1)!; return [outcome, reason, missing]; };
+    const onStored = async () => assert.deepEqual(withoutLag(await read(tradersInfra)), withoutLag(await read(traders)));
+    // Seven of the eight missing, past the floor: the stored board at once, with everyone on it.
+    await seed([A.maya]);
+    await onStored();
+    assert.equal((await read(tradersInfra)).global_total, 8);
+    assert.deepEqual(last(), ["fallback", "partial", 7]);
+    // One still missing: no flip back.
+    await seed(everyone.slice(1));
+    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    await onStored();
+    assert.deepEqual(last(), ["fallback", "partial", 1]);
+    await seed(everyone);
+    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    assert.deepEqual([(await read(tradersInfra)).traders[0]!.key, last()], ["c:solo", ["infra", undefined, 0]]);
+    // One newly missing: tolerated for the two minutes a new account may take, then the stored board.
+    await seed(everyone.slice(1));
+    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    assert.deepEqual([(await read(tradersInfra)).global_total, last()], [7, ["infra", undefined, 1]]);
+    elapsed += ACCOUNT_PNL_RANK_PARTIAL_MS;
+    await onStored();
+    assert.deepEqual(last(), ["fallback", "partial", 1]);
+  }, { elapsedMs: () => elapsed });
+});
+
+test("Traders on blast-infra's ranking: a read that fails for any reason serves the stored ranking, and so do the pro traders", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, web, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    const seed = () => seedAccountPnlRank(admin, [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo].map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    await seed();
+    const last = () => { const { outcome, reason, cause } = metrics().at(-1)!; return [outcome, reason, cause]; };
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")).traders[0]!.key, "c:solo");
+    // Under the cached probe the figure turns to text: an operator the board's SQL has no function for.
+    await admin.query("DROP VIEW chain_read_v1.account_pnl_rank_wallets, chain_read_v1.account_pnl_rank");
+    await admin.query(`CREATE VIEW chain_read_v1.account_pnl_rank AS SELECT entity, entity_kind, listed, total_usd::text AS total_usd, complete, as_of_ms FROM blast_infra_fixture.account_pnl_ranks;
+      GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web`);
+    const profitable = await readInfraProTraders(web, 1_000, now);
+    assert.deepEqual([profitable, last()], [await readProfitableTraders(web, 1_000), ["fallback", "read_failed", "42883"]]);
+    assert.ok(profitable.length > 0);
+    assert.equal(await boardInfraFallback(web, now), "read_failed", "the board leaves with them");
+    resetAccountPnlRankProbe();
+    const stored = withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10"));
+    assert.deepEqual(withoutLag(await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")), stored, "the probe fails");
+    assert.deepEqual(last(), ["fallback", "read_failed", "42883"]);
+
+    // The same after a probe that passed: the page's own read fails.
+    const broken = (code: string): ReadableDatabase => ({
+      read: (sql, values, rowMode) => (sql.includes("AS ranked") && sql.includes("account_pnl_rank")
+        ? Promise.reject(new Error("query failed", { cause: Object.assign(new Error("database"), { code }) })) : web.read(sql, values, rowMode)),
+    });
+    await dropAccountPnlRank(admin);
+    await createAccountPnlRank(admin);
+    await seed();
+    for (const code of ["57014", "42804"]) {
+      resetAccountPnlRankProbe();
+      const answer = await readHomeTraders(web, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank: true, portfolios: { db: broken(code), wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 });
+      assert.deepEqual([keysOf(answer.traders), last()], [keysOf(stored.traders), ["fallback", "read_failed", code]]);
+    }
+  }));
+
 test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone wallets serve pages and searches inside the latency budget", { skip }, () =>
-  withFixture(async ({ admin, tradersInfra, now }) => {
+  withFixture(async ({ admin, tradersInfra, web, now }) => {
     const count = 5_000;
     await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
       SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'did:privy:load' || n, 'load' || n, 'Load ' || n, 'x-load' || n, 'xload' || n,
@@ -1919,6 +2038,12 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
         SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0')) AS entity, 'account' AS kind, (n - $1::int / 2)::numeric AS figure FROM generate_series(1, $1::int) n
         UNION ALL SELECT '0x' || lpad(to_hex(2000000 + n), 64, '0'), 'wallet', (n % 7000 - 3500)::numeric FROM generate_series(1, 20000) n
       ) e`, [count, now]);
+    // Everyone stored too, so the probe compares two full rankings.
+    await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'ranked', n, '10.00', '[]', 0, '', $2::bigint, $2::bigint FROM generate_series(1, $1::int) n`, [count, now]);
+    const probeStart = performance.now();
+    assert.equal(await boardInfraFallback(web, now), null);
+    const probeMs = performance.now() - probeStart;
     const timings: number[] = [];
     const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77"];
     let first: HomeTradersPage | undefined;
@@ -1935,7 +2060,7 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
     const sorted = [...timings].sort((a, b) => a - b);
     const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
     const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
-    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms (route, local disposable PostgreSQL)`);
+    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms; one probe ${probeMs.toFixed(1)}ms (route, local disposable PostgreSQL)`);
     assert.ok(p95 < 500, `p95 ${p95}ms`);
   }));
 
