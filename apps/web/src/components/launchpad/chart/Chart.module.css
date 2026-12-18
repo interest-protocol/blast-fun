@@ -477,13 +477,18 @@
 @container (width < 21rem) {
   .compactHead .compactTools[data-phone-tools] { gap: .25rem; }
 }
-/* The phone row holds the time (~110 px), currency (~80), Overlays and full screen (44) without scrolling, since a
-   scrolled-off Overlays is a hidden one. Under 400 px the word drops its icon and chevron (123 to 75 px measured);
-   under 336 px, a 320 px phone, only the icon fits, at 44 px, with its name kept for assistive tech. */
-@container (width < 25rem) {
-  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] :is([data-ui-leading], [data-ui-chevron]) { display: none; }
+/* The phone row holds the time, currency, full screen and Overlays without scrolling, since a scrolled-off Overlays is
+   a hidden one. Measured on dev with the phone's 18 px root: time 91, currency 84, full screen 44 and Overlays 138 px,
+   111 without its icon, 84 as the word alone, 44 as the icon. The container is the viewport less 18 px, so the word
+   and chevron show from a 390 px phone, the word alone at 360 and 375, and the icon alone, named for assistive tech,
+   at 320. In rem, because the controls scale with the root. */
+@container (width < 22.5rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: none; }
 }
-@container (width < 21rem) {
+@container (width < 20.25rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-chevron] { display: none; }
+}
+@container (width < 18.75rem) {
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: grid; }
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: none; }
