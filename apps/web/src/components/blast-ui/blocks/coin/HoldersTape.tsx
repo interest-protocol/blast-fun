@@ -22,16 +22,19 @@ import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ChevronIcon, ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
-export function HoldersTape({ symbol, tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
+export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
   symbol?: string;
   tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
+  /** The rule the leaderboard read tagged Smart Money by; absent is the original net-profit rule. */
+  smartRule?: SmartMoneyRule;
   decimals?: number;
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
@@ -85,7 +88,7 @@ export function HoldersTape({ symbol, tags, holders, decimals, theses, supply, s
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
         const open = expanded === row.key;
-        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} columns={columns} hidden={amountsHidden} observe={observe}
+        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} smartRule={smartRule} columns={columns} hidden={amountsHidden} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
           toggle={() => setExpanded(open ? null : row.key)} />;
       })}
@@ -102,8 +105,8 @@ function entryLabel(row: HolderRow) {
   return row.share && row.share + " of supply";
 }
 
-function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
-  symbol?: string; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
+function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
+  symbol?: string; smartRule?: SmartMoneyRule; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
   row: HolderRow; tags?: ReadonlyMap<HolderTag, HolderTagSeen>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
 }>) {
   const vested = useContext(VestedWallets);
@@ -117,7 +120,7 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
       </KitButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
-      <WalletTags tags={tags} locked={locked} />
+      <WalletTags tags={tags} smartRule={smartRule} locked={locked} />
       {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
         {entryLabel(row)}
       </span>}
@@ -141,10 +144,10 @@ function tradeDate(at?: number) {
   return at ? " · " + tradeDay.format(at) : "";
 }
 
-function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, HolderTagSeen>; locked: boolean }>) {
+function WalletTags({ tags, smartRule, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, HolderTagSeen>; smartRule?: SmartMoneyRule; locked: boolean }>) {
   const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><WalletConceptIcon concept="vested" /><span>Vested</span></span>;
   if (!tags?.size) return lock;
-  const described = [...tags].map(([key, seen]) => ({ key, at: seen.at, ...describeTag(key, seen.reasons) }));
+  const described = [...tags].map(([key, seen]) => ({ key, at: seen.at, ...describeTag(key, seen.reasons, smartRule) }));
   const label = [...described.map(tag => tag.name), ...(locked ? ["Vested"] : [])].join(", ");
   return <KitPopover>
     <KitPopoverTrigger className={styles.walletTags} openOnHover aria-label={label}>

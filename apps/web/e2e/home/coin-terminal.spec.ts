@@ -290,7 +290,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await smart.click();
   const tags = page.getByRole("dialog", { name: "Wallet tags" });
   await tags.waitFor();
-  assert.match(await tags.innerText(), /Smart Money[\s\S]*net realized profit/);
+  assert.match(await tags.innerText(), /Smart Money[\s\S]*Top 50 by net realized profit on Blast, in profit only/);
   await page.keyboard.press("Escape");
   assert.equal(await rows.getByRole("button", { name: "Smart Money" }).count(), 1);
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
