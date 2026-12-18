@@ -1,4 +1,7 @@
-import { recoverLaunchPayments, recoverSupersededPlans } from "@blast/server/modules/social/launch/runtime.ts";
+import {
+  recoverLaunchPayments,
+  recoverSupersededPlans,
+} from "@blast/server/modules/social/launch/runtime.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
