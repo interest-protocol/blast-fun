@@ -5,11 +5,11 @@ import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
 import { BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
-import { HistoryIcon } from "../../kit/icons-overlay.tsx";
+import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { profilePath, type currentProfileTool } from "../../nav.ts";
-import { GearIcon, MailIcon } from "./identity-actions.tsx";
+import { MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -40,7 +40,7 @@ const destinations = [
   ["Claims", "#claims", BoltIcon],
   ["Vesting", "#vesting", LockIcon],
   ["Invites", "#invites", MailIcon],
-  ["Settings", "#settings", GearIcon],
+  ["Settings", "#settings", SettingsIcon],
 ] as const;
 
 type MenuProps = Readonly<{

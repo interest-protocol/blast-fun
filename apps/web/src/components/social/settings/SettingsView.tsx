@@ -32,8 +32,8 @@ import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
- * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme, naming people on the tape), Notifications (eight switches, celebrations), Transactions, Privacy with its
- * footnote, Wallets and Account. Presentational:
+ * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme, naming people on the tape), Notifications (eight switches, celebrations), Transactions,
+ * Wallets and Account. Presentational:
  * the screen (`SettingsScreen`) owns the data and the saves, and the
  * development fixture renders the same view with the design's sample account.
  *
@@ -70,9 +70,6 @@ export type SettingsViewProps = Readonly<{
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onTransactionDelay(on: boolean): void;
-  onBlastConfirmation(on: boolean): void;
-  onPrivate(on: boolean): void;
-  onPublicPortfolio(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onLinkWallet(): void;
@@ -227,33 +224,6 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
   );
 }
 
-function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
-  const settings = props.settings;
-  const disabled = !props.callsign && props.mode !== "visitor";
-  return (
-    <Group id="settings-privacy" note={COPY.privacyNote} title="Privacy">
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.public_portfolio ?? false}
-        onChange={props.onPublicPortfolio}
-        sub={props.mode === "error" ? "Your portfolio visibility could not load." : settings?.public_portfolio ? COPY.publicPortfolio.on : COPY.publicPortfolio.off}
-        tall
-        title={COPY.publicPortfolio.title}
-      />
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.privacy === "private"}
-        onChange={props.onPrivate}
-        sub={props.mode === "error" ? "Your privacy preference could not load." : settings?.privacy === "private" ? COPY.private.on : COPY.private.off}
-        tall
-        title={COPY.private.title}
-      />
-    </Group>
-  );
-}
-
 function PhoneSoundSettings() {
   return <Group id="settings-feel" title="Feel">
     <div className={styles.row}>
@@ -276,8 +246,6 @@ export function SettingsView(input: SettingsViewProps) {
   if (visitor) props = {
     ...props,
     onNotification: props.onSignIn,
-    onPrivate: props.onSignIn,
-    onPublicPortfolio: props.onSignIn,
     onLinkWallet: props.onSignIn,
   };
 
@@ -326,7 +294,6 @@ export function SettingsView(input: SettingsViewProps) {
 
       <TransactionSettings props={props} busy={busy} />
 
-      <PrivacySettings busy={busy} props={props} />
 
       {mode === "error" ? (
         <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
@@ -382,14 +349,6 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
         {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
           <AccountOnly props={props}>
             {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
-          </AccountOnly>
-        )}
-      </div>
-      <div className={clsx(styles.row, styles.tall)}>
-        <Text sub={COPY.confirmTrades.sub} title={COPY.confirmTrades.title} />
-        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
-          <AccountOnly props={props}>
-            {(settings) => <Switch label={COPY.confirmTrades.title} on={settings.blast_mode_confirm_actions} onChange={props.onBlastConfirmation} busy={false} />}
           </AccountOnly>
         )}
       </div>

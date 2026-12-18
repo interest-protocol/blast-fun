@@ -21,8 +21,6 @@ const holdings: WalletHolding[] = [
 const examples: KitExample[] = [
   { id: "active-wallet-card", title: "Active wallet: value, 24h move and holdings", frame: "both", height: 320,
     render: () => <ExampleOwnerWallet actions={actions} address={ADDRESS} holdings={holdings} today={{ text: "+$0.41 (11.0%)", tone: "up" }} value="$3.82" /> },
-  { id: "active-wallet-card-private", title: "Active wallet: a private account hides the portfolio", frame: "both", height: 320,
-    render: () => <ExampleOwnerWallet actions={actions} address={ADDRESS} holdings={holdings} locked value="$3.82" /> },
   { id: "active-wallet-card-unpriced", title: "Active wallet: a coin without a price", frame: "both", height: 320,
     render: () => <ActiveWalletCard actions={actions} address={ADDRESS} approx holdings={holdings} value="$3.82" /> },
   { id: "active-wallet-card-loading", title: "Active wallet: balances still reading", frame: "both", height: 240,

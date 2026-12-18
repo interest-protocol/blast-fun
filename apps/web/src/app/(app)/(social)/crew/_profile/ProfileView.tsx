@@ -23,7 +23,6 @@ import { useAccountSwitchPending } from "#web/components/social/use-header-accou
 import { useShellMoney } from "#web/components/social/ShellDesktopHeader.tsx";
 import { useAccountRecord, usePeriodPnl, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";
 import { ProfileSkeleton } from "./ProfileSkeleton.tsx";
-import { settingsQuery } from "#web/components/social/queries.ts";
 import { SocialViewerProvider, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
@@ -44,15 +43,6 @@ function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
   const confirmed = edited && own ? { ...profile, ...edited } : profile;
   const shown = preview && own ? { ...confirmed, ...preview } : confirmed;
   return { confirmed, shown, setEdited, setPreview };
-}
-
-// Listen to confirmed Settings changes without fetching settings a second time.
-function useConfirmedVisibility(accountId?: string) {
-  const { getAccessToken } = useSocialViewer();
-  const settings = useQuery({ ...settingsQuery(getAccessToken ?? noToken, accountId), enabled: false }, useAppQueryClient());
-  if (!accountId || !settings.data) return;
-  const isPrivate = settings.data.privacy === "private";
-  return { private: isPrivate, portfolio_public: !isPrivate && settings.data.public_portfolio };
 }
 
 function useVisitorRecord(callsign: string, reading: boolean) {
@@ -87,11 +77,10 @@ export function ProfileView({
   }, [client, profile]);
   const account = useSocialAccount();
   const { own, pending } = useProfileOwnership(profile.callsign);
-  const visible = useConfirmedVisibility(own ? account.account?.account_id : undefined);
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
-  const publicData = useVisitorRecord(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
+  const publicData = useVisitorRecord(profile.callsign, !pending && !own);
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const Screen = own ? OwnerProfile : ProfileScreen;
@@ -116,7 +105,7 @@ export function ProfileView({
         nowMs={nowMs}
         onEdit={() => setEditing(true)}
         onShare={() => void shareProfile(profile.callsign, shown.display_name)}
-        profile={{ ...shown, ...visible }}
+        profile={shown}
         sheet={
           own ? (
             <EditProfileSheet
@@ -183,8 +172,7 @@ function VisitorPreview({ callsign, nowMs, exit }: Readonly<{ callsign: string; 
     retry: false,
   }, useAppQueryClient());
   const profile = identity.isSuccess ? identity.data : undefined;
-  const reading = !!profile?.portfolio_public && !profile.private;
-  const publicData = useVisitorRecord(callsign, reading);
+  const publicData = useVisitorRecord(callsign, !!profile);
   const hidden = useAmountsHidden();
   return <>
     <KitButton className={toolbar.action} size="sm" variant="line" onClick={exit}>Exit preview</KitButton>

@@ -30,7 +30,6 @@ import { WarmAccountSettingsContext } from "#web/components/social/settings/use-
 import type { PositionPortfolio } from "./ProfilePositions.tsx";
 import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
 import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
-import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
@@ -151,7 +150,6 @@ function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, pro
 
 function holdingsFor(profile: ProfileScreenProfile, data: ProfileScreenData, pnl: Loadable<SocialPnl>): ProfileHoldings | null {
   if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl: data.walletPnl ?? pnl, callsign: profile.callsign };
-  if (!profile.portfolio_public) return null;
   return { kind: "public", retry: data.retryPublic, hidden: data.hidden, name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
 }
 
@@ -174,20 +172,15 @@ export function ProfileScreen({
 }>) {
   const { own } = data;
   const name = personName(profile);
-  const closed = profile.private && !own;
   const tool = useProfileTool(own && !loading);
   const warm = use(WarmAccountSettingsContext);
   // `sheet` (the profile editor) arrives keyed by call sign too. Keys share this parent, so the
   // crew card carries its own prefix: a shared key left stale copies of the row on each tool switch.
   return (
     <ProfileBoard phoneMenu={own ? <ProfilePhoneMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null} busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
-      {!loading && !tool && !closed ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
+      {!loading && !tool ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
       {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={profile.callsign} address={data.ownerPortfolio?.address} /> : null}
-      {closed ? (
-        <PrivateNote />
-      ) : (
-        <ProfileOverview profile={profile} data={data} nowMs={nowMs} loading={loading} concealed={!!tool} />
-      )}
+      <ProfileOverview profile={profile} data={data} nowMs={nowMs} loading={loading} concealed={!!tool} />
       {sheet}
     </ProfileBoard>
   );
@@ -201,15 +194,14 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
   concealed: boolean;
 }>) {
   const { own, hidden = false, pnl = { status: "none" } } = data;
-  const recordAllowed = own || (!profile.private && profile.portfolio_public);
   return (
   <PnlCardDialog value={props => <CardSheet {...props} />}>
     <div hidden={concealed} className={styles.overview}>
-      {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+      <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} />
       {/* The owner's profile is their portfolio: History, Presales and Theses are pages in the profile menu, not tabs inside it. */}
       {own && !data.preview ? <OwnPortfolio holdings={loading ? null : holdingsFor(profile, data, pnl)} /> : <ProfileTabs
         callsign={profile.callsign}
-        trades={recordAllowed ? { pnl, shared: !profile.private && profile.portfolio_public, hidden } : undefined}
+        trades={{ pnl, shared: true, hidden }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}
         loading={loading}
@@ -248,13 +240,3 @@ function AccountCheck() {
   );
 }
 
-/** A private account: its actions never carry its name, so the page says so instead of showing nothing. */
-function PrivateNote() {
-  return (
-    <section className={clsx("k-card", styles.privateNote)}>
-      <span className={styles.ico}><LockIcon /></span>
-      <b>This account is private</b>
-      <span>Their actions don&apos;t appear on Blast.</span>
-    </section>
-  );
-}
