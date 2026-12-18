@@ -39,7 +39,7 @@ export function MonthlyReferrals({ months }: Readonly<{ months: readonly Referra
       </SkeletonRegion>
     );
   }
-  if (!months.length) return <EmptyState framed icon={<WalletIcon />} title="No referral payments yet">Your referral payments will be grouped by month.</EmptyState>;
+  if (!months.length) return <EmptyState framed icon={<WalletIcon />} title="No referral payments yet" />;
 
   return (
     <ul className={styles.months} role="list" aria-label="Monthly referral payments">

@@ -22,7 +22,7 @@ import styles from "./LinkedHolders.module.css";
  */
 
 function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
-  if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} />;
+  if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
   if (read.failed) {
     return <EmptyState role="alert" title="Possibly linked wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
   }
@@ -50,20 +50,26 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
 function CheckValue({ links }: Readonly<{ links: CoinLinks }>) {
   return <>
     <span className={styles.checkFigure}>{linkedFigure(links)}</span>
-    <span className={styles.checkDetail}>{linkedDetail(links)}</span>
-    <ChevronIcon className={styles.checkChevron} aria-hidden="true" />
+    {/* What it is and the chevron move under the figure together when the tile is narrow. */}
+    <span className={styles.checkMore}>
+      <span className={styles.checkDetail}>{linkedDetail(links)}</span>
+      <ChevronIcon className={styles.checkChevron} aria-hidden="true" />
+    </span>
   </>;
 }
 
-/** The Checks row: the largest group's share, a press away from the map. `rowRef` lets the screen read once it is in view. */
-export function LinkedCheckRow({ read, units, rowRef }: Readonly<{
-  read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>;
+/**
+ * The Checks row: the largest group's share, a press away from the map. `rowRef` lets the screen read
+ * once it is in view; `open` lets it look wallet names up only once the map is open.
+ */
+export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Readonly<{
+  read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>; open?: boolean; onOpenChange?: (open: boolean) => void;
 }>) {
   const links = read.links;
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
     <dt>Possibly linked</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
       : read.failed
         ? <BoardAction surface="plain" className={styles.trigger} onClick={read.retry}>Retry</BoardAction>
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
@@ -73,13 +79,17 @@ export function LinkedCheckRow({ read, units, rowRef }: Readonly<{
 export type HoldersView = "list" | "map";
 const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }] as const;
 
-/** The Holders tab with a List/Map switch. The list stays mounted under the map, so its scroll and open rows survive a look. */
+/**
+ * The Holders tab with a List/Map switch. The list stays mounted under the map, so its open rows
+ * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
+ * headline never scrolls away inside the card; the list's scroll position starts over after a look.
+ */
 export function HoldersMapSwitch({ view, onView, read, units, children }: Readonly<{
   view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
 }>) {
   return <>
     <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
-    {view === "map" ? <LinksBody read={read} units={units} /> : null}
+    {view === "map" ? <div data-holders-map=""><LinksBody read={read} units={units} /></div> : null}
     <div hidden={view === "map"}>{children}</div>
   </>;
 }

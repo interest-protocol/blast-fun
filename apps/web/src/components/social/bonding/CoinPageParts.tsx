@@ -402,7 +402,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
    * The possibly-linked read (`useCheckLinks`), whose band counts toward the verdict once it has a
    * figure. While it is in flight the verdict waits, so it never shows OK and then turns to Risk.
    */
-  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits }>;
+  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
 }>) {
   const { checks, verdict } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
@@ -421,7 +421,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
         <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
         {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
-      {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} />}
+      {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
       {coinType && <BuyerCheck coinType={coinType} />}
     </dl>
   </section>;

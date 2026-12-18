@@ -118,9 +118,9 @@ export function TradeStats({ scores }: Readonly<{ scores: readonly SmartMoneySco
   </div>;
 }
 
-/** Full lifetime figures from the PnL reader, never a sum of paginated sales. */
+/** Full lifetime figures from the PnL reader, never a sum of paginated sales. Each coin's card follows its own figures. */
 export function CoinResults({ pnl, callsign, own }: Readonly<{ pnl: SocialPnl; callsign: string; own: boolean }>) {
-  if (!pnl.history_complete || pnl.wallet_sync.status !== "ready") return null;
+  if (pnl.wallet_sync.status !== "ready") return null;
   const assets = pnl.assets.filter(asset => asset.basis_usd !== null && canCreatePnlCard(asset)).slice(0, 2);
   if (!assets.length) return null;
   return <section className={styles.results} aria-label="Results by coin">

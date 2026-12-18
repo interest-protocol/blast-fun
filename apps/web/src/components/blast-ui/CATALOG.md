@@ -766,6 +766,7 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-metric` | Selected range | both |
+| `coin-metric-compact` | Slim row under a chart | both |
 
 ### MoreButton
 
@@ -2523,6 +2524,7 @@ Keep the opener focused through the first code load.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `card-account` | Account card | both |
+| `card-account-skips` | Account card, total skips coins | both |
 | `card-coin` | Coin card | both |
 
 ### PnlReplayCard
@@ -2536,6 +2538,7 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 | `replay-trade-gain` | Trade replay, open in profit | both |
 | `replay-trade-loss` | Trade replay, closed at a loss | both |
 | `replay-portfolio-approx` | Portfolio replay, approximate total | both |
+| `replay-portfolio-skips` | Portfolio replay, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
 | `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 
@@ -2645,6 +2648,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | --- | --- | --- |
 | `profile-pnl-ranges` | Wallet periods and claim | both |
 | `profile-pnl-unpriced-coin` | A coin without a dollar value | both |
+| `profile-pnl-skips-card` | A total that skips a coin keeps its PnL card | both |
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-owner-loading` | Your record while it loads | both |
 | `profile-pnl-public` | Public record | both |
