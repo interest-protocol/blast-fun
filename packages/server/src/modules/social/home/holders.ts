@@ -420,8 +420,17 @@ export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amoun
 }
 
 /** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
+function deliveredClaim(fill: Pick<HolderFill, "kind" | "coin_amount">) {
+  return fill.kind === "presale_claim" && fill.coin_amount !== null && /^[1-9][0-9]*$/.test(fill.coin_amount);
+}
+
 function claimedTokens(fills: readonly HolderFill[]) {
-  return fills.some(fill => fill.kind === "presale_claim" && fill.coin_amount !== null && /^[1-9][0-9]*$/.test(fill.coin_amount));
+  return fills.some(deliveredClaim);
+}
+
+/** The rows that paid for what the holder holds: a refund-only claim, which acquired nothing, is none of them. */
+export function payingFills<F extends Pick<HolderFill, "kind" | "coin_amount">>(fills: readonly F[]): readonly F[] {
+  return fills.filter(fill => fill.kind !== "presale_claim" || deliveredClaim(fill));
 }
 
 /** The rows that paid for what the holder holds: commitments only when a claim delivered tokens. */
@@ -444,7 +453,7 @@ function boughtForNothing(fills: readonly HolderFill[]) {
 function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
   if (!context.buys) return {};
   if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
-    || boughtForNothing(fills) || acquiredBeforeNaming(row, fills, namedFrom, payingKinds(fills))) return UNKNOWN_BUYS;
+    || boughtForNothing(fills) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, payingKinds(fills))) return UNKNOWN_BUYS;
   const bought = coinBoughtUsd(book, key);
   return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
 }

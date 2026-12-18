@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingKinds, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, payingKinds, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -163,6 +163,8 @@ test("a commitment counts as paying only for a claim that delivered tokens", () 
   const fill = (kind: string, coin_amount: string | null) => ({ kind, coin_amount }) as Parameters<typeof payingKinds>[0][number];
   assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "0"), fill("trade_buy", "5")]), ["trade_buy", "presale_claim"]);
   assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "25")]), ["trade_buy", "presale_claim", "presale_commit"]);
+  // A refund-only claim acquired nothing, so its time never decides the naming check.
+  assert.deepEqual(payingFills([fill("presale_claim", "0"), fill("presale_claim", null), fill("trade_buy", "5"), fill("presale_claim", "25")]).map(f => f.coin_amount), ["5", "25"]);
 });
 
 test("the first buy is the earliest buy or claim that delivered tokens", () => {
