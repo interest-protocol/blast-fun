@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 
@@ -8,12 +9,14 @@ import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
 import { dockVerdict, judgedChecks } from "./coin-risk.ts";
 
 /**
- * The Checks card's possibly-linked-wallets read and the ref for its row: the read starts once that
- * row is in view, so a visitor who never scrolls to it costs no request.
+ * The Checks card's possibly-linked-wallets read, the ref for its row and its map's open state: the
+ * read starts once that row is in view, so a visitor who never scrolls to it costs no request, and
+ * wallet names are looked up only once the map is open.
  */
-export function useCheckLinks(coinType: string, expected: ExpectedDeployment | null) {
+export function useCheckLinks(coinType: string, expected: ExpectedDeployment | null, dev: string | null = null) {
   const [rowRef, visible] = useInView<HTMLDivElement>();
-  return { rowRef, read: useCoinLinks(coinType, expected, visible) };
+  const [open, onOpenChange] = useState(false);
+  return { rowRef, open, onOpenChange, read: useCoinLinks(coinType, expected, visible, dev, open) };
 }
 
 /**

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
-import { largestCluster, linkedDetail, linkedFigure, linkedHeadline, linkedState } from "./linked-holders.ts";
+import { largestCluster, linkedDetail, linkedFigure, linkedHeadline, linkedState, unlinkedLine } from "./linked-holders.ts";
 
 const SUPPLY = 1_000_000n;
 const cluster = (id: number, balance: bigint): HolderCluster => ({
-  id, members: [`0x${id}a`, `0x${id}b`], balance, shareBps: (balance * 10_000n) / SUPPLY,
+  id, members: [`0x${id}a`, `0x${id}b`], balance, shareBps: (balance * 10_000n) / SUPPLY, grade: "strong",
   boughtMeme: balance, boughtQuote: 1n, soldMeme: 0n, soldBps: 0n,
 });
 const links = (clusters: HolderCluster[]): CoinLinks => ({
@@ -35,4 +35,11 @@ test("no group says what was searched, never that nobody is linked", () => {
   assert.equal(linkedDetail(none), "top 200 holders");
   assert.equal(linkedHeadline(none), "No links found among the top 200 holders");
   assert.equal(linkedState(none), "ok");
+});
+
+test("the not-linked line sums balances, not floored shares, and is silent with no group", () => {
+  // 199 loose holders of 1 atom each floor to 0 bps apiece; together they are 19 bps of supply.
+  const one = links([cluster(0, 40_000n)]);
+  assert.equal(unlinkedLine({ ...one, liveSupply: 100_000n, holders: one.holders.slice(0, 199) }), "199 top holders not linked hold 0.19%");
+  assert.equal(unlinkedLine(links([])), null);
 });

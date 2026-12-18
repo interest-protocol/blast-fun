@@ -34,7 +34,8 @@ export type LinkedHolder = Readonly<{
   bundled: boolean;
 }>;
 
-export type LinkProof = Readonly<{ digest: string | null; checkpoint: number; txSlot: number }>;
+/** Where a link was seen. `timestampMs` is the checkpoint's time, when the engine sends it (optional, so it can be added without breaking this reader). */
+export type LinkProof = Readonly<{ digest: string | null; checkpoint: number; txSlot: number; timestampMs: number | null }>;
 
 export type HolderLink = Readonly<{
   kind: LinkKind;
@@ -52,6 +53,8 @@ export type HolderCluster = Readonly<{
   members: readonly string[];
   balance: bigint;
   shareBps: bigint;
+  /** How strongly its wallets are linked: "strong" today; "medium" and "weak" as the engine adds them. */
+  grade: string;
   boughtMeme: bigint;
   boughtQuote: bigint;
   soldMeme: bigint;
@@ -87,7 +90,7 @@ function list(value: unknown, field: string, max?: number): unknown[] {
 }
 
 function proof(value: unknown, field: string): LinkProof {
-  const body = contractObject(value, field, ["digest", "checkpoint", "tx_slot"]);
+  const body = contractObject(value, field, ["digest", "checkpoint", "tx_slot"], ["timestamp_ms"]);
   if (body.digest !== null && !matchesSchema(z.string().regex(DIGEST), body.digest)) {
     throw new ContractViolation(`${field}.digest`, "must be a transaction digest or null");
   }
@@ -95,6 +98,7 @@ function proof(value: unknown, field: string): LinkProof {
     digest: body.digest as string | null,
     checkpoint: parseCount(body.checkpoint, `${field}.checkpoint`),
     txSlot: parseCount(body.tx_slot, `${field}.tx_slot`),
+    timestampMs: body.timestamp_ms === undefined ? null : parseCount(body.timestamp_ms, `${field}.timestamp_ms`),
   };
 }
 
@@ -146,6 +150,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
       members,
       balance,
       shareBps,
+      grade: row.grade,
       boughtMeme: parseAtomic(row.bought_meme, `${field}.bought_meme`),
       boughtQuote: parseAtomic(row.bought_quote, `${field}.bought_quote`),
       soldMeme: parseAtomic(row.sold_meme, `${field}.sold_meme`),
