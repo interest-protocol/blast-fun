@@ -139,11 +139,14 @@ test("an unpriced coin cannot swap into SUI, and the gas check uses the shaved e
   const deep = { symbol: "DEEP", decimals: 6, price: null };
   assert.equal(swapOrderProblem("dca", market, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), "No price for DEEP; pay with another coin.");
   const usdcMarket = { ...market, quoteType: "0x" + "c".repeat(64) + "::usdc::USDC", quoteSymbol: "USDC", quoteDecimals: 6, quoteUsd: 1 };
-  assert.equal(swapOrderProblem("limit", usdcMarket, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), null, "another quote coin: the order checks what arrived");
+  assert.equal(swapOrderProblem("limit", usdcMarket, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), "No price for DEEP; pay with another coin.", "a limit order cannot check its minimum");
+  assert.equal(swapOrderProblem("dca", usdcMarket, { amount: 5_000_000n, pay: deep, keeper: 50_000_000n, feeBps: 30 }), null, "an unpriced DCA into another quote coin has nothing to check");
   // 0.0449 USDC brings about 0.0802 SUI, enough for 0.08 SUI gas only before slippage and fee.
   const usdc = { symbol: "USDC", decimals: 6, price: 1 };
   assert.equal(swapGasProblem(market, swapEstimate(44_900n, usdc, market), 50_000_000n), null);
-  assert.match(swapOrderProblem("dca", market, { amount: 44_900n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }) ?? "", /^The swap brings about .*\sSUI, and the order keeps 0\.08\sSUI for gas/);
+  // Shaved, it rounds to the same 0.08 SUI as the gas: the words never print two equal figures as a shortfall.
+  assert.match(swapOrderProblem("dca", market, { amount: 44_900n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }) ?? "", /^The swap brings no more than the 0\.08\sSUI the order keeps for gas \(/);
+  assert.match(swapOrderProblem("dca", market, { amount: 20_000n, pay: usdc, keeper: 50_000_000n, feeBps: 30 }) ?? "", /^The swap brings about 0\.0\d+\sSUI, and the order keeps 0\.08\sSUI for gas/);
   assert.equal(swapFloor(1_000_000n, usdc, market, 0), (swapEstimate(1_000_000n, usdc, market)! * 9_900n) / 10_000n, "without Blast's fee, only slippage comes off");
 });
 

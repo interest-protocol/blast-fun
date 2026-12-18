@@ -157,7 +157,10 @@ export function swapGasProblem(market: Pick<OrderMarket, "quoteType" | "quoteSym
   const gas = keeper + ORDER_NETWORK_FEE_ATOMS;
   if (estimate > gas) return null;
   const sui = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
-  return `The swap brings about ${sui(estimate)}, and the order keeps ${sui(gas)} for gas (${sui(keeper)} keeper, ${sui(ORDER_NETWORK_FEE_ATOMS)} network fee). Pay more.`;
+  const split = `(${sui(keeper)} keeper, ${sui(ORDER_NETWORK_FEE_ATOMS)} network fee)`;
+  // Rounded, the two figures can print alike; then say what is true without a second, equal number.
+  if (sui(estimate) === sui(gas)) return `The swap brings no more than the ${sui(gas)} the order keeps for gas ${split}. Pay more.`;
+  return `The swap brings about ${sui(estimate)}, and the order keeps ${sui(gas)} for gas ${split}. Pay more.`;
 }
 
 const centsDown = (usd: number) => `$${(Math.floor(usd * 100) / 100).toFixed(2)}`;
@@ -166,8 +169,8 @@ const centsDown = (usd: number) => `$${(Math.floor(usd * 100) / 100).toFixed(2)}
  * Before swapping into the quote coin, so the swap never lands in an order that cannot be placed:
  * the least the swap brings (`swapFloor`: slippage and Blast's fee off) must cover SUI's gas and,
  * for a limit order, leave the dollar minimum for the order itself. Swapping into SUI needs the paid
- * coin's price to know that. Null when it fits, or when another quote coin cannot be priced (the
- * order then checks what arrived).
+ * coin's price to know that, and so does a limit order's minimum. Null when it fits, or for an
+ * unpriced DCA into another quote coin (no gas and no minimum to check).
  */
 export function swapOrderProblem(
   mode: "limit" | "dca",
@@ -175,7 +178,8 @@ export function swapOrderProblem(
   swap: Readonly<{ amount: bigint; pay: Readonly<{ symbol: string; decimals: number; price?: number | null }>; keeper: bigint; feeBps: number }>,
 ): string | null {
   const floor = swapFloor(swap.amount, swap.pay, market, swap.feeBps);
-  if (floor === null) return paysSui(market) ? `No price for ${swap.pay.symbol}; pay with another coin.` : null;
+  // Unpriced, the swap's size is unknown: a SUI order cannot check its gas, nor a limit order its minimum.
+  if (floor === null) return paysSui(market) || mode === "limit" ? `No price for ${swap.pay.symbol}; pay with another coin.` : null;
   const gas = swapGasProblem(market, floor, swap.keeper);
   if (gas || mode !== "limit") return gas;
   const usd = spendUsd(market, "buy", swappedOrderAmount(market, floor, swap.keeper));
