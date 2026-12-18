@@ -36,7 +36,6 @@ function view(props: Partial<SettingsViewProps> = {}): string {
       onCelebrate={noop}
       buyAlerts
       onBuyAlerts={noop}
-      onCopy={noop}
       onExplorer={noop}
       onLinkWallet={noop}
       onLogOut={noop}
@@ -89,8 +88,10 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.match(wallets, /0x88e1d0a4…35c907af/);
   assert.match(wallets, /Created Oct 1/);
   assert.match(wallets, /Linked Oct 2/);
-  assert.match(wallets, /aria-label="Copy Blast wallet address"/);
-  assert.match(wallets, /aria-label="Copy Slush address"/);
+  // One copy control per address: the short address itself (hover shows it in full).
+  assert.match(wallets, /aria-label="Copy full Blast wallet address: 0x3f9a8c21/);
+  assert.match(wallets, /aria-label="Copy full Slush address: 0x88e1d0a4/);
+  assert.doesNotMatch(wallets, /aria-label="Copy (Blast wallet|Slush) address"/);
   assert.match(wallets, /<b>Link a Sui wallet<\/b>/);
   assert.doesNotMatch(html, /Welcome tour/);
   // The board's "Log out", in red; the account it signs out stays in its accessible name.
@@ -132,7 +133,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
 test("persisted settings appear independently of wallet balances, and known wallets are available during the Settings read", () => {
   const accountKnown = view({ mode: "loading", settings: null, accountReady: true });
   assert.doesNotMatch(accountKnown, /aria-label="Confirm Blast mode trades"/);
-  assert.match(accountKnown, /aria-label="Copy Blast wallet address"/);
+  assert.match(accountKnown, /aria-label="Copy full Blast wallet address/);
   assert.match(accountKnown, /aria-label="Log out @kaimoreno"[^>]*type="button"/);
   assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
 
