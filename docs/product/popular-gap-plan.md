@@ -33,7 +33,7 @@ Effort is engineering days, estimated from the code read.
 | 7 | Airdrop tool | Exists, partial | `/airdrop` already batches (500 per transaction), simulates gas and resumes. Missing: coin-page entry, SuiNS, holder lists, pro-rata, minimum holding. | 3–5 | Full holder export | Medium (money path) |
 | 8 | PnL detail | Partly exists | Realised profit per sale exists on profiles. No PnL time series. Trade cap is blank when the feed lacks supply. | 3–4 | — | Low |
 | 9 | Orders and alerts | Partly exists | Limit, DCA (≥ 1 h) and stop loss via Aftermath. No trailing stop. Telegram posts only to fixed chats. | 2–6 | Aftermath limits | Medium |
-| 10 | Dashboard | Confirmed in code | No risk chip on lane rows; Trending mixes in DEX coins (`tracked_pool_only`) that hit every score cap; placeholders wait for the HTTP page after the rank socket orders rows. | 2–4 | — | Low |
+| 10 | Dashboard | Confirmed in code | No risk chip or small 24h chart on Launches lane rows. Trending is out of scope (being removed). | 1–2 | — | Low |
 
 ## Releases
 
@@ -174,9 +174,9 @@ items 8–10.
 - **9, orders and alerts:** add 15 m and 5 m DCA intervals if Aftermath accepts them; a trailing stop
   needs a keeper, which Aftermath doesn't offer; per-coin Telegram buy alerts as one more route in
   the existing worker.
-- **10, dashboard:** a Top 10 and Dev risk chip on lane rows from existing stats; a memes-only
-  Trending default that drops `tracked_pool_only`; carry price and cap in the rank socket's compact
-  coin so rows don't wait on the HTTP page.
+- **10, dashboard:** a Top 10 and Dev risk chip on Launches lane rows from existing stats, and the
+  small 24h chart on curve rows too (today only graduated rows draw one). Trending is out of scope:
+  it is being removed.
 
 ## Performance and cost
 
@@ -194,9 +194,5 @@ items 8–10.
 
 Settled: average buy and profit are public for every holder (no figure privacy).
 
-1. **Trending default.** Home's Trending tab ranks every coin Blast tracks, including ecosystem
-   coins such as DEEP, WAL and CETUS, which top the score on volume and holders. The three Launches
-   columns (New, Bonding, Graduated) already show only Blast launches. Recommended: Trending shows
-   Blast launches only by default, with a switch to include ecosystem coins.
-2. **Who builds the map's web side.** Recommended: a new session after Release 1's track B, since it
+1. **Who builds the map's web side.** Recommended: a new session after Release 1's track B, since it
    reuses the same holder naming rule.
