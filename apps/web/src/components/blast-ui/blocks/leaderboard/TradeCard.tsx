@@ -99,7 +99,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             fontFamily="monospace"
             fontSize="13"
           >
-            WALLET RANK #{p.rank.toString().padStart(2, "0")}
+            {p.rank > 0 && "RANK #" + p.rank.toString().padStart(2, "0")}
           </text>
           <svg
             x="228"
@@ -108,7 +108,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             height="134"
             transform="rotate(-6 307 130)"
           >
-            <Helmet rank={p.rank} />
+            <Helmet rank={p.rank || 4} />
           </svg>
           {logo && (
             <image

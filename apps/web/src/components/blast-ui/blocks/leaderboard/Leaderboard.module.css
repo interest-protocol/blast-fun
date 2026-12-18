@@ -225,6 +225,14 @@
   text-overflow: ellipsis;
 }
 .asOf {
+  display: block;
+  line-height: 1rem;
+  text-align: right;
+}
+.step .asOf {
+  text-align: center;
+}
+.keep {
   white-space: nowrap;
 }
 .top {

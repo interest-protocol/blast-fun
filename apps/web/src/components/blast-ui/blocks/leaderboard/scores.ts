@@ -49,7 +49,10 @@ export function shownHoldings(trader: HomeTrader): readonly HomeTraderHolding[] 
     : [];
 }
 
-/** A wallet score from the account's drill-down, ranked as its account. */
+/**
+ * A wallet score from the account's drill-down, ranked as its account (0 when
+ * the account has no rank, which the trade views leave out).
+ */
 export function walletPlayers(
   scores: readonly SmartMoneyScore[],
   rank: number,
@@ -63,24 +66,42 @@ export function walletPlayers(
     .sort((a, b) => b.sells - a.sells);
 }
 
-const STALE_PNL_MS = 15 * 60_000;
+export const STALE_PNL_MS = 15 * 60_000;
 /**
  * When a row's figure is more than 15 minutes older than the page, the time it
- * was computed ("14:05 UTC", with the day when it is not the page's day).
+ * was computed: "14:05 UTC", with the day when it is not the page's day and
+ * the year when it is not the page's year.
  */
-export function pnlAsOf(asOfMs: number | undefined, clockMs: number) {
+export function pnlAsOf(
+  asOfMs: number | undefined,
+  clockMs: number,
+): { day: string | null; time: string } | null {
   if (asOfMs === undefined || clockMs - asOfMs <= STALE_PNL_MS) return null;
   const at = new Date(asOfMs).toISOString();
+  const page = new Date(clockMs).toISOString();
   const time = at.slice(11, 16) + " UTC";
-  return at.slice(0, 10) === new Date(clockMs).toISOString().slice(0, 10)
-    ? time
-    : new Date(asOfMs).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      }) +
-        ", " +
-        time;
+  if (at.slice(0, 10) === page.slice(0, 10)) return { day: null, time };
+  const day = new Date(asOfMs).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: at.slice(0, 4) === page.slice(0, 4) ? undefined : "numeric",
+    timeZone: "UTC",
+  });
+  return { day, time };
+}
+
+/** The sole rank-1 account, so a tie never reads as a change of leader. */
+export function leaderOf(traders: readonly HomeTrader[]) {
+  const first = traders.filter((t) => t.rank === 1);
+  return first.length === 1 ? first[0] : undefined;
+}
+
+/** Whether another row on the page shares this row's rank. */
+export function tied(trader: HomeTrader, traders: readonly HomeTrader[]) {
+  return (
+    trader.rank != null &&
+    traders.some((t) => t !== trader && t.rank === trader.rank)
+  );
 }
 
 export const nameOf = (p: Player, suiName?: string | null, compact = false) =>
@@ -88,14 +109,17 @@ export const nameOf = (p: Player, suiName?: string | null, compact = false) =>
     ? "@" + p.callsign
     : (suiName ??
       (compact ? shortAddress(p.wallet, 4, 3) : shortAddress(p.wallet)));
+const negativeZero = /^-0*(\.0*)?$/;
 export function money(value: string | null, signed = true) {
   if (value == null) return "—";
+  // A zero is never signed, "-0.00" included.
+  const negative = value.startsWith("-") && !negativeZero.test(value);
   const text = readablePrice(value.replace(/^-/, ""));
   const exactCents = /^\d[\d,]*(\.\d)?$/.test(text)
     ? text + (text.includes(".") ? "0" : ".00")
     : text;
   return (
-    (value.startsWith("-") ? "−" : signed && Number(value) > 0 ? "+" : "") +
+    (negative ? "−" : signed && Number(value) > 0 ? "+" : "") +
     "$" +
     exactCents
   );

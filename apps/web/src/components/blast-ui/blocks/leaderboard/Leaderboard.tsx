@@ -39,6 +39,8 @@ import {
   shownHoldings,
   walletPlayers,
   pnlAsOf,
+  leaderOf,
+  tied,
   money,
   compactPnl,
 } from "./scores";
@@ -56,6 +58,7 @@ const surface = "k-card " + fade.surface;
 const SCORE_LABEL = "PnL, all time";
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
+const BASIS = "All time: realized + unrealized across linked wallets";
 const FOOTER =
   "PnL, all time: realized + unrealized across linked wallets on Blast coins, in USD · Updates every minute";
 const SEARCH_DEBOUNCE_MS = 300;
@@ -88,9 +91,43 @@ function Pnl({ value }: { value: string | null }) {
   );
 }
 
+// Wraps between "as of", the day and the time, never inside them, so the
+// other-day form fits the phone's score column.
 function AsOf({ t, clockMs }: { t: HomeTrader; clockMs: number }) {
   const at = pnlAsOf(t.pnl_as_of_ms, clockMs);
-  return at ? <small className={styles.asOf}>as of {at}</small> : null;
+  if (!at) return null;
+  return (
+    <small className={styles.asOf}>
+      <span className={styles.keep}>as of</span>{" "}
+      {at.day && (
+        <>
+          <span className={styles.keep}>{at.day},</span>{" "}
+        </>
+      )}
+      <span className={styles.keep}>{at.time}</span>
+    </small>
+  );
+}
+
+/** The rank as read aloud ("Rank 4, tied"); "#" only on the podium. */
+function RankText({
+  rank,
+  tie,
+  hash = false,
+}: {
+  rank: number | null | undefined;
+  tie: boolean;
+  hash?: boolean;
+}) {
+  if (rank == null) return <>—</>;
+  return (
+    <>
+      <span className="sr-only">Rank </span>
+      {hash && "#"}
+      {rank}
+      {tie && <span className="sr-only">, tied</span>}
+    </>
+  );
 }
 
 function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
@@ -120,7 +157,16 @@ function TopHoldings({ t }: { t: HomeTrader }) {
         ))}
       </span>
       <Ticker symbol={held[0]!.symbol} />
-      {more > 0 && <span className={styles.more}>+{more}</span>}
+      {more > 0 && (
+        <>
+          <span className={styles.more} aria-hidden="true">
+            +{more}
+          </span>
+          <span className="sr-only">
+            {" and " + more + (more === 1 ? " more holding" : " more holdings")}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -139,11 +185,16 @@ function warmHandlers(t: HomeTrader, open: boolean, warm: Actions["warm"]) {
 
 function Podium({
   top,
+  rows,
   clockMs,
   selected,
   select,
   warm,
-}: Select & { top: HomeTrader[]; clockMs: number }) {
+}: Select & {
+  top: readonly HomeTrader[];
+  rows: readonly HomeTrader[];
+  clockMs: number;
+}) {
   const celebrate = selected ? top.indexOf(selected) + 1 : 0;
   return (
     <Effects>
@@ -154,14 +205,16 @@ function Podium({
           <div className={styles.beam + " " + styles.reverse} />
           <Fireworks celebrate={celebrate || undefined} />
         </div>
-        <div className={styles.stands}>
+        <div className={styles.stands} role="list" aria-label="Podium">
           {/* Places follow the order served; a tie keeps its shared rank. */}
           {top.map((t, i) => {
             const account = accountOf(t);
             const open = selected === t;
+            const tie = tied(t, rows);
             return (
               <div
                 className={styles.stand}
+                role="listitem"
                 key={t.key}
                 data-stat={t.key}
                 data-place={i + 1}
@@ -170,7 +223,12 @@ function Podium({
                   <Helmet rank={i + 1} />
                 </div>
                 <div className={styles.step}>
-                  <span className={styles.place}>#{t.rank ?? i + 1}</span>
+                  <span
+                    className={styles.place}
+                    title={tie ? "Tied for #" + t.rank : undefined}
+                  >
+                    <RankText rank={t.rank} tie={tie} hash />
+                  </span>
                   <div className={styles.podiumName}>
                     <Face
                       callsign={account.callsign}
@@ -358,7 +416,7 @@ function AccountHoldings({ t, closed }: { t: HomeTrader; closed: number }) {
             ? count(closed) +
               (closed === 1 ? " closed trade" : " closed trades") +
               " on the profile"
-            : "No closed trades yet"}
+            : "No closed trades to show"}
         </span>
         {account.path && (
           <KitButtonLink size="sm" href={account.path}>
@@ -372,19 +430,23 @@ function AccountHoldings({ t, closed }: { t: HomeTrader; closed: number }) {
 
 function Row({
   t,
+  tie,
   open,
   clockMs,
   select,
   warm,
-}: Actions & { t: HomeTrader; open: boolean; clockMs: number }) {
+}: Actions & { t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
   const account = accountOf(t);
   return (
     <div
       className={clsx(styles.row, styles.entry, open && styles.selected)}
+      role="listitem"
       data-stat={t.key}
       data-place={t.rank ?? undefined}
     >
-      <b className={styles.rank}>{t.rank ?? "—"}</b>
+      <b className={styles.rank}>
+        <RankText rank={t.rank} tie={tie} />
+      </b>
       <div className={styles.identity}>
         <Face callsign={account.callsign} avatarUrl={account.avatarUrl} />
         <div>
@@ -427,8 +489,16 @@ function Standings({
   loadAccount: LoadAccount;
 }) {
   const rows = data.traders;
-  const top = podium ? rows.slice(0, 3) : [];
-  const table = podium ? rows.slice(3) : rows;
+  // The podium celebrates gains only: the leading accounts in profit, up to three.
+  let places = 0;
+  while (
+    podium &&
+    places < Math.min(3, rows.length) &&
+    Number(rows[places]!.portfolio.pnl_usd) > 0
+  )
+    places++;
+  const top = rows.slice(0, places);
+  const table = rows.slice(places);
   // Resolve the closing account against the latest list. Base UI unmounts its
   // content as soon as the exit transition finishes.
   const [lastKey, remember] = useState(selected?.key);
@@ -448,7 +518,11 @@ function Standings({
   if (!shown || !table.includes(shown)) items.push(panel);
   if (table.length)
     items.push(
-      <div key="labels" className={styles.row + " " + styles.labels}>
+      <div
+        key="labels"
+        className={styles.row + " " + styles.labels}
+        aria-hidden="true"
+      >
         <span>#</span>
         <span>Account</span>
         <span className={styles.top}>Top holdings</span>
@@ -460,6 +534,7 @@ function Standings({
       <Row
         key={t.key}
         t={t}
+        tie={tied(t, rows)}
         open={selected === t}
         clockMs={data.clock_ms}
         select={select}
@@ -471,11 +546,20 @@ function Standings({
   return (
     <div className={styles.board}>
       {top.length > 0 && (
-        <Podium {...{ top, selected, select, warm }} clockMs={data.clock_ms} />
+        <Podium
+          {...{ top, rows, selected, select, warm }}
+          clockMs={data.clock_ms}
+        />
       )}
       {(table.length > 0 || shown) && (
         <div className={styles.split}>
-          <div className={surface}>{items}</div>
+          <div
+            className={surface}
+            role={table.length ? "list" : undefined}
+            aria-label={table.length ? "Accounts" : undefined}
+          >
+            {items}
+          </div>
         </div>
       )}
     </div>
@@ -485,11 +569,6 @@ function Standings({
 type Loaded = { data: HomeTradersPage; query: BoardQuery };
 const same = (a: BoardQuery, b: BoardQuery) =>
   a.search === b.search && a.page === b.page;
-/** The sole rank-1 account, so a tie never reads as a change of leader. */
-function leaderOf(data: HomeTradersPage) {
-  const first = data.traders.filter((t) => t.rank === 1);
-  return first.length === 1 ? first[0] : undefined;
-}
 function takeover(leader: HomeTrader | undefined, prior: string | undefined) {
   return prior && leader && leader.key !== prior
     ? accountOf(leader).name + " took the lead"
@@ -498,11 +577,7 @@ function takeover(leader: HomeTrader | undefined, prior: string | undefined) {
 
 function Updated({ failed, data }: { failed: boolean; data?: HomeTradersPage }) {
   return (
-    <span
-      className={styles.updated}
-      role="status"
-      title="Refreshes every minute"
-    >
+    <span className={styles.updated} title="Refreshes every minute">
       <svg
         width="16"
         height="16"
@@ -555,18 +630,19 @@ function Tools({
           value={draft}
           onChange={(event) => edit(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") searchNow();
+            if (event.key === "Enter" && !event.nativeEvent.isComposing)
+              searchNow();
           }}
         />
       </FieldBox>
-      {data.traders.length > 0 && (
-        <span className={styles.total}>
-          {data.search
+      {/* Mounted while empty so a search's new count is announced. */}
+      <span className={styles.total} role="status">
+        {data.traders.length > 0 &&
+          (data.search
             ? count(data.total) + " of " + count(data.global_total)
-            : count(data.global_total)}
-          {data.global_total === 1 ? " account" : " accounts"}
-        </span>
-      )}
+            : count(data.global_total)) +
+            (data.global_total === 1 ? " account" : " accounts")}
+      </span>
     </div>
   );
 }
@@ -592,7 +668,8 @@ function Body({
   if (failed && !current)
     return (
       <EmptyState
-        title={data ? "Can’t load accounts" : "Can’t refresh rankings"}
+        role="alert"
+        title={data ? "Can’t load accounts" : "Can’t load rankings"}
         action={<KitButton onClick={retry}>Try again</KitButton>}
       />
     );
@@ -622,6 +699,7 @@ function Body({
   if (data.search)
     return (
       <EmptyState
+        role="status"
         title={"No accounts match “" + data.search + "”"}
         action={<KitButton onClick={clearSearch}>Clear search</KitButton>}
       />
@@ -641,7 +719,9 @@ export function Leaderboard({
   const [loaded, set] = useState<Loaded>();
   const [pass, announce] = useState("");
   const prior = useRef<string | undefined>(undefined);
-  const [failed, fail] = useState(false);
+  // A failure belongs to the query that failed: asking another page or search
+  // never shows the last one's error while the new read is in flight.
+  const [failedQuery, fail] = useState<BoardQuery>();
   const [attempt, retry] = useState(0);
   const [openKey, focus] = useState<string>();
   const start = useRef<HTMLDivElement>(null);
@@ -663,15 +743,16 @@ export function Leaderboard({
     function show(data: HomeTradersPage) {
       // Only the unsearched first page knows who leads.
       if (!data.search && data.page === 1) {
-        const leader = leaderOf(data);
+        const leader = leaderOf(data.traders);
         announce(takeover(leader, prior.current));
-        prior.current = leader?.key;
+        // A tie keeps the last sole leader, so the next takeover still reads.
+        if (leader) prior.current = leader.key;
       }
       focus((prev) =>
         prev && data.traders.some((t) => t.key === prev) ? prev : undefined,
       );
       set({ data, query });
-      fail(false);
+      fail(undefined);
     }
     function refresh() {
       clearTimeout(timer);
@@ -688,7 +769,7 @@ export function Leaderboard({
           if (!request.signal.aborted) show(data);
         })
         .catch(() => {
-          if (!request.signal.aborted) fail(true);
+          if (!request.signal.aborted) fail(query);
         })
         .finally(() => {
           if (!request.signal.aborted) {
@@ -708,6 +789,11 @@ export function Leaderboard({
 
   const data = loaded?.data;
   const current = !!loaded && same(loaded.query, query);
+  const failed = !!failedQuery && same(failedQuery, query);
+  function again() {
+    fail(undefined);
+    retry((i) => i + 1);
+  }
   const podium = !!data && !data.search && data.page === 1;
   const selected = data?.traders.find((t) => t.key === openKey);
   function select(t: HomeTrader) {
@@ -736,6 +822,7 @@ export function Leaderboard({
       <div className={styles.main}>
         <PageHeader
           title="PnL Leaderboard"
+          sub={BASIS}
           actions={<Updated failed={failed} data={data} />}
         />
         <div role="status">
@@ -747,15 +834,14 @@ export function Leaderboard({
           <Tools {...{ data, draft, edit, searchNow, start }} />
         )}
         {failed && data && current && (
-          <div className={styles.missed} role="status">
-            Couldn’t refresh{" "}
-            <KitButton onClick={() => retry((i) => i + 1)}>Try again</KitButton>
+          <div className={styles.missed} role="alert">
+            Couldn’t refresh <KitButton onClick={again}>Try again</KitButton>
           </div>
         )}
         <Body
           {...{ data, current, failed, clearSearch, turn }}
           {...{ podium, selected, select, warm, loadAccount }}
-          retry={() => retry((i) => i + 1)}
+          retry={again}
         />
         <footer>{FOOTER}</footer>
       </div>

@@ -65,7 +65,7 @@ export const loss: SmartMoneyFill = {
   returnPct: "-15.15",
 };
 
-const clockMs = 1797242400000;
+export const clockMs = 1797242400000;
 const holding = (
   symbol: string,
   value_usd: string,
@@ -148,7 +148,13 @@ export const accounts: HomeTrader[] = [
     holdings_total: 2,
   }),
   account(6, "quiet", "0.00"),
-  account(7, "rekt", "-1230.75", { holdings: held.slice(1, 2), holdings_total: 1 }),
+  // Last computed the day before, so its time carries the date.
+  account(7, "nightowl", "512.40", {
+    pnl_as_of_ms: clockMs - 26 * 60 * 60_000,
+    holdings: held.slice(3),
+    holdings_total: 1,
+  }),
+  account(8, "rekt", "-1230.75", { holdings: held.slice(1, 2), holdings_total: 1 }),
 ];
 export const board: HomeTradersPage = {
   window: "24h",

@@ -48,7 +48,8 @@ export function accountScores(
   const cached = accounts.get(callsign);
   let value = cached && cached.until > Date.now() ? cached.value : undefined;
   if (!value) {
-    if (accounts.size >= 50) accounts.delete(accounts.keys().next().value!);
+    if (!cached && accounts.size >= 50)
+      accounts.delete(accounts.keys().next().value!);
     const pending = read<SmartMoneyPage>(
       SMART_MONEY_PATH + "?" + new URLSearchParams({ callsign }),
       AbortSignal.timeout(10_000),
@@ -61,10 +62,11 @@ export function accountScores(
   }
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
-    signal.addEventListener("abort", () => reject(signal.reason), {
-      once: true,
-    });
-    value.then(resolve, reject);
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    value
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
   });
 }
 export async function details(
