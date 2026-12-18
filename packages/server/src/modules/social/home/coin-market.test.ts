@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -124,7 +124,7 @@ test("the holders read answers a thesis post, its age and its rockets only when 
 });
 
 test("exits and insights are independent opt-ins and reject invalid or repeated flags", () => {
-  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights]] as const) {
+  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights], ["buys", parseHoldersBuys]] as const) {
     assert.equal(parse(new URLSearchParams()), false);
     assert.equal(parse(new URLSearchParams(name + "=1")), true);
     for (const value of ["0", "", "true", "1&" + name + "=1"]) {
@@ -133,6 +133,51 @@ test("exits and insights are independent opt-ins and reject invalid or repeated 
   }
   const both = new URLSearchParams(socialHomeHoldersPath(COIN, 10, { exits: true, insights: true }).split("?")[1]);
   assert.ok(parseHoldersExits(both) && parseCoinInsights(both) && !parseHoldersWhy(both));
+});
+
+test("the holders path asks for buys only when told to", () => {
+  const params = (options: Parameters<typeof socialHomeHoldersPath>[2]) => new URLSearchParams(socialHomeHoldersPath(COIN, 10, options).split("?")[1]);
+  assert.equal(params({}).has("buys"), false);
+  assert.equal(parseHoldersBuys(params({ buys: true })), true);
+  assert.equal(parseHoldersExits(params({ buys: true })), false);
+});
+
+test("an account's wallets are the ones the primary names now, and only while the replica groups the same", () => {
+  const [a, b, unlinked, anon, k1, k2] = ["0xa", "0xb", "0xc", "0xd", "0xk1", "0xk2"];
+  const rows = [
+    { who: "a:maya", account_id: "maya", wallet: a }, // the replica still groups the unlinked wallet under Maya
+    { who: "a:kim", account_id: "kim", wallet: k1 }, // both agree on two wallets
+    { who: "a:leo", account_id: "leo", wallet: b }, // private
+    { who: "a:gone", account_id: "gone", wallet: "0xe" }, // shares, but the primary names no wallet of it
+    { who: `w:${anon}`, account_id: null, wallet: anon },
+  ];
+  const named = [{ account_id: "maya", address: a }, { account_id: "kim", address: k2 }, { account_id: "kim", address: k1 }, { account_id: "leo", address: b }];
+  const shown = [{ account_id: "maya", address: a }, { account_id: "maya", address: unlinked }, { account_id: "kim", address: k1 }, { account_id: "kim", address: k2 }, { account_id: "leo", address: b }, { account_id: "gone", address: "0xe" }];
+  const walletsOf = walletsOfHolders(rows, new Set(["maya", "kim", "gone"]), named, shown);
+  assert.deepEqual([...walletsOf].map(([who, wallets]) => [who, [...wallets].sort()]), [["a:kim", [k1, k2]], [`w:${anon}`, [anon]]]);
+  // Once the replica has caught up, Maya's figures come back.
+  assert.deepEqual([...walletsOfHolders(rows, new Set(["maya"]), named, named).get("a:maya") ?? []], [a]);
+});
+
+test("a commitment pays only for a claim of the same wallet and sale that delivered tokens", () => {
+  const fill = (kind: string, actor: string, coin_amount: string | null, presale_id = "0xsale") =>
+    ({ kind, actor, coin_amount, presale_id, asset_id: "0xsale" }) as Parameters<typeof payingFills>[0][number];
+  const fills = [
+    fill("presale_commit", "0xa", null), fill("presale_claim", "0xa", "0"), // A: fully refunded
+    fill("presale_commit", "0xb", null), fill("presale_claim", "0xb", "25"), // B: claimed tokens
+    fill("presale_commit", "0xb", null, "0xother"), // B's commitment to another sale, never claimed
+    fill("presale_claim", "0xc", null), fill("trade_buy", "0xc", "5"),
+  ];
+  assert.deepEqual(payingFills(fills).map((f) => `${f.kind}:${f.actor}:${f.presale_id}`), ["presale_commit:0xb:0xsale", "presale_claim:0xb:0xsale", "trade_buy:0xc:0xsale"]);
+});
+
+test("the first buy is the earliest buy or claim that delivered tokens", () => {
+  const at = (kind: string, timestamp_ms: string, coin_amount: string | null = "5") => ({ kind, timestamp_ms, coin_amount }) as Parameters<typeof firstBuyMs>[0][number];
+  assert.equal(firstBuyMs([]), null);
+  assert.equal(firstBuyMs([at("trade_sell", "10"), at("presale_commit", "20")]), null);
+  assert.equal(firstBuyMs([at("trade_buy", "300"), at("presale_claim", "200"), at("trade_sell", "100")]), 200);
+  // A refund-only claim delivered nothing, and an unknown amount proves nothing.
+  assert.equal(firstBuyMs([at("presale_claim", "100", "0"), at("trade_buy", "150", null), at("trade_buy", "400")]), 400);
 });
 
 test("the holders path asks for the why fields only when told to", () => {

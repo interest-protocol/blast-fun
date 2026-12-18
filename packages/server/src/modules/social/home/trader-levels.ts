@@ -4,7 +4,7 @@ const MAX_FILLS = 50_000;
 const MAX_POSITIONS = 50_000;
 
 export const LEVEL_INPUT = `candidates AS MATERIALIZED (
-  SELECT actor, timestamp_ms, chain_position, side, venue, quote_type, coin_amount, quote_amount
+  SELECT actor, activity_id, digest, timestamp_ms, chain_position, side, venue, quote_type, coin_amount, quote_amount
   FROM social_smart_trades WHERE coin_type=$1 AND EXISTS (SELECT FROM assets WHERE coin_type=$1)
   LIMIT ${MAX_FILLS + 1}
 ), scoped_positions AS MATERIALIZED (
@@ -17,6 +17,10 @@ export const LEVEL_INPUT = `candidates AS MATERIALIZED (
 export const LEVEL_ACTORS = `SELECT DISTINCT actor FROM scoped_positions
   WHERE (SELECT count(*) FROM scoped_positions) <= ${MAX_POSITIONS}`;
 
+// A recent fill names its trader the way the public feed does: the wallet, the fill's activity id
+// (`SmartMoneyFill.position`) and its digest. Every member already passed the feed's sharing check
+// (`scores` applies `SHARED` on the same primary snapshot the feed's `publish` reads), so a wallet the
+// feed would hide is never a member and none of its fills reach `recent` or the totals.
 function cohort(group: "smart" | "top") {
   return `json_build_object(
     'wallets', (SELECT count(*) FROM members WHERE ${group}),
@@ -26,7 +30,8 @@ function cohort(group: "smart" | "top") {
       FROM fills WHERE ${group} GROUP BY side, venue, quote_type ORDER BY side, venue, quote_type),
     'recent', ARRAY(SELECT json_build_object(
       'side', side, 'venue', venue, 'quote', quote_type, 'amount', coin_amount::text,
-      'quoteAmount', quote_amount::text, 'timestampMs', timestamp_ms)
+      'quoteAmount', quote_amount::text, 'timestampMs', timestamp_ms,
+      'wallet', actor, 'position', activity_id, 'digest', digest)
       FROM fills WHERE ${group} ORDER BY timestamp_ms DESC, chain_position DESC LIMIT 80)
   )`;
 }

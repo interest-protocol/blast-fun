@@ -275,6 +275,18 @@ export function coinExitFigures(book: CostBasisBook | null, key: string): CoinEx
 }
 
 /**
+ * What a holder paid for a coin, by the same `key`: every buy and presale claim at its own time, two places.
+ * `"0.00"` when it never bought; null when any acquisition's dollars are unknown (an unpriced buy or commitment,
+ * an unresolved trade) or the history was cut. Tokens that arrived by transfer were not bought and change nothing.
+ */
+export function coinBoughtUsd(book: CostBasisBook | null, key: string): string | null {
+  if (book === null || book.truncated) return null;
+  const state = book.coins.get(book.saleCoins.get(key) ?? key);
+  if (!state) return cents(0n);
+  return state.purchased === null ? null : cents(state.purchased);
+}
+
+/**
  * A call's multiple: the presale acquisition's tokens at the price now
  * over what they cost — the same arithmetic as `coinBasisFigures`, so a
  * position whose only acquisition is its claim answers the same four-place
