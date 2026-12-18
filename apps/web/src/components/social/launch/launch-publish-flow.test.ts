@@ -9,7 +9,7 @@ import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchFundingError } from "./launch-funding.ts";
-import { assertGasCovered, launchReceipt, publishLaunch, refusalMessage } from "./launch-publish-flow.ts";
+import { assertGasCovered, launchReceipt, publishLaunch, recordConfirmedLaunch, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
 
@@ -238,4 +238,80 @@ test("a launch an earlier approval already created is recorded, never signed aga
     assert.equal(requests.length, 1, "nothing is recorded on a guess");
   }
   assert.equal(recorded.length, 1);
+});
+
+test("a recorded launch leaves unlanded create_launch bytes unsigned and unsaved", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000602";
+  const launchId = `0x${"d2".repeat(32)}`;
+  const pkg = `0x${"a1".repeat(32)}`;
+  const transaction = new Transaction();
+  transaction.setSender(CREATOR);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${pkg}::example::call` });
+  const built = await transaction.build();
+  const saved = { bytes: toBase64(built), digest: TransactionDataBuilder.getDigestFromBytes(built), package: pkg, corePackage: pkg };
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const recordedDraft = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: blankLaunchDraft("0x2::sui::SUI"),
+    logo_url: null, cover: null, publishing: true, published_launch_id: launchId, issues: [], rules,
+  };
+  const lookups: string[] = [];
+  const removed: string[] = [];
+  const launched = await publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async (url) => new URL(String(url), "https://blast.test").pathname.endsWith("/publish")
+      ? Response.json({ error: { code: "draft_published", published_launch_id: launchId } }, { status: 409 })
+      : Response.json(recordedDraft) },
+    // The saved creation bytes never landed: whatever is asked of the chain, they are not there.
+    client: { core: { getTransaction: async ({ digest }: { digest: string }) => {
+      lookups.push(digest);
+      throw new TransactionError("notFound", digest);
+    } } } as unknown as ClientWithCoreApi,
+    storage: {
+      getItem: () => JSON.stringify({ version: 2, transactions: { create_launch: saved } }),
+      setItem: () => assert.fail("nothing is checkpointed over the recorded launch"),
+      removeItem: (key) => removed.push(key),
+    },
+    draftId, version: 2, creator: CREATOR, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("the unlanded bytes are never signed"),
+  });
+  assert.equal(launched, launchId);
+  assert.equal(removed.length, 1, "the progress holding those bytes is dropped once the launch is recorded");
+  assert.ok(lookups.every((digest) => digest === saved.digest), "nothing else is looked up");
+});
+
+test("a record naming another launch is refused, never taken as this one", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000603";
+  const launchId = `0x${"d3".repeat(32)}`;
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const other = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: blankLaunchDraft("0x2::sui::SUI"),
+    logo_url: null, cover: null, publishing: true, published_launch_id: `0x${"e3".repeat(32)}`, issues: [], rules,
+  };
+  await assert.rejects(recordConfirmedLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json(other) },
+    storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail("progress stays until this launch is recorded") },
+    draftId, creator: CREATOR, recorded: () => assert.fail("another launch's draft is not adopted"),
+  }, launchId), { code: "draft_published", message: /recorded as another launch/ });
+});
+
+test("a refunded publication says what to do for the server that answered it", async () => {
+  const terms = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  for (const [refundsToDraft, words] of [[true, /You can edit and launch again\./], [false, /Start a new draft\./]] as const) {
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async () => Response.json({ refunded: true }) },
+      client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      draftId: "00000000-0000-4000-8000-000000000604", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+      postQuantum: terms, paymentState: "paid", refundsToDraft, sign: () => assert.fail(),
+    }), words);
+  }
 });

@@ -131,7 +131,7 @@ export type LaunchState = Readonly<{
   publishedLaunchId: string | null;
   /** The completed coin shown above a new, independent draft until the sheet closes. */
   completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null; recovered?: LaunchRecovered }>;
-  /** The draft list's recent recoveries (`recovered`, behind `launch_recovery`). Shown until the page reloads; never dismissed. */
+  /** The draft list's recent recoveries (`recovered`, behind `launch_recovery`): kept for a blank editor, replaced by the next list read, never dismissed. */
   recoveredDrafts: readonly LaunchRecoveredDraft[];
   /** Refund digests whose notice the creator dismissed in this tab (also kept in local storage). */
   dismissedRefunds: readonly string[];

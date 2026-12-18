@@ -360,26 +360,33 @@ test("draft and list reads ask for launch recovery, and older answers without it
   if (read.status === "ok") assert.equal(read.body.recovery, undefined);
 });
 
-test("recovery figures parse strictly on the draft and the list", async () => {
+test("recovery figures parse, and a recovery this client can't read never stops the draft or the list", async () => {
   const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
   const recovery = {
     unresolved: 1,
     recovered: { kind: "launch", digest, coin_type: `${address}::pip::PIP`, launch_id: address, first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed", recovered_at_ms: 5 },
     refund: { fee_mist: "5000000000", recipient: address, payment_digest: digest, refund_digest: digest, refunded_at_ms: 6 },
   };
-  const read = await fetchLaunchDraft(api({ ...draft, recovery }), id);
-  assert.equal(read.status, "ok");
-  if (read.status === "ok") assert.deepEqual(read.body.recovery, recovery);
-  for (const bad of [
-    { ...recovery, unresolved: 17 },
-    { ...recovery, recovered: { ...recovery.recovered, reason: "lost" } },
-    { ...recovery, refund: { ...recovery.refund, fee_mist: "0" } },
-    { ...recovery, extra: true },
-  ]) assert.equal((await fetchLaunchDraft(api({ ...draft, recovery: bad }), id)).status, "error");
+  const recoveryOf = async (value: unknown) => {
+    const read = await fetchLaunchDraft(api({ ...draft, recovery: value }), id);
+    assert.equal(read.status, "ok", "the draft always loads");
+    return read.status === "ok" ? read.body.recovery : null;
+  };
+  assert.deepEqual(await recoveryOf(recovery), recovery);
+  // A reason added later is still a reason.
+  assert.equal((await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, reason: "expired_wallet_fee" } }))?.recovered?.reason, "expired_wallet_fee");
+  // A part it can't read drops that part only; a recovery it can't read drops the recovery.
+  assert.deepEqual(await recoveryOf({ ...recovery, refund: { ...recovery.refund, fee_mist: "0" } }), { unresolved: 1, recovered: recovery.recovered, refund: undefined });
+  assert.deepEqual(await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, extra: true } }), { unresolved: 1, recovered: undefined, refund: recovery.refund });
+  for (const bad of [{ ...recovery, unresolved: 17 }, { ...recovery, extra: true }, "recovery"]) assert.equal(await recoveryOf(bad), undefined);
 
   const item = { draft_id: id, symbol: "PIP", kind: "coin", coin_type: `${address}::pip::PIP`, launch_id: null, digest, adopted: true, at_ms: 7 };
-  const list = await fetchLaunchDrafts(api({ drafts: [], recovered: [item] }));
-  assert.equal(list.status, "ok");
-  if (list.status === "ok") assert.deepEqual(list.body.recovered, [item]);
-  assert.equal((await fetchLaunchDrafts(api({ drafts: [], recovered: Array(6).fill(item) }))).status, "error");
+  const recoveredOf = async (value: unknown) => {
+    const list = await fetchLaunchDrafts(api({ drafts: [], recovered: value }));
+    assert.equal(list.status, "ok", "the list always loads");
+    return list.status === "ok" ? list.body.recovered : null;
+  };
+  assert.deepEqual(await recoveredOf([item]), [item]);
+  assert.equal(await recoveredOf(Array(6).fill(item)), undefined);
+  assert.equal(await recoveredOf([{ ...item, kind: "pool" }]), undefined);
 });

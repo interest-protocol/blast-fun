@@ -6,7 +6,7 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { amountsOpen, amountsUnpriced, canResetToFreshLaunchDraft, dismissLaunchRefund, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchRecoveredLaunch, launchRecoveryNotices, launchRefundNotice, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
-import { adoptLaunchDraft } from "./use-launch-draft";
+import { adoptLaunchDraft, answeredByReadBack } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -390,4 +390,40 @@ test("recovered coins are named once each, the open draft's own first", () => {
   assert.deepEqual(launchRecoveryNotices({ ...own, stored: storedWith({ recovery: { unresolved: 0, recovered: { ...coin, reason: "first_buy_changed" } } }) }), [],
     "only a coin put back after a reset says so");
   assert.deepEqual(launchRecoveryNotices(base), [], "nothing without a recovery");
+});
+
+test("a refund dismissed before a reload stays dismissed after it", (t) => {
+  const saved = new Map<string, string>();
+  const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) };
+  const global = globalThis as { window?: unknown };
+  const previous = global.window;
+  global.window = { localStorage: storage };
+  t.after(() => { global.window = previous; });
+  const refund = { fee_mist: "5000000000", payment_digest: DIGEST, refund_digest: OTHER_DIGEST, refunded_at_ms: 3 };
+  const page = () => fresh({ stored: storedWith({ recovery: { unresolved: 0, refund } }) });
+  launchStore.reset(page());
+  dismissLaunchRefund(OTHER_DIGEST);
+  // A reload starts the store over: only storage remembers.
+  launchStore.reset(page());
+  assert.deepEqual(launchStore.get().dismissedRefunds, []);
+  assert.equal(launchRefundNotice(launchStore.get()), null);
+  saved.clear();
+  assert.deepEqual(launchRefundNotice(launchStore.get()), refund, "storage, not a guess, is what keeps it");
+});
+
+test("a failed launch whose read-back shows a new refund closes the sheet; an old refund keeps the error", () => {
+  const refund = { fee_mist: "5000000000", payment_digest: DIGEST, refund_digest: OTHER_DIGEST, refunded_at_ms: 3 };
+  const failing = fresh({ sheetOpen: true, publishStep: "publish_coin", publishing: true, stored: storedWith({ publishing: true, payment_state: "paid" }) });
+  const error = new Error("Publishing failed. Your publishing fee was refunded.");
+
+  // The server unwound the publication: the read-back draft is editable and names the refund.
+  launchStore.reset({ ...failing, publishing: false, stored: storedWith({ recovery: { unresolved: 0, refund } }) });
+  assert.equal(answeredByReadBack(failing, error), true);
+  assert.deepEqual([launchStore.get().sheetOpen, launchStore.get().publishStep, launchStore.get().publishError], [false, null, null]);
+
+  // A refund the page already showed says nothing about this failure.
+  const before = fresh({ ...failing, stored: storedWith({ recovery: { unresolved: 0, refund } }) });
+  launchStore.reset({ ...before, publishing: false, sheetOpen: true, publishStep: "publish_coin" });
+  assert.equal(answeredByReadBack(before, new Error("Sui rejected it")), false);
+  assert.equal(launchStore.get().sheetOpen, true, "the sheet stays with its error");
 });

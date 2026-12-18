@@ -126,6 +126,8 @@ export type LaunchPublishInput = Readonly<{
   onConfirmed?(step: LaunchPublishStepKind, digest: string, detail?: string): void;
   /** The draft as the server recorded its launch. */
   recorded?(draft: LaunchDraftResponse): void;
+  /** The server answers `recovery`: a refunded publication comes back as an editable draft. */
+  refundsToDraft?: boolean;
 }>;
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
@@ -319,6 +321,9 @@ export async function recordConfirmedLaunch(input: RecoveryInput, launchId: stri
   if (recorded.status !== "ok") {
     throw new PublicError("Your coin is trading. Its cover and links couldn’t save yet; retry to finish without launching again.", recorded);
   }
+  if (recorded.body.published_launch_id !== launchId) {
+    throw new PublicError("This draft is recorded as another launch. Reload to see it.", { code: "draft_published" });
+  }
   input.recorded?.(recorded.body);
   try {
     input.storage.removeItem(launchProgressKey(input.draftId, input.creator));
@@ -361,7 +366,10 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
   }
   if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
   if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
-  if ("refunded" in response.body) throw new PublicError("Publishing failed. Your publishing fee was refunded. Start a new draft.");
+  if ("refunded" in response.body) {
+    // A server that answers `recovery` unwinds a refunded publication, so the draft is editable again.
+    throw new PublicError(`Publishing failed. Your publishing fee was refunded. ${input.refundsToDraft ? "You can edit and launch again." : "Start a new draft."}`);
+  }
   return response.body;
 }
 

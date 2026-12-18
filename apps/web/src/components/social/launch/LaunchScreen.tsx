@@ -323,7 +323,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
   }, [state]);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
-  const openRecovered = useRecoveredLaunchOpen(api);
+  const openRecovered = useRecoveredLaunchOpen(api, save);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {

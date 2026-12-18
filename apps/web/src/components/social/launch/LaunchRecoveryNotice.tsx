@@ -33,14 +33,17 @@ export function recoveredLaunchText(symbol: string, quoteType: string, recovered
   const head = `${coinName(symbol)} launched from an earlier approval.`;
   const buy = recovered.first_buy;
   if (!buy) return head;
-  const amount = (value: number) => (value > 0 ? `${launchAmount(value)}${NBSP}${quoteLabel(quoteType)}` : "none");
+  const amount = (value: number) => (value > 0 ? `${launchAmount(value)}${NBSP}${quoteLabel(quoteType)}` : "no first buy");
   const executed = buy.executed > 0 ? `First buy ${amount(buy.executed)}` : "No first buy";
   if (buy.requested === buy.executed) return `${head} ${executed}.`;
   return `${head} ${executed}; your later change to ${amount(buy.requested)} did not apply.`;
 }
 
 export function recoveryNoticeText(notice: LaunchRecoveryNotice): string {
-  if (!notice.adopted) return `A ${notice.kind} from an older approval was published: ${shortCoinType(notice.coinType)}. Contact support.`;
+  if (!notice.adopted) {
+    const what = notice.kind === "coin" ? "A coin from an earlier approval was published" : "A launch from an earlier approval was created";
+    return `${what}: ${shortCoinType(notice.coinType)}. Contact support.`;
+  }
   if (notice.kind === "launch") return `${coinName(notice.symbol)} launched from an earlier approval.`;
   return `${coinName(notice.symbol)} was published after you reset. ${COIN_STAYS_ADVICE}`;
 }
@@ -64,7 +67,7 @@ export function LaunchRefundNotice({ state }: Readonly<{ state: LaunchState }>) 
 }
 
 /**
- * Coins and launches an earlier approval published after the creator moved
+ * Coins an earlier approval published, and launches it created, after the creator moved
  * on. A coin put back after a reset is finished from Review; one that was not
  * attached is support's, named with its transaction. Ruling 10: none of these
  * can be dismissed.

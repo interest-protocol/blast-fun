@@ -164,6 +164,9 @@ function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["com
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
     selfAddress: current.selfAddress, networkFees: current.networkFees, walletSigner: current.walletSigner,
     completedLaunch, sheetOpen: !!completedLaunch,
+    // A blank editor keeps what the page knows: a launch just finished is no longer waiting to be.
+    recoveredDrafts: completedLaunch ? current.recoveredDrafts.filter((item) => item.draft_id !== current.draftId) : current.recoveredDrafts,
+    dismissedRefunds: current.dismissedRefunds,
   });
   // Card action, so no wizard navigation: `goToLaunchStep` would scroll the
   // page to the top as well. The `replaceState` above stays — that URL marks
@@ -181,6 +184,12 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const fresh = freshDraftInHistory(owner);
   const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
+  if (selected) {
+    // A fresh editor still hears about coins recovered since; this list read is best effort.
+    void fetchLaunchDrafts(api(signal)).then((latest) => {
+      if (inEditor() && latest.status === "ok" && latest.body.recovered?.length) launchStore.set({ recoveredDrafts: latest.body.recovered });
+    }, () => undefined);
+  }
   if (!draftId) {
     const latest = await fetchLaunchDrafts(api(signal));
     if (!inEditor()) return;
@@ -217,26 +226,44 @@ export function reopenLiveLaunchDraft(before: LaunchState, blankId: string | nul
  * Opens a coin the server put back after a reset, on Review, where Launch
  * finishes it: the same way back as a refused reset's "Finish launch".
  */
-export function useRecoveredLaunchOpen(api: Api): (draftId: string) => void {
+export function useRecoveredLaunchOpen(api: Api, save: SaveLaunch): (draftId: string) => void {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
+  const opening = useRef(false);
   return useCallback((draftId: string) => {
     const before = launchStore.get();
     if (before.draftId === draftId) return setLaunchStep("review");
+    if (opening.current) return;
+    // Opening another draft replaces this editor: a running launch keeps it, and typing saves first.
+    if (before.sheetOpen || before.saveConflict) {
+      const sub = before.sheetOpen ? "Close the launch sheet, then open your coin." : "Reload your saved draft, then open your coin.";
+      toast("Your coin couldn’t open", { tone: "error", sub: diagnosticMessage(sub, before.sheetOpen ? {} : { code: "draft_conflict" }) });
+      return;
+    }
     const scope = captureScope();
     const inEditor = () => {
       const current = launchStore.get();
       return scope() && current.editorEpoch === before.editorEpoch && current.draftId === before.draftId;
     };
-    void draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId)).then((answer) => {
+    opening.current = true;
+    void (async () => {
+      if (before.dirty || before.pendingImages) await save(inEditor);
+      const current = launchStore.get();
+      if (!inEditor() || current.dirty || current.pendingImages) throw new PublicError("Your edits are still saving. Try again in a moment.", { code: "draft_save_failed" });
+      const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId));
       if (!inEditor()) return;
       if (answer.status === "ok" && answer.body.draft_id === draftId && adoptLaunchDraft(answer.body, "read")) {
-        reopenLiveLaunchDraft(launchStore.get(), before.draftId);
+        // Another draft: the blank editor's pressed route and review prompt are not its own.
+        reopenLiveLaunchDraft({ ...launchStore.get(), pressedRoute: undefined, reviewAgain: false }, before.draftId);
         return;
       }
       toast("Your coin couldn’t open", { tone: "error", sub: diagnosticMessage(NOT_LOADED, answer.status === "ok" ? { code: "draft_conflict" } : answer) });
+    })().catch((error: unknown) => {
+      if (scope()) toast("Your coin couldn’t open", { tone: "error", sub: publicErrorMessage(error, "Your edits are still saving. Try again in a moment.", "draft_save_failed") });
+    }).finally(() => {
+      opening.current = false;
     });
-  }, [api, captureScope, toast]);
+  }, [api, captureScope, save, toast]);
 }
 
 export function useFreshLaunchReset(api: Api): () => void {
@@ -988,6 +1015,7 @@ async function runLaunch(
       postQuantum,
       launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
       paymentState: current.stored?.payment_state,
+      refundsToDraft: current.stored?.recovery !== undefined,
       ...(routing ? { payment: routing } : {}),
       sign: (bytes) => {
         requireSameDraft();
@@ -1036,7 +1064,7 @@ function reviewSavedRecipient(attempted: LaunchState["draft"], error: unknown): 
  * a recipient another tab changed, or a refund the server unwound, which the
  * card names above a draft that is editable again.
  */
-function answeredByReadBack(attempted: LaunchState, error: unknown): boolean {
+export function answeredByReadBack(attempted: LaunchState, error: unknown): boolean {
   if (reviewSavedRecipient(attempted.draft, error)) return true;
   const refund = launchRefundNotice(launchStore.get());
   if (!refund || refund.refund_digest === attempted.stored?.recovery?.refund?.refund_digest) return false;
@@ -1089,7 +1117,7 @@ async function finishConfirmedLaunch(current: LaunchState, api: Api, sameDraft: 
  */
 function adoptRecoveredLaunch(body: LaunchDraftResponse, sameDraft: () => boolean): void {
   if (!sameDraft() || body.draft_id !== launchStore.get().draftId || !launchRecoveredLaunch({ stored: body, publishedLaunchId: body.published_launch_id })) return;
-  launchStore.set({ stored: body, draft: body.draft, dirty: false });
+  launchStore.set({ stored: body, version: body.version, draft: body.draft, dirty: false });
 }
 
 export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: RefObject<PrivyCoinSigner | null>): () => void {
