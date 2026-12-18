@@ -15,6 +15,7 @@ import {
   winner,
 } from "./example-board.ts";
 import type { AccountPlayer } from "./scores.ts";
+import { accountScores } from "./feed.ts";
 
 const accountOwner = (callsign: string): AccountPlayer => ({
   wallet: null,
@@ -147,4 +148,26 @@ test("one account's withdrawal never drops another's cached page", async (t) => 
   const hidden = visibleTrades(kai, { ...accountSample("kai"), wallets: [] });
   assert.deepEqual(hidden.trades, []);
   assert.ok(recent(kai2, "wins"));
+});
+
+test("an account read drops a page with an address, and is reused for ten seconds", async (t) => {
+  const page = accountSample("vex", "wins", "cursor");
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    reads++;
+    return Response.json({
+      ...page,
+      wallets: [{ ...page.wallets[0]!, wallet: winner.wallet }],
+    });
+  });
+  const signal = new AbortController().signal;
+  const first = await accountScores("vex", signal);
+  assert.deepEqual(first.wallets, []);
+  assert.deepEqual(first.trades, []);
+  assert.equal(first.next, null);
+  await accountScores("vex", signal);
+  assert.equal(reads, 1);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 10_001 });
+  await accountScores("vex", signal);
+  assert.equal(reads, 2);
 });

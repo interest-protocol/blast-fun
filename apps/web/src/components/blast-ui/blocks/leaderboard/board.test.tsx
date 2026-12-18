@@ -398,6 +398,8 @@ test("opening an account shows its wins from the one read, named by the account 
   // No address, no wallet switcher and no wallet copy for an account.
   assert.doesNotMatch(history.textContent!, /0x[0-9a-f]{4}/);
   assert.doesNotMatch(history.innerHTML, /0x[0-9a-f]{64}/);
+  // Nor a short one in any attribute of the header (title, aria-label, href).
+  assert.doesNotMatch(header.outerHTML, /0x/);
   assert.equal(host.querySelector('[aria-label="Wallet"]'), null);
   assert.equal(host.querySelector('[aria-label="Copy wallet address"]'), null);
 

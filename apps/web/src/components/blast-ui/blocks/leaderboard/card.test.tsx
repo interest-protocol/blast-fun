@@ -90,6 +90,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   );
   assert.match(art.textContent!, /RANK #01/);
   assert.doesNotMatch(art.textContent!, /0x/);
+  assert.doesNotMatch(art.outerHTML, /0x/);
   assert.equal(client.getQueryCache().getAll().length, 0);
   assert.equal(button(host, "Download"), undefined);
 

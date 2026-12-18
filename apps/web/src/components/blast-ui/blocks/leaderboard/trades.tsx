@@ -413,6 +413,22 @@ function traderIdentity(
 }
 
 type Kind = "wins" | "losses";
+/**
+ * Appends an older page without repeating a trade. A repeated cursor, or a page
+ * with nothing new (a cycle), ends the history rather than loading forever.
+ */
+function older(
+  page: Pick<SmartMoneyPage, "next" | "trades">,
+  next: Pick<SmartMoneyPage, "next" | "trades">,
+) {
+  const seen = new Set(page.trades.map((t) => t.position));
+  const fresh = next.trades.filter((t) => !seen.has(t.position));
+  return {
+    next: next.next === page.next || !fresh.length ? null : next.next,
+    trades: [...page.trades, ...fresh],
+  };
+}
+
 export function History({
   p,
   suiName,
@@ -503,9 +519,7 @@ export function History({
           ...prev,
           [filter]: {
             ...next,
-            // A cursor that repeats would load the same page forever.
-            next: next.next === page.next ? null : next.next,
-            trades: [...page.trades, ...next.trades],
+            ...older(page, next),
           },
         }));
         setMore("ready");
