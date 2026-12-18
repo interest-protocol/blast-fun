@@ -16,7 +16,8 @@
     "kind": {
       "enum": [
         "claim_launch_fees",
-        "claim_launch_lp_fees"
+        "claim_launch_lp_fees",
+        "claim_launch_all_fees"
       ]
     },
     "state": {

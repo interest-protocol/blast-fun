@@ -45,3 +45,19 @@ test("LP-12: a claim matches its attempt only for the same ledger and the bound 
   assert.equal(claimsBinding(events, "claim_launch_lp_fees", { launchId: LAUNCH, vaultId: OTHER }), false);
   assert.equal(claimsBinding(launchClaimEvents([vault()], packages), "claim_launch_fees", { launchId: LAUNCH, vaultId: null }), false);
 });
+
+test("one-tap launch claim: it settles only when every ledger it took shows its own event", () => {
+  const both = launchClaimEvents([curve(), vault()], packages);
+  const curveOnly = launchClaimEvents([curve()], packages);
+  const vaultOnly = launchClaimEvents([vault()], packages);
+  const binding = (legs: readonly ("curve" | "vault")[]) => ({ launchId: LAUNCH, vaultId: VAULT, legs });
+  assert.equal(claimsBinding(both, "claim_launch_all_fees", binding(["curve", "vault"])), true);
+  assert.equal(claimsBinding(curveOnly, "claim_launch_all_fees", binding(["curve", "vault"])), false, "a missing vault event");
+  assert.equal(claimsBinding(vaultOnly, "claim_launch_all_fees", binding(["curve", "vault"])), false, "a missing curve event");
+  assert.equal(claimsBinding(curveOnly, "claim_launch_all_fees", binding(["curve"])), true, "a one-ledger combined claim");
+  assert.equal(claimsBinding(vaultOnly, "claim_launch_all_fees", binding(["vault"])), true);
+  assert.equal(claimsBinding(both, "claim_launch_all_fees", { launchId: LAUNCH, vaultId: OTHER, legs: ["curve", "vault"] }), false, "another vault");
+  assert.equal(claimsBinding(both, "claim_launch_all_fees", { launchId: LAUNCH, vaultId: VAULT }), false, "no ledgers named");
+  // A single kind never takes a ledger set other than its own.
+  assert.equal(claimsBinding(both, "claim_launch_fees", { launchId: LAUNCH, vaultId: null, legs: ["curve", "vault"] }), false);
+});
