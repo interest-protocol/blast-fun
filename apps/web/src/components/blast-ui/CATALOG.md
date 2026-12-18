@@ -2730,6 +2730,8 @@ A choice that can never be undone after creation (who receives the coins, a sche
 
 [blocks/vesting/ReviewIdentifier.tsx](blocks/vesting/ReviewIdentifier.tsx) · examples [blocks/vesting/ReviewIdentifier.example.tsx](blocks/vesting/ReviewIdentifier.example.tsx) · `/dev/ui#blocks/vesting/ReviewIdentifier`
 
+A review row: the short identifier shows its full value on hover and copies it in one press.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-review-identifier` | Recipient wallet | both |
