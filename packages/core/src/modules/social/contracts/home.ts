@@ -35,12 +35,15 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   Discover, one page of coins (`page` is 1-based over the ranked list;
  *   `limit` rows per page; the answer carries `page`, `pages` and `total`;
  *   `cursor=` still names a keyset page for older readers). JSON Schema
- *   `schemas/home-coins-page.schema.json`.
+ *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
+ *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
+ *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
  *   `HOME_COINS_MAX_IDS` sales (the Watchlist), in the order asked, with the
  *   ids the web does not show listed under `missing`. A `presale` value may
  *   also be a bonding-curve coin's type (a saved curve coin). `holder_limit` defaults to 10;
  *   a single sale can request up to 100. `pool_volumes` excludes commits and claims.
+ *   It takes Discover's opt-in row figures, `trader_stats=1` and `top25=1` included.
  * - `GET /api/social/home/activity?presale=|coin=&window=&cursor=`: the thread under
  *   one presale (`presale`) or curve coin (`coin`, its type): participants grouped by identity, each with its
  *   totals per direction and its newest underlying events. `min_trade_usd=1` leaves trades
@@ -115,6 +118,12 @@ export const HOME_DEX_HOUR_PARAM = "dex_hour";
  * a field it does not know, so only a client that sends this receives it.
  */
 export const HOME_TRADER_STATS_PARAM = "trader_stats";
+/**
+ * With `HOME_TRADER_STATS_PARAM`, also carry `HomeCoin.trader_stats.top25_bps`, the 25 largest wallets' share. A
+ * tab loaded before the field shipped parses the stats strictly and rejects a field it does not know, so only a
+ * client that sends this receives it. Any value but `1` is `invalid_parameter`.
+ */
+export const HOME_TOP25_PARAM = "top25";
 /**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
  * before the fields shipped rejects a field it does not know, so only a

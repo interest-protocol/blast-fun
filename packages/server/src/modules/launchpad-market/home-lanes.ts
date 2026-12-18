@@ -19,6 +19,22 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
  * but marks them stale: the key lapses `HOME_LANES_FRESH_MS` after the publisher's last pass, and a
  * Redis that fails that long is no better. Tabs then show their recovery read until the key is back.
  */
+type ParsedStatBlocks = { windows?: unknown; health?: { readonly [key: string]: unknown; top25_bps?: unknown } | null };
+
+/**
+ * The blocks of a coin_stats frame that parsing dropped (`.catch(undefined)`): a whole `windows` or `health`
+ * block, or a `top25_bps` that dropped alone while its health block stood. An explicit null is not a drop.
+ */
+export function droppedBlocksOf(frame: unknown, parsed: ParsedStatBlocks): { windows: boolean; health: boolean; top25: boolean } {
+  const sent = frame as ParsedStatBlocks;
+  const health = sent.health != null && parsed.health === undefined;
+  return {
+    windows: sent.windows != null && parsed.windows === undefined,
+    health,
+    top25: !health && sent.health?.top25_bps !== undefined && parsed.health?.top25_bps === undefined,
+  };
+}
+
 export class HomeLaneFeed {
   readonly #redis: RedisCommands;
   readonly #key: string;
@@ -179,7 +195,7 @@ export class HomeLanes {
   /** Launch keys at New's `newestBorn`: another launch at the same time still joins, these do not again. */
   #bornAtNewest = new Set<string>();
   /** `windows` and `health` blocks the schema dropped since the last log line, logged at most once a minute. */
-  #droppedBlocks = { windows: 0, health: 0 };
+  #droppedBlocks = { windows: 0, health: 0, top25: 0 };
   #droppedLoggedAt = 0;
 
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
@@ -265,17 +281,21 @@ export class HomeLanes {
     }
   }
 
-  /** Counts a block the reader sent that did not parse (`.catch(undefined)` dropped it); one log line a minute. */
-  #countDropped(frame: unknown, parsed: { windows?: unknown; health?: unknown }): void {
-    const sent = frame as { windows?: unknown; health?: unknown };
-    if (sent.windows != null && parsed.windows === undefined) this.#droppedBlocks.windows++;
-    if (sent.health != null && parsed.health === undefined) this.#droppedBlocks.health++;
-    const { windows, health } = this.#droppedBlocks;
+  /**
+   * Counts a block the reader sent that did not parse (`.catch(undefined)` dropped it), and a health block's
+   * `top25_bps` that dropped alone while the block stood; one log line a minute.
+   */
+  #countDropped(frame: unknown, parsed: ParsedStatBlocks): void {
+    const dropped = droppedBlocksOf(frame, parsed);
+    if (dropped.windows) this.#droppedBlocks.windows++;
+    if (dropped.health) this.#droppedBlocks.health++;
+    if (dropped.top25) this.#droppedBlocks.top25++;
+    const { windows, health, top25 } = this.#droppedBlocks;
     const now = Date.now();
-    if (windows + health === 0 || now - this.#droppedLoggedAt < 60_000) return;
+    if (windows + health + top25 === 0 || now - this.#droppedLoggedAt < 60_000) return;
     this.#droppedLoggedAt = now;
-    this.#droppedBlocks = { windows: 0, health: 0 };
-    observeMetric("home_lanes.coin_stats.dropped_blocks", { windows, health });
+    this.#droppedBlocks = { windows: 0, health: 0, top25: 0 };
+    observeMetric("home_lanes.coin_stats.dropped_blocks", { windows, health, top25 });
   }
 
   /** A curve's `lifecycle` frame: the coin on that pool moves to the stage it reports. */

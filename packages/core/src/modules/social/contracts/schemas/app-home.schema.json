@@ -1444,6 +1444,19 @@
               "description": "Present (true) once top10_bps leaves out the wallets blast-infra lists as services; absent while they still count.",
               "type": "boolean",
               "const": true
+            },
+            "top25_bps": {
+              "description": "The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply).",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
