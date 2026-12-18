@@ -364,6 +364,8 @@ function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: 
 }
 
 const ACQUISITION_KINDS = ["trade_buy", "presale_claim"];
+/** The rows that paid for an acquisition: a claim spends commitments made before it. */
+const PAYING_KINDS = [...ACQUISITION_KINDS, "presale_commit"];
 const UNKNOWN_BUYS = Object.freeze({ bought_usd: null, first_buy_ms: null });
 
 /** When the holder first bought or claimed tokens of the coin; null when it never did. A refund-only claim delivered nothing. */
@@ -377,15 +379,21 @@ export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amoun
   return first;
 }
 
+/** A buy stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
+function boughtForNothing(fills: readonly HolderFill[]) {
+  return fills.some(fill => fill.kind === "trade_buy" && exactDecimal(fill.usd_value)?.n === 0n);
+}
+
 /**
  * `buys=1`: the dollars paid for every buy and claim (`coinBoughtUsd`, the book the basis is read from, so a
  * holder whose figures are private or unknown answers null here too) and the first of them. Both null while
- * buys or claims are hidden, or when an acquisition predates the account's naming.
+ * buys or claims are hidden, when a buy is stamped at no dollars, or when an acquisition or a commitment that
+ * paid for one predates the account's naming. The first is the first ever, not the start of the current holding.
  */
 function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
   if (!context.buys) return {};
   if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
-    || acquiredBeforeNaming(row, fills, namedFrom, ACQUISITION_KINDS)) return UNKNOWN_BUYS;
+    || boughtForNothing(fills) || acquiredBeforeNaming(row, fills, namedFrom, PAYING_KINDS)) return UNKNOWN_BUYS;
   const bought = coinBoughtUsd(book, key);
   return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
 }

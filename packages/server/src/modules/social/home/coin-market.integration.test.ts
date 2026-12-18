@@ -472,7 +472,7 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: holders carry their basis by the portfolio's rule; a named account only when it shares its portfolio", { skip }, () =>
-  withFixture(async ({ admin, holders }) => {
+  withFixture(async ({ admin, now, holders }) => {
     // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
     const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address").map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
@@ -493,10 +493,14 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
     // buys=1: every claim and buy at its own dollars. Maya paid $40 + $20 + $4; the whale's transfer in was not bought.
-    const bought = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&buys=1`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(Object.fromEntries(bought.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
-      [holder.bought_usd, typeof holder.first_buy_ms]])), { [W.anon]: ["1500.00", "number"], maya: ["64.00", "number"], leo: [null, "object"] });
+    const bought = async () => Object.fromEntries((await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&buys=1`), "home-holders-page", "public, s-maxage=10"))
+      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.bought_usd, holder.first_buy_ms]]));
+    // Maya's first is her claim, two days ago; the whale's its buy (its later ones are past the watermark).
+    assert.deepEqual(await bought(), { [W.anon]: ["1500.00", now - 90 * MINUTE], maya: ["64.00", now - 2 * DAY], leo: [null, null] });
     assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
+    // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
+    assert.deepEqual((await bought()).maya, [null, null]);
   }));
 
 test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio and a reader that did not ask stay without", { skip }, () =>
@@ -664,6 +668,10 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.deepEqual((await figures())[keeper], unknown);
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - HOUR), A.maya]);
     assert.equal((await prices()).maya, null, "the buy predates public sharing");
+    assert.deepEqual((await buys("&buys=1")).maya, [null, null], "so does what she paid");
+    // A buy stamped at no dollars is taken for unpriced, as the average buy takes it.
+    await seedChainRead(admin, { activity: [onCurve(now - 3 * HOUR, "buy", gifted, 1, 57_014, { usd_value: "0" })] });
+    assert.deepEqual((await buys("&buys=1"))[gifted], [null, null]);
     // A trade the indexer could not resolve.
     await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
     assert.deepEqual((await figures()).maya, unknown);

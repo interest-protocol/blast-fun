@@ -101,6 +101,19 @@ test(
       assert.equal(new Set(recent.map((fill: { position: string }) => fill.position)).size, recent.length);
       const tagged = (await read("positions=" + recent[0].position)).trades[0];
       assert.deepEqual([tagged.position, tagged.wallet, tagged.digest], [recent[0].position, recent[0].wallet, recent[0].digest]);
+      // The private and the late-linked wallet trade the coin too: the feed hides both, so neither reaches a level.
+      const hiddenWallets = [activityWallets.private, activityWallets.late];
+      await admin.query(
+        `INSERT INTO social_smart_trades
+      SELECT '901:'||n||':0:0', ARRAY[901,n,0,0],w,$1,$2,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18
+      FROM unnest($3::text[]) WITH ORDINALITY AS u(w,n)`,
+        [activityAssets.coin, now - 60000, hiddenWallets],
+      );
+      const social = autocommitReader(fixture.web, "social");
+      const mixed = await readSmartMoney(social, social, parseSmartMoney(new URLSearchParams(study)));
+      assert.ok(hiddenWallets.every((wallet) => !JSON.stringify(mixed).includes(wallet)));
+      assert.deepEqual(mixed.levels, first.levels, "hidden fills change no count, total or recent row");
+      await admin.query("DELETE FROM social_smart_trades WHERE activity_id LIKE '901:%'");
       const shared = await read("positions=" + page.trades[0].position);
       assert.equal(shared.trades[0].profitUsd, "1");
       assert.equal(shared.trades[0].callsign, "maya");

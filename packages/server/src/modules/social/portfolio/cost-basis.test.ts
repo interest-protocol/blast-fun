@@ -320,6 +320,9 @@ test("bought dollars sum every priced claim and buy, and are unknown once any ac
   assert.equal(bought(buy("10", "1"), buy("10", null)), null, "an unpriced buy");
   assert.equal(bought(commit("400", null), claim("1000", "0")), null, "an unpriced commitment");
   assert.equal(bought(buy("10", "1"), row("trade_unresolved")), null, "an unresolved trade may have been a buy");
+  assert.equal(bought(buy("10", "1"), buy(null as unknown as string, "5")), null, "a buy of unknown size still spent money");
+  assert.equal(bought(row("presale_claim", { coin_amount: null, quote_refund: "0" })), null, "a claim that names no tokens");
+  assert.equal(bought(commit("400", "40"), claim("0", "400")), "0.00", "a refund-only claim delivered nothing");
   assert.equal(coinBoughtUsd(null, SALE), null);
   assert.equal(coinBoughtUsd(costBasisBook({ rows: [buy("10", "1")], truncated: true }), SALE), null, "a cut history");
 });
