@@ -6,6 +6,7 @@ import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -59,9 +60,15 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
       <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
     </div>
     <ol aria-label="Ranked by total profit">
-      {traders.map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
+      {traders.map((trader, i) => <TraderRow key={who(trader).key} trader={trader} rank={i + 1} hidden={hidden} />)}
     </ol>
   </div>;
+}
+
+/** A named trader opens its profile; an unnamed wallet shows its short address and opens its wallet page. */
+function who({ actor }: Trader) {
+  if (actor.type === "account") return { key: actor.callsign, name: actor.callsign, avatar: actor.avatar_url, path: actor.path };
+  return { key: actor.address, name: actor.short, avatar: null, path: walletPagePath(actor.address) };
 }
 
 function multiple(trader: Trader) {
@@ -74,16 +81,17 @@ function multiple(trader: Trader) {
 }
 
 function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: number; hidden: boolean }>) {
-  const { actor, pnl_usd: pnl } = trader;
+  const { pnl_usd: pnl } = trader;
+  const person = who(trader);
   const sign = pnl.startsWith("-") ? "−" : pnl === "0.00" ? "" : "+";
   const direction = sign === "−" ? "down" : "up";
   const amount = (usd: string) => hidden ? HIDDEN_AMOUNT : readableUsd(usd);
   return <li>
-    <Link data-ui-row="" className={styles.row} href={actor.path} prefetch={false}>
+    <Link data-ui-row="" className={styles.row} href={person.path} prefetch={false}>
       <span className={styles.rank}>{rank}</span>
       <span className={styles.person}>
-        <span className={styles.avatar}><AvatarBall name={actor.callsign} src={actor.avatar_url} tone={buyerTone(actor.callsign)} size="xs" decorative /></span>
-        <span className={styles.name} title={actor.callsign}>{actor.callsign}</span>
+        <span className={styles.avatar}><AvatarBall name={person.name} src={person.avatar} tone={buyerTone(person.key)} size="xs" decorative /></span>
+        <span className={styles.name} title={person.key}>{person.name}</span>
       </span>
       <span className={styles.figures}>
         <span className={styles.amount}><span>Bought </span>{amount(trader.bought_usd)}</span>

@@ -13,9 +13,9 @@ import { coinPanel } from "./coin-panel.tsx";
 function useCoinInsights(coinType: string, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: [...queryKeys.home.all, "coin-traders", coinType],
+    queryKey: [...queryKeys.home.all, "coin-traders", coinType, "all"],
     queryFn: async ({ signal }) => {
-      const page = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true });
+      const page = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
       if (page.coin_type !== coinType || !page.insights) throw new Error("Missing coin insights");
       return page.insights;
     },
@@ -41,11 +41,17 @@ export const BuyerCheck = coinPanel(BuyerMetric, function useBuyerMetric(coinTyp
   return { row, data: read.isSuccess ? read.data : null };
 });
 
+/** A ranking the server declined (too many trades, or out of time) is stated, never shown as an empty board. */
+function traderMessage(read: ReturnType<typeof useCoinInsights>) {
+  if (!read.isSuccess) return publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable");
+  return read.data.public_traders ? "" : "Not available right now.";
+}
+
 export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
   const read = useCoinInsights(coinType);
   return {
     data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
-    message: read.isSuccess && read.data.public_traders ? "" : publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable"),
+    message: traderMessage(read),
     retry: () => void read.refetch(),
   };
 });

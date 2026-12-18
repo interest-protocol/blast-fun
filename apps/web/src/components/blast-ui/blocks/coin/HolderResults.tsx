@@ -44,7 +44,7 @@ export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
           { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
         ]}
         value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
-      {mode.accounts && <span>Wallets linked to one account are combined.</span>}
+      {mode.accounts && <span>Wallets of a public portfolio are combined.</span>}
     </div>}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;

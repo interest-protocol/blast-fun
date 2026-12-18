@@ -56,3 +56,14 @@ test("Checks reports the buyer share independently of the ranking", () => {
   assert.match(paint({ public_traders: [] }).body.textContent, /No ranked traders yet/);
   assert.ok(paint({ buyers_today: null }).querySelector("li"));
 });
+
+test("an unnamed wallet ranks beside named traders under its short address and opens its wallet page", () => {
+  const address = `0x${"ad5e".padEnd(60, "0")}0606`;
+  const wallet = { ...trader, actor: { type: "address", address, short: "0xad5e…0606" }, pnl_usd: "29.00" } as const;
+  const doc = paint({ public_traders: [wallet, trader] });
+  const links = [...doc.querySelectorAll("li a")];
+  assert.deepEqual(links.map(link => link.getAttribute("href")), [`/wallet/${address}`, trader.actor.path]);
+  assert.match(links[0]!.textContent, /0xad5e…0606/);
+  assert.match(links[0]!.querySelector("strong")!.textContent, /Profit \+\$29/);
+  assert.equal(links[0]!.querySelector("[title]")?.getAttribute("title"), address);
+});
