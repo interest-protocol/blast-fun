@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useId, type ReactNode } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -37,11 +38,12 @@ function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: stri
 
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */
-function AdvancedRow({ aside, children, locked, name, open, onToggle, value, warning }: Readonly<{
+function AdvancedRow({ aside, children, locked, name, note, open, onToggle, value, warning }: Readonly<{
   aside?: ReactNode;
   children: ReactNode;
   locked: boolean;
   name: string;
+  note?: string | false;
   open: boolean;
   onToggle: () => void;
   value: ReactNode;
@@ -60,6 +62,7 @@ function AdvancedRow({ aside, children, locked, name, open, onToggle, value, war
         </span>
         <ControlChevron />
       </KitButton>
+      {note && <p className={clsx(styles.gas, styles.rowNote)}>{note}</p>}
       <Collapse data-advanced-panel="" id={id} open={open}>
         <div className={styles.advBody}>
           <fieldset className={styles.settings} disabled={locked}>{children}</fieldset>
@@ -159,6 +162,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
     ))}
   </div>;
   return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
+    note={recipient.kind === "publishing_wallet" && "Fees go to the wallet you launch with. Sign in the same way to claim them."}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">

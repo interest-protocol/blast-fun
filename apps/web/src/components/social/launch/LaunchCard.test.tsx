@@ -79,6 +79,22 @@ test("creator fees use the publishing wallet by default and preserve legacy Blas
   assert.doesNotMatch(card(base), /Sui address or X @handle/);
 });
 
+test("only a launch that pays the publishing wallet says where fees go and how to claim them", () => {
+  const note = /Fees go to the wallet you launch with\. Sign in the same way to claim them\./;
+  const base = ready();
+  assert.equal(base.recipientOpen, false);
+  assert.match(card(base), note);
+  const { creator_fee_recipient, ...legacy } = base.draft;
+  assert.equal(creator_fee_recipient, "");
+  for (const [name, draft] of Object.entries({
+    "Blast account": legacy,
+    "X account": { ...base.draft, creator_fee_recipient: "@Mira" },
+    "legacy X account": { ...legacy, creator_x_handle: "Mira" },
+    "another address": { ...base.draft, creator_fee_recipient: "0x" + "2".repeat(64) },
+    "an unreadable recipient": { ...base.draft, creator_fee_recipient: "nope" },
+  })) assert.doesNotMatch(card({ ...base, draft }), note, name);
+});
+
 test("a missing X recipient can be retried unchanged and clears only when the recipient changes", () => {
   const base = ready();
   const draft = { ...base.draft, creator_fee_recipient: "@Mira", x_handle: "Coin" };
