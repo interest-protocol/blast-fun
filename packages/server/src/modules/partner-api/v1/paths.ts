@@ -62,6 +62,8 @@ const ROUTES = [
 /** Existing public frontend reads omitted from the published partner catalog. */
 const FIRST_PARTY_ROUTES = [
   { name: "market", path: "/api/v1/market/creator-claims", prefix: "/api/launchpad", bucket: "launchpad_market_creator_claims" },
+  // A coin's possibly linked holders (the coin page's Checks and bubble map); not a partner read yet.
+  { name: "market", path: "/api/v1/market/coins/:coinType/links", params: { coinType: PARTNER_COIN_SEGMENT }, prefix: "/api/launchpad", bucket: "launchpad_market_links" },
 ] as const satisfies readonly ReadRoute[];
 
 /** The browser client's older name for a wallet's holder rewards; it reads the canonical route. */
