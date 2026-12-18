@@ -60,7 +60,7 @@ test("the author opens their profile, or copies their wallet in one tap, with no
   assert.equal(html.match(/href="\/@quasar"/g)?.length, 2, "the name and the picture open the profile");
   assert.match(html, /<a title="@quasar" href="\/@quasar">Quasar<\/a>/);
   assert.match(html, /<button aria-label="0xabab…abab\. Copy wallet address"/, "a wallet is one copy button");
-  for (const name of html.match(/<span class="name">.*?<\/span><(?:span|\/h3)/g) ?? []) assert.doesNotMatch(name, /data-inspect-value|aria-haspopup/, "nothing opens a box");
+  for (const name of html.match(/<span class="name">.*?<\/span><(?:span|\/h3)/g) ?? []) assert.doesNotMatch(name, /data-copy-value|aria-haspopup/, "nothing opens a box");
   assert.match(text(html), /Anonymous , 1 Oct ’26/);
 });
 

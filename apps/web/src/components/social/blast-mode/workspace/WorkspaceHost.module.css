@@ -102,8 +102,8 @@
 @media (max-width:360px) { .brand { gap:0.5rem; } .mode { font-size:0.75rem; } .header { gap:0.5rem; } }
 /* Touch: inline inspect values (prices, changes, amounts, addresses) stay at text height so rows and figures keep their drawn size; ::after keeps a larger tap area. */
 @media (pointer:coarse) {
- :is(.frame,.tradeSheet,.marketPicker) [data-inspect-value] { position:relative; min-height:0; }
- :is(.frame,.tradeSheet,.marketPicker) [data-inspect-value]::after { content:""; position:absolute; inset:-8px -2px; }
+ :is(.frame,.tradeSheet,.marketPicker) [data-copy-value] { position:relative; min-height:0; }
+ :is(.frame,.tradeSheet,.marketPicker) [data-copy-value]::after { content:""; position:absolute; inset:-8px -2px; }
  .frame .dataHeading > :global(button.btn),:is(.frame,.tradeSheet,.marketPicker) :global(.btn-sm),.dataViewPicker select,.dataHeader > :global(.icon-btn),.panelControls summary,.frame .panelControls :global(button.btn.btn-sm) { min-height:44px; }
  .frame .panelControls :global(button.btn.btn-sm) { width:44px; min-width:44px; }
 }

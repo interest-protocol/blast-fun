@@ -18,7 +18,7 @@ import { chartVisual, axisPrice, type Observation } from "./chart-visual";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useMobileChartLayout } from "#web/components/charts/use-mobile-chart-layout.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { TradingViewPlot } from "./TradingViewPlot";
 import {
   chartGeometry,
@@ -206,9 +206,9 @@ export function NativeCoinChart({
             {hidden ? (
               "••••"
             ) : latest && places !== null ? (
-              <InspectValue value={shiftDecimal(latest.close, places)} label={`Close in ${units}`}>
+              <CopyValue value={shiftDecimal(latest.close, places)} label={`Close in ${units}`}>
                 {pxNumExact(exactDecimal(shiftDecimal(latest.close, places))!)}
-              </InspectValue>
+              </CopyValue>
             ) : (
               "Unavailable"
             )}
@@ -276,7 +276,7 @@ function NativeCandleValues({
           <p>Volume: {hidden ? "••••" : nativeVolume(candle.volumeQuote, quoteDecimals, quoteSymbol)}</p>
           {(["open", "high", "low", "close"] as const).map((field) => {
             const price = shiftDecimal(candle[field], places);
-            return <p key={field}>{field}: {hidden ? "••••" : <InspectValue value={price} label={`${field} in ${units}`}>{price}</InspectValue>}</p>;
+            return <p key={field}>{field}: {hidden ? "••••" : <CopyValue value={price} label={`${field} in ${units}`}>{price}</CopyValue>}</p>;
           })}
         </li>
       ))}
@@ -424,12 +424,12 @@ export function ChartVisual({
             {hidden ? (
               "••••"
             ) : (
-              <InspectValue
+              <CopyValue
                 value={`${new Date(current.at).toISOString()} · ${current.source} · Close ${current.value} ${units}`}
                 label="chart observation"
               >
                 {axisPrice(current.value)} {units}
-              </InspectValue>
+              </CopyValue>
             )}
             <time
               dateTime={new Date(current.at).toISOString()}
@@ -550,12 +550,12 @@ function CandleReadout({
             {hidden ? (
               "••••"
             ) : (
-              <InspectValue
+              <CopyValue
                 label={`candle ${field}`}
                 value={`${value} ${units}`}
               >
                 {axisPrice(value)}
-              </InspectValue>
+              </CopyValue>
             )}
           </b>
         </span>
@@ -567,12 +567,12 @@ function CandleReadout({
             {hidden ? (
               "••••"
             ) : (
-              <InspectValue
+              <CopyValue
                 label="combined candle volume"
                 value={`${combinedVolume} ${volumeUnits}`}
               >
                 {axisPrice(combinedVolume)} {volumeUnits}
-              </InspectValue>
+              </CopyValue>
             )}
           </b>
         </span>
@@ -584,12 +584,12 @@ function CandleReadout({
             {hidden ? (
               "••••"
             ) : (
-              <InspectValue
+              <CopyValue
                 label="candle volume"
                 value={`${inspected.volume} ${volumeUnits}`}
               >
                 {axisPrice(inspected.volume)} {volumeUnits}
-              </InspectValue>
+              </CopyValue>
             )}
           </b>
         </span>
@@ -604,8 +604,8 @@ function nativeVolume(atoms: bigint, decimals: number | null, symbol: string) {
       ? "Amount unavailable"
       : `${groupedExact(exactAtoms(atoms.toString(), decimals)!, decimals)} ${symbol}`;
   return (
-    <InspectValue label="recorded candle volume" value={value}>
+    <CopyValue label="recorded candle volume" value={value}>
       {value}
-    </InspectValue>
+    </CopyValue>
   );
 }

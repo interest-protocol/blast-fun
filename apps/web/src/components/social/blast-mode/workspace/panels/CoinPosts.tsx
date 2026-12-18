@@ -3,7 +3,7 @@ import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { useCallback, useId, useRef, useState } from "react";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { PanelEmptyState } from "./PanelEmptyState";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -81,7 +81,7 @@ function CoinPostRow({ item, nowMs, onSelect }: Readonly<{
         </span>
         <span className={styles.postText} title={hoverExcerpt(summary)}>{summary}</span>
       </Button>
-      <time className={styles.postTime} dateTime={at.toISOString()}><InspectValue label="post time" value={at.toUTCString()}>{ago(item.occurred_at_ms, nowMs)}</InspectValue></time>
+      <time className={styles.postTime} dateTime={at.toISOString()}><CopyValue label="post time" value={at.toUTCString()}>{ago(item.occurred_at_ms, nowMs)}</CopyValue></time>
     </li>
   );
 }

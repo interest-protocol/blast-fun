@@ -17,7 +17,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import clsx from "clsx";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -184,7 +184,7 @@ function amountView<Input extends TradeInput>(
    * number during a refresh would otherwise start refusing against a stale one.
    *
    * Carried separately from `error` rather than as a message, because an error REPLACES the help
-   * line, and the help line is the balance: the ceiling, its exact value under `InspectValue`, and
+   * line, and the help line is the balance: the ceiling, its exact value under `CopyValue`, and
    * Max beside it to use it. Prose restating that number costs the trader all three. So being over
    * reddens that line and leaves the number where it was, and the reason goes in the feedback slot.
    *
@@ -528,7 +528,7 @@ function TradeReceive({ id, asset, unit, received, buying, balances, pending, us
   const held = buying ? balances?.meme : balances?.quote;
   const balance = held === undefined || asset === null
     ? <TradeBalance id={`${id}-receive-balance`} pending={pending} />
-    : <TradeBalance id={`${id}-receive-balance`} figure={<InspectValue label="balance" value={`${atomsGrouped(held, decimals)} ${unit?.symbol ?? ""}`.trim()}>{amtExact({ n: held, scale: decimals })}</InspectValue>} unit={unit?.symbol} />;
+    : <TradeBalance id={`${id}-receive-balance`} figure={<CopyValue label="balance" value={`${atomsGrouped(held, decimals)} ${unit?.symbol ?? ""}`.trim()}>{amtExact({ n: held, scale: decimals })}</CopyValue>} unit={unit?.symbol} />;
   return (
     <TradePanel kind="receive" label="You get" value={receivedText} muted={received === null} balance={balance} coin={<FixedCoin coin={unit} />} usd={usd} />
   );
@@ -634,7 +634,7 @@ function AmountHelp({ id, amount, asset }: Readonly<{
   const exact = [amount.balanceText, ticker].filter(Boolean).join(" ");
   const displayTicker = amount.buying && asset ? coinDisplay(asset.quote.coinType, asset.quote.symbol, asset.quote.symbol).symbol : ticker;
   return <TradeBalance id={id} tone={tone} unit={displayTicker}
-    figure={<InspectValue label="balance" value={exact}>{amount.balanceShort}</InspectValue>} />;
+    figure={<CopyValue label="balance" value={exact}>{amount.balanceShort}</CopyValue>} />;
 }
 
 function missingBalanceHelp(wallet: ReturnType<typeof useCoinTradeWallet>) {

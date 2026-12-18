@@ -74,7 +74,7 @@ import { fetchListedTradeCoins } from "../../coins/swap-client";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { ECOSYSTEM_LIST_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { readablePrice } from "#web/lib/market-format.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd";
 import { useReportDiscoveryCoins } from "./discovery-preview";
@@ -433,17 +433,17 @@ function TradeCoinRow({ coin }: Readonly<{ coin: Pick<SocialTradeCoin, "coin_typ
           </span>
           <span className={styles.t2}>
             {coin.in_presale ? <span className={styles.reason}>Presale ·</span> : null}
-            <InspectValue label="coin type" value={coin.coin_type}>
+            <CopyValue label="coin type" value={coin.coin_type}>
               {address.slice(0, 6)}…{address.slice(-4)}
-            </InspectValue>
+            </CopyValue>
           </span>
         </span>
         <span className={styles.figs}>
           {coin.usd_price !== null && (
             <span className={styles.figTop}>
-              <InspectValue label="USD price" value={coin.usd_price}>
+              <CopyValue label="USD price" value={coin.usd_price}>
                 ${readablePrice(coin.usd_price)}
-              </InspectValue>
+              </CopyValue>
             </span>
           )}
         </span>

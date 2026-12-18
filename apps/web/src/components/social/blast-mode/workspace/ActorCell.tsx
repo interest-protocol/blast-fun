@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useId, type ReactNode } from "react";
 import { actorKey, type ActorIdentity, type AvatarSize } from "./actor-identity";
 
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { AccountAvatar } from "#web/components/social/AccountAvatar.tsx";
@@ -79,9 +79,9 @@ export function ActorCell({
         ) : (
           <>
             <span className={styles.nameLine}>
-              <InspectValue label="wallet address" value={identity.address}>
+              <CopyValue label="wallet address" value={identity.address}>
                 <span className={clsx(styles.name, "mono")}>{identity.short}</span>
-              </InspectValue>
+              </CopyValue>
             </span>
             {detail ? <span className={styles.detail}>{detail}</span> : null}
           </>

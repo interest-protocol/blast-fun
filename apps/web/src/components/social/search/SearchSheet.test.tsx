@@ -353,3 +353,19 @@ test("composing text waits for the completed word before searching", async () =>
     globalThis.fetch = originalFetch;
   }
 });
+
+test("a pasted address shows its wallet profile row, asks no people search and shows no error", async () => {
+  const address = `0x${"3C".repeat(32)}`;
+  let searched = 0;
+  const html = await render({
+    client: { ...client({}), search: async () => { searched += 1; return null; } },
+    initialQuery: address,
+    initiallyOpen: true,
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+  const shown = text(document.querySelector("[role=dialog]")?.outerHTML ?? html);
+  assert.match(shown, /People 0x3c3c…3c3c Wallet profile/);
+  assert.doesNotMatch(shown, /isn’t available|isn't available|No coins match|Try again/);
+  assert.equal(searched, 0);
+  assert.match(document.querySelector("[role=dialog]")!.innerHTML, new RegExp(`href="/wallet/${address.toLowerCase()}"`));
+});

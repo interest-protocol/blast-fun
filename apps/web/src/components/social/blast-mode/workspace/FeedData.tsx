@@ -18,7 +18,7 @@ import {
   SheetClose,
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import {
   SOCIAL_FEED_DELAYED_LAG_MS,
@@ -312,7 +312,7 @@ function FeedAsset({
   const canonical = coin ? canonicalCoinType(coin.coin_type) : null;
   return (
     <span className={styles.asset}>
-      <InspectValue label="presale identifier" value={item.presale.presale_id}>
+      <CopyValue label="presale identifier" value={item.presale.presale_id}>
         <span className={styles.coin}>
           <CoinMark
             coin={{ key: item.presale.presale_id, symbol: item.presale.symbol, iconUrl: item.presale.icon_url || null, round: true }}
@@ -321,7 +321,7 @@ function FeedAsset({
           {item.presale.symbol}
           {item.presale.verified_team ? <CoinVerifiedMark size="sm" /> : null}
         </span>
-      </InspectValue>
+      </CopyValue>
       {coin && (
         <PanelAddButton
           open={assetOnScreen(snapshot, canonical)}

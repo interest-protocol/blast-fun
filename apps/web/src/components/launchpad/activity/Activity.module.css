@@ -150,10 +150,10 @@
   .tradeList .tradeAmount { grid-column: 1 / 3; }
   .tradeList .tradeLink { justify-self: end; }
   .tradeLoading .tradeAmount { display: flex; align-items: center; min-block-size: 2.75rem; }
-  .tradeAmount [data-inspect-value] { min-height: 44px; align-items: center; }
+  .tradeAmount [data-copy-value] { min-height: 44px; align-items: center; }
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .tradeType [data-inspect-value] { min-block-size: 2.75rem; min-inline-size: 2.75rem; align-items: center; justify-content: center; }
+  .tradeType [data-copy-value] { min-block-size: 2.75rem; min-inline-size: 2.75rem; align-items: center; justify-content: center; }
 }
 
 .traderText { display: grid; gap: .25rem; min-width: 0; }
