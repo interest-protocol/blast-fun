@@ -42,6 +42,10 @@ const RESET_PRESERVED_TABLES = new Set([
   "mission_control_launchpad_thesis_moderation",
   "mission_control_launchpad_search_documents",
   "mission_control_bonding_feature",
+  // Paid promotions are money records: a Mission Control reset keeps what was sold.
+  "mission_control_promoted_coin",
+  // Coin names are money records too.
+  "mission_control_coin_name",
   "mission_control_vault_buybacks",
   // Retired chain controls retain custody history until the offline runbook reconciles it.
   "mission_control_launchpad_buybacks",
