@@ -57,12 +57,9 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
   };
   const showMarks = marks.on;
   const { history, live, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
-  const result = useMemo(() => {
-    if (!pool || !history) return null;
-    const shown = { Whale: whale.on, "Smart Money": smart.on };
-    const { sample, levels } = tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks });
-    return { sample, levels: levels.filter(level => level.group && shown[level.group]) };
-  }, [whale.on, smart.on, showMarks, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
+  const shown = { Whale: whale.on, "Smart Money": smart.on };
+  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks }) : null;
+  const result = tape && { sample: tape.sample, levels: tape.levels.filter(level => level.group && shown[level.group]) };
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {
       if (restore && marks.on) saveChartPreference("trader-marks", "on");

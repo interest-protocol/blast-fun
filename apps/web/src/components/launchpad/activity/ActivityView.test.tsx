@@ -764,7 +764,7 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
     assert.match(html, /Dev\. This wallet launched the coin\./);
-    assert.match(html, /Whale\. This trade met/);
+    assert.match(html, /Whale\. This trade was \$10K or more/);
     assert.match(html, /Sniper\. This wallet bought/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     const unknown = render({ compact, activity: history });

@@ -1624,7 +1624,8 @@ A presale vault's fee rewards.
 | `coin-wallet-concepts-named` | Smart Money with its name, where a layout has room | both |
 | `coin-signals-dev` | Dev buy, sell and both | both |
 | `coin-signals-smart` | Smart Money buy, sell and both | both |
-| `coin-signals-whale` | Whale buy, sell and both | both |
+| `coin-signals-large` | Whale buy, sell and both | both |
+| `coin-signals-top` | One fill both Smart Money and Whale | both |
 | `coin-signals-groups` | A candle with several groups | both |
 
 ### AccountIdentity
