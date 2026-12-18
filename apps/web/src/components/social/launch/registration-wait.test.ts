@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { COIN_REGISTRY_ID } from "@interest-protocol/blast-sdk";
 import { deriveObjectID, normalizeStructTag } from "@mysten/sui/utils";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 
 import { registeredOrSigned } from "./launch-publish-flow.ts";
 
@@ -13,13 +13,15 @@ const SIGNED = { objectId: `0x${"5".repeat(64)}`, initialSharedVersion: "9" };
 const WAIT = { intervalMs: 1, attempts: 8 };
 
 /** The registry as the fullnode answers it: unregistered for `after` reads, then shared; or a failed read. */
-function registry(after: number | "never" | "error") {
+function registry(after: number | "never" | "error" | "unreadable") {
   let reads = 0;
   const client = { core: { async getObjects({ objectIds }: { objectIds: string[] }) {
     assert.deepEqual(objectIds, [CURRENCY_ID]);
     reads++;
     if (after === "error") throw new Error("fullnode unavailable");
-    if (after === "never" || reads <= after) return { objects: [new Error("not found")] };
+    // The node answers, but can't say whether the entry exists: unknown, not "unregistered".
+    if (after === "unreadable") return { objects: [new ObjectError("unknown", "read failed", { reason: "unknown" })] };
+    if (after === "never" || reads <= after) return { objects: [new ObjectError("notFound", "not found", { reason: "notFound" })] };
     return { objects: [{ objectId: CURRENCY_ID, type: `0x2::coin_registry::Currency<${COIN}>`, owner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } } }] };
   } } } as unknown as ClientWithCoreApi;
   return { client, reads: () => reads };
@@ -59,9 +61,13 @@ test("a registry that can't be read stops with nothing signed, and never skips r
   const chain = registry("error");
   const { sign, asked } = signer();
   await assert.rejects(registeredOrSigned(input(chain.client), COIN, undefined, sign, WAIT), (error: Error) => {
-    assert.match(error.message, /^Couldn’t check whether your coin is registered yet, so nothing was signed\. Resume to check again\./);
+    assert.match(error.message, /^Couldn’t check whether your coin is registered yet, so nothing was signed\. Code: service_unavailable\.$/);
     return true;
   });
+  assert.equal(asked(), 0);
+  const unreadable = registry("unreadable");
+  await assert.rejects(registeredOrSigned(input(unreadable.client), COIN, undefined, sign, WAIT), /nothing was signed/);
+  assert.equal(unreadable.reads(), 1, "an unreadable entry stops at once, never waited out into a signature");
   assert.equal(asked(), 0);
   // Leaving the page mid-wait stops it too, with nothing signed.
   const waiting = registry("never");
