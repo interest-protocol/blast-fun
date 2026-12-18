@@ -15,7 +15,15 @@ import { CoinPanel, type CoinPanelProps } from "./CoinPanel";
 import { PresalePanel, type PresalePanelProps } from "./PresalePanel";
 import { createCommitQuotes } from "#web/components/social/commit/commit-quote.ts";
 import { presaleAsset, presaleDetail, presaleFacts } from "../../../../../../test/fixtures/workspace/presale-fixtures.ts";
-import { fixtureTradeQuote, fixtureWallet, fixtureCoinType } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { fixtureTradeQuote, fixtureWallet as fixtureWalletWithSui, fixtureCoinType } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { SUI_FEE_RESERVE_ATOMS } from "#web/components/social/coins/coin-model.ts";
+
+
+/**
+ * The fixture wallet with SUI at its gas reserve: Blast mode's pay coin then defaults to USDC, the
+ * routing order's next coin (SUI → USDC → largest balance), which these panel tests pay with.
+ */
+const fixtureWallet = (...[fee, atoms = {}]: Parameters<typeof fixtureWalletWithSui>) => fixtureWalletWithSui(fee, { sui: SUI_FEE_RESERVE_ATOMS, ...atoms });
 
 test("returning to a coin waits for an invalidated exact wallet balance and a new executable quote before enabling Buy", async (t) => {
   const dom = new JSDOM('<div data-blast-ui><div id="mount"></div></div>', { url: "https://blast.test" });

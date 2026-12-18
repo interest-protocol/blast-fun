@@ -4,7 +4,7 @@ import test from "node:test";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "./coin-model";
-import { canTrade, exactInRetry, exactOutAsk, firstRoute, grossUp, mostRoutable, nothingCoversText, payAtoms, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed } from "./pay-route";
+import { canTrade, defaultPayCoin, exactInRetry, exactOutAsk, firstPayCoin, firstRoute, grossUp, mostRoutable, nothingCoversText, payAtoms, payKeyCoin, payOrder, reserveShortText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, swapPayDefault, type PayNeed } from "./pay-route";
 
 const DEEP = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
 const WAL = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
@@ -181,4 +181,103 @@ test("a routed payment's words round its ragged amounts; the explorer keeps the 
   assert.equal(routedPaidText({ atoms: 23_538_446_844n, decimals: 9, symbol: "SUI" }, { atoms: 50_050_002n, decimals: 6, symbol: "USDC" }), "23.54\u00a0SUI → 50.05\u00a0USDC");
   assert.equal(routedPaidText({ atoms: 18_400_123_456_789n, decimals: 9, symbol: "WAL" }, { atoms: 4_200n, decimals: 6, symbol: "USDC" }), "18,400\u00a0WAL → 0.0042\u00a0USDC");
   assert.equal(routedPaidText({ atoms: 50n, decimals: 6, symbol: "DEEP" }, { atoms: 2_100_000_000_000_000n, decimals: 9, symbol: "LUMN" }), "<0.0001\u00a0DEEP → 2.1M\u00a0LUMN");
+});
+
+// ---- Ticket defaults (amounts in atoms)
+
+const MEME = "0x" + "e".repeat(64) + "::meme::MEME";
+
+function heldCoin(coinType: string, symbol: string, decimals: number, atoms: bigint, price: number | null, extra: Partial<WalletCoinView> = {}): WalletCoinView {
+  const amount = Number(atoms) / 10 ** decimals;
+  const key = symbol === "SUI" || symbol === "USDC" ? symbol.toLowerCase() : coinType;
+  return { key, coinType, symbol, name: symbol, decimals, atoms, amount, price, value: price === null ? null : amount * price, iconUrl: null, round: false, presale: null, ...extra };
+}
+
+const suiAtoms = (atoms: bigint) => heldCoin(SUI_COIN_TYPE, "SUI", 9, atoms, 2.5);
+const usdcAtoms = (atoms: bigint) => heldCoin(USDC_COIN_TYPE, "USDC", 6, atoms, 1);
+const deepAtoms = (atoms: bigint) => heldCoin(DEEP, "DEEP", 6, atoms, 0.2);
+const walAtoms = (atoms: bigint) => heldCoin(WAL, "WAL", 9, atoms, 0.5);
+
+test("payOrder: SUI first even without a price, USDC second, equal values by coin type, SUI with nothing spendable left out", () => {
+  const unpricedSui = { ...suiAtoms(3_000_000_000n), price: null, value: null };
+  const order = (coins: readonly WalletCoinView[]) => payOrder(coins, MEME).map(entry => entry.symbol);
+  assert.deepEqual(order([deepAtoms(1_000_000_000n), usdcAtoms(1n), unpricedSui]), ["SUI", "USDC", "DEEP"]);
+  // WAL and DEEP both $200: the lower coin type goes first.
+  const tied = order([heldCoin(WAL, "WAL", 9, 400_000_000_000n, 0.5), heldCoin(DEEP, "DEEP", 6, 1_000_000_000n, 0.2)]);
+  assert.deepEqual(tied, DEEP < WAL ? ["DEEP", "WAL"] : ["WAL", "DEEP"]);
+  // SUI at its gas reserve has 0 spendable: not in the order at all.
+  assert.deepEqual(order([suiAtoms(SUI_FEE_RESERVE_ATOMS), usdcAtoms(1n)]), ["USDC"]);
+  assert.deepEqual(order([suiAtoms(SUI_FEE_RESERVE_ATOMS)]), []);
+});
+
+test("the first pay coin follows SUI → USDC → largest dollar balance, never the needed coin", () => {
+  assert.equal(firstPayCoin([deepAtoms(900_000_000n), usdcAtoms(5_000_000n), suiAtoms(2_000_000_000n)], MEME)?.symbol, "SUI");
+  assert.equal(firstPayCoin([deepAtoms(900_000_000n), usdcAtoms(5_000_000n), suiAtoms(2_000_000_000n)], SUI_COIN_TYPE)?.symbol, "USDC");
+  // DEEP $180 beats WAL $50 once SUI and USDC are out.
+  assert.equal(firstPayCoin([walAtoms(100_000_000_000n), deepAtoms(900_000_000n)], USDC_COIN_TYPE)?.symbol, "DEEP");
+});
+
+test("SUI at or below its gas reserve, unpriced long-tail and untradable coins never pay; SUI needs no price", () => {
+  assert.equal(firstPayCoin([suiAtoms(SUI_FEE_RESERVE_ATOMS), usdcAtoms(1n)], MEME)?.symbol, "USDC");
+  assert.equal(firstPayCoin([suiAtoms(SUI_FEE_RESERVE_ATOMS + 1n)], MEME)?.symbol, "SUI");
+  assert.equal(firstPayCoin([{ ...suiAtoms(3_000_000_000n), price: null, value: null }, usdcAtoms(5_000_000n)], MEME)?.symbol, "SUI", "SUI ranks first without a price");
+  assert.equal(firstPayCoin([heldCoin(WAL, "WAL", 9, 5n, null), usdcAtoms(0n)], MEME), null);
+  assert.equal(firstPayCoin([deepAtoms(1_000_000n), { ...walAtoms(10n ** 12n), presale: { presaleId: "p", venue: "cetus", trading: false, multiple: null } }], MEME)?.symbol, "DEEP");
+});
+
+test("a ticket's default is undecided until both reads land, the quote coin while it can spend, else the routing pick", () => {
+  const coins = [usdcAtoms(5_000_000n), suiAtoms(3_000_000_000n)];
+  assert.equal(defaultPayCoin(USDC_COIN_TYPE, null, coins), undefined, "quote balance unread");
+  assert.equal(defaultPayCoin(USDC_COIN_TYPE, 1n, null), null, "the quote coin has something: pay with it");
+  assert.equal(defaultPayCoin(USDC_COIN_TYPE, 0n, null), undefined, "wallet coins unread");
+  assert.equal(defaultPayCoin(USDC_COIN_TYPE, 0n, coins)?.symbol, "SUI");
+  // A SUI quote coin with nothing spendable (its reserves already off) routes from USDC.
+  assert.equal(defaultPayCoin(SUI_COIN_TYPE, 0n, coins)?.symbol, "USDC");
+  assert.equal(defaultPayCoin(SUI_COIN_TYPE, 0n, [suiAtoms(0n)]), null, "nothing routes: the quote coin, and its own shortfall");
+});
+
+test("the routing order ranks long-tail coins by dollar value, ties by coin type, each type once", () => {
+  const twin = heldCoin(DEEP, "DEEP", 6, 1_000_000_000n, 0.2);
+  const order = payOrder([walAtoms(800_000_000_000n), deepAtoms(1_000_000_000n), twin, usdcAtoms(1n), suiAtoms(SUI_FEE_RESERVE_ATOMS + 5n)], MEME).map(entry => entry.symbol);
+  assert.deepEqual(order, ["SUI", "USDC", "WAL", "DEEP"]);
+  const even = payOrder([heldCoin(WAL, "WAL", 9, 400_000_000_000n, 0.5), heldCoin(DEEP, "DEEP", 6, 1_000_000_000n, 0.2)], MEME).map(entry => entry.symbol);
+  assert.deepEqual(even, [DEEP < WAL ? "DEEP" : "WAL", DEEP < WAL ? "WAL" : "DEEP"], "$200 each: coin type decides");
+});
+
+test("a SUI shortfall says what may pay and what stays for gas", () => {
+  assert.equal(reserveShortText({ symbol: "SUI", decimals: 9 }, 1_000_000_000n, 980_000_000n), "Not enough SUI: up to 0.98\u00a0SUI can pay, 0.02\u00a0SUI stays for gas.");
+  assert.equal(reserveShortText({ symbol: "SUI", decimals: 9 }, 10_000_000n, 0n), "Not enough SUI: up to 0\u00a0SUI can pay, 0.01\u00a0SUI stays for gas.");
+});
+
+test("a direct swap pays with the routing pick, else the first base coin that is not the traded coin", () => {
+  assert.equal(swapPayDefault([suiAtoms(3_000_000_000n), usdcAtoms(5_000_000n)], MEME).symbol, "SUI");
+  assert.equal(swapPayDefault([usdcAtoms(5_000_000n), deepAtoms(900_000_000n)], MEME).symbol, "USDC");
+  assert.equal(swapPayDefault([], MEME).symbol, "USDC", "an unread wallet is no evidence that SUI can pay");
+  assert.equal(swapPayDefault([], USDC_COIN_TYPE).symbol, "SUI");
+});
+
+test("Home's ⚡ pay key finds its wallet coin by key or coin type", () => {
+  const coins = [usdcAtoms(5_000_000n), deepAtoms(900_000_000n)];
+  assert.equal(payKeyCoin(coins, "usdc")?.symbol, "USDC");
+  assert.equal(payKeyCoin(coins, DEEP)?.symbol, "DEEP");
+  assert.equal(payKeyCoin(coins, WAL), null);
+});
+
+test("routeCandidates keeps its pre-payOrder output: dedupe, drops and order, case by case", () => {
+  const MEME: PayNeed = { coinType: "0x1::meme::MEME", symbol: "MEME", decimals: 6, atoms: 1n, usd: 10 };
+  const picks = (coins: readonly WalletCoinView[], need: PayNeed = NEED_USDC) =>
+    routeCandidates(coins, need, 100).map(({ coin: c }) => `${c.symbol}:${c.atoms}`);
+  const cases: ReadonlyArray<readonly [string, readonly WalletCoinView[], PayNeed, readonly string[]]> = [
+    ["a duplicate type: the first holding with atoms is the one considered", [deep(100), deep(5_000)], NEED_USDC, ["DEEP:100000000"]],
+    ["a duplicate whose first holding cannot cover: the type is spent, the second is not tried", [deep(10), deep(5_000)], NEED_USDC, []],
+    ["a zero-balance first duplicate does not spend the type", [deep(0), deep(5_000)], NEED_USDC, ["DEEP:5000000000"]],
+    ["an unpriced first duplicate spends the type", [coin(DEEP, "DEEP", 6, 1_000, null), deep(5_000)], NEED_USDC, []],
+    ["the needed coin never pays itself", [usdc(100), deep(100)], NEED_USDC, ["DEEP:100000000"]],
+    ["short and long SUI types are one type", [coin("0x2::sui::SUI", "SUI", 9, 10, 2.5), sui(20)], MEME, ["SUI:10000000000"]],
+    ["SUI at its reserve has nothing to route", [sui(0.02), usdc(50)], MEME, ["USDC:50000000"]],
+    ["unpriced SUI is ranked first but cannot be sized, so it drops", [coin(SUI_COIN_TYPE, "SUI", 9, 10, null), usdc(50)], MEME, ["USDC:50000000"]],
+    ["a malformed type is skipped", [coin("not a type", "BAD", 6, 1_000, 1), usdc(50)], MEME, ["USDC:50000000"]],
+    ["order: SUI, USDC, then dollar value, then coin type", [wal(2_000), deep(5_000), usdc(50), sui(10), wal(1)], MEME, ["SUI:10000000000", "USDC:50000000", "WAL:2000000000000", "DEEP:5000000000"]],
+  ];
+  for (const [name, coins, need, expected] of cases) assert.deepEqual(picks(coins, need), expected, name);
 });

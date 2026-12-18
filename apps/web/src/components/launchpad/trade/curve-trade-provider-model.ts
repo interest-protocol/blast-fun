@@ -11,7 +11,7 @@ import { createActionController, type ActionController, type CaptureReceipt, typ
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
 import { DEFAULT_SLIPPAGE_BPS, freshTrade } from "./amount";
-import { readCompletedTrade, type CompletedTrade } from "./completed-trade";
+import { readCompletedTrade, withRoutedPayment, type CompletedTrade } from "./completed-trade";
 import type { Curve } from "./curve-read";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
@@ -104,7 +104,8 @@ export function watchCurveTrades(
     deployment: BlastDeployment;
     report(diagnostic: CurveDiagnostic): void;
     refresh(): void;
-    onCompleted(direction: TradeDirection, state: Succeeded, latencyMs: number, reportSafely: (diagnostic: CurveDiagnostic) => void): void;
+    /** `signed`: the input the trade was signed with (a success clears the amount from the controller's own); absent, receipts say only what the curve's event did. */
+    onCompleted(direction: TradeDirection, state: Succeeded, latencyMs: number, reportSafely: (diagnostic: CurveDiagnostic) => void, signed?: CurveTradeInput): void;
   }>,
 ): () => void {
   const reportSafely = (diagnostic: CurveDiagnostic) => {
@@ -125,7 +126,7 @@ export function watchCurveTrades(
       if (next.phase === "blocked" && previous.phase !== "blocked") refresh();
       if (next.phase === "signing" && previous.phase !== "signing") signingSince = Date.now();
       if (next.phase === "succeeded" && previous.phase !== "succeeded") {
-        onCompleted(key, next, signingSince === null ? 0 : Date.now() - signingSince, reportSafely);
+        onCompleted(key, next, signingSince === null ? 0 : Date.now() - signingSince, reportSafely, previous.input);
       }
       previous = next;
     });
@@ -167,9 +168,9 @@ export function curveCompletionHandler({
   privyTokenTimeoutMs?: number;
   onRead?(digest: string, read: CompletedTrade | "unavailable"): void;
 }>): OnCompleted {
-  return (direction, { digest, review }, latencyMs, reportSafely) => {
+  return (direction, { digest, review }, latencyMs, reportSafely, signed) => {
     void readCompletedTrade(client, deployment, digest).then((read) => {
-      const trade = read.status === "ok" ? read.trade : null;
+      const trade = read.status === "ok" ? withRoutedPayment(read.trade, signed) : null;
       onRead(digest, trade ?? "unavailable");
       const diagnostics = completionDiagnostics({
         direction,
