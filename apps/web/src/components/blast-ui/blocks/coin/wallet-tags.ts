@@ -1,5 +1,7 @@
 import { bpsShare, dollarsText } from "@blast/core/lib/format.ts";
 import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { smartMoneyRule } from "./smart-money-rule.ts";
 
 /**
  * The one vocabulary for wallet tags: the activity tape, Holders, the chart and its legend all name and explain a tag
@@ -28,8 +30,11 @@ function money(text: string): string {
   return dollarsText(Number(text));
 }
 
-/** What earned the tag. With the engine's reasons, the figures it judged and each cutoff; without, the generic line. */
-export function describeTag(tag: WalletTag, reasons?: LabelReasons): TagDescription {
+/**
+ * What earned the tag. With the engine's reasons, the figures it judged and each cutoff; without, the generic line.
+ * Smart Money states the rule the read that tagged it sends (`smartRule`), so its basis and cutoff are never typed here.
+ */
+export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: SmartMoneyRule): TagDescription {
   const facts: string[] = [];
   if (tag === "whale") {
     for (const reason of reasons?.whale ?? []) {
@@ -44,5 +49,6 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons): TagDescript
       facts.push(`First buy ${reason.value} s after trading opened${paid} · sniper window ${reason.cutoff} s`);
     }
   }
-  return { name: WALLET_TAG_NAMES[tag], detail: GENERIC[tag], facts };
+  const detail = tag === "smart-money" && smartRule ? smartMoneyRule(smartRule).long : GENERIC[tag];
+  return { name: WALLET_TAG_NAMES[tag], detail, facts };
 }

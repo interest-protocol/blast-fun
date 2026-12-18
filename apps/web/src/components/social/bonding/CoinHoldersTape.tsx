@@ -185,7 +185,7 @@ function useHolderTags(source: WalletSource | null | undefined, visible: boolean
     enabled: visible,
     queryFn: async ({ signal }) => {
       const page = await leaderboard(signal);
-      return { asOfMs: page.asOfMs, wallets: page.wallets.filter(row => row.smart && row.wallet) };
+      return { asOfMs: page.asOfMs, smartRule: page.smartRule, wallets: page.wallets.filter(row => row.smart && row.wallet) };
     },
     retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
   }, client);
@@ -199,7 +199,8 @@ function useHolderTags(source: WalletSource | null | undefined, visible: boolean
   const freshTrades = useWalletReadFresh(trades.data?.asOfMs);
   const wallets = freshScores && !scores.isError ? scores.data?.wallets : undefined;
   const rows = freshTrades && !trades.isError ? trades.data?.rows : undefined;
-  return useMemo(() => holderTags(wallets, rows), [wallets, rows]);
+  const tags = useMemo(() => holderTags(wallets, rows), [wallets, rows]);
+  return { tags, smartRule: scores.data?.smartRule };
 }
 
 function usePositions(
@@ -236,10 +237,10 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   } : undefined;
   const inView = !!visible?.size;
   const theses = useHolderTheses(source?.launchId, inView);
-  const tags = useHolderTags(source, inView);
+  const { tags, smartRule } = useHolderTags(source, inView);
   const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
   const dev = useDevHolding(source, coinType, inView, snapshot, launcher);
-  const common = { symbol: options?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
+  const common = { symbol: options?.symbol, dev, tags, smartRule, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

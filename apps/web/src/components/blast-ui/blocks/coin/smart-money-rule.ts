@@ -1,0 +1,12 @@
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
+
+/** What makes a wallet Smart Money, as the read that tagged it says: a short hint and a full sentence. */
+export function smartMoneyRule(rule?: SmartMoneyRule | null): { short: string; long: string } {
+  const realized = rule?.basis === "realized";
+  const cutoff = rule?.cutoff;
+  if (cutoff && Number.isSafeInteger(cutoff) && cutoff > 0) {
+    const top = "Top " + cutoff + " by " + (realized ? "realized" : "net realized") + " profit on Blast";
+    return { short: top, long: top + "." };
+  }
+  return { short: "Profitable across Blast", long: (realized ? "Realized" : "Net realized") + " profit above zero across Blast." };
+}
