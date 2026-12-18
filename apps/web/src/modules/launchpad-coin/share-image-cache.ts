@@ -2,7 +2,6 @@ import { LRUCache } from "lru-cache";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
@@ -14,7 +13,10 @@ import { coinShareIdentity } from "./share.ts";
 import { coinShareLogo, renderCoinShareImage, type CoinUnfurl } from "./share-image.ts";
 import { shareQuoteRate, type ShareRate } from "./share-rate.ts";
 
-/** `transient`: the image left out something a later read may have (a logo, a section, the quote's rate); never stored. */
+/**
+ * `transient`: the image left out something a later read may have (a logo, a section, a figure, the quote's rate).
+ * It is never shared at the edge, and the process keeps it only briefly so a burst of unfurls renders it once.
+ */
 type Card = Readonly<{ bytes: Buffer; transient: boolean }>;
 
 const images = new LRUCache<string, Card>({
@@ -22,6 +24,7 @@ const images = new LRUCache<string, Card>({
   sizeCalculation: (card) => card.bytes.length,
   ttl: 300_000,
 });
+const TRANSIENT_TTL_MS = 15_000;
 const flights = new SingleFlight<Card | null>();
 const NO_LOGO = { logo: null, transient: false } as const;
 
@@ -32,22 +35,22 @@ const NO_LOGO = { logo: null, transient: false } as const;
 export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null> {
   const key = coin.kind === "launch-id" ? coin.launchId : coin.coinType;
   return images.get(key) ?? flights.run(key, async () => {
+    // The reads wait on the backend, not on a render slot: a slow read must not turn other coins' unfurls away.
+    const resolved = await readSharedCoinRoute(coin);
+    const identity = coinShareIdentity(resolved);
+    if (!identity) return null;
+    const page = resolved.kind === "launch" && resolved.transfer.read.kind === "coin" ? resolved.transfer.read.page : null;
+    const figures = coinUnfurl(page, identity, await shareQuoteRate(page ? coinIdentity(page).quoteType : null), Date.now());
     const slots = processSingleton("coin-share-image.slots", () => createSemaphore(webConfig().coinShareImageConcurrency));
     const release = await slots.acquire(0);
     try {
-      const resolved = await readSharedCoinRoute(coin);
-      const identity = coinShareIdentity(resolved);
-      if (!identity) return null;
-      const page = resolved.kind === "launch" && resolved.transfer.read.kind === "coin" ? resolved.transfer.read.page : null;
-      const quote = page ? coinIdentity(page).quoteType : null;
-      const figures = coinUnfurl(page, identity, await shareQuoteRate(quote), Date.now());
       const [logo, quoteLogo] = await Promise.all([
         coinShareLogo(identity),
         figures.quoteType ? coinShareLogo({ coinType: figures.quoteType, iconUrl: coinBrand(figures.quoteType)?.src ?? null }) : NO_LOGO,
       ]);
       const transient = logo.transient || quoteLogo.transient || !figures.complete;
       const card = { bytes: await renderCoinShareImage(figures.card, { coin: logo.logo, quote: quoteLogo.logo }), transient };
-      if (!transient) images.set(key, card);
+      images.set(key, card, transient ? { ttl: TRANSIENT_TTL_MS } : undefined);
       return card;
     } finally {
       release();
@@ -60,7 +63,7 @@ type Identity = Pick<NonNullable<ReturnType<typeof coinShareIdentity>>, "coinTyp
 /**
  * What the image states: the coin page's own figures through the in-app share card's model, plus the holder count
  * the page reads. A coin with no launch page (a curated pool coin) states its identity only. `complete` is false
- * when a section or the quote's rate could not be read, so the picture is not stored.
+ * when a section, the quote's rate, the market cap or the holder count is missing, so the picture is not shared.
  */
 export function coinUnfurl(page: CoinPage | null, identity: Identity, rate: ShareRate, asOf: number) {
   const { coinType, name, symbol } = identity;
@@ -71,11 +74,14 @@ export function coinUnfurl(page: CoinPage | null, identity: Identity, rate: Shar
   const sections = [page.curve, page.coin, ...(page.source.kind === "venue" && page.venue ? [page.venue] : [])];
   const card: CoinUnfurl = {
     ...base,
-    quote: quoteType ? { symbol: createQuoteOf(quoteType)?.symbol ?? quoteSymbol, glyph: coinBrand(quoteType)?.shape === "glyph" } : null,
+    // The same symbol the cap's unit uses when there is no dollar rate.
+    quote: quoteType ? { symbol: quoteSymbol, glyph: coinBrand(quoteType)?.shape === "glyph" } : null,
     cap: model?.cap ?? null,
     holders: sectionData(page.coin)?.stats.holders ?? null,
     stage: model?.stage ?? null,
     progress: model?.progress ?? null,
   };
-  return { card, quoteType, complete: rate.known && sections.every((section) => section.state !== "unavailable") };
+  const read = rate.known && sections.every((section) => section.state !== "unavailable");
+  // A launch page always has both figures once its reads answer; a gap (indexer lag at graduation) is not stored.
+  return { card, quoteType, complete: read && (model === null || (card.cap !== null && card.holders !== null)) };
 }

@@ -3,6 +3,9 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { coinShareLogo, coinShareSvg, renderCoinShareImage, type CoinUnfurl } from "./share-image.ts";
 import { rateFromPrices } from "./share-rate.ts";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fontCoverage } from "./font-coverage.ts";
 
 const asOf = Date.UTC(2026, 11, 18, 7, 55);
 const bonding: CoinUnfurl = {
@@ -78,4 +81,24 @@ test("the quote rate is the fresh first-party price; no entry is no rate, a stal
   assert.deepEqual(rateFromPrices(body({ price_usd: null }), type, now), { rate: null, known: true });
   assert.deepEqual(rateFromPrices(body({ price_as_of_ms: now - 600_000 }), type, now), { rate: null, known: false });
   assert.deepEqual(rateFromPrices({ nope: true }, type, now), { rate: null, known: false });
+});
+
+test("text Inter cannot draw is dropped, not drawn as boxes; an emptied ticker falls back to the coin type's name", () => {
+  const covered = fontCoverage(readFileSync(resolve(process.cwd(), "../../packages/server/assets/mission-control/fonts/Inter-Black.ttf")));
+  assert.ok(covered("A".codePointAt(0)!) && covered("Ж".codePointAt(0)!) && covered("$".codePointAt(0)!));
+  assert.ok(!covered("狗".codePointAt(0)!) && !covered("🚀".codePointAt(0)!));
+  const svg = coinShareSvg({ ...bonding, symbol: "狗狗币", name: "🚀 Moon 🚀" }, none);
+  assert.ok(svg.includes(">$NOVA</text>"), "the ticker falls back to the type's struct name");
+  assert.ok(svg.includes(">Moon</text>"));
+  assert.ok(!/[狗🚀]/u.test(svg));
+  const bare = coinShareSvg({ ...bonding, symbol: "🚀", name: "🚀", coinType: null }, none);
+  assert.ok(bare.includes(">$COIN</text>") && !bare.includes(">🚀<"));
+});
+
+test("two wide figures shrink together and stay inside the left column", () => {
+  const svg = coinShareSvg({ ...bonding, cap: "999.99M\u00a0LONGQUOTE", holders: 123_456_789 }, none);
+  const figures = [...svg.matchAll(/<text x="([\d.]+)" y="400" font-family="Inter" font-size="([\d.]+)"[^>]*>([^<]*)</g)];
+  assert.equal(figures.length, 2);
+  assert.equal(figures[0]![2], figures[1]![2], "one size for both figures");
+  assert.ok(Number(figures[1]![1]) < 600, "the second figure starts inside the column");
 });

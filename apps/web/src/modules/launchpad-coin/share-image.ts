@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { renderAsync, Resvg } from "@resvg/resvg-js";
@@ -10,6 +11,7 @@ import { coinArtworkIdentity } from "#web/components/blast-ui/coin-artwork-ident
 import { identityHue } from "#web/components/blast-ui/identity-gradient.ts";
 import { barPaint, bondLabel, STAGE, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { CARD_DEFS, FIELD, LOCKUP } from "#web/components/blast-ui/blocks/profile/pnl-art.ts";
+import { fontCoverage } from "./font-coverage.ts";
 import { COIN_SHARE_HEIGHT, COIN_SHARE_WIDTH } from "./share.ts";
 
 const HOSTED_MARKS = "/blast-ui/coins/";
@@ -21,6 +23,9 @@ const font = {
   defaultFontFamily: "Inter",
   fontFiles: ["Bold", "ExtraBold", "Black", "BlackItalic"].map((weight) => resolve(fonts, `Inter-${weight}.ttf`)),
 };
+// Every Inter weight maps the same characters.
+let inter: ((codePoint: number) => boolean) | undefined;
+const drawable = (codePoint: number) => (inter ??= fontCoverage(readFileSync(font.fontFiles[0]!)))(codePoint);
 
 // A mark we host is a file on disk, not a URL to fetch: `fetchCoinLogo` only accepts https.
 // Every curated coin whose logo lives under `public/blast-ui/coins/` takes this path, so a new
@@ -81,7 +86,7 @@ export async function renderCoinShareImage(card: CoinUnfurl, logos: UnfurlLogos)
 
 /** The picture's SVG, before rasterizing. */
 export function coinShareSvg(card: CoinUnfurl, logos: UnfurlLogos) {
-  const symbol = clip(card.symbol, 20).replace(/^\$+/, "");
+  const symbol = tickerText(card);
   const name = card.name && card.name !== card.symbol ? clip(card.name, 40) : "";
   const stats = [
     card.cap ? { label: "Market cap", value: card.cap, fill: ink.pink, italic: true } : null,
@@ -107,7 +112,7 @@ export function coinShareSvg(card: CoinUnfurl, logos: UnfurlLogos) {
 
 /**
  * Market cap and holders side by side, each a label over its figure; whichever is missing goes with its label. A
- * figure is never cut: when the two are too wide together, both shrink by the same factor.
+ * figure is never cut: when the two are too wide together, both figures shrink by the same factor.
  */
 function statRow(stats: readonly Readonly<{ label: string; value: string; fill: string; italic: boolean }>[]) {
   const GAP = 72;
@@ -115,13 +120,15 @@ function statRow(stats: readonly Readonly<{ label: string; value: string; fill: 
     text(x, 400, size, stat.value, { fill: stat.fill, weight: 900, italic: stat.italic, spacing: -0.02 });
   const label = (stat: (typeof stats)[number], x: number) => text(x, 328, 28, stat.label, { fill: ink.subtle, weight: 700 });
   const labels = stats.map((stat) => width(label(stat, 0)));
-  const values = stats.map((stat) => width(value(stat, 0, 76)));
-  const total = values.reduce((sum, each, i) => sum + Math.max(each, labels[i]!), 0) + GAP * Math.max(0, stats.length - 1);
-  const size = Math.floor(76 * Math.min(1, COLUMN / Math.max(1, total)));
+  const values = stats.map((stat) => width(value(stat, 0, 76)) / 76);
+  const row = (size: number) => stats.reduce((sum, _, i) => sum + Math.max(values[i]! * size, labels[i]!), GAP * Math.max(0, stats.length - 1));
+  // The largest size whose row fits the column: labels and the gap keep their size, so search rather than scale.
+  let size = 76;
+  while (size > 20 && row(size) > COLUMN) size -= 2;
   let x = LEFT;
   return stats.map((stat, i) => {
     const out = label(stat, x) + value(stat, x, size);
-    x += Math.max(values[i]! * size / 76, labels[i]!) + GAP;
+    x += Math.max(values[i]! * size, labels[i]!) + GAP;
     return out;
   }).join("");
 }
@@ -156,7 +163,7 @@ function coinMark(card: CoinUnfurl, logo: PresaleReceiptLogo | null, symbol: str
 function identityArt(type: string, symbol: string) {
   const hue = identityHue(coinArtworkIdentity(type, type));
   const { cx, cy, r } = COIN;
-  const letter = Array.from(symbol.toUpperCase())[0] ?? "?";
+  const letter = Array.from(symbol.toUpperCase()).find((character) => /[\p{L}\p{N}]/u.test(character)) ?? "?";
   return `<linearGradient id="identity" x1="0.047" x2="0.953" y1="-0.04" y2="1.04">` +
     `<stop offset="0" stop-color="hsl(${hue} 70% 66%)"/><stop offset="1" stop-color="hsl(${(hue + 52) % 360} 64% 50%)"/></linearGradient>` +
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#identity)"/>` +
@@ -174,9 +181,10 @@ function quoteMark(quote: CoinUnfurl["quote"], logo: PresaleReceiptLogo | null) 
       `<image href="data:image/png;base64,${logo.bytes}" x="${cx - r + inset}" y="${cy - r + inset}" width="${(r - inset) * 2}" height="${(r - inset) * 2}"` +
       ` preserveAspectRatio="xMidYMid ${inset ? "meet" : "slice"}" clip-path="url(#quote)"/>`
     : "";
-  const label = text(COIN.cx, 544, 32, "", { fill: ink.subtle, weight: 700, anchor: "middle" })
-    .replace("></text>", `>Paired with <tspan fill="${ink.ink}" font-weight="900">${escapeSvgText(clip(quote.symbol, 12))}</tspan></text>`);
-  return badge + label;
+  const symbol = clip(quote.symbol, 12);
+  if (!symbol) return badge;
+  return badge + `<text x="${COIN.cx}" y="544" font-family="Inter" font-size="32" font-weight="700" text-anchor="middle" fill="${ink.subtle}">` +
+    `Paired with <tspan fill="${ink.ink}" font-weight="900">${escapeSvgText(symbol)}</tspan></text>`;
 }
 
 function asOfText(ms: number) {
@@ -201,11 +209,15 @@ function fitted(x: number, y: number, size: number, min: number, room: number, v
   const measured = width(at(size, value));
   if (measured <= room) return at(size, value);
   const shrunk = Math.max(min, Math.floor(size * room / measured));
-  let characters = [...value];
-  while (characters.length > 1 && width(at(shrunk, characters.join(""))) > room) {
-    characters = [...characters.slice(0, -2), "…"];
+  const characters = [...value];
+  // Each measurement parses the fonts, so cut by proportion and check, rather than one character at a time.
+  let keep = characters.length;
+  let wide = measured * shrunk / size;
+  for (let tries = 0; tries < 4 && wide > room && keep > 1; tries++) {
+    keep = Math.max(1, Math.min(keep - 1, Math.floor(keep * room / wide) - 1));
+    wide = width(at(shrunk, characters.slice(0, keep).join("") + "…"));
   }
-  return at(shrunk, characters.join(""));
+  return at(shrunk, keep < characters.length ? characters.slice(0, keep).join("") + "…" : value);
 }
 
 function width(svgText: string) {
@@ -213,8 +225,15 @@ function width(svgText: string) {
   return box ? box.width : 0;
 }
 
+/** The ticker without leading `$`s, else the coin type's own name, else the word the metadata already falls back to. */
+function tickerText(card: CoinUnfurl) {
+  const candidates = [card.symbol, card.coinType?.split("::")[2] ?? ""];
+  return candidates.map((value) => clip(value, 20).replace(/^\$+(?=.)/, "")).find(Boolean) ?? "COIN";
+}
+
+/** Only characters Inter can draw, at most `limit` of them. */
 function clip(value: string, limit: number): string {
-  const characters = [...value.replace(/[\p{Cc}\p{Cf}]/gu, " ").trim()];
+  const characters = [...[...value.replace(/[\p{Cc}\p{Cf}]/gu, " ")].filter((c) => c === " " || drawable(c.codePointAt(0)!)).join("").replace(/\s+/g, " ").trim()];
   return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : characters.join("");
 }
 

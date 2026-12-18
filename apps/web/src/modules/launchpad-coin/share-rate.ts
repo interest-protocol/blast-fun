@@ -17,6 +17,8 @@ import { backendSharedPageRead } from "#web/modules/partner-api/v1/relay.ts";
 export type ShareRate = Readonly<{ rate: string | null; known: boolean }>;
 
 const RATE_TTL_MS = 60_000;
+// An unknown rate (failed read, stale price) is retried after this, not on every render.
+const UNKNOWN_TTL_MS = 15_000;
 const READ_TIMEOUT_MS = 2_000;
 const MAX_BYTES = 256 * 1024;
 const rates = new LRUCache<string, ShareRate>({ max: 64, ttl: RATE_TTL_MS });
@@ -28,7 +30,7 @@ export async function shareQuoteRate(quoteType: string | null, now = Date.now): 
   const type = quotePriceType(quoteType);
   return rates.get(type) ?? flights.run(type, async () => {
     const rate = await readRate(type, now).catch((): ShareRate => ({ rate: null, known: false }));
-    if (rate.known) rates.set(type, rate);
+    rates.set(type, rate, rate.known ? undefined : { ttl: UNKNOWN_TTL_MS });
     return rate;
   }).promise;
 }
