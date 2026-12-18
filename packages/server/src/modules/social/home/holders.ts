@@ -17,6 +17,7 @@ import {
   type HomeHolderPosition,
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { atomsOf } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { activityOfAnyEntrySql, addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -25,7 +26,6 @@ import { namedOwnerSql, namedWalletsOfSql } from "@blast/core/modules/social/rea
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import { atomsOf } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
@@ -438,7 +438,7 @@ type PayingFill = Pick<HolderFill, "kind" | "coin_amount" | "actor" | "presale_i
 
 /** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
 function deliveredClaim(fill: PayingFill) {
-  return fill.kind === "presale_claim" && (atomsOf(fill.coin_amount) ?? 0n) > 0n; // the book's own reading of a claim's tokens
+  return fill.kind === "presale_claim" && (atomsOf(fill.coin_amount) ?? 0n) > 0n;
 }
 
 /** A wallet's commitments to a sale and the claim they pay, keyed as the cost book keys them. */
