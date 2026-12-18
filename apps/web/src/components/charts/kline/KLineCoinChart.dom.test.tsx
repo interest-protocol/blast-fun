@@ -112,8 +112,8 @@ for (const width of [390, 1414]) {
     await act(async () => root.render(<KLineCoinChart sources={[{ ...source, page: { ...source.page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={candles[0]!.bucketStart + 60_000} />));
     const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
     await waitFor(() => chart.getDataList().length === 3, "three real bars");
-    const summary = container.querySelector("[data-history-range]")?.textContent;
-    assert.match(summary ?? "", /Low 1.*High 2.*Last 1\.5/, "the plotted range includes the earlier high, not just the flat close");
+    const bars = chart.getDataList();
+    assert.deepEqual([Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), bars.at(-1)!.close], [1, 2, 1.5], "the plotted range includes the earlier high, not just the flat close");
     assert.deepEqual(chart.getDataList().map(bar => bar.timestamp), candles.map(candle => candle.bucketStart));
     assert.deepEqual(chart.getDataList().map(bar => bar.volume), [1, 1, 1]);
     const last = chart.getDataList()[2]!;

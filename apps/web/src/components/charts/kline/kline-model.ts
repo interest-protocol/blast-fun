@@ -216,7 +216,7 @@ export function foldTrades(history: readonly Bar[], interval: CandleInterval, tr
  * 1 px separator. A phone has no volume pane (`pane: 0`): volume is faint bars on the price pane's
  * floor (`FLOOR_VOLUME_SHARE`), so the price pane takes the whole plot over the time axis.
  */
-export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
+export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, floor: { price: 391, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
 const TIME_AXIS = 25;
 /** The share of a phone's price pane, from its floor, that the volume bars may reach. */
 export const FLOOR_VOLUME_SHARE = .15;
@@ -228,8 +228,8 @@ export function floorBarHeight(volume: number | undefined, tallest: number, band
 }
 
 /** The plot's height in px: price pane, volume pane with its separator (none on a phone), time axis. */
-export function plotHeightFor(phone: boolean): number {
-  const layout = phone ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
+export function plotHeightFor(floorVolume: boolean, phone = floorVolume): number {
+  const layout = floorVolume ? (phone ? PANE_LAYOUT.phone : PANE_LAYOUT.floor) : PANE_LAYOUT.desktop;
   return layout.price + (layout.pane ? layout.pane + 1 : 0) + TIME_AXIS;
 }
 
@@ -326,8 +326,8 @@ export function steadyAxisRange<T extends AxisSpan>(range: T): T {
   return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
 }
 
-/** Bars may widen to this px when few: a candle a thumb can find. */
-const FEW_BARS_SPACE = 44;
+/** Bars may widen to this px when few, so a coin only hours old still spreads across the plot. */
+const FEW_BARS_SPACE = 64;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest

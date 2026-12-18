@@ -27,22 +27,31 @@ const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
  * displaying any basis or gain. A transfer with unknown costs stays unknown. */
 export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: PositionUnits | null }>) {
   const supply = useContext(ChartMarketCapSupply);
-  const { amountsHidden } = useShellPrefs();
-  const viewer = useSocialViewer();
-  const getAccessToken = viewer.getAccessToken ?? noToken;
-  const phone = usePhoneLayout();
-  const held = useHeldCoin(coinType);
-  const canRead = !!coinType && supply != null && canReadHolderPnl(viewer, amountsHidden);
-  const phoneHolding = usePhoneHolderBalance(coinType ?? "", phone && canRead);
-  const holding = phone ? phoneHolding : held;
-  const { asset, isFetching } = useWalletPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
-  if (!canRead || !holding) return null;
+  const { canRead, holding, asset, isFetching } = useHolderPosition(coinType, supply != null);
+  if (!canRead || !holding || !supply) return null;
   const balance = formatHolding(holding.atoms, units);
   // A verified wallet quantity remains useful while indexing catches up. Never infer its cost.
   const current = asset ?? (balance ? { tracked_balance: holding.atoms.toString(), basis_usd: null } : null);
   const line = holderLine(current, supply.atoms, capUsd);
   if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
   return <PositionSummary line={line} balance={balance} />;
+}
+
+/**
+ * The active wallet's holding of `coinType` and its PnL record once both agree in atoms: the one source the
+ * position card and the chart's entry line share. The reads are cached queries, so a second caller adds none.
+ */
+export function useHolderPosition(coinType: string | null, enabled = true) {
+  const { amountsHidden } = useShellPrefs();
+  const viewer = useSocialViewer();
+  const getAccessToken = viewer.getAccessToken ?? noToken;
+  const phone = usePhoneLayout();
+  const held = useHeldCoin(coinType);
+  const canRead = enabled && !!coinType && canReadHolderPnl(viewer, amountsHidden);
+  const phoneHolding = usePhoneHolderBalance(coinType ?? "", phone && canRead);
+  const holding = phone ? phoneHolding : held;
+  const { asset, isFetching } = useWalletPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
+  return { canRead, holding, asset: canRead && holding ? asset : null, isFetching };
 }
 
 function PositionSummary({ line, balance }: Readonly<{ line: PositionLine; balance: string | null }>) {
