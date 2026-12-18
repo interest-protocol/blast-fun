@@ -34,7 +34,7 @@ import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, iss
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
-import { recoveredLaunchText } from "./LaunchRecoveryNotice";
+import { recoveredLaunchText } from "./launch-recovery-text";
 
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
