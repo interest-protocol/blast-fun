@@ -352,7 +352,8 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
   await act(async () => query.fetch());
   await waitFor(() => /\+400\.0%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
-  assert.equal(card(container), waiting);
+  // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
+  assert.ok(waiting && card(container) === waiting, "the same card takes the cost, so an open one stays open");
   assert.equal(container.querySelector('[aria-busy="true"]'), null);
   // A finished read with no cost says so, and so does an index that has fallen behind.
   world.pnl = held("2", { wallet_sync: { status: "stale" } });

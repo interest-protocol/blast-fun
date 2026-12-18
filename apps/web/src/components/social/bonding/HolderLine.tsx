@@ -39,8 +39,7 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
   const waiting = pending && holding.atoms > ZERO_ATOMS;
   if (!line || !current) return waiting ? <PendingLine /> : null;
   const balance = formatHolding(BigInt(current.tracked_balance), units, current.wallets, current.elsewhere);
-  if (waiting) return <CoinPosition line={line} balance={balance} label="Your position" pending><PendingLine /></CoinPosition>;
-  return <PositionSummary line={line} balance={balance} unknownCost={current.transfer ? TRANSFER_COST : undefined} />;
+  return <PositionSummary line={line} balance={balance} pending={waiting} unknownCost={current.transfer ? TRANSFER_COST : undefined} />;
 }
 
 /** Holds the header line's height while the position is read. */
@@ -66,7 +65,9 @@ export function useHolderPosition(coinType: string | null, enabled = true) {
   return { canRead, holding, asset: canRead && holding ? asset : null, pending };
 }
 
-function PositionSummary({ line, balance, unknownCost }: Readonly<{ line: PositionLine; balance: string | null; unknownCost?: string }>) {
+/** Every state renders the one card, so the cost arrives into it and an open card stays open. */
+function PositionSummary({ line, balance, pending, unknownCost }: Readonly<{ line: PositionLine; balance: string | null; pending: boolean; unknownCost?: string }>) {
+  if (pending) return <CoinPosition line={line} balance={balance} label="Your position" pending><PendingLine /></CoinPosition>;
   if (line.basis === null) return <CoinPosition line={line} balance={balance} label="Your position" unknownCost={unknownCost}>
     <span className={styles.holderLine} data-holder-line="">You hold {line.value} · {unknownCost ?? "Cost unavailable"}</span>
   </CoinPosition>;
