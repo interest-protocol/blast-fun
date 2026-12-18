@@ -221,7 +221,7 @@ async function namedIds(db: ReadableDatabase, accountId: string): Promise<string
   return (await personEntriesOf(db, [accountId], PAGE)).map((entry) => entry.entryId).sort();
 }
 
-test("0211: every account is public; settings refuse private and public_portfolio and never move the sharing start", { skip }, () =>
+test("0211: every account is public; settings accept and ignore private and public_portfolio from older pages and never move the sharing start", { skip }, () =>
   withDatabase(async ({ admin, db, route }) => {
     const { id, did } = ACCOUNTS.onboarded;
     const w = ACCOUNTS.onboarded.wallet;
@@ -230,20 +230,27 @@ test("0211: every account is public; settings refuse private and public_portfoli
     assert.deepEqual(await namedIds(db, id), shared.map(entryId).sort());
     const before = await stored(admin, id);
     const beforeExtras = await storedExtras(admin, id);
+    const current = withDefaults({ privacy: "public", sharing_since_ms: Date.parse(SHARING_SINCE) });
 
-    // The removed switches are unknown keys of the closed body now.
-    for (const body of [{ private: true }, { private: false }, { public_portfolio: false }, { public_portfolio: true }, { private: true, explorer: "suivision" }]) {
-      await refusal(await route.PUT(put(did, body), testClient()), 400, "invalid_request");
-      assert.equal(validator.validate("settings-request", body).valid, false, JSON.stringify(body));
+    // Production pages still send the removed switches: 200 with the stored settings, nothing changes.
+    for (const body of [{ private: true }, { private: false }, { public_portfolio: false }, { public_portfolio: true }, { private: true, public_portfolio: false }]) {
+      assert.deepEqual(await settingsBody(await route.PUT(put(did, body), testClient())), current, JSON.stringify(body));
+      assert.equal(validator.validate("settings-request", body).valid, true, JSON.stringify(body));
     }
     assert.deepEqual(await stored(admin, id), before);
     assert.deepEqual(await storedExtras(admin, id), beforeExtras);
     assert.deepEqual(await namedIds(db, id), shared.map(entryId).sort());
+    // They stay booleans.
+    for (const body of [{ private: "yes" }, { private: null }, { public_portfolio: "yes" }, { public_portfolio: null }]) {
+      await refusal(await route.PUT(put(did, body), testClient()), 400, "invalid_request");
+    }
 
-    // Another setting leaves privacy and the sharing start alone; an empty body answers the stored settings.
-    const explorerOnly = await settingsBody(await route.PUT(put(did, { explorer: "suivision" }), testClient()));
-    assert.deepEqual(explorerOnly, { ...withDefaults({ privacy: "public", sharing_since_ms: Date.parse(SHARING_SINCE) }), explorer: "suivision" });
+    // Beside another setting they are still ignored; privacy and the sharing start never move.
+    const explorerOnly = await settingsBody(await route.PUT(put(did, { private: true, public_portfolio: false, explorer: "suivision" }), testClient()));
+    assert.deepEqual(explorerOnly, { ...current, explorer: "suivision" });
     assert.deepEqual(await stored(admin, id), { ...before, explorer: "suivision" });
+    assert.deepEqual(await storedExtras(admin, id), { ...beforeExtras, explorer: "suivision" });
+    // An empty body answers the stored settings.
     assert.deepEqual(await settingsBody(await route.PUT(put(did, {}), testClient())), explorerOnly);
   }));
 

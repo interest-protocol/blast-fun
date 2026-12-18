@@ -50,7 +50,7 @@ test("0153 preserves Blast accounts, account-linked data, open transaction custo
     VALUES ($1,'season-zero','fixture',repeat('a',64),'fixture-display','fixture-iv','fixture-tag','fixture','member',$2)`, [invitation, profiles[0]]);
   await owner.query(`INSERT INTO mission_control_referrals(recruited_profile_id,referrer_profile_id,source_code_id,created_at)
     VALUES ($1,$2,$3,now())`, [profiles[1], profiles[0], invitation]);
-  await owner.query(`INSERT INTO social_accounts(account_id,profile_id,privacy) VALUES ($1,$2,'private')`, [social, profiles[0]]);
+  await owner.query(`INSERT INTO social_accounts(account_id,profile_id,privacy,sharing_since) VALUES ($1,$2,'private',NULL)`, [social, profiles[0]]);
   await owner.query(`INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES ($1,$2,now())`, [address, social]);
   await owner.query(`INSERT INTO presale_account_settings(privy_did,explorer,theme) VALUES ('did:privy:preserve0','suiscan','dark')`);
   await owner.query(`INSERT INTO mission_control_worker_submissions

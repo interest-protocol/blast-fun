@@ -71,8 +71,8 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
         { coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: NOW, source: "pyth" },
       ],
     });
-    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, privacy)
-      SELECT md5('aggregate-' || i)::uuid, 'did:privy:aggregate-' || i, 'aggregate_' || i, 'private'
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, privacy, sharing_since)
+      SELECT md5('aggregate-' || i)::uuid, 'did:privy:aggregate-' || i, 'aggregate_' || i, 'private', NULL
       FROM generate_series(1, 1000) i`);
     await admin.query(`INSERT INTO social_account_wallets (address, account_id, verified_at)
       SELECT '0x' || lpad(to_hex(i), 64, '0'), md5('aggregate-' || (1 + (i - 1) % 1000))::uuid, now()
