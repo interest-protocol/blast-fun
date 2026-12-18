@@ -2,30 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { COIN_THESIS_REASONS, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
 import { thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holderFigures, refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+import { holderFigures, positionOf, refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
 
 test("a stamp reads its share of supply and its value from atoms, exactly", () => {
-  assert.deepEqual(stampFigures(thesisStamp(12_400_000)), { share: "1.2%", value: "$4.3K", muted: false });
-  assert.deepEqual(stampFigures(thesisStamp(800_000)), { share: "0.08%", value: "$278", muted: false });
-  assert.deepEqual(stampFigures(thesisStamp(1_050)), { share: "<0.01%", value: "$0.36", muted: true });
-  assert.equal(stampAmount(thesisStamp(12_400_000)), "12.4M");
-  assert.equal(stampAmount({ balance_atoms: "1", decimals: 9 }), "≈0");
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000))), { share: "1.2%", value: "$4.3K", muted: false });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(800_000))), { share: "0.08%", value: "$278", muted: false });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(1_050))), { share: "<0.01%", value: "$0.36", muted: true });
+  assert.equal(stampAmount({ atoms: thesisStamp(12_400_000).balance_atoms, decimals: 9 }), "12.4M");
+  assert.equal(stampAmount({ atoms: "1", decimals: 9 }), "≈0");
 });
 
 test("a missing price or supply leaves its own column empty", () => {
-  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { price_usd: null })), { share: "1.2%", value: null, muted: false });
-  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { supply_atoms: null })), { share: null, value: "$4.3K", muted: false });
-  assert.deepEqual(stampFigures(thesisStamp(12_400_000, { supply_atoms: null, price_usd: null })), { words: "12.4M held" });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000, { price_usd: null }))), { share: "1.2%", value: null, muted: false });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000, { supply_atoms: null }))), { share: null, value: "$4.3K", muted: false });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000, { supply_atoms: null, price_usd: null }))), { words: "12.4M held" });
 });
 
 test("dust under 0.01% of supply is named and muted; nothing held says so", () => {
-  assert.deepEqual(stampFigures(thesisStamp(99_999)), { share: "<0.01%", value: "$35", muted: true });
-  assert.deepEqual(stampFigures(thesisStamp(100_000)), { share: "0.01%", value: "$35", muted: false });
-  assert.deepEqual(stampFigures(thesisStamp(0)), { words: "No position" });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(99_999))), { share: "<0.01%", value: "$35", muted: true });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(100_000))), { share: "0.01%", value: "$35", muted: false });
+  assert.deepEqual(stampFigures(positionOf(thesisStamp(0))), { words: "No position" });
+});
+
+test("a private position has its own words, no figures and no live line", () => {
+  const position = positionOf(null);
+  assert.deepEqual(stampFigures(position), { words: "Position private" });
+  assert.equal(stampLive(position, { state: "still_holds" }), null);
+  assert.equal(stampLive(position, null), null, "not a past trader's \"Traded before\"");
+  for (const other of [thesisStamp(0), thesisStamp(12_400_000, { price_usd: null }), thesisStamp(12_400_000, { price_usd: null, supply_atoms: null })]) {
+    assert.notDeepEqual(stampFigures(positionOf(other)), stampFigures(position));
+  }
 });
 
 test("every live line has its words and its one colour", () => {
-  const line = (live: CoinThesisLive | null, tokens = 1_000) => stampLive({ stamp: thesisStamp(tokens), live });
+  const line = (live: CoinThesisLive | null, tokens = 1_000) => stampLive(positionOf(thesisStamp(tokens)), live);
   assert.deepEqual(line({ state: "still_holds" }), { text: "Still holds", tone: "up" });
   assert.deepEqual(line({ state: "added", change_pct: 9_999 }), { text: "Added 9,999% since", tone: "up" });
   assert.deepEqual(line({ state: "back_in" }, 0), { text: "Back in", tone: "up" });

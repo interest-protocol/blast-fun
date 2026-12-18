@@ -9,7 +9,7 @@ import styles from "./PositionStamp.module.css";
 /** The size a thesis was written from. A null figure keeps its column empty, so the other stays in place. */
 export type StampFigures =
   | Readonly<{ share: string | null; value: string | null; muted?: boolean }>
-  /** Words in place of the figures ("No position"), always quiet. */
+  /** Words in place of the figures ("No position", "Position private"), always quiet. */
   | Readonly<{ words: string }>;
 
 /** What became of the position since: green kept or grown, red reduced, quiet when it can't be compared. */
@@ -35,7 +35,7 @@ export function PositionFigures({ figures, inline = false }: Readonly<{
  * The frozen position a thesis was posted from, on the thesis's right edge: the size, then what
  * became of it. Both lines always hold their height, so rows line up without a price or a live
  * line. A press shows `facts`: the amount, the price and when it was read. `label` says which
- * position it is when it isn't the frozen one (a holder's, now).
+ * position it is when it isn't the frozen one (a holder's, now). With no facts it is plain text.
  */
 export function PositionStamp({ label = "Position when posted", figures, live, facts }: Readonly<{
   label?: string;
@@ -45,13 +45,17 @@ export function PositionStamp({ label = "Position when posted", figures, live, f
 }>) {
   // A dust position stays quiet whole: its live line is no louder than its size.
   const tone = "muted" in figures && figures.muted ? undefined : live?.tone;
+  const lines = (
+    <>
+      <span className="sr-only">{label}: </span>
+      <PositionFigures figures={figures} />
+      <span className={styles.live} data-k={tone}>{live?.text}</span>
+    </>
+  );
+  if (facts.length === 0) return <span className={styles.stamp}>{lines}</span>;
   return (
     <KitPopover>
-      <KitPopoverTrigger className={styles.stamp}>
-        <span className="sr-only">{label}: </span>
-        <PositionFigures figures={figures} />
-        <span className={styles.live} data-k={tone}>{live?.text}</span>
-      </KitPopoverTrigger>
+      <KitPopoverTrigger className={styles.stamp}>{lines}</KitPopoverTrigger>
       <KitPopoverNote side="bottom" label={label}>
         <dl className={styles.facts}>
           {facts.map(({ label: fact, value }) => <div key={fact}><dt>{fact}</dt><dd className="num">{value}</dd></div>)}

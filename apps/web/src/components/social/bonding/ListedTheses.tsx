@@ -17,13 +17,13 @@ import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
-import { stampAmount, stampFigures, stampLive } from "./thesis-stamp.ts";
+import { positionOf, stampAmount, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
 /**
  * A listed coin's theses, one row per author, or every thesis of one `author`. A 404 (the coin is not listed, or the
- * backend does not serve theses yet) is final: no retry, no poll, and a tab opened again keeps that answer. An outage
- * is asked again on the next visit.
+ * backend does not serve theses yet) is final: no retry, and a tab opened again keeps that answer. An outage is asked
+ * again on the next visit, never on a timer: this visit has settled on the holder theses.
  */
 export function useListedTheses(coinType: string, options: Readonly<{ author?: string; enabled?: boolean }> = {}) {
   const { author, enabled = true } = options;
@@ -33,6 +33,7 @@ export function useListedTheses(coinType: string, options: Readonly<{ author?: s
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     enabled,
+    refetchInterval: false,
     retryOnMount: (query) => healsByItself(query.state.error),
     refetchOnReconnect: (query) => query.state.status !== "error",
   }, useAppQueryClient());
@@ -110,15 +111,17 @@ function PostedAt({ thesis: { created_at_ms: at }, nowMs }: Readonly<{ thesis: C
 
 /** The position a thesis was posted from, the same on a newest and an earlier row. */
 function Stamp({ thesis, symbol }: Readonly<{ thesis: CoinThesis; symbol: string }>) {
-  return <PositionStamp figures={stampFigures(thesis.stamp)} live={stampLive(thesis)} facts={factsOf(thesis, symbol)} />;
+  const position = positionOf(thesis.stamp);
+  return <PositionStamp figures={stampFigures(position)} live={stampLive(position, thesis.live)} facts={factsOf(position, symbol)} />;
 }
 
-/** The exact position behind the stamp, one tap away. */
-function factsOf({ stamp }: CoinThesis, symbol: string) {
+/** The exact position behind the stamp, one tap away; nothing behind a private one. */
+function factsOf(position: ThesisPosition, symbol: string) {
+  if (position.kind === "private") return [];
   return [
-    ...(stamp.balance_atoms === "0" ? [] : [{ label: "Held", value: `${stampAmount(stamp)} ${symbol}` }]),
-    ...(stamp.price_usd === null ? [] : [{ label: "Price", value: readableUsdPrice(stamp.price_usd) }]),
-    { label: "As of", value: <DateStamp at={stamp.as_of_ms} clock plain /> },
+    ...(position.kind === "none" ? [] : [{ label: "Held", value: `${stampAmount(position)} ${symbol}` }]),
+    ...(position.priceUsd === null ? [] : [{ label: "Price", value: readableUsdPrice(position.priceUsd) }]),
+    { label: "As of", value: <DateStamp at={position.asOfMs} clock plain /> },
   ];
 }
 

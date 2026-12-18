@@ -18,13 +18,32 @@ function stampShare(balance: bigint, supply: string | null): string | null {
   return shareOf(Number((balance * BPS) / BigInt(supply)));
 }
 
+/** A position as the rows and the box draw it, whatever the API calls its parts. */
+export type ThesisPosition =
+  | Readonly<{ kind: "held" | "none"; atoms: string; decimals: number; supply: string | null; priceUsd: string | null; asOfMs: number }>
+  /** No size is shown: neither "No position" nor a missing price. */
+  | Readonly<{ kind: "private" }>;
+
+/**
+ * The one reader of the API's stamp. A thesis without one is private; the final stamp contract will say how it marks
+ * a private position, and only this function changes for it.
+ */
+export function positionOf(stamp: CoinThesisStamp | null): ThesisPosition {
+  if (stamp === null) return { kind: "private" };
+  return {
+    kind: stamp.balance_atoms === "0" ? "none" : "held", atoms: stamp.balance_atoms, decimals: stamp.decimals,
+    supply: stamp.supply_atoms, priceUsd: stamp.price_usd, asOfMs: stamp.as_of_ms,
+  };
+}
+
 /** The size the thesis was posted from: share of supply and value, or words when there are neither. */
-export function stampFigures(stamp: CoinThesisStamp): StampFigures {
-  const balance = BigInt(stamp.balance_atoms);
-  if (balance === ZERO) return { words: "No position" };
-  const share = stampShare(balance, stamp.supply_atoms);
-  const worth = marketCapRate(stamp.price_usd, balance, stamp.decimals);
-  if (share === null && worth === null) return { words: `${stampAmount(stamp)} held` };
+export function stampFigures(position: ThesisPosition): StampFigures {
+  if (position.kind === "private") return { words: "Position private" };
+  if (position.kind === "none") return { words: "No position" };
+  const balance = BigInt(position.atoms);
+  const share = stampShare(balance, position.supply);
+  const worth = marketCapRate(position.priceUsd, balance, position.decimals);
+  if (share === null && worth === null) return { words: `${stampAmount(position)} held` };
   return { share, value: worth && shortDollars(Number(worth)), muted: share === DUST };
 }
 
@@ -35,8 +54,8 @@ export function holderFigures(holder: Pick<HomeHolderPosition, "share_bps" | "va
 }
 
 /** The tokens held when posting, as the holders list reads a balance: `12.4M`. */
-export function stampAmount(stamp: Pick<CoinThesisStamp, "balance_atoms" | "decimals">): string {
-  const amount = exactAtoms(stamp.balance_atoms, stamp.decimals);
+export function stampAmount({ atoms, decimals }: Readonly<{ atoms: string; decimals: number }>): string {
+  const amount = exactAtoms(atoms, decimals);
   return amount ? compactBalance(exactText(amount)) : "0";
 }
 
@@ -49,10 +68,11 @@ const LIVE: Readonly<Record<CoinThesisLive["state"], (pct: string) => StampLive>
   wallets_changed: () => ({ text: "Wallets changed" }),
 };
 
-/** What became of the position since; a thesis posted without one says why its author could post. */
-export function stampLive({ stamp, live }: Pick<CoinThesis, "stamp" | "live">): StampLive | null {
+/** What became of the position since; a thesis posted without one says why its author could post, a private one nothing. */
+export function stampLive(position: ThesisPosition, live: CoinThesisLive | null): StampLive | null {
+  if (position.kind === "private") return null;
   if (live) return LIVE[live.state]("change_pct" in live ? groupDigits(String(live.change_pct)) : "");
-  return stamp.balance_atoms === "0" ? { text: "Traded before" } : null;
+  return position.kind === "none" ? { text: "Traded before" } : null;
 }
 
 /** Why the viewer can't post, naming the coin. */

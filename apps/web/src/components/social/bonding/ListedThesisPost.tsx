@@ -24,7 +24,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
-import { refusalCopy, stampFigures } from "./thesis-stamp.ts";
+import { positionOf, refusalCopy, stampFigures, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedThesisPost.module.css";
 
 const signedOut = async () => null;
@@ -40,7 +40,7 @@ type Props = Readonly<{ coinType: string; symbol: string; onPosted: (thesis: Coi
 export function ListedThesisPost(props: Props) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
-  if (viewer.signingOut) return <div className={styles.box} />;
+  if (viewer.signingOut) return <EmptyBox />;
   if (gate.sessionPending) return <BoxSkeleton />;
   if (!viewer.signedIn) return <div className={styles.box}><KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Sign in to post</KitButtonLink></div>;
   return <SignedInBox key={viewer.sessionIdentity} {...props} />;
@@ -60,13 +60,14 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
     retryOnMount: (query) => healsByItself(query.state.error),
     refetchInterval: (query) => query.state.data?.reason === "syncing" ? pollInterval(ELIGIBILITY_MS, query) : recheckFailed(query),
   }, client);
-  if (eligibility.isPending) return <BoxSkeleton />;
+  // Once its retries ran out the box waits empty, through each recheck, rather than shimmer on.
+  if (eligibility.isPending) return eligibility.isFetchedAfterMount ? <EmptyBox /> : <BoxSkeleton />;
   const refusal = refusalOf(eligibility.data, eligibility.error);
   if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
-  if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <BoxSkeleton /> : null;
+  if (!eligibility.data) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   return (
-    <Composer coinType={coinType} stamp={eligibility.data.stamp} symbol={symbol} text={text} onText={setText}
+    <Composer coinType={coinType} position={positionOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText}
       post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
       onPosted={(thesis) => { setText(""); onPosted(thesis); }}
       // The position moved since it was read: show what stops them now.
@@ -93,9 +94,9 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
   return <p className={styles.note} role="status">{copy}</p>;
 }
 
-function Composer({ coinType, stamp, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+function Composer({ coinType, position, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
   coinType: string;
-  stamp: NonNullable<CoinThesisEligibility["stamp"]>;
+  position: ThesisPosition;
   symbol: string;
   text: string;
   onText: (text: string) => void;
@@ -137,7 +138,7 @@ function Composer({ coinType, stamp, symbol, text, onText, post, onPosted, onRef
         <KitButton type="submit" size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>Post</KitButton>
       </div>
       <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
-        <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} stamp={stamp} />}</span>
+        <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} position={position} />}</span>
         {text ? <Counter text={text} /> : null}
       </p>
     </form>
@@ -149,9 +150,15 @@ function Counter({ text }: Readonly<{ text: string }>) {
 }
 
 /** The position the thesis will carry for good, before it is posted. */
-function PostingAs({ stamp, hidden }: Readonly<{ stamp: NonNullable<CoinThesisEligibility["stamp"]>; hidden: boolean }>) {
-  if (stamp.balance_atoms === "0") return <>Posting as <b>No position · Traded before</b></>;
-  return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(stamp)} inline />}</b></>;
+function PostingAs({ position, hidden }: Readonly<{ position: ThesisPosition; hidden: boolean }>) {
+  if (position.kind === "private") return <>Posting as <b>Position private</b></>;
+  if (position.kind === "none") return <>Posting as <b>No position · Traded before</b></>;
+  return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(position)} inline />}</b></>;
+}
+
+/** The box's place with nothing in it, so the theses under it stay put. */
+function EmptyBox() {
+  return <div className={styles.box} />;
 }
 
 /** The box at its own size while the session or the position is read. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import type { CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
+import type { CoinThesesPage, CoinThesis, CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { HOLDERS, LISTED_COIN, THESES, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 
@@ -36,7 +36,7 @@ const PATHS: Readonly<Record<string, keyof Routes>> = {
 const routeOf = (url: URL) => (url.searchParams.has("author") ? "author" : PATHS[url.pathname]);
 
 /** The Theses tab over the app's own query client (its retries and rechecks included) and these answers. */
-async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false } = {}) {
+async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false, seed }: Readonly<{ signedIn?: boolean; sale?: boolean; seed?: CoinThesesPage }> = {}) {
   const requests: string[] = [];
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -54,6 +54,7 @@ async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = fa
   const root = createRoot(container);
   // The app's retry policy, without its backoff.
   const client = makeQueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
+  if (seed) client.setQueryData(queryKeys.home.coinTheses(LISTED_COIN), { pages: [seed], pageParams: [null] });
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
@@ -237,6 +238,25 @@ test("a past trader sees the stamp their thesis will carry", async (t) => {
   assert.equal(text(form.querySelector("p")), "Posting as No position · Traded before");
 });
 
+test("a private position is posted as one", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds", null) } }, { signedIn: true });
+  const form = await waitFor(() => container.querySelector("form"), "the box");
+  assert.equal(text(form.querySelector("p")), "Posting as Position private");
+  await act(async () => { container.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
+  assert.equal(text(form.querySelector("p")), "Posting as Position private");
+});
+
+test("a private row keeps the stamp's two lines, with nothing behind a tap", async (t) => {
+  // Seeded past the API's schema, which has no private stamp yet.
+  const hidden = { ...thesisRow(2, "reserved", { live: { state: "still_holds" } }), stamp: null } as unknown as CoinThesis;
+  const { container } = await tab(t, {}, { seed: thesesPage([thesisRow(1, "mika"), hidden, thesisRow(3, "returner", { stamp: thesisStamp(0), live: null })]) });
+  await settled(container);
+  const stamps = rowsOf(container).map((row) => row.querySelector<HTMLElement>(".stamp")!);
+  assert.deepEqual(stamps.map(text), ["Position when posted: 1.2%$4.3KStill holds", "Position when posted: Position private", "Position when posted: No positionTraded before"]);
+  assert.deepEqual(stamps.map((stamp) => stamp.tagName), ["BUTTON", "SPAN", "BUTTON"]);
+  assert.deepEqual(stamps.map((stamp) => stamp.childElementCount), [3, 3, 3], "the live line keeps its slot");
+});
+
 test("hidden amounts hide the position in the box", async (t) => {
   const { container } = await tab(t, holding(), { signedIn: true });
   const form = await waitFor(() => container.querySelector("form"), "the box");
@@ -281,9 +301,14 @@ for (const [name, reply] of [["a 5xx", { status: 503, body: null }], ["a 5xx ref
     const { container, client } = await tab(t, routes, { signedIn: true });
     const queryKey = queryKeys.me.thesisEligibility("did:test", LISTED_COIN);
     await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
-    assert.ok(container.querySelector('[aria-label="Checking your position"]'));
-    routes.eligibility = { body: thesisEligibility("holds") };
-    await act(async () => client.refetchQueries({ queryKey }));
+    const waitsEmpty = () => container.firstElementChild?.className === "box" && container.firstElementChild.childElementCount === 0;
+    await waitFor(waitsEmpty, "the empty box");
+    let answer = () => {};
+    routes.eligibility = { body: thesisEligibility("holds"), after: new Promise((resolve) => { answer = resolve; }) };
+    await act(async () => void client.refetchQueries({ queryKey }));
+    assert.equal(client.getQueryState(queryKey)?.status, "pending");
+    assert.ok(waitsEmpty(), "no shimmer while it is asked again");
+    await act(async () => answer());
     await waitFor(() => container.querySelector("textarea"), "the box");
   });
 }
@@ -305,6 +330,8 @@ test("a list that fails with a 5xx leaves the holder theses in place until the n
   const queryKey = queryKeys.home.coinTheses(LISTED_COIN);
   await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
   assert.equal(markup(container), markup(today.container));
+  const [query] = client.getQueryCache().findAll({ queryKey });
+  assert.deepEqual(query?.observers.map(({ options }) => options.refetchInterval), [false], "never asked on a timer");
   routes.theses = { body: thesesPage() };
   await act(async () => client.refetchQueries({ queryKey }));
   assert.equal(client.getQueryState(queryKey)?.status, "success");
@@ -337,12 +364,24 @@ test("a slow list gives way to the holder theses, and stays out of their way", a
   assert.equal(markup(container), markup(today.container));
 });
 
+test("a slow list still lands on a coin with no holder theses", async (t) => {
+  let answer = () => {};
+  const { container } = await tab(t, { holders: { body: { ...HOLDERS, holders: [] } }, theses: { body: thesesPage(), after: new Promise((resolve) => { answer = resolve; }) } });
+  const opened = performance.now();
+  await waitFor(() => performance.now() - opened > 2_100, "the wait for the list to run out");
+  assert.equal(rowsOf(container).length, 0);
+  assert.doesNotMatch(text(container), /No .*theses/, "nothing is called empty while the list is asked");
+  await act(async () => answer());
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+});
+
 test("holder theses under the list take its columns, rank behind the tap", async (t) => {
   const { container } = await tab(t, { theses: { body: thesesPage() } });
   await settled(container);
   const list = await waitFor(() => container.querySelector('[aria-label="Holder theses"]'), "the holder theses");
   assert.deepEqual([...list.children].map((row) => text([...row.querySelectorAll("button")].find((entry) => /^Position now/.test(text(entry))))),
-    ["Position now: 1.2%$1.5K", "Position now: 0.08%$14"]);
+    ["Position now: 1.2%$1.5KHolds now", "Position now: 0.08%$14Holds now"]);
+  assert.equal(list.querySelector("[data-k]"), null, "quiet, unlike a live line");
   assert.doesNotMatch(text(list), /Holder #|of supply/);
 });
 
