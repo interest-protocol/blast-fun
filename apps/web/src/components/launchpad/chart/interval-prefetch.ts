@@ -5,7 +5,7 @@ import { CHART_INTERVALS, chartKey, rangeIntervals, type ChartControls, type Cha
 /** How long an early read may stand in for the one a press would start. The stream's fence still reloads it when trades landed since. */
 export const PREFETCH_FRESH_MS = 10_000;
 /** How long the pointer rests on an interval before its candles are read: a sweep across the row reads nothing. */
-const DWELL_MS = 80;
+const DWELL_MS = 150;
 
 /** The intervals beside the shown one in its range's list, the two a trader is most likely to pick from a menu. */
 export function neighbourControls(controls: ChartControls): ChartControls[] {
