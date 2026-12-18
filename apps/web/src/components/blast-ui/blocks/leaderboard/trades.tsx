@@ -69,8 +69,8 @@ function Trader({
   return (
     <div className={styles.trader}>
       <div className={styles.owner}>
-        <b className={styles.numRank}>#{p.rank}</b>
-        <Face p={p} />
+        {p.rank > 0 && <b className={styles.numRank}>#{p.rank}</b>}
+        <Face callsign={p.callsign} avatarUrl={p.avatarUrl} />
         <div className={styles.ownerName}>
           {p.callsign && (
             <a
