@@ -274,7 +274,7 @@ test("private Telegram trade receipts under the web role", { skip }, async (t) =
       assert.doesNotMatch((await history(link)).text, /confirmed/);
       await fill("H");
       await admin.query(
-        "UPDATE social_accounts SET privacy='private', portfolio_public=false, sui_address=NULL, deleted_at=now() WHERE account_id=$1",
+        "UPDATE social_accounts SET privacy='private', sharing_since=NULL, portfolio_public=false, sui_address=NULL, deleted_at=now() WHERE account_id=$1",
         [account],
       );
       await worker().drain(4, signal);

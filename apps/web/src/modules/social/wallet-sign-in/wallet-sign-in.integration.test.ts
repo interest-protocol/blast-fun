@@ -520,11 +520,11 @@ test("OA-16: a wallet-only user creates an account (named by its callsign, not v
       "account_exists",
     );
 
-    // Onboarding: shown, then complete as private.
+    // Onboarding: shown, then complete; every account is public (0211), even when an old page still asks for private.
     assert.equal((await social.onboarding.shown.POST(...api("/api/social/onboarding/shown", { method: "POST", cookie }))).status, 200);
     const completed = await social.onboarding.complete.POST(...api("/api/social/onboarding/complete", { method: "POST", body: { private: true }, cookie }));
     assert.equal(completed.status, 200);
-    assert.equal((await me(fixture, cookie)).account?.privacy, "private");
+    assert.equal((await me(fixture, cookie)).account?.privacy, "public");
 
     // Settings and follows.
     const saved = await social.settings.PUT(...api("/api/social/me/settings", { method: "PUT", body: { explorer: "suivision" }, cookie }));

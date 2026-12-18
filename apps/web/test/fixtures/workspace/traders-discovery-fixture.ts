@@ -77,8 +77,9 @@ export async function createTradersDiscoveryFixture(
           tx_slot: 0,
           event_slot: 0,
           part: 0,
+          // Inside the 24 h window, so every one is a leaderboard candidate; only trader000 is inside the hour.
           timestamp_ms:
-            now - (index === 0 ? 3_600_000 : 2 * 86_400_000) + side * 1000,
+            now - (index === 0 ? 3_600_000 : 2 * 3_600_000) + side * 1000,
           digest: `T009${index}Side${side}`.padEnd(44, "4"),
           kind: side === 0 ? "trade_buy" : "trade_sell",
           product: "market" as const,
