@@ -81,7 +81,8 @@ export type HomeBounds = Readonly<{
   hasPoolSides?: boolean;
   /**
    * This reader may read blast-infra's wallet services list (`chain_read_v1.wallet_services`: Blast's own wallets,
-   * burn addresses, routers, exchanges), so Home's holders and Top 10 leave those wallets out (`holderBalanceSql`).
+   * burn addresses, routers, exchanges), so Top 10 and Home's top holders (Largest) leave those wallets out
+   * (`holderBalanceSql`); the coin's Holders list keeps them.
    * Until blast-infra publishes the view, or after it revokes the reader's SELECT, they count as before.
    */
   hasWalletServices?: boolean;

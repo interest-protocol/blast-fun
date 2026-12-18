@@ -39,7 +39,7 @@ export type HolderHealthRow = Readonly<{
  *
  * - **Top 10**: the ten largest balances in `chain_read_v1.coin_balances`, one wallet each, as the
  *   indexer's holders read sums them. `0x0`, the sale's own object, any pool address and any listed
- *   service wallet are left out, as Home's holder list leaves them (`holderBalanceSql`: they hold the
+ *   service wallet are left out, as Home's top holders leave them (`holderBalanceSql`: they hold the
  *   supply, fees or burns, not a position).
  * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
  *   no launcher (a sale's, an ecosystem coin) has no dev.
