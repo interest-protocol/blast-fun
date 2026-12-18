@@ -503,11 +503,11 @@ function seedDesktopLayers() {
 
 async function checkTraderHelp(panel: Element, phone: boolean) {
   const info = panel.querySelector<HTMLButtonElement>('[aria-label="Overlay info"]');
-  assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+  assert.doesNotMatch(panel.textContent ?? "", /Dev buys|Profitable|Top 10%|Avg buy/);
   if (phone) {
     assert.ok(info);
     await act(async () => info.click());
-    assert.match(panel.textContent ?? "", /Creator buys and sells/);
+    assert.match(panel.textContent ?? "", /Dev buys and sells/);
     assert.equal(panel.querySelector('[role="switch"]'), null);
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
