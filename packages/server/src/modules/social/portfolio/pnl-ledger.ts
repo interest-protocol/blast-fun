@@ -64,7 +64,7 @@ CROSS JOIN LATERAL (
 const UNPRICED_TRADE_USD = `CASE WHEN s.checkpoint IS NOT NULL THEN ${SETTLED_AT_STAMP_USD}
   WHEN b.checkpoint IS NULL AND ${CURVE_STAMP} AND a.actor = a.tx_sender THEN a.usd_value END`;
 
-async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?: string) {
+async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart: string | undefined, rowsPerWallet: number) {
   // Acquisition history can predate the trading period. It still needs complete receipt
   // coverage. Never count the period's synthetic openings alongside the original trades.
   const columns = "venue, tx_sender, quote_type, digest, checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
@@ -108,7 +108,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?
     ) c ON c.lookup_key = coalesce(a.presale_id, a.coin_type)
     ORDER BY w.owner_key, a.checkpoint, a.tx_slot, a.event_slot, a.part`,
   [pairs.map(p => p.owner_key), pairs.map(p => p.address), [...COST_BASIS_KINDS, "pnl_opening_balance", "pnl_opening_commitment"],
-    COST_BASIS_ROWS_PER_WALLET + 1, pairs.map(p => p.cut), ...(basisStart ? [basisStart] : [])]);
+    rowsPerWallet + 1, pairs.map(p => p.cut), ...(basisStart ? [basisStart] : [])]);
   const byOwner = new Map<string, LedgerRow[]>(slices.map(s => [s.owner_key, []]));
   for (const { owner_key, ...activity } of rows) {
     byOwner.get(owner_key)!.push(activity);
@@ -126,11 +126,11 @@ function groupRows<T extends { owner_key: string }>(rows: readonly T[]) {
   return groups;
 }
 
-function overLimit(wallets: readonly string[]) {
+function overLimit(wallets: readonly string[], rowsPerWallet: number) {
   const counts = new Map<string, number>();
   for (const wallet of wallets) {
     const count = (counts.get(wallet) ?? 0) + 1;
-    if (count > COST_BASIS_ROWS_PER_WALLET) return true;
+    if (count > rowsPerWallet) return true;
     counts.set(wallet, count);
   }
   return false;
@@ -191,11 +191,19 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
 
 const empty: CostBasisLedger = { rows: [], truncated: false };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
+const overBound: CostBasisLedger = { rows: [], truncated: true, overLimit: true };
+
+/** A wallet's activity the ledger cannot price: a coin with no known curve, or more rows than the read takes. */
+function unreadable(rows: readonly LedgerRow[], rowsPerWallet: number): CostBasisLedger | null {
+  if (rows.some(row => row.missing_curve)) return unknown;
+  return overLimit(rows.map(row => row.actor), rowsPerWallet) ? overBound : null;
+}
 
 function settledLedger(
   { assets, wallets, observation }: Evidence,
   { activity, heldAssets }: ReturnType<typeof prepare>,
   rows: readonly (BalanceRow | CoverageRow)[],
+  rowsPerWallet: number,
 ): CostBasisLedger {
   const uncoveredAssets = new Set(assets.map(asset => asset.asset_id));
   const changes: BalanceRow[] = [];
@@ -203,7 +211,7 @@ function settledLedger(
     if (row.owner === null) uncoveredAssets.delete(row.asset_id);
     else changes.push(row);
   }
-  if (overLimit(changes.map(row => row.owner))) return unknown;
+  if (overLimit(changes.map(row => row.owner), rowsPerWallet)) return overBound;
   return {
     rows: mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets)),
     truncated: false, uncoveredAssets, heldAssets, ...(observation && { observation }),
@@ -227,22 +235,30 @@ function walletSlices(
   return { ledgers, slices };
 }
 
-/** Three bounded reads per group: period, settled activity, then movements. */
+/**
+ * Three bounded reads per group: period, settled activity, then movements. `rowsPerWallet` bounds
+ * each wallet's history in memory; requests keep the default, and only the leaderboard's background
+ * refresher (`trader-pnl.ts`) reads one long history at a time with a higher bound.
+ */
 export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<string, readonly string[]>,
   holdings: ReadonlyMap<string, WalletHoldings>, scope: LedgerScope = "pnl",
-  timing: "current" | "as-of" = "current"): Promise<ReadonlyMap<string, CostBasisLedger>> {
+  timing: "current" | "as-of" = "current", rowsPerWallet = COST_BASIS_ROWS_PER_WALLET): Promise<ReadonlyMap<string, CostBasisLedger>> {
   const boundary = await readPnlBoundary(db, owners);
   const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = boundary;
   const unchanged = new Set(boundary.unchanged);
   const { ledgers, slices } = walletSlices(owners, holdings, first, market);
   if (!slices.length) return ledgers;
-  const activities = await readActivities(db, slices, scope !== "pnl" ? first : undefined);
+  const activities = await readActivities(db, slices, scope !== "pnl" ? first : undefined, rowsPerWallet);
   const prepared = new Map<string, ReturnType<typeof prepare>>();
   const inputs: Evidence[] = [];
   for (const slice of slices) {
     const key = slice.owner_key;
     const rows = activities.get(key) ?? [];
-    if (rows.some(row => row.missing_curve) || overLimit(rows.map(row => row.actor))) continue;
+    const blocked = unreadable(rows, rowsPerWallet);
+    if (blocked) {
+      ledgers.set(key, blocked);
+      continue;
+    }
     // Bound the complete wallet first, then fetch movements only for the summary's
     // presales. The launch ID includes post-graduation trades without a presale_id.
     const observation = timing === "as-of" ? receiptObservation(slice, boundary, unchanged, rows) : undefined;
@@ -257,12 +273,12 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
   }
   if (!inputs.length) return ledgers;
   const { rows } = await db.read<(BalanceRow | CoverageRow) & { owner_key: string }>(BALANCE_SQL, [
-    JSON.stringify(inputs), scope !== "pnl" ? "0" : first, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
+    JSON.stringify(inputs), scope !== "pnl" ? "0" : first, presale ?? "-1", rowsPerWallet + 1,
   ]);
   const balances = groupRows(rows);
   for (const input of inputs) {
     const key = input.owner_key;
-    ledgers.set(key, settledLedger(input, prepared.get(key)!, balances.get(key) ?? []));
+    ledgers.set(key, settledLedger(input, prepared.get(key)!, balances.get(key) ?? [], rowsPerWallet));
   }
   return ledgers;
 }

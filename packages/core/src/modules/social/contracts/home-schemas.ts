@@ -537,6 +537,11 @@ export const homeTraderSchema = homeParticipantSchema.extend({
   performance_public: z.boolean().optional(),
   holdings_total: homeIntegerSchema.min(0).optional(),
   rank: homeIntegerSchema.min(1).nullable().optional(),
+  pnl_as_of_ms: feedItemDefinitions.millis
+    .describe(
+      "When `portfolio.pnl_usd` was computed: the leaderboard serves each account's last complete all-time figure, so an account whose figure cannot be computed right now keeps its last one. Absent on older responses.",
+    )
+    .optional(),
   holdings: z
     .array(
       z
@@ -725,7 +730,7 @@ export const homeTradersPageSchema = z
     global_total: homeIntegerSchema.min(0),
   })
   .describe(
-    "All public accounts with complete all-time USD P&L, globally ranked before identity/wallet search and pagination. Activity only scopes row details.",
+    "Every listed account (live, with a callsign) ranked by its last complete all-time USD P&L (realized plus unrealized across linked wallets), ties sharing a rank, before identity/wallet search and pagination. The window only scopes row details (coins and sides).",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-traders-page.schema.json",

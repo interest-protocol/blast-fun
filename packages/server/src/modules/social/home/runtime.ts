@@ -15,6 +15,8 @@ import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import { createTraderPnlRefresher, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
@@ -49,6 +51,20 @@ export function readPublicHomeRank(signal: AbortSignal) {
 /** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
 export function readPublicAppHome(window: HomeWindow) {
   return socialHomeRoutes().readAppHome(window);
+}
+
+/**
+ * The leaderboard's refresher (`trader-pnl.ts`): chain reads on the replica, the stored ranking and
+ * who is listable on the primary, written as module `social`.
+ */
+export function traderPnlRefresher(): TraderPnlRefresher {
+  return processSingleton("social.home.trader-pnl", () => createTraderPnlRefresher({
+    replica: socialFeedDatabase,
+    primary: socialPortfolioDatabase,
+    write: (run) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social")), { label: "social.home.trader_pnl" }),
+    wallets: socialAccounts(),
+    now: Date.now,
+  }));
 }
 
 export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {

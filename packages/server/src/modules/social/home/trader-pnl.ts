@@ -1,0 +1,461 @@
+import { createHash } from "node:crypto";
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
+import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
+import { pnlAssetIds } from "@blast/server/modules/social/portfolio/pnl.ts";
+import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
+import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
+
+/**
+ * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
+ * complete all-time PnL (Jose, 2026-12-18: "Make it an all-time leaderboard for every account …
+ * Never drop someone").
+ *
+ * The figure is the profile's (`lifetimePnl`: realized plus unrealized across every linked
+ * wallet, Blast launch coins on every venue). It can be unknown at any instant (a wallet still
+ * syncing, a price older than its bound, a history longer than one read takes), and ranking only
+ * the figures known right now made the board flap between reads. So a background refresher keeps
+ * each account's last complete figure, and the route ranks the stored figures: an account whose
+ * figure cannot be computed right now keeps its last one, served with the time it was computed.
+ *
+ * The refresher runs in one API process at a time (`trader-pnl-publisher.ts`, a Redis lease).
+ * Each tick prices accounts within a time budget, in groups of `LEDGER_ACCOUNTS_PER_READ`, taking
+ * groups alternately from:
+ * - the priority queue: accounts with Blast activity since the last tick, then accounts with no
+ *   row yet, then accounts whose wallets changed since their figure;
+ * - the staleness queue: every other row, the longest unattempted first, so unrealized PnL that
+ *   moves with prices alone is refreshed within one full pass.
+ *
+ * Interim: blast-infra is the source of rankings. When it publishes the all-time ranking, the
+ * route reads that and this table and refresher go.
+ */
+
+export const TRADER_PNL_TICK_MS = 30_000;
+/** A tick prices groups until this much time has passed, then stops for the next tick. */
+export const TRADER_PNL_TICK_BUDGET_MS = 20_000;
+/**
+ * A history over the request bound (`COST_BASIS_ROWS_PER_WALLET`) is read alone with this bound
+ * instead: the heaviest traders are the ones near the top, so they are ranked on their whole
+ * history, not left out. One history this long is held in memory at a time, and only while the
+ * tick's budget lasts; a history longer still is reported (`over_limit`) and keeps its last figure.
+ */
+export const TRADER_PNL_LONG_HISTORY_ROWS = 100_000;
+/** A row still due after an attempt without a complete figure waits this long before the next (so it cannot hold the priority queue). */
+export const TRADER_PNL_RETRY_MS = 2 * 60_000;
+/** The first tick of a process looks back this far for recent activity. */
+const FIRST_ACTIVITY_LOOKBACK_MS = 10 * 60_000;
+/**
+ * Each tick's activity scan reaches this far behind the previous one's start, for trades indexed
+ * late: an account stays recent (priced every tick) this long after its last trade.
+ */
+const ACTIVITY_LAG_MS = 3 * 60_000;
+/** An account whose history is longer even than the long bound is tried again at most this often. */
+export const TRADER_PNL_OVER_LIMIT_RETRY_MS = 60 * 60_000;
+
+export type TraderPnlState = "ranked" | "pending" | "no_history";
+
+/** Who can be listed: live (0171 closes an account by making it private), with a callsign to name it. */
+export const LISTABLE_ACCOUNT_SQL = `a.deleted_at IS NULL AND a.privacy <> 'private' AND i.callsign IS NOT NULL`;
+
+/**
+ * Every listable account, its stored row's state, and the digest of its wallets now (the owners
+ * view, one scan for all accounts; `walletsDigest` over the same set, sorted bytewise).
+ */
+const LISTABLE_SQL = `SELECT a.account_id::text AS account_id, t.state, t.wallets_digest, t.attempted_ms::text AS attempted_ms,
+    coalesce(w.digest, md5('')) AS current_digest
+  FROM social_accounts a
+  JOIN social_account_identities i ON i.account_id = a.account_id
+  LEFT JOIN social_trader_pnl t ON t.account_id = a.account_id
+  LEFT JOIN (
+    SELECT o.account_id, md5(string_agg(DISTINCT o.address COLLATE "C", ',' ORDER BY o.address COLLATE "C")) AS digest
+    FROM social_wallet_owners o GROUP BY o.account_id
+  ) w ON w.account_id = a.account_id
+  WHERE ${LISTABLE_ACCOUNT_SQL}`;
+
+/** An account with no Blast history is priced again this often (activity or a wallet change prices it sooner). */
+export const TRADER_PNL_NO_HISTORY_RECHECK_MS = 6 * 60 * 60_000;
+
+/** `$1` the earliest activity time: the accounts whose wallets acted since. */
+const ACTIVE_SQL = `SELECT DISTINCT o.account_id::text AS account_id
+  FROM (SELECT DISTINCT act.actor FROM chain_read_v1.activity act WHERE act.timestamp_ms > $1::bigint) recent
+  JOIN social_wallet_owners o ON o.address = recent.actor`;
+assertChainReadThroughViews(ACTIVE_SQL);
+
+export type ListableRow = Readonly<{ account_id: string; state: TraderPnlState | null; wallets_digest: string | null; attempted_ms: string | null; current_digest: string }>;
+
+export type TraderPnlDependencies = Readonly<{
+  /** The replica: chain reads and the wallets' holdings and ledgers. */
+  replica: () => ReadableDatabase;
+  /** The primary: who is listable and the stored rows. */
+  primary: () => ReadableDatabase;
+  write: <Result>(run: (tx: ModuleTransaction<"social">) => Promise<Result>) => Promise<Result>;
+  wallets: SocialAccountWalletLister;
+  now: () => number;
+  /** Per-wallet row bounds (tests lower them): a group read's, and a long history's read alone. */
+  rows?: Readonly<{ group: number; long: number }>;
+}>;
+
+export type TraderPnlTick = Readonly<{
+  priced: number;
+  ranked: number;
+  /** Complete figures this tick (ranked or no history) over accounts priced: the null rate is 1 − this. */
+  complete: number;
+  kept: number;
+  pending: number;
+  long_histories: number;
+  /** Accounts whose history is longer even than `TRADER_PNL_LONG_HISTORY_ROWS`: kept at their last figure, or unlisted. */
+  over_limit: readonly string[];
+  /** Accounts whose read failed (a statement timeout, the chain read unavailable): attempted, so the queue moves past them. */
+  failed: number;
+  /** Rows the staleness queue still had when the tick's budget ran out. */
+  stale_left: number;
+  elapsed_ms: number;
+}>;
+
+/** Sorted addresses' digest: a row computed over other wallets than the account's now is stale. */
+export function walletsDigest(addresses: readonly string[]): string {
+  return createHash("md5").update([...new Set(addresses)].sort().join(",")).digest("hex");
+}
+
+/** Whether a priced account has Blast launch history: its ledger names a launch asset or it holds a launch coin. */
+function hasHistory(account: PricedTraderAccount): boolean {
+  return pnlAssetIds(account.ledger).length > 0 || Boolean(account.portfolio.holdings?.length);
+}
+
+/** The holdings as served (`HomeTraderHolding`), the ten largest, stored with the figure. */
+function storedHoldings(account: PricedTraderAccount): readonly HomeTraderHolding[] {
+  return (account.portfolio.holdings ?? []).slice(0, 10);
+}
+
+const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
+    (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+  VALUES ($1::uuid, $2, $3::numeric, $4::numeric, $5::jsonb, $6::int, $7, $8::bigint, $8::bigint)
+  ON CONFLICT (account_id) DO UPDATE SET state = EXCLUDED.state, pnl_usd = EXCLUDED.pnl_usd, value_usd = EXCLUDED.value_usd,
+    holdings = EXCLUDED.holdings, holdings_total = EXCLUDED.holdings_total, wallets_digest = EXCLUDED.wallets_digest,
+    computed_ms = EXCLUDED.computed_ms, attempted_ms = EXCLUDED.attempted_ms
+  WHERE t.attempted_ms <= EXCLUDED.attempted_ms
+  RETURNING t.state`;
+
+/**
+ * An attempt without a complete figure: a ranked row keeps its figure, digest and state, so it
+ * stays listed and stays due (its digest still differs). A new account gets a pending row with no
+ * figure, and a row with no history so far becomes one (it may have just traded): the empty digest
+ * keeps either in the priority queue, retried every `TRADER_PNL_RETRY_MS`.
+ */
+const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms)
+  VALUES ($1::uuid, 'pending', '', $2::bigint)
+  ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms,
+    state = CASE WHEN t.state = 'no_history' THEN 'pending' ELSE t.state END,
+    wallets_digest = CASE WHEN t.state = 'no_history' THEN '' ELSE t.wallets_digest END
+  WHERE t.attempted_ms <= EXCLUDED.attempted_ms
+  RETURNING t.state`;
+
+/**
+ * The tick's two queues. Priority: accounts whose wallets just acted, accounts with no row, and
+ * rows whose figure was computed over other wallets than the account's now (a link or an unlink,
+ * or a pending row's empty digest) once their retry wait has passed; in that order. `waits` holds
+ * the heavy reads' longer waits (a long history, one over every bound): neither queue takes
+ * those before their wait has passed (the row keeps its figure meanwhile). Staleness: every other
+ * row, the longest unattempted first (a row with no history only every few hours). Ties go to the
+ * longest unattempted, so accounts past one tick's capacity are not starved by a fixed order.
+ */
+export function dueQueues(rows: ReadonlyMap<string, ListableRow>, recent: ReadonlySet<string>, startedMs: number,
+  waits: ReadonlyMap<string, number> = new Map()): { priority: string[]; staleIds: string[] } {
+  const priority: ListableRow[] = [];
+  const stale: ListableRow[] = [];
+  for (const row of rows.values()) {
+    const since = startedMs - Number(row.attempted_ms);
+    const wait = waits.get(row.account_id);
+    const waited = since >= (wait ?? 0);
+    const changed = row.wallets_digest !== row.current_digest && waited && since >= TRADER_PNL_RETRY_MS;
+    if (row.state === null || changed || (waited && recent.has(row.account_id))) priority.push(row);
+    else if (waited && (row.state !== "no_history" || since >= TRADER_PNL_NO_HISTORY_RECHECK_MS)) stale.push(row);
+  }
+  const order = (row: ListableRow) => (row.state === null ? 1 : recent.has(row.account_id) ? 0 : 2);
+  priority.sort((a, b) => order(a) - order(b) || Number(a.attempted_ms) - Number(b.attempted_ms) || a.account_id.localeCompare(b.account_id));
+  stale.sort((a, b) => Number(a.attempted_ms) - Number(b.attempted_ms) || a.account_id.localeCompare(b.account_id));
+  return { priority: priority.map((row) => row.account_id), staleIds: stale.map((row) => row.account_id) };
+}
+
+export type TraderPnlRefresher = Readonly<{ tick(signal?: AbortSignal): Promise<TraderPnlTick> }>;
+
+type StoreOutcome = "ranked" | "no_history" | "kept" | "pending" | "superseded";
+
+/**
+ * A complete figure's row values. `recent`: the account just traded, so a figure with no history
+ * may only mean its trade is not in the read yet (indexed late, or its wallet's sync not past it):
+ * stored with an empty digest, it is retried once more within minutes instead of hours.
+ */
+function completeValues(account: string, priced: PricedTraderAccount, nowMs: number, recent: boolean): readonly unknown[] {
+  const digest = walletsDigest(priced.wallets);
+  if (!hasHistory(priced)) return [account, "no_history", null, null, "[]", 0, recent ? "" : digest, String(nowMs)];
+  return [account, "ranked", priced.pnl.totals.total_usd, priced.portfolio.value_usd,
+    JSON.stringify(storedHoldings(priced)), priced.portfolio.holdings?.length ?? 0, digest, String(nowMs)];
+}
+
+/** One tick's progress: its start, the accounts that just traded, and what it has done so far. */
+type TickRun = {
+  readonly started: number;
+  readonly signal: AbortSignal | undefined;
+  readonly recent: ReadonlySet<string>;
+  /** `priced` counts group reads; `long_histories` the accounts read alone with the long bound. */
+  readonly counts: { priced: number; ranked: number; complete: number; kept: number; pending: number; long_histories: number; failed: number };
+  readonly overLimit: string[];
+  /** Long histories left for the next tick when the budget ran out. */
+  skipped: number;
+};
+
+function recordOutcome(run: TickRun, outcome: StoreOutcome): void {
+  if (outcome === "ranked" || outcome === "no_history") run.counts.complete += 1;
+  if (outcome === "ranked") run.counts.ranked += 1;
+  else if (outcome === "kept") run.counts.kept += 1;
+  else if (outcome === "pending") run.counts.pending += 1;
+}
+
+/** Only a wallet over the read's row bound (`overLimit`), not a missing price or curve. */
+function overBound(read: PricedTraderAccount | undefined): boolean {
+  return read?.ledger.overLimit === true;
+}
+
+export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): TraderPnlRefresher {
+  const { replica, primary, write, wallets, now } = dependencies;
+  const bounds = dependencies.rows ?? { group: COST_BASIS_ROWS_PER_WALLET, long: TRADER_PNL_LONG_HISTORY_ROWS };
+  let activeSinceMs: number | null = null;
+  // Accounts whose history is over the group bound: priced alone with the long bound, without a
+  // group read first, until their whole history fits a group read again.
+  const longHistory = new Set<string>();
+  // Accounts last found over even the long bound: tried again only every `TRADER_PNL_OVER_LIMIT_RETRY_MS`.
+  const overLimitAccounts = new Set<string>();
+  const waits = () => new Map([
+    ...[...longHistory].map((account) => [account, TRADER_PNL_RETRY_MS] as const),
+    ...[...overLimitAccounts].map((account) => [account, TRADER_PNL_OVER_LIMIT_RETRY_MS] as const),
+  ]);
+
+  async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
+    const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
+    const result = complete
+      ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, completeValues(account, priced, nowMs, run.recent.has(account))))
+      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs)]));
+    const state = result.rows[0]?.state;
+    // No row back: a newer attempt already wrote this account (the guard), so this one counts as neither.
+    if (state === undefined) return recordOutcome(run, "superseded");
+    if (complete) return recordOutcome(run, state === "ranked" ? "ranked" : "no_history");
+    recordOutcome(run, state === "ranked" ? "kept" : "pending");
+  }
+
+  const inBudget = (run: TickRun) => now() - run.started < TRADER_PNL_TICK_BUDGET_MS && !run.signal?.aborted;
+
+  /**
+   * A read that throws (a statement timeout, the chain read unavailable) prices nobody: each of its
+   * accounts then records an attempt (its figure stays), so the queue moves past them instead of
+   * failing every tick at its head.
+   */
+  async function price(run: TickRun, accounts: readonly string[], nowMs: number, rowsPerWallet: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+    if (!accounts.length) return new Map();
+    try {
+      return await priceTraderAccounts(replica(), wallets, accounts, nowMs, rowsPerWallet);
+    } catch (error) {
+      if (run.signal?.aborted) throw error;
+      run.counts.failed += accounts.length;
+      return new Map();
+    }
+  }
+
+  async function priceLong(run: TickRun, account: string): Promise<void> {
+    const nowMs = now();
+    const read = (await price(run, [account], nowMs, bounds.long)).get(account);
+    run.counts.long_histories += 1;
+    if (overBound(read)) {
+      run.overLimit.push(account);
+      overLimitAccounts.add(account);
+    } else if (read) {
+      overLimitAccounts.delete(account);
+      // Rows across all its wallets within the group bound: every wallet's fit, so group reads take it again.
+      if (read.pnl.totals.total_usd !== null && read.ledger.rows.length <= bounds.group) longHistory.delete(account);
+    }
+    await store(run, account, read, nowMs);
+  }
+
+  /** One group read, then its long histories one at a time while the budget lasts (one left over is still due next tick). */
+  async function priceGroup(run: TickRun, taken: readonly string[]): Promise<void> {
+    const group = taken.filter((account) => !longHistory.has(account));
+    const long = taken.filter((account) => longHistory.has(account));
+    const nowMs = now();
+    const priced = await price(run, group, nowMs, bounds.group);
+    run.counts.priced += group.length;
+    for (const account of group) {
+      const read = priced.get(account);
+      if (!overBound(read)) {
+        await store(run, account, read, nowMs);
+        continue;
+      }
+      longHistory.add(account);
+      long.push(account);
+    }
+    for (const [index, account] of long.entries()) {
+      if (!inBudget(run)) {
+        run.skipped += long.length - index;
+        return;
+      }
+      await priceLong(run, account);
+    }
+  }
+
+  return {
+    async tick(signal) {
+      const started = now();
+      const scanFrom = activeSinceMs ?? started - FIRST_ACTIVITY_LOOKBACK_MS;
+      const [listable, active] = await Promise.all([
+        primary().read<ListableRow>(LISTABLE_SQL),
+        replica().read<{ account_id: string }>(ACTIVE_SQL, [String(scanFrom)]),
+      ]);
+      const rows = new Map(listable.rows.map((row) => [row.account_id, row]));
+      const recent = new Set(active.rows.map((row) => row.account_id).filter((id) => rows.has(id)));
+      const { priority, staleIds } = dueQueues(rows, recent, started, waits());
+      const run: TickRun = { started, signal, recent, overLimit: [], skipped: 0,
+        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, failed: 0 } };
+      let fromPriority = priority.length > 0;
+      while ((priority.length || staleIds.length) && inBudget(run)) {
+        const queue = (fromPriority && priority.length) || !staleIds.length ? priority : staleIds;
+        fromPriority = !fromPriority;
+        await priceGroup(run, queue.splice(0, LEDGER_ACCOUNTS_PER_READ));
+      }
+      // The next tick's activity scan starts where this one's did, less the indexing lag.
+      activeSinceMs = Math.max(scanFrom, started - ACTIVITY_LAG_MS);
+      // A ranking still being filled in is checked again on the next read (`traderRankingReady`).
+      if (readiness && !readiness.ready) readiness = undefined;
+      return { ...run.counts, over_limit: run.overLimit, stale_left: staleIds.length + run.skipped, elapsed_ms: now() - started };
+    },
+  };
+}
+
+/** One listed row: the stored figure and holdings, its rank among every listed account. */
+export type RankedTraderRow = Readonly<{
+  account_id: string;
+  rank: number;
+  pnl_usd: string;
+  value_usd: string | null;
+  holdings: readonly HomeTraderHolding[];
+  holdings_total: number;
+  computed_ms: number;
+}>;
+
+export type RankedTradersPage = Readonly<{ rows: readonly RankedTraderRow[]; total: number; global_total: number; page: number }>;
+
+/**
+ * `$1` the search term (lowercased, '' for none), `$2` the handle (the term without '@'). Ranks
+ * every listed account by its stored figure (ties share a rank, then account id orders them) on
+ * the narrow columns, and filters by identity or a linked wallet.
+ */
+const MATCHED_WITH = `WITH listed AS (
+    SELECT t.account_id, t.pnl_usd, t.value_usd, t.computed_ms, i.callsign, i.display_name, i.x_handle,
+      rank() OVER (ORDER BY t.pnl_usd DESC) AS rank
+    FROM social_trader_pnl t
+    JOIN social_accounts a ON a.account_id = t.account_id
+    JOIN social_account_identities i ON i.account_id = t.account_id
+    WHERE t.state = 'ranked' AND ${LISTABLE_ACCOUNT_SQL}
+  ), wallet_hits AS (
+    -- One scan of the owners view (it ranks claimants by address, so a per-row lookup would repeat it).
+    SELECT DISTINCT o.account_id FROM social_wallet_owners o WHERE $1 <> '' AND strpos(lower(o.address), $1) > 0
+  ), matched AS (
+    SELECT l.* FROM listed l
+    WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
+      -- A bare '@' is no handle: it matches no callsign rather than every one.
+      OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
+      OR l.account_id IN (SELECT h.account_id FROM wallet_hits h)
+  )`;
+
+/** `$3` limit, `$4` offset: the filtered list's page, with its holdings read for the page's rows only. */
+const RANKED_WITH = `${MATCHED_WITH}, page AS (
+    SELECT m.* FROM matched m ORDER BY m.pnl_usd DESC, m.account_id LIMIT $3::int OFFSET $4::int
+  )
+  SELECT p.account_id::text AS account_id, p.rank::int AS rank, p.pnl_usd::text AS pnl_usd, p.value_usd::text AS value_usd,
+    h.holdings, h.holdings_total, p.computed_ms::text AS computed_ms,
+    (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total
+  FROM page p JOIN social_trader_pnl h ON h.account_id = p.account_id`;
+
+// Reads must start with SELECT (`assertReadOnlyStatement`), so the CTEs sit in a subquery.
+const RANKED_SQL = `SELECT ranked.* FROM (${RANKED_WITH}) AS ranked ORDER BY ranked.pnl_usd::numeric DESC, ranked.account_id`;
+const COUNTS_SQL = `SELECT counts.* FROM (${MATCHED_WITH}
+  SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
+
+type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string; total: number; global_total: number }>;
+
+/** Two-decimal text as the wire carries it (`numeric(38, 2)` already has two places). */
+function cents(value: string): string {
+  return value.includes(".") ? value : `${value}.00`;
+}
+
+/** A page of the stored ranking; a page past the end is the last page, as the live read served it. */
+export async function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  const term = query.search.toLowerCase();
+  const handle = term.replace(/^@/, "");
+  const read = (page: number) => db.read<RankedRow>(RANKED_SQL, [term, handle, query.limit, (page - 1) * query.limit]);
+  let page = query.page;
+  let result = await read(page);
+  let total: number;
+  let globalTotal: number;
+  if (result.rows.length === 0) {
+    const counts = (await db.read<{ total: number; global_total: number }>(COUNTS_SQL, [term, handle])).rows[0]!;
+    total = counts.total;
+    globalTotal = counts.global_total;
+    const last = Math.max(1, Math.ceil(total / query.limit));
+    if (page > last && total > 0) {
+      page = last;
+      result = await read(page);
+    } else page = Math.min(page, last);
+  } else {
+    total = result.rows[0]!.total;
+    globalTotal = result.rows[0]!.global_total;
+  }
+  return {
+    page, total, global_total: globalTotal,
+    rows: result.rows.map((row) => ({
+      account_id: row.account_id, rank: row.rank, pnl_usd: cents(row.pnl_usd), value_usd: row.value_usd === null ? null : cents(row.value_usd),
+      holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: Number(row.computed_ms),
+    })),
+  };
+}
+
+const READINESS_SQL = `SELECT count(*)::int AS listable, count(*) FILTER (WHERE t.account_id IS NULL)::int AS missing,
+    coalesce(bool_or(t.state = 'ranked'), false) AS any_ranked
+  FROM social_accounts a
+  JOIN social_account_identities i ON i.account_id = a.account_id
+  LEFT JOIN social_trader_pnl t ON t.account_id = a.account_id
+  WHERE ${LISTABLE_ACCOUNT_SQL}`;
+
+/** How long a readiness answer is reused; once ready it stays ready in this process. */
+export const TRADER_RANKING_READINESS_MS = 30_000;
+let readiness: { ready: boolean; checkedMs: number } | undefined;
+
+/** At most this many listable accounts may still lack a row (or 1% of them, if more) when the board switches. */
+const READY_MISSING_FLOOR = 5;
+
+/**
+ * Whether the stored ranking serves the board: it has figures, and the refresher's first pass has
+ * reached nearly every listable account (a fresh deploy's table fills over its first ticks, and a
+ * partial table would rank a few accounts as the whole board). Until then the live read serves.
+ * Once ready, this process stays on the stored ranking, so the board never flips between the two.
+ */
+export async function traderRankingReady(db: ReadableDatabase, nowMs: number): Promise<boolean> {
+  if (readiness && (readiness.ready || nowMs - readiness.checkedMs < TRADER_RANKING_READINESS_MS)) return readiness.ready;
+  const { rows } = await db.read<{ listable: number; missing: number; any_ranked: boolean }>(READINESS_SQL);
+  const { listable = 0, missing = 0, any_ranked = false } = rows[0] ?? {};
+  readiness = { ready: any_ranked && missing <= Math.max(READY_MISSING_FLOOR, Math.ceil(listable * 0.01)), checkedMs: nowMs };
+  return readiness.ready;
+}
+
+/** Tests: forget the readiness answer (each test database starts empty). */
+export function resetTraderRankingReadiness(): void {
+  readiness = undefined;
+}
+
+/** Home's pro traders (`pro-traders.ts`): the stored ranking's accounts in profit, best first. */
+export async function readProfitableTraders(db: ReadableDatabase, limit: number): Promise<readonly string[]> {
+  const { rows } = await db.read<{ account_id: string }>(`SELECT t.account_id::text AS account_id
+    FROM social_trader_pnl t JOIN social_accounts a ON a.account_id = t.account_id JOIN social_account_identities i ON i.account_id = t.account_id
+    WHERE t.state = 'ranked' AND t.pnl_usd > 0 AND ${LISTABLE_ACCOUNT_SQL}
+    ORDER BY t.pnl_usd DESC, t.account_id LIMIT $1::int`, [limit]);
+  return rows.map((row) => row.account_id);
+}

@@ -20,6 +20,8 @@ function fixture(count: number, publicCount = count) {
   const walletAccounts: string[] = [];
   const candidateReads: (readonly unknown[])[] = [];
   const query = async (sql: string, values: readonly unknown[] = []): Promise<QueryResultRow[]> => {
+    // The stored ranking is empty (a fresh deploy), so these reads are the live fallback's.
+    if (sql.includes("LEFT JOIN social_trader_pnl t")) return [{ listable: count, missing: count, any_ranked: false }];
     if (sql.includes("FROM chain_read_v1.blast_pnl_period")) return [{ first_checkpoint: "1", market_checkpoint: "1", presale_checkpoint: "1" }];
     if (sql.includes("blast_pnl_receipt_movements") && typeof values[0] === "string") {
       receiptReads++;

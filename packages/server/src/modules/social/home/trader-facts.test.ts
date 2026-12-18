@@ -191,6 +191,10 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   resetProTraders(store);
   await noteLeaderboard([acct(9)], PRO_SET_FRESH_MS - 1);
   assert.deepEqual(shared!.accountIds, [acct(1), acct(2)], "a fresh set is not replaced");
+  // The stored ranking's reader runs only when the set is due, not on every serve.
+  let rankingReads = 0;
+  await noteLeaderboard(async () => { rankingReads += 1; return [acct(9)]; }, 1);
+  assert.equal(rankingReads, 0, "a fresh set skips the ranking read");
   walletsFail = true;
   await assert.rejects(readProTraders(db, ["A"], 1));
   walletsFail = false;

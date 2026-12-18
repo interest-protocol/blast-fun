@@ -21,8 +21,10 @@ import { participantOf, sideAcross, sideOf } from "@blast/server/modules/social/
 import { readPeople, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, rowsWithSql, selectHome, visibleKinds, type GroupedRow, type SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
-import { noteLeaderboard } from "@blast/server/modules/social/home/pro-traders.ts";
+import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
+import { readProfitableTraders, readRankedTraders, traderRankingReady } from "@blast/server/modules/social/home/trader-pnl.ts";
 
 /**
  * The traders read's context: the page's, plus the accounts' visibility (the
@@ -203,27 +205,121 @@ async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLed
   // Each read covers a group of ledgers, and the group's historical rows are
   // released before the next group is read: only the computed figures are kept.
   for (let offset = 0; offset < shared.length; offset += LEDGER_ACCOUNTS_PER_READ) {
-    const batch = shared.slice(offset, offset + LEDGER_ACCOUNTS_PER_READ);
-    const walletsByAccount = ledger.wallets.walletsForAccounts ? await ledger.wallets.walletsForAccounts(batch) : null;
-    const wallets = new Map(await Promise.all(batch.map(async (id) =>
-      [id, walletsByAccount?.get(id) ?? await ledger.wallets.wallets(id)] as const)));
-    const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
-    // Each account's wallet checkpoint bounds both activity and receipts on the replica.
-    const holdings = await readWalletHoldingsBatch(db, addresses);
-    const ledgers = await readPnlLedgers(db, addresses, holdings);
-    const assets = await readPnlAssets(db, [...new Set([...ledgers.values()].flatMap((read) => pnlAssetIds(read)))]);
-    const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
-    for (const [id, read] of ledgers) {
-      const ownAssets = pnlAssetIds(read).flatMap((assetId) => {
-        const asset = assetsByLaunch.get(assetId);
-        return asset ? [asset] : [];
-      });
-      const wallet = holdings.get(id)!;
-      const pnl = lifetimePnl(read, wallet, ownAssets, nowMs);
-      answer.set(id, { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) });
-    }
+    const priced = await priceTraderAccounts(db, ledger.wallets, shared.slice(offset, offset + LEDGER_ACCOUNTS_PER_READ), nowMs);
+    for (const [id, account] of priced) answer.set(id, account.portfolio);
   }
   return answer;
+}
+
+/** One account priced by the profile's rule: its wallets, its ledger, its holdings and the figures. */
+export type PricedTraderAccount = Readonly<{
+  wallets: readonly string[];
+  ledger: CostBasisLedger;
+  holdings: WalletHoldings;
+  pnl: SocialPnl;
+  portfolio: TraderPortfolioRead;
+}>;
+
+/**
+ * The profile's accounting (`lifetimePnl`) for a group of accounts: each account's wallets by kind,
+ * its indexed ledger and its holdings (the profile's own reads), and the named sales' identities in
+ * one statement. `rowsPerWallet` raises the ledger's in-memory bound for a background read of one
+ * long history (`readPnlLedgers`).
+ */
+export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAccountWalletLister, accountIds: readonly string[], nowMs: number, rowsPerWallet?: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+  const answer = new Map<string, PricedTraderAccount>();
+  if (accountIds.length === 0) return answer;
+  const walletsByAccount = lister.walletsForAccounts ? await lister.walletsForAccounts(accountIds) : null;
+  const wallets = new Map(await Promise.all(accountIds.map(async (id) =>
+    [id, walletsByAccount?.get(id) ?? await lister.wallets(id)] as const)));
+  const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
+  // Each account's wallet checkpoint bounds both activity and receipts on the replica.
+  const holdings = await readWalletHoldingsBatch(db, addresses);
+  const ledgers = await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet);
+  const assets = await readPnlAssets(db, [...new Set([...ledgers.values()].flatMap((read) => pnlAssetIds(read)))]);
+  const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
+  for (const [id, read] of ledgers) {
+    const ownAssets = pnlAssetIds(read).flatMap((assetId) => {
+      const asset = assetsByLaunch.get(assetId);
+      return asset ? [asset] : [];
+    });
+    const wallet = holdings.get(id)!;
+    const pnl = lifetimePnl(read, wallet, ownAssets, nowMs);
+    answer.set(id, { wallets: addresses.get(id)!, ledger: read, holdings: wallet, pnl,
+      portfolio: { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) } });
+  }
+  return answer;
+}
+
+type ReadStep = ReturnType<typeof readSteps>;
+
+/** A page of the stored all-time ranking, each row with its fresh identity and the figure's time. */
+async function selectStoredTraders(window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
+  const ranked = await step("ranking", () => readRankedTraders(context.portfolios.db, query));
+  // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
+  // board's default view only, and read only when the day's set is due.
+  if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
+    void noteLeaderboard(() => readProfitableTraders(context.portfolios.db, PRO_TRADERS), context.nowMs);
+  }
+  const ids = ranked.rows.map((row) => row.account_id);
+  const people = ids.length ? await step("people", () => readPeople(context.portfolios.db, ids)) : { identities: new Map(), followers: new Map() };
+  const accountByKey = new Map<string, string>();
+  const selected = ranked.rows.flatMap((row): HomeTrader[] => {
+    const base = participantOf({ grouped: { sale: "", who: `c:${row.account_id}`, account_id: row.account_id, wallet: "", events_total: "0", latest_ms: "0", latest_kind: "trade_buy" }, sides: [], ...people });
+    // Listed rows have a callsign (`LISTABLE_ACCOUNT_SQL`); one removed since the ranking was read is left out.
+    if (base.actor.type !== "account") return [];
+    accountByKey.set(base.key, row.account_id);
+    return [{ ...base, rank: row.rank, holdings_public: true, performance_public: true,
+      holdings: row.holdings, holdings_total: row.holdings_total, pnl_as_of_ms: row.computed_ms,
+      portfolio: { public: true, value_usd: row.value_usd, pnl_usd: row.pnl_usd }, coins: [], coins_total: 0 }];
+  });
+  return { selected, accountByKey, page: ranked.page, total: ranked.total, global_total: ranked.global_total };
+}
+
+/**
+ * The live read, served only until the stored ranking has figures: the window's recently active
+ * accounts (at most `context.candidates`), priced per request, those without a complete figure left out.
+ */
+async function selectLiveTraders(db: ReadableDatabase, window: HomeV1Window, span: ReturnType<typeof homeSpan>, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
+  // The replica's candidates; the primary still decides who shares a portfolio right now (`readTraderPortfolios`).
+  const accounts = await step("accounts", () => db.read<{ account_id: string }>(TRADER_CANDIDATES_SQL,
+    [span.fromMs, span.toMs, [...visibleKinds(context.hiddenKinds)], context.candidates ?? HOME_TRADER_CANDIDATES_DEFAULT]));
+  const accountIds = accounts.rows.map((row) => row.account_id);
+  const [people, portfolios] = await Promise.all([
+    step("people", () => readPeople(context.portfolios.db, accountIds)),
+    step("portfolios", () => readTraderPortfolios(db, context.portfolios, accountIds, context.nowMs)),
+  ]);
+  const accountByKey = new Map<string, string>();
+  const candidates: HomeTrader[] = accountIds.flatMap((id) => {
+    const base = participantOf({ grouped: { sale: "", who: `c:${id}`, account_id: id, wallet: "", events_total: "0", latest_ms: "0", latest_kind: "trade_buy" }, sides: [], ...people });
+    if (base.actor.type !== "account") return [];
+    accountByKey.set(base.key, id);
+    const portfolio = portfolios.get(id) ?? PRIVATE;
+    return [{ ...base, holdings_public: portfolio.public, performance_public: portfolio.public,
+      holdings: portfolio.public ? portfolio.holdings?.slice(0, 10) : undefined,
+      holdings_total: portfolio.public ? portfolio.holdings?.length : undefined,
+      portfolio: { public: portfolio.public, value_usd: portfolio.value_usd, pnl_usd: portfolio.pnl_usd }, coins: [], coins_total: 0 }];
+  });
+  const ranked = rankTraders(candidates);
+  // Only the default window seeds Home's pro traders: the set is kept for a day, and a quiet 1h window would shrink it for all of Home.
+  if (window === HOME_DEFAULT_WINDOW) {
+    void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
+  }
+  let matches = ranked;
+  if (query.search) {
+    const term = query.search.toLowerCase();
+    const handle = term.replace(/^@/, "");
+    const wallets = await step("search_wallets", () => context.portfolios.db.read<{ account_id: string }>(`SELECT DISTINCT account_id::text AS account_id
+      FROM social_wallet_owners WHERE account_id = ANY($1::uuid[]) AND strpos(lower(address), $2) > 0`, [accountIds, term]));
+    const walletMatches = new Set(wallets.rows.map((row) => row.account_id));
+    matches = ranked.filter((trader) => trader.actor.type === "account" && (
+      trader.actor.display_name?.toLowerCase().includes(term) || trader.actor.callsign.toLowerCase().includes(handle) ||
+      trader.actor.x_handle?.toLowerCase().includes(handle) || walletMatches.has(accountByKey.get(trader.key)!)
+    ));
+  }
+  const total = matches.length;
+  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.limit)));
+  return { selected: matches.slice((page - 1) * query.limit, page * query.limit), accountByKey, page, total, global_total: ranked.length };
 }
 
 /** The `who` key `home_who` gives an account's rows. */
@@ -276,55 +372,29 @@ export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & {
   return { window, search, page: Number(page), limit: Number(limit) };
 }
 
+/** The page's traders before their window details, with the counts the page reports. */
+type TradersSelection = Readonly<{ selected: readonly HomeTrader[]; accountByKey: ReadonlyMap<string, string>; page: number; total: number; global_total: number }>;
+
+/**
+ * The leaderboard: every listed account's all-time PnL, ranked (`trader-pnl.ts`). Which window
+ * is asked for only scopes each row's activity details (its coins and sides); the ranking is
+ * all-time for every window, as the board says ("PnL · Since launch"). Until the stored ranking
+ * has its first figures (a fresh deploy), the window's live read below serves instead.
+ */
 export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
   const step = readSteps("home_traders", { window });
-  const [bounds, asOf] = await Promise.all([
+  const [bounds, asOf, stored] = await Promise.all([
     step("bounds", () => readHomeBounds(db, context.nowMs)),
     step("as_of", () => readAsOf(db)),
+    step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs)),
   ]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const span = homeSpan(window, bounds);
-  // The replica's candidates; the primary still decides who shares a portfolio right now (`readTraderPortfolios`).
-  const accounts = await step("accounts", () => db.read<{ account_id: string }>(TRADER_CANDIDATES_SQL,
-    [span.fromMs, span.toMs, [...visibleKinds(context.hiddenKinds)], context.candidates ?? HOME_TRADER_CANDIDATES_DEFAULT]));
-  const accountIds = accounts.rows.map((row) => row.account_id);
-  const [people, portfolios] = await Promise.all([
-    step("people", () => readPeople(context.portfolios.db, accountIds)),
-    step("portfolios", () => readTraderPortfolios(db, context.portfolios, accountIds, context.nowMs)),
-  ]);
-  const accountByKey = new Map<string, string>();
-  const candidates: HomeTrader[] = accountIds.flatMap((id) => {
-    const base = participantOf({ grouped: { sale: "", who: `c:${id}`, account_id: id, wallet: "", events_total: "0", latest_ms: "0", latest_kind: "trade_buy" }, sides: [], ...people });
-    if (base.actor.type !== "account") return [];
-    accountByKey.set(base.key, id);
-    const portfolio = portfolios.get(id) ?? PRIVATE;
-    return [{ ...base, holdings_public: portfolio.public, performance_public: portfolio.public,
-      holdings: portfolio.public ? portfolio.holdings?.slice(0, 10) : undefined,
-      holdings_total: portfolio.public ? portfolio.holdings?.length : undefined,
-      portfolio: { public: portfolio.public, value_usd: portfolio.value_usd, pnl_usd: portfolio.pnl_usd }, coins: [], coins_total: 0 }];
-  });
-  const ranked = rankTraders(candidates);
-  // Home's pro traders are this ranking's accounts in profit, taken from it rather than ranked again (`pro-traders.ts`).
-  // Only the default window seeds it: the set is kept for a day, and a quiet 1h window would shrink it for all of Home.
-  if (window === HOME_DEFAULT_WINDOW) {
-    void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
-  }
-  let matches = ranked;
-  if (query.search) {
-    const term = query.search.toLowerCase();
-    const handle = term.replace(/^@/, "");
-    const wallets = await step("search_wallets", () => context.portfolios.db.read<{ account_id: string }>(`SELECT DISTINCT account_id::text AS account_id
-      FROM social_wallet_owners WHERE account_id = ANY($1::uuid[]) AND strpos(lower(address), $2) > 0`, [accountIds, term]));
-    const walletMatches = new Set(wallets.rows.map((row) => row.account_id));
-    matches = ranked.filter((trader) => trader.actor.type === "account" && (
-      trader.actor.display_name?.toLowerCase().includes(term) || trader.actor.callsign.toLowerCase().includes(handle) ||
-      trader.actor.x_handle?.toLowerCase().includes(handle) || walletMatches.has(accountByKey.get(trader.key)!)
-    ));
-  }
-  const total = matches.length;
-  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.limit)));
-  const metadata = { ...query, page, total, global_total: ranked.length, window, clock_ms: bounds.clockMs, as_of: asOf };
-  const selected = matches.slice((page - 1) * query.limit, page * query.limit);
+  const selection = stored
+    ? await selectStoredTraders(window, context, query, step)
+    : await selectLiveTraders(db, window, span, context, query, step);
+  const { selected, accountByKey, page, total, global_total } = selection;
+  const metadata = { ...query, page, total, global_total, window, clock_ms: bounds.clockMs, as_of: asOf };
   if (selected.length === 0) return { ...metadata, traders: [] };
 
   const request = { span, bounds, kinds: visibleKinds(context.hiddenKinds), sales: { kind: "all" } as const, actors: { kind: "everyone" } as const };

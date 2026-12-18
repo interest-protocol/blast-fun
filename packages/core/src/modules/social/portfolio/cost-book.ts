@@ -35,8 +35,11 @@ export type CostBasisRow = Readonly<{
   usd_value: string | null;
 }>;
 
-/** The account's rows in chain order, and whether some wallet had more than the read takes. */
-export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean;
+/**
+ * The account's rows in chain order, and whether the read could not complete them. `overLimit`
+ * marks the one incomplete case a higher row bound fixes: some wallet had more rows than the read takes.
+ */
+export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean; overLimit?: true;
   observation?: Readonly<{ checkpoint: string; as_of_ms: number }>;
   uncoveredAssets?: ReadonlySet<string>; heldAssets?: readonly string[];
 }>;
