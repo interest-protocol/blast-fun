@@ -160,7 +160,7 @@ type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_dec
 export const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
   WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
-/** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
+/** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). Read on the primary, with the sharing check. */
 const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
   FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w)`)}) n
   WHERE n.named_from_ms <= $2::bigint AND n.account_id = ANY($1::uuid[])`;
@@ -331,23 +331,28 @@ export type HoldersReadContext = Readonly<{
 }>;
 
 /**
- * Each answered holder's wallets: a sharing account's named wallets (the
- * holding one at least), an unnamed wallet itself. A wallet listed as a
- * holder of its own (not named now) keeps its own rows. Accounts that keep
- * their portfolio private are absent: their basis is never read.
+ * Each answered holder's wallets: a sharing account's named wallets, an
+ * unnamed wallet itself. A wallet listed as a holder of its own (not named
+ * now) keeps its own rows. An account's wallets are the ones the primary names
+ * now (`accountWallets`), never the replica's grouping alone, so a wallet just
+ * unlinked never lends its history to its former account; an account the
+ * primary names no wallet of is absent. Accounts that keep their portfolio
+ * private are absent: their basis is never read.
  */
-function walletsOfHolders(
-  rows: readonly HolderRow[],
+export function walletsOfHolders(
+  rows: readonly Pick<HolderRow, "who" | "account_id" | "wallet">[],
   shared: ReadonlySet<string>,
   accountWallets: readonly Readonly<{ account_id: string; address: string }>[],
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const walletsOf = new Map<string, Set<string>>();
   for (const row of rows) {
-    if (row.account_id === null || shared.has(row.account_id)) walletsOf.set(row.who, new Set([row.wallet]));
+    if (row.account_id === null) walletsOf.set(row.who, new Set([row.wallet]));
+    else if (shared.has(row.account_id)) walletsOf.set(row.who, new Set());
   }
   for (const row of accountWallets) {
     if (!walletsOf.has(`w:${row.address}`)) walletsOf.get(`a:${row.account_id}`)?.add(row.address);
   }
+  for (const [who, wallets] of walletsOf) if (wallets.size === 0) walletsOf.delete(who);
   return walletsOf;
 }
 
@@ -384,9 +389,9 @@ export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amoun
   return first;
 }
 
-/** A buy stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
+/** A buy or a commitment stamped at no dollars, which `averageBuyUsd` also takes for unpriced: a claim it paid for would read as free. */
 function boughtForNothing(fills: readonly HolderFill[]) {
-  return fills.some(fill => fill.kind === "trade_buy" && exactDecimal(fill.usd_value)?.n === 0n);
+  return fills.some(fill => (fill.kind === "trade_buy" || fill.kind === "presale_commit") && exactDecimal(fill.usd_value)?.n === 0n);
 }
 
 /**
@@ -512,10 +517,15 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const page = holders.get(coin.coin_type) ?? [];
   const rows = page.slice(0, limit);
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
+  // Consent and the wallets it covers come from one place, the primary. Either failing withholds the accounts'
+  // figures (no one shares, no wallet is named) and the page of balances and ranks still answers.
+  const primary = context.primary ?? db;
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
-    accountIds.length ? (context.primary ?? db).read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
-    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
+    accountIds.length ? primary.read<{ account_id: string }>(SHARING_SQL, [accountIds]).catch(() => null) : null,
+    accountIds.length && ledgerKey !== null
+      ? primary.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]).catch(() => null)
+      : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));

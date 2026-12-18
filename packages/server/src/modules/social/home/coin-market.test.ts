@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -140,6 +140,19 @@ test("the holders path asks for buys only when told to", () => {
   assert.equal(params({}).has("buys"), false);
   assert.equal(parseHoldersBuys(params({ buys: true })), true);
   assert.equal(parseHoldersExits(params({ buys: true })), false);
+});
+
+test("an account's wallets are the ones the primary names now, never the replica's grouping alone", () => {
+  const [a, b, unlinked, anon] = ["0xa", "0xb", "0xc", "0xd"];
+  const rows = [
+    { who: "a:maya", account_id: "maya", wallet: unlinked }, // the replica still groups the unlinked wallet under Maya
+    { who: "a:leo", account_id: "leo", wallet: b }, // private
+    { who: "a:gone", account_id: "gone", wallet: "0xe" }, // shares, but the primary names no wallet of it
+    { who: `w:${anon}`, account_id: null, wallet: anon },
+  ];
+  const named = [{ account_id: "maya", address: a }, { account_id: "leo", address: b }];
+  const walletsOf = walletsOfHolders(rows, new Set(["maya", "gone"]), named);
+  assert.deepEqual([...walletsOf].map(([who, wallets]) => [who, [...wallets]]), [["a:maya", [a]], [`w:${anon}`, [anon]]]);
 });
 
 test("the first buy is the earliest buy or claim that delivered tokens", () => {

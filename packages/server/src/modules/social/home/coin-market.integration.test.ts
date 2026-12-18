@@ -506,6 +506,20 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     const withdrawn = await mayaFrom(replica, noSharing);
     assert.deepEqual([withdrawn.basis_usd, withdrawn.average_entry_usd, withdrawn.bought_usd, withdrawn.first_buy_ms], [null, null, null, null]);
     assert.deepEqual([(await mayaFrom(noSharing, replica)).bought_usd], ["64.00"]);
+    // The primary failing withholds the accounts' figures; the page of balances still answers.
+    const down: ReadableDatabase = { read: () => Promise.reject(new Error("primary down")) };
+    const unreachable = await mayaFrom(replica, down);
+    assert.deepEqual([unreachable.balance, unreachable.basis_usd, unreachable.bought_usd], ["1350000000000", null, null]);
+    // A claim paid by a commitment stamped at no dollars would read as free: unknown instead.
+    const freeRider = hex("bb07");
+    await seedChainRead(admin, {
+      activity: [
+        row("presale_commit", freeRider, now - 3 * HOUR, { checkpoint: 59_001, quote_amount: "1000000", usd_value: "0" }),
+        row("presale_claim", freeRider, now - 2 * HOUR, { checkpoint: 59_002, coin_amount: "25000000000", quote_refund: "0" }),
+      ],
+      coin_balances: [{ coin_type: ORBIT, owner: freeRider, balance: "25000000000", updated_checkpoint: 50_000 }],
+    });
+    assert.deepEqual((await bought())[freeRider], [null, null]);
     // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
     assert.deepEqual((await bought()).maya, [null, null]);
