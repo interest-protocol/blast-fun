@@ -24,6 +24,7 @@ import {
   HOME_DEX_HOUR_PARAM,
   HOME_DEX_SWAPS_PARAM,
   HOME_TRADER_STATS_PARAM,
+  HOME_TOP25_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
@@ -67,7 +68,7 @@ import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/so
 import { parseAfterRank, parseAllTraders, parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersBuys, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
 export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -168,9 +169,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     // Only a day read counts the hour, so only a day read keys on it.
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
     const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
+    // Parsed on every read, so a bad value is refused; only trader stats carry it, so only they key on it.
+    const includeTop25 = parseTop25(params) && includeTraderStats;
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
         netFromSides: dependencies.netFromSides ?? true,
@@ -178,7 +181,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: [...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
-        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])],
+        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : []), ...(includeTop25 ? [HOME_TOP25_PARAM] : [])],
     };
   };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;

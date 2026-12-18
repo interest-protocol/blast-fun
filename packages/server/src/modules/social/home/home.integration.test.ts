@@ -2871,6 +2871,49 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
 
+test("Top 25 rides trader stats only with top25=1, from the 25 largest holders, under its own cache key", { skip }, () =>
+  withFixture(async ({ admin, coins, discover, now }) => {
+    const curve = hex("c250");
+    const tops = coinOf(hex("c25"), "TOPS");
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'TOPS','TOPS',9), ($2,'USD Coin','USDC',6)", [tops, QUOTE]);
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'5600000000',$5)`, [`blast_curve:${curve}`, tops, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+    // 1,000 tokens live; the launcher holds none.
+    await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)",
+      [tops, W.anon, `blast_curve:${curve}`, now - DAY]);
+    // 30 wallets holding 30, 29, ..., 1 tokens, and the curve's unsold coins, never a holder.
+    await seedChainRead(admin, {
+      activity: [activity("trade_buy", W.jules, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: tops, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })],
+      coin_balances: [
+        ...Array.from({ length: 30 }, (_, i) => ({ coin_type: tops, owner: hex(`d${(i + 1).toString(16).padStart(3, "0")}`), balance: `${30 - i}000000000`, updated_checkpoint: 45_000 })),
+        { coin_type: tops, owner: curve, balance: "500000000000", updated_checkpoint: 45_000 },
+      ],
+    });
+    const query = "?stage=almost&sort=progress&curve=1&trader_stats=1&limit=50";
+    const statsOf = async (response: Promise<Response>) => (await ok<HomeCoinsPage>(await response, "home-coins-page")).coins.find((coin) => coin.symbol === "TOPS")?.trader_stats;
+    // Top 10: 30 down to 21, 255 of 1,000. Top 25: 30 down to 6, 450 of 1,000. Without top25=1 the stats keep their old shape.
+    const plain = await statsOf(discover(query));
+    // The fixture ships blast-infra's service list, so Top 10 says it leaves those wallets out.
+    assert.deepEqual(plain, { top10_bps: 2_550, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: plain?.net_as_of_ms, top10_excludes_services: true });
+    assert.equal(plain && "top25_bps" in plain, false, "a tab that did not ask keeps its strict shape");
+    // Both reads are cached (this process and the fleet): each answer keeps its own entry, in either order.
+    assert.deepEqual(await statsOf(discover(`${query}&top25=1`)), { ...plain, top25_bps: 4_500 }, "Top 25 asked for, Top 10 unchanged");
+    assert.deepEqual(await statsOf(discover(query)), plain, "the Top 25 answer never reaches a reader that did not ask");
+    assert.equal((await statsOf(discover(`${query.replace("&trader_stats=1", "")}&top25=1`))), undefined, "top25=1 alone carries no stats");
+    // The by-ids read (the Watchlist) takes the same flag, under its own key.
+    const byIds = async (flags: string) => (await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(tops)}&trader_stats=1${flags}`), "home-coins-page")).coins[0]?.trader_stats;
+    assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false);
+    assert.equal((await byIds("&top25=1"))?.top25_bps, 4_500);
+    assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false, "cached apart");
+    // The flag is parsed on every read: a bad value is refused even where no trader stats were asked for.
+    assert.equal((await discover("?stage=almost&sort=progress&curve=1&limit=50&top25=2")).status, 400, "top25=2 without trader_stats=1");
+    assert.equal((await coins(`?presale=${encodeURIComponent(tops)}&top25=2`)).status, 400, "by ids, top25=2 without trader_stats=1");
+    for (const bad of ["top25=0", "top25=true", "top25=1&top25=1"]) {
+      assert.equal((await discover(`${query}&${bad}`)).status, 400, bad);
+      assert.equal((await coins(`?presale=${encodeURIComponent(tops)}&trader_stats=1&${bad}`)).status, 400, bad);
+    }
+  }, { cached: true }));
+
 test("Trending with presales: upcoming, live and ended sales in their bounds, savers counted from verified accounts only", { skip }, () =>
   withFixture(async ({ admin, discover, now, replica }) => {
     const S = { soon: hex("5007"), pend: hex("9e7d"), unsaved: hex("9e7e"), far: hex("fa7"), ended: hex("e7d"), old: hex("01d"), cancelled: hex("ca7c"), testSui: hex("7e51"), dust: hex("d057") } as const;
