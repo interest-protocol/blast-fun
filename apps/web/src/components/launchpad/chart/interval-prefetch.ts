@@ -1,13 +1,13 @@
-import { chartKey, rangeIntervals, type ChartControls } from "./chart-model";
-import type { ChartSnapshot } from "./chart-client";
+import { useEffect, useRef, useState, type DOMAttributes } from "react";
+import type { ChartPoolRead } from "./chart-client";
+import { CHART_INTERVALS, chartKey, rangeIntervals, type ChartControls, type ChartInterval } from "./chart-model";
 
-/**
- * How long a background read may stand in for a fresh one. The stream's first fence reloads a pool whose last event
- * is past the seed's checkpoint, so an older seed is corrected within a round trip; past this it is not shown at all.
- */
-export const PREFETCH_FRESH_MS = 60_000;
+/** How long an early read may stand in for the one a press would start. The stream's fence still reloads it when trades landed since. */
+export const PREFETCH_FRESH_MS = 10_000;
+/** How long the pointer rests on an interval before its candles are read: a sweep across the row reads nothing. */
+const DWELL_MS = 80;
 
-/** The intervals beside the shown one in its range's list, the two a trader is most likely to press next. */
+/** The intervals beside the shown one in its range's list, the two a trader is most likely to pick from a menu. */
 export function neighbourControls(controls: ChartControls): ChartControls[] {
   if (controls.range === "live") return [];
   const intervals = rangeIntervals(controls.range);
@@ -18,38 +18,68 @@ export function neighbourControls(controls: ChartControls): ChartControls[] {
     .map((interval) => ({ range: controls.range, interval }));
 }
 
-/**
- * Background reads of the neighbouring intervals, keyed like the chart's own state. One read per key at a time; a
- * read older than `PREFETCH_FRESH_MS` is dropped rather than shown.
- */
+/** Early candle reads, one per interval and pool. A press takes the read whether it has landed or is still on its way. */
 export class IntervalPrefetch {
-  private readonly reads = new Map<string, { at: number; snapshot?: ChartSnapshot; pending?: Promise<void> }>();
+  private readonly reads = new Map<string, { at: number; read: Promise<ChartPoolRead | null> }>();
 
-  /** Starts a read for each neighbour not already fresh or on its way. */
-  warm(controls: ChartControls, read: (next: ChartControls, now: number) => Promise<ChartSnapshot>, now: number) {
-    for (const next of neighbourControls(controls)) {
-      const key = chartKey(next);
-      const known = this.reads.get(key);
-      if (known && (known.pending || now - known.at < PREFETCH_FRESH_MS)) continue;
-      const entry: { at: number; snapshot?: ChartSnapshot; pending?: Promise<void> } = { at: now };
-      entry.pending = read(next, now).then(
-        (snapshot) => { if (this.reads.get(key) === entry) this.reads.set(key, { at: snapshot.readAt, snapshot }); },
-        () => { if (this.reads.get(key) === entry) this.reads.delete(key); },
-      );
-      this.reads.set(key, entry);
+  warm(controls: ChartControls, pools: readonly string[], read: (pool: string) => Promise<ChartPoolRead>, now: number) {
+    for (const [key, entry] of this.reads) if (now - entry.at >= PREFETCH_FRESH_MS) this.reads.delete(key);
+    for (const pool of pools) {
+      const key = `${chartKey(controls)} ${pool}`;
+      if (this.reads.has(key)) continue;
+      // A failed early read answers null, so the press reads for itself.
+      this.reads.set(key, { at: now, read: read(pool).then((answer) => answer.page ? answer : null, () => null) });
     }
   }
 
-  /** The fresh snapshot for `controls`, taken out of the cache so it seeds the chart once. */
-  take(controls: ChartControls, now: number): ChartSnapshot | undefined {
-    const key = chartKey(controls);
-    const entry = this.reads.get(key);
-    if (!entry?.snapshot) return undefined;
-    this.reads.delete(key);
-    return now - entry.at < PREFETCH_FRESH_MS ? entry.snapshot : undefined;
+  /** A stream's read of one pool: the early one while it is fresh, unless the stream needs a `checkpoint` of its own. */
+  async first(controls: ChartControls, pool: string, checkpoint: number | null, read: () => Promise<ChartPoolRead>): Promise<ChartPoolRead> {
+    const early = checkpoint === null ? await this.take(controls, pool, Date.now()) : null;
+    return early ?? read();
   }
 
-  clear() {
-    this.reads.clear();
+  /** The fresh read for this interval and pool, handed out once. */
+  take(controls: ChartControls, pool: string, now: number): Promise<ChartPoolRead | null> | null {
+    const key = `${chartKey(controls)} ${pool}`;
+    const entry = this.reads.get(key);
+    this.reads.delete(key);
+    return entry && now - entry.at < PREFETCH_FRESH_MS ? entry.read : null;
   }
+}
+
+/** What the pointer is about to pick: the interval under it, or the likeliest two when it opens an interval menu. */
+function intended(target: EventTarget, controls: ChartControls, pressed: boolean): ChartControls[] {
+  if (!(target instanceof Element)) return [];
+  if (pressed && target.closest("[data-interval-menu]")) return neighbourControls(controls);
+  const button = target.closest("[data-interval-choices] button");
+  const interval: ChartInterval | undefined = CHART_INTERVALS.find((choice) => choice === button?.textContent);
+  if (!interval || button?.matches(":disabled, [aria-disabled=true], [data-disabled]")) return [];
+  if (controls.range === "live") return [{ range: "all", interval }];
+  return interval === controls.interval ? [] : [{ ...controls, interval }];
+}
+
+/**
+ * Reads an interval's candles when the trader reaches for it, so the press that follows plots sooner. Nothing is read
+ * until then. `reach` sits on the chart's host: React passes it the events of the chart's sheet and full screen too.
+ */
+export function useIntervalPrefetch({ controls, pools, read }: Readonly<{
+  controls: ChartControls;
+  pools: (next: ChartControls, now: number) => readonly string[];
+  read: (pool: string, next: ChartControls) => Promise<ChartPoolRead>;
+}>) {
+  const [prefetch] = useState(() => new IntervalPrefetch());
+  const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(dwell.current), []);
+  const warm = (target: EventTarget, pressed: boolean) => {
+    const now = Date.now();
+    for (const next of intended(target, controls, pressed)) prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now);
+  };
+  const reach: DOMAttributes<HTMLDivElement> = {
+    onPointerOver: ({ target, pointerType }) => {
+      clearTimeout(dwell.current);
+      if (pointerType === "mouse") dwell.current = setTimeout(() => warm(target, false), DWELL_MS);
+    },
+    onPointerDown: ({ target }) => warm(target, true),
+  };
+  return { prefetch, reach };
 }
