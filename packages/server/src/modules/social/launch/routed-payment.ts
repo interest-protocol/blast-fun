@@ -13,11 +13,13 @@ import { dryRunVerdict, simulationBytes, type TradeChain } from "@blast/server/m
 import { openTradeQuote, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 
 /**
- * Pay-any-coin for `create_launch`: the creation fee (SUI) and the first buy
+ * Pay-any-coin for a launch: the creation fee (SUI) and the first buy
  * (the draft's quote coin) may each be funded by a sealed trade quote
  * (`POST /api/social/trades/quote` → `quote_id`) that the step swaps inside
  * its own transaction, through the same aggregator the trade routes use.
- * Quotes are sealed to the account's Blast wallet, so only that wallet may
+ * `publish_coin` takes the same quotes only to weigh the wallet in the coins
+ * they spend, so a creator short of the quote coin is not refused before the
+ * launch can be paid; it swaps nothing and stores nothing of them. Quotes are sealed to the account's Blast wallet, so only that wallet may
  * create a launch this way; an external wallet and the post-quantum worker
  * path keep paying directly.
  *
@@ -52,6 +54,9 @@ export type LaunchRoutingDependencies = Readonly<{
 
 const SUI = normalizeStructTag(SUI_COIN_TYPE);
 
+/** How far ahead of this server's clock a quote's issue time may read: another instance sealed it. */
+const QUOTE_CLOCK_SKEW_MS = 5_000;
+
 /** The optional quote ids of a publish body; null when it carries neither. Shape only: opening them is `openLaunchRouting`'s. */
 export function launchPaymentQuoteIds(body: Readonly<Record<string, unknown>>): LaunchPaymentQuoteIds | null {
   const fee = socialInput(launchPublishQuoteIdSchema.optional(), body.fee_quote_id) ?? null;
@@ -60,8 +65,8 @@ export function launchPaymentQuoteIds(body: Readonly<Record<string, unknown>>): 
 }
 
 /** A refusal naming the field and why, so the client knows which quote to ask for again. */
-function quoteRefusal(field: LaunchPublishQuoteField | "creator", reason: string): SocialRouteError {
-  return new SocialRouteError("invalid_request", { extra: { field, reason } });
+function quoteRefusal(field: LaunchPublishQuoteField | "creator", reason: string, figures: Readonly<Record<string, string>> = {}): SocialRouteError {
+  return new SocialRouteError("invalid_request", { extra: { field, reason, ...figures } });
 }
 
 type LegRule = Readonly<{ field: LaunchPublishQuoteField; outCoin: string; need: bigint }>;
@@ -70,12 +75,14 @@ function openLeg(id: string, rule: LegRule, context: Readonly<{ key: Buffer; rou
   const quote = openTradeQuote(context.key, id);
   if (!quote || quote.amountIn <= 0n || quote.route.amountIn !== quote.amountIn) throw quoteRefusal(rule.field, "quote_invalid");
   if (quote.accountId !== context.accountId || normalizeSuiAddress(quote.sender) !== context.creator) throw quoteRefusal(rule.field, "quote_not_yours");
-  if (quote.issuedAtMs > context.now || quote.expiresAtMs <= context.now) throw quoteRefusal(rule.field, "quote_expired");
+  if (quote.issuedAtMs > context.now + QUOTE_CLOCK_SKEW_MS || quote.expiresAtMs <= context.now) throw quoteRefusal(rule.field, "quote_expired");
   if (quote.blastFeeBps !== (context.router.fee?.bps ?? 0)) throw quoteRefusal(rule.field, "quote_fee_changed");
   const inCoin = normalizeStructTag(quote.inCoin);
   const outCoin = normalizeStructTag(quote.outCoin);
   if (inCoin === outCoin || outCoin !== rule.outCoin) throw quoteRefusal(rule.field, "quote_coin");
-  if (quote.minOut <= 0n || quote.minOut < rule.need) throw quoteRefusal(rule.field, "quote_short");
+  if (quote.minOut <= 0n || quote.minOut < rule.need) {
+    throw quoteRefusal(rule.field, "quote_short", { need_atoms: rule.need.toString(), min_out_atoms: quote.minOut.toString() });
+  }
   return { ...quote, inCoin, outCoin };
 }
 
@@ -148,6 +155,15 @@ export function launchSpendNeeds(draft: LaunchDraft, rules: LaunchRules, routing
   });
 }
 
+/**
+ * The part of the creation fee the wallet pays in SUI itself: none when a
+ * quote pays it (its own quote, or a SUI quote coin's single quote).
+ */
+export function launchDirectCreationFee(draft: LaunchDraft, rules: LaunchRules, routing: LaunchRouting | null): bigint {
+  const covered = routing?.fee || (normalizeStructTag(draft.quote_type) === SUI && routing?.firstBuy);
+  return covered ? 0n : BigInt(rules.creation_fee);
+}
+
 /** The SUI the launch itself spends from the wallet: direct SUI plus any routed leg whose input is SUI. */
 export function launchSpendSui(draft: LaunchDraft, rules: LaunchRules, routing: LaunchRouting | null): bigint {
   // Amounts are cumulative per coin, so SUI's last need is all of it.
@@ -157,6 +173,22 @@ export function launchSpendSui(draft: LaunchDraft, rules: LaunchRules, routing: 
 /** The input coins a routed launch swaps from. */
 export function routedCoins(routing: LaunchRouting | null): ReadonlySet<string> {
   return new Set([routing?.fee?.inCoin, routing?.firstBuy?.inCoin].filter((coin): coin is string => coin !== undefined));
+}
+
+/** Whether a quote swaps the wallet's own SUI, which the server never routes below `SUI_FEE_RESERVE_ATOMS`. */
+export function routesSui(routing: LaunchRouting | null): boolean {
+  return routedCoins(routing).has(SUI);
+}
+
+/**
+ * Refuses a step whose quotes expired while it was built and sponsored, the
+ * last check before the plan is stored, so no plan is saved on a quote
+ * already past its time.
+ */
+export function assertRoutingCurrent(routing: LaunchRouting, now: number): void {
+  for (const [field, quote] of [["fee_quote_id", routing.fee], ["first_buy_quote_id", routing.firstBuy]] as const) {
+    if (quote && quote.expiresAtMs <= now) throw quoteRefusal(field, "quote_expired");
+  }
 }
 
 /** The earliest expiry among the step's quotes: after it, an unsubmitted plan built on them may be replaced. */
@@ -177,6 +209,26 @@ export async function assertRoutedLaunchRuns(chain: TradeChain, transaction: Tra
     chain.referenceGasPrice(signal),
   ]);
   const bytes = simulationBytes({ kind, sender: creator, gasOwner: creator, price });
-  const verdict = dryRunVerdict(await chain.simulate(bytes, signal), { sender: creator, outCoin: quote.outCoin, aggregatorPackage: quote.route.aggregatorPackage }, bytes);
-  if (verdict.status !== "passed") throw new SocialRouteError("dry_run_failed", { extra: { reason: verdict.failure } });
+  const result = await chain.simulate(bytes, signal);
+  const verdict = dryRunVerdict(result, { sender: creator, outCoin: quote.outCoin, aggregatorPackage: quote.route.aggregatorPackage }, bytes);
+  if (verdict.status !== "passed") throw new SocialRouteError("dry_run_failed", { extra: { reason: verdict.failure, ...abortDetail(result) } });
+}
+
+/**
+ * Where the dry run aborted, when it was a Move abort: the module, function
+ * and code (`abort_module`, `abort_function`, `abort_code`), plus the
+ * constant's name when the package publishes clever errors. Nothing else of
+ * the node's answer reaches the body.
+ */
+function abortDetail(result: Awaited<ReturnType<TradeChain["simulate"]>>): Readonly<Record<string, string>> {
+  const transaction = result.$kind === "Transaction" ? result.Transaction : result.FailedTransaction;
+  const error = transaction?.effects?.status.error;
+  if (error?.$kind !== "MoveAbort") return error?.$kind ? { error_kind: error.$kind } : {};
+  const { abortCode, location, cleverError } = error.MoveAbort;
+  return {
+    abort_code: abortCode,
+    ...(location?.module ? { abort_module: location.module } : {}),
+    ...(location?.functionName ? { abort_function: location.functionName } : {}),
+    ...(cleverError?.constantName ? { abort_constant: cleverError.constantName } : {}),
+  };
 }

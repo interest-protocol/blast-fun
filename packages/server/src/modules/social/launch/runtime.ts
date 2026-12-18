@@ -161,6 +161,14 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
           throw error;
         }
       },
+      /** The ticket's and sealed cap's live references for `create_launch` (`verifiedCoin`); null for one gone or not address-owned. */
+      async ownedObjectRefs(objectIds, signal) {
+        const client = createNode();
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        const { objects } = await withNamedSuiErrors(client.core.getObjects({ objectIds: [...objectIds], signal }));
+        return objects.map((object) => object instanceof Error || object.owner.$kind !== "AddressOwner" ? null
+          : { object_id: object.objectId, version: object.version, digest: object.digest, owner: object.owner.AddressOwner });
+      },
       /**
        * What the creating wallet holds of one coin, or null when the node
        * cannot say. Null never blocks a launch: the step's own build still
@@ -221,11 +229,11 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         return readWorkerHandoff(coin, delivered.Transaction, publication.creator).coin;
       },
       findBlockedTerm,
-      async sponsorCreation({ transaction, ...request }) {
+      async sponsorCreation({ transaction, validBeforeMs, ...request }) {
         const client = createNode();
         if (!client) throw new LaunchStepError("launch_node_unconfigured");
         const kindBytes = await withNamedSuiErrors(transaction.build({ client, onlyTransactionKind: true }));
-        const sponsored = await sponsorService().sponsor({ ...request, kindBytes, intent: "create", presaleId: null });
+        const sponsored = await sponsorService().sponsor({ ...request, kindBytes, intent: "create", presaleId: null, ...(validBeforeMs === undefined ? {} : { validBeforeMs }) });
         return { reservation_id: sponsored.reservation_id, transaction_bytes: sponsored.transaction_bytes };
       },
       database,

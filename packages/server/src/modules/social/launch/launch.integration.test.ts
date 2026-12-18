@@ -13,6 +13,7 @@ import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, toBase64, toHex } from "@mysten/sui/utils";
+import { SUI_FEE_RESERVE_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -2538,7 +2539,7 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
     assert.deepEqual(executions, ["publication", "refund"]);
   }));
 
-test("a Blast wallet pays its first buy from another coin; other steps and wallets cannot, and an expired unsubmitted plan is replaced", { skip }, () =>
+test("a Blast wallet pays its first buy from another coin; other steps and wallets cannot, and an expired, unrouted or aborted plan is replaced", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     const usdc = normalizeStructTag(CREATE_QUOTE_TYPE);
     const sui = normalizeStructTag(CREATE_SUI_QUOTE_TYPE);
@@ -2553,14 +2554,22 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     const currentChain = () => (chain = launchTradeChain({ balances: { ...balances } }));
     const quoteId = async (inCoin = wal) => sealTradeQuote(key, await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now }));
     const sponsoredKinds: Transaction[] = [];
+    const validBefore: (number | undefined)[] = [];
     const statusAsks: boolean[] = [];
+    let revocable = true;
+    let aborted = false;
     let reservations = 0;
+    let live = { version: "12", owner: KAI.wallet };
     const budget = 100_000_000n;
     const routes = make({
       rules: async () => rules,
       routedPayment: { router: () => replayRouter(undefined, TEST_BLAST_FEE).router, quoteKey: () => key, blastWallet: async () => blast, now: () => now, chain: currentChain },
-      async sponsorCreation({ sender, transaction }) {
+      // What the test has set, and unknown otherwise: an unknown balance never blocks a step.
+      ownedBalance: async (owner, coinType) => balances[balanceKey(owner, coinType)] ?? null,
+      ownedObjectRefs: async (ids) => ids.map((objectId) => ({ object_id: objectId, version: live.version, digest: DIGEST, owner: live.owner })),
+      async sponsorCreation({ sender, transaction, validBeforeMs }) {
         sponsoredKinds.push(transaction);
+        validBefore.push(validBeforeMs);
         const cosigned = new Transaction();
         cosigned.setSender(sender);
         cosigned.setGasOwner(MIRA.wallet);
@@ -2570,9 +2579,10 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
         return { reservation_id: uuid(0x900 + ++reservations), transaction_bytes: toBase64(await cosigned.build()) };
       },
       // The production mapping for a sponsored plan nobody submitted: revoking it fails it.
+      // One that executed and aborted on chain is failed whatever is asked.
       publicationStatus: async (_saved, _creator, _accountKey, revoke = false) => {
         statusAsks.push(revoke);
-        return revoke ? "failed" : "pending";
+        return aborted || (revoke && revocable) ? "failed" : "pending";
       },
       preparePublication: async (transaction) => {
         transaction.setGasBudget(budget);
@@ -2581,6 +2591,7 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     });
     const coin = { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } };
     const registration = { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } };
+    const quoted = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: wal, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
 
     const id = uuid(0x140);
     const draft = await finishedDraft(routes, png, id, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
@@ -2588,10 +2599,18 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
       method: "POST", json: { version: draft.version, creator: KAI.wallet, fee: "sponsored", ...json },
     }), testClient());
 
-    // A quote is for the creation step only.
-    const early = await refusal(await publish({ step: "publish_coin", first_buy_quote_id: await quoteId() }), 400, "invalid_request");
-    assert.equal(early.field, "first_buy_quote_id");
-    await ok<LaunchPublishPlan>(await publish({ step: "publish_coin" }));
+    // publish_coin weighs the quote's input instead of the quote coin the wallet does not hold, with figures when short.
+    balances[balanceKey(KAI.wallet, usdc)] = 0n;
+    await refusal(await publish({ step: "publish_coin" }), 409, "insufficient_first_buy");
+    const short = await refusal(await publish({ step: "publish_coin", first_buy_quote_id: await quoteId() }), 409, "insufficient_first_buy");
+    assert.deepEqual([short.payment_coin, short.required_atoms, short.available_atoms], [wal, String(quoted.amountIn), "0"]);
+    balances[balanceKey(KAI.wallet, wal)] = quoted.amountIn - 1n;
+    const shortBy = await refusal(await publish({ step: "publish_coin", first_buy_quote_id: await quoteId() }), 409, "insufficient_first_buy");
+    assert.deepEqual([shortBy.required_atoms, shortBy.available_atoms], [String(quoted.amountIn), String(quoted.amountIn - 1n)]);
+    balances[balanceKey(KAI.wallet, wal)] = quoted.amountIn;
+    await ok<LaunchPublishPlan>(await publish({ step: "publish_coin", first_buy_quote_id: await quoteId() }));
+    const publishStep = (await admin.query<{ step: { routeExpiresAtMs?: number } }>("SELECT publication->'steps'->'publish_coin' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
+    assert.equal(publishStep.routeExpiresAtMs, undefined, "publish_coin swaps nothing and stores no expiry");
     await refusal(await publish({ step: "register_currency", coin: registration, fee_quote_id: await quoteId() }), 400, "invalid_request");
     await ok<LaunchPublishPlan>(await publish({ step: "register_currency", coin: registration }));
 
@@ -2601,19 +2620,28 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.deepEqual([external.field, external.reason], ["creator", "blast_wallet_only"]);
     blast = KAI.wallet;
 
-    // The quote's input is what is weighed, read from the trade chain.
-    const routed = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 409, "insufficient_first_buy");
-    assert.equal(routed.payment_coin, wal);
-    const quoted = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: wal, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
-    balances[balanceKey(KAI.wallet, wal)] = quoted.amountIn;
+    // A plan built without quotes is never the answer to a routed request: once it cannot be revoked, the request is refused.
+    balances[balanceKey(KAI.wallet, usdc)] = 100_000_000n;
+    const unrouted = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin }));
+    balances[balanceKey(KAI.wallet, usdc)] = 0n;
+    revocable = false;
+    statusAsks.length = 0;
+    const built = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 400, "invalid_request");
+    assert.deepEqual([built.field, built.reason, statusAsks], ["first_buy_quote_id", "plan_already_built", [true]]);
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })), unrouted);
+    revocable = true;
 
+    // Revocable, it is replaced by the routed plan, whose reservation ends shortly after its quote.
+    statusAsks.length = 0;
     const first = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }));
+    assert.deepEqual(statusAsks, [true]);
+    assert.notEqual(first.steps[0].sponsorship?.reservation_id, unrouted.steps[0].sponsorship?.reservation_id);
+    assert.equal(validBefore.at(-1), now + 20_000 + 5_000);
     const firstReservation = first.steps[0].sponsorship?.reservation_id;
-    assert.ok(firstReservation);
-    const built = sponsoredKinds.at(-1)!.getData();
-    assert.ok(built.commands.some((command) => command.MoveCall?.function === "confirm_swap_v3"), "the swap is in the sponsored transaction");
-    assert.ok(built.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
-    assert.ok(!JSON.stringify(built.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
+    const sponsored = sponsoredKinds.at(-1)!.getData();
+    assert.ok(sponsored.commands.some((command) => command.MoveCall?.function === "confirm_swap_v3"), "the swap is in the sponsored transaction");
+    assert.ok(sponsored.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
+    assert.ok(!JSON.stringify(sponsored.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
     assert.ok(chain.log.some((entry) => entry.kind === "simulate"), "the whole step was dry-run before it was sponsored");
     const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; plan: LaunchPublishPlan } }>(
       "SELECT publication->'steps'->'create_launch' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
@@ -2622,7 +2650,8 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     // Before its quote expires the plan is the answer, with or without a quote, and nothing is revoked.
     statusAsks.length = 0;
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })), first);
-    assert.deepEqual(statusAsks, [false]);
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() })), first);
+    assert.deepEqual(statusAsks, [false, false]);
 
     // After it, the unsubmitted plan is revoked and a fresh quote builds the next one.
     now += 21_000;
@@ -2633,18 +2662,57 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
     assert.equal((await storedStep()).plan.steps[0].sponsorship?.reservation_id, next.steps[0].sponsorship?.reservation_id);
 
+    // It executes and aborts on chain (the swap's minimum): the ticket and sealed cap moved to new versions.
+    // The client still names the published references; the next plan is built on the live ones.
+    aborted = true;
+    live = { version: "15", owner: KAI.wallet };
+    const ownedInput = (objectId: string) => sponsoredKinds.at(-1)!.getData().inputs.find((input) => input.Object?.ImmOrOwnedObject?.objectId === objectId)?.Object?.ImmOrOwnedObject;
+    assert.equal(ownedInput(coin.ticket.object_id)?.version, "12");
+    const retried = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }));
+    assert.notEqual(retried.steps[0].sponsorship?.reservation_id, next.steps[0].sponsorship?.reservation_id);
+    assert.equal(ownedInput(coin.ticket.object_id)?.version, "15");
+    assert.equal(ownedInput(SEALED_TREASURY_CAP.object_id)?.version, "15");
+    // A ticket the creator no longer holds builds nothing.
+    live = { version: "16", owner: MIRA.wallet };
+    const moved = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 400, "invalid_request");
+    assert.deepEqual([moved.field, moved.reason], ["coin", "not_owned"]);
+    live = { version: "15", owner: KAI.wallet };
+    aborted = false;
+
+    // A quote that swaps SUI never takes the wallet below the fee reserve, even when Blast pays the gas.
+    const reserveId = uuid(0x142);
+    const reserveDraft = await finishedDraft(routes, png, reserveId, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
+    const reservePublish = (json: Record<string, unknown>) => routes.publish.POST(request(KAI.did, path(reserveId, "/publish"), {
+      method: "POST", json: { version: reserveDraft.version, creator: KAI.wallet, fee: "sponsored", ...json },
+    }), testClient());
+    const fromSui = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: sui, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+    balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + SUI_FEE_RESERVE_ATOMS - 1n;
+    const reserved = await refusal(await reservePublish({ step: "publish_coin", first_buy_quote_id: await quoteId(sui) }), 409, "insufficient_gas");
+    assert.deepEqual(reserved.funding, { kind: "gas", balance_mist: String(fromSui.amountIn + SUI_FEE_RESERVE_ATOMS - 1n), gas_mist: String(SUI_FEE_RESERVE_ATOMS), launch_mist: String(fromSui.amountIn) });
+    balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + SUI_FEE_RESERVE_ATOMS;
+    await ok<LaunchPublishPlan>(await reservePublish({ step: "publish_coin", first_buy_quote_id: await quoteId(sui) }));
+
     // A wallet-paid creation that routes from SUI keeps that SUI and the step's gas.
+    delete balances[balanceKey(KAI.wallet, sui)];
     const walletId = uuid(0x141);
     const walletDraft = await finishedDraft(routes, png, walletId, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100 }));
     const walletPublish = (json: Record<string, unknown>) => routes.publish.POST(request(KAI.did, path(walletId, "/publish"), {
       method: "POST", json: { version: walletDraft.version, creator: KAI.wallet, fee: "wallet", ...json },
     }), testClient());
+    balances[balanceKey(KAI.wallet, usdc)] = 100_000_000n;
     await ok<LaunchPublishPlan>(await walletPublish({ step: "publish_coin" }));
     await ok<LaunchPublishPlan>(await walletPublish({ step: "register_currency", coin: registration }));
-    const fromSui = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin: sui, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
     balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget - 1n;
     await refusal(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }), 409, "insufficient_gas");
     balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget;
     const paid = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }));
     assert.equal(paid.steps[0].sponsorship, undefined);
+
+    // A wallet-paid launch whose fees go to an X account keeps its creation digest, so it cannot route.
+    const xId = uuid(0x143);
+    const xDraft = await finishedDraft(routes, png, xId, named({ quote_type: CREATE_QUOTE_TYPE, first_buy: 100, creator_fee_recipient: "@Mira", x_handle: "PipCoin" }));
+    const x = await refusal(await routes.publish.POST(request(KAI.did, path(xId, "/publish"), {
+      method: "POST", json: { version: xDraft.version, creator: KAI.wallet, fee: "wallet", step: "publish_coin", first_buy_quote_id: await quoteId() },
+    }), testClient()), 400, "invalid_request");
+    assert.deepEqual([x.field, x.reason], ["first_buy_quote_id", "wallet_fee_needs_digest"]);
   }));

@@ -155,3 +155,16 @@ test("public sponsor requests cannot authorize arbitrary creation kinds", async 
   );
   assert.equal(h.reservations.rows.length, 0);
 });
+
+test("a routed launch creation's reservation ends at the deadline it names, and one already past is refused", async () => {
+  const f = fixture();
+  const request = { ...(await creation()), intent: "create" as const, presaleId: null };
+  const normal = await fixture().sponsor.sponsor(request);
+  const deadline = CLOCK.getTime() + 25_000;
+  assert.ok(deadline < normal.expires_at_ms, "the deadline is sooner than the usual reservation");
+  const capped = await f.sponsor.sponsor({ ...request, validBeforeMs: deadline });
+  assert.equal(capped.expires_at_ms, deadline);
+  // Unlike the bridge, a creation keeps no signing margin: any time left will do.
+  assert.equal((await fixture().sponsor.sponsor({ ...request, validBeforeMs: CLOCK.getTime() + 1 })).expires_at_ms, CLOCK.getTime() + 1);
+  await assert.rejects(fixture().sponsor.sponsor({ ...request, validBeforeMs: CLOCK.getTime() }), { code: "service_unavailable" });
+});

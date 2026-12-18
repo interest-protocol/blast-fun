@@ -8,11 +8,14 @@ import { blankLaunchDraft, type LaunchDraft, type LaunchRules } from "@blast/cor
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { publishRequestOf } from "@blast/server/modules/social/launch/route.ts";
 import {
+  assertRoutingCurrent,
+  launchDirectCreationFee,
   launchPaymentQuoteIds,
   launchSpendNeeds,
   launchSpendSui,
   openLaunchRouting,
   routedCoins,
+  routesSui,
   routingExpiresAtMs,
   type LaunchPaymentQuoteIds,
   type LaunchRouting,
@@ -89,7 +92,9 @@ test("a quote that is not this creator's, not current or not enough is refused, 
   assert.throws(first({ accountId: "00000000-0000-4000-8000-000000000002" }), refusedWith("first_buy_quote_id", "quote_not_yours"));
   assert.throws(first({ sender: normalizeSuiAddress("0xc2") }), refusedWith("first_buy_quote_id", "quote_not_yours"));
   assert.throws(first({ expiresAtMs: NOW }), refusedWith("first_buy_quote_id", "quote_expired"));
-  assert.throws(first({ issuedAtMs: NOW + 1 }), refusedWith("first_buy_quote_id", "quote_expired"));
+  // Another instance may seal a quote a moment ahead of this clock; more than 5 s ahead is not current.
+  assert.equal(open({ firstBuy: idOf({ issuedAtMs: NOW + 5_000 }) }).firstBuy?.issuedAtMs, NOW + 5_000);
+  assert.throws(first({ issuedAtMs: NOW + 5_001 }), refusedWith("first_buy_quote_id", "quote_expired"));
   assert.throws(first({ blastFeeBps: 0 }), refusedWith("first_buy_quote_id", "quote_fee_changed"));
   assert.throws(first({ outCoin: SUI }), refusedWith("first_buy_quote_id", "quote_coin"));
   assert.throws(first({ inCoin: USDC }), refusedWith("first_buy_quote_id", "quote_coin"));
@@ -101,6 +106,16 @@ test("a quote that is not this creator's, not current or not enough is refused, 
   // The fee leg pays SUI, and at least the creation fee.
   assert.throws(() => open({ fee: idOf({ outCoin: USDC, minOut: FEE }) }), refusedWith("fee_quote_id", "quote_coin"));
   assert.throws(() => open({ fee: idOf({ outCoin: SUI, minOut: FEE - 1n }) }), refusedWith("fee_quote_id", "quote_short"));
+  // A short quote says by how much, in the coin it pays.
+  assert.throws(first({ minOut: USDC_BUY - 1n }), (error: unknown) => error instanceof SocialRouteError &&
+    error.extra.need_atoms === String(USDC_BUY) && error.extra.min_out_atoms === String(USDC_BUY - 1n));
+});
+
+test("a plan's quotes are checked again before it is stored", () => {
+  const routing = open({ fee: idOf({ outCoin: SUI, minOut: FEE, expiresAtMs: NOW + 30_000 }), firstBuy: idOf() });
+  assert.doesNotThrow(() => assertRoutingCurrent(routing, NOW + 18_999));
+  assert.throws(() => assertRoutingCurrent(routing, NOW + 19_000), refusedWith("first_buy_quote_id", "quote_expired"));
+  assert.throws(() => assertRoutingCurrent(routing, NOW + 30_000), refusedWith("fee_quote_id", "quote_expired"));
 });
 
 test("only the account's own Blast wallet may route a launch's payment", () => {
@@ -125,13 +140,14 @@ test("with a SUI quote coin one quote pays the fee and the first buy, and a seco
   assert.equal(open({ fee: idOf({ outCoin: SUI, minOut: FEE }) }, { draft: draft({ first_buy: 0 }) }).fee?.minOut, FEE);
 });
 
-test("quote ids are taken only on create_launch, never on another step or the post-quantum path", () => {
+test("quote ids are taken on publish_coin and create_launch, never on register_currency or the post-quantum path", () => {
   const id = idOf();
   const base = { version: 1, creator: CREATOR };
   assert.deepEqual(publishRequestOf({ ...base, step: "create_launch", first_buy_quote_id: id }).quotes, { fee: null, firstBuy: id });
+  assert.deepEqual(publishRequestOf({ ...base, step: "publish_coin", fee_quote_id: id }).quotes, { fee: id, firstBuy: null });
   assert.equal(publishRequestOf({ ...base, step: "create_launch" }).quotes, null);
-  for (const step of ["publish_coin", "register_currency"]) for (const field of ["fee_quote_id", "first_buy_quote_id"]) {
-    assert.throws(() => publishRequestOf({ ...base, step, [field]: id }), (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_request" && error.extra.field === field, `${step} ${field}`);
+  for (const field of ["fee_quote_id", "first_buy_quote_id"]) {
+    assert.throws(() => publishRequestOf({ ...base, step: "register_currency", [field]: id }), (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_request" && error.extra.field === field, field);
   }
   assert.throws(() => publishRequestOf({ ...base, step: "post_quantum", post_quantum: { worker: CREATOR, fee_mist: "1" }, first_buy_quote_id: id }),
     (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_request");
@@ -165,4 +181,11 @@ test("a routed leg is weighed in its quote's input, cumulatively per coin, and t
   const single = open({ firstBuy: idOf({ outCoin: SUI, minOut: FEE + SUI_BUY, amountIn: 11n }) }, { draft: draft() });
   assert.deepEqual(launchSpendNeeds(draft(), RULES, single).map(({ coinType, amount, code }) => [coinType, amount, code]), [[WAL, 11n, "insufficient_first_buy"]]);
   assert.equal(launchSpendSui(draft(), RULES, single), 0n);
+
+  // The SUI the wallet pays of the creation fee itself, and whether a quote swaps SUI (the reserve rule).
+  assert.equal(launchDirectCreationFee(USDC_DRAFT, RULES, null), FEE);
+  assert.equal(launchDirectCreationFee(USDC_DRAFT, RULES, fromSui), FEE);
+  assert.equal(launchDirectCreationFee(USDC_DRAFT, RULES, fromWal), 0n);
+  assert.equal(launchDirectCreationFee(draft(), RULES, single), 0n);
+  assert.deepEqual([routesSui(null), routesSui(fromWal), routesSui(fromSui)], [false, false, true]);
 });

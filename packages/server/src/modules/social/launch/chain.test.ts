@@ -68,49 +68,67 @@ const inputOf = (value: Argument): number => {
  * rather than where it sits: an input by its value, a coin source (a balance
  * intent or a split) by its coin and amount, any other result by the call
  * that made it. Two sequences that differ only in how their coins were
- * sourced compare equal.
+ * sourced compare equal. `from` skips the commands before it (a routed
+ * step's swaps), counting calls from there; `anyCoin` names every coin
+ * source alike, so a split swap output and a wallet coin compare equal, and
+ * names an object input by its ID alone, since a swap that used the same
+ * object first leaves it for the build to resolve.
  */
-function normalized(tx: Transaction): Normalized[] {
+function normalized(tx: Transaction, options: Readonly<{ from?: number; anyCoin?: boolean }> = {}): Normalized[] {
   const data: Data = tx.getData();
+  const from = options.from ?? 0;
   const calls = new Map<number, number>();
   data.commands.forEach((command, index) => {
-    if (command.MoveCall) calls.set(index, calls.size);
+    if (command.MoveCall && index >= from) calls.set(index, calls.size);
   });
   const source = (index: number): string => {
     const command = data.commands[index]!;
-    if (command.$Intent) return `coin(${String(command.$Intent.data.type)}, ${String(command.$Intent.data.balance)})`;
-    if (command.SplitCoins) return "coin(split)";
+    if (command.$Intent) return options.anyCoin ? "coin" : `coin(${String(command.$Intent.data.type)}, ${String(command.$Intent.data.balance)})`;
+    if (command.SplitCoins) return options.anyCoin ? "coin" : "coin(split)";
     return `call#${calls.get(index)}`;
   };
   const argument = (value: Argument): string => {
     if (value.$kind === "GasCoin") return "gas";
-    if (value.$kind === "Input") return JSON.stringify(data.inputs[value.Input]);
+    if (value.$kind === "Input") {
+      const input = data.inputs[value.Input]!;
+      const objectId = input.UnresolvedObject?.objectId ?? input.Object?.SharedObject?.objectId;
+      return options.anyCoin && objectId ? `object(${normalizeSuiAddress(objectId)})` : JSON.stringify(input);
+    }
     if (value.$kind === "Result") return source(value.Result);
-    if (value.$kind === "NestedResult") return `${source(value.NestedResult[0])}[${value.NestedResult[1]}]`;
+    if (value.$kind === "NestedResult") {
+      const made = source(value.NestedResult[0]);
+      return options.anyCoin && made === "coin" ? made : `${made}[${value.NestedResult[1]}]`;
+    }
     return assert.fail(`unexpected argument ${JSON.stringify(value)}`);
   };
-  return data.commands.flatMap((command): Normalized[] => command.MoveCall
+  return data.commands.slice(from).flatMap((command): Normalized[] => command.MoveCall
     ? [{ target: `${normalizeSuiAddress(command.MoveCall.package)}::${command.MoveCall.module}::${command.MoveCall.function}`, typeArguments: command.MoveCall.typeArguments, arguments: command.MoveCall.arguments.map(argument) }]
     : command.TransferObjects ? [{ transfer: command.TransferObjects.objects.map(argument), to: argument(command.TransferObjects.address) }] : []);
 }
 
-test("the hand-built creation makes the SDK's Move calls for both venues, with and without a first buy", async () => {
-  for (const venue of ["cetus", "bluefin"] as const) for (const firstBuy of [0, 100]) for (const sponsored of [true, false]) {
-    const label = `${venue}, first buy ${firstBuy}, sponsored ${sponsored}`;
-    const options = createLaunchOptions({ deployment: DEPLOYMENT, draft: draft({ venue, first_buy: firstBuy }), rules: RULES, creator: CREATOR, coin: COIN });
-    const builder = new LaunchpadTransactions(launchpadDeployment(DEPLOYMENT), { useGasCoin: !sponsored });
-    const sdk = builder.createLaunch(options);
-    const ours = createLaunchWithCoins(builder, options, {
-      creationFee: (tx) => tx.coin({ type: SUI, balance: options.creationFee, useGasCoin: !sponsored }),
-      quoteCoin: options.preShareBuy ? (tx) => tx.coin({ type: normalizeStructTag(options.quoteType), balance: options.preShareBuy!.quoteAmount, useGasCoin: !sponsored }) : null,
-    });
-    const expected = normalized(sdk);
-    assert.deepEqual(normalized(ours), expected, label);
-    // The production path without quotes is still the SDK's own builder.
-    assert.deepEqual(normalized(await launchStepTransaction(step({ draft: draft({ venue, first_buy: firstBuy }), sponsored }))), expected, label);
-    const targets = expected.flatMap((entry) => targetOf(entry)?.split("::").slice(1).join("::") ?? []);
-    assert.deepEqual(targets.slice(-3), firstBuy > 0 ? ["launch::finalize", "launch::buy", "launch::share"].slice(-3) : ["launch::set_lp_fee_split", "launch::finalize", "launch::share"], label);
-  }
+async function assertParity(venue: "cetus" | "bluefin", quoteType: string, firstBuy: number, sponsored: boolean) {
+  const label = `${venue}, ${quoteType}, first buy ${firstBuy}, sponsored ${sponsored}`;
+  const options = createLaunchOptions({ deployment: DEPLOYMENT, draft: draft({ venue, quote_type: quoteType, first_buy: firstBuy }), rules: RULES, creator: CREATOR, coin: COIN });
+  const builder = new LaunchpadTransactions(launchpadDeployment(DEPLOYMENT), { useGasCoin: !sponsored });
+  const sdk = builder.createLaunch(options);
+  const buy = options.preShareBuy;
+  const ours = createLaunchWithCoins(builder, options, {
+    creationFee: (tx) => tx.coin({ type: SUI, balance: options.creationFee, useGasCoin: !sponsored }),
+    quoteCoin: buy ? (tx) => tx.coin({ type: normalizeStructTag(options.quoteType), balance: buy.quoteAmount, useGasCoin: !sponsored }) : null,
+  });
+  const expected = normalized(sdk);
+  assert.deepEqual(normalized(ours), expected, label);
+  // The production path without quotes is still the SDK's own builder.
+  assert.deepEqual(normalized(await launchStepTransaction(step({ draft: draft({ venue, quote_type: quoteType, first_buy: firstBuy }), sponsored }))), expected, label);
+  const targets = expected.flatMap((entry) => targetOf(entry)?.split("::").slice(1).join("::") ?? []);
+  assert.deepEqual(targets.slice(-3), firstBuy > 0 ? ["launch::finalize", "launch::buy", "launch::share"] : ["launch::set_lp_fee_split", "launch::finalize", "launch::share"], label);
+}
+
+test("the hand-built creation makes the SDK's Move calls for both venues and quote coins, with and without a first buy", async () => {
+  const cases = (["cetus", "bluefin"] as const).flatMap((venue) => [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE].flatMap((quoteType) =>
+    [0, 100].flatMap((firstBuy) => [true, false].map((sponsored) => [venue, quoteType, firstBuy, sponsored] as const))));
+  assert.equal(cases.length, 16);
+  for (const [venue, quoteType, firstBuy, sponsored] of cases) await assertParity(venue, quoteType, firstBuy, sponsored);
 });
 
 test("the hand-built creation refuses settings it does not copy", () => {
@@ -170,10 +188,16 @@ test("a routed creation swaps first, splits exactly the fee and the first buy, a
     assert.deepEqual(change.objects, [feeSource, buySource], "both swap outputs, less what the launch took, go back");
     assert.equal(bcs.Address.parse(Buffer.from(data.inputs[inputOf(change.address)]!.Pure!.bytes, "base64")), CREATOR);
     assert.equal(data.sender, CREATOR);
-    // Apart from how its coins are sourced, the launch is the SDK's.
-    const sdk = normalized(await launchStepTransaction(step({ draft: usdcDraft({ venue }) })));
-    const launchCalls = normalized(tx).flatMap((entry) => targetOf(entry) ?? []).filter((target) => !target.includes("::router::") && !/::(cetus|bluefin)::swap$/.test(target));
-    assert.deepEqual(launchCalls, sdk.flatMap((entry) => targetOf(entry) ?? []));
+    // Apart from how its coins are sourced, the launch is the SDK's: every
+    // call after the swaps, with its type arguments and arguments, and the
+    // first buy's transfer; then only the change goes back.
+    const sdkTx = await launchStepTransaction(step({ draft: usdcDraft({ venue }) }));
+    const sdk = normalized(sdkTx, { anyCoin: true });
+    const sdkFirst = sdkTx.getData().commands.find((command) => command.MoveCall)!.MoveCall!;
+    const from = data.commands.findIndex((command) => command.MoveCall?.package === sdkFirst.package &&
+      command.MoveCall.module === sdkFirst.module && command.MoveCall.function === sdkFirst.function);
+    assert.ok(from > swaps.at(-1)!, "the launch starts after the last swap");
+    assert.deepEqual(normalized(tx, { from, anyCoin: true }).slice(0, -1), sdk);
   }
 });
 
@@ -211,7 +235,13 @@ test("a routed creation is dry-run whole before it is offered, and a failing one
 
   const slipping = launchTradeChain({ balances, simulation: () => simulationAbort(AGGREGATOR_PACKAGE, "errors", 1) });
   await assert.rejects(assertRoutedLaunchRuns(slipping, await launchStepTransaction(step({ draft: usdcDraft(), routing })), routing, CREATOR),
-    (error: unknown) => error instanceof SocialRouteError && error.code === "dry_run_failed" && error.extra.reason === "slippage");
+    (error: unknown) => error instanceof SocialRouteError && error.code === "dry_run_failed" && error.extra.reason === "slippage" &&
+      error.extra.abort_module === "errors" && error.extra.abort_function === "f" && error.extra.abort_code === "1");
+  // An abort in the launch itself says where.
+  const launchAbort = launchTradeChain({ balances, simulation: () => simulationAbort(id("1a"), "launch", 7) });
+  await assert.rejects(assertRoutedLaunchRuns(launchAbort, await launchStepTransaction(step({ draft: usdcDraft(), routing })), routing, CREATOR),
+    (error: unknown) => error instanceof SocialRouteError && error.code === "dry_run_failed" &&
+      json(error.extra) === json({ reason: "abort", abort_code: "7", abort_module: "launch", abort_function: "f" }));
 });
 
 test("a routed creation never carries a post-quantum fee", async () => {
