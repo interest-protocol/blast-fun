@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HistoryRow, HistorySkeleton } from "./HistoryRow.tsx";
+import { ClaimRowsSkeleton } from "./PresaleRows.tsx";
 import { VestingRecord, VestingRecordSkeleton } from "./VestingRecord.tsx";
 import { rows, row, now } from "../vesting/example-data.ts";
 
@@ -38,4 +39,13 @@ test("Vesting loads as its Schedules list: the heading and the loaded schedule r
   assert.match(skeleton, /<h2>Schedules<\/h2>/);
   assert.deepEqual(rowShape(skeleton, "schedule row"), rowShape(loaded, "schedule row"));
   assert.match(skeleton, /aria-label="Loading vestings"/);
+});
+
+test("Presale claims load as claim rows: the row's mark, two lines and a Claim-sized block, in the Claims list's classes", () => {
+  const skeleton = renderToStaticMarkup(<ClaimRowsSkeleton classes={{ list: "claimsList", row: "claimsRow" }} />);
+  assert.equal(skeleton.match(/class="posRow claimsRow" data-compact=""/g)?.length, 2);
+  assert.match(skeleton, /class="pfList claimsList"/);
+  assert.match(skeleton, /class="posTop"><span class="mk skeleton"><\/span><span class="t"><b>/);
+  assert.match(skeleton, /class="skeleton claimSkeleton"/);
+  assert.match(skeleton, /aria-label="Loading your holdings"/);
 });

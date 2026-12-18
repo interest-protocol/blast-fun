@@ -163,6 +163,9 @@ a.prow:active { background: var(--hair); }
 .chev { transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 
 .skeleton { background: var(--track); border-radius: var(--rd-l); animation: profile-pulse 1.4s var(--ease-std) infinite; }
+/* The small Claim's box: its 2rem height (44px on touch) and the width of "Claim" in it. */
+.claimSkeleton { flex: none; width: 3.625rem; height: 2rem; border-radius: var(--rd-m); }
+@media (pointer: coarse) { .claimSkeleton { height: 44px; } }
 @keyframes profile-pulse { 50% { opacity: .55; } }
 
 /* ---------- edit sheet (OA-14; OA-44: the gate's `openEditProfile`, blast-trading-home-oa43.html) ---------- */

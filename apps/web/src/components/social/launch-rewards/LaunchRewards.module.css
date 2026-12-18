@@ -46,8 +46,14 @@
   color: var(--ink-2);
 }
 
+/* Each column's amounts end on one edge, so 14,450 and 2,410,000 compare digit for digit. */
+.figures dt,
+.figures dd {
+  text-align: end;
+}
+
 .figures dd :global(.num) {
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .figures > [data-figure="outstanding"] dd {
@@ -69,7 +75,7 @@
   margin-block-start: 0.125rem;
   color: var(--muted);
   font-size: 0.75rem;
-  text-align: center;
+  text-align: end;
 }
 
 /* The sub line is one line whatever its length, so rows keep one height with or without a wallet tag. */
@@ -80,7 +86,7 @@
 }
 
 /* Earned and Claimed are always in view on wide screens: the label is plain text there, the toggle is for phones. */
-.more {
+.figures .more {
   display: none;
 }
 
@@ -129,7 +135,11 @@
     display: none;
   }
 
-  .more {
+  .figures dt {
+    text-align: start;
+  }
+
+  .figures .more {
     display: inline-flex;
     margin-inline-start: -0.5rem;
     color: var(--muted);
@@ -141,8 +151,20 @@
     word-break: normal;
   }
 
-  .more > svg {
+  .more > [data-ui-chevron] {
     margin-inline-start: 0.25rem;
+  }
+
+  /* Every phone row keeps one rhythm: the name is one line and Claim's cell always holds room for
+     "1 of 2", so the coin-to-Unclaimed gap is the same with or without the note or a long name. */
+  .fee > a b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .feeClaim {
+    min-height: calc(max(44px, 2.75rem) + 1.25rem);
   }
 
   /* Figures and "All claimed" share the right edge with Claim. */

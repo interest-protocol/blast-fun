@@ -129,7 +129,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   const { container, targets, update } = await render();
   const collect = () =>
     container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
-  assert.equal(collect().textContent, "Collect");
+  assert.equal(collect().textContent, "Claim");
   await act(async () => collect().click());
   assert.equal(targets.length, 1);
 
@@ -138,7 +138,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   assert.equal(collect().getAttribute("aria-disabled"), "true");
   assert.ok(
     collect().querySelector(
-      '[role="status"][aria-label="Collecting fees · Collect CC trading fees"]',
+      '[role="status"][aria-label="Claiming · Claim CC trading fees"]',
     ),
   );
   const visible = collect().cloneNode(true) as HTMLElement;
@@ -156,7 +156,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
     code: "service_unavailable",
     message: "Nothing was claimed. Try again.",
   });
-  assert.equal(collect().textContent, "Collect");
+  assert.equal(collect().textContent, "Claim");
   assert.equal(collect().getAttribute("aria-busy"), null);
   assert.match(container.querySelector('[role="alert"]')!.textContent!, /Nothing was claimed/);
   await act(async () => collect().click());
@@ -167,7 +167,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   assert.equal(container.querySelector('[data-claim="collect_fees"]'), null);
   assert.equal(
     container.querySelector('[data-claim-complete="collect_fees"]')!.textContent,
-    "Collected",
+    "Claimed",
   );
   assert.equal(
     container.querySelector<HTMLButtonElement>('button[data-claim-complete="collect_fees"]')!.disabled,
@@ -197,7 +197,7 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
   // No leftovers: the row is left out rather than saying so.
   assert.doesNotMatch(container.textContent!, /Launch leftovers/);
   const collect = container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
-  assert.equal(collect.textContent, "Collect");
+  assert.equal(collect.textContent, "Claim");
   assert.equal(collect.disabled, true);
   assert.equal(container.querySelector('[data-claim="claim_residuals"]'), null);
   await update(base, false, { state: "idle" });
@@ -207,10 +207,10 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
   assert.doesNotMatch(container.textContent!, /Nothing to claim|0 CC/);
 });
 
-test("fee help remains available and Collect preserves its vault binding without the removed copy", async () => {
+test("fee help remains available and Claim preserves its vault binding without the removed copy", async () => {
   const { container, targets } = await render();
   const collect = container.querySelector<HTMLButtonElement>(
-    '[aria-label="Collect CC trading fees"]',
+    '[aria-label="Claim CC trading fees"]',
   )!;
   assert.doesNotMatch(container.textContent!, /Collect distributes fees to all recipients/);
   assert.equal(collect.getAttribute("aria-describedby"), null);

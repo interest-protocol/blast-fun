@@ -38,7 +38,7 @@ function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residu
     vaultId: row.vault_id,
     ...(kind === "collect_fees" ? { collection: { received: collectionReceipt(row) } } : {}),
     done: {
-      title: kind === "collect_fees" ? "Creator fees collected" : "Launch leftovers claimed",
+      title: kind === "collect_fees" ? "Creator fees claimed" : "Launch leftovers claimed",
       sub: `${row.name} · now in your wallet`,
     },
   };
@@ -70,7 +70,7 @@ function Amounts({
         <span className={styles.quantity}>
           {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
         </span>
-        <AmountUnit unit={{ id: row.vault_id, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
+        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
       </span>
     </span>
   );
@@ -182,10 +182,10 @@ function Earning({
           }
         >
           <EarningsAction
-            ariaLabel={`Collect ${row.symbol} trading fees`}
+            ariaLabel={`Claim ${row.symbol} trading fees`}
             claims={claims}
             disabled={!row.collect || row.collection_status !== "ready"}
-            label="Collect"
+            label="Claim"
             target={creatorTarget(row, "collect_fees")}
           />
         </EarningRow>

@@ -97,7 +97,8 @@ export function ClaimsSummary() {
       <p className={styles.summaryLine}>
         {total > 0 ? <><b className="num">{total}</b> ready to claim</> : pending ? "Checking your claims…" : "Nothing to claim right now"}
       </p>
-      {ready.length > 0 ? (
+      {/* One section ready: the line already says how many, and its own header says where. */}
+      {ready.length > 1 ? (
         <div className={styles.summaryChips}>
           {ready.map((section) => (
             <Chip key={section.key} onClick={() => openSection(section.key)}>
