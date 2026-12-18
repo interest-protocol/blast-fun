@@ -335,7 +335,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase() };
+      const ctxRead = { ...context(ctx), trackedPoolMarket, afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
       const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
       const key = JSON.stringify([coin, limit, ctxRead.afterRank, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.buys, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day, ctxRead.insights && ctxRead.allTraders]);
       const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });

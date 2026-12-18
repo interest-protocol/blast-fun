@@ -18,7 +18,7 @@ import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-co
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, CONSENT_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, ACCOUNT_WALLETS_SQL, CONSENT_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -502,14 +502,17 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
     // Maya's first is her claim, two days ago; the whale's its buy (its later ones are past the watermark).
     assert.deepEqual(await bought(), { [W.anon]: ["1500.00", now - 90 * MINUTE], maya: ["64.00", now - 2 * DAY], [W.leo]: [null, null] });
     assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
-    // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers,
-    // and a replica that lags the other way does not hide her.
+    // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers.
     const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === CONSENT_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
-    const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary }))
+    const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary: () => primary }))
       .holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
     const withdrawn = await mayaFrom(replica, noSharing);
     assert.deepEqual([withdrawn.basis_usd, withdrawn.average_entry_usd, withdrawn.bought_usd, withdrawn.first_buy_ms], [null, null, null, null]);
-    assert.deepEqual([(await mayaFrom(noSharing, replica)).bought_usd], ["64.00"]);
+    assert.deepEqual([(await mayaFrom(replica, replica)).bought_usd], ["64.00"]);
+    // The replica, which grouped her balance, naming other wallets than the primary (a link it has not seen) withholds her figures.
+    const lagging: ReadableDatabase = { read: (text, values, rowMode) => (text === ACCOUNT_WALLETS_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
+    const mismatched = await mayaFrom(lagging, replica);
+    assert.deepEqual([mismatched.balance, mismatched.basis_usd, mismatched.bought_usd], ["1350000000000", null, null]);
     // The primary failing withholds the accounts' figures; the page of balances still answers.
     const down: ReadableDatabase = { read: () => Promise.reject(new Error("primary down")) };
     const unreachable = await mayaFrom(replica, down);
