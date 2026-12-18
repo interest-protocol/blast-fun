@@ -32,6 +32,7 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { checksSigner, useLaunchPayment, type LaunchPayment } from "./launch-payment";
+import { legTitle, routedLegText } from "./launch-pay-plan";
 import { UploadIcon } from "../create/create-icons";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx, createSlots } from "../create/cx";
@@ -387,9 +388,15 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
           <AvailableBalance payment={payment} />
         </PaymentRow>
       </dl>
+      {/* A payment the Blast wallet's own coin cannot cover, paid by a swap from another coin: both amounts, before Launch. */}
+      {payment.routed?.routes.length ? (
+        <dl className={styles.charges} aria-label="Paid with other coins" data-routed="">
+          {payment.routed.routes.map((route) => <PaymentRow key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentRow>)}
+        </dl>
+      ) : null}
       {upfront && <p className={styles.gas}>{paid ? "Publishing paid. Resume without paying again." :
         <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>}
-      {!atSigning && <p className={styles.gas}>Unused gas stays in your wallet.</p>}
+      {!atSigning && <p className={styles.gas}>{payment.routed?.routes.length ? "Unused gas and swap change stay in your wallet." : "Unused gas stays in your wallet."}</p>}
     </div>
   );
 }
@@ -402,6 +409,7 @@ function paymentMessage(state: LaunchState, payment: LaunchPayment) {
   if (shortfall) return shortfall;
   if (failed?.retry) return diagnosticMessage("Couldn’t check your balance.", { code: failed.code, requestId: failed.requestId });
   if (failed) return state.selfAddress ? "Verify your selected wallet." : "Verify your selected wallet to launch.";
+  if (payment.quoting && !payment.failed) return "Getting swap quotes…";
   if (loading && costs.separate) return "Checking balances…";
   if (loading) return "Checking SUI balance…";
   if (state.checkingDraftEdit || state.pendingReset || state.pendingImages || state.reopening) return "Updating draft…";
@@ -431,10 +439,12 @@ function launchButtonLabel(state: LaunchState) {
 
 function paymentAction(state: LaunchState, payment: LaunchPayment) {
   const locked = state.sheetOpen || state.publishedLaunchId !== null || state.saveConflict || state.staleDraft;
-  const fund = !locked && payment.shortfall !== null;
-  const retry = !locked && !fund && payment.costs ? payment.failed?.retry : null;
+  // A swap quote that could not be read is asked again; every other refusal keeps "Add funds".
+  const fund = !locked && payment.shortfall !== null && !payment.routeRetry;
+  const requote = !locked && !fund && payment.costs ? payment.routeRetry : null;
+  const retry = !locked && !fund && payment.costs ? payment.failed?.retry ?? requote : null;
   const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
-  const label = fund ? "Add funds" : retry ? "Retry balance" : launchButtonLabel(state);
+  const label = fund ? "Add funds" : retry ? (retry === requote ? "Retry quote" : "Retry balance") : launchButtonLabel(state);
   const disabled = locked || (!fund && !retry && !payment.eligible && !payment.canReview);
   return { locked, fund, retry, loading, label, disabled };
 }

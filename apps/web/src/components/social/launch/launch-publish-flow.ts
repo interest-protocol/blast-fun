@@ -18,6 +18,8 @@ import { LaunchFundingError } from "./launch-funding.ts";
 import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { launchQuoteFields, planExpiresAtMs, routedLines, type LaunchPayPlan, type PayCoin } from "./launch-pay-plan.ts";
+import { dryRunDetail, quoteExpired, routedRefusal } from "./launch-pay-refusal.ts";
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -25,6 +27,8 @@ const savedSchema = z.strictObject({
   ...savedTransactionFields,
   package: z.string().regex(SUI_OBJECT_ID_PATTERN),
   corePackage: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
+  /** A routed `create_launch`: when its first quote expires. Bytes past it that never landed are dropped. */
+  routeExpiresAtMs: z.number().int().positive().optional(),
 });
 const checkpointSchema = z.strictObject({
   version: z.number().int().positive(),
@@ -36,6 +40,23 @@ const checkpointSchema = z.strictObject({
 });
 type Saved = z.infer<typeof savedSchema>;
 type Checkpoint = z.infer<typeof checkpointSchema>;
+
+/**
+ * A Blast wallet's launch paid from other coins: `plan` quotes the step's payments again, held to
+ * the plan the person reviewed, and throws that refusal (a `LaunchReviewAgain` when the figures
+ * moved). `coins` names a payment coin in a server refusal.
+ */
+export type LaunchPaymentRouting = Readonly<{
+  plan(step: "publish_coin" | "create_launch"): Promise<LaunchPayPlan>;
+  coins?: readonly PayCoin[];
+}>;
+
+/** One press's routed plans, by step, for the receipt. */
+type Run = { plans: Partial<Record<LaunchPublishStepKind, LaunchPayPlan>> };
+
+/** Whether a saved routed step's quotes have expired. */
+const routeExpired = (saved: Pick<Saved, "routeExpiresAtMs"> | undefined, now = Date.now()) =>
+  saved?.routeExpiresAtMs !== undefined && now >= saved.routeExpiresAtMs;
 
 export type LaunchPublishInput = Readonly<{
   api: LaunchApiOptions;
@@ -49,9 +70,12 @@ export type LaunchPublishInput = Readonly<{
   postQuantum?: LaunchPostQuantumTerms;
   paymentState?: LaunchDraftResponse["payment_state"];
   sign: PublishSigner["sign"];
+  /** Set for a Blast wallet whose reviewed launch swaps another coin into the fee or first buy. */
+  payment?: LaunchPaymentRouting;
   /** The step now running, for the progress sheet. */
   progress(step: LaunchPublishStepKind): void;
-  onConfirmed?(step: LaunchPublishStepKind, digest: string): void;
+  /** `detail` names both amounts of each swap the step made. */
+  onConfirmed?(step: LaunchPublishStepKind, digest: string, detail?: string): void;
 }>;
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
@@ -65,16 +89,17 @@ export const launchProgressKey = (draftId: string, creator: string) => `blast:la
  */
 export async function publishLaunch(input: LaunchPublishInput): Promise<string> {
   const checkpoint = loadProgress(input);
+  const run: Run = { plans: {} };
   const { coin, launchpad } = input.postQuantum
     ? await publishWithWorker(input, input.postQuantum)
-    : await publishFromWallet(input, checkpoint);
+    : await publishFromWallet(input, checkpoint, run);
 
   input.api.signal?.throwIfAborted();
   input.progress("register_currency");
   let currency = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
   if (!currency) {
     try {
-      const registration = await confirmStep(input, checkpoint, "register_currency", {
+      const registration = await confirmStep(input, checkpoint, run, "register_currency", {
         coin_type: coin.coin_type,
         currency: coin.currency,
       });
@@ -89,7 +114,7 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
   }
 
   if (!currency) throw new PublicError("The coin registration could not be confirmed. Retry to resume.");
-  const created = await confirmStep(input, checkpoint, "create_launch", {
+  const created = await confirmStep(input, checkpoint, run, "create_launch", {
     ...coin,
     currency: { object_id: currency.objectId, initial_shared_version: String(currency.initialSharedVersion) },
   });
@@ -112,14 +137,15 @@ export async function launchReceipt(
   const local = progress?.create_launch ? undefined : loadProgress(input).transactions;
   const creationStep = progress?.create_launch ?? local?.create_launch;
   let unconfirmed = false;
-  const confirmed = async (step?: Pick<Saved, "digest">) => {
+  const confirmed = async (step?: Pick<Saved, "digest" | "routeExpiresAtMs">) => {
     if (!step) return null;
     let result = await findTransaction(input.client, step.digest);
     if (!result) {
       // A submitted transaction may take a moment to appear on another node.
       await new Promise(resolve => setTimeout(resolve, 1_000));
       result = await findTransaction(input.client, step.digest);
-      if (!result) unconfirmed = true;
+      // Routed bytes whose quotes expired and never landed are dropped at the next press, not waited on.
+      if (!result && !routeExpired(step)) unconfirmed = true;
     }
     return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
   };
@@ -153,8 +179,8 @@ export async function recordConfirmedLaunch(input: RecoveryInput, launchId: stri
   return launchId;
 }
 
-async function publishFromWallet(input: LaunchPublishInput, checkpoint: Checkpoint) {
-  const publication = await confirmStep(input, checkpoint, "publish_coin", null);
+async function publishFromWallet(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run) {
+  const publication = await confirmStep(input, checkpoint, run, "publish_coin", null);
   const saved = checkpoint.transactions.publish_coin!;
   const launchpad = saved.package;
   if (!saved.corePackage) throw new PublicError("This coin belongs to an earlier Blast deployment. Keep the draft and contact support.");
@@ -225,12 +251,17 @@ async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQua
   return { launchpad: step.launchpad_original_package_id, coin: step.coin };
 }
 
-async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<ConfirmedTransaction> {
+async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<ConfirmedTransaction> {
   input.api.signal?.throwIfAborted();
   input.progress(step);
   const saved = checkpoint.transactions[step];
   let existing = saved ? await findTransaction(input.client, saved.digest) : null;
-  const result = existing ?? await signAndSubmit(input, checkpoint, step, coin).catch(async (error: unknown) => {
+  if (saved && !existing && routeExpired(saved)) {
+    // Its swap was quoted for 20 s: the step is quoted and built again.
+    delete checkpoint.transactions[step];
+    saveProgress(input, checkpoint);
+  }
+  const result = existing ?? await signAndSubmit(input, checkpoint, run, step, coin).catch(async (error: unknown) => {
     // The submitted step can land while its replacement is being priced.
     if (saved && error instanceof LaunchFundingError) {
       existing = await findTransaction(input.client, saved.digest);
@@ -240,7 +271,8 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
   });
   return match(result)
     .with({ $kind: "Transaction" }, ({ Transaction: transaction }) => {
-      input.onConfirmed?.(step, transaction.digest);
+      const routed = run.plans[step];
+      input.onConfirmed?.(step, transaction.digest, routed?.routes.length ? routedLines(routed).join(" · ") : undefined);
       return transaction;
     })
     .with({ $kind: "FailedTransaction" }, async () => {
@@ -250,20 +282,20 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
       // chain: that is not news for this attempt, which builds its own step and
       // goes on. A step this attempt signed and lost is the creator's news,
       // carried or not.
-      if (existing && saved?.carried) return confirmStep(input, checkpoint, step, coin);
+      if (existing && saved?.carried) return confirmStep(input, checkpoint, run, step, coin);
       throw new PublicError(`${signLabelText(launchSignLabel(step, ""))} failed on-chain.`);
     })
     .exhaustive();
 }
 
-async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
-  const prepared = await prepare(input, step, coin);
+async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
+  const { saved: prepared, launchSui } = await prepare(input, run, step, coin);
   input.api.signal?.throwIfAborted();
   const confirmed = await findTransaction(input.client, prepared.digest);
   // Only now: a step that already landed has been paid for, so its budget says
   // nothing about the wallet that has to cover the next one.
   if (!confirmed && prepared.reservationId === undefined) {
-    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)), step, input.launchSuiMist);
+    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)), step, launchSui ?? input.launchSuiMist);
   }
 
   checkpoint.transactions[step] = prepared;
@@ -293,7 +325,7 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
   if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
-  if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
+  if (code === "dry_run_failed") return `Sui would reject this launch${dryRunDetail(error)}, so nothing was signed. Check your first buy and amounts, then retry.`;
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
@@ -326,8 +358,34 @@ export async function assertGasCovered(client: ClientWithCoreApi, creator: strin
   throw new LaunchFundingError(creator, { kind: "gas", balance_mist: String(owned), launch_mist: String(own), gas_mist: String(gas) });
 }
 
-async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Saved> {
-  const response = await requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee);
+/**
+ * Asks the server for the step's plan. A routed launch quotes its payments right before
+ * `publish_coin` (which weighs the wallet in them) and `create_launch` (which swaps them); a quote
+ * that expires on the way is quoted once more, silently. `launchSui` is the SUI the routed launch
+ * itself spends, for the gas check.
+ */
+async function prepare(input: LaunchPublishInput, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Readonly<{ saved: Saved; launchSui?: bigint }>> {
+  const routing = input.payment && step !== "register_currency" ? input.payment : null;
+  let plan = routing ? await routing.plan(step as "publish_coin" | "create_launch") : null;
+  const request = () => requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee, launchQuoteFields(plan));
+  let response = await request();
+  if (routing && response.status === "refused" && quoteExpired(response.code, response.error)) {
+    input.api.signal?.throwIfAborted();
+    plan = await routing.plan(step as "publish_coin" | "create_launch");
+    response = await request();
+  }
+  if (plan && response.status === "refused") {
+    const routed = routedRefusal(response.code, response.error, plan, routing?.coins);
+    if (routed) throw routed;
+  }
+  if (plan) run.plans[step] = plan;
+  else delete run.plans[step];
+  const routeExpiresAtMs = step === "create_launch" ? planExpiresAtMs(plan) : null;
+  const saved = await preparedStep(input, step, response);
+  return { saved: routeExpiresAtMs === null ? saved : { ...saved, routeExpiresAtMs }, ...(plan ? { launchSui: plan.spentSui } : {}) };
+}
+
+async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKind, response: Awaited<ReturnType<typeof requestLaunchStep>>): Promise<Saved> {
   if (response.status === "refused" && response.code === "insufficient_gas") {
     const parsed = launchFundingSchema.safeParse(response.error.funding);
     const funding = parsed.success ? parsed.data : { kind: "gas" as const, gas_mist: null, launch_mist: "0", balance_mist: null };

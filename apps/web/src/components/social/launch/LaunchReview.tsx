@@ -305,7 +305,9 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
       <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
-        onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
+        // Figures that moved go back to the card, which quotes them again, before the same step resumes.
+        reviewAgain={Boolean(state.reviewAgain && state.publishError)}
+        onLaunch={state.saveConflict || (state.reviewAgain && state.publishError) ? close : state.selfAddress ? onLaunch : undefined}
         // Not widened to "cannot proceed": inside an open sheet
         // `canStartAnotherLaunchDraft` already requires a failure
         // (`!sheetOpen || publishError !== null`), so the two conditions pick
@@ -380,14 +382,14 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
-  recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
+function LaunchSheetFooter({ done, error, recheck, reviewAgain = false, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
+  recheck: boolean; reviewAgain?: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
   onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
 }>) {
   return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <KitButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="xl" variant="primary"><ViewCoinLabel /></KitButtonLink>
-      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
+      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : reviewAgain ? "Review again" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
       <KitButton className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="default">{resetLabel}</KitButton>
