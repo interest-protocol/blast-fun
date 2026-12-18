@@ -124,11 +124,11 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
     score.getAttribute("title"),
     "Realized + unrealized across linked wallets on Blast coins, in USD",
   );
-  const list = host.querySelector('[role="list"][aria-label="Accounts"]')!;
-  // Five account rows, plus the (closed) account-detail panel, itself an item so the list holds only items.
-  assert.equal(list.querySelectorAll('[role="listitem"][data-stat]').length, 5);
-  assert.equal(list.querySelectorAll('[role="listitem"]').length, 6);
-  assert.equal(list.querySelectorAll(':scope > :not([role="listitem"]):not([aria-hidden="true"])').length, 0);
+  const list = host.querySelector('ul[aria-label="Accounts"]')!;
+  // Five account rows, the hidden labels row and the (closed) account-detail panel: the list holds only items.
+  assert.equal(list.querySelectorAll(':scope > li[data-stat]').length, 5);
+  assert.equal(list.querySelectorAll(':scope > li').length, 7);
+  assert.equal(list.querySelectorAll(':scope > :not(li)').length, 0);
   assert.equal(host.querySelector('[class*="total"]')!.getAttribute("role"), "status");
   assert.match(host.textContent!, /8 accounts/);
   const solstice = host.querySelector('[data-stat="c:solstice"]')!;
@@ -205,7 +205,7 @@ test("ties share their rank, a null rank or figure reads as a dash, and only gai
   await refreshNow();
   await waitFor(() => host.querySelector('[data-stat="c:down"]'), "losses");
   assert.equal(host.querySelector('[class*="stage"]'), null);
-  assert.ok(host.querySelector('[data-stat="c:down"][role="listitem"]'));
+  assert.ok(host.querySelector('li[data-stat="c:down"]'));
 });
 
 test("search is debounced, names its term when empty, and every page is reachable", async (t) => {

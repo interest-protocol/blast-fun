@@ -206,16 +206,15 @@ function Podium({
           <div className={styles.beam + " " + styles.reverse} />
           <Fireworks celebrate={celebrate || undefined} />
         </div>
-        <div className={styles.stands} role="list" aria-label="Podium">
+        <ol className={styles.stands} aria-label="Podium">
           {/* Places follow the order served; a tie keeps its shared rank. */}
           {top.map((t, i) => {
             const account = accountOf(t);
             const open = selected === t;
             const tie = tied(t, rows);
             return (
-              <div
+              <li
                 className={styles.stand}
-                role="listitem"
                 key={t.key}
                 data-stat={t.key}
                 data-place={i + 1}
@@ -255,10 +254,10 @@ function Podium({
                     Trades
                   </DisclosureButton>
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </div>
     </Effects>
   );
@@ -439,9 +438,8 @@ function Row({
 }: Actions & { t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
   const account = accountOf(t);
   return (
-    <div
+    <li
       className={clsx(styles.row, styles.entry, open && styles.selected)}
-      role="listitem"
       data-stat={t.key}
       data-place={t.rank ?? undefined}
     >
@@ -473,6 +471,68 @@ function Row({
         {...warmHandlers(t, open, warm)}
         onClick={() => select(t)}
       />
+    </li>
+  );
+}
+
+/** The podium celebrates gains only: the leading accounts in profit, up to three. */
+function podiumPlaces(rows: readonly HomeTrader[], podium: boolean): number {
+  if (!podium) return 0;
+  const limit = Math.min(3, rows.length);
+  let places = 0;
+  while (places < limit && Number(rows[places]!.portfolio.pnl_usd) > 0) places++;
+  return places;
+}
+
+/** The accounts below the podium, with the open account's detail under its row. */
+function AccountList({
+  table,
+  rows,
+  shown,
+  panel,
+  selected,
+  select,
+  warm,
+  clockMs,
+}: Select & {
+  table: readonly HomeTrader[];
+  rows: readonly HomeTrader[];
+  shown: HomeTrader | undefined;
+  panel: (as: "li" | "div") => ReactNode;
+  clockMs: number;
+}) {
+  // A podium account's detail sits on its own, outside the list.
+  if (!table.length) return <div className={surface}>{panel("div")}</div>;
+  // One flat, keyed list, so the detail stays mounted as it moves between rows.
+  const items: ReactNode[] = [];
+  if (!table.includes(shown!)) items.push(panel("li"));
+  items.push(
+    <li key="labels" className={styles.row + " " + styles.labels} aria-hidden="true">
+      <span>#</span>
+      <span>Account</span>
+      <span className={styles.top}>Top holdings</span>
+      <span title={SCORE_HELP}>{SCORE_LABEL}</span>
+    </li>,
+  );
+  for (const t of table) {
+    items.push(
+      <Row
+        key={t.key}
+        t={t}
+        tie={tied(t, rows)}
+        open={selected === t}
+        clockMs={clockMs}
+        select={select}
+        warm={warm}
+      />,
+    );
+    if (t === shown) items.push(panel("li"));
+  }
+  return (
+    <div className={surface}>
+      <ul className={styles.list} aria-label="Accounts">
+        {items}
+      </ul>
     </div>
   );
 }
@@ -490,14 +550,7 @@ function Standings({
   loadAccount: LoadAccount;
 }) {
   const rows = data.traders;
-  // The podium celebrates gains only: the leading accounts in profit, up to three.
-  let places = 0;
-  while (
-    podium &&
-    places < Math.min(3, rows.length) &&
-    Number(rows[places]!.portfolio.pnl_usd) > 0
-  )
-    places++;
+  const places = podiumPlaces(rows, podium);
   const top = rows.slice(0, places);
   const table = rows.slice(places);
   // Resolve the closing account against the latest list. Base UI unmounts its
@@ -505,9 +558,10 @@ function Standings({
   const [lastKey, remember] = useState(selected?.key);
   if (selected && selected.key !== lastKey) remember(selected.key);
   const shown = selected ?? rows.find((t) => t.key === lastKey);
-  // A list item itself while the table is a list, so the list holds only items.
-  const panel = (
-    <div key="account-detail" role={table.length ? "listitem" : undefined}>
+  // Keep the same disclosure mounted across podium switches and rank changes;
+  // a list item itself inside the list, so the list holds only items.
+  const panel = (As: "li" | "div") => (
+    <As key="account-detail">
       <Collapse open={!!selected} keepMounted={false}>
         {shown && (
           <FollowHeight identity={shown.key}>
@@ -515,38 +569,8 @@ function Standings({
           </FollowHeight>
         )}
       </Collapse>
-    </div>
+    </As>
   );
-  // Keep the same disclosure mounted across podium switches and rank changes.
-  const items: ReactNode[] = [];
-  if (!shown || !table.includes(shown)) items.push(panel);
-  if (table.length)
-    items.push(
-      <div
-        key="labels"
-        className={styles.row + " " + styles.labels}
-        aria-hidden="true"
-      >
-        <span>#</span>
-        <span>Account</span>
-        <span className={styles.top}>Top holdings</span>
-        <span title={SCORE_HELP}>{SCORE_LABEL}</span>
-      </div>,
-    );
-  for (const t of table) {
-    items.push(
-      <Row
-        key={t.key}
-        t={t}
-        tie={tied(t, rows)}
-        open={selected === t}
-        clockMs={data.clock_ms}
-        select={select}
-        warm={warm}
-      />,
-    );
-    if (t === shown) items.push(panel);
-  }
   return (
     <div className={styles.board}>
       {top.length > 0 && (
@@ -557,13 +581,10 @@ function Standings({
       )}
       {(table.length > 0 || shown) && (
         <div className={styles.split}>
-          <div
-            className={surface}
-            role={table.length ? "list" : undefined}
-            aria-label={table.length ? "Accounts" : undefined}
-          >
-            {items}
-          </div>
+          <AccountList
+            {...{ table, rows, shown, panel, selected, select, warm }}
+            clockMs={data.clock_ms}
+          />
         </div>
       )}
     </div>

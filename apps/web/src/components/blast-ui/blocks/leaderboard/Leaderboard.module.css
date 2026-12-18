@@ -55,6 +55,8 @@
   height: 100%;
 }
 .stands {
+  list-style: none;
+  padding-inline: 0;
   margin: 0 auto;
   width: min(81%, 49.5rem);
   padding-top: 0.75rem;
@@ -1292,4 +1294,11 @@
   .tradeTools {
     flex-wrap: wrap;
   }
+}
+
+/* The accounts list: a list for assistive tech, laid out by its rows. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
