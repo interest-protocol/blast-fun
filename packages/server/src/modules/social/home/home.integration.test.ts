@@ -1906,7 +1906,7 @@ test("Traders with blast-infra's ranking switched off: no read names its view, e
     }
   }));
 
-test("Traders on blast-infra's ranking: a view the web may not read, or without a column the board needs, keeps the stored ranking", { skip }, (t) =>
+test("Traders on blast-infra's ranking: a view the web may not read, or without a column the board needs, keeps the stored ranking; an extra column changes nothing", { skip }, (t) =>
   withFixture(async ({ admin, traders, tradersInfra, now }) => {
     const { metrics } = captureRankMetrics(t);
     await storeFixtureRanking(admin, now);
@@ -1914,6 +1914,11 @@ test("Traders on blast-infra's ranking: a view the web may not read, or without 
     await seedAccountPnlRank(admin, [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo].map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
     const read = async (route: typeof traders) => withoutLag(await ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10"));
     assert.equal((await read(tradersInfra)).traders[0]!.key, "c:solo");
+    // A column this code does not know changes nothing.
+    await admin.query("CREATE OR REPLACE VIEW chain_read_v1.account_pnl_rank AS SELECT r.*, true AS added FROM blast_infra_fixture.account_pnl_ranks r");
+    resetAccountPnlRankProbe();
+    assert.equal((await read(tradersInfra)).traders[0]!.key, "c:solo");
+    assert.equal(metrics().at(-1)!.outcome, "infra");
     for (const [change, reason, cause] of [
       ["REVOKE SELECT ON chain_read_v1.account_pnl_rank FROM blast_web", "no_privilege", undefined],
       ["GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web; ALTER VIEW chain_read_v1.account_pnl_rank RENAME COLUMN listed TO shown", "read_failed", "42703"],
@@ -1952,8 +1957,7 @@ test("Traders on blast-infra's ranking: an account infra has no figure for keeps
     const row = { as_of_ms: asOf };
     await seedAccountPnlRank(admin, [
       { ...row, entity: A.maya, realized_usd: "50", complete: false },
-      // A figure without a rank is still ranked here.
-      { ...row, entity: A.leo, realized_usd: "60.004", unranked: true },
+      { ...row, entity: A.leo, realized_usd: "60.004" },
       { ...row, entity: A.jules, realized_usd: "0", complete: false },
       { ...row, entity: A.satoshi, realized_usd: null, complete: false },
       { ...row, entity: A.cy, realized_usd: "0", complete: false },

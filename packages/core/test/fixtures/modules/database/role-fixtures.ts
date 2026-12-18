@@ -929,7 +929,7 @@ const ACCOUNT_PNL_RANK_FIXTURE = `
     entity TEXT PRIMARY KEY,
     entity_kind TEXT NOT NULL CHECK (entity_kind IN ('account', 'wallet')),
     listed BOOLEAN NOT NULL,
-    -- Null figures and ranks: an account whose book infra could not read still has a row.
+    -- An entity without a figure (a book infra could not read) still has a row: its figures and ranks are null together.
     realized_usd NUMERIC,
     unrealized_usd NUMERIC,
     total_usd NUMERIC,
@@ -938,6 +938,9 @@ const ACCOUNT_PNL_RANK_FIXTURE = `
     complete BOOLEAN NOT NULL,
     wallets INT NOT NULL,
     as_of_ms BIGINT,
+    -- Not read here.
+    as_of_checkpoint BIGINT NOT NULL DEFAULT 1,
+    CHECK (num_nonnulls(realized_usd, unrealized_usd, total_usd, realized_rank, total_rank) IN (0, 5)),
     CHECK (total_usd = realized_usd + unrealized_usd),
     CHECK (entity_kind = 'account' OR NOT listed)
   );
@@ -945,7 +948,7 @@ const ACCOUNT_PNL_RANK_FIXTURE = `
   CREATE INDEX account_pnl_ranks_realized ON blast_infra_fixture.account_pnl_ranks (realized_rank, entity);
   ALTER TABLE blast_infra_fixture.account_pnl_ranks OWNER TO blast_indexer;
   CREATE VIEW chain_read_v1.account_pnl_rank AS
-    SELECT entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms
+    SELECT entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms, as_of_checkpoint
     FROM blast_infra_fixture.account_pnl_ranks;
   ALTER VIEW chain_read_v1.account_pnl_rank OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.account_pnl_rank FROM PUBLIC;
@@ -957,12 +960,10 @@ export type AccountPnlRankEntity = Readonly<{
   entity: string;
   entity_kind?: "account" | "wallet";
   listed?: boolean;
-  /** Null: infra has no figure for it, so its total and both ranks are null too. */
+  /** Null: infra has no figure for it, so its other figures and both ranks are null too. */
   realized_usd: string | null;
   unrealized_usd?: string;
   complete?: boolean;
-  /** Both ranks null beside its figures. */
-  unranked?: boolean;
   as_of_ms: number | null;
 }>;
 
@@ -977,18 +978,18 @@ export async function createAccountPnlRank(admin: Pool): Promise<void> {
 export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlRankEntity[]): Promise<void> {
   const values = rows.map((row) => ({
     entity: row.entity, entity_kind: row.entity_kind ?? "account", listed: row.listed ?? (row.entity_kind ?? "account") === "account",
-    realized_usd: row.realized_usd, unrealized_usd: row.unrealized_usd ?? "0", complete: row.complete ?? true,
-    as_of_ms: row.as_of_ms, unranked: row.unranked ?? false,
+    realized_usd: row.realized_usd, unrealized_usd: row.realized_usd === null ? null : row.unrealized_usd ?? "0", complete: row.complete ?? true,
+    as_of_ms: row.as_of_ms,
   }));
   await admin.query("TRUNCATE blast_infra_fixture.account_pnl_ranks");
   await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
       (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
     SELECT r.entity, r.entity_kind, r.listed, r.realized_usd, r.unrealized_usd, r.realized_usd + r.unrealized_usd,
-      CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) END,
-      CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC NULLS LAST) END,
+      CASE WHEN r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) END,
+      CASE WHEN r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC NULLS LAST) END,
       r.complete, 1, r.as_of_ms
     FROM jsonb_to_recordset($1::jsonb) AS r(entity text, entity_kind text, listed boolean, realized_usd numeric,
-      unrealized_usd numeric, complete boolean, as_of_ms bigint, unranked boolean)`, [JSON.stringify(values)]);
+      unrealized_usd numeric, complete boolean, as_of_ms bigint)`, [JSON.stringify(values)]);
 }
 
 /** blast-infra rolls the board's ranking back: the view and its table are gone. */
