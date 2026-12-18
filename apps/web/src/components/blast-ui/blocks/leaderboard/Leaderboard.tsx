@@ -636,7 +636,7 @@ function Tools({
         <FieldBoxInput
           type="search"
           aria-label="Search accounts"
-          placeholder="Search name, @handle or wallet"
+          placeholder="Search name or @handle"
           autoComplete="off"
           spellCheck={false}
           maxLength={SEARCH_MAX_LENGTH}
