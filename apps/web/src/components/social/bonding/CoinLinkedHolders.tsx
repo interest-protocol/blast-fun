@@ -12,7 +12,7 @@ import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/Ki
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { LINKED_TRIGGER_CLASS, LinkedCheckValue, LinkedHolders, linkedHeadline, linkedState, type LinkedState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/LinkedHolders.tsx";
+import { LINKED_DIALOG_CLASS, LINKED_TRIGGER_CLASS, LinkedCheckValue, LinkedHolders, linkedHeadline, linkedState, type LinkedState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/LinkedHolders.tsx";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { LinkedCheckState } from "./CoinPageParts.tsx";
@@ -75,7 +75,7 @@ function LinksOverlay({ read, units, trigger }: Readonly<{ read: LinksRead; unit
     {trigger}
     {phone
       ? <KitSheetPopup><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
-      : <KitDialogPopup wide><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
+      : <KitDialogPopup wide className={LINKED_DIALOG_CLASS}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
   </KitSheet>;
 }
 
@@ -89,14 +89,15 @@ export function LinkedCheck({ coinType, expected, units, onState }: Readonly<{
   const [row, visible] = useInView<HTMLDivElement>();
   const read = useCoinLinks(coinType, expected, visible);
   const band: LinkedState | undefined = read.links ? linkedState(read.links) : undefined;
-  const state: LinkedCheckState = band ?? (read.failed ? "failed" : read.pending ? "loading" : undefined);
+  // Until a figure arrives the verdict waits, also before the row has come into view.
+  const state: LinkedCheckState = band ?? (read.failed ? "failed" : "loading");
   useEffect(() => onState(state), [onState, state]);
   return <div ref={row} data-state={band ?? "none"}>
     <dt>Possibly linked</dt>
     <dd>{read.links
       ? <LinksOverlay read={read} units={units} trigger={<KitSheetTrigger render={<ButtonBase className={LINKED_TRIGGER_CLASS} aria-label={`${linkedHeadline(read.links)}. Open the map`} />}><LinkedCheckValue links={read.links} /></KitSheetTrigger>} />
       : read.failed
-        ? <KitButton variant="text" size="lg" onClick={read.retry}>Retry</KitButton>
+        ? <ButtonBase className={LINKED_TRIGGER_CLASS} onClick={read.retry}>Retry</ButtonBase>
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
   </div>;
 }

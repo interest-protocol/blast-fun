@@ -446,7 +446,9 @@ export function ChecksPanel({ stats, buyerCheck, linkedCheck }: Readonly<{
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst && linked !== "loading" ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(names)}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {/* An unread check could still be the risk, so no OK over it: a failed read shows no verdict
+          unless another row already says Risk. */}
+      {worst && linked !== "loading" && (linked !== "failed" || worst === "risk") ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(names)}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>

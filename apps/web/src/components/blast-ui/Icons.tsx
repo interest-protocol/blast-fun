@@ -161,6 +161,11 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </LineIcon>
 );
+export const MinusIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 12h14" />
+  </LineIcon>
+);
 /** "More" (Rail board): three filled dots. */
 export const DotsIcon = (p: IconProps) => (
   <svg aria-hidden="true" className={p.className} fill="currentColor" viewBox="0 0 24 24">

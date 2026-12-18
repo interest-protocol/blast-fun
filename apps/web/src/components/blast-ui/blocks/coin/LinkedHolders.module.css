@@ -1,20 +1,16 @@
 /* Possibly linked holders. One meaning per colour: series hues say which group (largest first),
    the band colour says how bad (headline figure only), up/down flash only when a refresh changes a figure. */
 
+/* Side by side only when the box holding the view is wide enough (a dialog, a narrow tab column). */
+.frame { container-type: inline-size; }
+
 .view {
   display: grid;
   gap: 1rem 1.5rem;
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 761px) {
-  .view {
-    grid-template-columns: minmax(24rem, 34rem) 22rem;
-    align-items: start;
-  }
-  .head { grid-column: 1 / -1; }
-  .updated { grid-column: 2; grid-row: 1; }
-}
+[data-blast-ui] :global(.k-dialog).dialog { width: 52rem; }
 
 /* 1st read: the largest group's share, in its band colour. */
 .head {
@@ -56,6 +52,15 @@
   white-space: nowrap;
 }
 
+@container (min-width: 47.5rem) {
+  .view {
+    grid-template-columns: minmax(24rem, 34rem) 22rem;
+    align-items: start;
+  }
+  .head { grid-column: 1 / -1; }
+  .updated { grid-column: 2; grid-row: 1; justify-self: end; }
+}
+
 /* 2nd read: the map, in Home's matte well. */
 .well {
   position: relative;
@@ -68,18 +73,24 @@
   overflow: hidden;
 }
 
-@media (min-width: 761px) {
+@container (min-width: 47.5rem) {
   .well { max-inline-size: 34rem; }
 }
 
+/* One finger scrolls the page until the map is zoomed in; then it pans. */
 .map {
   display: block;
   inline-size: 100%;
   aspect-ratio: 1;
+  touch-action: pan-y;
+}
+
+.map[data-zoomed] {
+  touch-action: none;
   cursor: grab;
 }
 
-.map:active { cursor: grabbing; }
+.map[data-zoomed]:active { cursor: grabbing; }
 
 .bubble {
   stroke: var(--toolbar-well);
@@ -181,16 +192,21 @@
 
 .mono { font-family: var(--mono); }
 
-.fit {
+/* Zoom in, out and fit, always there (Fit only once zoomed); the wheel zooms with Ctrl or Cmd. */
+.zoom {
   position: absolute;
   inset-block-end: .5rem;
   inset-inline-end: .5rem;
-  opacity: 0;
-  transition: opacity var(--t2) var(--ease-std);
+  display: flex;
+  gap: .25rem;
+  padding: .125rem;
+  border-radius: var(--rd-m);
+  background: var(--raised);
+  box-shadow: var(--sh-1);
 }
 
-.map[data-zoomed] ~ .fit,
-.fit:focus-visible { opacity: 1; }
+.fit { display: none; }
+.map[data-zoomed] ~ .zoom .fit { display: inline-flex; }
 
 /* 3rd read: the groups, every figure in one column. */
 .side {
@@ -406,18 +422,27 @@ a.address:hover,
   color: var(--muted);
 }
 
-/* The Checks row's value: figure (band colour from the row), what it is, chevron. */
+/* The Checks row's value: figure (band colour from the row), what it is, chevron. Same height as
+   the other rows; on touch the press area reaches past it instead. */
 .trigger {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
   gap: .5rem;
-  min-block-size: 2.75rem;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .trigger::after {
+    content: "";
+    position: absolute;
+    inset: -.75rem -.5rem;
+  }
 }
 
 .checkFigure { font-variant-numeric: tabular-nums; }
@@ -439,7 +464,6 @@ a.address:hover,
 @media (prefers-reduced-motion: reduce) {
   .bubble,
   .line,
-  .fit,
   .row { transition: none; }
   .edge[data-new] .line,
   .bubble[data-new],

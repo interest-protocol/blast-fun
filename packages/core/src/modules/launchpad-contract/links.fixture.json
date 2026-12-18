@@ -97,7 +97,7 @@
   "coverage": {
     "holders": 4,
     "changes_per_holder": 2000,
-    "dust_floor": "100000000000"
+    "dust_floor": "1000000000"
   },
   "checkpoint": 326274009,
   "timestamp_ms": 1790235061218
