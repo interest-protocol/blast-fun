@@ -4,6 +4,7 @@ import test from "node:test";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import {
   coinBasisFigures,
+  coinBoughtUsd,
   coinExitFigures,
   costBasisBook,
   costBasisFiguresOf,
@@ -308,4 +309,17 @@ test("exits: every sale's tokens and dollars, known apart from what the tokens c
   // No ledger, or one cut short.
   assert.deepEqual(coinExitFigures(null, SALE), UNKNOWN_EXITS);
   assert.deepEqual(coinExitFigures({ ...costBasisBook(ledger(bought)), truncated: true }, SALE), UNKNOWN_EXITS);
+});
+
+test("bought dollars sum every priced claim and buy, and are unknown once any acquisition is", () => {
+  const bought = (...rows: CostBasisRow[]) => coinBoughtUsd(costBasisBook(ledger(...rows)), SALE);
+  // $40 committed, a quarter refunded: the claim cost $30. Then $12.345 of buys, and a sale that changes nothing.
+  assert.equal(bought(commit("400", "40"), claim("1000", "100"), buy("10", "12.345"), sell("5", "9")), "42.35");
+  assert.equal(bought(), "0.00", "never bought");
+  assert.equal(bought(row("pnl_transfer_in", { coin_amount: "10" })), "0.00", "a transfer in was not bought");
+  assert.equal(bought(buy("10", "1"), buy("10", null)), null, "an unpriced buy");
+  assert.equal(bought(commit("400", null), claim("1000", "0")), null, "an unpriced commitment");
+  assert.equal(bought(buy("10", "1"), row("trade_unresolved")), null, "an unresolved trade may have been a buy");
+  assert.equal(coinBoughtUsd(null, SALE), null);
+  assert.equal(coinBoughtUsd(costBasisBook({ rows: [buy("10", "1")], truncated: true }), SALE), null, "a cut history");
 });

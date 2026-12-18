@@ -94,7 +94,13 @@ test(
       assert.equal(first.levels.smart.recent.length, 31);
       assert.deepEqual(first.wallets, []);
       assert.deepEqual(first.trades, []);
-      assert.ok(!JSON.stringify(first).includes(activityWallets.public));
+      // Each recent fill names its trader as the public feed does: the same wallet, activity id and digest a tag read answers.
+      const recent = first.levels.smart.recent;
+      assert.ok(recent.every((fill: { wallet: string | null; position: string; digest: string }) =>
+        fill.wallet === activityWallets.public && /^\d+:\d+:\d+:\d+$/.test(fill.position) && fill.digest.length > 0));
+      assert.equal(new Set(recent.map((fill: { position: string }) => fill.position)).size, recent.length);
+      const tagged = (await read("positions=" + recent[0].position)).trades[0];
+      assert.deepEqual([tagged.position, tagged.wallet, tagged.digest], [recent[0].position, recent[0].wallet, recent[0].digest]);
       const shared = await read("positions=" + page.trades[0].position);
       assert.equal(shared.trades[0].profitUsd, "1");
       assert.equal(shared.trades[0].callsign, "maya");

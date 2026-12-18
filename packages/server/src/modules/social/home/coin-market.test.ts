@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -124,7 +124,7 @@ test("the holders read answers a thesis post, its age and its rockets only when 
 });
 
 test("exits and insights are independent opt-ins and reject invalid or repeated flags", () => {
-  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights]] as const) {
+  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights], ["buys", parseHoldersBuys]] as const) {
     assert.equal(parse(new URLSearchParams()), false);
     assert.equal(parse(new URLSearchParams(name + "=1")), true);
     for (const value of ["0", "", "true", "1&" + name + "=1"]) {
@@ -133,6 +133,22 @@ test("exits and insights are independent opt-ins and reject invalid or repeated 
   }
   const both = new URLSearchParams(socialHomeHoldersPath(COIN, 10, { exits: true, insights: true }).split("?")[1]);
   assert.ok(parseHoldersExits(both) && parseCoinInsights(both) && !parseHoldersWhy(both));
+});
+
+test("the holders path asks for buys only when told to", () => {
+  const params = (options: Parameters<typeof socialHomeHoldersPath>[2]) => new URLSearchParams(socialHomeHoldersPath(COIN, 10, options).split("?")[1]);
+  assert.equal(params({}).has("buys"), false);
+  assert.equal(parseHoldersBuys(params({ buys: true })), true);
+  assert.equal(parseHoldersExits(params({ buys: true })), false);
+});
+
+test("the first buy is the earliest buy or claim that delivered tokens", () => {
+  const at = (kind: string, timestamp_ms: string, coin_amount: string | null = "5") => ({ kind, timestamp_ms, coin_amount }) as Parameters<typeof firstBuyMs>[0][number];
+  assert.equal(firstBuyMs([]), null);
+  assert.equal(firstBuyMs([at("trade_sell", "10"), at("presale_commit", "20")]), null);
+  assert.equal(firstBuyMs([at("trade_buy", "300"), at("presale_claim", "200"), at("trade_sell", "100")]), 200);
+  // A refund-only claim delivered nothing, and an unknown amount proves nothing.
+  assert.equal(firstBuyMs([at("presale_claim", "100", "0"), at("trade_buy", "150", null), at("trade_buy", "400")]), 400);
 });
 
 test("the holders path asks for the why fields only when told to", () => {

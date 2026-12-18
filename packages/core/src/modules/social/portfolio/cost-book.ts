@@ -277,6 +277,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
         state.unknown = true;
         state.realised = null;
         state.exits = null; // it may have been a sale
+        state.purchased = null; // or a buy
         break;
       }
       case "presale_commit": {

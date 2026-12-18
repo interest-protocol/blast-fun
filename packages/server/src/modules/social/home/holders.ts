@@ -7,6 +7,7 @@ import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index
 import {
   HOME_COIN_INSIGHTS_PARAM,
   HOME_HOLDER_AVERAGE_BUY_PARAM,
+  HOME_HOLDER_BUYS_PARAM,
   HOME_HOLDER_WALLET_PARAM,
   HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDER_WHY_PARAM,
@@ -37,9 +38,11 @@ import {
   COST_BASIS_KINDS,
   COST_BASIS_ROWS_PER_WALLET,
   coinBasisFigures,
+  coinBoughtUsd,
   coinExitFigures,
   costBasisBook,
   isAccounted,
+  type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
@@ -106,6 +109,11 @@ export function parseHoldersExits(params: URLSearchParams): boolean {
 /** `why`, at most once and only `1`: add the why's post, time and rockets. */
 export function parseHoldersWhy(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_WHY_PARAM), HOME_HOLDER_WHY_PARAM) !== null;
+}
+
+/** `buys`, at most once and only `1`: add what each holder paid for its buys (`bought_usd`) and when it first bought (`first_buy_ms`). */
+export function parseHoldersBuys(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_BUYS_PARAM), HOME_HOLDER_BUYS_PARAM) !== null;
 }
 
 export function parseHolderWallet(params: URLSearchParams): boolean {
@@ -306,6 +314,8 @@ export type HoldersReadContext = Readonly<{
   trackedPoolMarket?: typeof readTrackedPoolMarket;
   /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
   exits?: boolean;
+  /** Add each holder's bought dollars and first buy (`HOME_HOLDER_BUYS_PARAM`). */
+  buys?: boolean;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   averageBuy?: boolean;
@@ -342,11 +352,42 @@ type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
 
+/** A public position today does not grant attribution of an acquisition made before linking or sharing. */
+function acquiredBeforeNaming(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, kinds: readonly string[]) {
+  return holder.account_id !== null && fills.some(fill =>
+    kinds.includes(fill.kind) && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)));
+}
+
 function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, decimals: number) {
-  // A public position today does not grant attribution of a buy made before linking or sharing.
-  if (holder.account_id !== null && fills.some(fill =>
-    fill.kind === "trade_buy" && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)))) return null;
+  if (acquiredBeforeNaming(holder, fills, namedFrom, ["trade_buy"])) return null;
   return averageBuyUsd(fills, decimals);
+}
+
+const ACQUISITION_KINDS = ["trade_buy", "presale_claim"];
+const UNKNOWN_BUYS = Object.freeze({ bought_usd: null, first_buy_ms: null });
+
+/** When the holder first bought or claimed tokens of the coin; null when it never did. A refund-only claim delivered nothing. */
+export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amount" | "timestamp_ms">[]): number | null {
+  let first: number | null = null;
+  for (const fill of fills) {
+    if (!ACQUISITION_KINDS.includes(fill.kind) || !fill.coin_amount || !/^[1-9][0-9]*$/.test(fill.coin_amount)) continue;
+    const at = Number(fill.timestamp_ms);
+    if (first === null || at < first) first = at;
+  }
+  return first;
+}
+
+/**
+ * `buys=1`: the dollars paid for every buy and claim (`coinBoughtUsd`, the book the basis is read from, so a
+ * holder whose figures are private or unknown answers null here too) and the first of them. Both null while
+ * buys or claims are hidden, or when an acquisition predates the account's naming.
+ */
+function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
+  if (!context.buys) return {};
+  if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
+    || acquiredBeforeNaming(row, fills, namedFrom, ACQUISITION_KINDS)) return UNKNOWN_BUYS;
+  const bought = coinBoughtUsd(book, key);
+  return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
 }
 
 function buyFields(context: HoldersReadContext, row: HolderRow, ledgers: HolderLedgers | null, namedFrom: ReadonlyMap<string, number>, decimals: number) {
@@ -501,6 +542,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
       ...figures,
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
+      ...boughtFields(context, row, book, ledgers?.rows.get(row.who) ?? [], namedFrom, key),
     };
   });
   return {

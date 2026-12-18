@@ -51,10 +51,21 @@ export type TraderFlow = {
   quoteAmount: string;
 };
 
+/**
+ * Who made a recent group fill, as the public Smart Money feed names it: the wallet, the fill's activity id
+ * (`SmartMoneyFill.position`) and its transaction digest. Optional so a reply from an older server still
+ * parses; `wallet` is null where the feed would hide it.
+ */
+export type TraderFillIdentity = {
+  wallet?: string | null;
+  position?: string;
+  digest?: string;
+};
+
 export type TraderGroup = {
   wallets: number;
   totals: (TraderFlow & { fills: number })[];
-  recent: (TraderFlow & { timestampMs: number })[];
+  recent: (TraderFlow & TraderFillIdentity & { timestampMs: number })[];
 };
 
 export type TraderLevels = {

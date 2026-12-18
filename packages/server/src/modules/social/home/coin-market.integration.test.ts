@@ -492,6 +492,11 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     const anon = byKey.get(W.anon)!;
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
+    // buys=1: every claim and buy at its own dollars. Maya paid $40 + $20 + $4; the whale's transfer in was not bought.
+    const bought = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&buys=1`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(Object.fromEntries(bought.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+      [holder.bought_usd, typeof holder.first_buy_ms]])), { [W.anon]: ["1500.00", "number"], maya: ["64.00", "number"], leo: [null, "object"] });
+    assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
   }));
 
 test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio and a reader that did not ask stay without", { skip }, () =>
@@ -593,6 +598,22 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     };
     assert.equal("average_buy_usd" in await cached(), false);
     assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    const buys = async (suffix: string, trading = true) => {
+      const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10${suffix}`, trading), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map(holder => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+        "bought_usd" in holder || "first_buy_ms" in holder ? [holder.bought_usd, holder.first_buy_ms] : "absent"]));
+    };
+    assert.deepEqual(await buys("&buys=1"), {
+      [trader]: ["10.00", now - 9 * HOUR], // a sale changes nothing bought
+      [keeper]: ["4.00", now - 8 * HOUR],
+      maya: ["2.00", now - 8 * HOUR], // bought on one wallet, sold from the other: one holder
+      leo: [null, null], // keeps his portfolio private
+      [gifted]: ["0.00", null], // a transfer in was not bought
+    });
+    assert.ok(Object.values(await buys("")).every(value => value === "absent"), "a reader that did not ask never sees them");
+    assert.ok(Object.values(await buys("&buys=1", false)).every(value => Array.isArray(value) && value[0] === null && value[1] === null), "trading hidden: no buys");
+    assert.equal((await cached("&buys=1")).bought_usd, "2.00");
+    assert.equal("bought_usd" in await cached(), false, "the cache keeps the two shapes apart");
     assert.equal((await cached("&holder_wallet=1")).holder_wallet, W.mayaA);
     assert.equal("holder_wallet" in await cached(), false);
     const named = await cachedOk(await cachedHolders(plain + "&holder_wallet=1"));
