@@ -25,6 +25,7 @@ import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { VERDICT, coinChecks } from "./coin-risk.ts";
+import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -375,15 +376,6 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-/** The ten largest wallets' share drawn as a bar of the supply, under its row. */
-function SupplyBar({ bps }: Readonly<{ bps: number }>) {
-  const width = Math.min(100, bps / 100);
-  return <svg className={styles.supplyBar} viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
-    <rect className={styles.supplyTrack} width="100" height="4" rx="2" />
-    <rect className={styles.supplyFill} width={width > 0 ? Math.max(1, width) : 0} height="4" rx="2" />
-  </svg>;
-}
-
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
  * of them.
@@ -412,7 +404,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
             phone, where there is no hover at all. */}
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
-        {key === "top10" && !stat.none && <SupplyBar bps={stat.value} />}
+        {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
       {buyerCheck}
     </dl>

@@ -1285,11 +1285,18 @@
   row-gap: .375rem;
 }
 .page[data-coin-page] .checkRows > [data-check="top10"] dd { font-size: 1.25rem; font-weight: 650; }
-.supplyBar { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: .375rem; }
-.supplyTrack { fill: var(--track); }
-.supplyFill { fill: var(--up); }
-[data-state="watch"] > .supplyBar .supplyFill { fill: var(--warn); }
-[data-state="risk"] > .supplyBar .supplyFill { fill: var(--down); }
+.page[data-coin-page] .checkRows > [data-check="top10"] > .supplyCell { grid-column: 1 / -1; line-height: 0; }
+/* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
+.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
+  grid-column: auto;
+  display: grid;
+}
+.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
   .page[data-coin-page] .stage { font-size: .75rem; padding-inline: .5rem; }

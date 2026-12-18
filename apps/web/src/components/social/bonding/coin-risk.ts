@@ -102,6 +102,7 @@ export function coinRiskModel(input: Readonly<{
     name: share.name,
     quote: share.quote,
     url: share.url,
+    curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     verdict: { word: VERDICT[checks.worst], state: checks.worst, spoken: checks.spoken },
     top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok" } : null,
     checks: others,

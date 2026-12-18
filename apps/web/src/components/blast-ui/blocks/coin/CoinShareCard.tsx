@@ -174,7 +174,33 @@ function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; t
   </>;
 }
 
-type Shown = Readonly<{ opened: number; coin: CoinShareModel; risk: CoinRiskModel | null }>;
+type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
+
+/**
+ * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
+ * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
+ * previous open's picture.
+ */
+function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [opened, setOpened] = useState(0);
+  const [kind, setKind] = useState<CardKind>("coin");
+  const [note, setNote] = useState(model.note);
+  const card = shown?.coin ?? model;
+  const riskCard = kind === "risk" ? shown?.risk ?? null : null;
+  const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
+  const ref = useRef<SVGSVGElement>(null);
+  const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
+  const key = shown && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const made = useCardFile(ref, key, name);
+  function open() {
+    setOpened(opened + 1);
+    setShown({ coin: model, risk });
+    setKind("coin");
+    setNote(model.note);
+  }
+  return { shown, close: () => setShown(null), open, kind, setKind, note, setNote, card, riskCard, logo, ref, name, key, made };
+}
 
 /**
  * The coin page's share button and its cards, as they stood when it opened: the coin's market cap,
@@ -188,32 +214,19 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
   const phone = usePhoneLayout();
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
-  const [shown, setShown] = useState<Shown | null>(null);
-  const [kind, setKind] = useState<CardKind>("coin");
-  const [note, setNote] = useState(model.note);
-  const card = shown?.coin ?? model;
-  const riskCard = kind === "risk" ? shown?.risk ?? null : null;
-  const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
-  const ref = useRef<SVGSVGElement>(null);
-  const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
-  const key = shown && !logo.pending ? JSON.stringify([shown.opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
-  const made = useCardFile(ref, key, name);
-  function openCard() {
-    setShown({ opened: (shown?.opened ?? 0) + 1, coin: model, risk });
-    setKind("coin");
-    setNote(model.note);
-  }
+  const sheet = useShareSheet(model, risk);
+  const { shown, card, riskCard, logo, ref } = sheet;
   return <>
-    <IconButton className={triggerClassName} size="md" aria-label={`Share ${model.symbol} card`} title="Share card" aria-haspopup="dialog" onClick={openCard}>
+    <IconButton className={triggerClassName} size="md" aria-label={`Share ${model.symbol} card`} title="Share card" aria-haspopup="dialog" onClick={sheet.open}>
       <ShareIcon />
     </IconButton>
-    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) setShown(null); }}>
+    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
       <Popup className={styles.popup}>
         <Heading title={`Share $${card.symbol}`} />
-        {shown?.risk && <Seg aria-label="Card" className={styles.kind} size="sm" fit items={CARD_KINDS} value={kind} onValueChange={setKind} />}
-        {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={note} logo={logo} art={ref} />}
-        {!riskCard && <CardNote note={note} setNote={setNote} />}
-        <CardActions key={key ?? "closed"} made={made} target={shown ? card : null} name={name} />
+        {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
+        {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
+        {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
+        <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
       </Popup>
     </KitSheet>
   </>;

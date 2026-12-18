@@ -8,7 +8,7 @@ const coinType = "0x6e1f9a6b2c1d4e5f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d
 const url = "https://blast.fun/coin/" + coinType;
 
 const clean: CoinRiskModel = {
-  coinType, iconUrl: null, symbol: "NOVA", name: "Nova Rocket", quote: null, url,
+  coinType, iconUrl: null, symbol: "NOVA", name: "Nova Rocket", quote: null, url, curveIncluded: true,
   verdict: { word: "Clean", state: "ok", spoken: "Clean on top 10, dev and snipers" },
   top10: { bps: 1_480, text: "14.8%", state: "ok" },
   checks: [{ label: "Dev", value: "1.2%", state: "ok" }, { label: "Snipers", value: "0.4%", state: "ok" }],
@@ -17,6 +17,7 @@ const clean: CoinRiskModel = {
 
 const risky: CoinRiskModel = {
   ...clean,
+  curveIncluded: false,
   verdict: { word: "Risky", state: "risk", spoken: "Risky on top 10 and dev" },
   top10: { bps: 4_620, text: "46.2%", state: "risk" },
   checks: [{ label: "Dev", value: "Sold", state: "risk" }],

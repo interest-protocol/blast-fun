@@ -862,8 +862,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const checks = useCoinCheckStats(view.identity.coinType, live.stats);
-  const risk = share && checks ? coinRiskModel({ share, checks: coinChecks(checks.stats), holders: shownHolders(stats, view.coin?.stats.holders), liquidity: checks.liquidity, burned: burnedText(view, graduated) }) : null;
+  const risk = useCoinRisk(share, view, stats, live.stats, graduated);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -1313,6 +1312,16 @@ function useCoinCheckStats(coinType: string | null, streamed: LiveCoinStats | nu
     stats: coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }),
     liquidity: liquidity?.text ?? null,
   };
+}
+
+/** The share sheet's risk check: the Checks panel's figures with the header's holders and Tokenomics' burn. */
+function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean): CoinRiskModel | null {
+  const checks = useCoinCheckStats(view.identity.coinType, streamed);
+  if (!share || !checks) return null;
+  return coinRiskModel({
+    share, checks: coinChecks(checks.stats), holders: shownHolders(stats, view.coin?.stats.holders),
+    liquidity: checks.liquidity, burned: burnedText(view, graduated),
+  });
 }
 
 /** Supply burned so far, as Tokenomics writes it; null when nothing is burned or the page cannot tell. */

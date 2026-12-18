@@ -1440,6 +1440,19 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | `coin-signals-top` | Top trader buy and sell | both |
 | `coin-signals-large` | Large buy and sell | both |
 
+### SupplyBar
+
+[blocks/coin/SupplyBar.tsx](blocks/coin/SupplyBar.tsx) · examples [blocks/coin/SupplyBar.example.tsx](blocks/coin/SupplyBar.example.tsx) · `/dev/ui#blocks/coin/SupplyBar`
+
+A share of the supply as a bar: the Checks panel's Top 10 under its figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `supply-bar-clean` | Top 10 bar: clean (15%) | both |
+| `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
+| `supply-bar-risky` | Top 10 bar: risky (65%) | both |
+| `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+
 ### ThesisPost
 
 [blocks/coin/ThesisPost.tsx](blocks/coin/ThesisPost.tsx) · examples [blocks/coin/ThesisPost.example.tsx](blocks/coin/ThesisPost.example.tsx) · `/dev/ui#blocks/coin/ThesisPost`

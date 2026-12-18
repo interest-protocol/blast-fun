@@ -52,7 +52,7 @@ describe("riskCardText", () => {
     const text = riskCardText(model);
     assert.equal(text.headline, "25.5%");
     assert.equal(text.headlineLabel, "Top 10 hold");
-    assert.equal(text.bar?.rest, "Rest of supply 74.5%");
+    assert.equal(text.bar?.rest, "Rest, curve included 74.5%");
     assert.equal(text.verdict?.text, "Mixed on checks");
     assert.match(text.label, /Top 10 hold 25.5%/);
   });

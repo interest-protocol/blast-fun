@@ -17,6 +17,8 @@ export type CoinRiskModel = Readonly<{
   /** The pair's quote coin, only when it is not SUI. */
   quote: string | null;
   url: string;
+  /** The coin still fills its curve: the supply Top 10 is measured against includes the curve's unsold coins. */
+  curveIncluded: boolean;
   verdict: Readonly<{ word: string; state: RiskState; spoken: string }>;
   /** The ten largest wallets' share: the card's headline and its bar. */
   top10: Readonly<{ bps: number; text: string; state: RiskState }> | null;
@@ -76,7 +78,7 @@ export function riskCardText(model: CoinRiskModel) {
     bar: top10 ? {
       filled: Math.max(top10.bps > 0 ? 4 : 0, Math.round(BAR.width * Math.min(10_000, top10.bps) / 10_000)),
       fill: RISK_PAINT[top10.state],
-      rest: `Rest of supply ${((10_000 - Math.min(10_000, top10.bps)) / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`,
+      rest: `${model.curveIncluded ? "Rest, curve included" : "Rest of supply"} ${((10_000 - Math.min(10_000, top10.bps)) / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`,
     } : null,
   };
 }

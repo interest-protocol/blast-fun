@@ -8,7 +8,7 @@ import { CHECKS, FACTS, riskCardText, type CoinRiskModel } from "./coin-risk-car
 import { SHARE_FIELD } from "./share-field.ts";
 import styles from "./CoinShareCard.module.css";
 
-function SupplyBar({ bar, top10 }: Readonly<{ bar: NonNullable<ReturnType<typeof riskCardText>["bar"]>; top10: string }>) {
+function SupplyBar({ bar }: Readonly<{ bar: NonNullable<ReturnType<typeof riskCardText>["bar"]> }>) {
   const clip = useId();
   return <g>
     <text x={BAR.x} y={BAR.y - 20} fontSize="28" fill={ink.subtle}>Supply held</text>
@@ -17,7 +17,6 @@ function SupplyBar({ bar, top10 }: Readonly<{ bar: NonNullable<ReturnType<typeof
       <rect x={BAR.x} y={BAR.y} width={BAR.width} height={BAR.height} fill={ink.tile} />
       <rect x={BAR.x} y={BAR.y} width={bar.filled} height={BAR.height} fill={bar.fill} />
     </g>
-    <text x={BAR.x} y={BAR.y + 52} fontSize="26" fill={ink.label}>Top 10 {top10}</text>
     <text x={BAR.x + BAR.width} y={BAR.y + 52} textAnchor="end" fontSize="26" fill={ink.label}>{bar.rest}</text>
   </g>;
 }
@@ -51,7 +50,7 @@ export function CoinRiskCard({ model, logo, art }: Readonly<{ model: CoinRiskMod
       <text x={fact.x} y={fact.labelY} fontSize={FACTS.labelSize} fill={ink.subtle}>{fact.label}</text>
       <text x={fact.x} y={fact.valueY} fontSize={fact.size} fontWeight="800">{fact.value}</text>
     </g>)}
-    {t.bar && model.top10 && <SupplyBar bar={t.bar} top10={model.top10.text} />}
+    {t.bar && <SupplyBar bar={t.bar} />}
     {t.checks.map(check => <g key={check.label}>
       <text x={check.x} y={CHECKS.label} fontSize={CHECKS.labelSize} fill={ink.subtle}>{check.label}</text>
       <text x={check.x} y={CHECKS.value} fontSize={check.size} fontWeight="800" fill={check.fill}>{check.value}</text>
