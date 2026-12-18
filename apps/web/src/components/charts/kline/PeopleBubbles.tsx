@@ -368,28 +368,36 @@ function SingleSaleReturn({ person }: Readonly<{ person: Person }>) {
 
 /** The card a bubble opens: what it marks, the side, who traded, the size in USD and the quote coin, the cap and the time. */
 function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
-  const units = useContext(MarkerUnitsContext);
-  const buy = person.side === "buy";
-  const count = buy ? person.buys : person.sells;
-  const total = buy ? person.bought : person.sold;
-  const kind = personKind(person);
-  const only = person.trades.length === 1 ? person.trades[0]! : null;
-  const figures = only ? tradeFigures(only.quote, only.meme, only.usd, units) : null;
   return <>
-    <p className={styles.cardKind}><span>{kind}</span> · <span data-side={person.side}>{buy ? "Buy ▲" : "Sell ▼"}</span></p>
+    <p className={styles.cardKind}><span>{personKind(person)}</span> · <span data-side={person.side}>{person.side === "buy" ? "Buy ▲" : "Sell ▼"}</span></p>
     <Popover.Title className={styles.cardName}>
       {who.anonymous ? <span>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
       {person.own && <span className={styles.you}>You</span>}
     </Popover.Title>
     {person.address !== null && <TraderWallet address={person.address} />}
-    <dl className={styles.cardFigures}>
-      <div><dt>{count === 1 ? (buy ? "Bought" : "Sold") : `${count} ${buy ? "buys" : "sells"} · total`}</dt><dd data-side={person.side}>{tradeUsd(total)}{figures?.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}<SingleSaleReturn person={person} /></dd></div>
-      {figures && <div><dt>Market cap</dt><dd>{figures.cap ?? "Unknown"}</dd></div>}
-      {only && <div><dt>Time</dt><dd><time dateTime={new Date(only.timestampMs).toISOString()}>{tradeTime(only.timestampMs)}</time></dd></div>}
-    </dl>
+    <CardFigures person={person} />
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     <CardLabels labels={person.labels} />
   </>;
+}
+
+/** A card's size in USD and the quote coin; for one trade, also the cap and the time. */
+function CardFigures({ person }: Readonly<{ person: Person }>) {
+  const units = useContext(MarkerUnitsContext);
+  const buy = person.side === "buy";
+  const count = buy ? person.buys : person.sells;
+  const only = person.trades.length === 1 ? person.trades[0]! : null;
+  const figures = only ? tradeFigures(only.quote, only.meme, only.usd, units) : null;
+  return <dl className={styles.cardFigures}>
+    <div><dt>{sizeLabel(count, buy)}</dt><dd data-side={person.side}>{tradeUsd(buy ? person.bought : person.sold)}{figures?.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}<SingleSaleReturn person={person} /></dd></div>
+    {figures && <div><dt>Market cap</dt><dd>{figures.cap ?? "Unknown"}</dd></div>}
+    {only && <div><dt>Time</dt><dd><time dateTime={new Date(only.timestampMs).toISOString()}>{tradeTime(only.timestampMs)}</time></dd></div>}
+  </dl>;
+}
+
+function sizeLabel(count: number, buy: boolean) {
+  if (count === 1) return buy ? "Bought" : "Sold";
+  return `${count} ${buy ? "buys" : "sells"} · total`;
 }
 
 /** What a marker marks, first on its card: the dev, the viewer, a tagged wallet, or a trader. */

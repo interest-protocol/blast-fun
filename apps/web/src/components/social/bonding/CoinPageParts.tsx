@@ -205,6 +205,12 @@ function HeadlineChange({ cap, change, reserve }: Readonly<{
 }
 
 /** The headline figure, its move and the secondary price. */
+/** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
+function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
+  if (!cap) return priceLabel;
+  return cap.explain ? <InspectValue label="Market cap" value={cap.explain}>Market cap</InspectValue> : "Market cap";
+}
+
 function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
   coinHeader: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode; facts?: ReactNode;
@@ -213,7 +219,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
     <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>
-      {cap?.explain ? <InspectValue label="Market cap" value={cap.explain}>Market cap</InspectValue> : cap ? "Market cap" : priceLabel}
+      <FigureLabel cap={cap} priceLabel={priceLabel} />
     </span>
     <PriceSlot price={lead} reserve={leadReserve} />
     <HeadlineChange cap={cap} change={change} reserve={leadReserve} />

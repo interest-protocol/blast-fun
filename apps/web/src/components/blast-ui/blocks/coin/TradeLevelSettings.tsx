@@ -231,12 +231,12 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
 
 function TraderChoices({ info, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
   return <div className={styles.controls}>
-    {size && <>
+    {size ? <>
       <h3>Trade size</h3>
       {info ? <div className={styles.definition}><span>Markers show trades at least this size. Developer sells and your own trades always show.</span></div>
         : <Seg aria-label="Smallest trade shown" className={styles.size} size="md" fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
           value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
-    </>}
+    </> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
     {own && <Choice info={info} title="My trades" hint="Your connected wallet's buys and sells" setting={own} />}
     {dev && <Choice info={info} title="Developer" hint="Helmet · Creator buys and sells, vesting and transfers" setting={dev} />}

@@ -27,13 +27,13 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
 
 /** The coin's all-time high from its daily history: one cached read per pool per coin, shared by every caller. */
-export function useAllTimeHigh(coinType: string, source: ChartSource | null, dependencies: MarketDataDependencies) {
+export function useAllTimeHigh(coinType: string, source: ChartSource, dependencies: MarketDataDependencies, enabled = false) {
   const { data } = useQuery({
     queryKey: allTimeHighKey(coinType),
-    enabled: !!source?.curvePoolKey,
+    enabled: enabled && !!source.curvePoolKey,
     queryFn: async () => {
       const now = Date.now();
-      return lifetimeHigh(await readChartSnapshot(source!, LIFETIME, dependencies, now), now);
+      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now);
     },
     // The chart folds newer highs in from its own candles, so the daily read can be minutes old.
     staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false,

@@ -58,7 +58,7 @@ export function CoinChart({
   const { network, deployment } = source.expected ?? { network: null, deployment: null };
   const expected = useMemo(() => network && deployment ? { network, deployment } : null, [network, deployment]);
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
-  const allTimeHigh = useAllTimeHigh(coinType, compact ? source : null, dependencies);
+  const allTimeHigh = useAllTimeHigh(coinType, source, dependencies, compact);
   const stream = useRef<ChartStream | null>(null);
   const liveScreen = useLiveScreen();
   const known = useRef(state.migration);

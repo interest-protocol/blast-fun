@@ -858,8 +858,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  // Only a curve still raising has a graduation ahead of it.
-  const graduation = graduated || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
+  const graduation = curveGraduation(graduated, lifecycle, view);
+  const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -873,12 +873,22 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          facts={chart && !phone ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
+          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
+}
+
+/** Only a curve still raising has a graduation ahead of it. */
+function curveGraduation(graduated: boolean, lifecycle: string | null, view: View) {
+  return graduated || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
+}
+
+/** A desktop coin page with a chart carries liquidity, volume, holders and ATH in its header; a phone keeps them in the row. */
+function headerFactsShown(chart: ReactNode, phone: boolean) {
+  return !!chart && !phone;
 }
 
 // Resolve the public owner at launch. An X attribution or a SuiNS name
@@ -967,7 +977,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     {chart && <CoinPressure view={view} streamed={streamed} compact={phone} />}
   </>;
   // A desktop chart's header carries liquidity, volume and holders (`CoinHeaderFacts`); the row under the chart keeps the rest.
-  const inHeader = !!chart && !phone;
+  const inHeader = headerFactsShown(chart, phone);
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">

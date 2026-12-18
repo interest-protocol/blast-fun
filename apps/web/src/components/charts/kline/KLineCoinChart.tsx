@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
@@ -33,7 +33,7 @@ import { signalHitSize } from "./trader-marks.ts";
 import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
-import { MinTrade, hiddenText } from "./marker-filter.ts";
+import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -137,7 +137,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const floorVolume = useFloorVolume(mobile);
-  const layout = floorVolume ? (mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.floor) : PANE_LAYOUT.desktop;
+  const layout = paneLayout(floorVolume, mobile);
   const plotHeight = plotHeightFor(floorVolume, mobile);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
@@ -413,12 +413,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [interval, migrationAt]);
 
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
-  const activity = useWalletTrades();
-  const shared = useContext(ChartLevels);
-  // Trader-group marks name no wallet: the tape names it when it holds the same fill. Then the size filter.
-  const sized = useMemo(() => shared ? sizedLevels(attachTraders(shared, activity), minTrade.value, units) : null, [shared, activity, minTrade.value, units]);
-  const levels = sized?.levels ?? null;
-  const hiddenCount = useMemo(() => new Set([...hiddenPeople, ...sized?.hidden ?? []]).size, [hiddenPeople, sized]);
+  const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
   useLayoutEffect(() => {
     const current = chart.current;
@@ -437,30 +432,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (graduationAt !== undefined) current.createOverlay({ name: BLAST_GRADUATION, groupId: GRADUATION_GROUP, lock: true, points: [{ timestamp: graduationAt }] });
   }, [graduationAt, theme]);
 
-  const keyLevels = useContext(KeyLevels);
-  // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
-  const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
-  const levelLines = useMemo(() => {
-    if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
-    const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
-    const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
-    return keyLevels.flatMap(({ id, price }) => {
-      let value = Number(scale.price(price));
-      // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
-      if (id === "ath") value = Math.max(value, barsHigh);
-      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label: KEY_LEVEL_LABELS[id], value: format(value) } }] : [];
-    });
-  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
-  const anchor = bars[0]?.timestamp;
-  useLayoutEffect(() => {
-    const current = chart.current;
-    if (!current) return;
-    current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
-    if (anchor === undefined) return;
-    for (const { value, text } of levelLines) {
-      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: text, points: [{ timestamp: anchor, value }] });
-    }
-  }, [levelLines, anchor, theme]);
+  useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }, theme);
 
   function returnToLatest() {
     const current = chart.current;
@@ -493,18 +465,69 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
-      {(hiddenNote || signals.length > 0) && <div className={styles.markerNotes} data-marker-notes="">
-        {signals.length > 0 && <DevSignals events={signals} />}
-        {hiddenNote && <p className={styles.hiddenTrades} role="status">
-          <span>{hiddenNote}</span>
-          <KitButton size="xs" variant="text" onClick={() => minTrade.set(0)}>Show all</KitButton>
-        </p>}
-      </div>}
+      <MarkerNotes signals={signals} hiddenNote={hiddenNote} onShowAll={() => minTrade.set(0)} />
     </div>
     </MarkerUnitsContext>
   );
 }
 
+
+/** The price pane's layout: volume on the floor of a phone's or the coin page's plot, or in its own pane. */
+function paneLayout(floorVolume: boolean, mobile: boolean) {
+  if (!floorVolume) return PANE_LAYOUT.desktop;
+  return mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.floor;
+}
+
+/** Trader-group marks with the wallet the tape names for the same fill, less those under the size filter. */
+function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople: readonly string[]) {
+  const activity = useWalletTrades();
+  const shared = useContext(ChartLevels);
+  const sized = useMemo(() => shared ? sizedLevels(attachTraders(shared, activity), minTrade, units) : null, [shared, activity, minTrade, units]);
+  const hiddenCount = useMemo(() => new Set([...hiddenPeople, ...sized?.hidden ?? []]).size, [hiddenPeople, sized]);
+  return { levels: sized?.levels ?? null, hiddenCount };
+}
+
+type LevelScale = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; marketCap: boolean; dollar: boolean; precision: number }>;
+
+/** ATH, graduation and the other key levels as labelled lines across the plot. */
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }: LevelScale, theme: number) {
+  const keyLevels = useContext(KeyLevels);
+  // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
+  const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
+  const levelLines = useMemo(() => {
+    if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
+    const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
+    const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
+    return keyLevels.flatMap(({ id, price }) => {
+      let value = Number(scale.price(price));
+      // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
+      if (id === "ath") value = Math.max(value, barsHigh);
+      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label: KEY_LEVEL_LABELS[id], value: format(value) } }] : [];
+    });
+  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
+  const anchor = bars[0]?.timestamp;
+  useLayoutEffect(() => {
+    const current = chart.current;
+    if (!current) return;
+    current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
+    if (anchor === undefined) return;
+    for (const { value, text } of levelLines) {
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: text, points: [{ timestamp: anchor, value }] });
+    }
+  }, [chart, levelLines, anchor, theme]);
+}
+
+/** The dev's own trades and the count of trades under the size filter, under the plot. */
+function MarkerNotes({ signals, hiddenNote, onShowAll }: Readonly<{ signals: ComponentProps<typeof DevSignals>["events"]; hiddenNote: string | null; onShowAll: () => void }>) {
+  if (!hiddenNote && signals.length === 0) return null;
+  return <div className={styles.markerNotes} data-marker-notes="">
+    {signals.length > 0 && <DevSignals events={signals} />}
+    {hiddenNote && <p className={styles.hiddenTrades} role="status">
+      <span>{hiddenNote}</span>
+      <KitButton size="xs" variant="text" onClick={onShowAll}>Show all</KitButton>
+    </p>}
+  </div>;
+}
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
