@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, HOLDER_HEALTH_TOP, holderHealthOf, holderHealthWithin, knownTraderStatsOf, parseTop25, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 const side = (kind: string, usd: string | null, unpriced = "0") => ({ kind, usd, unpriced });
 
@@ -13,7 +14,7 @@ test("a filling curve's net is its priced buys less its sells, and unknown with 
 });
 
 test("trader stats: shares of the live supply; no launcher is no dev; no holder row is untracked", () => {
-  const row = (over: Partial<HolderHealthRow>): HolderHealthRow => ({ coin_type: "0x1::c::C", top10: "400", launcher: "0xdev", dev_balance: "25", dev_sold: false, ...over });
+  const row = (over: Partial<HolderHealthRow>): HolderHealthRow => ({ coin_type: "0x1::c::C", top10: "400", top25: "550", launcher: "0xdev", dev_balance: "25", dev_sold: false, ...over });
   assert.deepEqual(traderStatsOf(row({}), "1000", "3.00", 7), { top10_bps: 4_000, dev: { bps: 250, sold: false }, net_usd: "3.00", net_as_of_ms: 7 });
   assert.deepEqual(traderStatsOf(row({ dev_balance: null, dev_sold: true }), "1000", null, 7).dev, { bps: 0, sold: true }, "a dev who sold everything holds none");
   assert.equal(traderStatsOf(row({ launcher: null }), "1000", null, 7).dev, null);
@@ -22,8 +23,54 @@ test("trader stats: shares of the live supply; no launcher is no dev; no holder 
   assert.deepEqual(traderStatsOf(row({}), null, null, 7), { top10_bps: null, dev: { bps: null, sold: false }, net_usd: null, net_as_of_ms: null }, "no supply, no shares; no net, no time");
 });
 
+test("holder health: Top 10 sums the first ten of the 25 largest balances, Top 25 all of them", () => {
+  assert.equal(HOLDER_HEALTH_TOP, 25);
+  const base = { coin_type: "0x1::c::C", launcher: null, dev_balance: null, dev_sold: false };
+  // 30 holders, largest first: 30, 29, ..., 1 (the statement sends at most 25; more never count).
+  const top = Array.from({ length: 30 }, (_, i) => String(30 - i));
+  const of = (balances: readonly string[] | null, tracked = true) => holderHealthOf({ ...base, tracked, top: balances });
+  assert.deepEqual(of(top.slice(0, 25)), { ...base, top10: "255", top25: "450" }, "30..21 and 30..6");
+  assert.deepEqual(of(top), { ...base, top10: "255", top25: "450" }, "a 26th balance never counts");
+  assert.deepEqual(of(top.slice(0, 12)), { ...base, top10: "255", top25: "294" }, "past ten holders Top 10 stays the first ten");
+  assert.deepEqual(of(["7", "3"]), { ...base, top10: "10", top25: "10" }, "fewer than ten: both are every holder");
+  assert.deepEqual(of(["123456789012345678901234567890", "1"]), { ...base, top10: "123456789012345678901234567891", top25: "123456789012345678901234567891" }, "exact past 2^53");
+  assert.deepEqual(of(null), { ...base, top10: "0", top25: "0" }, "a Blast coin no wallet holds");
+  assert.deepEqual(of(null, false), { ...base, top10: null, top25: null }, "another coin with no holder row is untracked");
+  assert.deepEqual(of(["5"], false), { ...base, top10: "5", top25: "5" }, "an untracked coin with holder rows still sums them");
+});
+
+test("trader stats: top25_bps only when asked for, as a floored share of the live supply", () => {
+  const row = health("0x1::c::C", "400", "0xdev");
+  const withTop = { ...row, top25: "555" };
+  assert.equal("top25_bps" in traderStatsOf(withTop, "1000", null, 7), false, "not asked: no field, so an older tab's strict parse holds");
+  assert.equal("top25_bps" in traderStatsOf(withTop, "1000", null, 7, { top25: false }), false);
+  assert.equal("top25_bps" in knownTraderStatsOf(withTop, "1000", null, 7)!, false);
+  assert.deepEqual(traderStatsOf(withTop, "1000", "1.00", 7, { top25: true }), { top10_bps: 4_000, top25_bps: 5_550, dev: { bps: 50, sold: false }, net_usd: "1.00", net_as_of_ms: 7 });
+  assert.equal(traderStatsOf(withTop, "3000", null, 7, { top25: true }).top25_bps, 1_850, "floored: 555/3000 is 1850 bps");
+  assert.equal(traderStatsOf({ ...withTop, top10: null, top25: null }, "1000", null, 7, { top25: true }).top25_bps, null, "untracked");
+  assert.equal(traderStatsOf(undefined, "1000", null, 7, { top25: true }).top25_bps, null);
+  assert.equal(knownTraderStatsOf(withTop, "1000", null, 7, { top25: true })?.top25_bps, 5_550);
+  // A Top 25 that cannot be placed leaves out only top25_bps: asking for more never returns less.
+  const over = { ...row, top10: "400", top25: "1500" };
+  const plain = knownTraderStatsOf(over, "1000", "2.00", 7);
+  assert.deepEqual(plain, { top10_bps: 4_000, dev: { bps: 50, sold: false }, net_usd: "2.00", net_as_of_ms: 7 });
+  assert.deepEqual(knownTraderStatsOf(over, "1000", "2.00", 7, { top25: true }), plain, "Top 25 above the supply: Top 10 and the dev stand");
+  assert.deepEqual(knownTraderStatsOf({ ...over, top10: null, launcher: null }, "0", null, 7, { top25: true }), { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null }, "a supply of 0: the untracked stats stand");
+  assert.deepEqual(knownTraderStatsOf({ ...over, top10: null, top25: null, launcher: null }, null, null, 7, { top25: true }), { top10_bps: null, top25_bps: null, dev: null, net_usd: null, net_as_of_ms: null }, "untracked: a known null");
+  assert.deepEqual(Object.keys(knownTraderStatsOf(withTop, "1000", null, 7, { top25: true })!), ["top10_bps", "top25_bps", "dev", "net_usd", "net_as_of_ms"]);
+});
+
+test("top25=1 opts in; any other value is refused", () => {
+  assert.equal(parseTop25(new URLSearchParams("")), false);
+  assert.equal(parseTop25(new URLSearchParams("trader_stats=1")), false);
+  assert.equal(parseTop25(new URLSearchParams("top25=1")), true);
+  for (const query of ["top25=0", "top25=true", "top25=", "top25=1&top25=1"]) {
+    assert.throws(() => parseTop25(new URLSearchParams(query)), (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_parameter" && error.extra.parameter === "top25", query);
+  }
+});
+
 const coin = (coin_type: string) => ({ coin_type, presale_id: null, pool_id: null, launch_id: null });
-const health = (coin_type: string, top10: string | null, launcher: string | null = null): HolderHealthRow => ({ coin_type, top10, launcher, dev_balance: launcher ? "5" : null, dev_sold: false });
+const health = (coin_type: string, top10: string | null, launcher: string | null = null): HolderHealthRow => ({ coin_type, top10, top25: top10, launcher, dev_balance: launcher ? "5" : null, dev_sold: false });
 const rowsOf = (...rows: HolderHealthRow[]) => new Map(rows.map((row) => [row.coin_type, row]));
 const answer = (...rows: HolderHealthRow[]) => async () => rowsOf(...rows);
 /** A read the test lands by hand, after the page's budget has lapsed. */
@@ -111,6 +158,23 @@ test("holder health reads: a busy page waits within its budget for the running r
   assert.equal(reads, 0, "and starts none of its own");
 });
 
+test("holder health hold: a held row still serves top25_bps after a budget miss", async () => {
+  let now = 1_800_000_000_000;
+  const hold = createHolderHealthHold({ now: () => now });
+  const landed = { ...health("A", "400", "0xdev"), top25: "555" };
+  await hold.read([coin("A")], async () => rowsOf(landed), 50, 1);
+  assert.equal(hold.supply("A", "1000"), "1000");
+  // Past the fresh window the page reads again, and that read misses its budget: the page serves the held row.
+  now += HOLDER_HEALTH_FRESH_MS;
+  let reads = 0;
+  const held = await hold.read([coin("A")], () => { reads += 1; return new Promise<ReadonlyMap<string, HolderHealthRow>>(() => {}); }, 0, 2);
+  assert.equal(reads, 1, "the stale row was read again");
+  assert.deepEqual(held?.get("A"), landed, "the held row keeps its Top 25");
+  const stats = knownTraderStatsOf(held?.get("A"), hold.supply("A", null), null, 1, { top25: true });
+  assert.deepEqual([stats?.top10_bps, stats?.top25_bps, stats?.dev], [4_000, 5_550, { bps: 50, sold: false }]);
+  assert.equal("top25_bps" in knownTraderStatsOf(held?.get("A"), hold.supply("A", null), null, 1)!, false, "a page that did not ask: no field");
+});
+
 test("holder health reads: a read that never settles frees its slot after slotMs", async () => {
   const hold = createHolderHealthHold({ maxReads: 1, slotMs: 5 });
   await hold.read([coin("A")], () => new Promise<ReadonlyMap<string, HolderHealthRow>>(() => {}), 0, 1);
@@ -173,7 +237,7 @@ test("Top 10 leaves out blast-infra's listed service wallets only once the reade
 });
 
 test("Top 10 says it leaves out listed service wallets only when it was read without them", () => {
-  const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", launcher: null, dev_balance: null, dev_sold: false };
+  const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", top25: "100", launcher: null, dev_balance: null, dev_sold: false };
   assert.equal("top10_excludes_services" in traderStatsOf(row, "1000", null, 1), false);
   assert.equal(traderStatsOf({ ...row, services_excluded: true }, "1000", null, 1).top10_excludes_services, true);
   // No figure, no claim about one.
