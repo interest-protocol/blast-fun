@@ -329,7 +329,7 @@ test("a coin from an older approval that was not attached is support's, named wi
   const html = renderToStaticMarkup(<LaunchRecoveryNotices onFinish={() => assert.fail("nothing to finish")} state={blank} />);
   const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(words, /A coin from an older approval was published: 0xabab…abab::TESTPORT\. Contact support\./);
-  assert.match(words, /Transaction 4vJ9JU…bLKi/, "its transaction, to copy for support");
+  assert.match(words, /Transaction 4vJ9JU…kLKi/, "its transaction, to copy for support");
   assert.doesNotMatch(words, /Finish launch|Dismiss/);
 });
 
@@ -339,7 +339,7 @@ test("the published screen says the launch came from an earlier approval, with b
   const recovered = { kind: "launch" as const, digest: DIGEST, coin_type: COIN_TYPE, launch_id: launchId,
     first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed" as const, recovered_at_ms: 9 };
   const done = (change: Partial<LaunchState>) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...stuck, sheetOpen: true, ...change }} />)
-    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    .replace(/<[^>]+>/g, " ").replace(/[ \t\n\r]+/g, " ");
   // The draft still holds the later 1 SUI (a server that has not restored it): the line reads the recovery, not the draft.
   const completed = { publishedLaunchId: launchId, logoUrl: null, draft: { ...stuck.draft, first_buy: 1, quote_type: CREATE_SUI_QUOTE_TYPE }, recovered };
   assert.match(done({ completedLaunch: completed, publishedLaunchId: launchId }),

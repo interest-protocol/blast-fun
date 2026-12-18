@@ -78,8 +78,10 @@ export function publishLaunch(input: LaunchPublishInput): Promise<string> {
  * more is signed: the launch is recorded as it is.
  */
 class LaunchAlreadyCreated extends Error {
-  constructor(readonly launchId: string) {
+  readonly launchId: string;
+  constructor(launchId: string) {
     super("This launch already exists.");
+    this.launchId = launchId;
   }
 }
 
