@@ -127,7 +127,7 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
       <WalletTags tags={tags} smartRule={smartRule} locked={locked} />
       {(!hidden || row.service) && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
         <ServiceTag service={row.service} />
-        {!hidden && entryLabel(row)}
+        {!hidden && <span className={styles.entryShare}>{entryLabel(row)}</span>}
       </span>}
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />

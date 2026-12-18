@@ -974,6 +974,9 @@
     color: var(--ink-2);
     line-height: 1.25rem;
   }
+  /* The share is never cut: a long service name gives way to it. */
+  .holderGrid .entryLine > :global(.k-tag) { flex: 0 1 auto; min-inline-size: 0; }
+  .entryShare { flex: none; }
   .mobilePosition button [data-dir="up"] { color: var(--up); }
   .mobilePosition button [data-dir="down"] { color: var(--down); }
   .holderGrid .extraDetails { display: none; }
