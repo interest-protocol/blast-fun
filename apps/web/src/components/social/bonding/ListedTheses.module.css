@@ -14,5 +14,7 @@
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; min-height: 2.5rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
 .text { margin: 0.25rem 0 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 
+.failed { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
+
 /* The theses holders wrote on their trades, under the stamped ones. */
 .after { margin-block-start: 0.75rem; }

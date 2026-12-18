@@ -13,6 +13,7 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
@@ -21,7 +22,8 @@ import styles from "./ListedTheses.module.css";
 
 /**
  * A listed coin's theses, one row per author, or every thesis of one `author`. A 404 (the coin is not listed, or the
- * backend does not serve theses yet) is final: no retry, no poll, and a tab opened again keeps that answer.
+ * backend does not serve theses yet) is final: no retry, no poll, and a tab opened again keeps that answer. An outage
+ * is asked again on the next visit.
  */
 export function useListedTheses(coinType: string, options: Readonly<{ author?: string; enabled?: boolean }> = {}) {
   const { author, enabled = true } = options;
@@ -31,7 +33,7 @@ export function useListedTheses(coinType: string, options: Readonly<{ author?: s
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     enabled,
-    retryOnMount: false,
+    retryOnMount: (query) => healsByItself(query.state.error),
     refetchOnReconnect: (query) => query.state.status !== "error",
   }, useAppQueryClient());
 }
@@ -124,7 +126,12 @@ function factsOf({ stamp }: CoinThesis, symbol: string) {
 function EarlierTheses({ coinType, symbol, newest, posted }: Coin & Readonly<{ newest: CoinThesis; posted: readonly CoinThesis[] }>) {
   const read = useListedTheses(coinType, { author: newest.author.callsign });
   if (read.isPending) return <EarlierSkeleton rows={Math.min(newest.earlier_count ?? 1, 3)} />;
-  if (!read.data) return <KitButton onClick={() => void read.refetch()} size="sm">Retry</KitButton>;
+  if (!read.data) return (
+    <div className={styles.failed} role="status">
+      <span>Couldn’t load earlier theses</span>
+      <KitButton onClick={() => void read.refetch()} size="sm">Retry</KitButton>
+    </div>
+  );
   const served = rowsOf(read.data.pages);
   const own = posted.filter((thesis) => thesis.author.callsign === newest.author.callsign && !served.some((row) => row.thesis_id === thesis.thesis_id));
   const rows = [...own, ...served].filter((row) => row.thesis_id !== newest.thesis_id && row.created_at_ms <= newest.created_at_ms);

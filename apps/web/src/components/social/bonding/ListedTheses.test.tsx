@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { HOLDERS, LISTED_COIN, THESES, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
@@ -7,6 +8,7 @@ import { HOLDERS, LISTED_COIN, THESES, thesesPage, thesisEligibility, thesisRow,
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { notifyShellPrefs } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { makeQueryClient } = await import("#web/lib/query/client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -14,8 +16,9 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { usePoolActivity } = await import("./PoolActivity.tsx");
 
-type Reply = Readonly<{ status?: number; body: unknown; pending?: boolean }>;
-type Routes = Readonly<{ theses?: Reply; author?: Reply; eligibility?: Reply; holders?: Reply; post?: Reply }>;
+type Reply = Readonly<{ status?: number; body: unknown; after?: Promise<void> }>;
+/** Read on every request, so a test can change an answer. */
+type Routes = { theses?: Reply; author?: Reply; eligibility?: Reply; holders?: Reply; post?: Reply };
 
 const SALE = `0x${"5".repeat(64)}`;
 const NOT_SERVED: Reply = { status: 404, body: { error: { code: "not_found", message: "Not found" } } };
@@ -42,25 +45,29 @@ async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = fa
     requests.push(route ?? url.pathname);
     if (route === "post") bodies.push(JSON.parse(String(init?.body)));
     const reply = { holders: { body: HOLDERS }, ...routes }[route as keyof Routes] ?? NOT_SERVED;
-    if (reply.pending) return new Promise<Response>(() => {});
+    await reply.after;
     return Response.json(reply.body, { status: reply.status ?? 200 });
   });
   const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
-  const client = makeQueryClient();
+  // The app's retry policy, without its backoff.
+  const client = makeQueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
     container.remove();
   });
+  let signingOut = false;
   const render = (shown = true) => act(async () => root.render(
     <AppRouterContext value={router as never}>{withQueryClient(client,
-      <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} getAccessToken={async () => "token"}>
+      <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
         {shown ? <Theses sale={sale} /> : null}
       </SocialViewerProvider>)}</AppRouterContext>));
   await render();
-  return { container, client, requests, bodies, render, count: (route: string) => requests.filter((entry) => entry === route).length };
+  const signOut = () => { signingOut = true; return render(); };
+  return { container, client, requests, bodies, render, signOut, count: (route: string) => requests.filter((entry) => entry === route).length };
 }
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -100,7 +107,7 @@ test("while the routes answer 404 the tab is today's holder theses, with one qui
 });
 
 test("the first load shows today's loading panel and nothing else", async (t) => {
-  const pending = { body: null, pending: true };
+  const pending = { body: null, after: new Promise<void>(() => {}) };
   const today = await tab(t, { holders: pending }, { sale: true });
   const listed = await tab(t, { theses: pending }, { signedIn: true });
   assert.ok(listed.container.querySelector("[data-list-pending]"));
@@ -133,8 +140,15 @@ test("every row keeps a share cell, a value cell and a live line, whatever is mi
   ]);
   assert.deepEqual(stamps.map((stamp) => stamp.querySelector("[data-k]")?.getAttribute("data-k") ?? null), ["up", "up", "down", "down", null, null, "up", null]);
   assert.equal(container.querySelectorAll("[aria-haspopup=menu]").length, 0);
-  assert.match(text(container), /Volume keeps coming back/, "the theses on trades stay under it");
   assert.equal(text(container.querySelector("a[href*='signin'], a[href*='sign-in'], a")), "Sign in to post");
+});
+
+test("a dust stamp keeps its live line quiet", async (t) => {
+  const dust = thesisRow(1, "dust", { stamp: thesisStamp(1_050), live: { state: "added", change_pct: 9_999 } });
+  const { container } = await tab(t, { theses: { body: thesesPage([dust]) } });
+  await settled(container);
+  assert.match(text(rowsOf(container)[0]), /Added 9,999% since/);
+  assert.equal(rowsOf(container)[0]!.querySelector("[data-k=up]"), null);
 });
 
 test("an author's earlier theses load once opened, each with its own stamp", async (t) => {
@@ -163,15 +177,72 @@ test("a holder posts, and the thesis takes the top row with its stamp", async (t
   assert.equal(rowsOf(container).length, THESES.length + 1);
   assert.equal(container.querySelector("textarea")!.value, "");
   assert.equal(count("post"), 1);
+  await waitFor(() => count("theses") === 2, "the list read again");
 });
 
-test("a refused post keeps the draft and says why", async (t) => {
-  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds") }, post: { status: 429, body: { error: { code: "thesis_limit", message: "limit" } } } }, { signedIn: true });
+async function write(container: HTMLElement, words: string) {
   const field = await waitFor(() => container.querySelector("textarea"), "the box");
-  await act(async () => { setInputValue(field, "Fourth today."); field.dispatchEvent(testEvent("input")); });
+  await act(async () => { setInputValue(field, words); field.dispatchEvent(testEvent("input")); });
   await act(async () => button(container, "Post")!.click());
-  await waitFor(() => /You can post 3 theses on \$MANIFEST a day/.test(text(container.querySelector("form"))), "the reason");
-  assert.equal(container.querySelector("textarea")!.value, "Fourth today.");
+}
+
+const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
+const holding = (): Routes => ({ theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds") } });
+
+const POST_REFUSALS: readonly (readonly [string, string])[] = [
+  ["thesis_limit", "You can post 3 theses a day here."],
+  ["coin_busy", "Too many theses. Try again soon."],
+  ["not_found", "This coin no longer takes theses."],
+  ["position_syncing", "Your wallets are still syncing."],
+  ["not_eligible", "Only holders and past traders can post."],
+];
+for (const [code, copy] of POST_REFUSALS) {
+  test(`a post refused for ${code} keeps the draft and the box's two lines`, async (t) => {
+    const { container } = await tab(t, { ...holding(), post: refused(code) }, { signedIn: true });
+    await write(container, "Adding here.");
+    await waitFor(() => text(container.querySelector("form")).includes(copy), "the reason");
+    assert.equal(container.querySelector("textarea")!.value, "Adding here.");
+    // One sentence and the counter: a code line, or a sentence past 40 characters, would grow the box at 360px.
+    assert.equal(text(container.querySelector("form p > span")), copy);
+    assert.equal(container.querySelector(".err-code"), null);
+    assert.ok(copy.length <= 40);
+  });
+}
+
+test("an unexpected refusal still shows its code", async (t) => {
+  const { container } = await tab(t, { ...holding(), post: refused("blocked_term") }, { signedIn: true });
+  await write(container, "Adding here.");
+  await waitFor(() => container.querySelector(".err-code"), "the code");
+  assert.match(text(container.querySelector("form")), /a word that is not allowed.*Code: blocked_term/);
+});
+
+for (const [code, reason, copy] of [["not_eligible", "not_found_trade", /We couldn’t find a trade/], ["position_syncing", "syncing", /still syncing/]] as const) {
+  test(`${code} swaps the box for what stops them, and the draft comes back with it`, async (t) => {
+    const routes: Routes = { ...holding(), post: refused(code) };
+    const { container, client } = await tab(t, routes, { signedIn: true });
+    await waitFor(() => container.querySelector("textarea"), "the box");
+    routes.eligibility = { body: thesisEligibility(reason) };
+    await write(container, "Adding here.");
+    await waitFor(() => !container.querySelector("textarea") && copy.test(text(container.querySelector("p[role=status]"))), "what stops them");
+    routes.eligibility = { body: thesisEligibility("holds") };
+    await act(async () => client.refetchQueries({ queryKey: queryKeys.me.thesisEligibility("did:test", LISTED_COIN) }));
+    const field = await waitFor(() => container.querySelector("textarea"), "the box again");
+    assert.equal(field.value, "Adding here.");
+  });
+}
+
+test("a past trader sees the stamp their thesis will carry", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("traded") } }, { signedIn: true });
+  const form = await waitFor(() => container.querySelector("form"), "the box");
+  assert.equal(text(form.querySelector("p")), "Posting as No position · Traded before");
+});
+
+test("hidden amounts hide the position in the box", async (t) => {
+  const { container } = await tab(t, holding(), { signedIn: true });
+  const form = await waitFor(() => container.querySelector("form"), "the box");
+  assert.match(text(form), /1\.2%/);
+  await act(async () => { container.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
+  assert.equal(text(form.querySelector("p")), `Posting as Held ${HIDDEN_AMOUNT}`);
 });
 
 const REFUSALS: readonly (readonly [CoinThesisReason, RegExp, "link" | "note"])[] = [
@@ -179,6 +250,7 @@ const REFUSALS: readonly (readonly [CoinThesisReason, RegExp, "link" | "note"])[
   ["no_wallet", /Link a wallet to post/, "link"],
   ["syncing", /syncing/, "note"],
   ["not_found_trade", /We couldn’t find a trade of \$MANIFEST/, "note"],
+  ["unknown", /We couldn’t confirm your trades of \$MANIFEST yet/, "note"],
 ];
 for (const [reason, copy, kind] of REFUSALS) {
   test(`a viewer refused for ${reason} sees the ${kind} and no box`, async (t) => {
@@ -194,6 +266,92 @@ test("an eligibility read that isn't served leaves the list without a box", asyn
   await waitFor(() => count("eligibility") === 1 && !container.querySelector('[aria-label="Checking your position"]'), "the refused read");
   assert.equal(container.querySelector("textarea, form"), null);
   assert.equal(rowsOf(container).length, THESES.length);
+});
+
+test("an account still being set up is asked for a callsign", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() }, eligibility: refused("account_required") }, { signedIn: true });
+  const link = await waitFor(() => [...container.querySelectorAll("a")].find((entry) => text(entry) === "Pick a callsign to post"), "the link");
+  assert.ok(link);
+  assert.equal(container.querySelector("textarea"), null);
+});
+
+for (const [name, reply] of [["a 5xx", { status: 503, body: null }], ["a 5xx refusal", refused("unavailable", 503)]] as const) {
+  test(`${name} on eligibility keeps the box's place, then heals`, async (t) => {
+    const routes: Routes = { theses: { body: thesesPage() }, eligibility: reply };
+    const { container, client } = await tab(t, routes, { signedIn: true });
+    const queryKey = queryKeys.me.thesisEligibility("did:test", LISTED_COIN);
+    await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
+    assert.ok(container.querySelector('[aria-label="Checking your position"]'));
+    routes.eligibility = { body: thesisEligibility("holds") };
+    await act(async () => client.refetchQueries({ queryKey }));
+    await waitFor(() => container.querySelector("textarea"), "the box");
+  });
+}
+
+test("signing out keeps the box's place", async (t) => {
+  const { container, signOut } = await tab(t, holding(), { signedIn: true });
+  const form = await waitFor(() => container.querySelector("form"), "the box");
+  const box = form.className;
+  await signOut();
+  assert.equal(container.querySelector("form"), null);
+  assert.equal(container.firstElementChild?.className, box);
+});
+
+test("a list that fails with a 5xx leaves the holder theses in place until the next visit", async (t) => {
+  const today = await tab(t, {}, { sale: true });
+  await settled(today.container);
+  const routes: Routes = { theses: { status: 503, body: null } };
+  const { container, client, render } = await tab(t, routes, { signedIn: true });
+  const queryKey = queryKeys.home.coinTheses(LISTED_COIN);
+  await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
+  assert.equal(markup(container), markup(today.container));
+  routes.theses = { body: thesesPage() };
+  await act(async () => client.refetchQueries({ queryKey }));
+  assert.equal(client.getQueryState(queryKey)?.status, "success");
+  assert.equal(markup(container), markup(today.container), "nothing lands above what is being read");
+  await render(false);
+  await render();
+  assert.equal(rowsOf(container).length, THESES.length);
+});
+
+test("a list still failing is asked again on the next visit", async (t) => {
+  const routes: Routes = { theses: { status: 503, body: null } };
+  const { container, client, render } = await tab(t, routes);
+  await waitFor(() => client.getQueryState(queryKeys.home.coinTheses(LISTED_COIN))?.status === "error", "the failed read");
+  await render(false);
+  routes.theses = { body: thesesPage() };
+  await render();
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+});
+
+test("a slow list gives way to the holder theses, and stays out of their way", async (t) => {
+  const today = await tab(t, {}, { sale: true });
+  await settled(today.container);
+  let answer = () => {};
+  const { container, client } = await tab(t, { theses: { body: thesesPage(), after: new Promise((resolve) => { answer = resolve; }) } }, { signedIn: true });
+  assert.ok(container.querySelector("[data-list-pending]"));
+  await settled(container);
+  assert.equal(markup(container), markup(today.container));
+  await act(async () => answer());
+  await waitFor(() => client.getQueryState(queryKeys.home.coinTheses(LISTED_COIN))?.status === "success", "the late answer");
+  assert.equal(markup(container), markup(today.container));
+});
+
+test("holder theses under the list take its columns, rank behind the tap", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() } });
+  await settled(container);
+  const list = await waitFor(() => container.querySelector('[aria-label="Holder theses"]'), "the holder theses");
+  assert.deepEqual([...list.children].map((row) => text([...row.querySelectorAll("button")].find((entry) => /^Position now/.test(text(entry))))),
+    ["Position now: 1.2%$1.5K", "Position now: 0.08%$14"]);
+  assert.doesNotMatch(text(list), /Holder #|of supply/);
+});
+
+test("earlier theses that fail say so beside Retry", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() } });
+  await settled(container);
+  await act(async () => button(container, "2 earlier")!.click());
+  const note = await waitFor(() => [...container.querySelectorAll("[role=status]")].find((entry) => /Couldn’t load earlier theses/.test(text(entry))), "the reason");
+  assert.equal(text(note.querySelector("button")), "Retry");
 });
 
 test("no theses at all is one sentence under the box", async (t) => {

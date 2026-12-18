@@ -34,23 +34,27 @@ export function PositionFigures({ figures, inline = false }: Readonly<{
 /**
  * The frozen position a thesis was posted from, on the thesis's right edge: the size, then what
  * became of it. Both lines always hold their height, so rows line up without a price or a live
- * line. A press shows `facts`: the amount, the price and when it was read.
+ * line. A press shows `facts`: the amount, the price and when it was read. `label` says which
+ * position it is when it isn't the frozen one (a holder's, now).
  */
-export function PositionStamp({ figures, live, facts }: Readonly<{
+export function PositionStamp({ label = "Position when posted", figures, live, facts }: Readonly<{
+  label?: string;
   figures: StampFigures;
   live: StampLive | null;
   facts: readonly Readonly<{ label: string; value: ReactNode }>[];
 }>) {
+  // A dust position stays quiet whole: its live line is no louder than its size.
+  const tone = "muted" in figures && figures.muted ? undefined : live?.tone;
   return (
     <KitPopover>
       <KitPopoverTrigger className={styles.stamp}>
-        <span className="sr-only">Position when posted: </span>
+        <span className="sr-only">{label}: </span>
         <PositionFigures figures={figures} />
-        <span className={styles.live} data-k={live?.tone}>{live?.text}</span>
+        <span className={styles.live} data-k={tone}>{live?.text}</span>
       </KitPopoverTrigger>
-      <KitPopoverNote side="bottom" label="Position when posted">
+      <KitPopoverNote side="bottom" label={label}>
         <dl className={styles.facts}>
-          {facts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd className="num">{value}</dd></div>)}
+          {facts.map(({ label: fact, value }) => <div key={fact}><dt>{fact}</dt><dd className="num">{value}</dd></div>)}
         </dl>
       </KitPopoverNote>
     </KitPopover>

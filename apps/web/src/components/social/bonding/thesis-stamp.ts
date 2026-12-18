@@ -1,6 +1,7 @@
 import { COIN_THESIS_REFUSAL_COPY, type CoinThesis, type CoinThesisLive, type CoinThesisRefusal, type CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { exactAtoms, exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { shortDollars } from "@blast/core/lib/format.ts";
+import { servedUsd, shortDollars } from "@blast/core/lib/format.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import { compactBalance, holderShare } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { StampFigures, StampLive } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
@@ -9,11 +10,12 @@ const ZERO = BigInt(0);
 const BPS = BigInt(10_000);
 const DUST = "<0.01%";
 
-/** The share of supply from exact basis points, as the holders list reads it; a holding under one reads `<0.01%`. */
+/** A share of supply as the holders list reads it; a holding under a basis point reads `<0.01%`. */
+const shareOf = (bps: number | null) => (bps === 0 ? DUST : holderShare({ share_bps: bps }));
+
 function stampShare(balance: bigint, supply: string | null): string | null {
   if (supply === null || BigInt(supply) === ZERO) return null;
-  const bps = Number((balance * BPS) / BigInt(supply));
-  return bps === 0 ? DUST : holderShare({ share_bps: bps });
+  return shareOf(Number((balance * BPS) / BigInt(supply)));
 }
 
 /** The size the thesis was posted from: share of supply and value, or words when there are neither. */
@@ -24,6 +26,12 @@ export function stampFigures(stamp: CoinThesisStamp): StampFigures {
   const worth = marketCapRate(stamp.price_usd, balance, stamp.decimals);
   if (share === null && worth === null) return { words: `${stampAmount(stamp)} held` };
   return { share, value: worth && shortDollars(Number(worth)), muted: share === DUST };
+}
+
+/** What a holder has now, in the stamp's own columns. */
+export function holderFigures(holder: Pick<HomeHolderPosition, "share_bps" | "value_usd" | "balance">): StampFigures {
+  const share = shareOf(holder.share_bps);
+  return { share, value: holder.value_usd === null ? null : shortDollars(servedUsd(holder.value_usd, holder.balance)), muted: share === DUST };
 }
 
 /** The tokens held when posting, as the holders list reads a balance: `12.4M`. */
@@ -54,9 +62,19 @@ export function refusalCopy(reason: CoinThesisRefusal, symbol: string): string {
 
 /**
  * The list with the theses this viewer posted on this visit, until the cached page (10 s) carries them: the
- * newest first, taking their earlier thesis's row and counting it.
+ * newest first, taking their earlier thesis's row and counting it. Each author keeps one row, their newest, as an
+ * author who posts between two pages is served on both.
  */
 export function withPosted(theses: readonly CoinThesis[], posted: readonly CoinThesis[]): readonly CoinThesis[] {
+  return onePerAuthor(mergePosted(theses, posted));
+}
+
+function onePerAuthor(theses: readonly CoinThesis[]): readonly CoinThesis[] {
+  const seen = new Set<string>();
+  return theses.filter(({ author }) => !seen.has(author.callsign) && seen.add(author.callsign));
+}
+
+function mergePosted(theses: readonly CoinThesis[], posted: readonly CoinThesis[]): readonly CoinThesis[] {
   const missing = posted.filter((thesis) => !theses.some((row) => row.thesis_id === thesis.thesis_id));
   const newest = missing[0];
   if (!newest) return theses;

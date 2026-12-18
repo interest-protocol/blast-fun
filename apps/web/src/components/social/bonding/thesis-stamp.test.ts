@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { COIN_THESIS_REASONS, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
 import { thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
+import { holderFigures, refusalCopy, stampAmount, stampFigures, stampLive, withPosted } from "./thesis-stamp.ts";
 
 test("a stamp reads its share of supply and its value from atoms, exactly", () => {
   assert.deepEqual(stampFigures(thesisStamp(12_400_000)), { share: "1.2%", value: "$4.3K", muted: false });
@@ -51,8 +51,22 @@ test("a posted thesis takes its author's row until the page carries it", () => {
   assert.deepEqual(ids(withPosted([mika, other], [second, first])), [[12, 4], [2, 0]]);
   assert.deepEqual(ids(withPosted([other], [first])), [[11, 0], [2, 0]]);
   const served = [{ ...first, earlier_count: 3 }, other];
-  assert.equal(withPosted(served, [first]), served, "the page has it");
+  assert.deepEqual(withPosted(served, [first]), served, "the page has it");
   assert.deepEqual(ids(withPosted(served, [second, first])), [[12, 4], [2, 0]]);
   const later = [thesisRow(13, "mika", { hoursAgo: 0 })];
-  assert.equal(withPosted(later, [first]), later, "a later thesis from another tab stays");
+  assert.deepEqual(withPosted(later, [first]), later, "a later thesis from another tab stays");
+});
+
+test("an author served on two pages keeps only their newest row", () => {
+  const newest = thesisRow(3, "mika", { hoursAgo: 1 });
+  const other = thesisRow(2, "dizzy", { hoursAgo: 6 });
+  assert.deepEqual(withPosted([newest, other, thesisRow(1, "mika", { hoursAgo: 9 })], []), [newest, other]);
+  const posted = thesisRow(9, "mika", { hoursAgo: 0 });
+  assert.deepEqual(withPosted([newest, other, thesisRow(1, "mika", { hoursAgo: 9 })], [posted]).map((row) => row.thesis_id), [posted.thesis_id, other.thesis_id]);
+});
+
+test("a holder's position reads in the stamp's columns", () => {
+  assert.deepEqual(holderFigures({ share_bps: 8, value_usd: "14.30", balance: "1" }), { share: "0.08%", value: "$14", muted: false });
+  assert.deepEqual(holderFigures({ share_bps: 0, value_usd: "0.00", balance: "1" }), { share: "<0.01%", value: "<$0.01", muted: true });
+  assert.deepEqual(holderFigures({ share_bps: null, value_usd: null, balance: "1" }), { share: null, value: null, muted: false });
 });

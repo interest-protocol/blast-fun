@@ -177,6 +177,8 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
+  /* No well on a stamped row, so its last line starts with the words. */
+  .stampedRow .tail { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */

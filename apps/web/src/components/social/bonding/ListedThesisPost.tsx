@@ -18,9 +18,8 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { WHY_TEXT_MESSAGES, addWhyFailureMessage } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
-import { QueryRefusal, recheckFailed } from "#web/lib/query/client.ts";
+import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -36,12 +35,12 @@ type Props = Readonly<{ coinType: string; symbol: string; onPosted: (thesis: Coi
 
 /**
  * A listed coin's thesis box, mounted only once its theses have loaded. A visitor gets the sign-in action; a signed-in
- * viewer the box with the position their thesis will carry, or what stops them. Nothing when that can't be read.
+ * viewer the box with the position their thesis will carry, or what stops them. Nothing when the server won't say.
  */
 export function ListedThesisPost(props: Props) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
-  if (viewer.signingOut) return null;
+  if (viewer.signingOut) return <div className={styles.box} />;
   if (gate.sessionPending) return <BoxSkeleton />;
   if (!viewer.signedIn) return <div className={styles.box}><KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Sign in to post</KitButtonLink></div>;
   return <SignedInBox key={viewer.sessionIdentity} {...props} />;
@@ -58,13 +57,14 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
     queryKey: eligibilityKey,
     queryFn: ({ signal }) => fetchThesisEligibility(getAccessToken, coinType, signal),
     staleTime: ELIGIBILITY_MS,
-    retryOnMount: false,
+    retryOnMount: (query) => healsByItself(query.state.error),
     refetchInterval: (query) => query.state.data?.reason === "syncing" ? pollInterval(ELIGIBILITY_MS, query) : recheckFailed(query),
   }, client);
   if (eligibility.isPending) return <BoxSkeleton />;
   const refusal = refusalOf(eligibility.data, eligibility.error);
   if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
-  if (!eligibility.data?.stamp) return null;
+  // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
+  if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <BoxSkeleton /> : null;
   return (
     <Composer coinType={coinType} stamp={eligibility.data.stamp} symbol={symbol} text={text} onText={setText}
       post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
@@ -120,7 +120,7 @@ function Composer({ coinType, stamp, symbol, text, onText, post, onPosted, onRef
     const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
     if (result.status === "ok") return onPosted(result.body);
     if (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing")) onRefused();
-    setFailure(postFailureMessage(result, symbol));
+    setFailure(postFailureMessage(result));
   }
 
   return (
@@ -164,21 +164,16 @@ function BoxSkeleton() {
   );
 }
 
-/** The words for a refused or failed post, from its code: this route's own, then the ones every thesis shares. */
-function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>, symbol: string): string {
-  if (result.status !== "refused") return addWhyFailureMessage(result);
-  switch (result.code) {
-    case "position_syncing":
-      return diagnosticMessage(`${refusalCopy("syncing", symbol)}.`, result);
-    case "not_eligible":
-      return diagnosticMessage(`Only holders and past traders of $${symbol} can post.`, result);
-    case "thesis_limit":
-      return diagnosticMessage(`You can post ${COIN_THESES_PER_ACCOUNT_DAY} theses on $${symbol} a day.`, result);
-    case "coin_busy":
-      return diagnosticMessage(`$${symbol} is getting a lot of theses. Try again shortly.`, result);
-    case "not_found":
-      return diagnosticMessage(`$${symbol} no longer takes theses.`, result);
-    default:
-      return addWhyFailureMessage(result);
-  }
+/** The refusals a viewer can meet here, each short enough for one line beside the counter on a 360px phone. */
+const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
+  ["position_syncing", "Your wallets are still syncing."],
+  ["not_eligible", "Only holders and past traders can post."],
+  ["thesis_limit", `You can post ${COIN_THESES_PER_ACCOUNT_DAY} theses a day here.`],
+  ["coin_busy", "Too many theses. Try again soon."],
+  ["not_found", "This coin no longer takes theses."],
+]);
+
+/** The words for a refused or failed post: this route's own, then the ones every thesis shares, with their code. */
+function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
+  return (result.status === "refused" ? POST_REFUSALS.get(result.code) : undefined) ?? addWhyFailureMessage(result);
 }
