@@ -495,7 +495,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
         </Card>
 
         <Card fold={tradingFold} id="trading" title="Curve trading fees" value={`${creatorGets} ${pct(10_000 - rules.protocol_fee_share_bps)}`}>
-          <p className={cx("cr-detail")}>Fee {pct(rules.quote_fee_bps)} of {unit} + {pct(rules.meme_fee_bps)} of {draft.symbol || "the token"} · Blast {pct(rules.protocol_fee_share_bps)} · Collect in Portfolio → Rewards</p>
+          <p className={cx("cr-detail")}>Fee {pct(rules.quote_fee_bps)} of {unit} + {pct(rules.meme_fee_bps)} of {draft.symbol || "the token"} · Blast {pct(rules.protocol_fee_share_bps)} · Claim on the Claims page</p>
         </Card>
 
         <TokenSplit form={form} />
@@ -513,7 +513,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
           <CreatorRecipientField form={form} xAvailable={creatorXAvailable} />
           <SplitSummary bps={feeTotal} parts={[[draft.creator_fee_bps, you!, creator], [draft.holders_fee_bps, holders!, "Holders"], [draft.auto_lp_fee_bps, autoLp!, "Auto-LP"], [draft.burn_fee_bps, burn!, "Buyback & burn"], [sumBps(draft.fee_recipients), feeRecipients!, "Recipients"]]} />
           <div className={clsx(cx("cr-tiles"), lcx("lc-tiles4"))}>
-            <Tile color={you!} label={creator} sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label={creatorRecipient ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
+            <Tile color={you!} label={creator} sub="Claim on the Claims page" value={<Field className="cr-pct" form={form} label={creatorRecipient ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={holders!} label="Holders" sub="Daily rewards to holders" value={<Field className="cr-pct" form={form} label="Holders' share of pool fees" path="holders_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={autoLp!} label="Auto-LP" sub="Added back to the pool" value={<Field className="cr-pct" form={form} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={burn!} label="Buyback & burn" sub={`${draft.symbol || "Token"} fees burned; ${unit} fees buy ${draft.symbol || "it"} back to burn`} value={<Field className="cr-pct" form={form} label="Buyback and burn share of pool fees" path="burn_fee_bps" size="md" suf="%" type="pct" />} />

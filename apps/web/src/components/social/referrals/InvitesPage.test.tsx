@@ -138,6 +138,9 @@ test("Invites shares the owner’s referral link and loads people and receipts i
 
   await act(async () => root.render(render(false, true)));
   assert.ok(container.querySelector('[aria-label="Loading referral payments"]'));
+  // Both lists wait as their own rows: three month cards and three people, no read until the session answers.
+  assert.equal(container.querySelectorAll('[aria-label="Loading referral payments"] > .card').length, 3);
+  assert.equal(container.querySelectorAll('[aria-label="Loading people you invited"] > [aria-hidden="true"]').length, 3);
   assert.equal(reads.length, 0);
   await act(async () => root.render(render(true)));
   await act(async () => settleQueries(client));

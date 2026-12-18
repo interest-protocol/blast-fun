@@ -4,7 +4,7 @@ import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsL
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ContinueSetup } from "#web/components/social/SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { ClaimRowsSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts";
 import { CreatorEarnings } from "#web/components/social/creator-earnings/CreatorEarnings.tsx";
@@ -127,7 +127,7 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
     {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
     {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
     {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Locked allocations unlock below.</EmptyState> : null}
-    {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
+    {known ? null : <PendingHoldings classes={listClasses} compact={phone} failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
   </ClaimsSection>;
 }
 
@@ -142,8 +142,8 @@ function ClaimsAllocations({ data, nowMs, claims }: Readonly<{ data: ClaimsViewD
   </ClaimsSection>;
 }
 
-function PendingHoldings({ failed, message, retry }: Readonly<{ failed: boolean; message?: string; retry?: () => void }>) {
+function PendingHoldings({ classes, compact, failed, message, retry }: Readonly<{ classes: Readonly<{ list?: string; row?: string }>; compact: boolean; failed: boolean; message?: string; retry?: () => void }>) {
   return failed ? (
     <ClaimsLoadError message={message} retry={retry} title="Your holdings could not load" />
-  ) : <PendingPanel label="Loading your holdings" />;
+  ) : <ClaimRowsSkeleton classes={classes} compact={compact} />;
 }

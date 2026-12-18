@@ -40,14 +40,22 @@
 .figures dd {
   margin: 0;
   min-width: 0;
+  /* One line height for every figure, so the larger Unclaimed shares Earned's and Claimed's baseline. */
+  line-height: 1.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 
+/* Each column's amounts end on one edge, so 14,450 and 2,410,000 compare digit for digit. */
+.figures dt,
+.figures dd {
+  text-align: end;
+}
+
 .figures dd :global(.num) {
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .figures > [data-figure="outstanding"] dd {
@@ -58,18 +66,7 @@
 
 /* Claim keeps its column whether or not there is one, so rows with and without it line up. */
 .feeClaim {
-  position: relative;
   min-width: 0;
-}
-
-/* "1 of 2" hangs under Claim without growing the cell, so Claim stays put when it appears. */
-.feeClaim small {
-  position: absolute;
-  inset: 100% 0 auto;
-  margin-block-start: 0.125rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-align: center;
 }
 
 /* The sub line is one line whatever its length, so rows keep one height with or without a wallet tag. */
@@ -80,7 +77,7 @@
 }
 
 /* Earned and Claimed are always in view on wide screens: the label is plain text there, the toggle is for phones. */
-.more {
+.figures .more {
   display: none;
 }
 
@@ -101,14 +98,9 @@
     align-items: start;
   }
 
-  /* Claim holds the top right; "1 of 2" sits under it in the flow so it never covers the amounts. */
+  /* Claim holds the top right, level with the coin's name. */
   .feeClaim {
     align-self: start;
-  }
-
-  .feeClaim small {
-    position: static;
-    display: block;
   }
 
   .figures > [data-figure="outstanding"] {
@@ -129,7 +121,11 @@
     display: none;
   }
 
-  .more {
+  .figures dt {
+    text-align: start;
+  }
+
+  .figures .more {
     display: inline-flex;
     margin-inline-start: -0.5rem;
     color: var(--muted);
@@ -141,8 +137,15 @@
     word-break: normal;
   }
 
-  .more > svg {
+  .more > [data-ui-chevron] {
     margin-inline-start: 0.25rem;
+  }
+
+  /* Every phone row keeps one rhythm: the name is one line, so a long name never pushes Unclaimed down. */
+  .fee > a b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Figures and "All claimed" share the right edge with Claim. */

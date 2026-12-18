@@ -2423,6 +2423,7 @@ One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of
 | `presales-no-created` | No created presales | both |
 | `presales-reads-error` | Presale reads error | both |
 | `presales-reads-loading` | Presale reads loading | both |
+| `presale-claims-loading` | Presale claims loading | both |
 
 ### ProfileBoard
 

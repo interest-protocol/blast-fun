@@ -314,7 +314,6 @@ function standardClaimButtonText(view: ClaimView, label: string, kind?: ClaimKin
   if (label.startsWith("Claim ") && (kind === "claim_tokens" || kind === "claim_vesting") && (view.state === "claiming" || view.state === "done")) {
     return label.replace(/^Claim /, view.state === "done" ? "Claimed " : "Claiming ");
   }
-  if (kind === "collect_fees") return view.state === "done" ? "Collected" : view.state === "claiming" ? "Collecting fees" : label;
   return view.state === "done" ? "Claimed" : view.state === "claiming" ? CLAIMING : label;
 }
 

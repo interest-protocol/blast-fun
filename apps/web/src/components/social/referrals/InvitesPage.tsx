@@ -13,7 +13,6 @@ import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/Diagnos
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -46,12 +45,9 @@ export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean 
         </section>
         <section>
           <h2 className={styles.heading}>Payments</h2>
-          <PendingPanel framed label="Loading referral payments" />
+          <MonthlyReferrals months={null} />
         </section>
-        <section aria-hidden="true">
-          <h2 className={styles.heading}>People you invited</h2>
-          <PendingPanel framed label="Loading people you invited" />
-        </section>
+        <InviteesList callsign={null} getAccessToken={noToken} />
       </div>
     );
   } else if (!signedIn) {
@@ -211,5 +207,5 @@ function ReferralStatementView({ callsign, getAccessToken }: Readonly<{
     );
   }
   if (summary.data) return <MonthlyReferrals months={summary.data.months} />;
-  return <PendingPanel framed label="Loading referral payments" />;
+  return <MonthlyReferrals months={null} />;
 }
