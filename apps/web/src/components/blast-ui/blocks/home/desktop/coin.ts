@@ -82,6 +82,8 @@ export type QuickBuySetting = Readonly<{
   coin: PayCoin;
   /** False when the wallet holds less than the amount. */
   enough: boolean;
+  /** True when the wallet is short of `coin` but the buy may still pay from another wallet coin. */
+  routes?: boolean;
   /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
   held?: string | null;
   /** True when a press signs a trade, so it waits for the signing wallet; a presale join opens its sheet and never waits. */
@@ -107,6 +109,7 @@ export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
   if (!setting.amount) return "Quick buy: set an amount first";
   const amount = `${setting.amount} ${setting.coin}`;
   if (setting.enough) return `Quick buy ${amount} of ${name}`;
+  if (setting.routes) return `Quick buy ${amount} of ${name}, paid with another coin${setting.held ? `. You have ${setting.held} ${setting.coin}` : ""}`;
   return setting.held
     ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}`
     : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
@@ -121,11 +124,11 @@ export const QUICK_BUY_SHIFT_HINT = "Shift-click to set the amount";
  * amount, so the tip says join, and Shift does the same, so it has no Shift line. `shift` adds that
  * line where a Shift press opens the buy dialog.
  */
-export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough" | "signs">, shift: boolean): QuickBuyTip {
+export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough" | "routes" | "signs">, shift: boolean): QuickBuyTip {
   if (!setting.signs) return { say: presaleQuickBuyText(setting) };
   if (!setting.amount) return { say: "Set an amount to buy in one tap" };
   const amount = `${setting.amount} ${setting.coin}`;
-  const say = setting.enough ? `Buy ${amount} in one tap` : `Top up ${setting.coin} to buy ${amount}`;
+  const say = setting.enough ? `Buy ${amount} in one tap` : setting.routes ? `Buy ${amount} in one tap, paid with another coin` : `Top up ${setting.coin} to buy ${amount}`;
   return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }
 
