@@ -7,7 +7,7 @@ import "d3-transition";
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { flushSync } from "react-dom";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue, countWords, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
@@ -516,15 +516,16 @@ function EvidenceItem({ row, units, links, names, dev, on }: Readonly<{
   const first = row.links.reduce((pick, each) => ((each.first.timestampMs ?? Infinity) < (pick.first.timestampMs ?? Infinity) ? each : pick), link);
   const count = row.links.reduce((sum, each) => sum + each.count, 0);
   const both = row.links.length > 1;
-  const moved = both ? row.links.map((each) => {
+  const moved = both ? row.links.flatMap((each) => {
     const words = coinWords(each.amount, each.coinType, units, links);
-    return words.priced ?? words.ticker;
-  }).filter(Boolean) : [];
+    const text = words.priced ?? words.ticker;
+    return text ? [{ key: `${each.from}:${each.coinType}`, text }] : [];
+  }) : [];
   return <li data-on={on ? "" : undefined}>
     <span>
       <WalletName address={link.from} names={names} dev={dev} />
       {both
-        ? <> and <WalletName address={link.to} names={names} dev={dev} /> sent each other {moved.length > 0 ? moved.map((each, index) => <span key={index}>{index > 0 ? " + " : null}{each}</span>) : "coins"}</>
+        ? <> and <WalletName address={link.to} names={names} dev={dev} /> sent each other {moved.length > 0 ? moved.map((each, index) => <span key={each.key}>{index > 0 ? " + " : null}{each.text}</span>) : "coins"}</>
         : <> {linkWords(link, units, links)} <WalletName address={link.to} names={names} dev={dev} /></>}
       {count > 1 && link.kind !== "funded" ? <span className={styles.count}> · {countWords(count, "time", "times")}</span> : null}
     </span>
@@ -719,13 +720,30 @@ function LegItem({ leg, units, links, names, dev }: Readonly<{
   </li>;
 }
 
+// A module constant: the React Compiler does not take bigint literals inside components.
+const NO_AMOUNT = 0n;
+
+/** One wallet in a weaker tie: its name, a Bundled tag and its share. */
+function TieMember({ member, holder, names, dev }: Readonly<{
+  member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
+}>) {
+  const bundled = holder !== undefined && holder.bundled;
+  const share = holder === undefined ? NO_AMOUNT : holder.shareBps;
+  return <li>
+    <WalletName address={member} names={names} dev={dev} copy />
+    <span className={styles.badgeSlot}>{bundled ? <span className={styles.badge}>Bundled</span> : null}</span>
+    <span className={styles.share}>{bpsPercent(share)}</span>
+  </li>;
+}
+
 /** A weaker tie: what ties them (never one owner), its wallets and the transfers behind it. */
 function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Readonly<{
   links: CoinLinks; group: MediumGroup; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
   focusBack: boolean; onBack: () => void;
 }>) {
-  const holders = new Map(links.holders.map((holder) => [holder.address, { holder }]));
-  const moved = group.coinType === null ? null : coinWords(0n, group.coinType, units, links).ticker;
+  const holders = new Map<string, LinkedHolder>();
+  for (const holder of links.holders) holders.set(holder.address, holder);
+  const moved = group.coinType === null ? null : coinWords(NO_AMOUNT, group.coinType, units, links).ticker;
   return <div className={styles.detail}>
     <BackButton label="Weaker ties" focus={focusBack} onBack={onBack} />
     <div className={styles.detailHead}>
@@ -736,16 +754,12 @@ function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Re
       <div><dt>Holds</dt><dd>{bpsPercent(group.shareBps)}</dd></div>
     </dl>
     <ul className={styles.members} aria-label="Wallets">
-      {group.members.map((member) => <li key={member}>
-        <WalletName address={member} names={names} dev={dev} copy />
-        <span className={styles.badgeSlot}>{holders.get(member)?.holder.bundled ? <span className={styles.badge}>Bundled</span> : null}</span>
-        <span className={styles.share}>{bpsPercent(holders.get(member)?.holder.shareBps ?? 0n)}</span>
-      </li>)}
+      {group.members.map((member) => <TieMember key={member} member={member} holder={holders.get(member)} names={names} dev={dev} />)}
     </ul>
     {group.proofs.length > 0 ? <section className={styles.part} aria-label="Transfers">
       <h4 className={styles.partHead}>{group.proofs.length >= 10 ? "Examples" : "Transfers"}</h4>
       <ul className={styles.evidence}>
-        {group.proofs.map((leg, index) => <LegItem key={`${leg.checkpoint}:${leg.txSlot ?? leg.digest}:${index}`} leg={leg} units={units} links={links} names={names} dev={dev} />)}
+        {group.proofs.map((leg) => <LegItem key={`${leg.checkpoint}:${leg.txSlot ?? leg.digest}:${leg.from}:${leg.to}:${leg.coinType}:${leg.amount}`} leg={leg} units={units} links={links} names={names} dev={dev} />)}
       </ul>
     </section> : null}
   </div>;
@@ -992,6 +1006,76 @@ const NOTE = (links: CoinLinks, weaker = false) => links.balanceHistory === "non
     ? `Possibly related, not proof. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
     : `Possibly one owner, not proof. From transfers and gas payments among the top ${links.holders.length} holders.`;
 
+/**
+ * What the side shows and how it returns: the open group, tie or wallet, found again in each refresh,
+ * the list tab, and the row that takes focus back. Kept apart so the view stays a layout.
+ */
+/** What the side has open, found again in each refresh, and which list and note it shows. */
+function opened(selection: LinkedSelection, shown: CoinLinks, placed: Placed, pickedList: ListTab | null) {
+  // Cluster ids are per answer, so an open group is held by one of its wallets.
+  const anchor = selection?.kind === "cluster" ? selection.anchor : null;
+  const address = selection?.kind === "wallet" ? selection.address : null;
+  // A weaker tie is held by its relation, wallet and members; a refresh that changes them closes it.
+  const openMedium = selection?.kind === "medium" ? sortedMedium(shown).find((group) => mediumKey(group) === selection.key) ?? null : null;
+  const listTab: ListTab = pickedList ?? (shown.clusters.length === 0 ? "weaker" : "groups");
+  const openCluster = anchor === null ? null : shown.clusters.find((cluster) => cluster.members.includes(anchor)) ?? null;
+  // A wallet that a refresh shrank to dust has no bubble any more: its detail closes with it.
+  const openWallet = address === null || !placed.nodes.some((node) => node.address === address) ? null
+    : shown.holders.find((holder) => holder.address === address) ?? null;
+  const nothingOpen = openCluster === null && openMedium === null && openWallet === null;
+  const empty = nothingOpen && shown.clusters.length === 0 && shown.mediumGroups.length === 0;
+  // The note follows what the side shows: a tie, or the ties list (a stale selection falls back to the list).
+  const weakerShown = openMedium !== null
+    || (nothingOpen && shown.mediumGroups.length > 0 && (shown.clusters.length === 0 || listTab === "weaker"));
+  return { anchor, openCluster, openMedium, openWallet, listTab, empty, weakerShown };
+}
+
+/** Scrolls the side into view only where it sits under the map (phones); beside it, the page stays put. */
+function revealSide(side: HTMLDivElement | null, mapColumn: HTMLDivElement | null) {
+  if (side === null) return;
+  const below = side.getBoundingClientRect().top >= (mapColumn?.getBoundingClientRect().bottom ?? Infinity) - 1;
+  if (below) side.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/** The side's selection and how it returns: the list tab and the row that takes focus back. */
+function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HTMLDivElement | null>, mapColumn: RefObject<HTMLDivElement | null>) {
+  const [selection, setSelection] = useState<LinkedSelection>(null);
+  const [pickedList, setListTab] = useState<ListTab | null>(null);
+  const [allTies, setAllTies] = useState(false);
+  const [returnTie, setReturnTie] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
+  const [focusBack, setFocusBack] = useState(false);
+  const open = opened(selection, shown, placed, pickedList);
+  const choose = (next: LinkedSelection) => {
+    // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
+    flushSync(() => {
+      setFocusBack(side.current?.contains(document.activeElement) ?? false);
+      setSelection(next);
+    });
+    if (next !== null) revealSide(side.current, mapColumn.current);
+  };
+  const back = () => {
+    setReturnTo(open.anchor);
+    // Back from a tie lands on the ties, at its row, wherever it was opened from.
+    const tie = selection?.kind === "medium" ? selection.key : null;
+    setReturnTie(tie);
+    if (tie !== null) {
+      setListTab("weaker");
+      // A tie opened from a wallet may sit past the first eight: show them all so its row can take focus.
+      if (sortedMedium(shown).findIndex((group) => mediumKey(group) === tie) >= MEDIUM_SHOWN) setAllTies(true);
+    }
+    setSelection(null);
+  };
+  const onListTab = (tab: ListTab) => {
+    // A tab switch is the reader's own move: the rows it mounts must not pull focus back to a closed detail.
+    setReturnTo(null);
+    setReturnTie(null);
+    setListTab(tab);
+  };
+  return { ...open, selection, onListTab, allTies, setAllTies, returnTo, returnTie, focusBack, choose, back };
+}
+
 /** The whole view: headline, map and groups. */
 export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null }: Readonly<{
   links: CoinLinks; units: LinkedUnits; updatedAt?: number | null;
@@ -1002,51 +1086,10 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 }>) {
   const { view: { shown, fresh, placed }, onBusy } = useLinkedView(links);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
-  // Cluster ids are per answer, so an open group is held by one of its wallets and found again in each refresh.
-  const [selection, setSelection] = useState<LinkedSelection>(null);
-  const anchor = selection?.kind === "cluster" ? selection.anchor : null;
-  const address = selection?.kind === "wallet" ? selection.address : null;
-  // A weaker tie is held by its relation, wallet and members; a refresh that changes them closes it.
-  const openMedium = selection?.kind === "medium" ? sortedMedium(shown).find((group) => mediumKey(group) === selection.key) ?? null : null;
-  const [pickedList, setListTab] = useState<ListTab | null>(null);
-  const [allTies, setAllTies] = useState(false);
-  const [returnTie, setReturnTie] = useState<string | null>(null);
-  const listTab: ListTab = pickedList ?? (shown.clusters.length === 0 ? "weaker" : "groups");
-  const openCluster = anchor === null ? null : shown.clusters.find((cluster) => cluster.members.includes(anchor)) ?? null;
-  // A wallet that a refresh shrank to dust has no bubble any more: its detail closes with it.
-  const openWallet = address === null || !placed.nodes.some((node) => node.address === address) ? null
-    : shown.holders.find((holder) => holder.address === address) ?? null;
   const side = useRef<HTMLDivElement>(null);
   const mapColumn = useRef<HTMLDivElement>(null);
-  // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
-  const [focusBack, setFocusBack] = useState(false);
-  const choose = (next: LinkedSelection) => {
-    // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
-    flushSync(() => {
-      setFocusBack(side.current?.contains(document.activeElement) ?? false);
-      setSelection(next);
-    });
-    if (next === null) return;
-    // Only where the side sits under the map (phones); beside it, the page stays put.
-    const below = (side.current?.getBoundingClientRect().top ?? 0) >= (mapColumn.current?.getBoundingClientRect().bottom ?? Infinity) - 1;
-    if (below) side.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-  };
-  const empty = openCluster === null && openMedium === null && openWallet === null && shown.clusters.length === 0 && shown.mediumGroups.length === 0;
-  const [returnTo, setReturnTo] = useState<string | null>(null);
-  const back = () => {
-    setReturnTo(anchor);
-    // Back from a tie lands on the ties, at its row, wherever it was opened from.
-    if (selection?.kind === "medium") {
-      setListTab("weaker");
-      setReturnTie(selection.key);
-      // A tie opened from a wallet may sit past the first eight: show them all so its row can take focus.
-      if (sortedMedium(shown).findIndex((group) => mediumKey(group) === selection.key) >= MEDIUM_SHOWN) setAllTies(true);
-    } else setReturnTie(null);
-    setSelection(null);
-  };
-  // The note follows what the side shows: a tie, or the ties list (a stale selection falls back to the list).
-  const weakerShown = openMedium !== null
-    || (openCluster === null && openWallet === null && shown.mediumGroups.length > 0 && (shown.clusters.length === 0 || listTab === "weaker"));
+  const { selection, openCluster, openMedium, openWallet, listTab, onListTab, allTies, setAllTies, returnTo, returnTie,
+    focusBack, choose, back, empty, weakerShown } = useLinkedSelection(shown, placed, side, mapColumn);
 
   return <div className={styles.frame}><div className={styles.view}>
     <Headline links={shown} updatedAt={updatedAt} />
@@ -1058,12 +1101,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     </div>
     <div ref={side} className={styles.side} data-empty={empty ? "" : undefined}>
       <SidePanel links={shown} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}
-        openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={(tab) => {
-          // A tab switch is the reader's own move: the rows it mounts must not pull focus back to a closed detail.
-          setReturnTo(null);
-          setReturnTie(null);
-          setListTab(tab);
-        }}
+        openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={onListTab}
         allTies={allTies} onAllTies={() => setAllTies(true)}
         onSelect={choose} onBack={back} />
       {empty ? null : <p className={styles.note}>{NOTE(shown, weakerShown)}</p>}
