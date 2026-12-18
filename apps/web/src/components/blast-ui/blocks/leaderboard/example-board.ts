@@ -1,6 +1,7 @@
 import type {
   SmartMoneyFill,
   SmartMoneyPage,
+  SmartMoneyScore,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type {
   HomeTrader,
@@ -64,6 +65,70 @@ export const loss: SmartMoneyFill = {
   profitUsd: "-30.30",
   returnPct: "-15.15",
 };
+
+// An account's read names no wallet: each shared wallet's score and every
+// sale carry the account's callsign and a null address.
+export const accountScore: SmartMoneyScore = {
+  wallet: null,
+  callsign: "mira",
+  avatarUrl: null,
+  smart: true,
+  realizedUsd: "654.22",
+  buys: 3,
+  sells: 2,
+  wins: 1,
+  losses: 1,
+};
+export const accountSale: SmartMoneyFill = {
+  ...sale,
+  wallet: null,
+  callsign: "mira",
+};
+export const accountLoss: SmartMoneyFill = {
+  ...loss,
+  wallet: null,
+  callsign: "mira",
+};
+/** One page of an account's wins or losses, from two shared wallets. */
+export function accountSample(
+  callsign: string,
+  outcome: "wins" | "losses" = "wins",
+  next: string | null = null,
+): SmartMoneyPage {
+  const own = { wallet: null, callsign };
+  const wins = [
+    accountSale,
+    {
+      ...accountSale,
+      position: "1:2:3:6",
+      symbol: "PIP",
+      timestampMs: sale.timestampMs - 86_400_000,
+      usd: "520.00",
+      costUsd: "400.00",
+      profitUsd: "120.00",
+      returnPct: "30",
+    },
+  ];
+  return {
+    ...sample,
+    wallets: [
+      { ...accountScore, ...own },
+      {
+        ...accountScore,
+        ...own,
+        realizedUsd: "120.00",
+        buys: 1,
+        sells: 1,
+        losses: 0,
+      },
+    ],
+    trades: (outcome === "wins" ? wins : [accountLoss]).map((t) => ({
+      ...t,
+      ...own,
+    })),
+    next,
+  };
+}
 
 export const clockMs = 1797242400000;
 const holding = (

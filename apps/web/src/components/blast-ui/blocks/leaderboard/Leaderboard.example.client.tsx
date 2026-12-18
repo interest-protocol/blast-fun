@@ -10,7 +10,10 @@ import {
   winner,
   players,
   board,
+  accountSale,
+  accountSample,
 } from "./example-board.ts";
+import { accountPlayer, type AccountPlayer } from "./scores.ts";
 import type { BoardQuery } from "./feed.ts";
 import { Leaderboard } from "./Leaderboard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
@@ -65,40 +68,66 @@ const loaders = {
   },
 };
 
-// Mira has two public wallets; the other accounts show their holdings.
-async function wallets(callsign: string): Promise<SmartMoneyPage> {
-  return {
-    ...sample,
-    trades: [],
-    wallets:
-      callsign === "mira"
-        ? [
-            { ...players[0]!, wins: 0, losses: 0 },
-            { ...players[1]!, wins: 0, losses: 0, sells: 0 },
-          ]
-        : [{ ...players[2]!, wallet: null }],
-  };
+// Mira's closed trades open with her first page of wins; the other accounts
+// share no wallet, so they show their holdings.
+async function accountTrades(callsign: string): Promise<SmartMoneyPage> {
+  return callsign === "mira"
+    ? accountSample("mira")
+    : { ...sample, wallets: [], trades: [] };
 }
 
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
-  return <Leaderboard load={loaders[state]} loadAccount={wallets} />;
+  return <Leaderboard load={loaders[state]} loadAccount={accountTrades} />;
 }
 
-export function ExampleCard({ state }: { state: "owner" | "win" | "loss" }) {
-  const account = state === "owner"
-    ? { account_id: "example", wallets: [{ address: winner.wallet }] }
-    : null;
+const mira: AccountPlayer = accountPlayer(
+  board.traders[0]!,
+  accountSample("mira").wallets,
+  board.clock_ms,
+)!;
+
+export function ExampleCard({
+  state,
+}: {
+  state: "owner" | "win" | "loss" | "account" | "account-owner";
+}) {
+  const account =
+    state === "owner"
+      ? { account_id: "example", wallets: [{ address: winner.wallet }] }
+      : state === "account-owner"
+        ? { account_id: "example", callsign: "mira", wallets: [] }
+        : null;
   return (
     <TradeOwnerContext.Provider value={account}>
-      <TradeCard p={winner} t={state === "loss" ? loss : sale} />
+      {state === "account" || state === "account-owner" ? (
+        <TradeCard p={mira} t={accountSale} />
+      ) : (
+        <TradeCard p={winner} t={state === "loss" ? loss : sale} />
+      )}
     </TradeOwnerContext.Provider>
   );
 }
 
-export function ExampleHistory() {
+// Both of the account's tabs are passed in, so the frame makes no request.
+export function ExampleHistory({ state }: { state: "wallet" | "account" }) {
   return (
     <div className={styles.page}>
-      <History suiName="long-leaderboard-name.sui" p={{ ...players[1]!, wins: 0, losses: 0 }} checkpoint="1" />
+      {state === "account" ? (
+        <History
+          p={mira}
+          checkpoint="1"
+          initial={{
+            wins: accountSample("mira"),
+            losses: accountSample("mira", "losses"),
+          }}
+        />
+      ) : (
+        <History
+          suiName="long-leaderboard-name.sui"
+          p={{ ...players[1]!, wins: 0, losses: 0 }}
+          checkpoint="1"
+        />
+      )}
     </div>
   );
 }

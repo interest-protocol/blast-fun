@@ -2426,11 +2426,15 @@ Launch market caps and required funds.
 
 [blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
 
+A sale as a shareable card, named by its wallet or by its account.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
 | `leaderboard-card-sale` | Winning trade | both |
 | `leaderboard-card-loss` | Losing trade | both |
+| `leaderboard-card-account` | Account’s trade | both |
+| `leaderboard-card-account-owner` | Share my account’s trade | both |
 
 ### art
 
@@ -2455,6 +2459,7 @@ Launch market caps and required funds.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades` | Wallet with no realized sales | both |
+| `leaderboard-trades-account` | Account’s closed trades | both |
 
 ### ActiveWalletCard
 

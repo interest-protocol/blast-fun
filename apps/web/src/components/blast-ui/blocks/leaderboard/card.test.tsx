@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import {
+  installTestDom,
+  testEvent,
+} from "../../../../../test/fixtures/social/test-dom.ts";
+import {
+  createTestQueryClient,
+  withQueryClient,
+} from "#web/lib/query/test-client.ts";
+import { onlineManager } from "@tanstack/react-query";
+import {
+  accountSale,
+  accountSample,
+  board,
+  sale,
+  winner,
+} from "./example-board.ts";
+import { accountPlayer } from "./scores.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+// Resolve the block's extensionless web aliases as local modules under Node.
+const aliases = registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      specifier.startsWith("#web/") &&
+      context.parentURL?.includes("/blocks/leaderboard/")
+    )
+      return next("../../../../" + specifier.slice(5), context);
+    return next(specifier, context);
+  },
+});
+const { TradeCard } = await import("./TradeCard.tsx");
+const { TradeOwnerContext } = await import("./card-session.ts");
+test.after(() => aliases.deregister());
+
+type Share = React.ContextType<typeof TradeOwnerContext>;
+const mira = accountPlayer(
+  board.traders[0]!,
+  accountSample("mira").wallets,
+  board.clock_ms,
+)!;
+
+async function mount(t: test.TestContext) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  });
+  const render = (node: React.ReactNode, share: Share = null) =>
+    act(async () =>
+      root.render(
+        withQueryClient(
+          client,
+          <TradeOwnerContext.Provider value={share}>
+            {node}
+          </TradeOwnerContext.Provider>,
+        ),
+      ),
+    );
+  return { host, client, render };
+}
+const button = (host: Element, text: string) =>
+  [...host.querySelectorAll("button")].find((b) =>
+    b.textContent?.trim().endsWith(text),
+  );
+function opened(t: test.TestContext) {
+  const urls: URL[] = [];
+  t.mock.method(window, "open", (url: string) => {
+    urls.push(new URL(url));
+    return null;
+  });
+  return urls;
+}
+
+test("an account's card names its callsign, rank and board figure, with no SuiNS lookup", async (t) => {
+  const { host, client, render } = await mount(t);
+  await render(<TradeCard p={mira} t={accountSale} />);
+  const art = host.querySelector("svg[role=img]")!;
+  assert.match(
+    art.getAttribute("aria-label")!,
+    /^@mira, PnL, all time \+\$[\d.]+M, \$SUI realized PnL \+\$684\.52$/,
+  );
+  assert.match(art.textContent!, /RANK #01/);
+  assert.doesNotMatch(art.textContent!, /0x/);
+  assert.equal(client.getQueryCache().getAll().length, 0);
+  assert.equal(button(host, "Download"), undefined);
+
+  // A stale or hidden board figure leaves the line out.
+  await render(<TradeCard p={{ ...mira, pnlUsd: null }} t={accountSale} />);
+  assert.equal(
+    host.querySelector("svg[role=img]")!.getAttribute("aria-label"),
+    "@mira, $SUI realized PnL +$684.52",
+  );
+});
+
+test("only the signed-in account exports its card, and its post links the profile", async (t) => {
+  const urls = opened(t);
+  const { host, render } = await mount(t);
+  const own = { account_id: "a1", callsign: "mira", wallets: [] };
+  await render(<TradeCard p={mira} t={accountSale} />, {
+    ...own,
+    callsign: "kai",
+  });
+  assert.equal(button(host, "Download"), undefined);
+  await render(
+    <TradeCard p={mira} t={{ ...accountSale, wallet: winner.wallet }} />,
+    own,
+  );
+  assert.equal(button(host, "Download"), undefined);
+
+  await render(<TradeCard p={mira} t={accountSale} />, own);
+  assert.ok(button(host, "Download"));
+  await act(async () => {
+    button(host, "Post on X")!.dispatchEvent(testEvent("click"));
+  });
+  assert.equal(urls.length, 1);
+  assert.equal(urls[0]!.origin + urls[0]!.pathname, "https://x.com/intent/post");
+  assert.equal(urls[0]!.searchParams.get("url"), "https://www.blast.fun/@mira");
+});
+
+test("a wallet's card still posts its transaction", async (t) => {
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  const urls = opened(t);
+  const { host, render } = await mount(t);
+  await render(<TradeCard p={winner} t={sale} />, {
+    account_id: "a1",
+    wallets: [{ address: winner.wallet }],
+  });
+  assert.match(
+    host.querySelector("svg[role=img]")!.getAttribute("aria-label")!,
+    /^@mira, \$SUI realized PnL/,
+  );
+  await act(async () => {
+    button(host, "Post on X")!.dispatchEvent(testEvent("click"));
+  });
+  assert.match(urls[0]!.searchParams.get("url")!, new RegExp(sale.digest));
+});

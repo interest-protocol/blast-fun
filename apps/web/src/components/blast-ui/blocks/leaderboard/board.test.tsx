@@ -12,7 +12,14 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { account, board, players, sample } from "./example-board.ts";
+import {
+  account,
+  accountSale,
+  accountSample,
+  accountScore,
+  board,
+  sample,
+} from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
 
 installTestDom();
@@ -330,50 +337,169 @@ test("a failure belongs to its query: first load, refresh and a new page", async
   assert.equal(host.querySelector('[data-stat="c:mira"]'), null);
 });
 
-test("the drill-down opens the account's busiest public wallet, else its holdings", async (t) => {
+// Answers the drill-down's later reads; the profile read for an X handle fails.
+function mockReads(
+  t: test.TestContext,
+  answer: (args: URLSearchParams) => SmartMoneyPage | Promise<SmartMoneyPage>,
+) {
+  const asked: URLSearchParams[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    if (!url.pathname.includes("smart-money"))
+      return new Response("{}", { status: 404 });
+    asked.push(url.searchParams);
+    return Response.json(await answer(url.searchParams));
+  });
+  return asked;
+}
+const buttonNamed = (root: Element, text: string) =>
+  [...root.querySelectorAll("button")].find((b) => b.textContent === text);
+
+test("opening an account shows its wins from the one read, named by the account alone", async (t) => {
+  const reads = mockReads(t, (args) =>
+    args.get("before")
+      ? {
+          ...accountSample("mira"),
+          trades: [{ ...accountSale, position: "1:2:3:7", symbol: "ORBIT" }],
+          // The same cursor again ends the history instead of looping.
+          next: "cursor-1",
+        }
+      : accountSample("mira", "losses"),
+  );
   const asked: string[] = [];
   const host = await mount(
     t,
     async () => board,
     async (callsign) => {
       asked.push(callsign);
-      if (callsign === "solstice")
+      return accountSample(callsign, "wins", "cursor-1");
+    },
+  );
+  await waitFor(() => host.querySelector('[data-stat="c:mira"]'), "podium");
+  await click(host.querySelector('[aria-label="Trades for Mira"]')!);
+  const history = await waitFor(
+    () => host.querySelector('section[aria-label="Trades by @mira"]'),
+    "account history",
+  );
+  assert.deepEqual(asked, ["mira"]);
+  assert.equal(reads.length, 0, "the wins come from the account read");
+  const header = history.querySelector('[class*="trader"]')!;
+  assert.match(header.textContent!, /^#1/);
+  const name = header.querySelector('a[href="/@mira"]')!;
+  assert.equal(name.textContent, "Mira");
+  assert.match(header.textContent!, /Mira@mira/);
+  assert.match(header.textContent!, /2 wins3 closed trades1 loss/);
+  assert.deepEqual(
+    [...history.querySelectorAll("article")].map((n) =>
+      n.getAttribute("aria-label"),
+    ),
+    ["$SUI sale", "$PIP sale"],
+  );
+  // No address, no wallet switcher and no wallet copy for an account.
+  assert.doesNotMatch(history.textContent!, /0x[0-9a-f]{4}/);
+  assert.doesNotMatch(history.innerHTML, /0x[0-9a-f]{64}/);
+  assert.equal(host.querySelector('[aria-label="Wallet"]'), null);
+  assert.equal(host.querySelector('[aria-label="Copy wallet address"]'), null);
+
+  await click(buttonNamed(history, "Losses")!);
+  await waitFor(
+    () => history.querySelector('article [class*="loss"]'),
+    "losses tab",
+  );
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0]!.toString(), "callsign=mira&outcome=loss");
+
+  await click(buttonNamed(history, "Wins")!);
+  await click(buttonNamed(history, "Load older trades")!);
+  await waitFor(
+    () => history.querySelector('article[aria-label="$ORBIT sale"]'),
+    "older wins",
+  );
+  assert.equal(
+    reads[1]!.toString(),
+    "callsign=mira&outcome=win&before=cursor-1",
+  );
+  assert.equal(buttonNamed(history, "Load older trades"), undefined);
+  assert.ok(reads.every((args) => !args.has("wallet")));
+});
+
+test("a refresh of the board while losses load still shows them", async (t) => {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  mockReads(t, async () => {
+    await held;
+    return accountSample("mira", "losses");
+  });
+  // Each refresh answers new row objects, as the network does.
+  const host = await mount(
+    t,
+    async () => ({ ...board, traders: board.traders.map((r) => ({ ...r })) }),
+    async (callsign) => accountSample(callsign),
+  );
+  await waitFor(() => host.querySelector('[data-stat="c:mira"]'), "podium");
+  await click(host.querySelector('[aria-label="Trades for Mira"]')!);
+  const history = await waitFor(
+    () => host.querySelector('section[aria-label="Trades by @mira"]'),
+    "account history",
+  );
+  await click(buttonNamed(history, "Losses")!);
+  await refreshNow();
+  await act(async () => release());
+  await waitFor(
+    () => history.querySelector('article [class*="loss"]'),
+    "losses after a refresh",
+  );
+});
+
+test("a read with an address, another account or no closed trades shows the holdings", async (t) => {
+  const host = await mount(
+    t,
+    async () => board,
+    async (callsign) => {
+      const page = accountSample(callsign);
+      if (callsign === "kai")
         return {
-          ...sample,
+          ...page,
           wallets: [
-            { ...players[3]!, sells: 1, wins: 0, losses: 0 },
-            { ...players[4]!, sells: 9, wins: 0, losses: 0 },
+            ...page.wallets,
+            { ...accountScore, callsign, wallet: "0x" + "3".repeat(64) },
           ],
         };
-      if (callsign === "kai")
-        return { ...sample, wallets: [{ ...players[2]!, wallet: null }] };
+      if (callsign === "solstice")
+        return {
+          ...page,
+          trades: [{ ...page.trades[0]!, callsign: "mira" }],
+        };
+      if (callsign === "rekt")
+        return {
+          ...page,
+          wallets: [{ ...accountScore, callsign, wins: 0, losses: 0 }],
+          trades: [],
+        };
       return { ...sample, wallets: [] };
     },
   );
-  await waitFor(() => host.querySelector('[data-stat="c:solstice"]'), "rows");
-  await click(host.querySelector('[aria-label="Trades for Solstice Capital"]')!);
-  const history = await waitFor(
-    () => host.querySelector('section[aria-label^="Trades by"]'),
-    "wallet history",
-  );
-  assert.deepEqual(asked, ["solstice"]);
-  assert.match(history.textContent!, /0x5555…5555/);
-  assert.match(history.textContent!, /#4/);
-  assert.ok(host.querySelector('[aria-label="Wallet"]'), "wallet switcher");
-
+  await waitFor(() => host.querySelector('[data-stat="c:kai"]'), "rows");
+  for (const [label, name] of [
+    ["@kai", "@kai"],
+    ["Solstice Capital", "Solstice Capital"],
+    ["@rekt", "@rekt"],
+    ["@quiet", "@quiet"],
+  ] as const) {
+    await click(host.querySelector('[aria-label="Trades for ' + label + '"]')!);
+    const holdings = await waitFor(
+      () => host.querySelector('section[aria-label="Holdings of ' + name + '"]'),
+      "holdings of " + name,
+    );
+    assert.match(holdings.textContent!, /No closed trades to show/);
+    assert.doesNotMatch(holdings.textContent!, /0x/);
+    assert.equal(host.querySelector('section[aria-label^="Trades by"]'), null);
+  }
   await click(host.querySelector('[aria-label="Trades for @kai"]')!);
   const holdings = await waitFor(
     () => host.querySelector('section[aria-label="Holdings of @kai"]'),
-    "holdings fallback",
+    "kai again",
   );
   assert.match(holdings.textContent!, /\$PIP/);
-  assert.match(holdings.textContent!, /2 closed trades on the profile/);
   assert.equal(holdings.querySelector("a")?.getAttribute("href"), "/@kai");
-
-  await click(host.querySelector('[aria-label="Trades for @quiet"]')!);
-  const quiet = await waitFor(
-    () => host.querySelector('section[aria-label="Holdings of @quiet"]'),
-    "no closed trades",
-  );
-  assert.match(quiet.textContent!, /No closed trades to show/);
 });

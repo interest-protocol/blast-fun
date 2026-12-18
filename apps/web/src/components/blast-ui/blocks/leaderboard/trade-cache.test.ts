@@ -1,7 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { firstTrades, recent } from "./trade-cache.ts";
-import { players, sample, sale, winner } from "./example-board.ts";
+import {
+  accountPage,
+  firstTrades,
+  recent,
+  visibleTrades,
+} from "./trade-cache.ts";
+import {
+  accountSample,
+  accountScore,
+  players,
+  sample,
+  sale,
+  winner,
+} from "./example-board.ts";
+import type { AccountPlayer } from "./scores.ts";
+
+const accountOwner = (callsign: string): AccountPlayer => ({
+  wallet: null,
+  callsign,
+  name: "@" + callsign,
+  avatarUrl: null,
+  smart: true,
+  realizedUsd: "1",
+  buys: 1,
+  sells: 1,
+  wins: 1,
+  losses: 0,
+  rank: 1,
+  pnlUsd: null,
+});
 
 test("the same wallet shares a pending and resolved page, without holding its account", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
@@ -68,4 +96,55 @@ test("a previous server read cannot restart its lifetime or survive a withdrawal
   assert.equal(recent(p, "wins"), undefined);
   assert.deepEqual(hidden.trades, []);
   assert.equal(hidden.next, null);
+});
+
+test("an account's page keeps only its own rows, without any address", () => {
+  const page = accountSample("mira", "wins", "cursor");
+  assert.equal(accountPage("mira", page), page);
+  const withdrawn = (p: typeof page) => {
+    const result = accountPage("mira", p);
+    assert.deepEqual(result.wallets, []);
+    assert.deepEqual(result.trades, []);
+    assert.equal(result.next, null);
+  };
+  withdrawn({ ...page, wallets: [] });
+  withdrawn({
+    ...page,
+    wallets: [...page.wallets, { ...accountScore, wallet: winner.wallet }],
+  });
+  withdrawn({ ...page, trades: [{ ...page.trades[0]!, wallet: winner.wallet }] });
+  withdrawn({ ...page, trades: [{ ...page.trades[0]!, callsign: "kai" }] });
+  withdrawn(accountSample("kai"));
+});
+
+test("an account's first page joins reads in flight and is never kept after", async () => {
+  const mira = accountOwner("mira");
+  let loads = 0;
+  let resolve!: (page: typeof sample) => void;
+  const read = () => {
+    loads++;
+    return new Promise<typeof sample>((done) => (resolve = done));
+  };
+  const pending = firstTrades(mira, "losses", read);
+  assert.equal(firstTrades(mira, "losses", read), pending);
+  resolve(accountSample("mira", "losses"));
+  const page = await pending;
+  assert.equal(loads, 1);
+  assert.equal(page.trades.length, 1);
+  assert.equal(page.trades[0]!.wallet, null);
+  assert.equal(recent(mira, "losses"), undefined);
+});
+
+test("one account's withdrawal never drops another's cached page", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 500000 });
+  const kai = accountOwner("kai");
+  const kai2 = accountOwner("kai2");
+  await firstTrades(kai2, "wins", async () => ({
+    ...accountSample("kai2"),
+    reuseUntilMs: 505000,
+  }));
+  assert.ok(recent(kai2, "wins"));
+  const hidden = visibleTrades(kai, { ...accountSample("kai"), wallets: [] });
+  assert.deepEqual(hidden.trades, []);
+  assert.ok(recent(kai2, "wins"));
 });
