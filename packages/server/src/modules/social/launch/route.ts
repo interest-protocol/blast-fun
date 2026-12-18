@@ -1549,8 +1549,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           await verifyStandardLaunch(row.coinType, row.publication, launchId);
         }
         const accountId = context.account!.account_id;
-        const landed = new Map((await replacedCreations(context, row.draftId)).flatMap(({ row: { digest }, read }) => (read.status === "landed" ? [[digest, read.landed] as const] : [])));
-        const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId, saved?.digest, landed), { label: "social.launch_published" }), { operation: "published" });
+        const reads = new Map((await replacedCreations(context, row.draftId)).map(({ row: { digest }, read }) => [digest, read] as const));
+        const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId, saved?.digest, reads), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
         await cleanMedia(context);

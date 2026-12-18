@@ -146,12 +146,14 @@ export async function settlePrepayment(context: Write, draft: PrepaidDraft, publ
   const terms = draft.publication.postQuantum;
   const saved = draft.publication.steps.publish_coin;
   let current = terms?.prepayment;
-  if (!current || !saved || !terms || publisher.terms.worker !== terms.worker) throw new SocialRouteError("publish_unavailable");
-  // Refunded before the unwind existed: unwind it now, so the draft is editable again.
+  if (!current || !saved || !terms) throw new SocialRouteError("publish_unavailable");
+  // Refunded before the unwind existed: unwind it now, so the draft is editable
+  // again. Nothing is signed, so any worker's refund will do.
   if (current.state === "refunded") {
     await replace(context, draft, current, current);
     return { refunded: true } as const;
   }
+  if (publisher.terms.worker !== terms.worker) throw new SocialRouteError("publish_unavailable");
   if (current.state === "refunding") return settleRefund(context, draft, current, terms, publisher, signal);
   if (current.state === "waiting") {
     const outcome = await confirmPayment(context, draft, current, publisher, signal);
@@ -197,15 +199,17 @@ export async function deliverPostQuantum(context: Write, signal: AbortSignal, dr
 
 // Sweep only unsettled drafts. Multiple API processes can drain concurrently.
 // The lease bounds polling, the pinned digests make re-submission idempotent.
-// A draft refunded before the unwind existed is swept once more and unwound.
+// A draft refunded before the unwind existed is swept once more and unwound,
+// also one whose worker has since been replaced.
 export async function recoverPrepayments(context: Write, publisher: PostQuantumPublisher, deployment: BlastDeployment, canPublish: (deployment: BlastDeployment, venue: LaunchVenue) => Promise<boolean>) {
   const { rows } = await context.transaction((social) => social.write<PrepaidDraft & { venue: LaunchVenue }>("social_launch_drafts", `
     UPDATE social_launch_drafts d SET publication = jsonb_set(d.publication, '{nextCheck}',
       to_jsonb(now() + CASE WHEN d.updated_at < now() - interval '3 days' THEN interval '1 day' ELSE interval '1 minute' END))
     WHERE d.draft_id IN (
       SELECT draft_id FROM social_launch_drafts
-      WHERE publication #>> '{postQuantum,worker}' = $1 AND published_launch_id IS NULL
-        AND publication #>> '{postQuantum,prepayment,state}' IN ('waiting','paid','refunding','refunded')
+      WHERE published_launch_id IS NULL
+        AND ((publication #>> '{postQuantum,worker}' = $1 AND publication #>> '{postQuantum,prepayment,state}' IN ('waiting','paid','refunding'))
+          OR publication #>> '{postQuantum,prepayment,state}' = 'refunded')
         AND NOT (publication->'postQuantum' ? 'delivery')
         AND COALESCE((publication->>'nextCheck')::timestamptz, updated_at + interval '1 minute') < now()
       ORDER BY COALESCE((publication->>'nextCheck')::timestamptz, updated_at)

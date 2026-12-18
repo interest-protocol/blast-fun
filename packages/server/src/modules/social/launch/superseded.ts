@@ -43,8 +43,9 @@ export function observeSuperseded(outcome: Adoption["outcome"] | SupersededSettl
 
 /**
  * One pass of the superseded-digest sweep: voids open creations of drafts that
- * are already published, then claims the due rows (`claimSupersededPlans`) and
- * settles each from the chain. One that landed is attached to its draft when
+ * are already published, then claims the due rows (`claimSupersededPlans`,
+ * those just voided included) and settles each from the chain. A read that
+ * fails leaves its row due again. One that landed is attached to its draft when
  * the draft can take it (`adoptLandedPlan`) and otherwise kept as `landed` for
  * an operator. Several backend processes may run it at once: the claim skips
  * rows another holds, and every settlement re-reads its row under lock.

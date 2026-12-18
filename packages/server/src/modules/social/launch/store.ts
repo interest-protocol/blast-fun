@@ -23,7 +23,7 @@ import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
 import type { Prepayment } from "./prepayment.ts";
 import type { PublisherTransaction } from "./post-quantum.ts";
-import { storedFence, type LandedPlan, type PlanFence, type SupersededVerdict } from "./reconcile.ts";
+import { storedFence, type LandedPlan, type LandedPlanRead, type PlanFence, type SupersededVerdict } from "./reconcile.ts";
 import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
 /**
@@ -440,6 +440,9 @@ const PUBLISHED_SQL = `UPDATE ${TABLE} SET published_launch_id = $3, published_a
   reset_media = NULL, reset_cover_version = NULL, reset_receipt = NULL
   WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NOT NULL RETURNING ${COLUMNS}`;
 
+/** What the node answered for each replaced creation a caller read, by digest; one it did not answer for is absent. */
+export type CreationReads = ReadonlyMap<string, LandedPlanRead>;
+
 export type LaunchPublishedOutcome =
   | Readonly<{ kind: "recorded"; row: LaunchDraftRow }>
   | Readonly<{ kind: "already"; row: LaunchDraftRow }>
@@ -449,24 +452,24 @@ export type LaunchPublishedOutcome =
 /**
  * Records, once, the launch the draft became, and settles the draft's open
  * superseded creations in the same transaction (`settleOpenCreations`):
- * `landed` names the ones the caller read as landed, so the one that created
+ * `reads` is what the node answered for each of them, so the one that created
  * this launch is adopted and the rest, which can no longer launch, go void.
  */
-export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string, confirmedDigest?: string, landed: ReadonlyMap<string, LandedPlan> = new Map()): Promise<LaunchPublishedOutcome> {
+export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string, confirmedDigest?: string, reads: CreationReads = new Map()): Promise<LaunchPublishedOutcome> {
   const { rows: before } = await social.read<RawRow>(
     `${READ_SQL} FOR UPDATE`,
     [draftId, accountId],
   );
   const current = before[0];
   if (!current) return { kind: "not_found" };
-  if (current.published_launch_id === launchId) return { kind: "already", row: toRow(await settleOpenCreations(social, accountId, current, launchId, landed)) };
+  if (current.published_launch_id === launchId) return { kind: "already", row: toRow(await settleOpenCreations(social, accountId, current, launchId, reads)) };
   if (current.published_launch_id !== null || current.coin_type === null) return { kind: "conflict" };
   if (current.publication?.postQuantum && (!confirmedDigest || current.publication.steps.create_launch?.digest !== confirmedDigest)) return { kind: "conflict" };
   const taken = await social.read<{ draft_id: string }>(`SELECT draft_id::text FROM ${TABLE} WHERE published_launch_id = $1`, [launchId]);
   if (taken.rows.length > 0) return { kind: "conflict" };
   const { rows } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [draftId, accountId, launchId]);
   if (!rows[0]) return { kind: "conflict" };
-  return { kind: "recorded", row: toRow(await settleOpenCreations(social, accountId, rows[0], launchId, landed)) };
+  return { kind: "recorded", row: toRow(await settleOpenCreations(social, accountId, rows[0], launchId, reads)) };
 }
 
 /** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */
@@ -682,6 +685,8 @@ const OPEN_COUNT_SQL = `SELECT count(*)::int AS open FROM ${SUPERSEDED}
  * read from the chain again and adopted or kept like any other.
  */
 const UNREVIEWED_SQL = (alias: string) => `(${alias}.outcome = 'landed' AND NOT COALESCE(${alias}.landed ? 'reviewed', false))`;
+/** The rows a sweep claims. Both halves are indexed: 0218's due index, and 0222's for landed rows the record-only sweep can still write while this ships. */
+export const SUPERSEDED_DUE_SQL = (alias: string) => `(${alias}.next_check_at < now() OR (${alias}.next_check_at IS NULL AND ${UNREVIEWED_SQL(alias)}))`;
 
 // A void row gets one confirming re-check ten minutes on (the sweep clears it):
 // a route's `failed` may rest on a fence proof rather than an on-chain failure.
@@ -696,7 +701,7 @@ const RECORD_SQL = `INSERT INTO ${SUPERSEDED} (digest, draft_id, account_id, ste
       WHEN $16::boolean THEN clock_timestamp() + interval '10 minutes' END)
   ON CONFLICT (digest) DO NOTHING`;
 
-const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND digest IN (
+const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND next_check_at IS NULL AND digest IN (
   SELECT digest FROM ${SUPERSEDED} WHERE draft_id = $1 AND step = $2 AND outcome <> 'open'
   ORDER BY superseded_at DESC, digest DESC OFFSET ${SUPERSEDED_SETTLED_LIMIT})`;
 
@@ -726,7 +731,7 @@ export async function recordSupersededPlan(social: ModuleTransaction<"social">, 
   if (!superseded.open) await pruneSupersededPlans(social, draftId, step);
 }
 
-/** Keeps a draft step's settled history at `SUPERSEDED_SETTLED_LIMIT`, dropping the oldest void rows beyond it. */
+/** Keeps a draft step's settled history at `SUPERSEDED_SETTLED_LIMIT`, dropping the oldest void rows beyond it. One still due a re-check stays. */
 export async function pruneSupersededPlans(social: ModuleTransaction<"social">, draftId: string, step: SupersededStep): Promise<void> {
   await social.write(SUPERSEDED, PRUNE_SQL, [draftId, step]);
 }
@@ -826,7 +831,7 @@ export const SUPERSEDED_BACKOFF: readonly (readonly [ageBelowMs: number, waitMs:
   [DAY_MS, 10 * MINUTE_MS],
   [30 * DAY_MS, 6 * HOUR_MS],
 ];
-/** One confirming re-check of a row voided by a fence proof. */
+/** One confirming re-check of a row voided by a fence proof, and the retry of a last check whose read fails. */
 export const SUPERSEDED_RECHECK_MS = 10 * MINUTE_MS;
 
 /** The wait before an open row of this age is read again, or null once it is past the schedule. */
@@ -834,8 +839,10 @@ export function supersededBackoffMs(ageMs: number): number | null {
   return SUPERSEDED_BACKOFF.find(([below]) => ageMs < below)?.[1] ?? null;
 }
 
-const BACKOFF_SQL = `CASE ${SUPERSEDED_BACKOFF.map(([below, wait]) =>
-  `WHEN s.superseded_at > now() - interval '${below} milliseconds' THEN now() + interval '${wait} milliseconds'`).join(" ")} END`;
+const BACKOFF_SQL = SUPERSEDED_BACKOFF.map(([below, wait]) =>
+  `WHEN s.superseded_at > now() - interval '${below} milliseconds' THEN now() + interval '${wait} milliseconds'`).join(" ");
+/** The age past which an open row's successful read is its last. */
+const SUPERSEDED_SCHEDULE_MS = SUPERSEDED_BACKOFF.at(-1)![0];
 
 export const SUPERSEDED_CLAIM_LIMIT = 20;
 
@@ -843,15 +850,17 @@ export const SUPERSEDED_CLAIM_LIMIT = 20;
  * Claims up to `SUPERSEDED_CLAIM_LIMIT` due rows for one sweeper and pushes
  * each one's next check in the same statement, so a concurrent sweeper skips
  * the locked rows and, once this commits, finds them not due. An open row
- * moves along the backoff schedule; a void row's one re-check is spent. A
- * landed row nobody has judged (`UNREVIEWED_SQL`) is due at once, then on the
- * same schedule, and daily past it, until the node answers for it.
+ * moves along the backoff schedule. A row on its last check (void, landed and
+ * not yet judged, or open past the schedule) is due again in
+ * `SUPERSEDED_RECHECK_MS`, so a read that fails is retried; what settles the
+ * row clears it once a read succeeds.
  */
 export async function claimSupersededPlans(social: ModuleTransaction<"social">): Promise<SupersededPlanRow[]> {
   const { rows } = await social.write<RawSupersededRow>(SUPERSEDED, `UPDATE ${SUPERSEDED} s
-    SET next_check_at = CASE s.outcome WHEN 'open' THEN ${BACKOFF_SQL} WHEN 'landed' THEN COALESCE(${BACKOFF_SQL}, now() + interval '1 day') END
+    SET next_check_at = CASE WHEN s.outcome <> 'open' THEN now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds'
+      ${BACKOFF_SQL} ELSE now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds' END
     WHERE s.digest IN (
-      SELECT q.digest FROM ${SUPERSEDED} q WHERE q.next_check_at < now() OR (q.next_check_at IS NULL AND ${UNREVIEWED_SQL("q")})
+      SELECT q.digest FROM ${SUPERSEDED} q WHERE ${SUPERSEDED_DUE_SQL("q")}
       ORDER BY q.next_check_at NULLS FIRST LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE SKIP LOCKED
     )
     RETURNING ${SUPERSEDED_COLUMNS("s")}`);
@@ -860,11 +869,13 @@ export async function claimSupersededPlans(social: ModuleTransaction<"social">):
 
 /**
  * Voids open `create_launch` rows whose draft is already published: its ticket
- * is spent, so none of them can launch again. Answers how many it voided.
+ * is spent, so none of them can launch again. One of them may be the creation
+ * that did land (recorded through `/published`), so each is due one re-check at
+ * once, where landed wins over void. Answers how many it voided.
  */
 export async function voidPublishedCreations(social: ModuleTransaction<"social">): Promise<number> {
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} s
-    SET outcome = 'void', settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = NULL
+    SET outcome = 'void', settled_at = clock_timestamp(), next_check_at = clock_timestamp()
     WHERE s.digest IN (
       SELECT o.digest FROM ${SUPERSEDED} o JOIN ${TABLE} d ON d.draft_id = o.draft_id AND d.account_id = o.account_id
       WHERE o.outcome = 'open' AND o.step = 'create_launch' AND d.published_launch_id IS NOT NULL
@@ -878,35 +889,31 @@ export async function saveSupersededFence(social: ModuleTransaction<"social">, d
   await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET fence = $2::jsonb WHERE digest = $1 AND fence IS NULL`, [digest, JSON.stringify(fence)]);
 }
 
-export type SupersededSettlement = "landed" | "void" | "open";
+/** `unchanged`: the row moved on since it was read, or is a landed one the node cannot find now. */
+export type SupersededSettlement = "void" | "open" | "unchanged";
 
 /**
- * Applies a verdict to a row read as `row.outcome`; a row that changed since is
- * left alone. Landed wins over void (a re-check can still find it executed). A
- * fence proof voids an open row with one confirming re-check; a failure needs
- * none. A void row's re-check ends with any other verdict; a landed row the
- * node cannot find now keeps its schedule. Answers the row's outcome after this.
+ * Applies any verdict but `landed` (`adoptLandedPlan` takes that one) to a row
+ * read as `row.outcome`; a row that changed since is left alone. A fence proof
+ * voids an open row with one confirming re-check; a failure needs none. Any
+ * other verdict ends a last check: a void row's re-check, or an open row past
+ * the backoff schedule, is not read again. A landed row the node cannot find
+ * now is asked about daily.
  */
-export async function settleSupersededPlan(social: ModuleTransaction<"social">, row: SupersededPlanRow, verdict: SupersededVerdict): Promise<SupersededSettlement> {
-  if (verdict.status === "landed") {
-    const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
-      SET outcome = 'landed', landed = $3::jsonb, settled_at = COALESCE(settled_at, clock_timestamp()),
-        checked_at = clock_timestamp(), next_check_at = NULL
-      WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome, JSON.stringify(verdict.landed)]);
-    return rowCount ? "landed" : row.outcome === "open" ? "open" : "void";
-  }
+export async function settleSupersededPlan(social: ModuleTransaction<"social">, row: SupersededPlanRow, verdict: Exclude<SupersededVerdict, { status: "landed" }>): Promise<SupersededSettlement> {
   if (row.outcome === "open" && (verdict.status === "failed" || verdict.status === "dead")) {
     const recheck = verdict.status === "dead" ? `clock_timestamp() + interval '${SUPERSEDED_RECHECK_MS} milliseconds'` : "NULL";
     const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
       SET outcome = 'void', settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = ${recheck}
       WHERE digest = $1 AND outcome = 'open'`, [row.digest]);
     if (rowCount) await pruneSupersededPlans(social, row.draftId, row.step);
-    return rowCount ? "void" : "open";
+    return rowCount ? "void" : "unchanged";
   }
-  await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = clock_timestamp(),
-      next_check_at = CASE WHEN outcome <> 'void' THEN next_check_at END
+  const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = clock_timestamp(),
+      next_check_at = CASE WHEN outcome = 'landed' THEN now() + interval '1 day'
+        WHEN outcome = 'open' AND superseded_at > now() - interval '${SUPERSEDED_SCHEDULE_MS} milliseconds' THEN next_check_at END
     WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome]);
-  return row.outcome === "void" ? "void" : "open";
+  return rowCount && (row.outcome === "open" || row.outcome === "void") ? row.outcome : "unchanged";
 }
 
 /*
@@ -947,9 +954,13 @@ const ADOPTABLE_COLUMNS = `digest, draft_id::text, account_id::text, step, reaso
 const LOCK_ANY_DRAFT_SQL = `SELECT ${COLUMNS}, abandoned_at IS NOT NULL AS abandoned FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 FOR UPDATE`;
 type LockedDraft = RawRow & Readonly<{ abandoned: boolean }>;
 
-/** A box 4 coin: the abandoned draft comes back holding the coin its first step published. Version and stamp stay. */
+/**
+ * A box 4 coin: the abandoned draft comes back holding the coin its first step
+ * published, unless another draft already holds it. Version and stamp stay.
+ */
 const UNABANDON_SQL = `UPDATE ${TABLE} SET abandoned_at = NULL, coin_type = $3, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND abandoned_at IS NOT NULL AND coin_type IS NULL AND published_launch_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM ${TABLE} held WHERE held.coin_type = $3 AND held.draft_id <> $1)
   RETURNING ${COLUMNS}`;
 
 /** Owner ruling 8: an adopted launch's draft shows the first buy that executed, not the later change that never did. */
@@ -1057,37 +1068,41 @@ async function attach(social: ModuleTransaction<"social">, decision: "launch" | 
 
 /**
  * Marks a creation adopted on a draft already recorded as its launch, restores
- * the first buy it executed when a later change had replaced it (owner ruling
- * 8, keeping the change in `landed.requested_first_buy`), and voids the draft's
- * other open creations. Answers the draft as it now reads.
+ * the first buy it executed when the draft now holds another (owner ruling 8,
+ * keeping the draft's in `landed.requested_first_buy`), and voids the draft's
+ * other open creations. Why this digest was replaced does not matter: the
+ * amount may have changed after it. `reads` is what the caller's node answered
+ * for the others. Answers the draft as it now reads.
  */
-async function adoptCreation(social: ModuleTransaction<"social">, current: RawRow, history: AdoptableRow, landed: LandedPlan): Promise<RawRow> {
-  const changed = history.reason === "first_buy_changed";
-  const executed = changed ? finiteAmount(history.figures?.first_buy) : null;
+async function adoptCreation(social: ModuleTransaction<"social">, current: RawRow, history: AdoptableRow, landed: LandedPlan, reads: CreationReads = new Map()): Promise<RawRow> {
+  const executed = finiteAmount(history.figures?.first_buy);
   const body = (typeof current.body === "object" && current.body !== null ? current.body : {}) as Record<string, unknown>;
-  const requested = changed ? finiteAmount(body.first_buy) : null;
+  const requested = finiteAmount(body.first_buy);
+  const restored = executed !== null && executed !== requested;
   let row = current;
-  if (executed !== null) {
+  if (restored) {
     const { rows } = await social.write<RawRow>(TABLE, RESTORE_FIRST_BUY_SQL, [history.draft_id, history.account_id, JSON.stringify(executed)]);
     row = rows[0] ?? row;
   }
-  await markAdopted(social, history.digest, requested === null ? landed : { ...landed, requested_first_buy: requested });
-  await voidOpenCreations(social, history.draft_id, history.account_id, history.digest);
+  await markAdopted(social, history.digest, restored && requested !== null ? { ...landed, requested_first_buy: requested } : landed);
+  await voidOpenCreations(social, history.draft_id, history.account_id, history.digest, reads);
   return row;
 }
 
 /**
  * The replaced creations of a draft just recorded as `launchId`: the one the
- * caller read as having created it is adopted; the open others go void with no
- * re-check, because the launch spent the ticket every one of them needs.
+ * caller read as having created it is adopted; the open others go void, because
+ * the launch spent the ticket every one of them needs (`voidOpenCreations`).
  */
-async function settleOpenCreations(social: ModuleTransaction<"social">, accountId: string, current: RawRow, launchId: string, landed: ReadonlyMap<string, LandedPlan>): Promise<RawRow> {
+async function settleOpenCreations(social: ModuleTransaction<"social">, accountId: string, current: RawRow, launchId: string, reads: CreationReads): Promise<RawRow> {
   const { rows } = await social.read<AdoptableRow>(`SELECT ${ADOPTABLE_COLUMNS} FROM ${SUPERSEDED}
     WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome IN ('open', 'landed')
     ORDER BY superseded_at, digest FOR UPDATE`, [current.draft_id, accountId]);
-  const creator = rows.find((row) => landed.get(row.digest)?.launch_id === launchId);
-  if (creator) return adoptCreation(social, current, creator, landed.get(creator.digest)!);
-  if (rows.length > 0) await voidOpenCreations(social, current.draft_id, accountId, null);
+  for (const row of rows) {
+    const answer = reads.get(row.digest);
+    if (answer?.status === "landed" && answer.landed.launch_id === launchId) return adoptCreation(social, current, row, answer.landed, reads);
+  }
+  if (rows.length > 0) await voidOpenCreations(social, current.draft_id, accountId, null, reads);
   return current;
 }
 
@@ -1105,11 +1120,19 @@ async function markLanded(social: ModuleTransaction<"social">, digest: string, l
   return (rowCount ?? 0) > 0;
 }
 
-/** Voids a draft's open creations but `except`, with no re-check: its launch spent the ticket they need. */
-async function voidOpenCreations(social: ModuleTransaction<"social">, draftId: string, accountId: string, except: string | null): Promise<void> {
+/**
+ * Voids a draft's open creations but `except`: its launch spent the ticket they
+ * need. Only one the node answered `not_found` or `failed` for is done. Any
+ * other may itself be what launched, so it is due a re-check at once, where the
+ * sweep adopts it if it landed.
+ */
+async function voidOpenCreations(social: ModuleTransaction<"social">, draftId: string, accountId: string, except: string | null, reads: CreationReads): Promise<void> {
+  const answered = [...reads].flatMap(([digest, { status }]) => (status === "landed" ? [] : [digest]));
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
-    SET outcome = 'void', settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = NULL
-    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open' AND digest IS DISTINCT FROM $3`, [draftId, accountId, except]);
+    SET outcome = 'void', settled_at = clock_timestamp(),
+      checked_at = CASE WHEN digest = ANY($4::text[]) THEN clock_timestamp() ELSE checked_at END,
+      next_check_at = CASE WHEN digest = ANY($4::text[]) THEN NULL ELSE clock_timestamp() END
+    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open' AND digest IS DISTINCT FROM $3`, [draftId, accountId, except, answered]);
   if (rowCount) await pruneSupersededPlans(social, draftId, "create_launch");
 }
 
@@ -1234,7 +1257,7 @@ function recoveredOf(raw: NonNullable<RawRecovery["recovered"]>): LaunchRecovere
     digest: raw.digest,
     coin_type: safeCoinType(textOf(landed.coin_type)),
     launch_id: textOf(landed.launch_id),
-    ...(raw.reason === "first_buy_changed" && executed !== null && requested !== null ? { first_buy: { executed, requested } } : {}),
+    ...(raw.reason === "first_buy_changed" && executed !== null && requested !== null && executed !== requested ? { first_buy: { executed, requested } } : {}),
     reason: raw.reason,
     recovered_at_ms: Number(raw.at_ms),
   });

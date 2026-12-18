@@ -1,5 +1,7 @@
 SET LOCAL lock_timeout = '3s';
 
+DROP INDEX social_launch_superseded_unreviewed_idx;
+
 -- A day back at zero holds no slot, and 0183's check forbids it: the next payment writes it again.
 DELETE FROM social_launch_post_quantum_quota WHERE used = 0;
 

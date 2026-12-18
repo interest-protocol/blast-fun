@@ -14,8 +14,14 @@ ALTER TABLE social_launch_post_quantum_quota
 -- 0218's sweep shipped before anything could adopt a digest, so a creation or an abandoned first
 -- step it settled `void` was never compared with a draft that could take it. Read each once more
 -- from the chain: a landing is then attached or reported, and any other verdict leaves it void.
--- A draft already launched spent the ticket, so its creations need no second look.
-UPDATE social_launch_superseded_plans s SET next_check_at = now()
-WHERE s.outcome = 'void' AND s.next_check_at IS NULL
-  AND (s.step = 'create_launch' OR (s.step = 'publish_coin' AND s.reason = 'abandoned'))
-  AND NOT EXISTS (SELECT 1 FROM social_launch_drafts d WHERE d.draft_id = s.draft_id AND d.published_launch_id IS NOT NULL);
+-- Drafts already launched are included: the creation that launched one may be a replaced one, and
+-- adopting it is what gives the draft back the first buy that executed.
+UPDATE social_launch_superseded_plans SET next_check_at = now()
+WHERE outcome = 'void' AND next_check_at IS NULL
+  AND (step = 'create_launch' OR (step = 'publish_coin' AND reason = 'abandoned'));
+
+-- Landed rows nobody has judged (`store.ts`, `UNREVIEWED_SQL`), for the sweep's claim every minute.
+-- The process 0218 shipped with can still write one after this migration and until the code that
+-- judges them replaces it, so they are found by this index rather than requeued here once.
+CREATE INDEX social_launch_superseded_unreviewed_idx ON social_launch_superseded_plans (superseded_at)
+  WHERE next_check_at IS NULL AND outcome = 'landed' AND NOT COALESCE(landed ? 'reviewed', false);
