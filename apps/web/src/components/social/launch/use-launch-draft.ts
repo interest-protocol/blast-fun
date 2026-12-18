@@ -18,13 +18,19 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment } from "./launch-payment";
+import { currentLaunchPayment, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
+import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
+import { LaunchMayExist, LaunchReviewAgain } from "./launch-pay-refusal";
+import type { LaunchPaymentRouting } from "./launch-publish-flow.ts";
+import { walletCoinViews } from "../coins/coin-model";
+import { walletQuery } from "../queries";
+import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, setLaunchStep, initialLaunchState, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -154,7 +160,7 @@ function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["com
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
   launchStore.reset({
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
-    selfAddress: current.selfAddress, networkFees: current.networkFees,
+    selfAddress: current.selfAddress, networkFees: current.networkFees, walletSigner: current.walletSigner,
     completedLaunch, sheetOpen: !!completedLaunch,
   });
   // Card action, so no wizard navigation: `goToLaunchStep` would scroll the
@@ -804,7 +810,7 @@ export function useLaunchDraftEdit(api: Api): () => void {
       if (answer.status === "ok" && answer.body.draft_id === draftId && !answer.body.publishing
         && (creationStamp === undefined || answer.body.creation_stamp === creationStamp)
         && adoptLaunchDraft(answer.body, "read")) {
-        launchStore.set({ sheetOpen: false, publishError: null, publishStep: null, deposit: null });
+        launchStore.set(DRAFT_UNLOCKED);
         toast("Draft unlocked");
         return;
       }
@@ -825,6 +831,56 @@ export function useLaunchDraftEdit(api: Api): () => void {
 // Nothing reached the publisher. Return to the live payment summary without
 // a server draft reconciliation that could replace the creator's edits.
 class PaymentChanged extends Error {}
+
+/** What a stopped routed launch changes on the card (applied last, over the stop's own words). */
+function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
+  const routed = error instanceof LaunchReviewAgain || error instanceof LaunchMayExist;
+  // The server already recorded this launch: that answer wins over a press's own routed refusal.
+  if (routed && reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
+  // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
+  if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
+  // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
+  if (error instanceof LaunchMayExist) return { receipt: undefined, receiptError: null };
+  return {};
+}
+
+/**
+ * A reviewed launch that swaps another coin into a payment: before `publish_coin` and again right
+ * before `create_launch` it reads the Blast wallet afresh, quotes the reviewed coins again and
+ * holds the figures to the review (`planLaunchPay` with `reviewed`).
+ */
+function launchPaymentRouting(input: Readonly<{
+  reviewed: LaunchPayPlan;
+  creator: string;
+  costs: NonNullable<ReturnType<typeof currentLaunchPayment>["costs"]>;
+  fee: bigint;
+  queries: ReturnType<typeof useAppQueryClient>;
+  options: LaunchApiOptions;
+  reader: ReturnType<typeof walletCoinBalanceReader>;
+}>): LaunchPaymentRouting {
+  const { reviewed, creator, costs, fee, queries, options, reader } = input;
+  const quoteCoin = quotePayCoin(costs);
+  const read = tradeQuoteReader((body, signal) => requestTradeQuote({ getAccessToken: options.getAccessToken, signal }, body));
+  return {
+    coins: reviewed.routes.map((route) => route.pay),
+    async plan(step) {
+      options.signal?.throwIfAborted();
+      const [wallet, sui, quoteAtoms] = await Promise.all([
+        queries.fetchQuery({ ...walletQuery(options.getAccessToken), staleTime: 0 }),
+        reader.read(creator, SUI_COIN_TYPE),
+        costs.separate ? reader.read(creator, quoteCoin.coinType) : Promise.resolve(null),
+      ]).catch(() => {
+        throw new PublicError("Couldn’t read your wallet. Nothing was sent.", { code: "service_unavailable" });
+      });
+      if (wallet.address !== creator || !wallet.coins) throw new PublicError("Couldn’t read your wallet. Nothing was sent.", { code: "service_unavailable" });
+      const coins = withExactBalances(walletCoinViews(wallet), [{ coin: SUI_PAY_COIN, atoms: sui }, ...(quoteAtoms === null ? [] : [{ coin: quoteCoin, atoms: quoteAtoms }])]);
+      const result = await planLaunchPay({ coins, quoteCoin, fee, buy: costs.buy, gas: routedStepGas(step, costs), read, reviewed, signal: options.signal });
+      if ("plan" in result) return result.plan;
+      if (result.action === "review") throw new LaunchReviewAgain(result.refusal, { code: "price_moved" });
+      throw new PublicError(result.refusal, { code: result.action === "retry" ? "service_unavailable" : "insufficient_balance" });
+    },
+  };
+}
 
 async function runLaunch(
   api: Api,
@@ -866,6 +922,8 @@ async function runLaunch(
   const { own, worker } = payment.costs;
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
+  // The figures the person reviewed (or the last press used): a routed launch is quoted again against them.
+  const reviewedRoute = reviewedRouteOf(current, payment.routed, payment.costs);
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
@@ -875,6 +933,14 @@ async function runLaunch(
   const options = api(accountSwitchSignal);
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
   const signer = await loadPublishSigner(options, creator, privy, "wallet");
+  // Only the account's Blast wallet pays from another coin; any other signer keeps paying directly.
+  if (reviewedRoute && signer.kind !== "privy") throw new PublicError("Your publishing wallet changed. Review the launch again.");
+  const routing = reviewedRoute && current.rules
+    ? launchPaymentRouting({ reviewed: reviewedRoute, creator: signer.address, costs: payment.costs, fee: BigInt(current.rules.creation_fee), queries, options, reader })
+    : undefined;
+  // A resume, after a cancel or a lost answer, is held to this press's figures, not to newer card quotes.
+  const pinFor = pressedFor(current, payment.costs);
+  if (routing && reviewedRoute && pinFor && sameDraft()) launchStore.set({ pressedRoute: { plan: reviewedRoute, for: pinFor } });
   return publishWithDraftLock("launch", draftId, signer.address, async () => {
     requireSameDraft();
     return publishLaunch({
@@ -888,6 +954,7 @@ async function runLaunch(
       postQuantum,
       launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
       paymentState: current.stored?.payment_state,
+      ...(routing ? { payment: routing } : {}),
       sign: (bytes) => {
         requireSameDraft();
         // Every step signs through here, and a draft can go stale while an
@@ -897,8 +964,8 @@ async function runLaunch(
         if (launchStore.get().staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
         return signer.sign(bytes);
       },
-      onConfirmed: (step, digest) => {
-        if (sameDraft()) onConfirmed(step, digest);
+      onConfirmed: (step, digest, detail) => {
+        if (sameDraft()) onConfirmed(step, digest, detail);
       },
       progress: (publishStep) => {
         requireSameDraft();
@@ -980,7 +1047,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     }
     const sameViewer = captureScope();
     launching.current = true;
-    launchStore.set({ publishError: null, publishCancelled: false, deposit: null, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
+    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();
@@ -1039,6 +1106,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           deposit: error instanceof LaunchFundingError ? error.deposit : null,
           // A no in the wallet is a calm status, not an alert.
           ...launchStopped(error),
+          ...routedStop(error, Boolean(reconciled)),
         });
       })
       .finally(() => {

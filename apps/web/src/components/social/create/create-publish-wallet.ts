@@ -19,7 +19,7 @@ export async function loadPublishSigner(
   expectedAddress: string | null,
   privy: PrivyCoinSigner | null,
   fee: PublishSigner["fee"] = "sponsored",
-): Promise<PublishSigner> {
+): Promise<PublishSigner & Readonly<{ kind: "privy" | "wallet" }>> {
   const wallet = await fetchWallet(api);
   if (wallet.status !== "ok" || !wallet.body.address || wallet.body.address !== expectedAddress) {
     throw new PublicError("Your publishing wallet couldn’t be verified. Reload and try again.");
@@ -27,8 +27,9 @@ export async function loadPublishSigner(
 
   const address = wallet.body.address;
   return match(wallet.body.signer)
-    .with("privy", () => embeddedPublishSigner(privy, address, fee))
-    .with("wallet", () => externalPublishSigner(address, fee))
+    // `kind`: only the account's Blast wallet (embedded) may pay a launch from another coin.
+    .with("privy", () => ({ ...embeddedPublishSigner(privy, address, fee), kind: "privy" as const }))
+    .with("wallet", () => ({ ...externalPublishSigner(address, fee), kind: "wallet" as const }))
     .exhaustive();
 }
 
