@@ -6,7 +6,7 @@ import { CoinPageRanges, RETURN_WINDOWS, type ReturnWindow } from "./coin-return
 import { formatChange, priceDirection } from "./price-change.ts";
 import styles from "./CoinReturnStrip.module.css";
 
-const labels = { "1h": "1h", "6h": "6h", "24h": "1D", "7d": "1W", all: "Launch" } as const;
+const labels = { "1h": "1h", "6h": "6h", "24h": "1D", "7d": "1W", "30d": "1M", all: "Launch" } as const;
 const compactReturn = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });
 
 function shortMove(bps: number, full: string) {
@@ -34,7 +34,7 @@ export function CoinReturnStrip({ active, onRange, external = false }: Readonly<
         title={`${name} · ${label}`} onClick={() => {
           if (!selected) onRange(range);
         }}>
-        {(amountsHidden || bps !== undefined) && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
+        {returns[range] !== undefined && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
       </MetricButton>;
     })}
   </div>;

@@ -11,6 +11,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { PositionWell, type ThesisStat } from "#web/components/blast-ui/blocks/coin/PositionWell.tsx";
 import { ThesisPost, ThesisTag, type ThesisAction } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { ThesisActions, ThesisProof } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
@@ -26,12 +27,12 @@ import { useBoundaryClock } from "../use-boundary-clock";
 import { useCoinMoves } from "./coin-moves";
 import { Facepile } from "./Facepile";
 import { ago, fullDate } from "./post-format";
-import { canAddWhy, menuProfilePath, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
+import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
-import { OwnProfileActivity, ProfileFeedCallsign } from "./own-profile-activity";
+import { OwnProfileActivity } from "./own-profile-activity";
 import { PresaleMark, WalletAvatar } from "./PostMedia";
-import { PostMenu } from "./PostMenu";
+import { usePostActions } from "./use-post-actions";
 import { RocketButton } from "./RocketButton";
 import { WhyComposer } from "./WhyComposer";
 
@@ -266,11 +267,37 @@ function Through({ post }: Readonly<{ post: PostView }>) {
   );
 }
 
+/** The last line's evidence: who came through this thesis, then its on-chain proof. */
+function ThesisLead({ post, txHref }: Readonly<{ post: PostView; txHref: string | null }>) {
+  if (!post.through && !txHref) return null;
+  return <span className={styles.evidence}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;
+}
+
 /** A news thesis's second line, and when the sale closes. */
 function NewsLine({ body }: Readonly<{ body: PostBody }>) {
   if (body.kind !== "news" || (!body.sub && body.closesAtMs === undefined)) return null;
   const closing = body.closesAtMs === undefined ? null : <>Closes <DateStamp at={body.closesAtMs} label="presale closing time" />.</>;
   return <p className={styles.sub}>{body.sub}{body.sub && closing ? " " : null}{closing}</p>;
+}
+
+/** The icons under a thesis; an item that renders nothing gets none. */
+function useThesisActions(post: PostView | null, onWhyDeleted: () => void) {
+  return usePostActions({
+    items: post ? postMenuItems(post) : [],
+    onWhyDeleted,
+    postId: post?.postId ?? "",
+    txDigest: post?.txDigest ?? null,
+    whyId: post?.whyId ?? null,
+  });
+}
+
+function verifiedOf(post: PostView) {
+  return post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true;
+}
+
+function ThesisCta({ item, nowMs, post }: Readonly<{ item: FeedItem; nowMs: number; post: PostView }>) {
+  if (post.cta?.kind === "buy") return <BuyCta cta={post.cta} />;
+  return post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
 }
 
 /**
@@ -284,7 +311,6 @@ function NewsLine({ body }: Readonly<{ body: PostBody }>) {
  */
 export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: FeedItem; nowMs: number; variant?: "feed" | "detail" }>) {
   const viewer = useSocialViewer();
-  const profileCallsign = useContext(ProfileFeedCallsign);
   const why = useLocalWhy(item);
   const shown = why.why === item.why ? item : { ...item, why: why.why };
   // A why just posted here takes focus once it renders, so a screen reader reads it.
@@ -296,6 +322,11 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
   });
   const moves = useCoinMoves(item.kind === "trade_buy");
   const post = postView(shown, viewer.callsign, moves);
+  const thesis = useThesisActions(post, () => {
+    why.set(null);
+    // The bin is gone with the why: keep focus on this thesis, not the page.
+    document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
+  });
   if (!post) return null;
   const action = actionOf(post.body);
   const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
@@ -304,29 +335,16 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
       why.set(created);
     }} />
   ) : null;
-  const cta = post.cta?.kind === "buy" ? <BuyCta cta={post.cta} /> : post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
   return (
     <div className={clsx(styles.thesis, variant === "detail" && styles.detail)} data-entry-id={post.entryId} data-kind={item.kind}>
       <ThesisPost
         focusable
         avatar={<Lead post={post} />}
         author={<Author post={post} />}
-        verified={post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true}
+        verified={verifiedOf(post)}
         time={<Time nowMs={nowMs} post={post} />}
         tags={<Tags item={item} post={post} />}
-        end={(
-          <>
-            {post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : null}
-            <PostMenu
-              items={postMenuItems(post)}
-              profilePath={menuProfilePath(post.header, profileCallsign)}
-              onWhyDeleted={() => why.set(null)}
-              postId={post.postId}
-              txDigest={post.txDigest}
-              whyId={post.whyId}
-            />
-          </>
-        )}
+        end={post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined}
         action={action}
         body={post.why}
         extra={(
@@ -337,9 +355,14 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
           </>
         )}
         well={wellOf(post)}
-        lead={<Through post={post} />}
-        actions={<RocketButton count={post.rockets} entryId={post.entryId} />}
-        buy={cta}
+        lead={<ThesisLead post={post} txHref={thesis.txHref} />}
+        actions={(
+          <>
+            <ThesisActions {...thesis.actions} />
+            <RocketButton count={post.rockets} entryId={post.entryId} />
+          </>
+        )}
+        buy={<ThesisCta item={item} nowMs={nowMs} post={post} />}
       />
     </div>
   );

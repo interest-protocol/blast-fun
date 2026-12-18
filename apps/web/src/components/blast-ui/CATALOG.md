@@ -216,6 +216,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
 
@@ -839,6 +840,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
 | `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
+| `seg-chart-intervals-toolbar` | Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -1089,6 +1091,19 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
+### CheckVerdict
+
+[blocks/coin/CheckVerdict.tsx](blocks/coin/CheckVerdict.tsx) · examples [blocks/coin/CheckVerdict.example.tsx](blocks/coin/CheckVerdict.example.tsx) · `/dev/ui#blocks/coin/CheckVerdict`
+
+The Checks verdict as one word beside Buy, in the Checks card's own badge (`.verdict`), so the word and its colour mean the same in both places.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `check-verdict-clean` | Checks verdict beside Buy: clean | both |
+| `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
+| `check-verdict-risky` | Checks verdict beside Buy: risky | both |
+| `check-verdict-waiting` | No verdict yet: the slot keeps its size | both |
+
 ### CoinAge
 
 [blocks/coin/CoinAge.tsx](blocks/coin/CoinAge.tsx) · examples [blocks/coin/CoinAge.example.tsx](blocks/coin/CoinAge.example.tsx) · `/dev/ui#blocks/coin/CoinAge`
@@ -1235,6 +1250,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
+| `coin-terminal-verdict` | Docked trade bar with the Checks verdict beside Buy | both |
 | `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
@@ -1456,11 +1472,12 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
 
-The market cap stays in USD.
+`size` follows the row it sits in: `sm` on the desktop chart toolbar.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-currency` | Price in USD or SUI | both |
+| `coin-currency-toolbar` | On the desktop chart toolbar (36 px) | desktop |
 | `coin-no-rate` | USD unavailable | both |
 
 ### SellBurnTag
@@ -1497,6 +1514,20 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+
+### ThesisActions
+
+[blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
+
+A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action must read without hunting).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `thesis-actions-reader` | Someone else's thesis: share, report | both |
+| `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
+| `thesis-actions-own` | Your own thesis: delete takes two presses | both |
+| `thesis-actions-share-only` | No report or delete: share only | both |
+| `thesis-proof` | The on-chain proof link, on the evidence side | both |
 
 ### ThesisPost
 

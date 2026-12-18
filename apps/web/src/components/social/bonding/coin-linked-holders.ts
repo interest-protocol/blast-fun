@@ -12,8 +12,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 /**
  * A coin's possibly linked holders for its page. One read (`/api/launchpad/market/coins/<coin>/links`,
  * cached a minute on the CDN and the origin) serves the Checks row, the Holders map and any map
- * button; it runs only while one of them is in view or open. The blocks that show it are in
- * `blast-ui/blocks/coin/LinkedWallets.tsx`.
+ * button; it runs only while one of them is in view or open. A caller passing `enabled: false`
+ * (the verdict beside Buy) still sees that read: its answer, and whether it is in flight. The
+ * blocks that show it are in `blast-ui/blocks/coin/LinkedWallets.tsx`.
  */
 
 const LINKS_MS = 60_000;
@@ -32,7 +33,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     retry: false,
     refetchInterval: (query) => (enabled ? pollInterval(LINKS_MS, query) : false),
   }, useAppQueryClient());
-  return { links: read.data ?? null, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && enabled, failed: read.isError, retry: () => void read.refetch() };
+  return { links: read.data ?? null, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retry: () => void read.refetch() };
 }
 
 /**
