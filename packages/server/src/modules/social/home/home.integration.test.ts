@@ -46,6 +46,7 @@ import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import { createTraderPnlRefresher, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
@@ -2138,6 +2139,61 @@ test("Account wallet links (0216): blast-infra reads one row per owned wallet wi
       assert.deepEqual((await asIndexer<{ listed: boolean }>(`SELECT listed FROM social_account_wallet_links WHERE address = '${W.mayaA}'`)).map((row) => row.listed), [false]);
       // The view is all infra reads: the tables behind it stay closed to it.
       await assert.rejects(asIndexer("SELECT 1 FROM social_accounts LIMIT 1"), /permission denied/);
+    } finally {
+      client.release();
+    }
+  }));
+
+test("Account wallet links (0224): portfolio_shared is the wallet page's naming, and the revision moves whenever it flips", { skip }, () =>
+  withFixture(async ({ admin, web, now }) => {
+    const client = await admin.connect();
+    const rows = async () => {
+      await client.query("SET ROLE blast_indexer");
+      try {
+        return (await client.query<{ address: string; portfolio_shared: boolean }>("SELECT address, portfolio_shared FROM social_account_wallet_links ORDER BY address")).rows;
+      } finally { await client.query("RESET ROLE"); }
+    };
+    const shared = async (address: string) => (await rows()).find((row) => row.address === address)?.portfolio_shared;
+    const revision = async () => BigInt((await client.query<{ revision: string }>("SELECT revision::text FROM social_account_wallet_links_revision")).rows[0]!.revision);
+    const asPage = async (label: string) => {
+      for (const row of await rows()) assert.equal(row.portfolio_shared, await readWalletCallsign(web, row.address) !== null, `${label}: ${row.address}`);
+    };
+    try {
+      await client.query("UPDATE social_accounts SET portfolio_public = (privacy = 'public') WHERE deleted_at IS NULL");
+      await asPage("every account sharing");
+      const all = await rows();
+      assert.ok(all.some((row) => row.portfolio_shared) && all.some((row) => !row.portfolio_shared), "the fixture has both kinds");
+      // 0216's columns keep their places; the new one is last.
+      const columns = (await client.query<{ name: string }>("SELECT attname AS name FROM pg_attribute WHERE attrelid = 'social_account_wallet_links'::regclass AND attnum > 0 ORDER BY attnum")).rows.map((row) => row.name);
+      assert.deepEqual(columns, ["account_id", "address", "linked_at_ms", "listed", "portfolio_shared"]);
+
+      /** Each change flips the wallet and moves the revision, and the wallet page agrees after it. */
+      const flips = async (label: string, address: string, to: boolean | undefined, sql: string, values: unknown[] = []) => {
+        const [before, was] = [await revision(), await shared(address)];
+        await client.query(sql, values);
+        assert.ok(await revision() > before, `${label}: the revision moves`);
+        assert.notEqual(was, to, `${label}: was not so already`);
+        assert.equal(await shared(address), to, label);
+        await asPage(label);
+      };
+      const wallet = W.mayaA;
+      const account = "UPDATE social_accounts SET";
+      await flips("portfolio off", wallet, false, `${account} portfolio_public = false WHERE account_id = $1`, [A.maya]);
+      await flips("portfolio on", wallet, true, `${account} portfolio_public = true WHERE account_id = $1`, [A.maya]);
+      await flips("sharing not started", wallet, false, `${account} sharing_since = NULL WHERE account_id = $1`, [A.maya]);
+      await flips("sharing started", wallet, true, `${account} sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      await flips("sharing later", wallet, false, `${account} sharing_since = now() + interval '1 hour' WHERE account_id = $1`, [A.maya]);
+      await flips("sharing again", wallet, true, `${account} sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      await flips("private", wallet, false, `${account} privacy = 'private', sharing_since = NULL WHERE account_id = $1`, [A.maya]);
+      await flips("public again", wallet, true, `${account} privacy = 'public', sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      const added = hex("ab02");
+      await flips("linked", added, true, "INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [A.maya, added, now - HOUR]);
+      // Two accounts claiming one address own it neither way, so its row goes.
+      const conflict = [(await client.query<{ privy_did: string }>("SELECT privy_did FROM social_accounts WHERE account_id = $1", [A.leo])).rows[0]!.privy_did, added];
+      await flips("a second owner", added, undefined, "INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", conflict);
+      await flips("one owner again", added, true, "DELETE FROM presale_embedded_wallets WHERE privy_did = $1 AND address = $2", conflict);
+      await flips("unlinked", added, undefined, "DELETE FROM social_account_wallets WHERE address = $1", [added]);
+      await flips("deleted", wallet, undefined, `${account} deleted_at = now(), privacy = 'private', sharing_since = NULL, portfolio_public = false, sui_address = NULL WHERE account_id = $1`, [A.maya]);
     } finally {
       client.release();
     }
