@@ -152,7 +152,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
  * A coin without a sale takes its live supply, else its total, else (a tracked pool coin) the node's circulating
  * supply, as Home's top 10 does.
  */
-const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
+export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
   FROM ${HOME_LIST_COIN_SOURCES} c
@@ -164,7 +164,7 @@ const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimal
   LIMIT 1`;
 assertChainReadThroughViews(COIN_SQL);
 
-type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
+export type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
 /** $1 account ids: those that share their portfolio. Read on the primary, inside `CONSENT_SQL`. */
 const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
@@ -542,7 +542,7 @@ function holderLedgersOf(
 }
 
 /** A coin's indexed supply, else (a tracked pool coin) the node's circulating supply from the shared cached read. */
-async function chainSupplyOf(coin: CoinRow, context: HoldersReadContext): Promise<string | null> {
+export async function chainSupplyOf(coin: CoinRow, context: Pick<HoldersReadContext, "trackedPoolMarket">): Promise<string | null> {
   if (coin.supply !== null || !coin.tracked_pool_only || !context.trackedPoolMarket) return coin.supply;
   const markets = await optionalSource("tracked_pool_market", context.trackedPoolMarket, {});
   return markets[coin.coin_type]?.circulatingSupplyAtoms ?? null;
