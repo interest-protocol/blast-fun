@@ -28,7 +28,7 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
  */
 export function useCheckVerdict(source: CheckSource | null, coinType: string, expected: ExpectedDeployment | null): DockVerdict | "pending" | null {
   const linked = linkedCheckState(useCoinLinks(coinType, expected, Boolean(source && coinType), null, false, false));
-  if (!source) return null;
+  if (!source || !coinType) return null;
   const verdict = dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked);
   return verdict ?? (linked === undefined || linked === "loading" ? "pending" : null);
 }
