@@ -818,6 +818,33 @@ test("a full IP request bucket refuses a trade before it reserves gas", async ()
   assert.equal(s.reservations.rows.length, 0);
 });
 
+test("a multi-hop trade whose gross storage passes the cap is sponsored when its net cost is within it", async () => {
+  // A six-leg aggregator route (USDC → … → ONE → curve buy) rewrites large pools and is refunded most of it.
+  const request = {
+    caller: { kind: "privy" as const, did: DID },
+    presaleId: null,
+    sender: SENDER,
+    kindBytes: await tradeKind(SUI, SALE_B, 100_000_000n),
+    intent: "trade" as const,
+    ip: "203.0.113.7",
+  };
+  const rebated = service();
+  rebated.chain.state.simulation = {
+    status: "success",
+    gasUsed: { computationCost: 133_000n, storageCost: CAP + 8_542_800n, storageRebate: CAP + 3_111_088n },
+  };
+  const answer = await rebated.sponsor.sponsor(request);
+  assert.equal(answer.gas_budget, CAP.toString(), "the budget the simulation passed at");
+
+  const spent = service();
+  spent.chain.state.simulation = {
+    status: "success",
+    gasUsed: { computationCost: 1_000_000n, storageCost: CAP, storageRebate: 0n },
+  };
+  await assert.rejects(spent.sponsor.sponsor(request), { code: "dry_run_failed" });
+  assert.equal(spent.reservations.rows.length, 0);
+});
+
 test("server-built trades keep the fee encoded by the router without a second contract policy", async () => {
   const s = service({
     swapTargets: [],

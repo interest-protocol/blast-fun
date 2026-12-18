@@ -263,7 +263,11 @@ function transactionData(
  * Steps 8 and 9: the simulation's verdict and the gas budget. An abort is
  * `dry_run_failed`, naming a presale-package abort through the SDK's one map
  * or `external_abort` (CL-19); a cost above the cap is `gas_cap_exceeded`.
- * Budget = ceil((computation + storage) × 1.2), within [2,000,000, cap].
+ * A kind the server built and trusts is held to the cap net of its storage
+ * rebate, which is what the sponsor pays: a multi-hop swap rewrites large pool
+ * objects and is refunded nearly all of that storage. Every other kind is held
+ * to its gross cost. Budget = ceil((computation + storage) × 1.2), within
+ * [2,000,000, cap]; the simulation already passed at the cap.
  */
 function refuseSimulation(
   failure: SponsorSimulationFailure,
@@ -320,7 +324,8 @@ function gasBudget(
     refuseSimulation(simulation.failure, cost, presalePackages, cap);
   }
   const netStorage = simulation.gasUsed.storageCost - (simulation.gasUsed.storageRebate ?? 0n);
-  if (cost > cap || (clientBuilt && netStorage > SPONSOR_MAX_NET_STORAGE_MIST))
+  const charged = clientBuilt ? cost : simulation.gasUsed.computationCost + netStorage;
+  if (charged > cap || (clientBuilt && netStorage > SPONSOR_MAX_NET_STORAGE_MIST))
     throw new PresaleRouteError("dry_run_failed", {
       extra: { move_abort: null, reason: "gas_cap_exceeded" },
     });
