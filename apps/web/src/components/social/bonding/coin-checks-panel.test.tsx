@@ -128,6 +128,7 @@ test("before the linked read the bar says only Risky, and with no verdict it dra
   const pending = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict="pending" />)).window.document.querySelector("[data-check-verdict]");
   assert.equal(pending?.textContent, "", "the room is held empty, with no dash");
   assert.equal(pending?.getAttribute("aria-hidden"), "true");
+  assert.ok(pending?.firstElementChild, "a quiet skeleton fills the room, so it reads as loading and not as a button");
 });
 
 test("a Mixed or Risky chip names the check that made it so; Clean names none", () => {

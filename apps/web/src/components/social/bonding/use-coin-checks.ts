@@ -23,12 +23,15 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
  * The Checks verdict beside Buy, from the card's figures. On a phone the card sits far below the
  * docked bar, so the bar starts the linked-wallets read itself: once, sharing the card's cache entry,
  * and without polling (the card polls while it is on screen). Until that answer is in it shows only
- * Risky (`dockVerdict`) and otherwise "pending", which keeps the chip's room empty so Buy and Sell do
- * not move when the word lands. Null once there is nothing to say: the bar draws Buy and Sell alone.
+ * Risky (`dockVerdict`) and otherwise "pending", a skeleton holding the chip's room so Buy and Sell do
+ * not move when the word lands. That holds from first paint: the read starts with the coin, not with
+ * the card's figures, so the room is held while either is on its way. Null once there is nothing to
+ * say (no figures once the read has answered): only then do Buy and Sell take the row.
  */
 export function useCheckVerdict(source: CheckSource | null, coinType: string, expected: ExpectedDeployment | null): DockVerdict | "pending" | null {
-  const linked = linkedCheckState(useCoinLinks(coinType, expected, Boolean(source && coinType), null, false, false));
-  if (!source || !coinType) return null;
-  const verdict = dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked);
-  return verdict ?? (linked === undefined || linked === "loading" ? "pending" : null);
+  const linked = linkedCheckState(useCoinLinks(coinType, expected, Boolean(coinType), null, false, false));
+  if (!coinType) return null;
+  const waiting = linked === undefined || linked === "loading";
+  if (!source) return waiting ? "pending" : null;
+  return dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked) ?? (waiting ? "pending" : null);
 }
