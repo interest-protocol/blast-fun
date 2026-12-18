@@ -25,7 +25,7 @@ export type VestingHistoryView = Readonly<{
   events: readonly VestingHistoryEvent[] | null;
   failed: boolean;
   retry: () => void;
-  more: Readonly<{ loading: boolean; failed: boolean; load: () => void }> | null;
+  more: Readonly<{ loading: boolean; failed: boolean; message?: string | null; load: () => void }> | null;
 }>;
 
 function Explorer({ digest }: Readonly<{ digest: string }>) {
@@ -78,7 +78,7 @@ export function VestingHistoryList({ view, wallet, hidden = false, nowMs }: Read
       {view.events.map((event) => <HistoryItem key={event.event_id} event={event} wallet={wallet} nowMs={nowMs ?? clock} hidden={hidden} />)}
     </ul>
     {view.more ? <ProfileListEnd>
-      {view.more.failed ? <DiagnosticText message={diagnosticMessage("More vesting history unavailable.")} /> : null}
+      {view.more.failed ? <DiagnosticText message={view.more.message ?? diagnosticMessage("More vesting history unavailable.")} /> : null}
       <KitButton size="sm" disabled={view.more.loading} onClick={view.more.load}>{view.more.failed ? "Try again" : "Show more"}</KitButton>
     </ProfileListEnd> : null}
   </>;

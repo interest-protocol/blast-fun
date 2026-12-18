@@ -12,15 +12,17 @@ const base: VestingHistoryEvent = {
   total: "10000000000000", amount: "1250000000000", refunded: null, released: "3000000000000",
 };
 const day = 86_400_000;
-/** One of each: your claim, a claim on your schedule, schedules created, a presale, a cancel and a close. */
+const id = (digit: string) => "0x" + digit.repeat(64);
+const at = (days: number) => String(nowMs - days * day);
+/** One of each, each on its own schedule: your claim, a claim on your schedule, schedules created, a presale, a cancel and a close. */
 const events: VestingHistoryEvent[] = [
   base,
-  { ...base, event_id: "8:1:0", timestamp_ms: String(nowMs - day), beneficiary: mira, creator: me, amount: "400000000000", released: "2400000000000" },
-  { ...base, event_id: "7:1:0", kind: "created", timestamp_ms: String(nowMs - 2 * day), beneficiary: mira, creator: me, amount: null, released: null },
-  { ...base, event_id: "6:1:0", kind: "created", timestamp_ms: String(nowMs - 3 * day), amount: null, released: null },
-  { ...base, event_id: "5:1:0", kind: "created", timestamp_ms: String(nowMs - 4 * day), presale_id: "0x" + "e".repeat(64), creator: me, total: "52000000000000", amount: null, released: null },
-  { ...base, event_id: "4:1:0", kind: "canceled", timestamp_ms: String(nowMs - 40 * day), amount: "1200000000000", refunded: "8800000000000", released: "1200000000000" },
-  { ...base, event_id: "3:1:0", kind: "closed", timestamp_ms: String(nowMs - 400 * day), amount: null, released: "10000000000000" },
+  { ...base, event_id: "8:1:0", timestamp_ms: at(1), digest: "4Hq8", schedule_id: id("b"), beneficiary: mira, creator: me, amount: "400000000000", released: "2400000000000" },
+  { ...base, event_id: "7:1:0", kind: "created", timestamp_ms: at(20), digest: "7Kd2", schedule_id: id("b"), beneficiary: mira, creator: me, amount: null, released: null },
+  { ...base, event_id: "6:1:0", kind: "created", timestamp_ms: at(30), digest: "2Wm5", amount: null, released: null },
+  { ...base, event_id: "5:1:0", kind: "created", timestamp_ms: at(60), digest: "8Pz1", schedule_id: id("d"), presale_id: id("e"), creator: me, total: "52000000000000", amount: null, released: null },
+  { ...base, event_id: "4:1:0", kind: "canceled", timestamp_ms: at(90), digest: "3Ty7", schedule_id: id("f"), amount: "1200000000000", refunded: "8800000000000", released: "1200000000000" },
+  { ...base, event_id: "3:1:0", kind: "closed", timestamp_ms: at(400), digest: "6Nb4", schedule_id: id("9"), amount: null, released: "10000000000000" },
 ];
 const ready = (more: VestingHistoryView["more"] = null): VestingHistoryView => ({ events, failed: false, retry: () => {}, more });
 

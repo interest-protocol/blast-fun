@@ -76,7 +76,6 @@ function ScheduleRecords({ loaded, rows, now, wallet, hidden, filter, identities
   return <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={receiving} {...(receiving ? {} : identities)} />;
 }
 
-
 function VestingHistory({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean }>) {
   return <VestingHistoryList view={useVestingHistory(wallet)} wallet={wallet} hidden={hidden} />;
 }

@@ -7,6 +7,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 
 /** The signer's vesting events, newest first, a page at a time, as the History list reads them. */
 export function useVestingHistory(wallet: string): VestingHistoryView {
@@ -33,8 +34,9 @@ export function useVestingHistory(wallet: string): VestingHistoryView {
     failed: !history.data && history.isError,
     retry: () => void history.refetch(),
     more: history.hasNextPage ? {
-      loading: history.isFetchingNextPage,
+      loading: history.isFetching,
       failed: history.isFetchNextPageError,
+      message: history.isFetchNextPageError ? publicErrorMessage(history.error, "More vesting history unavailable.") : null,
       load: () => void history.fetchNextPage(),
     } : null,
   };
