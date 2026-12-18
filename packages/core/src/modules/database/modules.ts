@@ -428,11 +428,9 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.wallet_services",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
-  // blast-infra Release C: every account's all-time PnL rank (the Home board) and the Smart Money label by wallet.
-  // Read only behind the BLAST_*_INFRA_RANK switches, which fall back to the web's own ranking while these are
-  // missing (`home/account-pnl-rank.ts`).
+  // blast-infra Release C: every account's all-time PnL rank, for the Home board. Read only behind
+  // BLAST_HOME_TRADERS_INFRA_RANK, which keeps the web's own ranking while it is missing (`home/account-pnl-rank.ts`).
   "chain_read_v1.account_pnl_rank",
-  "chain_read_v1.smart_money_wallets",
 ] as const;
 
 /** An optional alias: any word but the keywords that can follow a relation. */

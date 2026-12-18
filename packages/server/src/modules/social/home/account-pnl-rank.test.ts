@@ -11,18 +11,10 @@ import {
   boardInfraFallback,
   isAccountPnlRankFailure,
   resetAccountPnlRankProbe,
-  SMART_MONEY_COLUMNS,
-  smartMoneyInfraRule,
 } from "./account-pnl-rank.ts";
 
-/** `partial`: some of its contract's columns only. */
-type View = "missing" | "denied" | "partial" | "ok";
 type Views = {
-  /** The board's ranking, and Smart Money's label. */
-  rank: View;
-  label: View;
-  /** What the label's rows say of their rule, over one rule on every row. */
-  stamp?: Partial<Record<keyof typeof RULED, number | string | null>>;
+  rank: "missing" | "denied" | "ok";
   /** Accounts the board would show, accounts the stored ranking has, and those of them infra has no row for. */
   shown: number;
   stored: number;
@@ -35,8 +27,6 @@ type Views = {
 };
 
 const PERIOD = ACCOUNT_PNL_RANK_PROBE_MS;
-const RULED = { rows: 3, ruled: 3, cutoffs: 3, cutoff: "10", other_cutoff: "10" };
-const RULE = { basis: "realized", cutoff: 10 };
 /** `count` account ids, the same ones for the same `from`. */
 const accounts = (count: number, from = 0) => Array.from({ length: count }, (_, i) => `account-${from + i}`);
 const sqlState = (code: string) => Object.assign(new Error("database"), { code });
@@ -52,30 +42,27 @@ async function refreshed<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
 
 /** A database that answers the probes from `views`, naming each statement it ran. */
 function database(given: Partial<Views> = {}) {
-  const views: Views = { rank: "ok", label: "ok", shown: 3, stored: 3, missing: [], asOfMs: 0, ...given };
+  const views: Views = { rank: "ok", shown: 3, stored: 3, missing: [], asOfMs: 0, ...given };
   const reads: string[] = [];
-  const texts: string[] = [];
   const answer = async (sql: string): Promise<QueryResultRow> => {
-    texts.push(sql);
-    const smart = sql.includes("smart_money_wallets");
     if (sql.includes("to_regclass")) {
-      reads.push(smart ? "label view" : "board view");
+      reads.push("view");
       await views.gate;
-      const view = smart ? views.label : views.rank;
-      return { present: view !== "missing", readable: view !== "missing" && view !== "denied", complete: view === "ok" };
+      return { present: views.rank !== "missing", readable: views.rank === "ok" };
     }
-    reads.push(smart ? "rule" : "coverage");
+    reads.push("coverage");
     if (views.fails) throw views.fails;
-    const as_of_ms = views.asOfMs === null ? null : String(views.asOfMs);
-    return smart ? { as_of_ms, ...RULED, ...views.stamp }
-      : { shown: views.shown, stored: views.stored, missing: views.missing.length, missing_ids: views.missing.slice(0, Math.max(5, Math.ceil(views.stored * 0.01))), as_of_ms };
+    return {
+      shown: views.shown, stored: views.stored, missing: views.missing.length, as_of_ms: views.asOfMs === null ? null : String(views.asOfMs),
+      missing_ids: views.missing.slice(0, Math.max(5, Math.ceil(views.stored * 0.01))),
+    };
   };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string) {
       return { rows: [await answer(sql)] as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
     },
   };
-  return { db, reads, texts, views };
+  return { db, reads, views };
 }
 
 function captureMetrics(t: TestContext) {
@@ -101,63 +88,29 @@ function fresh(t: TestContext): void {
   t.after(resetAccountPnlRankProbe);
 }
 
-test("each surface probes once per period per process, shared by concurrent callers, and never sticks to an answer", async (t) => {
+test("the board probes once per period per process, shared by concurrent callers, and never sticks to an answer", async (t) => {
   fresh(t);
   const { db, reads, views } = database();
   assert.deepEqual(await Promise.all([boardInfraFallback(db, 1_000), boardInfraFallback(db, 1_000)]), [null, null]);
-  assert.deepEqual(reads, ["board view", "coverage"]);
-  assert.deepEqual(await Promise.all([smartMoneyInfraRule(db, 1_000), smartMoneyInfraRule(db, 1_000)]), [RULE, RULE]);
-  assert.deepEqual(reads.splice(0), ["board view", "coverage", "label view", "rule"]);
+  assert.deepEqual(reads.splice(0), ["view", "coverage"]);
   assert.equal(await boardInfraFallback(db, 1_000 + PERIOD - 1), null);
   assert.deepEqual(reads, []);
-  // An infra rollback drops the views: the next probes answer so, naming neither view, and later ones come back.
-  Object.assign(views, { rank: "missing", label: "missing" });
+  // An infra rollback drops the view: the next probe answers so without naming it, and a later one comes back.
+  views.rank = "missing";
   assert.equal(await refreshed(() => boardInfraFallback(db, 1_000 + PERIOD)), "view_missing");
-  assert.equal(await refreshed(() => smartMoneyInfraRule(db, 1_000 + PERIOD)), null);
-  assert.deepEqual(reads, ["board view", "label view"]);
+  assert.deepEqual(reads, ["view"]);
   views.rank = "ok";
   assert.equal(await refreshed(() => boardInfraFallback(db, 1_000 + 2 * PERIOD)), null);
 });
 
-test("each surface needs its own view, readable, filled and as the contract has it; neither needs the other's", async (t) => {
+test("the board needs its view there, readable and with an account to show", async (t) => {
   fresh(t);
   const { metrics } = captureMetrics(t);
-  for (const [given, board, smartMoney] of [
-    [{ rank: "missing" }, "view_missing", null],
-    [{ rank: "denied" }, "no_privilege", null],
-    [{ shown: 0 }, "empty", null],
-    [{ label: "missing" }, null, "view_missing"],
-    [{ label: "denied" }, null, "no_privilege"],
-    [{ label: "partial" }, null, "columns_missing"],
-    [{ stamp: { rows: 0, ruled: 0, cutoffs: 0, cutoff: null, other_cutoff: null } }, null, "empty"],
-  ] as const) {
+  for (const [given, reason] of [[{ rank: "missing" }, "view_missing"], [{ rank: "denied" }, "no_privilege"], [{ shown: 0 }, "empty"]] as const) {
     resetAccountPnlRankProbe();
-    const { db } = database(given);
-    assert.equal(await boardInfraFallback(db, 10), board, JSON.stringify(given));
-    assert.deepEqual(await smartMoneyInfraRule(db, 10), smartMoney ? null : RULE, JSON.stringify(given));
-    assert.equal(metrics().at(-1)!.reason, smartMoney ?? undefined, JSON.stringify(given));
+    assert.equal(await boardInfraFallback(database(given).db, 10), reason);
+    assert.equal(metrics().at(-1)!.reason, reason);
   }
-});
-
-test("Smart Money carries the rule every row of infra's label was stamped with; any other scope, basis or a mixed stamp is no rule", async (t) => {
-  fresh(t);
-  const { metrics } = captureMetrics(t);
-  const { db, texts, views } = database();
-  const probe = async (stamp: Views["stamp"]) => {
-    resetAccountPnlRankProbe();
-    views.stamp = stamp;
-    return smartMoneyInfraRule(db, 0);
-  };
-  assert.deepEqual(await probe({ cutoff: "7", other_cutoff: "7" }), { basis: "realized", cutoff: 7 });
-  assert.deepEqual(await probe({ cutoffs: 0, cutoff: null, other_cutoff: null }), { basis: "realized", cutoff: null });
-  // `ruled` counts the rows of the expected scope and basis.
-  for (const stamp of [{ ruled: 0 }, { ruled: 2 }, { cutoffs: 2 }, { other_cutoff: "11" }, { cutoff: "-1", other_cutoff: "-1" }]) {
-    assert.equal(await probe(stamp), null, JSON.stringify(stamp));
-    assert.deepEqual(metrics().at(-1), { surface: "smart_money", outcome: "fallback", reason: "rule_unusable", age_ms: 0 }, JSON.stringify(stamp));
-  }
-  // The probe asks for every column of the contract, and for the one scope and basis.
-  for (const column of SMART_MONEY_COLUMNS) assert.ok(texts[0]!.includes(`'${column}'`), column);
-  assert.ok(texts[1]!.includes("w.smart_money_scope = 'public_links' AND w.smart_money_basis = 'realized'"));
 });
 
 test("nobody is dropped from the board: past the floor it leaves infra at once and returns only when none is missing", async (t) => {
@@ -241,34 +194,29 @@ test("any failure but a published refusal falls back, named by the wrapped datab
     [sqlState("57014"), "read_failed", "57014"],
     [new TypeError("null figure"), "read_failed", "TypeError"],
   ] as const) {
-    accountPnlRankReadFailed("board", error, 10);
+    accountPnlRankReadFailed(error, 10);
     assert.deepEqual(metrics().at(-1), { surface: "board", outcome: "fallback", reason, cause });
     assert.equal(await boardInfraFallback(db, 10 + PERIOD - 1), reason);
   }
 });
 
-test("a failed read takes only its own surface off the ranking, until its next probe", async (t) => {
+test("a failed read takes the board off the ranking until its next probe", async (t) => {
   fresh(t);
   const { db, reads } = database();
   assert.equal(await boardInfraFallback(db, 0), null);
-  assert.deepEqual(await smartMoneyInfraRule(db, 0), RULE);
   reads.length = 0;
-  accountPnlRankReadFailed("smart_money", sqlState("42501"), 10);
-  assert.equal(await smartMoneyInfraRule(db, 10 + PERIOD - 1), null);
-  assert.equal(await boardInfraFallback(db, 20), null);
+  accountPnlRankReadFailed(sqlState("42501"), 10);
+  assert.equal(await boardInfraFallback(db, 10 + PERIOD - 1), "no_privilege");
   assert.deepEqual(reads, []);
-  assert.deepEqual(await refreshed(() => smartMoneyInfraRule(db, 10 + PERIOD)), RULE);
+  assert.equal(await refreshed(() => boardInfraFallback(db, 10 + PERIOD)), null);
 });
 
-test("a probe that fails is an answer: the surface is off infra for one period, one attempt per period", async (t) => {
+test("a probe that fails is an answer: the board is off infra for one period, one attempt per period", async (t) => {
   fresh(t);
   const { db, reads, views } = database({ fails: sqlState("42883") });
   assert.equal(await boardInfraFallback(db, 0), "read_failed");
   assert.equal(await boardInfraFallback(db, PERIOD - 1), "read_failed");
-  assert.deepEqual(reads, ["board view", "coverage"]);
-  assert.equal(await smartMoneyInfraRule(db, 0), null);
-  assert.equal(await smartMoneyInfraRule(db, PERIOD - 1), null);
-  assert.deepEqual(reads.slice(2), ["label view", "rule"]);
+  assert.deepEqual(reads, ["view", "coverage"]);
   views.fails = undefined;
   assert.equal(await refreshed(() => boardInfraFallback(db, PERIOD)), null);
 });
@@ -289,14 +237,14 @@ test("only the first probe is waited for; a due one runs behind the last answer,
   reads.length = 0;
   // Each of these would never return if it waited for the held probe.
   for (const ms of [PERIOD, PERIOD + 1, 2 * PERIOD - 1]) assert.equal(await boardInfraFallback(db, ms), null, `${ms}`);
-  assert.deepEqual(reads, ["board view"]);
+  assert.deepEqual(reads, ["view"]);
   open();
   await settled();
   assert.equal(await boardInfraFallback(db, 2 * PERIOD - 1), "empty");
-  assert.deepEqual(reads, ["board view", "coverage"]);
+  assert.deepEqual(reads, ["view", "coverage"]);
 });
 
-test("a probe that never answers takes its surface off the ranking a period after it started; the next one can bring it back", async (t) => {
+test("a probe that never answers takes the board off the ranking a period after it started; the next one can bring it back", async (t) => {
   fresh(t);
   const { metrics } = captureMetrics(t);
   const { db, reads, views } = database();
@@ -309,7 +257,7 @@ test("a probe that never answers takes its surface off the ranking a period afte
   open();
   await settled();
   assert.equal(await boardInfraFallback(db, 3 * PERIOD - 1), "read_failed");
-  assert.equal(reads.filter((read) => read === "board view").length, 2);
+  assert.equal(reads.filter((read) => read === "view").length, 2);
   assert.equal(await refreshed(() => boardInfraFallback(db, 3 * PERIOD)), null);
   // The same for a process's first probe: later requests do not join one that hangs.
   resetAccountPnlRankProbe();
@@ -326,29 +274,23 @@ test("a read that fails while a probe is in flight outlives that probe's answer"
   assert.equal(await boardInfraFallback(db, 0), null);
   const open = hold(views);
   assert.equal(await boardInfraFallback(db, PERIOD), null);
-  accountPnlRankReadFailed("board", sqlState("42P01"), PERIOD + 1);
+  accountPnlRankReadFailed(sqlState("42P01"), PERIOD + 1);
   assert.equal(await boardInfraFallback(db, PERIOD + 1), "view_missing");
   open();
   await settled();
   assert.equal(await boardInfraFallback(db, PERIOD + 2), "view_missing");
 });
 
-test("social.account_pnl_rank: once per surface per probe, with the ranking's age; past five minutes also a stale warning, still served", async (t) => {
+test("social.account_pnl_rank: once per probe, with the ranking's age; past five minutes also a stale warning, still served", async (t) => {
   fresh(t);
   const { metrics, warnings } = captureMetrics(t);
   const { db } = database({ asOfMs: 100_000 });
-  for (let i = 0; i < 3; i += 1) {
-    await boardInfraFallback(db, 160_000);
-    await smartMoneyInfraRule(db, 160_000);
-  }
-  assert.deepEqual(metrics(), [
-    { surface: "board", outcome: "infra", missing: 0, age_ms: 60_000 },
-    { surface: "smart_money", outcome: "infra", age_ms: 60_000 },
-  ]);
+  for (let i = 0; i < 3; i += 1) await boardInfraFallback(db, 160_000);
+  assert.deepEqual(metrics(), [{ surface: "board", outcome: "infra", missing: 0, age_ms: 60_000 }]);
   assert.deepEqual(warnings(), []);
   const age_ms = ACCOUNT_PNL_RANK_STALE_MS + 1;
   assert.equal(await refreshed(() => boardInfraFallback(db, 100_000 + age_ms)), null);
-  assert.deepEqual(metrics().slice(2), [{ surface: "board", outcome: "infra", missing: 0, age_ms }, { surface: "board", outcome: "stale", age_ms }]);
+  assert.deepEqual(metrics().slice(1), [{ surface: "board", outcome: "infra", missing: 0, age_ms }, { surface: "board", outcome: "stale", age_ms }]);
   assert.deepEqual(warnings(), [{ surface: "board", outcome: "stale", age_ms }]);
   // Exactly five minutes is not stale yet.
   resetAccountPnlRankProbe();

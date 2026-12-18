@@ -354,7 +354,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     };
     const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
-    const infraBoard = createSocialHomeRoutes({ ...common, kit: kitWith(true), infraRank: { board: true } });
+    const infraBoard = createSocialHomeRoutes({ ...common, kit: kitWith(true), tradersInfraRank: true });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
     const discoverWith = (visible: typeof all, tradeHidden: typeof hidden): Fixture["discover"] => (query = "", options = {}) =>
@@ -1891,6 +1891,40 @@ test("Traders on blast-infra's ranking: listed accounts ranked among themselves 
     assert.equal(metrics().length, count);
   }));
 
+test("Traders with blast-infra's ranking switched off: no read names its view, even where it exists", { skip }, () =>
+  withFixture(async ({ admin, web, now }) => {
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", as_of_ms: now }]);
+    for (const [infraRank, named] of [[undefined, false], [false, false], [true, true]] as const) {
+      resetAccountPnlRankProbe();
+      const texts: string[] = [];
+      const recorded: ReadableDatabase = { read: (sql, values, rowMode) => { texts.push(sql); return web.read(sql, values, rowMode); } };
+      const page = await readHomeTraders(recorded, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank, portfolios: { db: recorded, wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 });
+      assert.ok(page.traders.length > 0);
+      assert.equal(texts.some((sql) => sql.includes("account_pnl_rank")), named, String(infraRank));
+    }
+  }));
+
+test("Traders on blast-infra's ranking: a view the web may not read, or without a column the board needs, keeps the stored ranking", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo].map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    const read = async (route: typeof traders) => withoutLag(await ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10"));
+    assert.equal((await read(tradersInfra)).traders[0]!.key, "c:solo");
+    for (const [change, reason, cause] of [
+      ["REVOKE SELECT ON chain_read_v1.account_pnl_rank FROM blast_web", "no_privilege", undefined],
+      ["GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web; ALTER VIEW chain_read_v1.account_pnl_rank RENAME COLUMN listed TO shown", "read_failed", "42703"],
+    ] as const) {
+      await admin.query(change);
+      resetAccountPnlRankProbe();
+      assert.deepEqual(await read(tradersInfra), await read(traders), reason);
+      assert.deepEqual((({ outcome, reason: why, cause: code }) => [outcome, why, code])(metrics().at(-1)!), ["fallback", reason, cause]);
+    }
+  }));
+
 test("Traders on blast-infra's ranking: a view with no listed account yet keeps the stored ranking", { skip }, (t) =>
   withFixture(async ({ admin, traders, tradersInfra, now }) => {
     const { metrics } = captureRankMetrics(t);
@@ -2142,13 +2176,15 @@ test("Account wallet links (0216): blast-infra reads one row per owned wallet wi
     }
   }));
 
-test("Account wallet links (0224): portfolio_shared is the wallet page's naming, and the revision moves whenever it flips", { skip }, () =>
+test("Account wallet links (0224): as blast_indexer reads it, portfolio_shared is the wallet page's naming and never null, and the revision moves whenever it flips", { skip }, () =>
   withFixture(async ({ admin, web, now }) => {
     const client = await admin.connect();
     const rows = async () => {
       await client.query("SET ROLE blast_indexer");
       try {
-        return (await client.query<{ address: string; portfolio_shared: boolean }>("SELECT address, portfolio_shared FROM social_account_wallet_links ORDER BY address")).rows;
+        const read = (await client.query<{ address: string; portfolio_shared: boolean }>("SELECT address, portfolio_shared FROM social_account_wallet_links ORDER BY address")).rows;
+        for (const row of read) assert.equal(typeof row.portfolio_shared, "boolean", `never null: ${row.address}`);
+        return read;
       } finally { await client.query("RESET ROLE"); }
     };
     const shared = async (address: string) => (await rows()).find((row) => row.address === address)?.portfolio_shared;

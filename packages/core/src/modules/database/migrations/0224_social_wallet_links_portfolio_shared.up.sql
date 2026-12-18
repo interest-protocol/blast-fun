@@ -1,10 +1,9 @@
--- Which links are shown by name, for blast-infra's Smart Money grouping (`chain_read_v1.smart_money_wallets`).
+-- Which links are shown by name, for blast-infra's grouping of wallets.
 --
--- `portfolio_shared` is true exactly when the wallet page names the wallet now: its one owner is public,
--- sharing and shows its portfolio, and has a callsign. The web's own reads take that rule from
--- `shownWalletsOfSql` (`read-model/naming.ts`); this view repeats it for the reason 0216 repeats the
--- ownership rule, and the home integration test holds the two to the same wallets. It is the last column,
--- so a reader of 0216's columns is unaffected.
+-- `portfolio_shared` is true exactly when the wallet page (`portfolio/wallet-page-route.ts`) names the wallet
+-- now: its one owner is public, sharing and shows its portfolio, and has a callsign. It is never null. This
+-- view repeats that rule for the reason 0216 repeats the ownership rule, and the home integration test holds
+-- the two to the same wallets. It is the last column, so a reader of 0216's columns is unaffected.
 SET LOCAL lock_timeout = '3s';
 
 CREATE OR REPLACE VIEW social_account_wallet_links WITH (security_barrier) AS
@@ -12,8 +11,8 @@ SELECT o.account_id,
        o.address,
        floor(extract(epoch FROM o.linked_at) * 1000)::bigint AS linked_at_ms,
        (a.deleted_at IS NULL AND a.privacy <> 'private' AND i.callsign IS NOT NULL) AS listed,
-       (a.portfolio_public AND a.privacy = 'public' AND a.sharing_since IS NOT NULL
-         AND a.sharing_since <= now() AND o.linked_at <= now() AND i.callsign IS NOT NULL) AS portfolio_shared
+       coalesce(a.portfolio_public AND a.privacy = 'public' AND a.sharing_since <= now()
+         AND o.linked_at <= now() AND i.callsign IS NOT NULL, false) AS portfolio_shared
 FROM (
   SELECT address, account_id, linked_at
   FROM (

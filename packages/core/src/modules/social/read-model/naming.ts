@@ -124,19 +124,6 @@ export function namedWalletsOfSql(addresses: string): string {
 }
 
 /**
- * The wallets in `addresses` (a `text[]` expression) that are shown by name now beside what they hold, with
- * that account: named by the rule above as of now, by an account that shows its portfolio and has a callsign.
- * At most one row per address. Migration 0224's `portfolio_shared` is this rule for blast-infra.
- */
-export function shownWalletsOfSql(addresses: string): string {
-  return `SELECT shown_wallet.address, shown_wallet.account_id, shown_identity.callsign, shown_identity.avatar_url
-    FROM (${namedWalletsOfSql(addresses)}) shown_wallet
-    JOIN social_accounts shown_account ON shown_account.account_id = shown_wallet.account_id AND shown_account.portfolio_public
-    JOIN social_account_identities shown_identity ON shown_identity.account_id = shown_wallet.account_id
-    WHERE shown_wallet.named_from_ms <= extract(epoch FROM now()) * 1000 AND shown_identity.callsign IS NOT NULL`;
-}
-
-/**
  * True when the entry aliased `entry` is a person entry (named or not). A
  * trade under `SMALL_TRADE_USD` is dust, as the trades lists hide it; an
  * unpriced trade is not dust.

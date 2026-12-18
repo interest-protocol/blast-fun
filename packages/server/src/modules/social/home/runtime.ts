@@ -83,7 +83,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     netFromSides: runtimeConfig().homeNetFromSides,
     filteredBuilds: runtimeConfig().homeFilteredBuilds,
     traderCandidates: runtimeConfig().homeTraderCandidates,
-    infraRank: { board: runtimeConfig().homeTradersInfraRank, smartMoney: runtimeConfig().smartMoneyInfraRank },
+    tradersInfraRank: runtimeConfig().homeTradersInfraRank,
   }));
 }
 

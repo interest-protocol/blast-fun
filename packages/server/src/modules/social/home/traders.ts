@@ -274,7 +274,7 @@ export async function readInfraProTraders(db: ReadableDatabase, limit: number, n
     return await readInfraProfitableTraders(db, limit);
   } catch (error) {
     if (!isAccountPnlRankFailure(error)) throw error;
-    accountPnlRankReadFailed("board", error, nowMs);
+    accountPnlRankReadFailed(error, nowMs);
     return (await traderRankingReady(db, nowMs)) ? readProfitableTraders(db, limit) : [];
   }
 }
@@ -426,7 +426,7 @@ async function readInfraPage(context: HomeTradersContext, query: HomeTradersQuer
     return await step("ranking", () => INFRA_RANKING.page(context.portfolios.db, query));
   } catch (error) {
     if (!isAccountPnlRankFailure(error)) throw error;
-    accountPnlRankReadFailed("board", error, context.nowMs);
+    accountPnlRankReadFailed(error, context.nowMs);
     return null;
   }
 }
