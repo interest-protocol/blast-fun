@@ -100,6 +100,16 @@ function together(curve: VaultParty, pool?: VaultParty): VaultParty {
  * One Claim for the creator's fees: before migration the curve's, after it both the curve's and
  * the pool's in one transaction (the server takes each ledger that holds fees), as on Claims.
  */
+/** "Claim 1 SUI + 3 TEST": what the press takes, or "Claim fees" when the amounts are hidden or a unit is unknown. */
+function claimLabel({ meme, quote }: VaultParty, units: FeeUnits, amountsHidden: boolean): string {
+  const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
+  if (amountsHidden || !knownUnits) return "Claim fees";
+  const amounts: string[] = [];
+  if (quote.outstanding && units.quoteDecimals !== null) amounts.push(`${formatAmountShort(quote.outstanding, units.quoteDecimals)} ${units.quoteSymbol}`);
+  if (meme.outstanding && units.memeDecimals !== null) amounts.push(`${formatAmountShort(meme.outstanding, units.memeDecimals)} ${units.symbol}`);
+  return `Claim ${amounts.join(" + ") || "fees"}`;
+}
+
 function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   const { amountsHidden } = useShellPrefs();
   const path = useShellClaimPath();
@@ -107,17 +117,10 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   // The vault is only named when it holds fees: a curve-only claim needs no vault.
   const both = pool !== undefined && hasBalance(pool);
   const party = both ? together(curve, pool) : curve;
-  const { meme, quote } = party;
-  const target = launchClaimTarget(launch, { kind: both ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${meme.claimed}:${quote.claimed}` });
+  const target = launchClaimTarget(launch, { kind: both ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${party.meme.claimed}:${party.quote.claimed}` });
   if (!claimPathSupports(path, target.kind)) return null;
-  const amounts: string[] = [];
-  const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
-  if (!amountsHidden && knownUnits) {
-    if (quote.outstanding && units.quoteDecimals !== null) amounts.push(`${formatAmountShort(quote.outstanding, units.quoteDecimals)} ${units.quoteSymbol}`);
-    if (meme.outstanding && units.memeDecimals !== null) amounts.push(`${formatAmountShort(meme.outstanding, units.memeDecimals)} ${units.symbol}`);
-  }
   return <div className={styles.creatorFeeActions}>
-    <div><ClaimButton quiet claims={claims} target={target} leadingIcon={<CollectIcon />} label={`Claim ${amounts.join(" + ") || "fees"}`}
+    <div><ClaimButton quiet claims={claims} target={target} leadingIcon={<CollectIcon />} label={claimLabel(party, units, amountsHidden)}
       disabled={!hasBalance(party)} keepVisible /></div>
   </div>;
 }
