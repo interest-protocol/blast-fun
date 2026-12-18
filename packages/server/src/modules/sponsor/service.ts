@@ -81,6 +81,14 @@ export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
  */
 export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
 /**
+ * The cap for a launch or presale creation step, which the server builds itself. Since Sui
+ * protocol 147 (mainnet epoch 1345, 2026-12-18) publishing the coin template costs about
+ * 1.1 SUI and the node refuses a smaller budget outright, so the general cap cannot cover it.
+ * The budget sent is still the simulated cost plus a fifth; this only bounds it. The gas
+ * pool's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST` must be at least this.
+ */
+export const SPONSOR_CREATE_GAS_CAP = 2_000_000_000n;
+/**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
  * skip it (`capsNetStorage`). The sponsor pre-pays every object a kind creates
@@ -428,6 +436,18 @@ export type PresaleSponsorService = Readonly<{
   recoverBridgeOut(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
   sponsorBridgeOut(request: Extract<SponsorKindRequest, { intent: "bridge_out" }>): Promise<SponsorResponse>;
   /**
+   * A promoted coin's payment, built by the promotions route from the order it
+   * just wrote (`contracts/promotions.ts`): the buyer's own SUI to the
+   * promotions treasury, carrying the order's row id as its reservation id, so
+   * a buyer who asks twice gets the first answer instead of a second payment.
+   * The withdrawal policy still checks the bytes. In-process only.
+   */
+  recoverPromote(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  sponsorPromote(request: Extract<SponsorKindRequest, { intent: "promote" }>): Promise<SponsorResponse>;
+  /** A coin name's USDC payment (`contracts/coin-names.ts`), built and keyed exactly like a promotion's. In-process only. */
+  recoverCoinName(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  sponsorCoinName(request: Extract<SponsorKindRequest, { intent: "coin_name" }>): Promise<SponsorResponse>;
+  /**
    * Steps 3 to 12 of the route below; throws its `PresaleRouteError`s. Every
    * caller uses the IP request rate and any daily limits for its intent
    * (step 9b), counted only once the kind passed the policy and the dry run.
@@ -519,6 +539,12 @@ export function createSponsorService(
     recoverBridgeWithdrawal: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_withdraw"),
     recoverBridgeOut: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_out"),
     sponsorBridgeOut: (request: Extract<SponsorKindRequest, { intent: "bridge_out" }>) =>
+      sponsor(request, { ipCounted: true, serverBuilt: true }),
+    recoverPromote: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "promote"),
+    sponsorPromote: (request: Extract<SponsorKindRequest, { intent: "promote" }>) =>
+      sponsor(request, { ipCounted: true, serverBuilt: true }),
+    recoverCoinName: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "coin_name"),
+    sponsorCoinName: (request: Extract<SponsorKindRequest, { intent: "coin_name" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
     sponsor: (request: SponsorKindRequest) =>
       sponsor(request, { ipCounted: false }),
@@ -822,7 +848,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP : config.maxGasMist;
+    const cap = sponsorGasCap(body.intent, config.maxGasMist);
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,
@@ -896,6 +922,12 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       gas_budget: `${budget}`,
     };
   };
+}
+
+/** The intent's gas cap: the Mayan bridge's own, a creation step's, else the configured one. */
+function sponsorGasCap(intent: SponsorIntent, configured: bigint): bigint {
+  if (intent === "bridge_out") return MAYAN_BRIDGE_OUT_GAS_CAP;
+  return intent === "create" ? SPONSOR_CREATE_GAS_CAP : configured;
 }
 
 /**

@@ -33,6 +33,7 @@ import {
   launchPostQuantumDeliverySchema,
   launchPostQuantumTermsSchema,
   launchCreationStampSchema,
+  launchDraftAbandonRequestSchema,
   launchGasReserve,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
@@ -661,16 +662,24 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  /** Abandons a draft unless its coin is already on chain (`coinOnChain`). */
-  async function abandonDraft(context: Context, draftId: string, stamp: string | undefined): Promise<void> {
+  /**
+   * Abandons a draft unless its coin is already on chain (`coinOnChain`). With
+   * `version`, the statement keeps a draft saved past it, and the creator gets
+   * that draft back as `draft_conflict`; without it, the current version goes.
+   */
+  async function abandonDraft(context: Context, draftId: string, stamp: string | undefined, version: number | undefined): Promise<void> {
     const readRow = () => read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftId, draftClient(context.request)));
     const stored = await readRow();
     if (stored && await coinOnChain(context, stored)) throw new SocialRouteError("draft_published");
-    const abandoned = await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp, draftClient(context.request)), { label: "social.launch_abandon" });
-    // The database kept a draft whose coin was recorded after the check above.
+    const abandoned = await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp, draftClient(context.request), version), { label: "social.launch_abandon" });
     if (!abandoned && stored) {
       const after = await readRow();
+      // The database kept a draft whose coin was recorded after the check above.
       if (after && coinRecorded(after)) throw new SocialRouteError("draft_published");
+      // The database kept a draft saved since the version this client saw.
+      if (after && version !== undefined && after.version !== version && (stamp === undefined || after.creationStamp === stamp)) {
+        throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, after) } });
+      }
     }
   }
 
@@ -1410,8 +1419,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
         if (body.abandon === true) {
-          exactKeys(body, ["abandon"], ["creation_stamp"]);
-          await abandonDraft(context, draftId, socialInput(launchCreationStampSchema.optional(), body.creation_stamp));
+          const abandon = socialInput(launchDraftAbandonRequestSchema, body);
+          await abandonDraft(context, draftId, abandon.creation_stamp, abandon.version);
           return context.json({ abandoned: true as const });
         }
         if (body.edit_after_failure === true) {

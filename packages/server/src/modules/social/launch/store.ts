@@ -1,5 +1,6 @@
+import { createStructuredLog, type LogFields } from "@blast/core/lib/logging.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
-
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   LAUNCH_RECOVERED_LIMIT,
@@ -176,8 +177,12 @@ const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id
   AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL`;
 
 /** Reset abandons the editor draft. A pinned worker publication remains available to resume. */
-/** Answers whether a row was abandoned (or reserved): false when the guards kept it. */
-export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp: string | undefined, client: LaunchDraftClient): Promise<boolean> {
+/**
+ * Answers whether a row was abandoned (or reserved): false when the guards kept it.
+ * With `version`, a row saved past it is kept, so a stale tab cannot discard newer work;
+ * without it (older clients) the current version goes.
+ */
+export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp: string | undefined, client: LaunchDraftClient, version?: number): Promise<boolean> {
   if (stamp === undefined) {
     // A lost first-save response can leave the browser without a creation stamp.
     // Reserve its draft ID so even a late first insert cannot bring it back.
@@ -187,8 +192,9 @@ export async function abandonLaunchDraft(social: ModuleTransaction<"social">, ac
       ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
       WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.coin_type IS NULL AND ${TABLE}.abandoned_at IS NULL
         AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false) AND ${acceptedDraft(3)}
+        AND ($4::int IS NULL OR ${TABLE}.version = $4::int)
       RETURNING publication`,
-    [draftId, accountId, client]);
+    [draftId, accountId, client, version ?? null]);
     await recordAbandonedStep(social, accountId, draftId, reserved.rows[0]);
     return (reserved.rowCount ?? 0) > 0;
   }
@@ -196,7 +202,8 @@ export async function abandonLaunchDraft(social: ModuleTransaction<"social">, ac
     WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NULL AND abandoned_at IS NULL
       AND NOT COALESCE(publication ? 'postQuantum', false)
       AND ${creationStamp} = $3::numeric AND ${acceptedDraft(4)}
-    RETURNING publication`, [draftId, accountId, stamp, client]);
+      AND ($5::int IS NULL OR version = $5::int)
+    RETURNING publication`, [draftId, accountId, stamp, client, version ?? null]);
   await recordAbandonedStep(social, accountId, draftId, updated.rows[0]);
   return (updated.rowCount ?? 0) > 0;
 }
@@ -632,15 +639,19 @@ export async function saveWorkerHandoff(social: ModuleTransaction<"social">, inp
  */
 const SUPERSEDED = "social_launch_superseded_plans";
 
+/** Open rows of one draft step at which the next one is counted as a backlog, once per crossing. */
+const SUPERSEDED_BACKLOG_ALERTS: readonly number[] = [16, 64];
+/** Open rows one draft step keeps. Each one recorded beyond it drops the oldest that nothing depends on. */
+export const SUPERSEDED_OPEN_CEILING = 256;
 /** Settled rows one draft step keeps; the oldest void ones beyond it go. */
 export const SUPERSEDED_SETTLED_LIMIT = 32;
 
 export type SupersededStep = "publish_coin" | "create_launch" | "payment";
-export type SupersededReason = "failed" | "route_expired" | "unrouted" | "first_buy_changed" | "reopened" | "abandoned" | "refunded" | "payment_renewed";
+export type SupersededReason = "failed" | "route_expired" | "unrouted" | "expired" | "first_buy_changed" | "reopened" | "abandoned" | "refunded" | "payment_renewed";
 export type SupersededFee = "wallet" | "sponsored" | "worker";
 export type SupersededOutcome = "open" | "void" | "landed" | "adopted";
-/** Why `savedPlan` let a stored step go: `failed` cannot land; the other two may. */
-export type LaunchReplacement = Readonly<{ digest: string; reason: "failed" | "route_expired" | "unrouted" }>;
+/** Why `savedPlan` let a stored step go: `failed` cannot land; the others may. Nothing returns `expired` yet. */
+export type LaunchReplacement = Readonly<{ digest: string; reason: "failed" | "route_expired" | "unrouted" | "expired" }>;
 
 export type SupersededPlan = Readonly<{
   draftId: string;
@@ -674,6 +685,13 @@ const UNREVIEWED_SQL = (alias: string) => `(${alias}.outcome = 'landed' AND NOT 
 /** The rows a sweep claims. Both halves are indexed: 0218's due index, and 0222's for landed rows the record-only sweep can still write while this ships. */
 export const SUPERSEDED_DUE_SQL = (alias: string) => `(${alias}.next_check_at < now() OR (${alias}.next_check_at IS NULL AND ${UNREVIEWED_SQL(alias)}))`;
 
+/** A Sui transaction digest as 0218's `digest` check accepts it. */
+const TRANSACTION_DIGEST = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/** What the backlog alerts and the ceiling count. A refunded worker's bytes are not the creator's replacement, so they are no part of it. */
+const OPEN_COUNT_SQL = `SELECT count(*)::int AS open FROM ${SUPERSEDED}
+  WHERE draft_id = $1 AND step = $2 AND outcome = 'open' AND digest <> $3 AND NOT (reason = 'refunded' AND fee = 'worker')`;
+
 // A void row gets one confirming re-check ten minutes on (the sweep clears it):
 // a route's `failed` may rest on a fence proof rather than an on-chain failure.
 // `$16` turns that re-check off for a row whose verdict is already certain.
@@ -693,20 +711,70 @@ const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND next_che
 
 /**
  * Records a digest the caller's write is about to drop, under the draft row
- * lock the caller holds, however many of the step's are open already: the
- * creator's change is never refused for it. A digest already recorded keeps its
- * first row.
+ * lock the caller holds. It never refuses that write: a creator may replace a
+ * pending plan as often as they like, because a coin can launch only once
+ * whichever of its creations lands. A digest already recorded keeps its first
+ * row. Anything that is not a transaction digest (base58, as the table checks)
+ * names nothing the chain could land, and is skipped, and counted, rather than
+ * failing the write that drops it.
  */
 export async function recordSupersededPlan(social: ModuleTransaction<"social">, superseded: SupersededPlan): Promise<void> {
   const { draftId, accountId, step, plan, executed } = superseded;
+  if (!TRANSACTION_DIGEST.test(executed.digest)) {
+    observeMetric("social.launch", { operation: "superseded", outcome: "invalid_digest" });
+    return;
+  }
   const reservation = step === "payment" ? null : plan.steps[0]?.sponsorship?.reservation_id ?? null;
-  await social.write(SUPERSEDED, RECORD_SQL, [
+  // Bytes that do not parse have no fence: SQL NULL, never JSON `null`, which the table's check rejects.
+  const fence = storedFence(executed.transaction);
+  const { rowCount } = await social.write(SUPERSEDED, RECORD_SQL, [
     executed.digest, draftId, accountId, step, superseded.creator, superseded.fee, superseded.reason, plan.version,
     plan.deployment_fingerprint ?? null, plan.launchpad_original_package_id, plan.core_original_package_id ?? null, reservation,
-    JSON.stringify(storedFence(executed.transaction)), superseded.figures ? JSON.stringify(superseded.figures) : null, superseded.open,
+    fence ? JSON.stringify(fence) : null, superseded.figures ? JSON.stringify(superseded.figures) : null, superseded.open,
     superseded.recheck ?? true,
   ]);
   if (!superseded.open) await pruneSupersededPlans(social, draftId, step);
+  // The refund unwind records a paid worker's bytes: never a reason to drop a row, or to ask.
+  else if (rowCount && superseded.reason !== "refunded") await boundOpenHistory(social, draftId, step, executed.digest);
+}
+
+const DROPPABLE_SQL = `SELECT s.digest FROM ${SUPERSEDED} s
+  WHERE s.draft_id = $1 AND s.step = $2 AND s.digest <> $3 AND s.outcome = 'open' AND s.landed IS NULL
+    AND s.step <> 'payment' AND s.fee <> 'worker'
+    AND NOT EXISTS (SELECT 1 FROM ${TABLE} d WHERE d.draft_id = s.draft_id AND d.publication ? 'postQuantum')
+  ORDER BY s.superseded_at, s.digest LIMIT 1 FOR UPDATE OF s SKIP LOCKED`;
+
+/**
+ * Bounds what one draft step's open history stores, after `recorded` joined it.
+ * Counts the crossing at `SUPERSEDED_BACKLOG_ALERTS`; at
+ * `SUPERSEDED_OPEN_CEILING` drops the oldest open row, naming it in an error
+ * log first so it can be traced by hand. Never dropped: a row tied to a
+ * separate payment (a worker's, or any of a post-quantum draft) or already seen
+ * on chain. Rows the sweep holds are passed over, so this never waits on it.
+ * With nothing to drop the history simply grows: it never fails the caller.
+ */
+async function boundOpenHistory(social: ModuleTransaction<"social">, draftId: string, step: SupersededStep, recorded: string): Promise<void> {
+  const { rows: [count] } = await social.read<{ open: number }>(OPEN_COUNT_SQL, [draftId, step, recorded]);
+  const open = count?.open ?? 0;
+  if (SUPERSEDED_BACKLOG_ALERTS.includes(open)) observeMetric("social.launch", { operation: "superseded", outcome: "open_backlog", step, open });
+  if (open < SUPERSEDED_OPEN_CEILING) return;
+  const { rows: [oldest] } = await social.read<{ digest: string }>(DROPPABLE_SQL, [draftId, step, recorded]);
+  if (!oldest) {
+    logHistoryError({ outcome: "ceiling_passed", draft_id: draftId, step, open });
+    return;
+  }
+  logHistoryError({ outcome: "dropped", digest: oldest.digest, draft_id: draftId, step });
+  await social.write(SUPERSEDED, `DELETE FROM ${SUPERSEDED} WHERE digest = $1 AND outcome = 'open' AND landed IS NULL`, [oldest.digest]);
+  observeMetric("social.launch", { operation: "superseded", outcome: "dropped" });
+}
+
+const historyErrors = createStructuredLog((line) => console.error(line), [], "error");
+
+/** Names history rows by digest, draft and step only. A log that cannot be written must not fail the creator's write. */
+function logHistoryError(fields: LogFields): void {
+  try {
+    historyErrors("social.launch_superseded", fields);
+  } catch { /* The write goes on without its log line. */ }
 }
 
 /** Keeps a draft step's settled history at `SUPERSEDED_SETTLED_LIMIT`, dropping the oldest void rows beyond it. One still due a re-check stays. */
@@ -730,7 +798,7 @@ function stepFee(publication: LaunchPublication, step: LaunchPublishStepKind): S
   return step === "publish_coin" && publication.postQuantum ? "worker" : publication.fee;
 }
 
-/** A row of `social_launch_superseded_plans` as the sweep and the cap's inline check read it. */
+/** A row of `social_launch_superseded_plans` as the sweep reads it. */
 export type SupersededPlanRow = Readonly<{
   digest: string;
   draftId: string;
@@ -831,10 +899,12 @@ const BACKOFF_SQL = SUPERSEDED_BACKOFF.map(([below, wait]) =>
 const SUPERSEDED_SCHEDULE_MS = SUPERSEDED_BACKOFF.at(-1)![0];
 
 export const SUPERSEDED_CLAIM_LIMIT = 20;
+/** Of those, the most one draft takes, so a long history does not hold up every other draft's. */
+export const SUPERSEDED_CLAIM_DRAFT_LIMIT = 4;
 
 /**
- * Claims up to `SUPERSEDED_CLAIM_LIMIT` due rows for one sweeper and pushes
- * each one's next check in the same statement, so a concurrent sweeper skips
+ * Claims up to `SUPERSEDED_CLAIM_LIMIT` due rows for one sweeper, at most
+ * `SUPERSEDED_CLAIM_DRAFT_LIMIT` of them one draft's, and pushes each one's next check in the same statement, so a concurrent sweeper skips
  * the locked rows and, once this commits, finds them not due. An open row
  * moves along the backoff schedule. A row on its last check (void, landed and
  * not yet judged, or open past the schedule) is due again in
@@ -846,8 +916,12 @@ export async function claimSupersededPlans(social: ModuleTransaction<"social">):
     SET next_check_at = CASE WHEN s.outcome <> 'open' THEN now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds'
       ${BACKOFF_SQL} ELSE now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds' END
     WHERE s.digest IN (
-      SELECT q.digest FROM ${SUPERSEDED} q WHERE ${SUPERSEDED_DUE_SQL("q")}
-      ORDER BY q.next_check_at NULLS FIRST LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE SKIP LOCKED
+      SELECT c.digest FROM ${SUPERSEDED} c JOIN (
+        SELECT q.digest, row_number() OVER (PARTITION BY q.draft_id ORDER BY q.next_check_at NULLS FIRST, q.digest) AS turn
+        FROM ${SUPERSEDED} q WHERE ${SUPERSEDED_DUE_SQL("q")}
+      ) due ON due.digest = c.digest
+      WHERE due.turn <= ${SUPERSEDED_CLAIM_DRAFT_LIMIT} AND ${SUPERSEDED_DUE_SQL("c")}
+      ORDER BY c.next_check_at NULLS FIRST, c.digest LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE OF c SKIP LOCKED
     )
     RETURNING ${SUPERSEDED_COLUMNS("s")}`);
   return rows.map(toSupersededRow);

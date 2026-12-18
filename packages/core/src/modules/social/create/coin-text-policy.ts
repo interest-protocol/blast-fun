@@ -128,3 +128,23 @@ function normalizeCoinText(text: string): string {
     .replaceAll("3", "e")
     .replaceAll("4", "a");
 }
+
+/**
+ * Fragments a paid coin name may not contain anywhere (Jose 2026-12-18: no bad
+ * words, profanity, slurs or racial terms). A name has no separators, so a word
+ * hides inside it ("x69shit"); only fragments no ordinary name contains go here.
+ */
+const NAME_BLOCKED_FRAGMENTS = [
+  "nigg", "faggot", "retard", "shit", "bitch", "cunt", "whore", "slut", "kike", "tranny", "nazi", "hitler", "kkk",
+  "raghead", "towelhead", "wetback", "zipperhead", "pedo", "rapist", "porn", "dick", "sex", "gook", "chink", "dyke", "fuk", "fag", "cock",
+];
+
+/** Whether a paid coin name is clean: no slur, profanity, founder name or sexual term, even glued to the ticker. */
+export function isCleanCoinName(name: string): boolean {
+  const value = normalizeCoinText(name);
+  const plain = name.toLowerCase();
+  // Digits standing in for letters the shared folding leaves alone ("x695hit", "x69b17ch").
+  const folded = value.replaceAll("0", "o").replaceAll("5", "s").replaceAll("7", "t");
+  return isHighlightable({ name, symbol: null })
+    && ![value, plain, folded].some((text) => NAME_BLOCKED_FRAGMENTS.some((fragment) => text.includes(fragment)));
+}

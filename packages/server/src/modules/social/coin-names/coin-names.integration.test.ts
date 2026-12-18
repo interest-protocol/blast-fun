@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
+
+import {
+  assignCoinName,
+  claimCoinName,
+  readBuyerCoinNames,
+  readLiveCoinName,
+  readOwnLapsedCoinNames,
+  releaseCoinNameHold,
+  revokeCoinName,
+  settleCoinName,
+  sweepCoinNames,
+  type CoinNameOrders,
+} from "./orders.ts";
+
+const url = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+const BUYER = `0x${"a1".repeat(32)}`;
+const OTHER = `0x${"b2".repeat(32)}`;
+const CURVE = `0x${"c3".repeat(32)}`;
+const RIVAL = `0x${"e5".repeat(32)}::x69::X69`;
+const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
+const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
+
+/**
+ * Coin names over a disposable database, as `blast_web`: first paid wins, one
+ * name per coin and one coin per name, a payment buys one name, a lapsed hold
+ * whose money arrived is still owed, the year ends on the clock and an
+ * operator can revoke.
+ */
+test("coin names: first paid wins, one each way, and the clock ends the year", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-test" });
+  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  try {
+    const t0 = new Date("2026-12-18T12:00:00.000Z");
+    const first = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: t0 }));
+    assert.equal(first.status, "held");
+    assert.ok(first.status === "held" && first.created);
+    const id = first.status === "held" ? first.order.order_id : "";
+
+    // Asking again returns the same hold; a rival cannot take the name, and
+    // the coin cannot hold a second name while this one is held.
+    const again = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: t0 }));
+    assert.ok(again.status === "held" && !again.created && again.order.order_id === id);
+    assert.deepEqual(
+      await run((orders) => claimCoinName(orders, { name: "x69", coinKey: RIVAL, buyer: OTHER, ...price, now: t0 })),
+      { status: "refused", reason: "name_taken" },
+    );
+    assert.deepEqual(
+      await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: CURVE, buyer: OTHER, ...price, now: t0 })),
+      { status: "refused", reason: "coin_named" },
+    );
+
+    // Nothing resolves until it is paid.
+    assert.equal(await readLiveCoinName(reader, { name: "x69" }, t0), null);
+    const paidAt = new Date(t0.getTime() + 30_000);
+    const settled = await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now: paidAt }));
+    assert.equal(settled.status, "paid");
+    assert.equal(settled.status === "paid" && settled.order.ends_at_ms, paidAt.getTime() + 365 * 86_400_000);
+    assert.deepEqual(await readLiveCoinName(reader, { name: "x69" }, paidAt), { name: "x69", coinKey: CURVE, endsAtMs: paidAt.getTime() + 365 * 86_400_000 });
+    assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69");
+    // Settling again (the sweep got there first, or a second press) answers the same paid year and changes nothing.
+    const resettled = await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now: new Date(paidAt.getTime() + 60_000) }));
+    assert.equal(resettled.status, "paid");
+    assert.equal(resettled.status === "paid" && resettled.order.ends_at_ms, paidAt.getTime() + 365 * 86_400_000);
+    // The buyer pressing Pay again for the name they just paid for gets that year back, not "taken".
+    const repress = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: paidAt }));
+    assert.ok(repress.status === "paid" && repress.order.order_id === id);
+
+    // One payment cannot buy two names.
+    const rival = await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: RIVAL, buyer: OTHER, ...price, now: paidAt }));
+    assert.equal(rival.status, "held");
+    const rivalId = rival.status === "held" ? rival.order.order_id : "";
+    await assert.rejects(run((orders) => settleCoinName(orders, { id: rivalId, digest: DIGEST, now: paidAt })));
+
+    // A hold whose payment never came lapses on the clock; one whose money
+    // arrived late is still owed the name, unless it was sold since.
+    const late = new Date(paidAt.getTime() + COIN_NAME_HOLD_MS * 3);
+    await run((orders) => sweepCoinNames(orders, late));
+    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: OTHER, now: late }))[0]?.order_id, rivalId);
+    const owed = await run((orders) => settleCoinName(orders, { id: rivalId, digest: SECOND_DIGEST, now: late }));
+    assert.equal(owed.status, "paid");
+
+    // The year ends on the clock even before a sweep relabels it.
+    const nextYear = new Date(paidAt.getTime() + 366 * 86_400_000);
+    assert.equal(await readLiveCoinName(reader, { name: "x69" }, nextYear), null);
+
+    // An operator revokes, with the reason the buyer is shown, and the name is free.
+    const revoked = await run((orders) => revokeCoinName(orders, { id: rivalId, reason: "Impersonates another project", now: late }));
+    assert.equal(revoked?.state, "revoked");
+    assert.equal(await readLiveCoinName(reader, { name: "x69army" }, late), null);
+    const mine = await readBuyerCoinNames(reader, OTHER);
+    assert.equal(mine[0]?.revoked_reason, "Impersonates another project");
+    const reclaimed = await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: RIVAL, buyer: BUYER, ...price, now: late }));
+    assert.equal(reclaimed.status, "held");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** An operator's free grant: live at once with no price or digest, bound by the same one-each-way rules, and removable. */
+test("coin names: an operator grants a name without payment and can remove it", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-grant-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-grant-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-grant-test" });
+  try {
+    const now = new Date("2026-12-18T12:00:00.000Z");
+    // The ticker rule is the operator's call: "sui" on a coin whose ticker is X69.
+    const grant = await run((orders) => assignCoinName(orders, { name: "sui", coinKey: CURVE, owner: BUYER, days: 30, assignedBy: "0xop · partner", now }));
+    assert.equal(grant.status, "granted");
+    const order = grant.status === "granted" ? grant.order : null;
+    assert.equal(order?.state, "paid");
+    assert.equal(order?.price_units, "0");
+    assert.equal(order?.digest, null);
+    assert.equal(order?.ends_at_ms, now.getTime() + 30 * 86_400_000);
+    assert.equal((await readLiveCoinName(reader, { name: "sui" }, now))?.coinKey, CURVE);
+    assert.equal((await readBuyerCoinNames(reader, BUYER))[0]?.name, "sui");
+
+    // Same rules as a sale: the name and the coin are both taken now.
+    assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "sui", coinKey: RIVAL, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "name_taken" });
+    assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "x69", coinKey: CURVE, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "coin_named" });
+    assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
+
+    // Removing it frees the name at once.
+    const removed = await run((orders) => revokeCoinName(orders, { id: order?.order_id ?? "", reason: "Partner deal ended", now }));
+    assert.equal(removed?.state, "revoked");
+    assert.equal(await readLiveCoinName(reader, { name: "sui" }, now), null);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** Holds the server gave up never count against anyone; walked-away holds on one coin cool it down for everyone. */
+test("coin names: released holds are free, and a buyer who keeps walking away from one coin waits", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-holds-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-holds-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-holds-test" });
+  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  try {
+    let now = new Date("2026-12-18T12:00:00.000Z");
+    // Five "not enough USDC" answers in a row: each hold is released, none counts.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const held = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }));
+      assert.equal(held.status, "held");
+      await run((orders) => releaseCoinNameHold(orders, held.status === "held" ? held.order.order_id : "", now));
+    }
+    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 0);
+    assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }))).status, "held");
+    now = new Date(now.getTime() + COIN_NAME_HOLD_MS * 2);
+    await run((orders) => sweepCoinNames(orders, now));
+
+    // One buyer walks away from the same coin three times in an hour (spaced
+    // past the ten-minute limit): that buyer waits, everyone else can still buy.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      now = new Date(now.getTime() + 11 * 60_000);
+      assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }))).status, "held");
+      now = new Date(now.getTime() + COIN_NAME_HOLD_MS * 2);
+      await run((orders) => sweepCoinNames(orders, now));
+    }
+    now = new Date(now.getTime() + 11 * 60_000);
+    assert.deepEqual(
+      await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now })),
+      { status: "refused", reason: "coin_busy" },
+    );
+    assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: OTHER, ...price, now }))).status, "held");
+    // The same buyer can still try another coin, and this one again an hour later.
+    assert.equal((await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: RIVAL, buyer: BUYER, ...price, now }))).status, "held");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});

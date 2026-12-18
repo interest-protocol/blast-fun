@@ -100,8 +100,11 @@ test("a quote that is not this creator's, not current or not enough is refused, 
   assert.throws(first({ inCoin: USDC }), refusedWith("first_buy_quote_id", "quote_coin"));
   assert.throws(first({ minOut: USDC_BUY - 1n }), refusedWith("first_buy_quote_id", "quote_short"));
   assert.throws(first({ amountIn: 5n, route: { ...sealed().route, amountIn: 6n } }), refusedWith("first_buy_quote_id", "quote_invalid"));
+  // Edit a middle character: the last one can hold unused padding bits, so changing it may decode to the same bytes.
   const token = idOf();
-  assert.throws(() => open({ firstBuy: `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}` }), refusedWith("first_buy_quote_id", "quote_invalid"));
+  const middle = Math.floor(token.length / 2);
+  const edited = `${token.slice(0, middle)}${token[middle] === "A" ? "B" : "A"}${token.slice(middle + 1)}`;
+  assert.throws(() => open({ firstBuy: edited }), refusedWith("first_buy_quote_id", "quote_invalid"));
   assert.throws(() => open({ firstBuy: idOf() }, { key: tradeQuoteKey("another-pepper-that-is-at-least-32-chars") }), refusedWith("first_buy_quote_id", "quote_invalid"));
   // The fee leg pays SUI, and at least the creation fee.
   assert.throws(() => open({ fee: idOf({ outCoin: USDC, minOut: FEE }) }), refusedWith("fee_quote_id", "quote_coin"));

@@ -223,3 +223,9 @@ test("Home traders price at most a bounded number of candidates per window", () 
     assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: value }), /BLAST_HOME_TRADER_CANDIDATES/);
   }
 });
+
+test("a listed coin takes a bounded number of theses per hour", () => {
+  assert.equal(parseRuntimeConfig(base).coinThesesPerCoinHour, 60);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR: "5" }).coinThesesPerCoinHour, 5);
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR: "0" }), /BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR/);
+});

@@ -6,7 +6,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { TRADER_SEARCH_TEXT_LIMIT, useWalletSearchSubmit, WALLET_SEARCH_MAX_LENGTH } from "#web/lib/wallet-search.ts";
+import { TRADER_SEARCH_TEXT_LIMIT, useWalletSearchSubmit } from "#web/lib/wallet-search.ts";
 
 import { useEffect, useId, useState } from "react";
 import {
@@ -107,7 +107,7 @@ function TradersContent() {
     });
   const { cancel, issue, pending, submit } = useWalletSearchSubmit((search, query) => {
     select(search, 1, query.length <= TRADER_SEARCH_TEXT_LIMIT ? query : search);
-  });
+  }, { names: false });
   return (
     <>
       <div className={styles.searchRow}>
@@ -121,15 +121,15 @@ function TradersContent() {
           }}
         >
           <label htmlFor={`${id}-search`} className={rowStyles.visuallyHidden}>
-            Name, handle or wallet
+            Name or handle
           </label>
           <FieldGroup size="sm" className={rowStyles.search}>
             <SearchIcon />
             <TextField size="sm"
               id={`${id}-search`}
               type="search"
-              placeholder="Name, @handle or wallet"
-              maxLength={WALLET_SEARCH_MAX_LENGTH}
+              placeholder="Name or @handle"
+              maxLength={TRADER_SEARCH_TEXT_LIMIT}
               autoComplete="off"
               spellCheck={false}
               value={draft}
@@ -233,7 +233,7 @@ function TradersResult({
         <TraderRows traders={data.traders.filter(hasPublicPnl)} />
         {!read.isPlaceholderData && data.traders.length === 0 && (
           <NothingHere title={data.search ? "No matching traders" : "No traders with public PnL yet"}>
-            {data.search ? "Try another name, handle or wallet." : null}
+            {data.search ? "Try another name or handle." : null}
           </NothingHere>
         )}
       </div>

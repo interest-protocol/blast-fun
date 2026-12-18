@@ -29,7 +29,7 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
-import { readPeople, readTopHolders, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
+import { readPeople, readTopHolders, serviceOf, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
@@ -152,7 +152,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
  * A coin without a sale takes its live supply, else its total, else (a tracked pool coin) the node's circulating
  * supply, as Home's top 10 does.
  */
-const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
+export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
   FROM ${HOME_LIST_COIN_SOURCES} c
@@ -164,7 +164,7 @@ const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimal
   LIMIT 1`;
 assertChainReadThroughViews(COIN_SQL);
 
-type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
+export type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
 /** $1 account ids: those that share their portfolio. Read on the primary, inside `CONSENT_SQL`. */
 const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
@@ -542,7 +542,7 @@ function holderLedgersOf(
 }
 
 /** A coin's indexed supply, else (a tracked pool coin) the node's circulating supply from the shared cached read. */
-async function chainSupplyOf(coin: CoinRow, context: HoldersReadContext): Promise<string | null> {
+export async function chainSupplyOf(coin: CoinRow, context: Pick<HoldersReadContext, "trackedPoolMarket">): Promise<string | null> {
   if (coin.supply !== null || !coin.tracked_pool_only || !context.trackedPoolMarket) return coin.supply;
   const markets = await optionalSource("tracked_pool_market", context.trackedPoolMarket, {});
   return markets[coin.coin_type]?.circulatingSupplyAtoms ?? null;
@@ -574,7 +574,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    readTopHolders(db, [facts], bounds.clockMs, holderPageSize(limit, context.afterRank), context.afterRank, true),
+    readTopHolders(db, [facts], bounds, holderPageSize(limit, context.afterRank), context.afterRank, true),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
@@ -625,6 +625,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
         ? { holder_wallet: row.wallet } : {}),
       balance: row.balance,
       share_bps: shareBps(row.balance, supply),
+      ...serviceOf(row),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: why === null ? null : why.text,

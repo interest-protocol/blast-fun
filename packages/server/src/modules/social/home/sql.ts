@@ -44,6 +44,7 @@ type BoundsRow = {
   has_coin_dex_volume: boolean;
   has_dex_trade_sides: boolean;
   has_pool_sides: boolean;
+  has_wallet_services: boolean;
 };
 
 const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
@@ -54,7 +55,8 @@ const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_check
   EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
     WHERE attrelid = to_regclass('chain_read_v1.dex_swap_volume')
       AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides,
-  coalesce(has_table_privilege(to_regclass('chain_read_v1.pool_activity_sides'), 'SELECT'), false) AS has_pool_sides
+  coalesce(has_table_privilege(to_regclass('chain_read_v1.pool_activity_sides'), 'SELECT'), false) AS has_pool_sides,
+  coalesce(has_table_privilege(to_regclass('chain_read_v1.wallet_services'), 'SELECT'), false) AS has_wallet_services
 FROM chain_read_v1.watermark`;
 assertChainReadThroughViews(BOUNDS_SQL);
 
@@ -77,6 +79,13 @@ export type HomeBounds = Readonly<{
    * coin's net comes from them. A rollback of that view (blast-infra docs/deploy.md) turns it off.
    */
   hasPoolSides?: boolean;
+  /**
+   * This reader may read blast-infra's wallet services list (`chain_read_v1.wallet_services`: Blast's own wallets,
+   * burn addresses, routers, exchanges), so the Top 10 figure leaves those wallets out (`holderBalanceSql`) and
+   * holder lists tag them.
+   * Until blast-infra publishes the view, or after it revokes the reader's SELECT, they count as before.
+   */
+  hasWalletServices?: boolean;
 }>;
 
 /** The watermark's bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
@@ -94,6 +103,7 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
     marketClockMs: Math.min(nowMs, marketMs),
     presaleClockMs: Math.min(nowMs, presaleMs),
     ...(row.has_pool_sides && row.market_timestamp_ms !== null && { hasPoolSides: true }),
+    ...(row.has_wallet_services && { hasWalletServices: true }),
     ...(row.has_dex_volume && row.market_timestamp_ms !== null ? {
       dexClockMs: Math.min(nowMs, marketMs),
       hasTrackedDexVolume: row.has_tracked_dex_volume,

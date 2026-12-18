@@ -1550,7 +1550,7 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     assert.equal((await traders("?window=1h&window=24h")).status, 400);
   }));
 
-test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name, handle and wallet search keep their ranks", { skip }, () =>
+test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name and handle search keep their ranks; a wallet finds no one", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
     // 121 named public accounts: quiet000 to quiet119 bought inside the 24 h window (quiet000 most recently), quiet120 two days ago.
     const accounts = Array.from({ length: 121 }, (_, i) => ({ account_id: uuid(1000 + i), callsign: `quiet${String(i).padStart(3, "0")}`, display_name: `Quiet Trader ${i}`, wallet: hex((10000 + i).toString(16)) }));
@@ -1583,17 +1583,21 @@ test("Traders: the window's most recently active named accounts are the candidat
     // The hour's window has Maya alone: the quiet accounts last traded two hours ago.
     const hour = await ok<HomeTradersPage>(await traders("?window=1h"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([hour.global_total, keysOf(hour.traders)], [1, ["c:maya"]]);
-    for (const search of ["Quiet Trader 98", "@QUIET098", "@xquiet098", accounts[98].wallet.toUpperCase()]) {
+    for (const search of ["Quiet Trader 98", "@QUIET098", "@xquiet098"]) {
       const page = await ok<HomeTradersPage>(await traders(`?search=${encodeURIComponent(search)}`), "home-traders-page", "public, s-maxage=10");
       assert.deepEqual([page.total, page.global_total, keysOf(page.traders), page.traders[0]?.rank], [1, 100, ["c:quiet098"], 1]);
       assert.doesNotMatch(JSON.stringify(page.traders), new RegExp(`account_id|did:privy|${accounts[98].wallet}`, "i"));
+    }
+    // A wallet finds no candidate, whole or in part: wallet links are private.
+    for (const search of [accounts[98].wallet, accounts[98].wallet.slice(0, 12)]) {
+      assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
     }
     // Past the cap, and outside the window: not candidates.
     for (const search of ["@quiet099", "@quiet120"]) assert.equal((await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10")).total, 0, search);
     const noMatches = await ok<HomeTradersPage>(await traders("?search=%25_"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([noMatches.total, noMatches.traders, noMatches.page], [0, [], 1]);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accounts[98].account_id]);
-    const privatePage = await ok<HomeTradersPage>(await traders(`?search=${accounts[98].wallet}`), "home-traders-page", "public, s-maxage=10");
+    const privatePage = await ok<HomeTradersPage>(await traders("?search=@quiet098"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([privatePage.total, privatePage.traders], [0, []], "a cached financial read cannot reveal an opted-out account");
     await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [accounts[97].account_id]);
     const neverSharing = await ok<HomeTradersPage>(await traders("?search=@quiet097"), "home-traders-page", "public, s-maxage=10");
@@ -1646,9 +1650,11 @@ test("Traders: every account with history ranks all-time from its last complete 
     const pages = [];
     for (let page = 1; page <= Math.ceil(top.global_total / 50); page += 1) pages.push(...(await ok<HomeTradersPage>(await traders(`?limit=50&page=${page}`), "home-traders-page", "public, s-maxage=10")).traders);
     assert.equal(new Set(keysOf(pages)).size, top.global_total);
-    // Search by wallet is literal and case-insensitive.
-    const byWallet = await ok<HomeTradersPage>(await traders(`?search=${accounts[42]!.wallet.toUpperCase()}`), "home-traders-page", "public, s-maxage=10");
-    assert.deepEqual(keysOf(byWallet.traders), ["c:alltime042"]);
+    // A wallet finds no account, whole or in part: wallet links are private.
+    for (const search of [accounts[42]!.wallet, accounts[42]!.wallet.slice(0, 12), "0x"]) {
+      const byWallet = await ok<HomeTradersPage>(await traders(`?search=${search}`), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual([byWallet.total, byWallet.traders], [0, []], search);
+    }
 
     // A wallet stops syncing: its figure can't be computed now, so the account keeps its last one and its time.
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [accounts[7]!.wallet]);
@@ -1727,7 +1733,7 @@ test("Traders: the stored ranking serves a 5,000-account board's pages and searc
       SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'ranked', (n - $1::int / 2 - (CASE WHEN n % 10 = 0 THEN 1 ELSE 0 END))::numeric, '10.00', '[]', 0,
         md5('0x' || lpad(to_hex(900000 + n), 64, '0')), $2::bigint, $2::bigint FROM generate_series(1, $1::int) n`, [count, now]);
     const timings: number[] = [];
-    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77", `?search=${(900000 + 1234).toString(16)}`];
+    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77"];
     let first: HomeTradersPage | undefined;
     for (let round = 0; round < 10; round += 1) {
       for (const query of queries) {
@@ -2145,6 +2151,9 @@ test("Hashi BTC uses its USDC pool identity and starts its Home history at regis
   }, { nowMs: clock });
 });
 
+const BLAST_TREASURY = "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2";
+const BURN_ADDRESS = `0x${"dead".padStart(64, "0")}`;
+
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {
   const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
   const one = bySymbol.get("ONE")!;
@@ -2158,19 +2167,36 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
         { coin_type: one.coinType, owner: W.solo, balance: "1500000000", updated_checkpoint: 45_000 },
         // Its tracked pool's own balance is never a holder.
         { coin_type: one.coinType, owner: one.poolKey.slice(one.poolKey.indexOf(":") + 1), balance: "9000000000", updated_checkpoint: 45_000 },
+        // Nor is a wallet blast-infra lists as a service: Blast's treasury (the largest wallet here) and a burn address.
+        { coin_type: one.coinType, owner: BLAST_TREASURY, balance: "4500000000", updated_checkpoint: 45_000 },
+        { coin_type: one.coinType, owner: BURN_ADDRESS, balance: "1000000000", updated_checkpoint: 45_000 },
+      ],
+      wallet_services: [
+        { owner: BLAST_TREASURY, kind: "blast", name: "Blast treasury" },
+        { owner: BURN_ADDRESS, kind: "service", name: "Burn address" },
       ],
     });
     const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}&presale=${encodeURIComponent(helmet.coinType)}`), "home-coins-page");
     assert.deepEqual(saved.coins.map((coin) => [coin.symbol, coin.launched_ms]), [["ONE", 1_700_000_000_000], ["HELMET", 1_690_000_000_000]]);
-    // 3 and 1.5 of the node's 15 circulating: 20 % and 10 %, 30 % together.
+    // The lists keep every holder: 4.5, 3, 1.5 and 1 of the node's 15 circulating. The treasury and the burn
+    // address are tagged as listed services; only the Top 10 figure leaves them out.
     const [oneRow] = saved.coins;
-    assert.deepEqual(oneRow?.top_holders.holders.map((holder) => holder.share_bps), [2_000, 1_000]);
-    assert.equal(oneRow?.top_holders.share_bps, 3_000);
+    assert.deepEqual(oneRow?.top_holders.holders.map((holder) => [holder.share_bps, holder.service?.kind ?? null]), [[3_000, "blast"], [2_000, null], [1_000, null], [666, "service"]]);
+    assert.equal(oneRow?.top_holders.share_bps, 6_666);
     const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
-    assert.deepEqual([oneStats?.top10_bps, oneStats?.dev], [3_000, null], "an ecosystem coin: Top 10 of the node supply, no dev");
-    // Its holders list (the coin page's Holders panel) has the same holders and shares, not a 404.
+    // Top 10 without them: 3 and 1.5 of 15, 30 %; it says so.
+    assert.deepEqual([oneStats?.top10_bps, oneStats?.top10_excludes_services, oneStats?.dev], [3_000, true, null], "an ecosystem coin: Top 10 of the node supply, no dev");
+    // Its holders list (the coin page's Holders panel) has the same holders, tags and shares, not a 404.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["3000000000", 2_000], ["1500000000", 1_000]]);
+    assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps, holder.service?.name ?? null]), [["4500000000", 3_000, "Blast treasury"], ["3000000000", 2_000, null], ["1500000000", 1_000, null], ["1000000000", 666, "Burn address"]]);
+    // Until the reader may read the services view (today in production), everything is as before: no tags, and
+    // the treasury and burn address count in Top 10 (10 of 15), with no claim that they are left out.
+    await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
+    const unlistedStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    assert.deepEqual([unlistedStats?.top10_bps, unlistedStats?.top10_excludes_services], [6_666, undefined]);
+    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(unlisted.holders.map((holder) => holder.service ?? null), [null, null, null, null]);
+    await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
     const launchedOf = (coinType: string) => page.coins.find((coin) => coin.coin_type === coinType)?.launched_ms;
@@ -2312,20 +2338,20 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       .coins.find((coin) => coin.symbol === "SEVENTY");
     // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
     const seventyRow = await statsAt("limit=50");
-    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms }, "a curve's net is counted to the activity window's end");
+    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
       coin_balances: [{ coin_type: seventy, owner: W.anon, balance: "10000000000", updated_checkpoint: 45_000 }],
     });
     const sold = await statsAt("limit=49");
-    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
+    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms, top10_excludes_services: true }, "the launcher's own sell marks the dev sold");
     // Once blast-infra writes the curve's minutes with their buy side, its net is that pool's bought less sold USDC,
     // cut at the window's first minute: 7 bought and 2 sold five minutes ago, 4 sold two hours ago, and a stale slot.
     const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
     await admin.query(`INSERT INTO blast_infra_fixture.pool_activity_sides VALUES ($1,$2,'9000000','7000000'), ($1,$3,'4000000','0'), ($1,$4,'999000000','0')`,
       [`blast_curve:${hex("c700")}`, minuteOf(now - 5 * MINUTE), minuteOf(now - 2 * HOUR), minuteOf(now - DAY - 30 * MINUTE)]);
     const pooled = await statsAt("limit=48");
-    assert.deepEqual(pooled?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "1.00", net_as_of_ms: pooled?.activity.to_ms }, "a curve's day net from its pool's sides");
+    assert.deepEqual(pooled?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "1.00", net_as_of_ms: pooled?.activity.to_ms, top10_excludes_services: true }, "a curve's day net from its pool's sides");
     assert.equal((await statsAt("limit=48&window=1h"))?.trader_stats?.net_usd, "5.00", "the hour holds only the last minutes");
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");

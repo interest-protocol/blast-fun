@@ -12,8 +12,13 @@
 -- prove the bytes dead without them; `figures` are the amounts a later notice names. No foreign key
 -- on `draft_id`: a draft can be deleted, and its history must still name the account.
 --
+-- Recording never refuses a replacement: a coin can launch only once, whichever of its creations
+-- lands. Storage is bounded instead: past 256 open rows for a draft step the oldest goes, logged
+-- first, unless it is tied to a separate payment or was seen on chain.
+--
 -- `deployment_fingerprint` is nullable: plans stored before fingerprints were recorded carry none
 -- (`launchPublishPlanSchema` keeps it optional), and the backfill must not fail on them.
+-- `reason` `expired` is reserved for wallet bytes past their validity window; nothing writes it yet.
 SET LOCAL lock_timeout = '3s';
 
 CREATE TABLE social_launch_superseded_plans (
@@ -23,7 +28,7 @@ CREATE TABLE social_launch_superseded_plans (
   step TEXT NOT NULL CHECK (step IN ('publish_coin', 'create_launch', 'payment')),
   creator TEXT NOT NULL CHECK (creator ~ '^0x[0-9a-f]{64}$'),
   fee TEXT NOT NULL CHECK (fee IN ('wallet', 'sponsored', 'worker')),
-  reason TEXT NOT NULL CHECK (reason IN ('failed', 'route_expired', 'unrouted', 'first_buy_changed', 'reopened', 'abandoned', 'refunded', 'payment_renewed')),
+  reason TEXT NOT NULL CHECK (reason IN ('failed', 'route_expired', 'unrouted', 'expired', 'first_buy_changed', 'reopened', 'abandoned', 'refunded', 'payment_renewed')),
   plan_version INTEGER NOT NULL CHECK (plan_version >= 1),
   deployment_fingerprint TEXT CHECK (char_length(deployment_fingerprint) <= 128),
   launchpad_original_package_id TEXT NOT NULL CHECK (launchpad_original_package_id ~ '^0x[0-9a-f]{64}$'),
