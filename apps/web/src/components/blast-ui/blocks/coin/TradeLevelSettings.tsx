@@ -204,7 +204,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     if (open) setInfo(false);
   }
   const label = allVenues ? "Overlays, all venues" : "Overlays";
-  // The word names the menu on every layout: a lone people icon read as a profile or follow button.
+  // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
+  // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
   const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = !info && (hideAll || reset) ? <div className={styles.footer}>

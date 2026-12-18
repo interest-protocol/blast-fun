@@ -368,7 +368,7 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
     });
     const y = devPinTop(spans, 54, height, 10, 2);
     if (y === null) continue;
-    for (const span of spans.filter(span => Math.abs(span.x - 54) < DEV_PIN / 2 + 2)) {
+    for (const span of spans.filter(span => Math.abs(span.x - 54) < DEV_PIN / 2 + 2 + 2)) {
       assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
     }
   }

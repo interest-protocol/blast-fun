@@ -12,8 +12,8 @@ export type LevelStudy = Readonly<{
   touch: boolean;
   publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
-  /** The key levels (ATH, graduation, your entry) whose names sit at the plot's left edge. */
-  keyNames?: readonly KeyName[];
+  /** The key levels (ATH, graduation, your entry) whose names sit at the plot's left edge, read at each draw. */
+  keyNames?: () => readonly KeyName[];
 }>;
 
 /** A key level's line value on the price axis, its name and its formatted value. */
@@ -138,7 +138,7 @@ export function registerLevelStudy() {
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       ctx.font = "10px " + colors.family;
-      const names = keyNameBoxes(indicator.extendData.keyNames ?? [], value => yAxis.convertToPixel(value), bounding.height, text => ctx.measureText(text).width);
+      const names = keyNameBoxes(indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding.height, text => ctx.measureText(text).width);
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch);

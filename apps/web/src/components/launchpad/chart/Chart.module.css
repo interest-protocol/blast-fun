@@ -461,6 +461,17 @@
 @container (width < 21rem) {
   .compactHead .compactTools[data-phone-tools] { gap: .25rem; }
 }
+/* The phone row holds the time (~110 px), currency (~80), Overlays and full screen (44) without scrolling, since a
+   scrolled-off Overlays is a hidden one. Under 400 px the word drops its icon and chevron (123 to 75 px measured);
+   under 336 px, a 320 px phone, only the icon fits, at 44 px, with its name kept for assistive tech. */
+@container (width < 25rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] :is([data-ui-leading], [data-ui-chevron]) { display: none; }
+}
+@container (width < 21rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: grid; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: none; }
+}
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
 .fullChart .plotStage :is([data-kline-plot], [data-chart-skeleton]) {

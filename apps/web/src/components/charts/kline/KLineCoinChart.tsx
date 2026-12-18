@@ -24,7 +24,7 @@ import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
-import { BLAST_LEVELS, type LevelStudy } from "./level-study.ts";
+import { BLAST_LEVELS } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
 import { KEY_LEVEL_LABELS, KeyLevels } from "./key-levels.ts";
@@ -416,24 +416,22 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
-  // The key names change with each new high; the study takes them in place rather than being rebuilt.
+  // The key names change with each new high: the study reads them through a getter rather than being rebuilt.
+  // A getter, because overrideIndicator deep-merges extendData and would keep the tail of a shorter list.
   const keyNamesRef = useRef(keyNames);
-  const levelData = useRef<LevelStudy | null>(null);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: keyNamesRef.current };
-    levelData.current = extendData;
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
-    return () => { levelData.current = null; current.removeIndicator({ id: BLAST_LEVELS }); };
+    return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
   }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
   useLayoutEffect(() => {
+    if (keyNamesRef.current === keyNames) return;
     keyNamesRef.current = keyNames;
-    const current = chart.current, data = levelData.current;
-    if (!current || !data || data.keyNames === keyNames) return;
-    levelData.current = { ...data, keyNames };
-    current.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: levelData.current });
+    // A new getter redraws the study, if there is one, with the names now in the ref.
+    chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { keyNames: () => keyNamesRef.current } });
   }, [keyNames]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
