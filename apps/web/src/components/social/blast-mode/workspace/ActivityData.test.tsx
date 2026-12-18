@@ -602,3 +602,27 @@ test("a whale trade reads compact in its row and exact in the inspector (audit F
     await page.dispose();
   }
 });
+
+test("the relative time copies the transaction digest in one press, with the exact time on hover", async () => {
+  const withDigest = event({ digest: "9xKpTzQ4digest" });
+  const page = await mounted(async () => Response.json(result([withDigest], null)));
+  try {
+    const copy = document.querySelector<HTMLButtonElement>('[aria-label^="Copy full transaction digest"]');
+    assert.ok(copy, "the time is the digest's copy control");
+    assert.match(copy.getAttribute("aria-label") ?? "", /transaction digest: 9xKpTzQ4digest\. \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
+    assert.ok(copy.querySelector("time"), "it still shows the relative time");
+    assert.equal(document.querySelector('[aria-label^="Copy full event time"]'), null);
+  } finally {
+    await page.dispose();
+  }
+});
+
+test("without a digest the relative time copies the exact time", async () => {
+  const page = await mounted(async () => Response.json(result([event({ digest: null })], null)));
+  try {
+    assert.match(document.querySelector('[aria-label^="Copy full event time"]')?.getAttribute("aria-label") ?? "", /event time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
+    assert.equal(document.querySelector('[aria-label^="Copy full transaction digest"]'), null);
+  } finally {
+    await page.dispose();
+  }
+});
