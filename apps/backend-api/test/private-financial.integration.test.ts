@@ -46,11 +46,17 @@ type Call = (path: string) => Promise<Response>;
  */
 async function checkVestingHistory(pool: Pool, call: Call, address: string) {
   const covered = BigInt(
-    (await pool.query(`SELECT checkpoint::text FROM chain_read_v1.projection_coverage WHERE pipeline='vesting' AND network='mainnet'`)).rows[0].checkpoint,
+    (
+      await pool.query(
+        `SELECT checkpoint::text FROM chain_read_v1.projection_coverage WHERE pipeline='vesting' AND network='mainnet'`,
+      )
+    ).rows[0].checkpoint,
   );
   const other = "0x" + "b".repeat(64);
   const coin = "0x" + "c".repeat(64) + "::coin::COIN";
-  const [self, canceled, incoming, uncovered, closed] = ["1", "2", "3", "4", "5"].map((digit) => "0x" + digit.repeat(64));
+  const [self, canceled, incoming, uncovered, closed] = ["1", "2", "3", "4", "5"].map(
+    (digit) => "0x" + digit.repeat(64),
+  );
   for (const [id, beneficiary, creator, released, refunded, status, applied] of [
     [self, address, address, "5", "0", "active", covered],
     [canceled, other, address, "0", "10", "canceled", covered],
@@ -61,14 +67,31 @@ async function checkVestingHistory(pool: Pool, call: Call, address: string) {
     await pool.query(
       `INSERT INTO utility_vesting_schedules(schedule_id,kind,coin_type,beneficiary,creator,total,released,refund_recipient,cancel_cap_id,terms,status,refunded,created_checkpoint,created_timestamp_ms,created_digest,applied_checkpoint)
        VALUES($1,'linear',$2,$3,$4,10,$5,$4,$6,'{"start_ms":"0","cliff_ms":"0","period_ms":"1","periods":"10"}',$7,$8,$9,1000,'digest',$10)`,
-      [id, coin, beneficiary, creator, released, "0x" + "d".repeat(64), status, refunded, String(covered), String(applied)],
+      [
+        id,
+        coin,
+        beneficiary,
+        creator,
+        released,
+        "0x" + "d".repeat(64),
+        status,
+        refunded,
+        String(covered),
+        String(applied),
+      ],
     );
   }
   for (const [id, txSlot, kind, payload, checkpoint] of [
     [self, 1, "created", { total: "10" }, covered],
     [self, 2, "claimed", { beneficiary: address, amount: "5", released: "5" }, covered],
     [canceled, 3, "created", { total: "10" }, covered],
-    [canceled, 4, "canceled", { beneficiary: other, refund_recipient: address, amount: "0", refunded: "10", released: "0" }, covered],
+    [
+      canceled,
+      4,
+      "canceled",
+      { beneficiary: other, refund_recipient: address, amount: "0", refunded: "10", released: "0" },
+      covered,
+    ],
     [incoming, 5, "created", { total: "10" }, covered],
     [incoming, 6, "claimed", { beneficiary: address, amount: "1", released: "1" }, covered + 1n],
     [uncovered, 7, "created", { total: "10" }, covered + 1n],
@@ -85,8 +108,15 @@ async function checkVestingHistory(pool: Pool, call: Call, address: string) {
   const page = await history.json();
   assert.equal(page.next, null);
   assert.deepEqual(
-    page.events.map((event: { event_id: string; kind: string; amount: string | null; refunded: string | null; released: string | null }) =>
-      [event.event_id, event.kind, event.amount, event.refunded, event.released]),
+    page.events.map(
+      (event: {
+        event_id: string;
+        kind: string;
+        amount: string | null;
+        refunded: string | null;
+        released: string | null;
+      }) => [event.event_id, event.kind, event.amount, event.refunded, event.released],
+    ),
     [
       [`${covered}:9:0`, "closed", null, null, "10"],
       [`${covered}:8:0`, "claimed", "10", null, "10"],
