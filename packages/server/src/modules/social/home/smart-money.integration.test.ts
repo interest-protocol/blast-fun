@@ -10,6 +10,7 @@ import {
   activityWallets,
   activityOrigin,
   activityAssets,
+  hex,
 } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -96,6 +97,8 @@ test(
         await admin.query("UPDATE social_smart_positions SET actor=$2 WHERE actor=$1", [from, to]);
         await admin.query("UPDATE social_smart_trades SET actor=$2 WHERE actor=$1", [from, to]);
       };
+      // In no link table and with no other activity (the fixture's anonymous wallet has newer trades than the cut).
+      const unlinked = hex(199);
       for (const linked of [activityWallets.private, activityWallets.late]) {
         await admin.query(
           `INSERT INTO social_smart_trades
@@ -103,9 +106,9 @@ test(
           [linked, activityAssets.coin, now - 120000],
         );
         const own = await answers(linked);
-        await hold(linked, activityWallets.anonymous);
-        assert.equal(own, await answers(activityWallets.anonymous));
-        await hold(activityWallets.anonymous, linked);
+        await hold(linked, unlinked);
+        assert.equal(own, await answers(unlinked));
+        await hold(unlinked, linked);
         await admin.query("DELETE FROM social_smart_trades WHERE activity_id='900:40:0:0'");
       }
       assert.equal(leaders.wallets[0].wins, 31);
