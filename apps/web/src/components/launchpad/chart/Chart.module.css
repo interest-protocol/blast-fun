@@ -318,9 +318,10 @@
 /* "All venues" sits under "Traders", so the row stays short enough for a 320 px phone. */
 .tradersLabel { display: grid; justify-items: end; line-height: 1.2; }
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
-/* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
+/* One-tap intervals once the chart is wider than about 800 px, where all seven of the All range's fit
+   beside the unit, currency, full screen and Overlays; the range button then names only the range. */
 .intervalPicker { display: none; }
-@container (width >= 40rem) {
+@container (width >= 50rem) {
   .intervalPicker { display: inline-flex; }
   .compactTools .filterInterval { display: none; }
 }
@@ -429,13 +430,9 @@
 /* Pair the range control with the quote at wide widths. Keep the host at the
    full plot width so candle density is based on the actual drawing area. */
 @media (min-width: 761px) {
-  @container (width >= 46rem) {
-    :global([data-coin-page]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
-  }
-  :global([data-coin-page]) .compactHead:has([data-range-tools]) {
-    justify-content: flex-end;
-    min-block-size: 3.5rem;
-  }
+  /* The controls sit on their own line right above the plot, under the header band. */
+  :global([data-coin-page]) .compactHead:has([data-range-tools]) { justify-content: flex-start; }
+  :global([data-coin-page]) .compactTools[data-range-tools] .intervalPicker { flex: none; }
   :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
     gap: .5rem;
