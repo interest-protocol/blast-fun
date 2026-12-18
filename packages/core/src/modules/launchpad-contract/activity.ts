@@ -495,7 +495,7 @@ export function countsAsUserTrade(row: ActivityRow): boolean {
 // --- Requests --------------------------------------------------------------------------------------
 
 export type LaunchPageRequest = Readonly<{ limit?: string | null; cursor?: string | null }>;
-type ClassifiedActivityRequest = LaunchPageRequest & Readonly<{ walletLabels?: boolean; tradeFees?: boolean }>;
+type ClassifiedActivityRequest = LaunchPageRequest & Readonly<{ walletLabels?: boolean; tradeFees?: boolean; labelReasons?: boolean }>;
 
 function launchPath(launchId: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(launchId)) throw new CursorError("launch_id must be a canonical object id");
@@ -525,8 +525,10 @@ export function classifiedActivityPath(
 ): string {
   launchPath(launchId);
   const params = pageParams(request, activityCursor(launchId), bounds);
+  if (request.labelReasons && !request.walletLabels) throw new CursorError("label_reasons requires wallet_labels");
   if (request.walletLabels) params.set("wallet_labels", "true");
   if (request.tradeFees) params.set("trade_fees", "true");
+  if (request.labelReasons) params.set("label_reasons", "true");
   return `${launchPath(launchId)}/activity?view=classified&${params.toString()}`;
 }
 

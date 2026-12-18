@@ -271,7 +271,7 @@ function withoutLabels(value: unknown): unknown {
   if (value && typeof value === "object")
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key]) => key !== "labels")
+        .filter(([key]) => key !== "labels" && key !== "label_reasons")
         .map(([key, item]) => [key, withoutLabels(item)]),
     );
   return value;

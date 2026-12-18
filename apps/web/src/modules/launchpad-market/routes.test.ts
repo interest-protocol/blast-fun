@@ -156,6 +156,8 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/launches/${LAUNCH}/activity?view=raw`,
     `/launches/${LAUNCH}/activity?view=classified&wallet_labels=unknown`,
     `/launches/${LAUNCH}/activity?view=classified&trade_fees=unknown`,
+    `/launches/${LAUNCH}/activity?view=classified&label_reasons=true`,
+    `/launches/${LAUNCH}/activity?view=classified&wallet_labels=true&label_reasons=1`,
     `/launches/${LAUNCH}/activity?view=classified&limit=101`,
     `/pools/blast_curve/0x1`,
     `/coins/${COIN}?view=summary`,
