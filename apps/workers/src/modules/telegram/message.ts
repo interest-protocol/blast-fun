@@ -1,7 +1,7 @@
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { quantumCoins } from "./qsui.ts";
 import { coinUrl, details } from "./context.ts";
-import { priority, type Post, type Trade } from "./events.ts";
+import { priority, whaleBuy, type Post, type Trade } from "./events.ts";
 
 function amount(trade: Trade): string {
   const { amount, unit, decimals } = trade;
@@ -16,9 +16,9 @@ function amount(trade: Trade): string {
 function buyBurst(trade: Trade | undefined, qsui = false): string {
   const usd = trade?.side === "buy" ? trade.buyUsd ?? 0 : 0;
   if (qsui) return quantumCoins(usd);
-  if (usd < 100) return "";
   const green = "🟢".repeat(6);
-  if (usd >= 5000) return `🐋${green}🐋\n🚀${green}🚀\n🔥${green}🔥\n`;
+  if (whaleBuy(trade)) return `🐋${green}🐋\n🚀${green}🚀\n🔥${green}🔥\n`;
+  if (usd < 100) return "";
   if (usd >= 1000) return `🚀${green}🚀\n🔥${green}🔥\n`;
   if (usd >= 500) return `🔥${green}🔥\n`;
   return "🟢🟢🟢🟢\n";
@@ -46,7 +46,7 @@ function milestone(post: Post, name: string, qsui: boolean) {
 
 function tradeHeadline(name: string, qsui: boolean, trade?: Trade, progress?: number): string {
   if (!trade) throw new Error("telegram.invalid_trade");
-  const title = trade.side === "buy" && (trade.buyUsd ?? 0) >= 5000 ? "Whale buy!" :
+  const title = whaleBuy(trade) ? "Whale buy!" :
     { buy: "Buy!", fill: "Opening fill" }[trade.side];
   const icon = { buy: "🟢", fill: "⚡" }[trade.side];
   const burst = buyBurst(trade, qsui);

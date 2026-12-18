@@ -73,6 +73,7 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["coin", `/coins/${COIN}`, `/v1/coins/${COIN}`],
   ["holders", `/coins/${COIN}/holders?view=snapshot&limit=25`, `/v1/coins/${COIN}/holders?view=snapshot&limit=25`],
   ["activity", `/launches/${LAUNCH}/activity?view=classified&limit=25`, `/v1/launches/${LAUNCH}/activity?view=classified&limit=25`],
+  ["activity", `/launches/${LAUNCH}/activity?view=classified&label_reasons=true&wallet_labels=true`, `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&wallet_labels=true&label_reasons=true`],
   ["pool", `/pools/blast_curve/${LAUNCH}`, `/v1/pools/blast_curve/${LAUNCH}`],
   ["pool", `/pools/cetus/${POOL}`, `/v1/pools/cetus/${POOL}`],
   ["candles", `/pools/blast_curve/${LAUNCH}/candles?interval=1m&limit=2000`, `/v1/pools/blast_curve/${LAUNCH}/candles?interval=1m&limit=2000`],

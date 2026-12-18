@@ -158,6 +158,7 @@ export const marketHandlers = HttpApiBuilder.group(Api, "market", (handlers) =>
                 cursor: query.cursor,
                 walletLabels: query.wallet_labels === "true",
                 tradeFees: query.trade_fees === "true",
+                labelReasons: query.label_reasons === "true",
               }),
             query.at,
           ),

@@ -225,7 +225,7 @@ const pad = (part: string) => part.padStart(20, "0");
 /** One classified activity page after `cursor`, `limit` rows. Throws on a cursor of another list. */
 export function classifiedActivityBody(
   lifecycle: LaunchLifecycle,
-  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean; tradeFees?: boolean; busy?: boolean }>,
+  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean; tradeFees?: boolean; labelReasons?: boolean; busy?: boolean }>,
   now: number,
   lagMs?: number,
 ): Record<string, unknown> {
@@ -253,7 +253,11 @@ export function classifiedActivityBody(
       const swap = VENUE_TRADES.find((trade) => trade.cursor === item.position);
       const labels = request.walletLabels ? { labels: swap?.labels ?? [] } : {};
       const fees = request.tradeFees && swap ? { fees: { quote: swap.quote_fee, meme: swap.meme_fee } } : {};
-      return { ...item, ...labels, ...fees, checkpoint, timestamp_ms: timestampOf(checkpoint), digest: fixtureDigest(checkpoint, tx) };
+      // The fixture's whale met a test cutoff of $1; the engine reports the cutoff it judged against.
+      const reasons = request.walletLabels && request.labelReasons && swap?.labels.includes("whale")
+        ? { label_reasons: { whale: [{ rule: "trade_usd", value: swap.volume_usd, cutoff: "1" }] } }
+        : {};
+      return { ...item, ...labels, ...fees, ...reasons, checkpoint, timestamp_ms: timestampOf(checkpoint), digest: fixtureDigest(checkpoint, tx) };
     }),
     next_cursor: next,
   };

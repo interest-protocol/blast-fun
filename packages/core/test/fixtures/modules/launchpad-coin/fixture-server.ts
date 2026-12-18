@@ -242,6 +242,7 @@ export async function startCoinFixtureServer(
           limit,
           walletLabels: url.searchParams.get("wallet_labels") === "true",
           tradeFees: url.searchParams.get("trade_fees") === "true",
+          labelReasons: url.searchParams.get("label_reasons") === "true",
         }, at, lag));
       } catch {
         return reply(400, errorBody("invalid_parameter", "cursor is not a page token of this list"));
