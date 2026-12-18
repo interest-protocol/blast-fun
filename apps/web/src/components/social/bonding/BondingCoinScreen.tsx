@@ -110,8 +110,10 @@ import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-rest
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
-import { HoldersWithMap, LinkedCheck } from "./CoinLinkedHolders.tsx";
-import { ABSENT, type ActivityTab, type LinkedCheckState, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
+import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linkedCheckState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -1226,7 +1228,9 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
    */
   const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
   const market = useHomeCoinMarket(view.identity.coinType, null);
-  const [linked, setLinked] = useState<LinkedCheckState>(undefined);
+  // The linked-wallets read waits until its row is in view; the verdict waits on it until then.
+  const [linkedRow, linkedVisible] = useInView<HTMLDivElement>();
+  const linked = useCoinLinks(view.identity.coinType ?? "", expected, linkedVisible && view.identity.coinType !== null);
   if (!coin) return null;
   const health = frameHealth(stats, traderHealthOf(undefined, "24h", undefined, false, coin));
   const liquidity = market.liquidityUsd === null ? undefined
@@ -1234,7 +1238,16 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
   const units = { symbol: view.identity.symbol, decimals: view.memeDecimals };
   return <ChecksPanel buyerCheck={<BuyerCheck coinType={coin.coin_type} />} stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })}
-    linkedCheck={{ state: linked, row: <LinkedCheck coinType={coin.coin_type} expected={expected} units={units} onState={setLinked} /> }} />;
+    linkedCheck={{ state: linkedCheckState(linked), row: <LinkedCheckRow rowRef={linkedRow} read={linked} units={units} /> }} />;
+}
+
+/** The Holders tab with its List/Map switch; the map reads only once chosen. */
+function HoldersWithMap({ coinType, expected, units, children }: Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; children: ReactNode;
+}>) {
+  const [view, setView] = useState<HoldersView>("list");
+  const read = useCoinLinks(coinType, expected, view === "map");
+  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
 }
 
 

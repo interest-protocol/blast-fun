@@ -144,7 +144,8 @@ export const marketHandlers = HttpApiBuilder.group(Api, "market", (handlers) =>
         options,
       },
       links: {
-        handler: ({ params }) => readMarket(relay, "links", () => marketLinksPath(params.coinType), linksCache),
+        handler: ({ params }) =>
+          readMarket(relay, "links", () => marketLinksPath(params.coinType), linksCache),
         options,
       },
       activity: {

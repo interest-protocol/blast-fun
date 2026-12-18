@@ -205,8 +205,9 @@
   box-shadow: var(--sh-1);
 }
 
-.fit { display: none; }
-.map[data-zoomed] ~ .zoom .fit { display: inline-flex; }
+/* Above the kit button's own display, so Fit stays hidden until the map is zoomed. */
+[data-blast-ui] .zoom .fit { display: none; }
+[data-blast-ui] .map[data-zoomed] ~ .zoom .fit { display: inline-flex; }
 
 /* 3rd read: the groups, every figure in one column. */
 .side {

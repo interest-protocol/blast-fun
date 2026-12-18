@@ -4,15 +4,16 @@ import { forceCollide, forceLink, forceSimulation, type SimulationLinkDatum, typ
 import { hierarchy, pack } from "d3-hierarchy";
 import { select } from "d3-selection";
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkProof } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue, countWords, shortAddress, shortQty } from "@blast/core/web/format.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
-import { ChevronIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
+import { largestCluster, linkedHeadline, linkedState, soldFact, soldText, type LinkedUnits } from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
 
 /**
@@ -26,40 +27,6 @@ import styles from "./LinkedHolders.module.css";
  *
  * The map is a picture; the group list beside it is the keyboard and screen-reader path.
  */
-
-/** Bands on the largest group's share of supply, in basis points: clean under 5%, watch under 15%, risky at or above. */
-export const LINKED_BANDS = [500n, 1_500n] as const;
-export type LinkedState = "ok" | "watch" | "risk";
-
-/** The group holding the most, or null with none. */
-export function largestCluster(links: CoinLinks): HolderCluster | null {
-  return links.clusters.reduce<HolderCluster | null>((top, cluster) => (top === null || cluster.balance > top.balance ? cluster : top), null);
-}
-
-export function linkedState(links: CoinLinks): LinkedState {
-  const share = largestCluster(links)?.shareBps ?? 0n;
-  return share < LINKED_BANDS[0] ? "ok" : share < LINKED_BANDS[1] ? "watch" : "risk";
-}
-
-/** The Checks figure: the largest group's share, or "None found" among the mapped holders. */
-export function linkedFigure(links: CoinLinks): string {
-  const top = largestCluster(links);
-  return top ? bpsPercent(top.shareBps) : "None found";
-}
-
-/** Under the figure: what it is ("largest of 3 groups"), or the coverage when there is none. */
-export function linkedDetail(links: CoinLinks): string {
-  if (links.clusters.length === 0) return `top ${links.holders.length} holders`;
-  return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
-}
-
-/** The whole verdict in words, for names and the map's label. */
-export function linkedHeadline(links: CoinLinks): string {
-  const top = largestCluster(links);
-  if (!top) return `No links found among the top ${links.holders.length} holders`;
-  const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
-  return `Possibly one owner holds ${bpsPercent(top.shareBps)} of supply${all}`;
-}
 
 /** Hue by share rank: the four largest groups get the data series in order, the rest one neutral. */
 function seriesByCluster(links: CoinLinks): ReadonlyMap<number, string> {
@@ -160,9 +127,10 @@ function freshBetween(before: CoinLinks | null, after: CoinLinks): Fresh {
   if (!before) return NOTHING_FRESH;
   const oldLinks = new Set(before.links.map(linkKey));
   const oldMembers = new Set(before.holders.filter((holder) => holder.cluster !== null).map((holder) => holder.address));
+  const oldClusterOf = new Map(before.holders.map((holder) => [holder.address, holder.cluster] as const));
   const oldCluster = (address: string) => {
-    const holder = before.holders.find((row) => row.address === address);
-    return holder?.cluster == null ? null : before.clusters[holder.cluster] ?? null;
+    const id = oldClusterOf.get(address);
+    return id == null ? null : before.clusters[id] ?? null;
   };
   const sold = new Set<string>();
   const held = new Set<string>();
@@ -180,7 +148,26 @@ function freshBetween(before: CoinLinks | null, after: CoinLinks): Fresh {
   };
 }
 
-export function BubbleMap({ links, placed, series, selectedCluster, selectedWallet, fresh, onSelect, onBusy }: Readonly<{
+/**
+ * Zoom and pan for the map. The wheel zooms only with Ctrl or Cmd (a trackpad pinch sends Ctrl), so
+ * the page still scrolls over it; one finger pans only once zoomed in, so a phone sheet still scrolls.
+ */
+function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
+  zoomed: () => boolean; onGesture: (on: boolean) => void; onZoom: (transform: ZoomTransform) => void;
+}>): ZoomBehavior<SVGSVGElement, unknown> {
+  return d3Zoom<SVGSVGElement, unknown>().scaleExtent([1, 6]).translateExtent([[0, 0], [SIZE, SIZE]])
+    .filter((event: MouseEvent & TouchEvent & WheelEvent) => {
+      if (event.type === "dblclick") return false; // the map's own double-click resets instead
+      if (event.type === "wheel") return event.ctrlKey || event.metaKey;
+      if (event.type.startsWith("touch")) return event.touches.length > 1 || zoomed();
+      return !event.button;
+    })
+    .on("start", () => onGesture(true))
+    .on("end", () => onGesture(false))
+    .on("zoom", (event: { transform: ZoomTransform }) => onZoom(event.transform));
+}
+
+function BubbleMap({ links, placed, series, selectedCluster, selectedWallet, fresh, onSelect, onBusy }: Readonly<{
   links: CoinLinks; placed: Placed; series: ReadonlyMap<number, string>;
   selectedCluster: number | null; selectedWallet: string | null; fresh: Fresh;
   onSelect: (selection: LinkedSelection) => void;
@@ -201,50 +188,41 @@ export function BubbleMap({ links, placed, series, selectedCluster, selectedWall
 
   // Busy is a bubble under the pointer or a gesture in progress, tracked apart so one ending does not clear the other.
   const busy = useRef({ hover: false, gesture: false });
-  const setBusy = useCallback((part: "hover" | "gesture", on: boolean) => {
+  const setBusy = (part: "hover" | "gesture", on: boolean) => {
     busy.current[part] = on;
     onBusy(busy.current.hover || busy.current.gesture);
-  }, [onBusy]);
+  };
+  const onGesture = useEffectEvent((on: boolean) => setBusy("gesture", on));
 
   // The hover label sits over its bubble wherever the zoom has put it (CSSOM: no inline style in HTML).
-  const hoveredNode = useRef<Node | undefined>(undefined);
-  const placeTip = useCallback(() => {
-    const node = hoveredNode.current;
-    if (!node || !tip.current) return;
-    const [x, y] = transform.current.apply([node.x ?? 0, (node.y ?? 0) - node.r]);
+  const placeTip = useEffectEvent(() => {
+    if (!hovered || !tip.current) return;
+    const [x, y] = transform.current.apply([hovered.x ?? 0, (hovered.y ?? 0) - hovered.r]);
     tip.current.style.left = `${x}%`;
     tip.current.style.top = `${y}%`;
-  }, []);
-  useLayoutEffect(() => {
-    hoveredNode.current = hovered;
-    placeTip();
-  }, [hovered, placeTip]);
+  });
+  useLayoutEffect(() => placeTip(), [hovered]);
 
   // Zoom and pan as one transform on the scene, written straight to the DOM: no render per frame.
-  // The wheel zooms only with Ctrl or Cmd (a trackpad pinch sends Ctrl), so the page still scrolls
-  // over the map; one finger pans only once zoomed in, so a phone sheet still scrolls.
   useEffect(() => {
     const element = svg.current;
     if (!element) return;
-    const behavior = d3Zoom<SVGSVGElement, unknown>().scaleExtent([1, 6]).translateExtent([[0, 0], [SIZE, SIZE]])
-      .filter((event: MouseEvent & TouchEvent & WheelEvent) => {
-        if (event.type === "wheel") return event.ctrlKey || event.metaKey;
-        if (event.type.startsWith("touch")) return event.touches.length > 1 || transform.current.k > 1;
-        return !event.button;
-      })
-      .on("start", () => setBusy("gesture", true))
-      .on("end", () => setBusy("gesture", false))
-      .on("zoom", (event: { transform: ZoomTransform }) => {
-        transform.current = event.transform;
-        scene.current?.setAttribute("transform", event.transform.toString());
-        element.toggleAttribute("data-zoomed", event.transform.k > 1);
+    const behavior = mapZoom({
+      zoomed: () => transform.current.k > 1,
+      onGesture,
+      onZoom: (next) => {
+        transform.current = next;
+        scene.current?.setAttribute("transform", next.toString());
+        element.toggleAttribute("data-zoomed", next.k > 1);
         placeTip();
-      });
+      },
+    });
     zoomer.current = behavior;
-    const selection = select(element).call(behavior).on("dblclick.zoom", null);
-    selection.on("dblclick", () => selection.call(behavior.transform, zoomIdentity));
-    return () => void selection.on(".zoom", null).on("dblclick", null);
-  }, [setBusy, placeTip]);
+    const selection = select(element).call(behavior);
+    return () => {
+      selection.on(".zoom", null);
+    };
+  }, []);
 
   const zoomBy = (factor: number) => {
     if (svg.current && zoomer.current) select(svg.current).call(zoomer.current.scaleBy, factor);
@@ -259,7 +237,8 @@ export function BubbleMap({ links, placed, series, selectedCluster, selectedWall
   return <div className={styles.well}>
     <svg ref={svg} className={styles.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={linkedHeadline(links)}
       onPointerLeave={() => { setHover(null); setBusy("hover", false); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onSelect(null); }}>
+      onClick={(event) => { if (event.target === event.currentTarget) onSelect(null); }}
+      onDoubleClick={() => fit()}>
       <defs>
         {["1", "2", "3", "4", "rest", "none"].map((name) => <marker key={name} id={`${markers}-${name}`} viewBox="0 0 6 6" refX="5" refY="3"
           markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
@@ -327,14 +306,6 @@ function Address({ address }: Readonly<{ address: string }>) {
   return url ? <a className={styles.address} href={url} target="_blank" rel="noreferrer" aria-label={`Wallet ${text}`}>{text}</a> : <code className={styles.address}>{text}</code>;
 }
 
-export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null }>;
-
-/** Sold share of what was bought, for the aligned column; past 100% (coins that arrived by transfer, then sold) it reads "100%+". */
-function soldText(bps: bigint | null): string {
-  if (bps === null) return "\u2014";
-  return bps > 10_000n ? "100%+" : bpsPercent(bps);
-}
-
 /** The group rows: one grid so every Holds and Sold figure lines up, a dash where one is missing. */
 function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
   links: CoinLinks; series: ReadonlyMap<number, string>; fresh: Fresh;
@@ -354,13 +325,13 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
       {links.clusters.map((cluster) => {
         const anchor = cluster.members[0]!;
         return <li key={anchor}>
-          <ButtonBase className={styles.row} data-anchor={anchor} onClick={() => onOpen(cluster)}
+          <BoardAction surface="plain" className={styles.row} data-anchor={anchor} onClick={() => onOpen(cluster)}
             aria-label={`${countWords(cluster.members.length, "wallet", "wallets")}, holds ${bpsPercent(cluster.shareBps)}, sold ${soldText(cluster.soldBps)}`}>
             <span className={styles.swatch} data-series={series.get(cluster.id) ?? "rest"} aria-hidden="true" />
             <span className={styles.rowName}>{countWords(cluster.members.length, "wallet", "wallets")}</span>
             <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{bpsPercent(cluster.shareBps)}</span>
             <span className={styles.figure} data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldText(cluster.soldBps)}</span>
-          </ButtonBase>
+          </BoardAction>
         </li>;
       })}
     </ol>
@@ -373,7 +344,8 @@ function ClusterDetail({ links, cluster, series, units, tab, link, fresh, onTab,
 }>) {
   const holders = new Map(links.holders.map((holder) => [holder.address, holder]));
   const members = cluster.members.map((address) => holders.get(address)!);
-  const evidence = links.links.filter((each) => cluster.members.includes(each.from) || cluster.members.includes(each.to));
+  const inGroup = new Set(cluster.members);
+  const evidence = links.links.filter((each) => inGroup.has(each.from) || inGroup.has(each.to));
   const bought = units.decimals === null ? null : atomsValue(cluster.boughtMeme, units.decimals);
   const anchor = cluster.members[0]!;
   return <div className={styles.detail}>
@@ -385,7 +357,7 @@ function ClusterDetail({ links, cluster, series, units, tab, link, fresh, onTab,
     <dl className={styles.facts}>
       <div><dt>Holds</dt><dd data-new={fresh.held.has(anchor) ? "" : undefined}>{bpsPercent(cluster.shareBps)}</dd></div>
       <div><dt>Bought</dt><dd>{bought !== null && bought > 0 ? <>{shortQty(bought)}&nbsp;<span className="ticker">${units.symbol}</span></> : "\u2014"}</dd></div>
-      <div><dt>Sold</dt><dd data-new={fresh.sold.has(anchor) ? "" : undefined}>{cluster.soldBps !== null && cluster.soldBps > 10_000n ? "More than bought" : soldText(cluster.soldBps)}</dd></div>
+      <div><dt>Sold</dt><dd data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldFact(cluster.soldBps)}</dd></div>
     </dl>
     <SegTabs size="sm" aria-label="Group details" value={tab} onValueChange={onTab}
       items={[{ value: "wallets", label: "Wallets" }, { value: "proof", label: `Evidence · ${evidence.length}` }]} />
@@ -413,7 +385,7 @@ function ClusterDetail({ links, cluster, series, units, tab, link, fresh, onTab,
 function BackButton({ onBack }: Readonly<{ onBack: () => void }>) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => ref.current?.focus({ preventScroll: true }), []);
-  return <ButtonBase ref={ref} className={styles.back} onClick={onBack}><PreviousIcon aria-hidden="true" />All groups</ButtonBase>;
+  return <BoardAction surface="plain" ref={ref} className={styles.back} onClick={onBack}><PreviousIcon aria-hidden="true" />All groups</BoardAction>;
 }
 
 function WalletDetail({ holder, rank, onBack }: Readonly<{ holder: LinkedHolder; rank: number; onBack: () => void }>) {
@@ -444,87 +416,97 @@ function Updated({ at }: Readonly<{ at: number }>) {
   return <span className={styles.updated}>Updated {seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`} ago</span>;
 }
 
-/**
- * The whole view. A refresh that lands while the pointer rests on the map waits until it leaves, so
- * nothing moves under the cursor; wallets an earlier answer placed keep their place.
- */
-export function LinkedHolders({ links, units, updatedAt = null }: Readonly<{ links: CoinLinks; units: LinkedUnits; updatedAt?: number | null }>) {
-  // Each answer is laid out once, from where the last one left every wallet.
-  const [view, setView] = useState<Readonly<{ shown: CoinLinks; fresh: Fresh; placed: Placed }>>(() => ({ shown: links, fresh: NOTHING_FRESH, placed: layout(links, new Map()) }));
-  const busy = useRef(false);
-  const pending = useRef<CoinLinks | null>(null);
-  const show = useMemo(() => (next: CoinLinks) => setView((before) => (before.shown === next ? before : {
-    shown: next,
-    fresh: freshBetween(before.shown, next),
-    placed: layout(next, new Map(before.placed.nodes.map((node) => [node.address, { x: node.x ?? 0, y: node.y ?? 0, group: node.group }]))),
-  })), []);
-  useEffect(() => {
-    if (busy.current) pending.current = links;
-    else show(links);
-  }, [links, show]);
-  const onBusy = useMemo(() => (next: boolean) => {
-    busy.current = next;
-    if (!next && pending.current) {
-      const waiting = pending.current;
-      pending.current = null;
-      show(waiting);
-    }
-  }, [show]);
+type View = Readonly<{ shown: CoinLinks; fresh: Fresh; placed: Placed }>;
 
-  const { shown, fresh, placed } = view;
+const positionsOf = (placed: Placed): Positions =>
+  new Map(placed.nodes.map((node) => [node.address, { x: node.x ?? 0, y: node.y ?? 0, group: node.group }]));
+
+/**
+ * Each answer laid out once, from where the last one left every wallet. A refresh that lands while
+ * the pointer rests on the map waits until it leaves, so nothing moves under the cursor.
+ */
+function useLinkedView(links: CoinLinks): Readonly<{ view: View; onBusy: (busy: boolean) => void }> {
+  const [view, setView] = useState<View>(() => ({ shown: links, fresh: NOTHING_FRESH, placed: layout(links, new Map()) }));
+  const latest = useRef(view);
+  // Refreshes wait while the pointer rests on the map or holds it; the latest one shows once it lets go.
+  const [busy, setBusy] = useState(false);
+  const show = useEffectEvent((next: CoinLinks) => {
+    const before = latest.current;
+    if (before.shown === next) return;
+    const after: View = { shown: next, fresh: freshBetween(before.shown, next), placed: layout(next, positionsOf(before.placed)) };
+    latest.current = after;
+    setView(after);
+  });
+  useEffect(() => {
+    if (!busy) show(links);
+  }, [links, busy]);
   // A refresh's news plays once; cleared after, so a remount does not replay it.
+  const { fresh } = view;
   useEffect(() => {
     if (fresh === NOTHING_FRESH) return;
-    const timer = setTimeout(() => setView((before) => (before.fresh === fresh ? { ...before, fresh: NOTHING_FRESH } : before)), 1_500);
+    const timer = setTimeout(() => {
+      if (latest.current.fresh !== fresh) return;
+      latest.current = { ...latest.current, fresh: NOTHING_FRESH };
+      setView(latest.current);
+    }, 1_500);
     return () => clearTimeout(timer);
   }, [fresh]);
-  const series = useMemo(() => seriesByCluster(shown), [shown]);
+  return { view, onBusy: setBusy };
+}
 
-  const top = largestCluster(shown);
+/** First read: the largest group's share in its band colour, then the total, then the read's age. */
+function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: number | null }>) {
+  const top = largestCluster(links);
+  return <div className={styles.head}>
+    {top
+      ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(links)}>{bpsPercent(top.shareBps)}</b> of supply</p>
+      : <p className={styles.headline}>{linkedHeadline(links)}</p>}
+    {top && links.clusters.length > 1 ? <p className={styles.subline}>{links.clusters.length} groups hold {bpsPercent(links.linkedShareBps)} in all</p> : null}
+    {updatedAt !== null ? <Updated at={updatedAt} /> : null}
+  </div>;
+}
+
+/** Third read: the group list, or the open group or wallet. */
+function SidePanel({ links, series, units, fresh, selection, openCluster, openWallet, returnTo, onSelect, onBack }: Readonly<{
+  links: CoinLinks; series: ReadonlyMap<number, string>; units: LinkedUnits; fresh: Fresh; selection: LinkedSelection;
+  openCluster: HolderCluster | null; openWallet: LinkedHolder | null; returnTo: string | null;
+  onSelect: (selection: LinkedSelection) => void; onBack: () => void;
+}>) {
+  if (openCluster && selection?.kind === "cluster") {
+    return <ClusterDetail links={links} cluster={openCluster} series={series} units={units} fresh={fresh}
+      tab={selection.tab} link={selection.link} onBack={onBack}
+      onTab={(tab) => onSelect({ ...selection, tab, link: undefined })} />;
+  }
+  if (openWallet) return <WalletDetail holder={openWallet} rank={links.holders.indexOf(openWallet) + 1} onBack={onBack} />;
+  if (links.clusters.length === 0) return null;
+  return <ClusterRows links={links} series={series} fresh={fresh} returnTo={returnTo}
+    onOpen={(cluster) => onSelect({ kind: "cluster", anchor: cluster.members[0]!, tab: "wallets" })} />;
+}
+
+/** The whole view: headline, map and groups. */
+export function LinkedHolders({ links, units, updatedAt = null }: Readonly<{ links: CoinLinks; units: LinkedUnits; updatedAt?: number | null }>) {
+  const { view: { shown, fresh, placed }, onBusy } = useLinkedView(links);
+  const series = useMemo(() => seriesByCluster(shown), [shown]);
   // Cluster ids are per answer, so an open group is held by one of its wallets and found again in each refresh.
   const [selection, setSelection] = useState<LinkedSelection>(null);
-  const openCluster = selection?.kind === "cluster" ? shown.clusters.find((cluster) => cluster.members.includes(selection.anchor)) ?? null : null;
-  const openWallet = selection?.kind === "wallet" ? shown.holders.find((holder) => holder.address === selection.address) ?? null : null;
+  const anchor = selection?.kind === "cluster" ? selection.anchor : null;
+  const address = selection?.kind === "wallet" ? selection.address : null;
+  const openCluster = anchor === null ? null : shown.clusters.find((cluster) => cluster.members.includes(anchor)) ?? null;
+  const openWallet = address === null ? null : shown.holders.find((holder) => holder.address === address) ?? null;
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const back = () => {
-    setReturnTo(selection?.kind === "cluster" ? selection.anchor : null);
+    setReturnTo(anchor);
     setSelection(null);
   };
 
   return <div className={styles.frame}><div className={styles.view}>
-    <div className={styles.head}>
-      {top
-        ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(shown)}>{bpsPercent(top.shareBps)}</b> of supply</p>
-        : <p className={styles.headline}>{linkedHeadline(shown)}</p>}
-      {top && shown.clusters.length > 1 ? <p className={styles.subline}>{shown.clusters.length} groups hold {bpsPercent(shown.linkedShareBps)} in all</p> : null}
-      {updatedAt !== null ? <Updated at={updatedAt} /> : null}
-    </div>
+    <Headline links={shown} updatedAt={updatedAt} />
     <BubbleMap links={shown} placed={placed} series={series} fresh={fresh} onBusy={onBusy}
       selectedCluster={openCluster?.id ?? null} selectedWallet={openWallet?.address ?? null} onSelect={setSelection} />
     <div className={styles.side}>
-      {openCluster && selection?.kind === "cluster"
-        ? <ClusterDetail links={shown} cluster={openCluster} series={series} units={units} fresh={fresh}
-          tab={selection.tab} link={selection.link} onBack={back}
-          onTab={(tab) => setSelection({ ...selection, tab, link: undefined })} />
-        : openWallet
-          ? <WalletDetail holder={openWallet} rank={shown.holders.indexOf(openWallet) + 1} onBack={back} />
-          : shown.clusters.length > 0
-            ? <ClusterRows links={shown} series={series} fresh={fresh} returnTo={returnTo} onOpen={(cluster) => setSelection({ kind: "cluster", anchor: cluster.members[0]!, tab: "wallets" })} />
-            : null}
+      <SidePanel links={shown} series={series} units={units} fresh={fresh} selection={selection} openCluster={openCluster}
+        openWallet={openWallet} returnTo={returnTo} onSelect={setSelection} onBack={back} />
       <p className={styles.note}>Possibly one owner, not proof: coins sent between wallets, buys for another wallet and paid gas, among the top {shown.holders.length} holders.</p>
     </div>
   </div></div>;
 }
-
-/** The Checks row's value: the figure in its band colour, what it is, and a chevron to the map. */
-export function LinkedCheckValue({ links }: Readonly<{ links: CoinLinks }>) {
-  return <>
-    <span className={styles.checkFigure}>{linkedFigure(links)}</span>
-    <span className={styles.checkDetail}>{linkedDetail(links)}</span>
-    <ChevronIcon className={styles.checkChevron} aria-hidden="true" />
-  </>;
-}
-
-export const LINKED_TRIGGER_CLASS = styles.trigger;
-/** Wide enough on desktop for the map and the groups side by side. */
-export const LINKED_DIALOG_CLASS = styles.dialog;

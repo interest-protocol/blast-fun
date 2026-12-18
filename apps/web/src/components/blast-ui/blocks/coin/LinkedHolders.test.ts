@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
-import { largestCluster, linkedDetail, linkedFigure, linkedHeadline, linkedState } from "./LinkedHolders.tsx";
+import { largestCluster, linkedDetail, linkedFigure, linkedHeadline, linkedState } from "./linked-holders.ts";
 
 const SUPPLY = 1_000_000n;
 const cluster = (id: number, balance: bigint): HolderCluster => ({

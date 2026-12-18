@@ -190,6 +190,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
 
 ### LinkWalletMenuItem
@@ -1234,13 +1235,26 @@ Holder balances and public wallet actions with one expandable published thesis p
 
 [blocks/coin/LinkedHolders.tsx](blocks/coin/LinkedHolders.tsx) · examples [blocks/coin/LinkedHolders.example.tsx](blocks/coin/LinkedHolders.example.tsx) · `/dev/ui#blocks/coin/LinkedHolders`
 
-The whole view.
+The whole view: headline, map and groups.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-none` | No linked wallets | both |
+
+### LinkedWallets
+
+[blocks/coin/LinkedWallets.tsx](blocks/coin/LinkedWallets.tsx) · examples [blocks/coin/LinkedWallets.example.tsx](blocks/coin/LinkedWallets.example.tsx) · `/dev/ui#blocks/coin/LinkedWallets`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `linked-check-row` | Checks row with possibly linked wallets | both |
+| `linked-check-row-none` | Checks row with none found | both |
+| `linked-check-row-loading` | Checks row while reading | both |
+| `linked-check-row-failed` | Checks row after a failed read | both |
+| `linked-wallets-overlay` | The map behind a button | both |
+| `holders-map-switch` | Holders tab on Map | both |
 
 ### OrderTicket
 
