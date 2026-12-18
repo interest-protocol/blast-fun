@@ -41,7 +41,7 @@ import {
   tradeRequest,
   type TradeFacts,
 } from "./trade-model";
-import { reserveShortText } from "#web/components/social/coins/pay-default.ts";
+import { reserveShortText } from "#web/components/social/coins/pay-route.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import type { CoinPanelProps } from "./CoinPanel";

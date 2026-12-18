@@ -1,6 +1,5 @@
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { ORDER_NETWORK_FEE_ATOMS, reserveShortText } from "#web/components/social/coins/pay-default.ts";
-import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
+import { amountWithSymbol, reserveShortText, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -29,6 +28,14 @@ export type OrderMarket = Readonly<{
   /** Dollars per quote coin, for Aftermath's $5 minimum. */
   quoteUsd: number | null;
 }>;
+
+/**
+ * SUI an order keeps back for its own network fees, on top of the keeper's gas. A routed payment
+ * keeps `SUI_FEE_RESERVE_ATOMS` (coin-model.ts: 0.02 SUI, one transaction's fee); an order may sign two (a swap
+ * into the quote coin, then the order itself), so it keeps 0.03 SUI, which covers that reserve
+ * and the second fee.
+ */
+export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
 
 const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
 const atomsOf = (value: number, decimals: number) => (Number.isFinite(value) && value > 0 ? BigInt(Math.floor(value * 10 ** decimals)) : 0n);

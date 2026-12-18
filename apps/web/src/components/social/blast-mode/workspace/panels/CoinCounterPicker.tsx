@@ -13,7 +13,8 @@ import { walletCoinViews, type WalletCoinView } from "#web/components/social/coi
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
 import { ECOSYSTEM_COIN_VIEWS, tradableCoinView } from "#web/components/social/coins/swap-model.ts";
 import { useSwapPickerHoldings } from "#web/components/social/coins/use-wallet.ts";
-import { baseSwapCoin, swapPayDefault, useSettledPayDefault } from "#web/components/social/coins/pay-default.ts";
+import { baseSwapCoin, swapPayDefault } from "#web/components/social/coins/pay-route.ts";
+import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import styles from "./CoinTrade.module.css";
 import { counterFacts, type Choice } from "./counter-facts";
 

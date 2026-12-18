@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { WalletCoinView } from "./coin-model";
-import { useSettledPayDefault } from "./pay-default";
+import { useSettledPayDefault } from "./use-settled-pay-default";
 
 const view = (coinType: string, symbol: string): WalletCoinView => ({ key: symbol.toLowerCase(), coinType, symbol, name: symbol, decimals: 9, atoms: 1n, amount: 0, price: 1, value: null, iconUrl: null, round: true, presale: null });
 const SUI = view(SUI_COIN_TYPE, "SUI");
