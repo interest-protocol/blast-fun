@@ -34,7 +34,7 @@ export function useOwnChartTrades(coinType: string | null): readonly HomeChartTr
   const getAccessToken = viewer.getAccessToken;
   const enabled = !!coin && viewer.signedIn && !viewer.sessionPending && getAccessToken !== undefined;
   const { data } = useQuery({
-    queryKey: [...queryKeys.me.portfolio(), "chart-trades", viewer.sessionIdentity ?? "", coin],
+    queryKey: queryKeys.me.ownChartTrades(viewer.sessionIdentity ?? "", coin ?? ""),
     enabled,
     queryFn: ({ signal }) => loadOwnTrades(getAccessToken!, coin!, signal),
     staleTime: OWN_HISTORY_STALE_MS,
