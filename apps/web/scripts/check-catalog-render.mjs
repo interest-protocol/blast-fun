@@ -1,10 +1,12 @@
 // Mounts every /dev/ui frame (the Blast UI catalog and the feature screens) in Chromium and runs
 // the interaction checks below. CATALOG_WORKERS sets how many pages load at once (default 2; more
 // makes the interaction checks time out on a busy machine). Builds the catalog into `.next-catalog` and serves it with
-// `next start` on loopback, unless CATALOG_ORIGIN names a running server (`next dev` works, slowly).
-// CATALOG_SKIP_BUILD=1 reuses the last catalog build. Pages may only reach that origin.
+// `next start` on a free loopback port (CATALOG_PORT picks one), unless CATALOG_ORIGIN names a running
+// server (`next dev` works, slowly). CATALOG_SKIP_BUILD=1 reuses the last catalog build. Pages may only
+// reach that origin. A frame fails if it does not mount, does not hydrate or throws an uncaught error.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from '@typescript/typescript6';
@@ -37,7 +39,7 @@ function examplesIn(path) {
 }
 
 // CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
-const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',')) : null;
+const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',').map(id => id.trim())) : null;
 const all = files.flatMap(examplesIn);
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
@@ -49,16 +51,32 @@ const count = queue.length;
 const errors = [];
 const menuStories = new Set(['account-menu', 'account-menu-phone']);
 
-const port = process.env.CATALOG_PORT ?? '3977';
-const origin = process.env.CATALOG_ORIGIN ?? 'http://127.0.0.1:' + port;
+// A fixed port could be held by another checkout's catalog server, and the check would test that build.
+const freePort = () => new Promise((resolve, reject) => {
+  const probe = createServer().once('error', reject).listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(String(port)));
+  });
+});
+const port = process.env.CATALOG_ORIGIN ? null : process.env.CATALOG_PORT ?? await freePort();
+const origin = process.env.CATALOG_ORIGIN ? new URL(process.env.CATALOG_ORIGIN).origin : 'http://127.0.0.1:' + port;
 const env = {
   PATH: process.env.PATH, HOME: process.env.HOME, BLAST_CATALOG_BUILD: '1', BLAST_DEPLOYMENT_TARGET: 'local',
   NEXT_PUBLIC_SITE_URL: origin, NEXT_TELEMETRY_DISABLED: '1',
   ...(process.env.TURBO_TASKS_AVAILABLE_PARALLELISM ? { TURBO_TASKS_AVAILABLE_PARALLELISM: process.env.TURBO_TASKS_AVAILABLE_PARALLELISM } : {}),
 };
 let server = null;
-const stopServer = () => { if (server?.pid) try { process.kill(-server.pid, 'SIGTERM'); } catch { /* Already gone. */ } };
+let serverExit = null;
+// `next build` and `next start` rewrite the tracked next-env.d.ts to point at the catalog's distDir.
+const nextEnv = join(web, 'next-env.d.ts');
+const trackedNextEnv = readFileSync(nextEnv, 'utf8');
+const stopServer = () => {
+  if (server?.pid) try { process.kill(-server.pid, 'SIGTERM'); } catch { /* Already gone. */ }
+  writeFileSync(nextEnv, trackedNextEnv);
+};
 process.on('exit', stopServer);
+// 'exit' does not run on a signal, and the detached server would outlive a cancelled run.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopServer(); process.exit(130); });
 
 function startServer() {
   if (process.env.CATALOG_ORIGIN) return;
@@ -67,16 +85,18 @@ function startServer() {
     if (build.status !== 0) throw new Error('The catalog build failed');
   }
   server = spawn('npx', ['--no-install', 'next', 'start', '-H', '127.0.0.1', '-p', port], { cwd: web, env, detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  server.on('exit', code => { serverExit = code ?? 'a signal'; });
 }
 
 // Under `next dev` the first request compiles the frame route with every example, which takes a while.
 async function waitForCatalog() {
   const url = origin + '/dev/ui/frame/' + encodeURIComponent(queue[0].id);
   for (let i = 0; i < 300; i++) {
+    if (serverExit !== null) throw new Error('The catalog server exited with ' + serverExit);
     const status = await fetch(url).then(r => r.status, () => 0);
     if (status === 200) return;
-    if (status && status !== 404 && status < 500) throw new Error('Catalog answered ' + status + ' at ' + url);
-    if (server && server.exitCode !== null) throw new Error('The catalog server exited with ' + server.exitCode);
+    // A built catalog answers at once; only `next dev` answers 404 or 500 while it compiles.
+    if (status && (server || (status !== 404 && status < 500))) throw new Error('Catalog answered ' + status + ' at ' + url);
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
   throw new Error('The catalog did not answer at ' + url);
@@ -241,11 +261,24 @@ async function checkVestingChart(page, id) {
   await page.locator('[data-blast-ui] [role="img"] canvas').first().waitFor({ state: 'visible' });
 }
 
+async function checkAccountMenu(page, width) {
+  const menu = page.getByRole('menu');
+  await menu.waitFor({ state: 'visible', timeout: 4000 });
+  const bounds = await menu.boundingBox();
+  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Account menu outside viewport');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden', timeout: 3000 });
+  await page.getByLabel('Account menu', {exact: true}).click({timeout: 3000});
+  await menu.waitFor({ state: 'visible', timeout: 3000 });
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(30000);
   await page.route('**/*', localOnly);
+  let thrown = null;
+  page.on('pageerror', error => { thrown ??= error; });
   // `?motion=Off` stands for the device setting a trader saves; every other frame gets the default.
   await page.addInitScript(() => {
     if (new URL(location.href).searchParams.get('motion') === 'Off') localStorage.setItem('blast.animations', '"Off"');
@@ -256,7 +289,9 @@ async function worker() {
     const { id, width } = queue.shift();
     const current = count - queue.length;
     if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
+    thrown = null;
     try {
+      if (serverExit !== null) throw new Error('The catalog server exited with ' + serverExit);
       await page.setViewportSize({ width, height: 900 });
       await page.goto(frameUrl(id), {waitUntil:'domcontentloaded'});
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
@@ -276,16 +311,8 @@ async function worker() {
         await checkLaunchStory(page, id);
       }
       if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
-      if (menuStories.has(id)) {
-        const menu = page.getByRole('menu');
-        await menu.waitFor({ state: 'visible', timeout: 4000 });
-        const bounds = await menu.boundingBox();
-        if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Account menu outside viewport');
-        await page.keyboard.press('Escape');
-        await menu.waitFor({ state: 'hidden', timeout: 3000 });
-        await page.getByLabel('Account menu', {exact: true}).click({timeout: 3000});
-        await menu.waitFor({ state: 'visible', timeout: 3000 });
-      }
+      if (menuStories.has(id)) await checkAccountMenu(page, width);
+      if (thrown) throw new Error('Uncaught ' + thrown.message);
     } catch (error) {
       errors.push(id + ' ' + error.message.slice(0, 180));
     }

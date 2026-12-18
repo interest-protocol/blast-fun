@@ -27,14 +27,18 @@ Label fixture replays separately from live observations.
    add a sibling `Name.example.tsx` that renders it. Add more states when they
    are easy to break, such as long or missing data. Feature components and new
    variants of an existing component need no example. Use stable IDs and
-   realistic data, and a sibling `.example.client.tsx` for interactive fixtures.
+   realistic data. An example file renders on the server, so it cannot pass a
+   function (`onClick`, `onCopy`, a URL builder) to a client component; put the
+   handlers in a sibling `.example.client.tsx` and render that instead.
    Feature screens outside `blast-ui` that need a fixture go in
    `apps/web/src/app/dev/ui/screens/`.
 4. Regenerate with `npm run generate:ui-catalog -w @blast/web` and run
    `npm run lint:ui`. Run `npm run catalog:check -w @blast/web` with local Chrome
    or set `CHROME_BIN` to a Chromium executable. It builds the catalog into
    `apps/web/.next-catalog` and serves it, unless `CATALOG_ORIGIN` names a
-   running server. Never edit generated files.
+   running server. `CATALOG_ONLY=id,id` reruns a few frames and
+   `CATALOG_SKIP_BUILD=1` reuses the last build. A frame fails if it does not
+   mount or hydrate, or throws. Never edit generated files.
 5. Show the same task before and after at the same width, with the same data.
    Name the relevant DP numbers, observable change, tradeoff and regression
    test. Mark outstanding cases explicitly.
