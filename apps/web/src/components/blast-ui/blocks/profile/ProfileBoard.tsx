@@ -18,10 +18,10 @@ import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
-import { CopyAddress } from "../../CopyAddress.tsx";
+import { CopyName } from "../../kit/CopyName.tsx";
 import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE, shortAddress } from "@blast/core/web/format.ts";
 import styles from "./ProfileBoard.module.css";
 
 /** The shell can cover a focused control that the browser still considers in view. */
@@ -292,6 +292,13 @@ function PositionValue({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; o
   </KitPopover>;
 }
 
+/** A coin type's package, shortened as an address: the ticker beside it already names the type. */
+function packageOf(coinType: string) {
+  const end = coinType.indexOf("::");
+  const address = end < 0 ? coinType : coinType.slice(0, end);
+  return address.length > 10 ? shortAddress(address) : address;
+}
+
 /**
  * One position, the board's row: the coin's mark, what it is and what you paid, what it is worth
  * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
@@ -314,16 +321,21 @@ export function ProfilePositionRow({ coin, action, holding, verified = false, co
   holding?: string | null;
 }>) {
   const typed = coinType && !coreCoin(coinType) ? coinType : null;
+  const cells = <>
+    <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+    <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />
+    <span className={styles.fig}>
+      {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
+    </span>
+    {action ? <span className={styles.rowAct}>{action}</span> : null}
+  </>;
   return (
     <div className={styles.row} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
-      <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-      <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />
-      <span className={styles.fig}>
-        {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
-      </span>
-      {action ? <span className={styles.rowAct}>{action}</span> : null}
-      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
-      {typed ? <span className={styles.rowType}><CopyAddress inline value={typed} label="Address" copyLabel="Copy full coin address" stopPropagation /></span> : null}
+      {/* The first line is every row's own line, so Sell and the figures keep one column down the list. */}
+      {typed ? <>
+        <div className={styles.rowLine}>{cells}</div>
+        <span className={styles.rowType}><CopyName label="Copy full coin address" name={packageOf(typed)} value={typed} /></span>
+      </> : cells}
     </div>
   );
 }

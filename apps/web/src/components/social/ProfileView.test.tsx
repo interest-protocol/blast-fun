@@ -10,6 +10,8 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 
 import { ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { position } from "#web/components/social/profile/use-marked-holdings.ts";
+import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
@@ -130,15 +132,26 @@ test("a holding row tells real coins apart: Blast's check after the ticker and t
   assert.match(verified, /aria-label="Known deployer"/);
   assert.match(verified, /data-typed=""/);
   // The copy control sits outside the row's own button and Sell, so a tap copies without opening the position.
-  const copy = new JSDOM(verified).window.document.querySelector('button[aria-label^="Address "]')!;
-  assert.equal(copy.getAttribute("aria-label"), "Address 0x4b4b…4b4b::KITE. Copy full coin address");
+  const copy = new JSDOM(verified).window.document.querySelector('button[aria-label$="Copy full coin address"]')!;
+  assert.equal(copy.getAttribute("aria-label"), "0x4b4b…4b4b. Copy full coin address");
+  assert.equal(copy.textContent, "0x4b4b…4b4b");
+  assert.equal(copy.getAttribute("title"), KITE);
   assert.equal(copy.parentElement!.closest("button"), null);
   const plain = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" />);
   assert.doesNotMatch(plain, /Known deployer/);
-  assert.match(plain, /aria-label="Address 0x4b4b…4b4b::KITE\. Copy full coin address"/);
+  assert.match(plain, /aria-label="0x4b4b…4b4b\. Copy full coin address"/);
   // A core coin reads by name, as in the Swap picker.
   const sui = at(<ProfilePositionRow coin={{ ...coin, key: "sui", symbol: "SUI" }} coinType="0x2::sui::SUI" holding="12.5 SUI" />);
-  assert.doesNotMatch(sui, /aria-label="Address|data-typed/);
+  assert.doesNotMatch(sui, /Copy full coin address|data-typed/);
+});
+
+test("a holding carries Home's verified rule: Blast's team check, or one of Blast's own V1 coins", () => {
+  const held = (coin_type: string, verified_team?: true) => position({ coin_type, symbol: "X", balance: "1", value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, ...(verified_team ? { verified_team } : {}) } as PortfolioCoin, false);
+  const KITE = `0x${"4b".repeat(32)}::kite::KITE`;
+  assert.equal(held(KITE).verified, false);
+  assert.equal(held(KITE, true).verified, true);
+  assert.equal(held(KITE).coinType, KITE);
+  assert.equal(held("0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST").verified, true);
 });
 
 test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {
