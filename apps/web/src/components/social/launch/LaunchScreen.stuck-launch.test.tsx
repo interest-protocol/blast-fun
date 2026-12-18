@@ -31,7 +31,7 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame, LaunchProgressNotice, LaunchWayOut } = await import("./LaunchScreen");
 const { LaunchSheet } = await import("./LaunchReview");
 const { publishingNote } = await import("./launch-review-model");
-const { adoptLaunchDraft, resetToFreshLaunchDraft, showCompletedLaunch, useFreshLaunchReset, useLaunchLoad, useRecoveredLaunchOpen } = await import("./use-launch-draft");
+const { adoptLaunchDraft, resetToFreshLaunchDraft, showCompletedLaunch, useFreshLaunchReset, useLaunchLoad, useLaunchSave, useRecoveredLaunchOpen } = await import("./use-launch-draft");
 const { LaunchRecoveryNotices } = await import("./LaunchRecoveryNotice");
 const { canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, launchCannotProceed, launchStore, launchWaitingOnPool, initialLaunchState, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
@@ -470,4 +470,59 @@ test("a blank editor keeps the page's recoveries and dismissals; a finished laun
   assert.ok(launchStore.get().completedLaunch, "the finished launch shows above a blank editor");
   assert.deepEqual(launchStore.get().recoveredDrafts, [other], "and stops asking to be finished");
   assert.deepEqual(launchStore.get().dismissedRefunds, ["refund-digest"]);
+});
+
+test("a never-saved blank editor is saved for real before a recovered coin opens, and typing during the read keeps it", async (t) => {
+  const stuck = stuckOnItsPool();
+  const writes: Array<{ version: number; name: string }> = [];
+  let typeDuringRead = true;
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") {
+        const sent = JSON.parse(String(init.body)) as { version: number; draft: LaunchState["draft"] };
+        writes.push({ version: sent.version, name: sent.draft.name });
+        return Response.json({
+          draft_id: BLANK_ID, version: sent.version + 1, created_at_ms: 1, updated_at_ms: 2, draft: sent.draft,
+          logo_url: null, cover: null, publishing: false, published_launch_id: null, issues: [], rules: RULES,
+        });
+      }
+      if (typeDuringRead) launchStore.edit((draft) => ({ ...draft, name: "Typed while reading" }));
+      return Response.json(stuck.stored);
+    },
+  });
+  const blank: LaunchState = {
+    ...initialLaunchState(CONTEXT), phase: "ready", accountId: "account-a", draftId: BLANK_ID, dirty: true, version: 0,
+    draft: { ...initialLaunchState(CONTEXT).draft, name: "Never saved" }, recoveredDrafts: [listed()],
+  };
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => launchStore.reset(blank));
+  sonner.dismiss();
+  function Notices() {
+    const live = useLaunchState();
+    // The real save, without its typing debounce: only the press writes.
+    const save = useLaunchSave(api as never, { ...live, dirty: false });
+    const open = useRecoveredLaunchOpen(api as never, save);
+    return <LaunchRecoveryNotices onFinish={open} state={live} />;
+  }
+  await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
+  const press = () => act(async () => { container.querySelector("button")!.dispatchEvent(testEvent("click", { detail: 1 })); });
+
+  await press();
+  await waitFor(() => sonner.getToasts().length > 0, "the press answers");
+  assert.match((await shownToast(t))!.text, /Your edits are still saving\./);
+  assert.deepEqual(writes, [{ version: 0, name: "Never saved" }], "the version-0 draft was written, not refused as an Undo");
+  assert.equal(launchStore.get().draftId, BLANK_ID, "typing during the read keeps this editor");
+  assert.equal(launchStore.get().draft.name, "Typed while reading");
+  sonner.dismiss();
+
+  typeDuringRead = false;
+  await press();
+  await waitFor(() => launchStore.get().draftId === DRAFT_ID, "the recovered coin opens once the typing is saved");
+  assert.deepEqual(writes.at(-1), { version: 1, name: "Typed while reading" });
+  assert.equal(launchStore.get().step, "review");
 });

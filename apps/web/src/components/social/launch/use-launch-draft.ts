@@ -182,7 +182,7 @@ async function listRecoveredDrafts(api: Api, signal: AbortSignal, inEditor: () =
 }
 
 function keepRecoveredDrafts(list: LaunchDraftList): void {
-  if (list.recovered?.length) launchStore.set({ recoveredDrafts: list.recovered });
+  launchStore.set({ recoveredDrafts: list.recovered ?? [] });
 }
 
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
@@ -231,6 +231,11 @@ export function reopenLiveLaunchDraft(before: LaunchState, blankId: string | nul
  * Opens a coin the server put back after a reset, on Review, where Launch
  * finishes it: the same way back as a refused reset's "Finish launch".
  */
+function assertEditsSaved(inEditor: () => boolean): void {
+  const current = launchStore.get();
+  if (!inEditor() || current.dirty || current.pendingImages) throw new PublicError("Your edits are still saving. Try again in a moment.", { code: "draft_save_failed" });
+}
+
 export function useRecoveredLaunchOpen(api: Api, save: SaveLaunch): (draftId: string) => void {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
@@ -252,11 +257,13 @@ export function useRecoveredLaunchOpen(api: Api, save: SaveLaunch): (draftId: st
     };
     opening.current = true;
     void (async () => {
-      if (before.dirty || before.pendingImages) await save(inEditor);
-      const current = launchStore.get();
-      if (!inEditor() || current.dirty || current.pendingImages) throw new PublicError("Your edits are still saving. Try again in a moment.", { code: "draft_save_failed" });
+      // A plain save: the guarded mode is Undo's, which a never-saved blank editor can't use.
+      if (before.dirty || before.pendingImages) await save();
+      assertEditsSaved(inEditor);
       const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId));
       if (!inEditor()) return;
+      // Typing while the coin was read would be replaced with it.
+      assertEditsSaved(inEditor);
       if (answer.status === "ok" && answer.body.draft_id === draftId && adoptLaunchDraft(answer.body, "read")) {
         // Adoption changed `draftId`, so the store already dropped the blank editor's pressed route and review prompt.
         reopenLiveLaunchDraft(launchStore.get(), before.draftId);
@@ -901,9 +908,9 @@ class PaymentChanged extends Error {}
 
 /** What a stopped routed launch changes on the card (applied last, over the stop's own words). */
 function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
-  const routed = error instanceof LaunchReviewAgain || error instanceof LaunchMayExist;
-  // The server already recorded this launch: that answer wins over a press's own routed refusal.
-  if (routed && reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
+  // The server already recorded this launch: that answer wins over any failure, so the done sheet
+  // carries no error (a routed refusal, or a record naming another launch).
+  if (reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
   // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
   if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
   // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
