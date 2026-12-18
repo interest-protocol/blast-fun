@@ -19,7 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
-import { px, signPct, personName } from "@blast/core/web/format.ts";
+import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
 import { CloseIcon, COIN_VERIFIED_LABEL, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
@@ -317,7 +317,8 @@ export function SearchSheet() {
       if (row.href) openCoinPage(row.href);
       return;
     }
-    pick(row);
+    if (row.kind === "wallet") close();
+    else pick(row);
     router.push(searchHref(row));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -387,6 +388,17 @@ export function SearchSheet() {
               {row.presale.verified_team ? <CoinVerifiedMark /> : null}
             </b>
             <span>{row.presale.symbol} · {PHASE_LABEL[row.presale.phase]}</span>
+          </span>
+        </Link>
+      );
+    }
+    if (row.kind === "wallet") {
+      return (
+        <Link key={row.key} {...common} href={searchHref(row)} onClick={close}>
+          <PersonAvatar person={{ callsign: row.address, avatar_url: null }} size={34} />
+          <span className={styles.t}>
+            <b><span className="nm">{shortAddress(row.address)}</span></b>
+            <span>Wallet profile</span>
           </span>
         </Link>
       );

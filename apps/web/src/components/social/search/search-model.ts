@@ -8,6 +8,8 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { INDEXED_POOL_COINS, indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 
 /**
  * The search sheet's model (canonical UI §12), free of React: the device's
@@ -151,7 +153,14 @@ export type SearchRow =
   | Readonly<{ kind: "recent"; key: string; term: string }>
   | Readonly<{ kind: "coin"; key: string; coin: SearchCoin; href: string | null }>
   | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale; pick: string }>
-  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>;
+  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>
+  | Readonly<{ kind: "wallet"; key: string; address: string }>;
+
+/** The whole Sui address the term is, lowercase, or null: a pasted address opens that wallet's profile. */
+export function searchedAddress(raw: string): string | null {
+  const value = raw.trim();
+  return isWholeSuiAddressInput(value) && isSuiAddress(value.toLowerCase()) ? value.toLowerCase() : null;
+}
 
 export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "people"; title: string; rows: readonly SearchRow[] }>;
 
@@ -159,7 +168,8 @@ export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "peop
  * The sheet's groups for the typed text `raw` and the answer for it (null
  * while none has arrived): Recent only while nothing is typed, then Coins
  * (`pricedCoins`, OA-41), Presales and People (the viewer left out, at most
- * five each). A presale remembers its name, a person its callsign (the
+ * five each). A pasted address leads People: it opens that wallet's profile, which is the owner's
+ * profile when a public account names it. A presale remembers its name, a person its callsign (the
  * prototype's `data-pick`); a coin is not remembered (the gate's `cview`).
  */
 export function searchGroups(
@@ -176,7 +186,12 @@ export function searchGroups(
   if (coins.length) {
     groups.push({ id: "coins", title: "Coins", rows: coins.map((coin) => ({ kind: "coin", key: `coin:${coin.key}`, coin, href: searchCoinHref(coin) })) });
   }
-  if (!answer) return groups;
+  const address = searchedAddress(raw);
+  const wallet: SearchRow[] = address ? [{ kind: "wallet", key: `wallet:${address}`, address }] : [];
+  if (!answer) {
+    if (wallet.length) groups.push({ id: "people", title: "People", rows: wallet });
+    return groups;
+  }
   // Coin results already link to their presale and can show its market figures.
   const coinPresaleIds = new Set(coins.map((coin) => coin.presaleId));
   // With nothing typed the list suggests what can still be bought, so a cancelled sale is left out;
@@ -191,11 +206,11 @@ export function searchGroups(
     });
   }
   const people = peopleForViewer(answer.people, viewerCallsign);
-  if (people.length) {
+  if (people.length || wallet.length) {
     groups.push({
       id: "people",
       title: "People",
-      rows: people.map((person) => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign })),
+      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign }))],
     });
   }
   return groups;
@@ -239,7 +254,8 @@ export function moveHighlight(index: number, key: "ArrowDown" | "ArrowUp", count
 }
 
 /** Where a picked row goes. */
-export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" }>): string {
+export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" | "wallet" }>): string {
+  if (row.kind === "wallet") return walletPagePath(row.address);
   return row.kind === "presale" ? presalePath(row.presale.presale_id) : `/@${row.person.callsign}`;
 }
 
