@@ -1152,6 +1152,8 @@ test("0097 (OA-25 Q16): one snapshot per account and UTC day, a valued day final
     // stays visible, cleared when the switch goes off or the account goes private, for every writer.
     const since = async () => (await rows<{ since: Date | null }>(admin, "SELECT portfolio_public_since AS since FROM social_accounts WHERE account_id = $1", [owner]))[0]!.since;
     const set = (assignments: string) => admin.query(`UPDATE social_accounts SET ${assignments} WHERE account_id = $1`, [owner]);
+    // Accounts are born with a visible portfolio since 0211; the trigger is exercised from a hidden one.
+    await set("portfolio_public = false");
     assert.equal(await since(), null);
     await set("portfolio_public = true");
     const first = await since();
