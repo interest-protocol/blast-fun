@@ -11,6 +11,8 @@ import {
   type SocialPortfolio,
 } from "@blast/core/web/contracts/portfolio.ts";
 
+import { socialPortfolioPositionPath, socialPortfolioPositionSchema } from "@blast/core/modules/social/contracts/portfolio-position.ts";
+
 import type { AccessTokenSource } from "./viewer-state-client";
 
 export type PortfolioReadResult =
@@ -55,4 +57,9 @@ export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: Acce
   const params = new URLSearchParams({ page: String(input.page), q: input.search, hide_small: String(input.hideSmall ?? false) });
   if (input.wallet) params.set("wallet", input.wallet);
   return callSocialApi(input, `${SOCIAL_PORTFOLIO_COINS_PATH}?${params}`, { method: "GET" }, portfolioCoinPageSchema);
+}
+
+/** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, on the profile's cost basis. */
+export function fetchPortfolioPosition(input: Readonly<{ getAccessToken: AccessTokenSource; coinType: string; signal?: AbortSignal }>) {
+  return callSocialApi(input, socialPortfolioPositionPath(input.coinType), { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
 }

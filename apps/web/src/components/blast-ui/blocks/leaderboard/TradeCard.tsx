@@ -20,6 +20,12 @@ import { Helmet } from "./art";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { money, type Player } from "./scores";
 
+/** The card's rank line (none for an unranked account) and the helmet it wears (a generic one then). */
+function cardRank(rank: number): { label: string | null; helmet: number } {
+  if (rank > 0) return { label: "RANK #" + rank.toString().padStart(2, "0"), helmet: rank };
+  return { label: null, helmet: 4 };
+}
+
 export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
   const iconClip = useId(),
     shade = useId(),
@@ -34,6 +40,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
   const gain = Number(t.profitUsd) > 0;
   const paint = gain ? c.blastPink : brandPaint.phantom;
   const result = money(t.profitUsd);
+  const rank = cardRank(p.rank);
   return (
     <div className={styles.tradeCard}>
       <svg
@@ -99,7 +106,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             fontFamily="monospace"
             fontSize="13"
           >
-            WALLET RANK #{p.rank.toString().padStart(2, "0")}
+            {rank.label}
           </text>
           <svg
             x="228"
@@ -108,7 +115,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             height="134"
             transform="rotate(-6 307 130)"
           >
-            <Helmet rank={p.rank} />
+            <Helmet rank={rank.helmet} />
           </svg>
           {logo && (
             <image
