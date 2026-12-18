@@ -54,12 +54,16 @@ export type CommitSendResult =
 export type CommitKit = Readonly<{
   signedIn: boolean;
   /**
-   * The coin a held blast pays with (Settings `commit_too_coin_type`): a coin
-   * type, or null for each sale's own quote coin. `peek` is undefined while
-   * unread; `read` answers from the settings read and throws when it fails.
-   * Absent (a fixture's kit): each sale's own coin.
+   * The Blast wallet's coins at `address` (the shared `/me/wallet` read), for
+   * a held blast that routes from another coin when the sale's own is short.
+   * Null for another address, a failed read or a wallet with no coin list;
+   * `peek` answers only from a fresh read. Absent (a fixture's kit): a hold
+   * pays with the sale's own coin only.
    */
-  holdCoin?: Readonly<{ peek: () => string | null | undefined; read: () => Promise<string | null> }>;
+  walletCoins?: Readonly<{
+    peek(address: string): WalletCoinView[] | null;
+    read(address: string): Promise<WalletCoinView[] | null>;
+  }>;
   /** The shell's sign-in sheet. */
   signIn: () => void;
   /** Opens the wallet deposit address. */

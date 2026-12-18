@@ -22,7 +22,7 @@ const execution = registerHooks({
       source: `export async function runCommitFor(input) {
         return input.blockers.length
           ? { status: "failed", message: "Nothing was sent.", digest: null }
-          : { status: "sent", amount: input.input.quoteAtoms, digest: input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
+          : { status: "sent", amount: input.input.quoteAtoms, digest: input.input.swapQuoteId ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKm" : input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
       }`,
     };
     return nextLoad(url, context);
@@ -79,7 +79,14 @@ test("a homepage presale purchase confirms success through the real shell host, 
   });
   assert.equal(confirmed, true, "a visible purchase receives its persistent receipt");
   assert.equal(sonner.getToasts().length, before + 2, "each confirmed purchase shows one toast");
+  // A routed purchase says what left the wallet and what landed: the sealed min_out, not the amount asked.
+  await host.send(facts, { ...input, payWith: "TSUI", pay: 25, quote: 50, quoteAtoms: "50120000000", swapQuoteId: "q1.route", paymentSymbol: "SUI" }, { source: { entryId: "post", through: "Mira" } });
+  assert.equal(sonner.getToasts().length, before + 3);
+  const routedToast = sonner.getToasts().at(-1)!;
+  assert.ok("jsx" in routedToast);
+  const routed = renderToStaticMarkup(routedToast.jsx).replaceAll("&nbsp;", "\u00a0");
+  assert.match(routed, /Paid 25\u00a0SUI → 50\.12\u00a0TSUI · ALON presale · through Mira’s thesis/);
   const refused = await host.send({ ...facts, blockers: ["presale_not_deployed"] }, input);
   assert.equal(refused.status, "refused");
-  assert.equal(sonner.getToasts().length, before + 2, "a refusal must not show success");
+  assert.equal(sonner.getToasts().length, before + 3, "a refusal must not show success");
 });

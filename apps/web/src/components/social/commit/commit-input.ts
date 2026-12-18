@@ -1,82 +1,127 @@
+import { BLAST_TRADE_FEE_ESTIMATE_RATE } from "@blast/core/lib/blast-trade-fee.ts";
+import { commitOffLine } from "@blast/core/web/contracts/commit.ts";
+import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
 import { atomsText, atomsValue } from "@blast/core/web/format.ts";
-import { capLabel, minimumLabel, payBalance, USED_ALLOCATION_MESSAGE, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
+import { capLabel, commitRefusal, minimumLabel, payBalance, toAtoms, USED_ALLOCATION_MESSAGE, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
 
-import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
+import { maxWithdrawAtoms, walletCoinViews, type WalletCoinView } from "../coins/coin-model";
+import { mostRoutable, payAtoms, routeCandidates, type PayNeed, type RouteCandidate } from "../coins/pay-route";
 import type { CommitFacts } from "./commit-kit";
 import { commitQuoteUsd } from "./commit-view";
 import { payWithOf, saleQuoteCoin } from "./commit-payment";
 
-export const HOLD_COIN_NOT_HELD = "Your hold pays with a coin this wallet doesn’t hold. Pick another coin in Settings.";
-export const HOLD_COIN_NO_PRICE = "Pick a coin with a price, or use the commit window.";
 export const HOLD_VALUE_UNKNOWN = "This sale’s coin has no dollar price, so the hold can’t check what it commits. Use the commit window to see the route.";
 export const HOLD_COIN_PRICE_OFF = "This coin’s price looks off, so the hold wouldn’t commit what you asked. Use the commit window to see the route.";
 
-function heldAlternative(coins: readonly WalletCoinView[], coinType: string, exact: bigint | undefined, metadata: WalletCoinView | undefined) {
-  if (exact === 0n) return { refusal: HOLD_COIN_NOT_HELD };
-  const coin = metadata ?? coins.find((held) => held.coinType === coinType && (exact ?? held.atoms) > 0n);
-  if (!coin) return { refusal: exact === undefined ? HOLD_COIN_NOT_HELD : HOLD_COIN_NO_PRICE };
-  const amount = exact === undefined ? coin.amount : atomsValue(exact, coin.decimals) ?? 0;
-  return { coin: exact === undefined ? coin : { ...coin, atoms: exact, amount }, usd: usdOf(coin.price), amount };
-}
-
 /**
- * The coin a held blast pays with: the account's choice (`coinType`, from
- * Settings), or the sale's own quote coin when it chose none. Never another
- * coin: a choice this wallet does not hold is a refusal.
+ * The route's costs a hold knows before the router answers, for ranking the
+ * coins that could cover it: the slippage it seals and Blast's fee (the
+ * browser's estimate). The router's own answer sizes the swap.
  */
-export function quickPayCoin(facts: CommitFacts, coinType: string | null, exact?: bigint, metadata?: WalletCoinView): Readonly<{ coin: WalletCoinView; usd: number | null; amount: number }> | Readonly<{ refusal: string }> | null {
-  const sale = facts.sale;
-  if (sale === null) return null;
-  const coins = walletCoinViews(facts.wallet);
-  const quote = saleQuoteCoin(sale, coins);
-  if (coinType !== null && coinType !== quote.coinType) {
-    if (exact === undefined && facts.wallet?.coins == null) return null;
-    return heldAlternative(coins, coinType, exact, metadata);
-  }
-  // The sale's own coin: the balance and price the commit rules check (`payBalance`).
-  const viewer = facts.viewer;
-  const price = commitQuoteUsd(sale, viewer);
-  const amount = exact === undefined ? payBalance({ viewer, payWith: sale.quoteCoin }).coin : atomsValue(exact, quote.decimals) ?? 0;
-  return { coin: exact === undefined ? quote : { ...quote, atoms: exact, amount }, usd: usdOf(price ?? metadata?.price ?? quote.price), amount };
-}
+export const HOLD_ROUTE_BUFFER_BPS = SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS + BLAST_TRADE_FEE_ESTIMATE_RATE.bps;
 
+const withAtoms = (coin: WalletCoinView, atoms: bigint): WalletCoinView => ({ ...coin, atoms, amount: atomsValue(atoms, coin.decimals) ?? 0 });
 const usdOf = (price: number | null | undefined) => (price != null && Number.isFinite(price) && price > 0 ? price : null);
 
-/** The dollars the hold's coin covers, for the ladder; null while it cannot say (the release then gives the reason). */
-export function quickAvailableUsd(facts: CommitFacts, coinType: string | null, exact?: bigint, metadata?: WalletCoinView): number | null {
-  const pay = quickPayCoin(facts, coinType, exact, metadata);
-  if (pay === null || "refusal" in pay || pay.usd === null) return null;
-  return pay.amount * pay.usd;
+/** The sale's own coin as a hold pays it: `coin.atoms` is what it can spend, `usd` its dollar rate (null without one). */
+export type HeldQuote = Readonly<{ coin: WalletCoinView; usd: number | null }>;
+
+/**
+ * The sale's quote coin for a hold: its exact balance (`exact`, else the
+ * quote read's), less the SUI fee reserve when the wallet pays its own fees,
+ * at the sale's dollar rate, else the payment metadata's, else the wallet's.
+ */
+export function heldQuoteCoin(facts: CommitFacts, exact?: bigint, metadata?: WalletCoinView): HeldQuote | null {
+  const sale = facts.sale;
+  if (sale === null) return null;
+  const quote = saleQuoteCoin(sale, walletCoinViews(facts.wallet));
+  const atoms = exact ?? toAtoms(payBalance({ viewer: facts.viewer, payWith: sale.quoteCoin }).coin, quote.decimals);
+  const spendable = facts.wallet ? maxWithdrawAtoms(withAtoms(quote, atoms), facts.wallet.fee) : atoms;
+  return { coin: withAtoms(quote, spendable), usd: usdOf(commitQuoteUsd(sale, facts.viewer) ?? metadata?.price ?? quote.price) };
+}
+
+export type HeldPayPlan =
+  /** The sale's own coin covers it: pay `atoms` of it. */
+  | Readonly<{ pay: "direct"; coin: WalletCoinView; atoms: bigint }>
+  /** `need` must land in the sale's coin; every single coin that covers it, in the order to try (`routeCandidates`). */
+  | Readonly<{ pay: "routed"; need: PayNeed; routes: readonly RouteCandidate[] }>
+  /** No single coin covers `need`; `most` is the largest one, for the refusal. */
+  | Readonly<{ pay: "none"; need: PayNeed; most: Readonly<{ usd: number; symbol: string }> | null }>
+  /** The sale's coin is short and the wallet's other coins are not read yet. */
+  | Readonly<{ pay: "unread" }>
+  /** The sale's coin is short and has no dollar rate, so no swap into it can be sized or checked. */
+  | Readonly<{ pay: "unvalued" }>;
+
+/**
+ * How a hold pays `amountUsd` (R3-13; owner rule: route from any coin to the
+ * coin the sale needs): the sale's own coin when it covers it; otherwise one
+ * wallet coin swapped into it in the same transaction, sized so the whole
+ * amount lands. Coins are never combined. `walletCoins` undefined: not read yet.
+ */
+export function heldPayPlan(facts: CommitFacts, amountUsd: number, quote: HeldQuote, walletCoins: readonly WalletCoinView[] | undefined): HeldPayPlan {
+  const direct = payAtoms(amountUsd, quote.usd, quote.coin.decimals);
+  if (direct !== null && direct <= quote.coin.atoms) return { pay: "direct", coin: quote.coin, atoms: direct };
+  const rate = facts.sale === null ? null : commitQuoteUsd(facts.sale, facts.viewer);
+  const atoms = payAtoms(amountUsd, rate, quote.coin.decimals);
+  if (atoms === null || facts.sale === null) return { pay: "unvalued" };
+  if (walletCoins === undefined) return { pay: "unread" };
+  const need: PayNeed = { coinType: quote.coin.coinType, symbol: facts.sale.quoteCoin, decimals: quote.coin.decimals, atoms, usd: amountUsd };
+  const routes = routeCandidates(walletCoins, need, HOLD_ROUTE_BUFFER_BPS);
+  if (routes.length > 0) return { pay: "routed", need, routes };
+  const routed = mostRoutable(walletCoins, need.coinType);
+  const own = quote.usd === null ? 0 : quote.coin.amount * quote.usd;
+  return { pay: "none", need, most: own > (routed?.usd ?? 0) ? { usd: own, symbol: need.symbol } : routed };
 }
 
 /**
- * A held blast's commitment as the shared rules read it: `amountUsd` in the
- * hold's coin at that coin's USD price, with no why. The quote coin pays
- * directly; any other coin is swapped into it in the same transaction.
+ * The ladder's bound: the highest rung one coin covers, by the release's own
+ * check. Null while it cannot say: the sale's coin is short of a rung and the
+ * wallet's other coins are unread, or the sale's coin has no dollar rate.
  */
-export function quickInput(facts: CommitFacts, amountUsd: number, nowMs: number, coinType: string | null, exact?: bigint, metadata?: WalletCoinView): Readonly<{ input: CommitInput; coin: WalletCoinView }> | Readonly<{ refusal: string }> | null {
-  const pay = quickPayCoin(facts, coinType, exact, metadata);
-  if (pay === null || "refusal" in pay) return pay;
-  if (pay.usd === null) return { refusal: HOLD_COIN_NO_PRICE };
-  const { coin } = pay;
-  const atoms = amountUsd > 0 ? BigInt(Math.round((amountUsd / pay.usd) * 10 ** coin.decimals)) : 0n;
-  if (exact !== undefined && atoms > exact) return { refusal: "Not enough to cover it" };
+export function heldLadderUsd(facts: CommitFacts, quote: HeldQuote | null, walletCoins: readonly WalletCoinView[] | undefined, rungs: readonly number[]): number | null {
+  if (quote === null) return null;
+  let reach = 0;
+  for (const rung of rungs) {
+    const { pay } = heldPayPlan(facts, rung, quote, walletCoins);
+    if (pay === "unread" || pay === "unvalued") return null;
+    if (pay === "none") break;
+    reach = rung;
+  }
+  return reach;
+}
+
+/** A hold's commitment as the shared rules read it, with no why: `atoms` of the sale's own coin. */
+export function heldDirectInput(facts: CommitFacts, quote: HeldQuote, atoms: bigint | null, nowMs: number): CommitInput {
   const sale = facts.sale!;
   return {
-    coin,
-    input: {
-      sale,
-      viewer: exact !== undefined && coin.coinType === saleQuoteCoin(sale).coinType
-        ? { ...facts.viewer, quoteCoin: sale.quoteCoin, quoteBalance: pay.amount, quoteUsd: pay.usd }
-        : facts.viewer,
-      payWith: payWithOf(sale, coin),
-      typed: atoms > 0n ? atomsText(atoms, coin.decimals) : "",
-      why: "",
-      whyError: null,
-      blockers: facts.blockers,
-      nowMs,
-    },
+    sale,
+    viewer: { ...facts.viewer, quoteCoin: sale.quoteCoin, quoteBalance: quote.coin.amount, quoteUsd: quote.usd },
+    payWith: sale.quoteCoin,
+    typed: atoms !== null && atoms > 0n ? atomsText(atoms, quote.coin.decimals) : "",
+    why: "",
+    whyError: null,
+    blockers: facts.blockers,
+    nowMs,
   };
+}
+
+/** A hold's commitment paid with another coin, at its estimated size until the router answers, swapped into the sale's coin in the same transaction. */
+export function heldRoutedInput(facts: CommitFacts, route: RouteCandidate, nowMs: number): CommitInput {
+  const sale = facts.sale!;
+  return { sale, viewer: facts.viewer, payWith: payWithOf(sale, route.coin), typed: atomsText(route.estimateAtoms, route.coin.decimals), why: "", whyError: null, blockers: facts.blockers, nowMs };
+}
+
+/**
+ * The sale's own refusal for a hold of `amountUsd`, whichever coin pays:
+ * blasting off, closed, the allowlist, a used allocation and, when the sale's
+ * coin has a dollar rate, the minimum and the cap. Null when only the balance
+ * is short, which another coin can fix.
+ */
+export function heldSaleRefusal(facts: CommitFacts, amountUsd: number, quote: HeldQuote, nowMs: number): string | null {
+  const input = heldDirectInput(facts, quote, payAtoms(amountUsd, quote.usd, quote.coin.decimals), nowMs);
+  const refusal = commitRefusal(input);
+  if (refusal === null || refusal === "insufficient" || (refusal === "empty" && input.typed === "")) return null;
+  return refusal === "blocked" ? commitOffLine(input.blockers) : commitErrorText(refusal, input);
 }
 
 /**
