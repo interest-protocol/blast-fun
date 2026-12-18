@@ -169,8 +169,8 @@ function commitStatusText(blockers: readonly CommitBlocker[], allocationUsed: bo
 }
 
 function swapOrder(routed: boolean, quote: ReturnType<typeof useCommitSwap>["quote"], coin: WalletCoinView | null) {
-  return routed && quote?.quote_id && quote.min_out !== null && coin
-    ? { swapQuoteId: quote.quote_id, quoteAtoms: quote.min_out, paymentSymbol: coin.symbol }
+  return routed && quote?.quote_id && quote.min_out !== null && quote.amount_in !== null && coin
+    ? { swapQuoteId: quote.quote_id, quoteAtoms: quote.min_out, paymentSymbol: coin.symbol, paymentAtoms: quote.amount_in, paymentDecimals: coin.decimals }
     : {};
 }
 
