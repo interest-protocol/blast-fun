@@ -5,7 +5,7 @@ import { amountInAtoms, type TradeFacts } from "./trade-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { SUI_FEE_RESERVE_ATOMS, walletCoinViews } from "#web/components/social/coins/coin-model.ts";
-import { counterDefault } from "./CoinCounterPicker";
+import { counterDefault } from "./counter-facts";
 import { DEFAULT_TRADE_PRESETS, readTradePresets, isTradePresetSelected, tradePresetDraft, validateTradePresets } from "./trade-presets";
 
 const facts: TradeFacts = { signedIn: true, symbol: "TEST", coinType: "0x2::test::TEST", decimals: 9, price: null, usdc: 1_000_000_000n, usdcDecimals: 6, held: 1234567890123456789n, heldHint: true };

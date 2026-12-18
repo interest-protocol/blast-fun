@@ -98,33 +98,50 @@ export function useCurvePayment(
         });
       },
     }),
-    note: prefilled.notice ? <PrefillNotice {...prefilled.notice} /> : (
-      <CurvePaymentNotice
-        visible={payingByRoute}
-        status={status}
-        quote={quote}
-        selected={selected}
-        accepted={accepted}
-        symbol={curve?.symbol}
-        balance={payBalance.status === "ready" ? payBalance.atoms : null}
-        refresh={refresh}
-      />
-    ),
+    note: curvePaymentNote(prefilled.notice, {
+      visible: payingByRoute,
+      status,
+      quote,
+      selected,
+      accepted,
+      symbol: curve?.symbol,
+      balance: readyAtoms(payBalance),
+      refresh,
+    }),
     // Until Home's pay coin is found in the wallet, its amount is not in the coin shown.
     ready: !buy || (ready && !prefilled.pending),
     // Buy's notice, unseen, for the Sell side to hold its space (TradeRail places it on desktop only).
-    held: !buy && heldNotice && selected && accepted
-      ? <PaymentNote status={heldNotice.status} quote={heldNotice.quote} selected={selected} accepted={accepted} symbol={curve?.symbol} refresh={noop} />
-      : null,
+    held: buy ? null : heldBuyNote(heldNotice, selected, accepted, curve?.symbol),
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
     // Max and the over-balance warning use what may pay: a routed SUI payment keeps its gas reserve.
-    payBalance: payingByRoute && selected ? railPayBalance(payBalance, selected.coinType) : undefined,
+    payBalance: routedPayBalance(payingByRoute, payBalance, selected),
   };
 }
 
 const noop = () => undefined;
+
+/** Buy's note above its button: Home's prefill words while they stand, else the routed payment's. */
+function curvePaymentNote(prefillNotice: PrefillNoticeContent | null, props: Parameters<typeof CurvePaymentNotice>[0]) {
+  return prefillNotice ? <PrefillNotice {...prefillNotice} /> : <CurvePaymentNotice {...props} />;
+}
+
+/** Buy's held notice drawn for Sell, unseen, or null when there is none to hold. */
+function heldBuyNote(notice: BuyNotice | null, selected: WalletCoinView | null, accepted: WalletCoinView | null, symbol: string | undefined) {
+  if (!notice || !selected || !accepted) return null;
+  return <PaymentNote status={notice.status} quote={notice.quote} selected={selected} accepted={accepted} symbol={symbol} refresh={noop} />;
+}
+
+/** The balance's atoms once read, else null. */
+export function readyAtoms(balance: WalletCoinBalance): bigint | null {
+  return balance.status === "ready" ? balance.atoms : null;
+}
+
+/** The rail's pay balance: only while Buy pays by route, as `railPayBalance` (SUI keeps its gas reserve). */
+export function routedPayBalance(payingByRoute: boolean, balance: WalletCoinBalance, selected: WalletCoinView | null): WalletCoinBalance | undefined {
+  return payingByRoute && selected ? railPayBalance(balance, selected.coinType) : undefined;
+}
 
 /** The coin Buy pays with (`selectedCurvePayment`): the person's pick, Home's ⚡ coin, the settled routed default, or the quote coin. */
 function useCurvePayCoin(session: CurveTradeSession, accepted: WalletCoinView | null, amount: string, prefill: CurvePayPrefill | undefined) {
@@ -212,31 +229,65 @@ export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | u
   const [seen, setSeen] = useState<number | null>(null);
   const [entered, setEntered] = useState<Readonly<{ amount: string; seq: number }> | null>(null);
   // `armed` once Buy's amount was cleared under the words, so the amount before it never counts as typed.
-  const [missing, setMissing] = useState<Readonly<{ text: string; armed: boolean }> | null>(null);
+  const [missing, setMissing] = useState<MissingPayCoin | null>(null);
   const waiting = prefill !== undefined && prefill.seq !== seen;
   const step = waiting ? prefillStep(prefill, accepted, read) : null;
   if (step) {
     setSeen(prefill!.seq);
-    setMissing(step.missing === null ? null : { text: step.missing, armed: false });
+    setMissing(missingPayCoin(step.missing));
     pick(step.pick);
     if (step.amount !== undefined) setEntered({ amount: step.amount, seq: prefill!.seq });
-  } else if (missing && !missing.armed && amount === "") setMissing({ ...missing, armed: true });
-  else if (missing?.armed && amount !== "") setMissing(null);
+  } else {
+    const next = nextMissingPayCoin(missing, amount);
+    if (next !== missing) setMissing(next);
+  }
   useEffect(() => {
-    if (!entered) return;
-    const current = buy.getState();
-    if (!["editing", "blocked", "rejected", "failed"].includes(current.phase)) return;
-    buy.edit({ ...current.input, amount: entered.amount, payment: undefined });
+    if (entered) enterPrefillAmount(buy, entered.amount);
   }, [buy, entered]);
-  const failed = waiting && Boolean(prefill?.payKey) && read.status === "error";
-  const notice: PrefillNoticeContent | null = failed
-    ? { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry }
-    : missing === null ? null : { text: missing.text };
+  const notice = prefillNotice(waiting && prefillReadFailed(prefill, read), read, missing);
   const dismiss = () => {
     setMissing(null);
     if (prefill) setSeen(prefill.seq);
   };
   return { pending: waiting, notice, dismiss };
+}
+
+/** The missing-coin words, `armed` once Buy's amount was cleared under them. */
+export type MissingPayCoin = Readonly<{ text: string; armed: boolean }>;
+
+/** A new prefill's missing-coin words, not yet armed; null when there are none. */
+export function missingPayCoin(text: string | null): MissingPayCoin | null {
+  return text === null ? null : { text, armed: false };
+}
+
+/**
+ * The missing-coin words after Buy's amount changes: armed once the amount is empty, gone at the
+ * first amount typed after that; otherwise the same words (the same object).
+ */
+export function nextMissingPayCoin(missing: MissingPayCoin | null, amount: string): MissingPayCoin | null {
+  if (missing && !missing.armed && amount === "") return { ...missing, armed: true };
+  if (missing?.armed && amount !== "") return null;
+  return missing;
+}
+
+/** Whether the wallet read that Home's named pay coin waits on failed. */
+export function prefillReadFailed(prefill: CurvePayPrefill | undefined, read: Pick<PrefillWalletRead, "status">): boolean {
+  return Boolean(prefill?.payKey) && read.status === "error";
+}
+
+/** What the prefill says above Buy's button: a failed wallet read with Try again, else the missing-coin words, else nothing. */
+export function prefillNotice(failed: boolean, read: Pick<PrefillWalletRead, "message" | "retry">, missing: MissingPayCoin | null): PrefillNoticeContent | null {
+  if (failed) return { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry };
+  return missing === null ? null : { text: missing.text };
+}
+
+const EDITABLE_PHASES = ["editing", "blocked", "rejected", "failed"];
+
+/** Enters Home's amount into Buy, clearing any payment, unless Buy is busy (signing, sending or done). */
+export function enterPrefillAmount(buy: BuyEditor, amount: string) {
+  const current = buy.getState();
+  if (!EDITABLE_PHASES.includes(current.phase)) return;
+  buy.edit({ ...current.input, amount, payment: undefined });
 }
 
 /**

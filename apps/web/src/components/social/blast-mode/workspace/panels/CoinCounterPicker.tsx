@@ -13,10 +13,10 @@ import { walletCoinViews, type WalletCoinView } from "#web/components/social/coi
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
 import { ECOSYSTEM_COIN_VIEWS, tradableCoinView } from "#web/components/social/coins/swap-model.ts";
 import { useSwapPickerHoldings } from "#web/components/social/coins/use-wallet.ts";
-import { baseSwapCoin, swapPayDefault } from "#web/components/social/coins/pay-route.ts";
+import { baseSwapCoin } from "#web/components/social/coins/pay-route.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import styles from "./CoinTrade.module.css";
-import { counterFacts, type Choice } from "./counter-facts";
+import { counterDefault, counterFacts, type Choice } from "./counter-facts";
 
 /**
  * The payment (buy) or receive (sell) coin, never the coin being traded. Until the person picks one, a buy pays
@@ -41,11 +41,6 @@ export function useCoinCounter(side:"buy"|"sell",wallet:SocialWallet|null,coinTy
       const next={coin};
       setChoices(current=>({...current,[side]:next}));
     }};
-}
-
-/** The counter coin before a pick, as the wallet reads now (`useCoinCounter` settles it once). */
-export function counterDefault(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string):WalletCoinView {
-  return side === "buy" ? swapPayDefault(walletCoinViews(wallet),coinType) : baseSwapCoin(coinType);
 }
 
 export function CoinCounterPicker({active=true,side,counter,wallet,hidden,disabled,onChange}:Readonly<{

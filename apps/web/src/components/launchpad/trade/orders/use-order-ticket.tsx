@@ -3,7 +3,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { CapMove, DcaTicket, LimitTicket, OrderTicket, OrderTicketAction } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
@@ -15,6 +15,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
+import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
 import { tradePresetAmount } from "../trade-display.ts";
@@ -158,59 +159,80 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
       setPhase({ kind: "failed", message: "Your wallet is not ready. Try again." });
       return;
     }
-    setPhase({ kind: "signing" });
-    const fee = orderFee();
-    let swapped: bigint | null = null;
-    const paidAtoms = atoms(form.amount, form.pay.decimals);
-    // After a swap, a failed order leaves the quote coin in the wallet: say so where the toast stays until
-    // dismissed. The ticket then pays with the quote coin and its amount is cleared, never read in that coin.
-    const leftOver = () => {
-      if (swapped === null) return;
-      const held = `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}`;
-      toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error" });
-      onSwapped();
-      form.setAmount("");
-    };
-    try {
-      if (form.swapping) {
-        // The balance on screen may be old: the swap is checked against the wallet as it is now.
-        const balance = await freshBalance(signer.address, form.pay.type);
-        const short = swapPayProblem(paidAtoms, balance, orderSpendable(side, balance, form.reserve), form.pay)
-          ?? swapOrderProblem(mode, market, { amount: paidAtoms, pay: form.pay, keeper: form.keeper, feeBps: fee?.feeBps ?? 0 });
-        if (short) {
-          setPhase({ kind: "failed", message: `${short} Nothing was sent.` });
-          return;
-        }
-        swapped = (await swapIntoQuote(signer, { payType: form.pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee })).received;
-      }
-      // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
-      const amount = swapped === null ? form.limitDraft.amount : swappedOrderAmount(market, swapped, form.keeper);
-      if (amount <= 0n) {
-        setPhase({ kind: "failed", message: swapGasProblem(market, swapped, form.keeper) ?? "The swap brought too little to place the order." });
-        leftOver();
-        return;
-      }
-      const placed = mode === "limit"
-        ? await placeOrder(signer, { kind: "limit", request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) })
-        : await placeOrder(signer, { kind: "dca", request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) });
-      if (!placed.ok) {
-        setPhase({ kind: "failed", message: "The order transaction failed on chain. Only the network fee was spent." });
-        leftOver();
-        return;
-      }
-      setPhase({ kind: "idle" });
-      form.setAmount("");
-      void refreshOrders(signer.address);
-      // Aftermath lists a new order a few seconds after it lands; read once more then.
-      setTimeout(() => void refreshOrders(signer.address), 6_000);
-      toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), transaction: { digest: placed.digest, side, status: "confirmed" } });
-    } catch (error) {
-      setPhase({ kind: "failed", message: orderFailure(error) });
-      leftOver();
-      if (error instanceof OrderUncertainError) void refreshOrders(signer.address);
-    }
+    await submitOrder({ mode, side, market, form, onSwapped, signer, setPhase, freshBalance, toast, refreshOrders });
   };
   return { phase, submit };
+}
+
+type SubmitOrder = Readonly<{
+  mode: OrderMode;
+  side: OrderSide;
+  market: OrderMarket;
+  form: ReturnType<typeof useOrderForm>;
+  onSwapped: () => void;
+  signer: LaunchpadSigner;
+  setPhase: (phase: Phase) => void;
+  freshBalance: ReturnType<typeof useFreshPayBalance>;
+  toast: ShowToast;
+  refreshOrders: ReturnType<typeof useRefreshOrders>;
+}>;
+
+/**
+ * The press once the wallet is ready: the swap when paying with another coin, then the order. A plain
+ * function, outside the hook, so the React Compiler never compiles its try/catch.
+ */
+async function submitOrder({ mode, side, market, form, onSwapped, signer, setPhase, freshBalance, toast, refreshOrders }: SubmitOrder) {
+  setPhase({ kind: "signing" });
+  const fee = orderFee();
+  let swapped: bigint | null = null;
+  const paidAtoms = atoms(form.amount, form.pay.decimals);
+  // After a swap, a failed order leaves the quote coin in the wallet: say so where the toast stays until
+  // dismissed. The ticket then pays with the quote coin and its amount is cleared, never read in that coin.
+  const leftOver = () => {
+    if (swapped === null) return;
+    const held = `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}`;
+    toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error" });
+    onSwapped();
+    form.setAmount("");
+  };
+  try {
+    if (form.swapping) {
+      // The balance on screen may be old: the swap is checked against the wallet as it is now.
+      const balance = await freshBalance(signer.address, form.pay.type);
+      const short = swapPayProblem(paidAtoms, balance, orderSpendable(side, balance, form.reserve), form.pay)
+        ?? swapOrderProblem(mode, market, { amount: paidAtoms, pay: form.pay, keeper: form.keeper, feeBps: fee?.feeBps ?? 0 });
+      if (short) {
+        setPhase({ kind: "failed", message: `${short} Nothing was sent.` });
+        return;
+      }
+      swapped = (await swapIntoQuote(signer, { payType: form.pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee })).received;
+    }
+    // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
+    const amount = swapped === null ? form.limitDraft.amount : swappedOrderAmount(market, swapped, form.keeper);
+    if (amount <= 0n) {
+      setPhase({ kind: "failed", message: swapGasProblem(market, swapped, form.keeper) ?? "The swap brought too little to place the order." });
+      leftOver();
+      return;
+    }
+    const placed = mode === "limit"
+      ? await placeOrder(signer, { kind: "limit", request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) })
+      : await placeOrder(signer, { kind: "dca", request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) });
+    if (!placed.ok) {
+      setPhase({ kind: "failed", message: "The order transaction failed on chain. Only the network fee was spent." });
+      leftOver();
+      return;
+    }
+    setPhase({ kind: "idle" });
+    form.setAmount("");
+    void refreshOrders(signer.address);
+    // Aftermath lists a new order a few seconds after it lands; read once more then.
+    setTimeout(() => void refreshOrders(signer.address), 6_000);
+    toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), transaction: { digest: placed.digest, side, status: "confirmed" } });
+  } catch (error) {
+    setPhase({ kind: "failed", message: orderFailure(error) });
+    leftOver();
+    if (error instanceof OrderUncertainError) void refreshOrders(signer.address);
+  }
 }
 
 const placedTitle = (mode: OrderMode, side: OrderSide) => (mode === "limit" ? `Limit ${side} placed` : side === "buy" ? "DCA started" : "DCA out started");
