@@ -12,7 +12,7 @@ export function ReviewIdentifier({ label, value, coinType = false }: Readonly<{
     : `${value.slice(0, 8)}…${value.slice(-6)}`;
   const role = label === "Who can cancel" ? "cancellation authority" : label.toLowerCase().replace(" wallet", "");
   return (
-    <div className={styles.identifier}>
+    <div className={styles.identifier} data-coin-type={coinType ? "" : undefined}>
       <span className={styles.identifierLabel}>{label}</span>
       <CopyValue label={coinType ? "coin type" : `${role} address`} value={value}><code>{short}</code></CopyValue>
     </div>

@@ -38,7 +38,8 @@ test("each role copies its full value in one press, without submitting; nothing 
     const [button] = buttons;
     assert.equal(button.type, "button");
     assert.equal(button.getAttribute("aria-label"), `Copy full ${role}: ${value}`);
-    assert.match(button.textContent!, /…/);
+    assert.equal(button.textContent, label === "Coin type" ? "0xaaaaaaaa…::module::CompleteStruct" : "0xaaaaaa…aaaaaa");
+    assert.equal(container.querySelector("[data-coin-type]") !== null, label === "Coin type");
     await act(async () => button.click());
     assert.equal(writes.at(-1), value);
     assert.deepEqual(toasts.at(-1), [`Copied ${role}`, value]);
