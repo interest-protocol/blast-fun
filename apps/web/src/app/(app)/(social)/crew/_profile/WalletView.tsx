@@ -28,7 +28,7 @@ import { WalletTrades } from "./ProfileTrades.tsx";
 function WalletByline({ address }: Readonly<{ address: string }>) {
   const explorer = useWalletExplorer(address);
   return <>
-    <CopyAddress value={address} name="Copy address" copyLabel="Copies the full wallet address" inline />
+    <CopyAddress value={address} name="Copy address" copyLabel={shortAddress(address)} inline />
     {explorer ? <TransactionLink href={explorer.url} label={explorer.label} /> : null}
   </>;
 }

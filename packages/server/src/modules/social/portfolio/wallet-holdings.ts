@@ -53,14 +53,23 @@ const WALLET_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
 
 /**
  * Any address's holdings of the coins the indexer counts holders for (`coin_balances`: every Blast
- * sale and curve coin, every owner), with the market pipeline's watermark as the snapshot's
- * checkpoint, read in the same statement as the balances that pipeline commits with it. An address
- * nobody linked has no `wallet_balances` sync, so this is how a wallet page measures a basis.
+ * sale and curve coin, every owner). An address nobody linked has no `wallet_balances` sync, so this
+ * is how a wallet page measures a basis.
+ *
+ * The snapshot's checkpoint is the PnL receipts' `through_checkpoint`, not the market watermark: the
+ * ledger only covers a coin through that checkpoint, and the receipts trail the market. The balances
+ * are current, so they stand for the receipt checkpoint only while none of the owner's rows changed
+ * after it (`syncing` otherwise, until the receipts catch up). Stale past 120 s, as `wallet_sync` is.
  */
 const CHAIN_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
-    CROSS JOIN (SELECT CASE WHEN market_checkpoint IS NULL THEN 'stale' ELSE 'ready' END AS status,
-      market_checkpoint AS checkpoint, market_timestamp_ms AS timestamp_ms FROM chain_read_v1.watermark) s
+    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) r
+    LEFT JOIN chain_read_v1.checkpoint_headers h ON h.checkpoint = r.checkpoint
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN h.timestamp_ms IS NULL OR h.timestamp_ms < (extract(epoch FROM now()) * 1000)::bigint - 120000 THEN 'stale'
+        WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_balances c WHERE c.owner = w.owner AND c.updated_checkpoint > r.checkpoint) THEN 'syncing'
+        ELSE 'ready' END AS status,
+      r.checkpoint, h.timestamp_ms) s
     LEFT JOIN chain_read_v1.coin_balances b ON b.owner = w.owner AND b.balance > 0
     ${HOLDING_DETAILS}`;
 assertChainReadThroughViews(CHAIN_HOLDINGS_SQL);

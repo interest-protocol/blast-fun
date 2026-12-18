@@ -10,13 +10,13 @@ export function fetchWalletPage(address: string, signal?: AbortSignal) {
     socialWalletPageSchema.refine((page) => page.address === address));
 }
 
-/** The wallet page's one read, refreshed each minute as the public profile's record is. */
+/** The wallet page's one read, refreshed each minute while it shows figures; a named or private answer stays as it is. */
 export function walletPageQuery(address: string) {
   return queryOptions({
     queryKey: queryKeys.wallets.read(address, "page"),
     queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPage(address, signal)),
     staleTime: PUBLIC_STALE_MS,
-    refetchInterval: 60_000,
+    refetchInterval: (query) => query.state.data?.pnl ? 60_000 : false,
     retry: false,
   });
 }
