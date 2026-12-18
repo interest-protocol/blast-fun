@@ -52,6 +52,8 @@ export type LaunchPublishInput = Readonly<{
   /** The step now running, for the progress sheet. */
   progress(step: LaunchPublishStepKind): void;
   onConfirmed?(step: LaunchPublishStepKind, digest: string): void;
+  /** The draft as the server recorded its launch. */
+  recorded?(draft: LaunchDraftResponse): void;
 }>;
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
@@ -63,7 +65,30 @@ export const launchProgressKey = (draftId: string, creator: string) => `blast:la
  * digest, so a closed tab or a lost answer never sends a step twice.
  * Answers the launch id once the server recorded it.
  */
-export async function publishLaunch(input: LaunchPublishInput): Promise<string> {
+export function publishLaunch(input: LaunchPublishInput): Promise<string> {
+  return publishSteps(input).catch((error: unknown) => {
+    if (error instanceof LaunchAlreadyCreated) return recordConfirmedLaunch(input, error.launchId);
+    throw error;
+  });
+}
+
+/**
+ * The server found this draft's launch on chain, from bytes an earlier
+ * approval signed (`draft_published` with `published_launch_id`). Nothing
+ * more is signed: the launch is recorded as it is.
+ */
+class LaunchAlreadyCreated extends Error {
+  constructor(readonly launchId: string) {
+    super("This launch already exists.");
+  }
+}
+
+function alreadyCreated(code: string, error: Readonly<Record<string, unknown>>): string | null {
+  const launchId = error.published_launch_id;
+  return code === "draft_published" && typeof launchId === "string" && SUI_OBJECT_ID_PATTERN.test(launchId) ? launchId : null;
+}
+
+async function publishSteps(input: LaunchPublishInput): Promise<string> {
   const checkpoint = loadProgress(input);
   const { coin, launchpad } = input.postQuantum
     ? await publishWithWorker(input, input.postQuantum)
@@ -98,7 +123,7 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
   return recordConfirmedLaunch(input, launchId);
 }
 
-type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
 
 /** A saved plan alone cannot prove the wallet paid for a step. */
 export async function launchReceipt(
@@ -145,6 +170,7 @@ export async function recordConfirmedLaunch(input: RecoveryInput, launchId: stri
   if (recorded.status !== "ok") {
     throw new PublicError("Your coin is trading. Its cover and links couldn’t save yet; retry to finish without launching again.", recorded);
   }
+  input.recorded?.(recorded.body);
   try {
     input.storage.removeItem(launchProgressKey(input.draftId, input.creator));
   } catch {
@@ -345,6 +371,8 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
       return parsed.data;
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
+      const launchId = alreadyCreated(code, error);
+      if (launchId) throw new LaunchAlreadyCreated(launchId);
       // The refusal's reason (a sponsor's `gas_cap_exceeded`, say) rides on the code line.
       throw new PublicError(refusalMessage(code, error), { code, requestId, reason: error.reason });
     })

@@ -7,7 +7,7 @@ import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
-import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind, LaunchRecovered, LaunchRecoveredDraft, LaunchRefund } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchMaxAmount, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
@@ -118,7 +118,11 @@ export type LaunchState = Readonly<{
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
   /** The completed coin shown above a new, independent draft until the sheet closes. */
-  completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null }>;
+  completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null; recovered?: LaunchRecovered }>;
+  /** The draft list's recent recoveries (`recovered`, behind `launch_recovery`). Shown until the page reloads; never dismissed. */
+  recoveredDrafts: readonly LaunchRecoveredDraft[];
+  /** Refund digests whose notice the creator dismissed in this tab (also kept in local storage). */
+  dismissedRefunds: readonly string[];
   receiptError?: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
   receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
@@ -204,6 +208,8 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     publishCancelled: false,
     deposit: null,
     publishedLaunchId: null,
+    recoveredDrafts: [],
+    dismissedRefunds: [],
     advancedOpen: false,
     recipientOpen: false,
     returnToRecipient: false,
@@ -488,6 +494,75 @@ const POOL_PATHS: readonly string[] = ["venue", "pool_fee"];
 export function launchWaitingOnPool(state: LaunchState): boolean {
   return state.publishing && state.publishedLaunchId === null
     && issuesOf(state).some((issue) => POOL_PATHS.includes(issue.path));
+}
+
+/**
+ * The launch an earlier approval created for this draft, when it is the one
+ * the draft is published as. Its figures are what executed; the draft's own
+ * first buy may say otherwise until the server restores it.
+ */
+export function launchRecoveredLaunch(state: Pick<LaunchState, "stored" | "publishedLaunchId">): LaunchRecovered | null {
+  const recovered = state.stored?.recovery?.recovered;
+  return recovered?.kind === "launch" && recovered.launch_id !== null && recovered.launch_id === state.publishedLaunchId ? recovered : null;
+}
+
+const DISMISSED_REFUNDS_KEY = "blast:launch:dismissed-refunds:v1";
+
+function storedRefundDismissals(): readonly string[] {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(DISMISSED_REFUNDS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((digest): digest is string => typeof digest === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A refunded publishing fee the server already unwound, so the draft is
+ * editable again: shown until dismissed, and never on a draft that is
+ * launching or launched since. An older server's `payment_state: "refunded"`
+ * keeps its own words on the card.
+ */
+export function launchRefundNotice(state: Pick<LaunchState, "stored" | "publishing" | "publishedLaunchId" | "dismissedRefunds">): LaunchRefund | null {
+  const refund = state.stored?.recovery?.refund;
+  if (!refund || state.publishing || state.publishedLaunchId !== null) return null;
+  const payment = state.stored?.payment_state;
+  if (payment === "refunding" || payment === "refunded") return null;
+  if (state.dismissedRefunds.includes(refund.refund_digest) || storedRefundDismissals().includes(refund.refund_digest)) return null;
+  return refund;
+}
+
+export function dismissLaunchRefund(digest: string): void {
+  if (!state.dismissedRefunds.includes(digest)) launchStore.set({ dismissedRefunds: [...state.dismissedRefunds, digest] });
+  try {
+    const kept = storedRefundDismissals().filter((saved) => saved !== digest).slice(-15);
+    window.localStorage.setItem(DISMISSED_REFUNDS_KEY, JSON.stringify([...kept, digest]));
+  } catch {
+    // Dismissed for this tab; storage only carries it across reloads.
+  }
+}
+
+/** A coin or launch an earlier approval published, for the page to name. */
+export type LaunchRecoveryNotice = Readonly<{
+  draftId: string; symbol: string; kind: LaunchRecoveredDraft["kind"]; coinType: string; launchId: string | null; digest: string; adopted: boolean;
+}>;
+
+/**
+ * What the page says about recoveries: this draft's coin, when it was
+ * published after a reset and put back, then the account's other recent ones.
+ * A recovery that was not attached (`adopted: false`) is support's to settle,
+ * so it is named with its transaction. None of these can be dismissed.
+ */
+export function launchRecoveryNotices(state: Pick<LaunchState, "stored" | "draftId" | "draft" | "publishedLaunchId" | "recoveredDrafts">): readonly LaunchRecoveryNotice[] {
+  const own = state.stored?.recovery?.recovered;
+  const current = state.draftId !== null && state.stored?.draft_id === state.draftId && state.publishedLaunchId === null
+    && own?.kind === "coin" && own.reason === "abandoned"
+    ? [{ draftId: state.draftId, symbol: state.draft.symbol, kind: own.kind, coinType: own.coin_type, launchId: own.launch_id, digest: own.digest, adopted: true }]
+    : [];
+  const others = state.recoveredDrafts
+    .filter((item) => !(item.adopted && item.draft_id === state.draftId) && !current.some((notice) => notice.digest === item.digest))
+    .map((item) => ({ draftId: item.draft_id, symbol: item.symbol, kind: item.kind, coinType: item.coin_type, launchId: item.launch_id, digest: item.digest, adopted: item.adopted }));
+  return [...current, ...others];
 }
 
 /**

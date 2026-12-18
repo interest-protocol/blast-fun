@@ -30,7 +30,8 @@ import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchSheet } from "./LaunchReview";
 import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, showCompletedLaunch, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, showCompletedLaunch, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, useRecoveredLaunchOpen, type SaveLaunch } from "./use-launch-draft";
+import { LaunchRecoveryNotices } from "./LaunchRecoveryNotice";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -321,6 +322,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
   }, [state]);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
+  const openRecovered = useRecoveredLaunchOpen(api);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -342,6 +344,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
+            {state.phase === "ready" && <LaunchRecoveryNotices onFinish={openRecovered} state={state} />}
             <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
             <StepBody onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>

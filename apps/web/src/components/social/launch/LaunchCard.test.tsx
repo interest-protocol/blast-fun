@@ -652,3 +652,21 @@ test("a busy logo keeps an accessible label and uses the kit ring over the previ
   assert.match(html, /class="k-spin"/);
   assert.doesNotMatch(html, />Uploading…</);
 });
+
+test("a refund the server unwound names what came back above an editable launch; an older refunded answer keeps its words", () => {
+  const recipient = "0x12" + "0".repeat(58) + "abcd";
+  const refund = { fee_mist: "5000000000", recipient, payment_digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", refund_digest: "Abc9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bxyz", refunded_at_ms: 1 };
+  const stored = { publishing: false, published_launch_id: null, recovery: { unresolved: 0, refund } } as unknown as LaunchState["stored"];
+  const unwound = card(ready({ stored }));
+  assert.match(text(unwound), /Publishing failed\. 5\u00a0SUI refunded to 0x1200…abcd · tx Abc…xyz(?: \(refund on the explorer, opens in a new tab\))?\. You can edit and launch again\. Dismiss/);
+  assert.match(text(unwound), /Launch \$PIP/, "the launch stays available below the notice");
+  assert.doesNotMatch(text(unwound), /Start a new draft/);
+  // Without the paying wallet the sentence drops the address, never invents one.
+  const unnamed = { ...stored!, recovery: { unresolved: 0, refund: { ...refund, recipient: undefined } } } as LaunchState["stored"];
+  assert.match(text(card(ready({ stored: unnamed }))), /5\u00a0SUI refunded · tx Abc…xyz/);
+
+  const pinned = { publishing: true, published_launch_id: null, payment_state: "refunded", post_quantum: ready().context.post_quantum } as unknown as LaunchState["stored"];
+  const older = text(card(ready({ publishing: true, stored: pinned })));
+  assert.match(older, /Publishing failed\. Fee refunded to your wallet\. Start a new draft\./);
+  assert.doesNotMatch(older, /You can edit and launch again/);
+});

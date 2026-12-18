@@ -31,7 +31,8 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame, LaunchProgressNotice, LaunchWayOut } = await import("./LaunchScreen");
 const { LaunchSheet } = await import("./LaunchReview");
 const { publishingNote } = await import("./launch-review-model");
-const { adoptLaunchDraft, useFreshLaunchReset } = await import("./use-launch-draft");
+const { adoptLaunchDraft, useFreshLaunchReset, useRecoveredLaunchOpen } = await import("./use-launch-draft");
+const { LaunchRecoveryNotices } = await import("./LaunchRecoveryNotice");
 const { canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, launchCannotProceed, launchStore, launchWaitingOnPool, initialLaunchState, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -269,4 +270,86 @@ test("taking the way out opens a blank coin, keeps the stuck one, and asks the s
   assert.equal(back.publishing, true, "still launching: the coin on chain is untouched");
   assert.equal(back.step, "review");
   assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the stuck launch, not the blank one");
+});
+
+const COIN_TYPE = `0x${"ab".repeat(32)}::testport::TESTPORT`;
+const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+
+test("a coin published after its reset comes back as a notice that finishes its launch, and cannot be dismissed", async (t) => {
+  const stuck = stuckOnItsPool();
+  const row: LaunchDraftResponse = { ...stuck.stored!, recovery: { unresolved: 0, recovered: {
+    kind: "coin", digest: DIGEST, coin_type: COIN_TYPE, launch_id: null, reason: "abandoned", recovered_at_ms: 9,
+  } } };
+  const reads: string[] = [];
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (input: RequestInfo | URL) => { reads.push(String(input)); return Response.json(row); },
+  });
+  // The creator reset, and is on the blank coin the reset opened; the list read named the coin that landed since.
+  const blank: LaunchState = {
+    ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }),
+    phase: "ready", accountId: "account-a", draftId: "00000000-0000-4000-8000-000000000502",
+    recoveredDrafts: [{ draft_id: DRAFT_ID, symbol: "TESTPORT", kind: "coin", coin_type: COIN_TYPE, launch_id: null, digest: DIGEST, adopted: true, at_ms: 9 }],
+  };
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => launchStore.reset(blank));
+  function Notices() {
+    const live = useLaunchState();
+    const open = useRecoveredLaunchOpen(api as never);
+    return <LaunchRecoveryNotices onFinish={open} state={live} />;
+  }
+  await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
+
+  assert.equal(container.textContent?.replace(/Finish launch$/, ""), "$TESTPORT was published after you reset. Finish its launch from Review.");
+  const buttons = () => [...container.querySelectorAll("button")].map((button) => button.textContent);
+  assert.deepEqual(buttons(), ["Finish launch"], "the way back, and no way to dismiss it");
+
+  await act(async () => { container.querySelector("button")!.dispatchEvent(testEvent("click", { detail: 1 })); });
+  await waitFor(() => launchStore.get().draftId === DRAFT_ID, "the recovered draft opens");
+  assert.equal(reads.length, 1);
+  assert.equal(new URL(reads[0]!, "https://blast.test").searchParams.get("launch_recovery"), "1");
+  const back = launchStore.get();
+  assert.equal(back.step, "review", "on Review, where Launch finishes it");
+  assert.equal(back.publishing, true);
+  // Open, it says the same thing once, from its own draft's recovery.
+  assert.equal(container.querySelectorAll("button").length, 1);
+  assert.match(container.textContent ?? "", /^\$TESTPORT was published after you reset\./);
+});
+
+test("a coin from an older approval that was not attached is support's, named with its transaction", () => {
+  const blank: LaunchState = {
+    ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }),
+    phase: "ready", accountId: "account-a", draftId: "00000000-0000-4000-8000-000000000502",
+    recoveredDrafts: [{ draft_id: DRAFT_ID, symbol: "TESTPORT", kind: "coin", coin_type: COIN_TYPE, launch_id: null, digest: DIGEST, adopted: false, at_ms: 9 }],
+  };
+  const html = renderToStaticMarkup(<LaunchRecoveryNotices onFinish={() => assert.fail("nothing to finish")} state={blank} />);
+  const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(words, /A coin from an older approval was published: 0xabab…abab::TESTPORT\. Contact support\./);
+  assert.match(words, /Transaction 4vJ9JU…bLKi/, "its transaction, to copy for support");
+  assert.doesNotMatch(words, /Finish launch|Dismiss/);
+});
+
+test("the published screen says the launch came from an earlier approval, with both first buys from the recovery", () => {
+  const stuck = stuckOnItsPool();
+  const launchId = `0x${"d1".repeat(32)}`;
+  const recovered = { kind: "launch" as const, digest: DIGEST, coin_type: COIN_TYPE, launch_id: launchId,
+    first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed" as const, recovered_at_ms: 9 };
+  const done = (change: Partial<LaunchState>) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...stuck, sheetOpen: true, ...change }} />)
+    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  // The draft still holds the later 1 SUI (a server that has not restored it): the line reads the recovery, not the draft.
+  const completed = { publishedLaunchId: launchId, logoUrl: null, draft: { ...stuck.draft, first_buy: 1, quote_type: CREATE_SUI_QUOTE_TYPE }, recovered };
+  assert.match(done({ completedLaunch: completed, publishedLaunchId: launchId }),
+    /\$TESTPORT launched from an earlier approval\. First buy 2\u00a0SUI; your later change to 1\u00a0SUI did not apply\./);
+  // Restored (the draft now says 2 SUI), the sentence is the same.
+  assert.match(done({ completedLaunch: { ...completed, draft: { ...completed.draft, first_buy: 2 } }, publishedLaunchId: launchId }),
+    /First buy 2\u00a0SUI; your later change to 1\u00a0SUI did not apply\./);
+  // No later change: one figure.
+  const same = { ...recovered, first_buy: { executed: 2, requested: 2 } };
+  assert.match(done({ completedLaunch: { ...completed, recovered: same }, publishedLaunchId: launchId }), /earlier approval\. First buy 2\u00a0SUI\. /);
+  // A launch of its own says nothing about earlier approvals.
+  assert.doesNotMatch(done({ completedLaunch: { ...completed, recovered: undefined }, publishedLaunchId: launchId }), /earlier approval/);
 });

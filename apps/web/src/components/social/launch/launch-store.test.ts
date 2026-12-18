@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { amountsOpen, amountsUnpriced, canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsOpen, amountsUnpriced, canResetToFreshLaunchDraft, dismissLaunchRefund, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchRecoveredLaunch, launchRecoveryNotices, launchRefundNotice, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -334,4 +334,60 @@ test("Reset draft is offered on a stuck launch, but never once its coin is on ch
   assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true } }), true, "a launch whose coin never landed can start over");
   assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true, coin_published: true } }), false, "the server would refuse it, so the page does not offer it");
   assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true }, sheetOpen: true, publishStep: "register_currency", publishError: "Sui rejected it" }), false, "a later step failing means the coin landed, before any read records it");
+});
+
+const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+const OTHER_DIGEST = "8vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj";
+const LAUNCH_ID = `0x${"d1".repeat(32)}`;
+
+function storedWith(change: Partial<LaunchDraftResponse>): LaunchDraftResponse {
+  const state = fresh();
+  return {
+    draft_id: state.draftId!, version: 4, created_at_ms: 1, updated_at_ms: 2, draft: state.draft, logo_url: null, cover: null,
+    publishing: false, published_launch_id: null, issues: [], rules: RULES, ...change,
+  };
+}
+
+test("a refund the server unwound is a notice until dismissed; older refunded answers keep their own words", () => {
+  const refund = { fee_mist: "5000000000", payment_digest: DIGEST, refund_digest: OTHER_DIGEST, refunded_at_ms: 3 };
+  const editable = fresh({ stored: storedWith({ recovery: { unresolved: 0, refund } }) });
+  assert.deepEqual(launchRefundNotice(editable), refund);
+  assert.equal(launchRefundNotice({ ...editable, publishing: true }), null, "launching again makes the refund old news");
+  assert.equal(launchRefundNotice({ ...editable, publishedLaunchId: LAUNCH_ID }), null);
+  for (const payment_state of ["refunding", "refunded"] as const) {
+    assert.equal(launchRefundNotice({ ...editable, stored: { ...editable.stored!, payment_state } }), null, "the card's older branch speaks for a pinned publication");
+  }
+  assert.equal(launchRefundNotice(fresh({ stored: storedWith({}) })), null, "a backend that ignores the flag shows nothing new");
+
+  launchStore.reset(editable);
+  dismissLaunchRefund(OTHER_DIGEST);
+  assert.deepEqual(launchStore.get().dismissedRefunds, [OTHER_DIGEST]);
+  assert.equal(launchRefundNotice(launchStore.get()), null);
+  const later = { ...refund, refund_digest: DIGEST };
+  assert.deepEqual(launchRefundNotice({ ...launchStore.get(), stored: storedWith({ recovery: { unresolved: 0, refund: later } }) }), later, "a later refund is news again");
+});
+
+test("a launch from an earlier approval is the published one only when the ids match", () => {
+  const recovered = { kind: "launch" as const, digest: DIGEST, coin_type: `${LAUNCH_ID}::pip::PIP`, launch_id: LAUNCH_ID,
+    first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed" as const, recovered_at_ms: 3 };
+  const stored = storedWith({ published_launch_id: LAUNCH_ID, recovery: { unresolved: 0, recovered } });
+  assert.deepEqual(launchRecoveredLaunch({ stored, publishedLaunchId: LAUNCH_ID }), recovered);
+  assert.equal(launchRecoveredLaunch({ stored, publishedLaunchId: null }), null);
+  assert.equal(launchRecoveredLaunch({ stored, publishedLaunchId: `0x${"e1".repeat(32)}` }), null);
+  assert.equal(launchRecoveredLaunch({ stored: { ...stored, recovery: { unresolved: 0, recovered: { ...recovered, kind: "coin", launch_id: null } } }, publishedLaunchId: LAUNCH_ID }), null);
+});
+
+test("recovered coins are named once each, the open draft's own first", () => {
+  const coin = { kind: "coin" as const, digest: DIGEST, coin_type: `${LAUNCH_ID}::pip::PIP`, launch_id: null, reason: "abandoned" as const, recovered_at_ms: 3 };
+  const base = fresh({ draft: { ...fresh().draft, symbol: "PIP" } });
+  const own = { ...base, stored: storedWith({ publishing: true, coin_published: true, recovery: { unresolved: 0, recovered: coin } }) };
+  const listed = { draft_id: base.draftId!, symbol: "PIP", kind: "coin" as const, coin_type: coin.coin_type, launch_id: null, digest: DIGEST, adopted: true, at_ms: 3 };
+  const orphan = { ...listed, draft_id: "00000000-0000-4000-8000-000000000999", digest: OTHER_DIGEST, adopted: false, symbol: "OLD" };
+  const notices = launchRecoveryNotices({ ...own, recoveredDrafts: [listed, orphan] });
+  assert.deepEqual(notices.map((notice) => [notice.draftId, notice.adopted, notice.digest]), [
+    [base.draftId, true, DIGEST], [orphan.draft_id, false, OTHER_DIGEST],
+  ], "the open draft's coin once, then the unattached one");
+  assert.deepEqual(launchRecoveryNotices({ ...own, stored: storedWith({ recovery: { unresolved: 0, recovered: { ...coin, reason: "first_buy_changed" } } }) }), [],
+    "only a coin put back after a reset says so");
+  assert.deepEqual(launchRecoveryNotices(base), [], "nothing without a recovery");
 });

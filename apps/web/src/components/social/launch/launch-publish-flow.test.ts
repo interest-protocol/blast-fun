@@ -6,9 +6,10 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
+import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchFundingError } from "./launch-funding.ts";
-import { assertGasCovered, launchReceipt, refusalMessage } from "./launch-publish-flow.ts";
+import { assertGasCovered, launchReceipt, publishLaunch, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
 
@@ -180,4 +181,61 @@ test("so does the node-selected shape: a Validity window with allowed proposers"
 
   await roundTrips([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: DIGEST }]);
   await roundTrips([]);
+});
+
+test("a launch an earlier approval already created is recorded, never signed again", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000601";
+  const launchId = `0x${"d1".repeat(32)}`;
+  const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const recordedDraft = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: { ...blankLaunchDraft("0x2::sui::SUI"), first_buy: 2 },
+    logo_url: null, cover: null, publishing: true, published_launch_id: launchId, issues: [], rules,
+    recovery: { unresolved: 0, recovered: {
+      kind: "launch", digest, coin_type: `${launchId}::pip::PIP`, launch_id: launchId,
+      first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed", recovered_at_ms: 3,
+    } },
+  };
+  let body: unknown = recordedDraft;
+  const requests: string[] = [];
+  const removed: string[] = [];
+  const recorded: unknown[] = [];
+  const run = (refusal: Record<string, unknown>) => publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async (url, init) => {
+      const path = new URL(String(url), "https://blast.test").pathname;
+      requests.push(`${init?.method} ${path} ${String(init?.body)}`);
+      if (path.endsWith("/publish")) return Response.json({ error: { code: "draft_published", ...refusal } }, { status: 409 });
+      return Response.json(body);
+    } },
+    client: {} as ClientWithCoreApi,
+    storage: { getItem: () => null, setItem: () => assert.fail("nothing to checkpoint"), removeItem: (key) => removed.push(key) },
+    draftId, version: 2, creator: CREATOR, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("an existing launch is never signed for"),
+    recorded: (draft) => recorded.push(draft),
+  });
+
+  // The server names the launch: the flow records it as a confirmed creation would be, and signs nothing.
+  assert.equal(await run({ published_launch_id: launchId }), launchId);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1], `POST /api/social/me/launches/${draftId}/published {"launch_id":"${launchId}"}`);
+  assert.deepEqual(recorded, [recordedDraft], "the page gets the recorded draft, recovery figures and all");
+  assert.equal(removed.length, 1, "the saved progress for bytes that never landed is dropped");
+
+  // A record that cannot save keeps the creator from launching again.
+  requests.length = 0;
+  body = {};
+  await assert.rejects(run({ published_launch_id: launchId }), /cover and links couldn’t save yet/);
+  assert.equal(requests.length, 2);
+
+  // Without a launch id, or with a malformed one, it is the refusal it always was.
+  for (const refusal of [{}, { published_launch_id: "0x1" }]) {
+    requests.length = 0;
+    await assert.rejects(run(refusal), /already created, from this draft on another device/);
+    assert.equal(requests.length, 1, "nothing is recorded on a guess");
+  }
+  assert.equal(recorded.length, 1);
 });
