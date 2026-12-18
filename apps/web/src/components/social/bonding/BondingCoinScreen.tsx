@@ -1,5 +1,6 @@
 "use client";
 
+import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
@@ -197,9 +198,17 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
+    trailing={coinNameSlot(view, details)}
   >
     <CreatorByline page={page} />
   </CoinIdentityHeader>;
+}
+
+/** The name slot after the coin type, in the header on desktop and under the chart on phones. */
+function coinNameSlot({ identity }: View, details: LaunchPageDetails | null) {
+  // Names are keyed as Home keys the coin: a curve or graduated coin by its coin type (a presale by its id, on its own page).
+  if (!identity.coinType) return null;
+  return nameSlot({ key: identity.coinType, symbol: identity.symbol, coinType: identity.coinType, iconUrl: identity.iconUrl || details?.iconUrl || null });
 }
 
 /** The sell burn beside the ticker while sells still burn: until graduation. */
@@ -885,7 +894,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }

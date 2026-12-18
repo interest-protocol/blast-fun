@@ -435,6 +435,9 @@ export type PresaleSponsorService = Readonly<{
    */
   recoverPromote(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
   sponsorPromote(request: Extract<SponsorKindRequest, { intent: "promote" }>): Promise<SponsorResponse>;
+  /** A coin name's USDC payment (`contracts/coin-names.ts`), built and keyed exactly like a promotion's. In-process only. */
+  recoverCoinName(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  sponsorCoinName(request: Extract<SponsorKindRequest, { intent: "coin_name" }>): Promise<SponsorResponse>;
   /**
    * Steps 3 to 12 of the route below; throws its `PresaleRouteError`s. Every
    * caller uses the IP request rate and any daily limits for its intent
@@ -530,6 +533,9 @@ export function createSponsorService(
       sponsor(request, { ipCounted: true, serverBuilt: true }),
     recoverPromote: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "promote"),
     sponsorPromote: (request: Extract<SponsorKindRequest, { intent: "promote" }>) =>
+      sponsor(request, { ipCounted: true, serverBuilt: true }),
+    recoverCoinName: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "coin_name"),
+    sponsorCoinName: (request: Extract<SponsorKindRequest, { intent: "coin_name" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
     sponsor: (request: SponsorKindRequest) =>
       sponsor(request, { ipCounted: false }),

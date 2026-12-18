@@ -188,7 +188,7 @@ order is: migrate, then turn the read on, then set a treasury and sell.
 read context and never asks for paid spots, so the document dev traders actually
 land on cannot show one. Setting a treasury on dev today would sell days that
 dev never displays. It cannot simply be turned on either: the publisher reads a
-replica migrated from `main`, and until `main` has `0185` a read of that table
+replica migrated from `main`, and until `main` has `0219` a read of that table
 fails inside its snapshot transaction and takes the whole dev document down. So
 dev sells nothing until `main` carries the migration and the publisher asks for
 the spots. Production is not affected: it reads the replica of the database the
@@ -283,7 +283,7 @@ to settle when a spot frees or to refund. It is visible rather than impossible.
 ## Where it lives
 
 - The rules, the shapes and the ordering: `packages/core/src/modules/social/contracts/promotions.ts`.
-- The orders table: migration `0185_promoted_coins`.
+- The orders table: migration `0219_promoted_coins`.
 - Which lists the spots apply to: `promotedLift` in
   `packages/server/src/modules/social/home/coins.ts`. The same function decides
   it for the HTTP page and for the live rank the browser re-orders by, so the

@@ -937,7 +937,7 @@ export type HomeReadContext = Readonly<{
   includePostQuantum?: boolean;
   /**
    * Read Trending's paid spots (`mission_control_promoted_coin`, migration
-   * 0185). Off by default, and for the same reason as `includePostQuantum`
+   * 0219). Off by default, and for the same reason as `includePostQuantum`
    * above: the Dev Home publisher reads a shared replica migrated from `main`,
    * where this table does not exist until the migration lands there. A missing
    * table raises inside the publisher's transaction and takes its whole

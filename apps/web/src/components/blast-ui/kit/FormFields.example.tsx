@@ -4,6 +4,7 @@ import { FieldGroup, TextArea, TextField, FileField, SelectField, RadioField } f
 const examples: KitExample[] = [
   { id: "fields-text", title: "Search", frame: "both", render: () => (<TextField type="search" aria-label="Find a coin" placeholder="Find a coin" />) },
   { id: "fields-amount", title: "Amount", frame: "both", render: () => (<FieldGroup size="lg" variant="amount"><TextField inputMode="decimal" aria-label="Amount" defaultValue="2" /> SUI</FieldGroup>) },
+  { id: "fields-display", title: "Display value", frame: "both", render: () => (<FieldGroup variant="amount"><TextField variant="display" aria-label="Coin name" defaultValue="x69army" /></FieldGroup>) },
   { id: "fields-disabled", title: "Disabled", frame: "both", render: () => (<TextField aria-label="Ticker" defaultValue="JOEY" disabled />) },
   { id: "fields-invalid", title: "Invalid", frame: "both", render: () => (<TextField aria-label="Ticker" aria-invalid="true" defaultValue="@@" />) },
   { id: "fields-textarea", title: "Description", frame: "both", render: () => (<TextArea aria-label="Description" placeholder="Description" />) },
