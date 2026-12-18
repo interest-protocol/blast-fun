@@ -90,6 +90,12 @@ test("blast-infra's slice 2 sample parses: its kinds, services, funders, Medium 
   const read = parseCoinLinks(TWO_COIN, long);
   assert.equal(read.holders.find((holder) => holder.service !== null)!.service!.name.length, 64, "a long service name is shortened");
   assert.equal(read.links.length, long.links.length - 1, "a later kind with a digit is read around");
+  const funded = two();
+  const withFunder = funded.holders.find((holder: Loose) => holder.funder !== null);
+  withFunder.funder.service = { kind: "exchange", name: "An exchange" };
+  const address = withFunder.address as string;
+  assert.deepEqual(parseCoinLinks(TWO_COIN, funded).holders.find((holder) => holder.address === address)!.funder!.service, { kind: "exchange", name: "An exchange" }, "a listed funder carries its label");
+  assert.equal(parseCoinLinks(TWO_COIN, two()).holders.find((holder) => holder.address === address)!.funder!.service, null, "absent today");
   const summed = parseCoinLinks(TWO_COIN, { ...two(), service_share_bps: "120" });
   assert.equal(summed.serviceShareBps, 120n, "the P0 fix's services share is read when sent");
 });
