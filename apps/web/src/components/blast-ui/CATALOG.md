@@ -1090,6 +1090,18 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 | `coin-indicators-off` | Indicators: all off (the default) | desktop |
 | `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
 
+### ChartLegend
+
+[blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
+
+The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
+| `coin-chart-legend-dev` | Chart legend: dev only | both |
+| `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+
 ### ChartPriceStatus
 
 [blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`

@@ -193,6 +193,15 @@ export function devPinTop(spans: readonly BarSpan[], x: number, height: number, 
   const lifted = Math.min(...under.map(span => span.top)) - PIN_GAP - DEV_PIN;
   return lifted >= topInset ? lifted : null;
 }
+/** The chart's legend over the floor's left, in the price pane's px: how far right it reaches and where its top is. */
+export type LegendBox = Readonly<{ right: number; top: number }>;
+/**
+ * The floor a dev pin at column `x` stands on, as the height `devPinTop` takes: just over the legend where the pin
+ * would touch it, else the pane's own. A legend below the price pane (its own volume pane) is no obstacle.
+ */
+export function pinFloor(legend: LegendBox | null, x: number, height: number): number {
+  return legend && legend.top < height && x < legend.right + DEV_PIN / 2 ? legend.top + 2 : height;
+}
 type Placed = Readonly<{ person: Person; point: BarSpan }>;
 export type Bubble =
   | Readonly<{ kind: "person"; key: string; person: Person; x: number; y: number }>
