@@ -154,7 +154,7 @@ export type CoinLinks = Readonly<{
   mediumGroups: readonly MediumGroup[];
   inflows: readonly LinkInflow[];
   inflowsTruncated: boolean;
-  /** Rows the engine left out to bound its answer; 0 from an engine before the cap. */
+  /** Rows this answer does not list: what the engine left out to bound it, plus any this reader cannot word. */
   linksOmitted: number;
   mediumGroupsOmitted: number;
   /** Symbol and decimals of every coin a link, funder or inflow names. */
@@ -179,7 +179,7 @@ const BODY_KEYS = ["coin", "live_supply", "linked_share_bps", "linked_clusters",
 const LATER_BODY_KEYS = ["provenance", "possible_share_bps", "possible_wallets", "medium_groups", "inflows", "inflows_truncated", "coins", "service_share_bps", "links_omitted", "medium_groups_omitted"];
 const INFLOW_CEILING = 100;
 const PROOF_CEILING = 10;
-/** Shown at most; the engine sets no cap, so more are dropped here rather than failing the answer. */
+/** Shown at most; an engine from before its own cap can send more, so the rest count as omitted rather than failing the answer. */
 const MEDIUM_CEILING = 2_000;
 
 const recordSchema = z.record(z.string(), z.unknown());
@@ -193,6 +193,9 @@ function openObject(value: unknown, field: string, keys: readonly string[], opti
 
 /** A slice 2 key an older engine leaves out. */
 const absent = (value: unknown): value is null | undefined => value === null || value === undefined;
+
+const omitted = (value: unknown, field: string): number => absent(value) ? 0 : parseCount(value, field);
+const rowsOf = (value: unknown): number => Array.isArray(value) ? value.length : 0;
 
 /** A canonical coin type, generics included (an LP coin can move between holders). */
 function coinTypeOf(value: unknown, field: string): string {
@@ -469,6 +472,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     }];
   });
 
+  const groups = mediumGroups(answer.medium_groups, mapped, liveSupply);
   const linkedShareBps = parseAtomic(answer.linked_share_bps, "linked_share_bps");
   const linked = clusters.reduce((sum, cluster) => sum + cluster.balance, 0n);
   if (linkedShareBps !== share(linked, liveSupply)) throw new ContractViolation("linked_share_bps", "is floor(clustered balance × 10000 ÷ live_supply)");
@@ -485,11 +489,11 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     possibleShareBps: absent(answer.possible_share_bps) ? null : parseAtomic(answer.possible_share_bps, "possible_share_bps"),
     possibleWallets: absent(answer.possible_wallets) ? null : parseCount(answer.possible_wallets, "possible_wallets"),
     serviceShareBps: absent(answer.service_share_bps) ? null : parseAtomic(answer.service_share_bps, "service_share_bps"),
-    mediumGroups: mediumGroups(answer.medium_groups, mapped, liveSupply),
+    mediumGroups: groups,
     inflows: inflows(answer.inflows, mapped),
     inflowsTruncated: absent(answer.inflows_truncated) ? false : flag(answer.inflows_truncated, "inflows_truncated"),
-    linksOmitted: absent(answer.links_omitted) ? 0 : parseCount(answer.links_omitted, "links_omitted"),
-    mediumGroupsOmitted: absent(answer.medium_groups_omitted) ? 0 : parseCount(answer.medium_groups_omitted, "medium_groups_omitted"),
+    linksOmitted: omitted(answer.links_omitted, "links_omitted") + rowsOf(answer.links) - links.length,
+    mediumGroupsOmitted: omitted(answer.medium_groups_omitted, "medium_groups_omitted") + rowsOf(answer.medium_groups) - groups.length,
     coins: coins(answer.coins),
     history: history(coverage.history),
     balanceHistory: balanceHistory(coverage.balance_history),

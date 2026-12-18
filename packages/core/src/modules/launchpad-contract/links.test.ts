@@ -121,8 +121,12 @@ test("a capped answer says what it left out; one from before the cap left out no
   const capped = parseCoinLinks(TWO_COIN, { ...body, medium_groups: [...body.medium_groups].reverse(), inflows_truncated: true, links_omitted: 12, medium_groups_omitted: 340 });
   assert.deepEqual([capped.linksOmitted, capped.mediumGroupsOmitted, capped.inflowsTruncated], [12, 340, true]);
   assert.equal(capped.mediumGroups.length, before.mediumGroups.length);
-  assert.ok(capped.inflows.length < 100);
-  assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), links_omitted: -1 }), /links_omitted/);
+  const one = parseCoinLinks(TWO_COIN, { ...two(), links_omitted: 5, medium_groups_omitted: null });
+  assert.deepEqual([one.linksOmitted, one.mediumGroupsOmitted], [5, 0], "each is read alone; null is none, like the other later keys");
+  for (const wrong of [-1, 1.5, "3", true]) {
+    assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), links_omitted: wrong }), /links_omitted/);
+    assert.throws(() => parseCoinLinks(TWO_COIN, { ...two(), medium_groups_omitted: wrong }), /medium_groups_omitted/);
+  }
 });
 
 /** The body with a key no reader knows on every object in it; `coins` maps coin types, so only its values get one. */
@@ -162,6 +166,7 @@ test("a relation, link kind or service kind added later is read around, not a fa
   const links = parseCoinLinks(TWO_COIN, later);
   assert.equal(links.mediumGroups.length, (SLICE_TWO.medium_groups as unknown[]).length);
   assert.equal(links.links.length, (SLICE_TWO.links as unknown[]).length);
+  assert.deepEqual([links.linksOmitted, links.mediumGroupsOmitted], [1, 1], "what it could not word counts as not listed");
   assert.deepEqual(links.holders.find((holder) => holder.address === labelled.address)!.service, { kind: "service", name: "Somewhere" });
 });
 

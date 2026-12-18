@@ -3,8 +3,8 @@ import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, SERVICE_LABELS, serviceStatus,
-  sortedMedium, unlinkedLine,
+  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, SERVICE_LABELS, serviceStatus,
+  sortedMedium, unlinkedLine, unlinkedStatus,
 } from "./linked-holders.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
 
@@ -75,6 +75,17 @@ test("a capped answer never claims a wallet has no ties", () => {
   assert.notEqual(unlinkedLine(whole), null);
   assert.equal(unlinkedLine({ ...whole, mediumGroupsOmitted: 3 }), null);
   assert.equal(linkedHeadline({ ...links([]), mediumGroupsOmitted: 3 }), "No strong links found among the top 200 holders");
+  assert.equal(unlinkedStatus(links([])), "Not linked to another top-200 holder");
+  assert.equal(unlinkedStatus({ ...links([]), mediumGroupsOmitted: 3 }), "No strong link to another top-200 holder");
+  assert.equal(unlinkedStatus(presaleNoHistoryFixture()), "No transfer history to read");
+});
+
+test("a capped answer's lists never read as whole, even with nothing listed", () => {
+  assert.deepEqual([hasTies(links([])), hasTies({ ...links([]), mediumGroupsOmitted: 1 }), hasTies(evidenceFixture())], [false, true, true]);
+  assert.deepEqual([countLabel("Evidence", 5, 0), countLabel("Evidence", 5, 12), countLabel("Evidence", 0, 12)], ["Evidence · 5", "Evidence · 5+", "Evidence"]);
+  assert.equal(evidenceNote(5, 0), null);
+  assert.equal(evidenceNote(0, 12), "The links for this group are not shown.");
+  assert.equal(evidenceNote(5, 12), "Some of this group’s links may not be shown.");
 });
 
 test("history: counted while it reads, quiet when fresh, dated when old; no verdict over a presale with no history", () => {

@@ -63,7 +63,7 @@ export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
-    const kind = links.mediumGroups.length + links.mediumGroupsOmitted > 0 ? "strong " : "";
+    const kind = hasTies(links) ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
@@ -157,6 +157,29 @@ export function sortedMedium(links: CoinLinks): MediumGroup[] {
     });
   }
   return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+}
+
+/** Weaker ties exist, listed or left out of the answer. */
+export function hasTies(links: CoinLinks): boolean {
+  return links.mediumGroups.length + links.mediumGroupsOmitted > 0;
+}
+
+/** A list's label with its count: "Evidence · 5", "Evidence · 5+" when the answer left some out, "Evidence" when it left out all. */
+export function countLabel(name: string, listed: number, omitted: number): string {
+  if (omitted === 0) return `${name} · ${listed}`;
+  return listed === 0 ? name : `${name} · ${listed}+`;
+}
+
+/** Under a group's evidence when the answer left links out; its count is the whole answer's, so none is given here. */
+export function evidenceNote(listed: number, omitted: number): string | null {
+  if (omitted === 0) return null;
+  return listed === 0 ? "The links for this group are not shown." : "Some of this group’s links may not be shown.";
+}
+
+/** A wallet with no tie listed. The answer's clusters are always whole, so "no strong link" holds even when ties were left out. */
+export function unlinkedStatus(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return "No transfer history to read";
+  return `${links.mediumGroupsOmitted > 0 ? "No strong link" : "Not linked"} to another top-${links.holders.length} holder`;
 }
 
 /** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */

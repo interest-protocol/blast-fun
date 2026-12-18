@@ -1455,6 +1455,8 @@ The whole view: headline, map and groups.
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
 | `linked-holders-capped` | A capped answer: links and weaker ties left out | both |
+| `linked-holders-capped-all` | Every link and weaker tie left out | both |
+| `linked-holders-capped-ties` | No groups, every weaker tie left out | both |
 | `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
 | `linked-holders-presale-none` | Presale with no holder history | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
