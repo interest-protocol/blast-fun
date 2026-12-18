@@ -5,7 +5,11 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { curveBuyOf, decodeTradeAction, encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
-import { buyNoticeOf, nextBuyNotice, paymentFunding, prefilledPayment, routableBalance, selectedCurvePayment, shortText } from "./CurvePayment";
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { buyNoticeOf, missingPayCoinText, nextBuyNotice, paymentFunding, prefilledPayment, railPayBalance, routableBalance, selectedCurvePayment, shortText, usePrefilledPayCoin, type CurvePayPrefill } from "./CurvePayment";
+import type { CurveTradeInput } from "./curve-adapter";
 
 const quote = { min_out: "123" } as SocialTradeQuote;
 
@@ -70,7 +74,57 @@ test("a routed SUI payment keeps the gas reserve, and its shortfall says the fig
   assert.equal(routableBalance(SUI_COIN_TYPE, 1_000_000_000n), 1_000_000_000n - SUI_FEE_RESERVE_ATOMS);
   assert.equal(routableBalance(SUI_COIN_TYPE, SUI_FEE_RESERVE_ATOMS), 0n);
   assert.equal(routableBalance(DEEP, 5n), 5n);
-  assert.equal(shortText(sui, 1_000_000_000n), "Not enough SUI for this payment: up to 0.98\u00a0SUI can pay, 0.02\u00a0SUI stays for gas.");
+  assert.equal(shortText(sui, 1_000_000_000n), "Not enough SUI: up to 0.98\u00a0SUI can pay, 0.02\u00a0SUI stays for gas.");
+  // Max and the over-balance warning use what may pay.
+  assert.deepEqual(railPayBalance({ status: "ready", atoms: 1_000_000_000n }, SUI_COIN_TYPE), { status: "ready", atoms: 980_000_000n });
+  assert.deepEqual(railPayBalance({ status: "ready", atoms: 5n }, DEEP), { status: "ready", atoms: 5n });
+  assert.deepEqual(railPayBalance({ status: "loading" }, SUI_COIN_TYPE), { status: "loading" });
   assert.equal(shortText(deep, 5n), "Not enough DEEP for this payment.");
   assert.equal(shortText(sui, null), "Not enough SUI for this payment.");
+});
+
+test("Home's pay coin: pending while the wallet reads, then picked, then its amount entered; a missing coin is said with its figure", async () => {
+  const dom = new JSDOM('<div id="mount"></div>');
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(document.getElementById("mount")!);
+  let input: CurveTradeInput = { launchId: "0xlaunch", direction: "buy", amount: "9", slippageBps: 100n };
+  const buy = { getState: () => ({ phase: "editing", input }) as never, edit: (next: CurveTradeInput) => { input = next; } };
+  const picks: (string | null)[] = [];
+  let retried = 0;
+  let notice = "";
+  let retry: (() => void) | undefined;
+  function Subject({ prefill, status, coins }: Readonly<{ prefill: CurvePayPrefill; status: "loading" | "ready" | "error"; coins: readonly WalletCoinView[] }>) {
+    const result = usePrefilledPayCoin(buy, prefill, usdcQuote, { status, coins, message: status === "error" ? "Your wallet could not load." : undefined, retry: () => { retried += 1; } }, coin => picks.push(coin?.symbol ?? null));
+    notice = result.notice?.text ?? "";
+    retry = result.notice?.retry;
+    return <output>{result.pending ? "pending" : "settled"}</output>;
+  }
+  const shown = () => document.querySelector("output")!.textContent;
+  const render = async (prefill: CurvePayPrefill, status: "loading" | "ready" | "error", coins: readonly WalletCoinView[] = []) => {
+    await act(async () => root.render(<Subject prefill={prefill} status={status} coins={coins} />));
+  };
+  try {
+    await render({ payKey: DEEP, seq: 1 }, "loading");
+    assert.equal(shown(), "pending");
+    assert.deepEqual(picks, []);
+    assert.equal(input.amount, "9", "nothing changes before the coin is known");
+    await render({ payKey: DEEP, seq: 1 }, "ready", [sui, deep]);
+    assert.equal(shown(), "settled");
+    assert.deepEqual(picks, ["DEEP"]);
+    assert.equal(input.amount, "", "no amount: the old one is cleared, never read in DEEP");
+    await render({ payKey: DEEP, seq: 2 }, "error");
+    assert.equal(shown(), "pending");
+    assert.equal(notice, "Your wallet could not load.");
+    retry?.();
+    assert.equal(retried, 1, "the error offers Try again");
+    await render({ payKey: DEEP, seq: 2 }, "ready", [sui]);
+    assert.equal(notice, missingPayCoinText(DEEP));
+    assert.match(notice, /^DEEP is no longer in your wallet \(0 DEEP held\)/);
+    await render({ seq: 3 }, "ready", [sui]);
+    assert.deepEqual(picks.at(-1), null, "a press with neither amount nor coin drops the earlier pick");
+    assert.equal(notice, "");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
 });

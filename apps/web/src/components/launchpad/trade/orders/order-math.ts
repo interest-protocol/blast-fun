@@ -1,5 +1,8 @@
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { ORDER_NETWORK_FEE_ATOMS, reserveShortText } from "#web/components/social/coins/pay-default.ts";
 import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
+
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { KEEPER_GAS_ATOMS, LIMIT_MIN_USD, type DcaOrderRequest, type LimitOrderRequest, type OrderFee } from "./aftermath-orders.ts";
 
@@ -80,9 +83,6 @@ export function spendUsd(market: OrderMarket, side: OrderSide, amount: bigint): 
 /** SUI the order takes beyond what it spends: the keeper's gas, once per limit order or per DCA trade. */
 export const keeperSui = (trades: number) => KEEPER_GAS_ATOMS * BigInt(Math.max(trades, 1));
 
-/** About 0.03 SUI kept back for the network fee whenever an order or its swap pays in SUI. */
-export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
-
 /** A buy in SUI keeps back the keeper's gas (`keeper`, null when the order pays in another coin) and the network fee, so Max still places. */
 export function orderSpendable(side: OrderSide, balance: bigint | null, keeper: bigint | null): bigint | null {
   if (balance === null || side === "sell" || keeper === null) return balance;
@@ -111,7 +111,38 @@ export function swapPayProblem(amount: bigint, balance: bigint, spendable: bigin
   const limit = spendable ?? balance;
   if (amount <= limit) return null;
   if (limit >= balance) return `Not enough ${pay.symbol} for this amount.`;
-  return `Not enough ${pay.symbol}: up to ${amountWithSymbol(limit, pay.decimals, pay.symbol)} can go, ${amountWithSymbol(balance - limit, pay.decimals, pay.symbol)} stays for gas.`;
+  return reserveShortText(pay, balance, limit);
+}
+
+const paysSui = (market: Pick<OrderMarket, "quoteType">) => sameCoinType(market.quoteType, SUI_COIN_TYPE);
+
+/**
+ * What the order allocates of a swap's proceeds: all of it, except that proceeds in SUI also pay
+ * the keeper's gas and the order's network fee (`ORDER_NETWORK_FEE_ATOMS`). Zero when they cannot.
+ */
+export function swappedOrderAmount(market: Pick<OrderMarket, "quoteType">, swapped: bigint, keeper: bigint): bigint {
+  if (!paysSui(market)) return swapped;
+  const left = swapped - keeper - ORDER_NETWORK_FEE_ATOMS;
+  return left > 0n ? left : 0n;
+}
+
+/** About how many quote atoms a swap of `amount` brings, at wallet prices; null without both prices. */
+export function swapEstimate(amount: bigint, pay: Readonly<{ decimals: number; price?: number | null }>, market: Pick<OrderMarket, "quoteUsd" | "quoteDecimals">): bigint | null {
+  if (!pay.price || !market.quoteUsd || amount <= 0n) return null;
+  const quote = (Number(amount) / 10 ** pay.decimals) * pay.price / market.quoteUsd;
+  return Number.isFinite(quote) ? BigInt(Math.floor(quote * 10 ** market.quoteDecimals)) : null;
+}
+
+/**
+ * Before swapping into SUI: refused, with the figures, when about `estimate` SUI would not cover the
+ * keeper's gas and the network fee, so the swap never lands in an order that cannot be placed.
+ */
+export function swapGasProblem(market: Pick<OrderMarket, "quoteType" | "quoteSymbol" | "quoteDecimals">, estimate: bigint | null, keeper: bigint): string | null {
+  if (!paysSui(market) || estimate === null) return null;
+  const gas = keeper + ORDER_NETWORK_FEE_ATOMS;
+  if (estimate > gas) return null;
+  const sui = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
+  return `The swap brings about ${sui(estimate)}, and the order keeps ${sui(gas)} for gas (${sui(keeper)} keeper, ${sui(ORDER_NETWORK_FEE_ATOMS)} network fee). Pay more.`;
 }
 
 export type LimitDraft = Readonly<{

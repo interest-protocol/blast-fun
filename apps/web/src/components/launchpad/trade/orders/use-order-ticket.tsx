@@ -8,7 +8,7 @@ import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
-import { useSignInGate } from "#web/components/social/SignInGate.tsx";
+import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
@@ -33,6 +33,9 @@ import {
   parseCap,
   placedSub,
   spanText,
+  swapEstimate,
+  swapGasProblem,
+  swappedOrderAmount,
   swapPayProblem,
   type DcaDraft,
   type LimitDraft,
@@ -43,7 +46,8 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { PaymentCoinSelector } from "#web/components/social/commit/PaymentCoinSelector.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
-import { useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
+import { useWalletCoinBalance, walletCoinBalanceReader } from "#web/components/social/coins/use-wallet-coin-balance.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin, useSettledPayDefault } from "#web/components/social/coins/pay-default.ts";
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
@@ -64,7 +68,8 @@ const options = (list: readonly (readonly [string, string])[]) => list.map(([val
 
 type Phase = Readonly<{ kind: "idle" } | { kind: "signing" } | { kind: "failed"; message: string }>;
 
-type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null }>;
+/** `price`: dollars per coin from the wallet read, for the swap's estimate only. */
+type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null; price?: number | null }>;
 
 /** The shared payment picker names coins as the wallet sheet does. */
 function payView(coin: PayCoin): WalletCoinView {
@@ -111,10 +116,12 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
     expiryMs: Number(limit.expiry),
   };
   const dcaDraft = { side, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
+  const keeper = keeperSui(mode === "dca" ? trades : 1);
   const reservesGas = swapping ? sameCoin(pay.type, SUI_TYPE) : paysSui;
-  const spendable = orderSpendable(side, balance, reservesGas ? keeperSui(mode === "dca" ? trades : 1) : null);
-  const problem = formProblem(mode, market, { limitDraft, dcaDraft }, { balance, spendable, sui, swapping, pay });
-  return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable, limitDraft, dcaDraft, problem, swapping, pay };
+  const reserve = reservesGas ? keeper : null;
+  const spendable = orderSpendable(side, balance, reserve);
+  const problem = formProblem(mode, market, { limitDraft, dcaDraft }, { balance, spendable, sui, swapping, pay, keeper });
+  return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable, reserve, keeper, limitDraft, dcaDraft, problem, swapping, pay };
 }
 
 const sideBalance = (side: OrderSide, balances: Balances) => (balances === null ? null : side === "buy" ? balances.quote : balances.meme);
@@ -123,19 +130,23 @@ const sideBalance = (side: OrderSide, balances: Balances) => (balances === null 
  * The one reason the form cannot go. While swapping, the quote amount is only known once the swap
  * lands: the order's own checks run without the dollar minimum, and the paid coin's balance after.
  */
-function formProblem(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: Readonly<{ balance: bigint | null; spendable: bigint | null; sui: bigint | null; swapping: boolean; pay: PayCoin }>): string | null {
+function formProblem(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: Readonly<{ balance: bigint | null; spendable: bigint | null; sui: bigint | null; swapping: boolean; pay: PayCoin; keeper: bigint }>): string | null {
   const { balance, sui, swapping } = funds;
   const checked = swapping ? { ...market, quoteUsd: null } : market;
   const orderBalance = swapping ? null : balance;
   const shape = mode === "limit" ? limitProblem(checked, drafts.limitDraft, orderBalance, sui) : dcaProblem(checked, drafts.dcaDraft, orderBalance, sui);
-  if (shape || !swapping || balance === null) return shape;
+  if (shape || !swapping) return shape;
+  // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
+  if (balance === null) return `Reading your ${funds.pay.symbol} balance…`;
   // A typed SUI amount keeps the gas back too, not only Max and the percentages.
-  return swapPayProblem(drafts.limitDraft.amount, balance, funds.spendable, funds.pay);
+  return swapPayProblem(drafts.limitDraft.amount, balance, funds.spendable, funds.pay)
+    ?? swapGasProblem(market, swapEstimate(drafts.limitDraft.amount, funds.pay, market), funds.keeper);
 }
 
 /** One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your orders. */
 function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, form: ReturnType<typeof useOrderForm>, onSwapped: () => void) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const freshBalance = useFreshPayBalance();
   const signers = useLaunchpadSigners();
   const toast = useToast();
   const refreshOrders = useRefreshOrders();
@@ -149,21 +160,36 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
     const fee = orderFee();
     let swapped: bigint | null = null;
     const paidAtoms = atoms(form.amount, form.pay.decimals);
-    // After a swap, a failed order leaves the quote coin in the wallet: say so where the toast stays until dismissed.
+    // After a swap, a failed order leaves the quote coin in the wallet: say so where the toast stays until
+    // dismissed. The ticket then pays with the quote coin and its amount is cleared, never read in that coin.
     const leftOver = () => {
       if (swapped === null) return;
       const held = `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}`;
       toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error" });
       onSwapped();
+      form.setAmount("");
     };
     try {
       if (form.swapping) {
+        // The balance on screen may be old: the swap is checked against the wallet as it is now.
+        const balance = await freshBalance(signer.address, form.pay.type);
+        const short = swapPayProblem(paidAtoms, balance, orderSpendable(side, balance, form.reserve), form.pay);
+        if (short) {
+          setPhase({ kind: "failed", message: `${short} Nothing was sent.` });
+          return;
+        }
         swapped = (await swapIntoQuote(signer, { payType: form.pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee })).received;
       }
-      const amount = swapped ?? form.limitDraft.amount;
+      // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
+      const amount = swapped === null ? form.limitDraft.amount : swappedOrderAmount(market, swapped, form.keeper);
+      if (amount <= 0n) {
+        setPhase({ kind: "failed", message: swapGasProblem(market, swapped, form.keeper) ?? "The swap brought too little to place the order." });
+        leftOver();
+        return;
+      }
       const placed = mode === "limit"
         ? await placeOrder(signer, { kind: "limit", request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) })
-        : await placeOrder(signer, { kind: "dca", request: dcaRequest(market, { ...form.dcaDraft, amount: swapped ?? form.dcaDraft.amount }, signer.address, fee) });
+        : await placeOrder(signer, { kind: "dca", request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) });
       if (!placed.ok) {
         setPhase({ kind: "failed", message: "The order transaction failed on chain. Only the network fee was spent." });
         leftOver();
@@ -377,15 +403,25 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const own = legs(market, side).pay;
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   const wallet = useWalletCoins();
-  const routedDefault = useSettledPayDefault(side === "buy" ? defaultPayCoin(own.type, balances?.quote ?? null, wallet.status === "ready" ? wallet.coins : null) : undefined, editing);
-  const chosen = side === "buy" ? orderPayChoice(own.type, picked, routedDefault) : null;
-  const coin: PayCoin = chosen ? { type: normalizeStructTag(chosen.coinType), symbol: chosen.symbol, decimals: chosen.decimals, iconUrl: chosen.iconUrl } : own;
+  const address = useActiveWallet().wallet?.address ?? "";
+  // Short means no order at all can be placed from it: SUI keeps one order's keeper gas and the network fee.
+  const ownSpendable = orderSpendable("buy", balances?.quote ?? null, sameCoin(own.type, SUI_TYPE) ? keeperSui(1) : null);
+  const routedDefault = useSettledPayDefault(side === "buy" ? defaultPayCoin(own.type, ownSpendable, wallet.status === "ready" ? wallet.coins : null) : undefined, editing, address);
+  const chosen = side === "buy" ? orderPayChoice(own.type, picked, routedDefault.coin) : null;
+  const coin: PayCoin = chosen ? { type: normalizeStructTag(chosen.coinType), symbol: chosen.symbol, decimals: chosen.decimals, iconUrl: chosen.iconUrl, price: chosen.price } : own;
   const balance = usePayBalance(coin, side === "buy");
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
   return { coin, balance, picker, reset: () => setPicked(payView(own)) };
 }
 
+
+/** Reads a coin's balance as the wallet holds it now, for the check right before a swap. */
+function useFreshPayBalance() {
+  const queries = useAppQueryClient();
+  const { getAccessToken } = useSocialViewer();
+  return (address: string, coinType: string) => walletCoinBalanceReader(queries, getAccessToken ?? (async () => null)).read(address, coinType);
+}
 
 /** The wallet’s balance of the coin a buy pays with; null while read, or for a sell. */
 function usePayBalance(coin: PayCoin, enabled: boolean): bigint | null {

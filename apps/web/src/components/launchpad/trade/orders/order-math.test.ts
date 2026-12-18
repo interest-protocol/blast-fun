@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapPayProblem, type OrderMarket } from "./order-math.ts";
+import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapEstimate, swapGasProblem, swappedOrderAmount, swapPayProblem, type OrderMarket } from "./order-math.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { routedPaidText } from "#web/components/social/coins/pay-route.ts";
+import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
 
 // A coin at $13.7K: 0.0000005 SUI per token, SUI at $0.56.
 const market: OrderMarket = {
@@ -85,7 +85,7 @@ test("a typed SUI amount swapped into the quote coin keeps the keeper's gas and 
   assert.equal(orderSpendable("buy", 10_000_000n, keeper), 0n);
   const pay = { symbol: "SUI", decimals: 9 };
   assert.equal(swapPayProblem(spendable, balance, spendable, pay), null);
-  assert.equal(swapPayProblem(balance, balance, spendable, pay), "Not enough SUI: up to 4.95\u00a0SUI can go, 0.05\u00a0SUI stays for gas.");
+  assert.equal(swapPayProblem(balance, balance, spendable, pay), "Not enough SUI: up to 4.95\u00a0SUI can pay, 0.05\u00a0SUI stays for gas.");
   assert.equal(swapPayProblem(11n, 10n, null, { symbol: "DEEP", decimals: 6 }), "Not enough DEEP for this amount.");
 });
 
@@ -104,4 +104,21 @@ test("a placed order's toast states the swap that funded it", () => {
   assert.equal(placedSub({ symbol: "SUI", decimals: 9 }, 25n * SUI, 50_120_000n, usdcMarket), `Paid ${paid}. It shows under Your orders.`);
   assert.match(paid, /SUI → 50\.12\u00a0USDC$/);
   assert.equal(placedSub({ symbol: "USDC", decimals: 6 }, 50_000_000n, null, usdcMarket), "It shows under Your orders.");
+});
+
+test("a swap into SUI places what is left after the keeper's gas and the network fee, and is refused first when that is nothing", () => {
+  const keeper = 20_000_000n;
+  assert.equal(swappedOrderAmount(market, SUI, keeper), SUI - keeper - 30_000_000n);
+  assert.equal(swappedOrderAmount(market, 40_000_000n, keeper), 0n);
+  const usdcQuote = { ...market, quoteType: "0x" + "c".repeat(64) + "::usdc::USDC", quoteSymbol: "USDC", quoteDecimals: 6, quoteUsd: 1 };
+  assert.equal(swappedOrderAmount(usdcQuote, 5_000_000n, keeper), 5_000_000n, "another quote coin keeps all of it");
+  // 0.02 USDC at $1 buys about 0.0357 SUI at $0.56.
+  const estimate = swapEstimate(20_000n, { decimals: 6, price: 1 }, market);
+  assert.equal(estimate, 35_714_285n);
+  const sui = (atoms: bigint) => amountWithSymbol(atoms, 9, "SUI");
+  assert.equal(swapGasProblem(market, estimate, keeper), `The swap brings about ${sui(35_714_285n)}, and the order keeps ${sui(50_000_000n)} for gas (${sui(keeper)} keeper, ${sui(30_000_000n)} network fee). Pay more.`);
+  assert.equal(swapGasProblem(market, swapEstimate(10_000_000n, { decimals: 6, price: 1 }, market), keeper), null);
+  assert.equal(swapGasProblem(market, null, keeper), null, "no prices: the order checks what arrived");
+  assert.equal(swapEstimate(10_000_000n, { decimals: 6, price: null }, market), null);
+  assert.equal(swapGasProblem(usdcQuote, 1n, keeper), null);
 });

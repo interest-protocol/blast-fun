@@ -40,8 +40,9 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   if (request.seq !== seen) {
     const { launchId, coin, amount, slippageBps, payKey } = request.buy;
     setSeen(request.seq);
-    // ⚡'s review of a buy only another coin can pay names that coin (`payKey`), with no amount.
-    setPrefill(amount || payKey ? { launchId, amount, slippageBps, payKey, seq: request.seq } : null);
+    // Every press starts Buy afresh: an amount (in the quote coin), ⚡'s review of a buy only another
+    // coin can pay (`payKey`, no amount), or neither, which drops an earlier pick and amount.
+    setPrefill({ launchId, amount, slippageBps, payKey, seq: request.seq });
     setCoins(current => ({ ...current, [launchId]: coin }));
     setShown(launchId);
     setOpen(true);

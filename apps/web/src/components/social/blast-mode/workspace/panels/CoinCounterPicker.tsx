@@ -9,38 +9,42 @@ import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import pickerStyles from "#web/components/social/coins/coins.module.css";
 import { TokenPicker } from "#web/components/social/coins/TokenPicker.tsx";
-import { PUBLIC_BASE_COINS, walletCoinViews, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { walletCoinViews, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
 import { ECOSYSTEM_COIN_VIEWS, tradableCoinView } from "#web/components/social/coins/swap-model.ts";
 import { useSwapPickerHoldings } from "#web/components/social/coins/use-wallet.ts";
-import { swapPayDefault } from "#web/components/social/coins/pay-default.ts";
+import { baseSwapCoin, swapPayDefault, useSettledPayDefault } from "#web/components/social/coins/pay-default.ts";
 import styles from "./CoinTrade.module.css";
 import { counterFacts, type Choice } from "./counter-facts";
 
 /**
  * The payment (buy) or receive (sell) coin, never the coin being traded. Until the person picks one, a buy pays
- * with the routing order's first wallet coin (SUI above its gas reserve, USDC, then the largest priced balance;
- * the first base coin until the wallet is read) and a sell receives the first base coin, so a USDC panel never
- * opens on a USDC-for-USDC pair (audit Buy/Sell).
+ * with the routing order's first wallet coin (SUI above its gas reserve, USDC, then the largest priced balance),
+ * decided once when the wallet listing first answers (`settle.read`) and kept, so a poll or a price move never
+ * swaps the coin under a typed amount; an amount already typed by then keeps USDC, the old default. Until then
+ * the buy is `pending` and cannot go. A sell receives the first base coin, so a USDC panel never opens on a
+ * USDC-for-USDC pair (audit Buy/Sell).
  */
-export function useCoinCounter(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string) {
+export function useCoinCounter(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string,settle:Readonly<{read:boolean;editing:boolean;identity:string}>) {
   const [choices,setChoices]=useState<Partial<Record<"buy"|"sell",Choice>>>({});
   const listCoins=useCallback(async(q:string|null,signal?:AbortSignal,cursor?:string|null)=>{
     const page=await fetchListedTradeCoins({q,cursor},signal);
     return {coins:page.coins.map(tradableCoinView),nextCursor:page.next_cursor};
   },[]);
-  const choice=choices[side] ?? {coin:counterDefault(side,wallet,coinType)};
-  return {choice,facts:counterFacts(choice,wallet),listCoins,
+  const base=baseSwapCoin(coinType);
+  const buyDefault=useSettledPayDefault(side === "buy" && settle.read ? counterDefault("buy",wallet,coinType) : undefined,settle.editing,settle.identity);
+  const choice=choices[side] ?? {coin:side === "buy" ? buyDefault.coin ?? base : base};
+  const pending=side === "buy" && choices.buy === undefined && !buyDefault.settled;
+  return {choice,pending,facts:counterFacts(choice,wallet),listCoins,
     pick:(coin:WalletCoinView)=>{
       const next={coin};
       setChoices(current=>({...current,[side]:next}));
     }};
 }
 
-/** The counter coin before a pick: see `useCoinCounter`. */
+/** The counter coin before a pick, as the wallet reads now (`useCoinCounter` settles it once). */
 export function counterDefault(side:"buy"|"sell",wallet:SocialWallet|null,coinType:string):WalletCoinView {
-  if(side === "buy") return swapPayDefault(walletCoinViews(wallet),coinType);
-  return PUBLIC_BASE_COINS.find(coin=>coin.coinType !== coinType) ?? PUBLIC_BASE_COINS[0]!;
+  return side === "buy" ? swapPayDefault(walletCoinViews(wallet),coinType) : baseSwapCoin(coinType);
 }
 
 export function CoinCounterPicker({active=true,side,counter,wallet,hidden,disabled,onChange}:Readonly<{

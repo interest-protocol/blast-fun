@@ -16,10 +16,10 @@ import { requestTradeQuote } from "#web/components/social/trades/trades-client.t
 import { tradeSide } from "#web/components/social/trade/trade-ticket.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
-import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
-import { defaultPayCoin, payKeyCoin, useSettledPayDefault } from "#web/components/social/coins/pay-default.ts";
-import { amountWithSymbol, sameCoinType, spendableAtoms } from "#web/components/social/coins/pay-route.ts";
-import { SUI_FEE_RESERVE_ATOMS } from "#web/components/social/coins/coin-model.ts";
+import { useWalletCoins, type WalletCoinsRead } from "#web/components/social/coins/use-wallet.ts";
+import { defaultPayCoin, payKeyCoin, reserveShortText, useSettledPayDefault } from "#web/components/social/coins/pay-default.ts";
+import { sameCoinType, spendableAtoms } from "#web/components/social/coins/pay-route.ts";
+import { coinTypeName } from "#web/components/social/coins/coin-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -50,15 +50,7 @@ export function useCurvePayment(
   const wallet = useCoinTradeWallet();
   const viewer = useSocialViewer();
   const accepted = curvePaymentCoin(curve, session.balances?.quote);
-  const [picked, setPicked] = useState<WalletCoinView | null>(null);
-  const walletCoins = useWalletCoins();
-  const coins = walletCoins.status === "ready" ? walletCoins.coins : null;
-  const prefilled = usePrefilledPayCoin(session, prefill, accepted, walletCoins.status === "loading" ? null : walletCoins.coins, setPicked);
-  const routedDefault = useSettledPayDefault(
-    accepted && connectedWallet(wallet) ? defaultPayCoin(accepted.coinType, session.balances?.quote ?? null, coins) : undefined,
-    state.input.amount.trim() !== "",
-  );
-  const selected = selectedCurvePayment(accepted, picked, routedDefault);
+  const { selected, setPicked, prefilled } = useCurvePayCoin(session, accepted, state.input.amount, prefill);
   const connected = connectedWallet(wallet);
   const routed = needsPaymentRoute(selected, accepted);
   const held = !["editing", "blocked", "failed", "rejected", "succeeded"].includes(
@@ -98,6 +90,7 @@ export function useCurvePayment(
       accepted,
       onPick: (coin) => {
         setPicked(coin);
+        prefilled.dismiss();
         session.controllers.buy.edit({
           ...state.input,
           amount: "",
@@ -105,7 +98,7 @@ export function useCurvePayment(
         });
       },
     }),
-    note: (
+    note: prefilled.notice ? <PrefillNotice {...prefilled.notice} /> : (
       <CurvePaymentNotice
         visible={payingByRoute}
         status={status}
@@ -126,11 +119,28 @@ export function useCurvePayment(
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
-    payBalance: payingByRoute ? payBalance : undefined,
+    // Max and the over-balance warning use what may pay: a routed SUI payment keeps its gas reserve.
+    payBalance: payingByRoute && selected ? railPayBalance(payBalance, selected.coinType) : undefined,
   };
 }
 
 const noop = () => undefined;
+
+/** The coin Buy pays with (`selectedCurvePayment`): the person's pick, Home's ⚡ coin, the settled routed default, or the quote coin. */
+function useCurvePayCoin(session: CurveTradeSession, accepted: WalletCoinView | null, amount: string, prefill: CurvePayPrefill | undefined) {
+  const wallet = useCoinTradeWallet();
+  const [picked, setPicked] = useState<WalletCoinView | null>(null);
+  // Keyed by Home's pay coin, so the read lists it even past the first page or under "hide small".
+  const walletCoins = useWalletCoins(prefill?.payKey ?? "");
+  const prefilled = usePrefilledPayCoin(session.controllers.buy, prefill, accepted, walletCoins, setPicked);
+  const decided = accepted && connectedWallet(wallet)
+    ? defaultPayCoin(accepted.coinType, quoteSpendable(accepted, session.balances?.quote), walletCoins.status === "ready" ? walletCoins.coins : null)
+    : undefined;
+  const routedDefault = useSettledPayDefault(decided, amount.trim() !== "", wallet?.identity ?? "");
+  return { selected: selectedCurvePayment(accepted, picked, routedDefault.coin), setPicked, prefilled };
+}
+
+const quoteSpendable = (accepted: WalletCoinView, balance: bigint | undefined) => (balance === undefined ? null : routableBalance(accepted.coinType, balance));
 
 export type BuyNotice = Readonly<{ status: PaymentStatus; quote: SocialTradeQuote | null }>;
 
@@ -178,36 +188,72 @@ export function prefilledPayment(prefill: CurvePayPrefill, coins: readonly Walle
   return coin ? { coin, amount: prefill.amount ?? "" } : null;
 }
 
+/** Home's pay coin is gone from the wallet: said with its figure, so the person knows why Buy is on another coin. */
+export function missingPayCoinText(payKey: string): string {
+  const name = payKey === "sui" ? "SUI" : payKey === "usdc" ? "USDC" : coinTypeName(payKey);
+  return `${name} is no longer in your wallet (0 ${name} held). Choose another coin to pay with.`;
+}
+
+type PrefillWalletRead = Pick<WalletCoinsRead, "status" | "coins" | "message" | "retry">;
+type BuyEditor = Pick<CurveTradeSession["controllers"]["buy"], "getState" | "edit">;
+export type PrefillNoticeContent = Readonly<{ text: string; retry?: () => void }>;
+
 /**
- * Home's ⚡ pay coin, picked as if by hand: the named wallet coin once the wallet's coins are read
- * (Buy's amount becomes the one given in it, or empty), else the curve's quote coin, whose amount
- * the rail enters itself. A coin the wallet no longer holds leaves Buy on the quote coin. `coins`
- * is null while the wallet is still being read.
+ * Home's ⚡ pay coin, picked as if by hand. A named wallet coin is picked once the wallet's coins are
+ * read and Buy's amount becomes the one given in it, or empty; a coin the wallet no longer holds is
+ * said with its figure, and a failed read with its error and Try again. Without a named coin, an
+ * amount given is in the curve's quote coin, so Buy pays with it (the rail enters that amount);
+ * with no amount either, the earlier pick is dropped (the quote coin, or the routed default when
+ * that is short) and the amount cleared. No amount is ever read in another coin than it was typed in.
  */
-function usePrefilledPayCoin(session: CurveTradeSession, prefill: CurvePayPrefill | undefined, accepted: WalletCoinView | null, coins: readonly WalletCoinView[] | null, pick: (coin: WalletCoinView) => void) {
+export function usePrefilledPayCoin(buy: BuyEditor, prefill: CurvePayPrefill | undefined, accepted: WalletCoinView | null, read: PrefillWalletRead, pick: (coin: WalletCoinView | null) => void) {
   const [seen, setSeen] = useState<number | null>(null);
   const [entered, setEntered] = useState<Readonly<{ amount: string; seq: number }> | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
   const waiting = prefill !== undefined && prefill.seq !== seen;
-  if (waiting && !prefill.payKey && accepted) {
-    // An amount in the quote coin: an earlier pick of another coin must not reinterpret it.
-    setSeen(prefill.seq);
-    pick(accepted);
-  } else if (waiting && prefill.payKey && coins !== null) {
-    const opened = prefilledPayment(prefill, coins);
-    setSeen(prefill.seq);
-    if (opened) {
-      pick(opened.coin);
-      setEntered({ amount: opened.amount, seq: prefill.seq });
-    }
+  const step = waiting ? prefillStep(prefill, accepted, read) : null;
+  if (step) {
+    setSeen(prefill!.seq);
+    setMissing(step.missing);
+    pick(step.pick);
+    if (step.amount !== undefined) setEntered({ amount: step.amount, seq: prefill!.seq });
   }
-  const buy = session.controllers.buy;
   useEffect(() => {
     if (!entered) return;
     const current = buy.getState();
     if (!["editing", "blocked", "rejected", "failed"].includes(current.phase)) return;
     buy.edit({ ...current.input, amount: entered.amount, payment: undefined });
   }, [buy, entered]);
-  return { pending: waiting };
+  const failed = waiting && Boolean(prefill?.payKey) && read.status === "error";
+  const notice: PrefillNoticeContent | null = failed
+    ? { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry }
+    : missing === null ? null : { text: missing };
+  return { pending: waiting, notice, dismiss: () => setMissing(null) };
+}
+
+/**
+ * What one new prefill does once it can be decided, or null while it waits (the curve or the
+ * wallet is still being read): the pick, the amount to enter (undefined: the rail enters it), and
+ * the missing-coin words.
+ */
+function prefillStep(prefill: CurvePayPrefill, accepted: WalletCoinView | null, read: PrefillWalletRead): Readonly<{ pick: WalletCoinView | null; amount?: string; missing: string | null }> | null {
+  if (!prefill.payKey) {
+    if (!accepted) return null;
+    return prefill.amount === undefined ? { pick: null, amount: "", missing: null } : { pick: accepted, missing: null };
+  }
+  if (read.status !== "ready" && read.status !== "none") return null;
+  const opened = read.status === "ready" ? prefilledPayment(prefill, read.coins) : null;
+  if (opened) return { pick: opened.coin, amount: opened.amount, missing: null };
+  return { pick: null, amount: "", missing: read.status === "none" ? null : missingPayCoinText(prefill.payKey) };
+}
+
+function PrefillNotice({ text, retry }: PrefillNoticeContent) {
+  return (
+    <p role="alert">
+      {text}{" "}
+      {retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : null}
+    </p>
+  );
 }
 
 function connectedWallet(wallet: ReturnType<typeof useCoinTradeWallet>) {
@@ -230,6 +276,11 @@ function curveRoutePayment(routed: boolean, snapshot: ReturnType<typeof useTrade
 /** What a routed payment may spend of the pay coin's balance: all of it, except SUI keeps its gas reserve. */
 export function routableBalance(coinType: string, atoms: bigint): bigint {
   return spendableAtoms({ coinType, atoms });
+}
+
+/** The pay coin's balance as the rail uses it for Max and the over-balance warning: what may pay, so SUI's reserve stays. */
+export function railPayBalance(balance: WalletCoinBalance, coinType: string): WalletCoinBalance {
+  return balance.status === "ready" ? { status: "ready", atoms: routableBalance(coinType, balance.atoms) } : balance;
 }
 
 /**
@@ -374,11 +425,10 @@ function PaymentNote({
   );
 }
 
-/** Why the pay coin falls short. SUI says what may go and what stays for gas, since the balance shown is more than that. */
+/** Why the pay coin falls short. SUI says what may pay and what stays for gas, since part of its balance never routes. */
 export function shortText(selected: Pick<WalletCoinView, "coinType" | "symbol" | "decimals">, balance: bigint | null): string {
   if (balance === null || !sameCoinType(selected.coinType, SUI_COIN_TYPE)) return `Not enough ${selected.symbol} for this payment.`;
-  const routable = amountWithSymbol(routableBalance(selected.coinType, balance), selected.decimals, selected.symbol);
-  return `Not enough ${selected.symbol} for this payment: up to ${routable} can pay, ${amountWithSymbol(SUI_FEE_RESERVE_ATOMS, selected.decimals, selected.symbol)} stays for gas.`;
+  return reserveShortText(selected, balance, routableBalance(selected.coinType, balance));
 }
 
 function curvePaymentCoin(
