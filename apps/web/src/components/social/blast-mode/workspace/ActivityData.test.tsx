@@ -194,12 +194,12 @@ test("Activity Add reuses canonical standalone and presale panels without naviga
     assert.equal(document.querySelectorAll("[data-workspace-event]").length, 2);
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full quote amount: 9007199254.740993123 SUI (9007199254740993123 atoms)"]',
+        '[aria-label="Copy full quote amount: 9007199254.740993123 SUI (9007199254740993123 atoms)"]',
       ),
     );
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full SOLO amount: 1.234567891 SOLO (1234567891 atoms)"]',
+        '[aria-label="Copy full SOLO amount: 1.234567891 SOLO (1234567891 atoms)"]',
       ),
     );
     // Unpriced at the event: the row states the quote amount, never an invented dollar figure.

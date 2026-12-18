@@ -4,7 +4,7 @@ import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
@@ -31,9 +31,9 @@ export function PresaleAmount({
   if (!parsed) return <>Unavailable</>;
   const amount = `${groupedExact(parsed, decimals)} ${symbol}`;
   return (
-    <InspectValue label={label} value={amount}>
+    <CopyValue label={label} value={amount}>
       {compact ? `${readableExact(parsed, decimals)} ${symbol}` : amount}
-    </InspectValue>
+    </CopyValue>
   );
 }
 export function PresaleReadProblem({

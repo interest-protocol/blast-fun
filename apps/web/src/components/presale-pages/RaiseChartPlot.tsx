@@ -11,7 +11,7 @@ import {
   elapsedTimeScale,
 } from "#web/components/charts/tradingview-model.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -163,7 +163,7 @@ export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
   showThesis: boolean;
 }>) {
   return (
-    <InspectValue
+    <CopyValue
       label="funding commitment"
       value={markText(mark, hidden)}
     >
@@ -179,6 +179,6 @@ export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
       {mark.why && showThesis ? (
         <span className={styles.thesis} aria-hidden="true" />
       ) : null}
-    </InspectValue>
+    </CopyValue>
   );
 }

@@ -9,7 +9,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -70,7 +70,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</InspectValue>}
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <CopyValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Copy the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</CopyValue>}
     <small className="coinNamed">
       {symbol && !tickerOnly ? <span className={clsx("ticker", styles.secondaryCoinSymbol)}>${symbol}</span> : null}
       {mark}
@@ -208,7 +208,7 @@ function HeadlineChange({ cap, change, reserve }: Readonly<{
 /** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
 function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
   if (!cap) return priceLabel;
-  return cap.explain ? <InspectValue label="Market cap" value={cap.explain}>Market cap</InspectValue> : "Market cap";
+  return cap.explain ? <abbr title={cap.explain}>Market cap</abbr> : "Market cap";
 }
 
 function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
@@ -237,7 +237,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
 
 export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
-  const name = label === "Top 10" ? <InspectValue label="Top 10 concentration" value="Share of supply held by the ten largest holders">{label}</InspectValue> : label;
+  const name = label === "Top 10" ? <abbr title="Share of supply held by the ten largest holders">{label}</abbr> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;

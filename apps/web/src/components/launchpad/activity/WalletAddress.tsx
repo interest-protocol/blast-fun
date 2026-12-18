@@ -5,19 +5,18 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useLaunchWallet } from "./wallet-trades";
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "./wallet-labels";
 import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
 import styles from "./Activity.module.css";
 
-export function WalletAddress({ address, row, label, children, onInspect, copyName }: Readonly<{
+export function WalletAddress({ address, row, label, children, copyName }: Readonly<{
   copyName?: string;
   address: string;
   row?: ActivityRow;
   label: string;
   children?: ReactNode;
-  onInspect?: (open: boolean) => void;
 }>) {
   const deployer = useLaunchWallet();
   const labels: readonly WalletLabel[] = row ? tradeWalletLabels(row, deployer) : address === deployer ? ["deployer"] : [];
@@ -31,8 +30,8 @@ export function WalletAddress({ address, row, label, children, onInspect, copyNa
       <KitPopoverNote label="Trade labels">{tags.map(tag => <div key={tag.name}><strong>{tag.name}</strong> · {tag.detail}</div>)}</KitPopoverNote>
     </KitPopover>}
   </span>;
-  return <InspectValue value={address} label={label} description={description} onOpenChange={onInspect}>
+  return <CopyValue value={address} label={label} description={description}>
     <span className={styles.walletLabel}>{children ?? shortAddress(address)}</span>
     {badges}
-  </InspectValue>;
+  </CopyValue>;
 }

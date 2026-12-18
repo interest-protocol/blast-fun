@@ -153,10 +153,10 @@
 /* Read unpriced volume in its own coin, one amount per line. */
 :global([data-blast-ui]) .sale-volume-amount { display: block; font-style: normal; }
 /* An inspectable figure sits on the same baseline as a plain one (Holders): the trigger's vertical padding is dropped inside a tile. */
-:global([data-blast-ui]) .mtiles b [data-inspect-value] { position: relative; padding-block: 0; }
+:global([data-blast-ui]) .mtiles b [data-copy-value] { position: relative; padding-block: 0; }
 /* On touch, each inspectable figure keeps a target at least 44px tall, as the switches do. */
 @media (pointer: coarse) {
-  :global([data-blast-ui]) .mtiles b [data-inspect-value]::after { content: ""; position: absolute; inset: min(-8px, calc((100% - 44px) / 2)) -2px; }
+  :global([data-blast-ui]) .mtiles b [data-copy-value]::after { content: ""; position: absolute; inset: min(-8px, calc((100% - 44px) / 2)) -2px; }
 }
 :global([data-blast-ui]) .bs { display: block; height: 0.5rem; margin: 0.5rem 0px 0.25rem; border-radius: var(--r-button); background: var(--hair-2); overflow: hidden; }
 :global([data-blast-ui]) .bs i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }

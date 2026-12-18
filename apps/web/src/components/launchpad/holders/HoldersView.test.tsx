@@ -135,5 +135,5 @@ test("only the launch wallet carries the deployer icon among holders", () => {
     <HoldersView state={complete} symbol="FROGGY" decimals={6} pending={null} onRefresh={() => {}} onMore={() => {}} onShowNewer={() => {}} />
   </WalletTradesProvider>);
   assert.equal(html.match(/data-wallet-label="deployer"/g)?.length, 1);
-  assert.ok(html.includes(`Inspect full holder address: ${COIN_FIXTURE.creator}. Dev.`));
+  assert.ok(html.includes(`Copy full holder address: ${COIN_FIXTURE.creator}. Dev.`));
 });

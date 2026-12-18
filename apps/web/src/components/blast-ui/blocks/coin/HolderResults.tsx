@@ -3,7 +3,7 @@ import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { atomsGrouped, HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
-import { InspectValue } from "../../InspectValue.tsx";
+import { CopyValue } from "../../kit/CopyValue.tsx";
 import { compactBalance, holderShare } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
@@ -25,9 +25,9 @@ function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
     <div><strong>Dev holding</strong>
       <CopyAddress inline name={shortAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
     </div>
-    <div>{amountsHidden ? HIDDEN_AMOUNT : <InspectValue label="Dev balance" value={amount} openOnHover>
+    <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="Dev balance" value={amount}>
       {compactBalance(amount)}
-    </InspectValue>}
+    </CopyValue>}
       <span>{dev.symbol}</span>
       {dev.share !== null && <strong>{holderShare({ share_bps: dev.share })}</strong>}
     </div>
