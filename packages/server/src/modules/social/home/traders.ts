@@ -6,6 +6,8 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 
 import { readWalletHoldingsBatch, walletHoldingValue, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
@@ -21,10 +23,56 @@ import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledge
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard } from "@blast/server/modules/social/home/pro-traders.ts";
 
-/** Global public PnL since launch; the activity window only scopes each visible row's details. */
+/**
+ * Public PnL since launch, ranked among the accounts active in the window
+ * (`HOME_TRADER_CANDIDATES_DEFAULT`); the window also scopes each visible row's details.
+ */
 
-/** The traders read's context: the page's, plus the profile's ledger (the primary) and wallet lister. */
-export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: TraderLedger }>;
+/**
+ * The traders read's context: the page's, plus the profile's ledger (the
+ * primary) and wallet lister, and how many candidates it prices
+ * (`BLAST_HOME_TRADER_CANDIDATES`, else `HOME_TRADER_CANDIDATES_DEFAULT`).
+ */
+export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: TraderLedger; candidates?: number }>;
+
+/**
+ * The leaderboard's candidates are the named public accounts that traded or
+ * committed in the requested window (the kinds Home counts, tiny trades
+ * left out), the most recently active first, at most this many. Every
+ * candidate's portfolio is priced (wallets, holdings and PnL ledger), so the
+ * cap bounds that work per window however many accounts are public: since
+ * 0211 every live account is, and pricing all of them on each cache miss
+ * would read thousands of ledgers.
+ */
+export const HOME_TRADER_CANDIDATES_DEFAULT = 100;
+
+/**
+ * `$1`/`$2` the window `(from, to]`, `$3` the kinds, `$4` the cap. The
+ * window's own activity rows (blast-infra's `(timestamp_ms DESC)` index, as
+ * every Home read scans them), their wallets named by the naming rule, then
+ * the accounts a trader row can show (public portfolio, sharing, a callsign).
+ */
+function traderCandidatesSql(): string {
+  const sql = `WITH recent AS (
+      SELECT act.actor, max(act.timestamp_ms) AS latest_ms
+      FROM chain_read_v1.activity act
+      WHERE act.timestamp_ms > $1::bigint AND act.timestamp_ms <= $2::bigint
+        AND act.kind = ANY($3::text[]) AND NOT ${tinyTradeSql("act")}
+      GROUP BY act.actor
+    ), named AS (${namedWalletsOfSql("ARRAY(SELECT r.actor FROM recent r)")})
+    SELECT a.account_id::text AS account_id
+    FROM recent r
+    JOIN named n ON n.address = r.actor AND n.named_from_ms <= r.latest_ms
+    JOIN social_accounts a ON a.account_id = n.account_id
+    JOIN social_account_identities i ON i.account_id = a.account_id
+    WHERE a.portfolio_public AND a.privacy = 'public' AND a.sharing_since IS NOT NULL AND i.callsign IS NOT NULL
+    GROUP BY a.account_id
+    ORDER BY max(r.latest_ms) DESC, a.account_id
+    LIMIT $4::int`;
+  return `SELECT trader_candidates.* FROM (${sql}) AS trader_candidates`;
+}
+const TRADER_CANDIDATES_SQL = traderCandidatesSql();
+assertChainReadThroughViews(TRADER_CANDIDATES_SQL);
 
 type TraderRow = GroupedRow & Readonly<{ coins_total: number }>;
 /** The accounts that share a portfolio (opted in, not private). */
@@ -124,6 +172,8 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   const load = () => calculateTraderPortfolios(db, ledger, shared, nowMs);
   // Visibility is checked on the primary on EVERY request, before cache reuse.
   // Only financial calculations are reused; identities/ranks are read afresh.
+  // The set is the window's candidates (at most `HOME_TRADER_CANDIDATES_DEFAULT`, the most recently active), so it
+  // changes with trading, not with every signup, and one miss prices that many accounts at most.
   const values = ledger.cache ? await ledger.cache.read(JSON.stringify([...shared].sort()), load) : await load();
   for (const id of shared) answer.set(id, values.get(id)!);
   return answer;
@@ -209,15 +259,15 @@ export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & {
 
 export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
   const step = readSteps("home_traders", { window });
-  const [bounds, asOf, accounts] = await Promise.all([
+  const [bounds, asOf] = await Promise.all([
     step("bounds", () => readHomeBounds(db, context.nowMs)),
     step("as_of", () => readAsOf(db)),
-    step("accounts", () => context.portfolios.db.read<{ account_id: string }>(`SELECT a.account_id::text AS account_id
-      FROM social_accounts a JOIN social_account_identities i USING (account_id)
-      WHERE a.portfolio_public AND a.privacy = 'public' AND a.sharing_since IS NOT NULL AND i.callsign IS NOT NULL
-      ORDER BY a.account_id`)),
   ]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
+  const span = homeSpan(window, bounds);
+  // The replica's candidates; the primary still decides who shares a portfolio right now (`readTraderPortfolios`).
+  const accounts = await step("accounts", () => db.read<{ account_id: string }>(TRADER_CANDIDATES_SQL,
+    [span.fromMs, span.toMs, [...visibleKinds(context.hiddenKinds)], context.candidates ?? HOME_TRADER_CANDIDATES_DEFAULT]));
   const accountIds = accounts.rows.map((row) => row.account_id);
   const [people, portfolios] = await Promise.all([
     step("people", () => readPeople(context.portfolios.db, accountIds)),
@@ -255,7 +305,6 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
   const selected = matches.slice((page - 1) * query.limit, page * query.limit);
   if (selected.length === 0) return { ...metadata, traders: [] };
 
-  const span = homeSpan(window, bounds);
   const request = { span, bounds, kinds: visibleKinds(context.hiddenKinds), sales: { kind: "all" } as const, actors: { kind: "everyone" } as const };
   const selectedIds = selected.map((trader) => accountByKey.get(trader.key)!);
   const grouped = new Params();
