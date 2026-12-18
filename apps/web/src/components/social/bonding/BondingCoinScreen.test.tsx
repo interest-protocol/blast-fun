@@ -18,6 +18,7 @@ import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
+import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string) {
   return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
@@ -41,9 +42,10 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
   assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c");
-  assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Description/);
+  assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Link.*Description/);
   assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
   const header = doc.querySelector("[data-coin-chart-header]")!;
+  assert.ok(header.querySelector('button[aria-label="Copy short coin link"]'));
   assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
   assert.ok(header.querySelector("time[datetime]"));
   assert.ok(header.querySelector('button[aria-label="Read token description"]'));
@@ -52,6 +54,27 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+});
+
+test("Copy short coin link writes the base58 launch link, which opens the same launch", async (t) => {
+  const { document, window } = installTestDom();
+  const { createRoot } = await import("react-dom/client");
+  const page = coinScreenFixture();
+  const copies: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText: async (text: string) => { copies.push(text); } }, configurable: true });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(coinScreen(page)));
+  const button = container.querySelector<HTMLButtonElement>('[data-coin-chart-header] button[aria-label="Copy short coin link"]');
+  assert.ok(button);
+  await act(async () => button.click());
+  assert.equal(copies.length, 1);
+  const link = copies[0]!;
+  assert.ok(link.length <= 100, link);
+  assert.deepEqual(parseCoinPageKey(new URL(link).pathname.slice("/coin/".length)), { kind: "launch-id", launchId: page.launchId });
+  assert.equal(button.getAttribute("aria-label"), "Copied");
 });
 
 test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {

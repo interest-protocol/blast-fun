@@ -29,6 +29,9 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { Button, ButtonLink, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { shortCoinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -554,6 +557,14 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
 
+/** Copies the launch's short link (base58 launch ID, about 67 characters): short enough for an X profile. */
+function ShortLinkCopy({ page }: Readonly<{ page: CoinPage }>) {
+  const path = page.confirmed ? shortCoinPagePath(page.launchId) : null;
+  if (!path) return null;
+  const link = new URL(path, SITE_ORIGIN).href;
+  return <CopyButton size="sm" label="Copy short coin link" onCopy={async () => { await navigator.clipboard.writeText(link); return true; }}><span className={styles.explorerLabel}>Link</span></CopyButton>;
+}
+
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
   const coinType = view.identity.coinType;
   const createdAt = view.curve?.launch.createdAtMs;
@@ -566,6 +577,7 @@ function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; 
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
     </span>
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
+    <ShortLinkCopy page={page} />
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
     {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel="Token details: creator, creation date and description"><InfoIcon /></InspectValue></span>}
   </>;
