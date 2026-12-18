@@ -131,6 +131,10 @@ export type LaunchPublishInput = Readonly<{
   progress(step: LaunchPublishStepKind): void;
   /** `detail` names both amounts of each swap the step made. */
   onConfirmed?(step: LaunchPublishStepKind, digest: string, detail?: string): void;
+  /** The draft as the server recorded its launch. */
+  recorded?(draft: LaunchDraftResponse): void;
+  /** The server answers `recovery`: a refunded publication comes back as an editable draft. */
+  refundsToDraft?: boolean;
 }>;
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
@@ -142,7 +146,32 @@ export const launchProgressKey = (draftId: string, creator: string) => `blast:la
  * digest, so a closed tab or a lost answer never sends a step twice.
  * Answers the launch id once the server recorded it.
  */
-export async function publishLaunch(input: LaunchPublishInput): Promise<string> {
+export function publishLaunch(input: LaunchPublishInput): Promise<string> {
+  return publishSteps(input).catch((error: unknown) => {
+    if (error instanceof LaunchAlreadyCreated) return recordConfirmedLaunch(input, error.launchId);
+    throw error;
+  });
+}
+
+/**
+ * The server found this draft's launch on chain, from bytes an earlier
+ * approval signed (`draft_published` with `published_launch_id`). Nothing
+ * more is signed: the launch is recorded as it is.
+ */
+class LaunchAlreadyCreated extends Error {
+  readonly launchId: string;
+  constructor(launchId: string) {
+    super("This launch already exists.");
+    this.launchId = launchId;
+  }
+}
+
+function alreadyCreated(code: string, error: Readonly<Record<string, unknown>>): string | null {
+  const launchId = error.published_launch_id;
+  return code === "draft_published" && typeof launchId === "string" && SUI_OBJECT_ID_PATTERN.test(launchId) ? launchId : null;
+}
+
+async function publishSteps(input: LaunchPublishInput): Promise<string> {
   const checkpoint = loadProgress(input);
   const run: Run = { plans: {} };
   const { coin, launchpad } = input.postQuantum
@@ -185,6 +214,8 @@ async function createLaunch(input: LaunchPublishInput, checkpoint: Checkpoint, r
     const created = await confirmStep(input, checkpoint, run, "create_launch", coin);
     return readLaunchCreation(created, launchpad).launch.objectId;
   } catch (error) {
+    // The server already recorded which launch this draft became: nothing else is probed.
+    if (error instanceof LaunchAlreadyCreated) throw error;
     if (error instanceof SupersededLanded) return error.launchId;
     if (input.api.signal?.aborted || !checkpoint.superseded?.length) throw error;
     // A no in the wallet right after this press read the replaced launches: nothing new to find.
@@ -247,7 +278,7 @@ export async function registeredOrSigned(
   }
 }
 
-type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
 
 /** A saved plan alone cannot prove the wallet paid for a step. */
 export async function launchReceipt(
@@ -300,6 +331,10 @@ export async function recordConfirmedLaunch(input: RecoveryInput, launchId: stri
   if (recorded.status !== "ok") {
     throw new PublicError("Your coin is trading. Its cover and links couldn’t save yet; retry to finish without launching again.", recorded);
   }
+  if (recorded.body.published_launch_id !== launchId) {
+    throw new PublicError("This draft is recorded as another launch. Reload to see it.", { code: "draft_published" });
+  }
+  input.recorded?.(recorded.body);
   try {
     input.storage.removeItem(launchProgressKey(input.draftId, input.creator));
   } catch {
@@ -341,7 +376,10 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
   }
   if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
   if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
-  if ("refunded" in response.body) throw new PublicError("Publishing failed. Your publishing fee was refunded. Start a new draft.");
+  if ("refunded" in response.body) {
+    // A server that answers `recovery` unwinds a refunded publication, so the draft is editable again.
+    throw new PublicError(`Publishing failed. Your publishing fee was refunded. ${input.refundsToDraft ? "You can edit and launch again." : "Start a new draft."}`);
+  }
   return response.body;
 }
 
@@ -577,8 +615,13 @@ function withRouteFigures(run: Run, step: LaunchPublishStepKind, plan: LaunchPay
 async function alreadyBuiltLanded(input: LaunchPublishInput, step: LaunchPublishStepKind, request: (quoted: null) => ReturnType<typeof requestLaunchStep>): Promise<Saved | null> {
   input.api.signal?.throwIfAborted();
   const unquoted = await request(null);
+  const launchId = unquoted.status === "refused" ? alreadyCreated(unquoted.code, unquoted.error) : null;
+  if (launchId) throw new LaunchAlreadyCreated(launchId);
   if (unquoted.status !== "ok") return null;
-  const built = await preparedStep(input, step, unquoted).catch(() => null);
+  const built = await preparedStep(input, step, unquoted).catch((error: unknown) => {
+    if (error instanceof LaunchAlreadyCreated) throw error;
+    return null;
+  });
   if (!built) return null;
   const landed = await findTransaction(input.client, built.digest);
   return landed?.$kind === "Transaction" ? built : null;
@@ -602,6 +645,8 @@ async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKi
       return parsed.data;
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
+      const launchId = alreadyCreated(code, error);
+      if (launchId) throw new LaunchAlreadyCreated(launchId);
       // The refusal's reason (a sponsor's `gas_cap_exceeded`, say) rides on the code line.
       throw new PublicError(refusalMessage(code, error), { code, requestId, reason: (code === "dry_run_failed" ? dryRunReason(error) : undefined) ?? error.reason });
     })

@@ -39,6 +39,7 @@ import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
+import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
@@ -514,6 +515,7 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
   const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
   return (
     <div className={styles.finish}>
+      <LaunchRefundNotice state={state} />
       <PaymentSummary state={state} payment={payment} />
       {message && <PaymentStatus id={id + "-payment"} message={message} payment={payment} fund={fund} />}
       <KitButton
