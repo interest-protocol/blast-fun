@@ -61,6 +61,7 @@ Give the amount the actual space left beside its coin and keep the native input 
 | --- | --- | --- |
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
+| `shell-more-current` | More holds Vesting and Airdrop, current on a tool page | desktop |
 
 ### AudioMenu
 
