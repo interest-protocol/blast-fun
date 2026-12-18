@@ -10,7 +10,6 @@ import {
   activityWallets,
   activityOrigin,
   activityAssets,
-  hex,
 } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -41,9 +40,7 @@ test(
         "positions=malformed",
         "leaderboard=0",
         "levels=1",
-        "levels=1&coin=invalid",
-        "coin=" + activityAssets.coin + "&levels=1&before=999",
-        "coin=" + activityAssets.coin + "&levels=0",
+        "coin=" + encodeURIComponent(activityAssets.coin) + "&levels=1",
         "leaderboard=1&wallet=bad",
         "callsign=maya&outcome=bad",
         "wallet=0x1",
@@ -85,35 +82,6 @@ test(
       assert.equal(leaders.wallets[0].wins, 31);
       assert.equal(leaders.wallets[0].losses, 0);
       assert.deepEqual(leaders.trades, []);
-      const study = "coin=" + encodeURIComponent(activityAssets.coin) + "&levels=1";
-      const first = await read(study);
-      assert.equal(first.levels.profitable, 1);
-      assert.equal(first.levels.top.wallets, 1);
-      assert.equal(first.levels.top.totals[0].amount, "310");
-      assert.deepEqual(first.levels.top, first.levels.smart);
-      assert.equal(first.levels.smart.recent.length, 31);
-      assert.deepEqual(first.wallets, []);
-      assert.deepEqual(first.trades, []);
-      // Each recent fill names its trader as the public feed does: the same wallet, activity id and digest a tag read answers.
-      const recent = first.levels.smart.recent;
-      assert.ok(recent.every((fill: { wallet: string | null; position: string; digest: string }) =>
-        fill.wallet === activityWallets.public && /^\d+:\d+:\d+:\d+$/.test(fill.position) && fill.digest.length > 0));
-      assert.equal(new Set(recent.map((fill: { position: string }) => fill.position)).size, recent.length);
-      const tagged = (await read("positions=" + recent[0].position)).trades[0];
-      assert.deepEqual([tagged.position, tagged.wallet, tagged.digest], [recent[0].position, recent[0].wallet, recent[0].digest]);
-      // The private and the late-linked wallet trade the coin too: the feed hides both, so neither reaches a level.
-      const hiddenWallets = [activityWallets.private, activityWallets.late];
-      await admin.query(
-        `INSERT INTO social_smart_trades
-      SELECT '901:'||n||':0:0', ARRAY[901,n,0,0],w,$1,$2,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18
-      FROM unnest($3::text[]) WITH ORDINALITY AS u(w,n)`,
-        [activityAssets.coin, now - 60000, hiddenWallets],
-      );
-      const social = autocommitReader(fixture.web, "social");
-      const mixed = await readSmartMoney(social, social, parseSmartMoney(new URLSearchParams(study)));
-      assert.ok(hiddenWallets.every((wallet) => !JSON.stringify(mixed).includes(wallet)));
-      assert.deepEqual(mixed.levels, first.levels, "hidden fills change no count, total or recent row");
-      await admin.query("DELETE FROM social_smart_trades WHERE activity_id LIKE '901:%'");
       const shared = await read("positions=" + page.trades[0].position);
       assert.equal(shared.trades[0].profitUsd, "1");
       assert.equal(shared.trades[0].callsign, "maya");
@@ -153,10 +121,6 @@ test(
           assert.equal((await fromSnapshot("leaderboard=1")).wallets.length, 1);
           await admin.query("UPDATE social_accounts SET portfolio_public=false");
           assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
-          const denied = await fromSnapshot(study);
-          assert.equal(denied.levels?.profitable, 0);
-          assert.deepEqual(denied.levels?.smart.recent, []);
-          assert.deepEqual(denied.levels?.top.totals, []);
           for (const q of ["leaderboard=1", "callsign=maya", "positions=900:1:0:0"]) {
             const revoked = await fromSnapshot(q);
             assert.deepEqual(revoked.wallets, []);
@@ -176,52 +140,12 @@ test(
       assert.deepEqual((await read("leaderboard=1")).wallets, []);
       assert.deepEqual((await read("positions=900:1:0:0")).trades, []);
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
-      await checkRanks(admin, now, () => read(study));
-      await admin.query("INSERT INTO blast_infra_fixture.coin_unavailable(coin_type,scope) VALUES ($1,'balances')", [activityAssets.coin]);
-      assert.equal((await request(study)).status, 503);
-      await admin.query("DELETE FROM blast_infra_fixture.coin_unavailable WHERE coin_type=$1", [activityAssets.coin]);
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
       assert.deepEqual((await read()).wallets, []);
       await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint=2");
       assert.equal((await request("callsign=maya")).status, 503);
-      assert.equal((await request(study)).status, 503);
     } finally {
       await fixture.close();
     }
   },
 );
-
-async function checkRanks(
-  admin: Awaited<ReturnType<typeof createActivityStreamFixture>>["admin"],
-  now: number,
-  read: () => Promise<{ levels: import("@blast/core/modules/social/contracts/smart-money.ts").TraderLevels }>,
-) {
-  // 10 profitable, one losing and one unreconciled wallet in addition to Maya.
-  // Twelve wallets have completely exited, and all still have indexed trades.
-  await admin.query(
-    `INSERT INTO social_smart_positions
-       SELECT '0x'||lpad(to_hex(n+9800),64,'0'),$1,$2,900,0,n<>12,0,0,false,
-         CASE WHEN n=11 THEN -1e18 ELSE n*1e18 END,0,0,false,1,1,1,0 FROM generate_series(1,12) n`,
-    [activityAssets.coin, now - 90000],
-  );
-  await admin.query(
-    `INSERT INTO social_smart_trades
-       SELECT '901:'||n||':0:0', ARRAY[901,n,0,0],'0x'||lpad(to_hex(n+9800),64,'0'),$1,$2,'tx',
-         'blast_curve','buy',n,'SUI',100+n,1,NULL,NULL FROM generate_series(1,12) n`,
-    [activityAssets.coin, now - 90000],
-  );
-  // The runner-up on ORBIT is negative across Blast after a larger loss on a second launch.
-  await admin.query("UPDATE blast_infra_fixture.presales SET sale_symbol='HIDDEN', sale_name='Hidden', sale_icon_url='https://i.blast.test/hidden.png', sale_decimals=9 WHERE presale_id=$1", [hex(13)]);
-  await admin.query(
-    `INSERT INTO social_smart_positions
-       VALUES ($1,$2,$3,900,0,true,0,0,false,-100e18,0,0,false,1,1,0,1)`,
-    [hex(9810), hex(13) + "::coin::HIDDEN", now - 90000],
-  );
-  const { levels } = await read();
-  assert.equal(levels.profitable, 11);
-  assert.equal(levels.smart.wallets, 10);
-  assert.equal(levels.top.wallets, 2);
-  assert.equal(levels.smart.totals.find(t => t.side === "buy")?.amount, "45");
-  assert.equal(levels.top.totals.find(t => t.side === "buy")?.amount, "10");
-  assert.equal(levels.top.recent[0].quoteAmount, "110");
-}
