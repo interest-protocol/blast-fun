@@ -22,7 +22,7 @@ import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
-import { ListedTheses, useListedTheses } from "./ListedTheses.tsx";
+import { ListedTheses, useListedTheses, usePrivateReads } from "./ListedTheses.tsx";
 import { holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import styles from "./ListedTheses.module.css";
@@ -77,8 +77,8 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
   const [slow, setSlow] = useState(false);
   const [holdersOnly, setHoldersOnly] = useState(false);
-  const onRead = (theses: readonly CoinThesis[]) => setPosted((current) => withPrivate(current, theses));
-  const read = useListedTheses(coinType, { onRead });
+  const read = useListedTheses(coinType);
+  const known = usePrivateReads(coinType);
   const holders = useHolderTheses(coinType);
   const waiting = !read.data;
   // A recheck clears the read's own error and count, so an answer since this visit began counts too.
@@ -98,10 +98,12 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
   // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
   const pending = unserved(posted, served);
   if (pending.length < posted.length) setPosted(pending);
-  const rows = withPosted(served, pending);
+  // Any read that has a post is newer than the answer to posting it.
+  const own = withPrivate(pending, null, known);
+  const rows = withPosted(served, own);
   return <>
     <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => setPosted((current) => [thesis, ...current])} />
-    {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={pending} read={read} onRead={onRead} /> : null}
+    {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={own} read={read} /> : null}
     <HolderThesesView coinType={coinType} read={holders} after={rows.length > 0} empty="No theses yet" />
   </>;
 }

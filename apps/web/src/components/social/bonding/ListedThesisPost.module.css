@@ -12,6 +12,10 @@
 .hint { display: flex; justify-content: space-between; gap: 0.75rem; min-height: 1.25rem; margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
 .hint b { color: var(--ink); font-weight: 600; }
 .hint[data-problem] > :first-child { color: var(--down); }
+/* A failure takes the disclosure's one line, code included; a long reference is cut rather than wrapped. */
+.disclosure { display: block; }
+.disclosure[data-problem] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-blast-ui] .disclosure :global(.err-code) { display: inline; margin: 0; }
 .counter { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .note { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
 

@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, THESES_NOW, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -203,20 +203,28 @@ for (const [code, copy] of POST_REFUSALS) {
     await write(container, "Adding here.");
     await waitFor(() => text(container.querySelector("form")).includes(copy), "the reason");
     assert.equal(container.querySelector("textarea")!.value, "Adding here.");
-    // One sentence and the counter: a code line, or a sentence past 40 characters, would grow the box at 360px.
-    assert.equal(text(container.querySelector("form p > span")), copy);
-    assert.equal(text(container.querySelector("form p:last-of-type")), DISCLOSURE, "the line under it stays");
+    // The reason takes the disclosure's line: Post is still there to press, so what it will carry stays in view.
+    assert.deepEqual([...container.querySelectorAll("form p")].map(text), ["Posting as Held 1.2%·$4.3K12/280", copy]);
+    assert.equal(button(container, "Post")!.disabled, false);
     assert.equal(container.querySelector(".err-code"), null);
     assert.ok(copy.length <= 40);
   });
 }
 
-test("an unexpected refusal still shows its code", async (t) => {
-  const { container } = await tab(t, { ...holding(), post: refused("blocked_term") }, { signedIn: true });
-  await write(container, "Adding here.");
-  await waitFor(() => container.querySelector(".err-code"), "the code");
-  assert.match(text(container.querySelector("form")), /a word that is not allowed.*Code: blocked_term/);
-});
+for (const [name, reply, copy] of [
+  ["an unexpected refusal", refused("service_unavailable", 503), "Couldn’t post. Try again. Code: service_unavailable."],
+  ["an unreadable answer", { status: 503, body: null }, "Couldn’t post. Try again. Code: invalid_response."],
+] as const) {
+  test(`${name} shows its code on the same line, and goes with the next keystroke`, async (t) => {
+    const { container } = await tab(t, { ...holding(), eligibility: { body: thesisEligibility("holds", PRIVATE_STAMP) }, post: reply }, { signedIn: true });
+    await write(container, "Adding here.");
+    await waitFor(() => container.querySelector(".err-code"), "the code");
+    const lines = () => [...container.querySelectorAll("form p")].map(text);
+    assert.deepEqual(lines(), ["Your position stays private.12/280", copy]);
+    await act(async () => { const field = container.querySelector("textarea")!; setInputValue(field, "Adding here"); field.dispatchEvent(testEvent("input")); });
+    assert.deepEqual(lines(), ["Your position stays private.11/280", DISCLOSURE]);
+  });
+}
 
 for (const [code, reason, copy] of [["not_eligible", "not_found_trade", /We couldn’t find a trade/], ["position_syncing", "syncing", /still syncing/]] as const) {
   test(`${code} swaps the box for what stops them, and the draft comes back with it`, async (t) => {
@@ -318,6 +326,50 @@ test("an author's own list that says private also corrects the row above it", as
   assert.match(stampsIn(container)[1]!, /0\.9%/, "the older one is still shared");
 });
 
+/** The two reads of MIKA, each answered when told to, at its own time. */
+async function race(t: TestContext) {
+  const routes: Routes = { theses: { body: pageAt(T, MIKA) }, author: { body: pageAt(T, MIKA, MIKA_OLDER) } };
+  const { container, client } = await tab(t, routes);
+  await settled(container);
+  await act(async () => button(container, "1 earlier")!.click());
+  await waitFor(() => stampsIn(container).length === 2, "the earlier row");
+  const read = async (which: "theses" | "author", ...page: Parameters<typeof pageAt>) => {
+    routes[which] = { body: pageAt(...page) };
+    const queryKey = which === "author" ? queryKeys.home.coinTheses(LISTED_COIN, "mika") : queryKeys.home.coinTheses(LISTED_COIN);
+    await act(async () => client.refetchQueries({ queryKey, exact: true }));
+  };
+  const row = (shown: RegExp, what: string) => waitFor(() => shown.test(stampsIn(container)[0]!), what);
+  return { read, row, stamps: () => stampsIn(container) };
+}
+const T = THESES_NOW;
+const pageAt = (at: number | null, ...theses: (typeof MIKA)[]) => ({ ...thesesPage(theses), as_of: at === null ? null : { checkpoint: 1, timestamp_ms: at, lag_ms: 0 } });
+
+for (const order of [["author", "theses"], ["theses", "author"]] as const) {
+  test(`an older page never shows figures a newer read hid: ${order.join(", then ")}`, async (t) => {
+    const { read, row, stamps } = await race(t);
+    for (const which of order) {
+      if (which === "author") await read("author", T + 20, hide(MIKA), hide(MIKA_OLDER));
+      else await read("theses", T + 10, MIKA);
+    }
+    await row(/Position private/, "the row");
+    assert.deepEqual(stamps(), [PRIVATE_LINE, PRIVATE_LINE]);
+    await read("theses", T + 30, MIKA);
+    await row(/1\.2%/, "the figures of a newer read");
+    assert.equal(stamps()[1], PRIVATE_LINE, "the older thesis waits for its own");
+  });
+}
+
+test("two reads with no time to compare stay private until the one that hid it says otherwise", async (t) => {
+  const { read, row, stamps } = await race(t);
+  await read("author", null, hide(MIKA), MIKA_OLDER);
+  await read("theses", T + 30, MIKA);
+  await row(/Position private/, "the row");
+  await read("theses", null, MIKA);
+  assert.equal(stamps()[0], PRIVATE_LINE);
+  await read("author", null, MIKA, MIKA_OLDER);
+  await row(/1\.2%/, "the figures");
+});
+
 test("a thesis read as private stays so when it moves under a newer one", async (t) => {
   const routes: Routes = { theses: { body: thesesPage([MIKA]) }, author: { body: thesesPage([MIKA, MIKA_OLDER]) } };
   const { container, client } = await tab(t, routes);
@@ -359,13 +411,18 @@ test("a posted thesis takes the page's stamp, and a page that drops it later doe
 test("a just-posted row clears too when its author's own list says private", async (t) => {
   const created = { ...MIKA, thesis_id: thesisRow(99, "mika").thesis_id, text: "Adding here.", created_at_ms: MIKA.created_at_ms + 60_000, earlier_count: undefined };
   const routes: Routes = { ...holding(), theses: { body: thesesPage([MIKA]) }, post: { status: 201, body: created }, author: { body: thesesPage([hide(created), hide(MIKA)]) } };
-  const { container } = await tab(t, routes, { signedIn: true });
+  const { container, client } = await tab(t, routes, { signedIn: true });
   await write(container, "Adding here.");
   const earlier = await waitFor(() => button(container, "2 earlier"), "the posted row");
   assert.match(stampsIn(container)[0]!, /1\.2%/);
   await act(async () => earlier.click());
   await waitFor(() => stampsIn(container).length === 2 && stampsIn(container).every((stamp) => stamp === PRIVATE_LINE), "every stamp private");
   assert.match(text(rowsOf(container)[0]), /Adding here/, "the list has yet to carry the post");
+  // An older list that carries the post with its figures lands last.
+  routes.theses = { body: pageAt(T - 10, { ...created, earlier_count: 1 }) };
+  await act(async () => client.refetchQueries({ queryKey: queryKeys.home.coinTheses(LISTED_COIN), exact: true }));
+  await waitFor(() => button(container, "1 earlier"), "the list's own row");
+  assert.equal(stampsIn(container)[0], PRIVATE_LINE);
 });
 
 test("a thesis posted as private shows no figures", async (t) => {

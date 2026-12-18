@@ -16,8 +16,9 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
-import { WHY_TEXT_MESSAGES, addWhyFailureMessage } from "#web/components/social/post/why-client.ts";
+import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -114,7 +115,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   const hint = useId();
   const disclosure = useId();
   const checked = text.trim() === "" ? null : validateWhy(text);
-  const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : failure;
+  const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : null;
 
   async function submit() {
     if (!checked?.ok || write.isPending) return;
@@ -128,7 +129,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className={styles.row}>
-        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
+        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
           disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={`Your thesis on $${symbol}`} resize="none" rows={1} value={text}
           onChange={(event) => { onText(event.target.value); setFailure(null); }}
           onKeyDown={(event) => {
@@ -140,10 +141,14 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
       </div>
       <div>
         <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
-          <span>{problem ? <DiagnosticText message={problem} /> : <PostingAs hidden={amountsHidden} position={position} />}</span>
+          <span>{problem ?? <PostingAs hidden={amountsHidden} position={position} />}</span>
           {text ? <Counter text={text} /> : null}
         </p>
-        <p className={styles.hint} id={disclosure}>{DISCLOSURE}</p>
+        {/* Post stays pressable after a failure, so what it will carry stays above it. */}
+        <p className={clsx(styles.hint, styles.disclosure)} data-problem={failure ? "" : undefined} id={disclosure}>
+          <span aria-live="polite">{failure ? <DiagnosticText message={failure} /> : null}</span>
+          {failure ? null : DISCLOSURE}
+        </p>
       </div>
     </form>
   );
@@ -181,16 +186,21 @@ function BoxSkeleton() {
   );
 }
 
-/** The refusals a viewer can meet here, each short enough for one line beside the counter on a 360px phone. */
+/** The refusals a viewer can meet here, each short enough for one line on a 360px phone. */
 const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
   ["position_syncing", "Your wallets are still syncing."],
   ["not_eligible", "Only holders and past traders can post."],
   ["thesis_limit", `You can post ${COIN_THESES_PER_ACCOUNT_DAY} theses a day here.`],
   ["coin_busy", "Too many theses. Try again soon."],
   ["not_found", "This coin no longer takes theses."],
+  ["blocked_term", "Your thesis has a word that isn’t allowed."],
+  ["rate_limited", "Too many requests. Try again later."],
+  ["unauthorized", "Sign in again to post."],
+  ...Object.entries(WHY_TEXT_MESSAGES),
 ]);
 
-/** The words for a refused or failed post: this route's own, then the ones every thesis shares, with their code. */
+/** The words for a refused or failed post; one nobody expected comes with its code, on the same line. */
 function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  return (result.status === "refused" ? POST_REFUSALS.get(result.code) : undefined) ?? addWhyFailureMessage(result);
+  const known = result.status === "refused" ? POST_REFUSALS.get(result.code) : undefined;
+  return known ?? diagnosticMessage(result.status === "refused" || result.httpStatus ? "Couldn’t post. Try again." : "Couldn’t connect. Try again.", result);
 }

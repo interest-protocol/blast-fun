@@ -96,17 +96,38 @@ export function unserved(posted: readonly CoinThesis[], theses: readonly CoinThe
   return posted.filter((thesis) => !theses.some((row) => row.author.callsign === thesis.author.callsign && row.created_at_ms >= thesis.created_at_ms));
 }
 
-/** `theses` with the ones a newer read answered as private made so, or the same array when there are none. */
-export function withPrivate(theses: readonly CoinThesis[], newer: readonly CoinThesis[]): readonly CoinThesis[] {
-  const hidden = new Map(newer.filter(({ stamp }) => stamp.position === "private").map((thesis) => [thesis.thesis_id, thesis.stamp]));
-  if (!theses.some(({ thesis_id: id, stamp }) => stamp.position === "shared" && hidden.has(id))) return theses;
-  return theses.map((thesis) => ({ ...thesis, ...(hidden.has(thesis.thesis_id) && { stamp: hidden.get(thesis.thesis_id)!, live: null }) }));
+/** When each read (the coin's list, or an author's own) last answered a thesis as private, by thesis; null when its page had no time. */
+export type PrivateReads = Readonly<Record<string, Readonly<Record<string, number | null>>>>;
+
+const timeOf = (page: CoinThesesPage) => page.as_of?.timestamp_ms ?? null;
+
+/** `known` after `read` answered `page`: its newest word on each thesis replaces its earlier one. */
+export function notePrivate(known: PrivateReads, read: string, page: CoinThesesPage): PrivateReads {
+  const at = timeOf(page);
+  const next = { ...known };
+  for (const { thesis_id: id, stamp } of page.theses) {
+    const { [read]: before = null, ...others } = known[id] ?? {};
+    // A cache can answer with an older page than this read already had.
+    if (before !== null && at !== null && before > at) continue;
+    if (stamp.position === "private") next[id] = { ...others, [read]: at };
+    else if (known[id]) next[id] = others;
+  }
+  return next;
 }
 
-/** The same for a cached read's pages. */
-export function pagesWithPrivate(pages: readonly CoinThesesPage[], newer: readonly CoinThesis[]): readonly CoinThesesPage[] {
-  const next = pages.map((page) => ({ page, theses: withPrivate(page.theses, newer) }));
-  return next.some(({ page, theses }) => theses !== page.theses) ? next.map(({ page, theses }) => ({ ...page, theses: [...theses] })) : pages;
+/**
+ * `theses`, read at `at`, with each one private that another read answered so at that time or later. Without both
+ * times there is no telling which is newer, so it stays private. The same array when nothing changes.
+ */
+export function withPrivate(theses: readonly CoinThesis[], at: number | null, known: PrivateReads): readonly CoinThesis[] {
+  const isHidden = ({ thesis_id: id, stamp }: CoinThesis) => stamp.position === "shared"
+    && Object.values(known[id] ?? {}).some((read) => read === null || at === null || read >= at);
+  return theses.some(isHidden) ? theses.map((thesis) => isHidden(thesis) ? { ...thesis, stamp: { position: "private" }, live: null } : thesis) : theses;
+}
+
+/** The same for each page of a read. */
+export function pagesWithPrivate(pages: readonly CoinThesesPage[], known: PrivateReads): CoinThesesPage[] {
+  return pages.map((page) => ({ ...page, theses: [...withPrivate(page.theses, timeOf(page), known)] }));
 }
 
 function mergePosted(theses: readonly CoinThesis[], posted: readonly CoinThesis[]): readonly CoinThesis[] {

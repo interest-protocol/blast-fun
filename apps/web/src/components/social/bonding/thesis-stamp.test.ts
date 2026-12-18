@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COIN_THESIS_REASONS, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
+import { COIN_THESIS_REASONS, type CoinThesis, type CoinThesisLive } from "@blast/core/web/contracts/coin-theses.ts";
 import { PRIVATE_STAMP, thesesPage, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holderFigures, pagesWithPrivate, positionOf, refusalCopy, stampAmount, stampFigures, stampLive, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
+import { holderFigures, notePrivate, pagesWithPrivate, positionOf, refusalCopy, stampAmount, stampFigures, stampLive, unserved, withPosted, withPrivate, type PrivateReads } from "./thesis-stamp.ts";
 
 test("a stamp reads its share of supply and its value from atoms, exactly", () => {
   assert.deepEqual(stampFigures(positionOf(thesisStamp(12_400_000))), { share: "1.2%", value: "$4.3K", muted: false });
@@ -52,18 +52,32 @@ test("no position is called a past trader's only when the stamp says so", () => 
   assert.deepEqual(stampLive(positionOf(thesisStamp(0, { eligibility: null })), { state: "back_in" }), { text: "Back in", tone: "up" });
 });
 
-test("a thesis a newer read answers as private loses its figures in every older copy, which waits for its own read to show them again", () => {
+const pageAt = (at: number | null, ...theses: CoinThesis[]) => ({ ...thesesPage(theses), as_of: at === null ? null : { checkpoint: 1, timestamp_ms: at, lag_ms: 0 } });
+
+test("a thesis one read answers as private hides in another's older page, and shows in a newer one", () => {
   const shared = thesisRow(1, "mika");
   const other = thesisRow(2, "dizzy");
   const hidden = { ...shared, stamp: PRIVATE_STAMP, live: null };
-  assert.deepEqual(withPrivate([shared, other], [hidden]), [hidden, other]);
-  assert.deepEqual(withPrivate([hidden], [shared]), [hidden]);
+  const known = notePrivate({}, "mika", pageAt(10, hidden, other));
+  const shown = (at: number | null, reads = known) => pagesWithPrivate([pageAt(at, shared, other)], reads)[0]!.theses;
+  assert.deepEqual(shown(9), [hidden, other]);
+  assert.deepEqual(shown(10), [hidden, other], "the same time is not newer");
+  assert.deepEqual(shown(11), [shared, other]);
+  assert.deepEqual(shown(null), [hidden, other], "no telling which is newer");
+  assert.deepEqual(shown(11, notePrivate({}, "mika", pageAt(null, hidden))), [hidden, other], "nor here");
   const same = [shared, other];
-  assert.equal(withPrivate(same, [thesisRow(3, "quiet")]), same, "untouched without one");
-  const pages = [thesesPage([other]), thesesPage([shared])];
-  assert.deepEqual(pagesWithPrivate(pages, [hidden]).map((page) => page.theses), [[other], [hidden]]);
-  assert.equal(pagesWithPrivate(pages, [other]), pages);
-  assert.deepEqual(withPosted([hidden, other], [shared]), [hidden, other], "the page's stamp, not the posted one");
+  assert.equal(withPrivate(same, 9, {}), same, "untouched without one");
+});
+
+test("a read's own newer answer replaces its earlier one, and an older one does not", () => {
+  const shared = thesisRow(1, "mika");
+  const hidden = { ...shared, stamp: PRIVATE_STAMP, live: null };
+  const known = notePrivate({}, "mika", pageAt(10, hidden));
+  const shown = (reads: PrivateReads, at: number | null) => withPrivate([shared], at, reads)[0]!.stamp.position;
+  assert.equal(shown(notePrivate(known, "mika", pageAt(12, shared)), 5), "shared");
+  assert.equal(shown(notePrivate(known, "mika", pageAt(8, shared)), 8), "private", "a page from before it");
+  assert.equal(shown(notePrivate(known, "mika", pageAt(null, shared)), null), "shared", "no time, but the same read asked again");
+  assert.equal(shown(notePrivate(known, "", pageAt(8, shared)), 8), "private", "another read does not answer for it");
 });
 
 test("a post is let go once a page has it, or a later one of its author's", () => {
