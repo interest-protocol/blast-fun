@@ -4,7 +4,8 @@ import clsx from "clsx";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { AirdropProgress } from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.tsx";
+import { AirdropTransactions } from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.tsx";
+import { runSummary } from "#web/components/blast-ui/blocks/airdrop/airdrop-status.ts";
 import { AirdropSummary } from "#web/components/blast-ui/blocks/airdrop/AirdropSummary.tsx";
 import { WalletRows } from "#web/components/blast-ui/blocks/airdrop/WalletRows.tsx";
 import styles from "#web/components/blast-ui/blocks/airdrop/Airdrop.module.css";
@@ -37,7 +38,8 @@ const MODES = [
 
 export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) {
   const form = useAirdrop(concurrency);
-  const locked = form.running || !!form.run;
+  // Sending, or stopped part-way: the list is the airdrop's and stays as it is. A finished one has cleared it.
+  const locked = form.running || (!!form.run && !form.finished);
   const [fixRequest, setFixRequest] = useState(0);
   /** Takes the trader to what Send waits for: the coin, the amount, the first wallet, or the rows to fix. */
   function goTo(target: IssueTarget) {
@@ -53,13 +55,15 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
     <div className={styles.page}>
       <PageHeader title="Airdrop" />
       <div className={styles.layout}>
-        <fieldset className={styles.fields} disabled={locked}>
-          <CoinSection form={form} />
-          <RecipientsSection form={form} fixRequest={fixRequest} onFix={() => goTo("fix")} />
-        </fieldset>
+        {/* Not a disabled fieldset: a locked list can still be searched, paged and copied from. */}
+        <div className={styles.fields}>
+          <CoinSection form={form} locked={locked} />
+          <RecipientsSection form={form} locked={locked} fixRequest={fixRequest} onFix={() => goTo("fix")} />
+        </div>
         <aside className={clsx("card", styles.summary)} aria-label="Airdrop summary">
-          {form.run ? <RunProgress form={form} /> : <DraftSummary form={form} />}
+          <Summary form={form} />
           <div className={styles.action}><Action form={form} goTo={goTo} /></div>
+          <Transactions form={form} />
         </aside>
       </div>
       <Dock form={form} goTo={goTo} />
@@ -70,7 +74,7 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
 
 const WALLETS_ID = "airdrop-wallets";
 
-function CoinSection({ form }: Readonly<{ form: AirdropForm }>) {
+function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boolean }>) {
   const [open, setOpen] = useState(false);
   const hidden = useShellPrefs().amountsHidden;
   const { coin } = form;
@@ -84,6 +88,7 @@ function CoinSection({ form }: Readonly<{ form: AirdropForm }>) {
         aria-haspopup="dialog"
         aria-label={coin ? `Change coin, ${coin.symbol}` : "Select coin"}
         className={styles.coinSelect}
+        disabled={locked}
         id="airdrop-coin"
         onClick={() => setOpen(true)}
         type="button"
@@ -105,11 +110,11 @@ function balanceFact(form: AirdropForm, hidden: boolean): BalanceFact {
   return { status: "ready", exact: exactAmount(form.balance.atoms, form.decimals) };
 }
 
-function RecipientsSection({ form, fixRequest, onFix }: Readonly<{ form: AirdropForm; fixRequest: number; onFix: () => void }>) {
+function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form: AirdropForm; locked: boolean; fixRequest: number; onFix: () => void }>) {
   const unit = form.coin ? (form.coin.metadataAvailable === false ? "atoms" : form.coin.symbol) : "";
   const file = useRef<HTMLInputElement>(null);
   const { parsed, rows } = form;
-  const drop = useListDrop(form.running || !!form.run, rows.paste, rows.load);
+  const drop = useListDrop(locked, rows.paste, rows.load);
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -122,12 +127,12 @@ function RecipientsSection({ form, fixRequest, onFix }: Readonly<{ form: Airdrop
         <span className={styles.number}>2</span>
         <h2 id="airdrop-recipients-title">Wallets</h2>
       </div>
-      <Seg aria-label="Amounts" items={MODES} value={rows.mode} onValueChange={(mode: AirdropMode) => rows.setMode(mode)} fit />
+      <Seg aria-label="Amounts" disabled={locked} items={MODES} value={rows.mode} onValueChange={(mode: AirdropMode) => rows.setMode(mode)} fit />
       {rows.mode === "same" ? (
         <div className={styles.label}>
           <label htmlFor="airdrop-amount">Amount each</label>
           <FieldGroup size="lg" className={styles.amount}>
-            <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" value={rows.amount} {...decimalFieldProps(rows.setAmount)} />
+            <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" readOnly={locked} value={rows.amount} {...decimalFieldProps(rows.setAmount)} />
             {unit ? <span>{unit}</span> : null}
           </FieldGroup>
         </div>
@@ -142,11 +147,13 @@ function RecipientsSection({ form, fixRequest, onFix }: Readonly<{ form: Airdrop
           ) : null}
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
-        <KitButton size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>
+        <KitButton disabled={locked} size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>
         <FileField accept=".csv,.txt,text/csv,text/plain" aria-hidden="true" hidden onChange={(event) => void upload(event)} ref={file} tabIndex={-1} />
       </div>
       <WalletRows
         amounts={rows.mode === "listed"}
+        disabled={locked}
+        each={rows.mode === "same" ? rows.amount : null}
         fixRequest={fixRequest}
         notes={parsed.notes}
         onAdd={rows.add}
@@ -163,48 +170,84 @@ function RecipientsSection({ form, fixRequest, onFix }: Readonly<{ form: Airdrop
   );
 }
 
-/** The draft's cost, formatted: total, wallets, gas; transactions and approvals behind Details. */
+/** The headline while there is no total: the next step, as Create vesting says "Set an amount". */
+const NEXT_STEP: Readonly<Partial<Record<AirdropDraftIssue, (form: AirdropForm) => string>>> = {
+  coin: () => "Choose a coin",
+  amount: () => "Set an amount",
+  recipients: () => "Add wallets",
+  list: (form) => `Fix ${form.parsed.issues.length.toLocaleString("en-US")} ${form.parsed.issues.length === 1 ? "row" : "rows"}`,
+  too_many: () => "Too many wallets",
+};
+
+/** The draft's cost, formatted: the total (or the next step), the wallets, the transactions and the gas. */
 function draftFigures(form: AirdropForm) {
   const coin = form.coin;
   const ready = !!coin && hasAtoms(form.total);
+  const wallets = form.parsed.recipients.length;
   return {
     total: ready ? amountText(form.total, form.decimals, coin.symbol) : null,
-    wallets: form.parsed.recipients.length,
+    wallets,
+    walletsText: wallets ? wallets.toLocaleString("en-US") : null,
+    transactions: form.transactions ? form.transactions.toLocaleString("en-US") : null,
     gas: form.estimate.data ? gasText(form.estimate.data.atoms) : form.estimate.isFetching ? "Estimating" : null,
     shortfall: coin ? shortfallText(form.balanceAtoms, form.total, form.decimals, coin.symbol) : null,
-    transactions: form.transactions,
     approvals: form.walletKind === "wallet" && form.transactions > 1 ? form.transactions : null,
   };
 }
 
-function DraftSummary({ form }: Readonly<{ form: AirdropForm }>) {
-  return <AirdropSummary {...draftFigures(form)} />;
+/** The card's rows: the draft's cost, or a running or finished airdrop in the same places. */
+function Summary({ form }: Readonly<{ form: AirdropForm }>) {
+  const run = form.run;
+  if (run) {
+    const status = runSummary(form.batches);
+    const coin = form.coin?.coinType === run.coinType ? form.coin : null;
+    // The approvals row stays while sending, so the card keeps the draft's rows.
+    const approvals = form.walletKind === "wallet" && form.batches.length > 1 ? form.batches.length : null;
+    return <AirdropSummary coin={coin} headline={progressTexts(form.batches, run.decimals, run.symbol).total} {...status} approvals={approvals} gas={null} />;
+  }
+  const figures = draftFigures(form);
+  const next = form.issue ? NEXT_STEP[form.issue]?.(form) : null;
+  return (
+    <AirdropSummary
+      coin={form.coin}
+      headline={figures.total ?? next ?? "Choose a coin"}
+      note={figures.shortfall ?? "Sent straight to every wallet"}
+      tone={figures.shortfall ? "warn" : "muted"}
+      wallets={figures.walletsText}
+      transactions={figures.transactions}
+      approvals={figures.approvals}
+      gas={figures.gas}
+    />
+  );
 }
 
-function RunProgress({ form }: Readonly<{ form: AirdropForm }>) {
+/** Every transaction behind one tap at the card's foot; the row keeps its place before sending, so Send never moves. */
+function Transactions({ form }: Readonly<{ form: AirdropForm }>) {
   const { explorer } = useDevicePrefs();
-  const run = form.run!;
-  return <AirdropProgress {...progressTexts(form.batches, run.decimals, run.symbol)} rows={form.batches} explorerUrl={(digest) => explorerTransactionUrl(explorer, digest)} />;
+  return (
+    <div className={styles.foot} data-idle={!form.run || undefined}>
+      {form.run ? <AirdropTransactions rows={form.batches} urls={form.batches.map((row) => (row.digest ? explorerTransactionUrl(explorer, row.digest) : null))} /> : null}
+    </div>
+  );
 }
 
 /**
  * Under 900px the summary scrolls away, so Send stays docked at the bottom: alone and full width
- * until there is a total, then beside the total, the wallets and the gas. What Send waits for is
+ * until there is a total, then beside the total and its wallets and gas. What Send waits for is
  * already marked on the fields, so the dock does not repeat it.
  */
 function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void }>) {
   const figures = draftFigures(form);
   const run = form.run;
-  const paid = form.batches.reduce((sum, batch) => sum + (batch.phase === "sent" ? batch.recipients : 0), 0);
-  const wallets = form.batches.reduce((sum, batch) => sum + batch.recipients, 0);
-  const total = run ? progressTexts(form.batches, run.decimals, run.symbol).sent : figures.total;
-  const meta = run
-    ? `${paid.toLocaleString("en-US")} of ${wallets.toLocaleString("en-US")} wallets paid`
+  const status = run ? runSummary(form.batches) : null;
+  const total = run ? progressTexts(form.batches, run.decimals, run.symbol).total : figures.total;
+  const meta = status
+    ? status.note
     : [figures.wallets ? `${figures.wallets.toLocaleString("en-US")} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null, figures.gas ? `gas ${figures.gas}` : null].filter(Boolean).join(" · ");
   return (
     <section className={styles.dock} aria-label="Send airdrop" data-bare={total ? undefined : ""}>
       {total ? <p className={styles.dockTotal}>{total}</p> : null}
-      {total && meta ? <p className={styles.dockMeta}>{meta}</p> : null}
+      {total && meta ? <p className={styles.dockMeta} data-tone={status?.tone}>{meta}</p> : null}
       <Action block={!total} dock form={form} goTo={goTo} />
     </section>
   );
@@ -221,50 +264,86 @@ const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropF
   balance: { text: (form) => `Not enough ${form.coin?.symbol ?? ""} for this airdrop`, target: "coin" },
 };
 
-/** Send and what it waits for; in the dock, the secondary Start over stays in the card above. */
+/** The line above Send and Send itself; in the dock, the line shows only what no field marks. */
 function Action({ form, goTo, dock = false, block = true }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock?: boolean; block?: boolean }>) {
   if (form.walletLoading) return <KitButton block={block} disabled size="lg" variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
   if (!form.viewer.signedIn) return <SignInLink variant="primary" />;
+  if (form.run && form.finished) return <FinishedAction block={block} dock={dock} goTo={goTo} />;
   return form.run ? <RunAction block={block} dock={dock} form={form} /> : <DraftAction block={block} dock={dock} form={form} goTo={goTo} />;
 }
 
-/** A kept airdrop: Resume until every batch is on chain, then New airdrop. */
-function RunAction({ form, dock, block }: Readonly<{ form: AirdropForm; dock: boolean; block: boolean }>) {
-  const finished = form.run!.batches.every((record) => record.outcome === "success");
+/** Every wallet paid: the list has cleared itself, and Send starts the next one at the wallets. */
+function FinishedAction({ dock, block, goTo }: Readonly<{ dock: boolean; block: boolean; goTo: (target: IssueTarget) => void }>) {
   return (
     <>
-      {form.error ? <p className={styles.error} role={dock ? undefined : "alert"}>{form.error}</p> : null}
-      {finished ? (
-        <KitButton block={block} size="lg" variant="primary" onClick={form.clear} type="button">New airdrop</KitButton>
-      ) : (
-        <KitButton block={block} size="lg" variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
-          <LoadingIndicator label="Sending airdrop" loading={form.running}>{form.running ? "Sending" : "Resume"}</LoadingIndicator>
-        </KitButton>
-      )}
-      {!dock && !finished && form.canClear ? <KitButton className={styles.secondary} size="sm" variant="text" onClick={form.clear} type="button">Start over</KitButton> : null}
+      {dock ? null : <p className={styles.reason}>Add wallets to send another</p>}
+      <KitButton block={block} size="lg" variant="primary" onClick={() => goTo("rows")} type="button">Send another</KitButton>
     </>
   );
 }
 
-function DraftAction({ form, goTo, dock, block }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock: boolean; block: boolean }>) {
-  const issue = form.issue ? ISSUE[form.issue] : null;
-  const reason = issue ? issue.text(form) : form.estimate.isError ? gasProblem(form.estimate.error) : null;
-  // The dock leaves out what a field already shows in amber; a limit or a gas problem no field shows stays.
-  const shown = dock && issue?.target ? null : reason;
-  const reasonId = dock ? "airdrop-dock-reason" : "airdrop-reason";
+/** A kept airdrop not yet finished: Sending while it runs, Resume once it stops. */
+function RunAction({ form, dock, block }: Readonly<{ form: AirdropForm; dock: boolean; block: boolean }>) {
+  // The dock keeps only an error; the card keeps its line in every state.
+  const note = dock || !form.running ? null : "Keep this tab open until it finishes";
   return (
     <>
-      {form.error ? <p className={styles.error} role={dock ? undefined : "alert"}>{form.error}</p> : null}
-      <KitButton aria-describedby={shown ? reasonId : undefined} block={block} disabled={reason !== null} size="lg" variant="primary" onClick={() => void form.start()} type="button">
-        Send airdrop
+      <ReasonLine dock={dock} error={form.error} text={note} />
+      <KitButton block={block} size="lg" variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
+        <LoadingIndicator label="Sending airdrop" loading={form.running}>{form.running ? "Sending" : "Resume"}</LoadingIndicator>
       </KitButton>
-      {shown && issue?.target ? (
-        <KitButton className={styles.reason} icon={<AlertCircleIcon aria-hidden="true" />} id={reasonId} onClick={() => goTo(issue.target!)} start type="button" variant="text" wrap>{shown}</KitButton>
-      ) : shown ? (
-        <p className={styles.reason} id={reasonId}><AlertCircleIcon aria-hidden="true" />{shown}</p>
-      ) : null}
+      {!dock && form.canClear ? <KitButton className={styles.secondary} size="sm" variant="text" onClick={form.clear} type="button">Start over</KitButton> : null}
     </>
   );
+}
+
+/**
+ * Send stays pink as Create vesting's Review does: while something is missing, it takes the
+ * trader to that field, and the line above it says what. A limit or a gas problem no field can
+ * fix leaves it disabled.
+ */
+function DraftAction({ form, goTo, dock, block }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock: boolean; block: boolean }>) {
+  const issue = form.issue ? ISSUE[form.issue] : null;
+  const blocked = issue ? issue.target === null : form.estimate.isError;
+  const reason = issue ? issue.text(form) : form.estimate.isError ? gasProblem(form.estimate.error) : null;
+  const reasonId = dock ? "airdrop-dock-reason" : "airdrop-reason";
+  // The dock leaves out what a field already shows in amber; a limit or a gas problem no field shows stays.
+  const shown = dock && issue?.target ? null : reason;
+  const target = issue?.target ?? null;
+  return (
+    <>
+      <ReasonLine
+        dock={dock}
+        error={form.error}
+        id={reasonId}
+        onGo={target ? () => goTo(target) : null}
+        text={shown ?? (dock ? null : "You pay the network gas")}
+        warn={shown !== null}
+      />
+      <KitButton
+        aria-describedby={shown ? reasonId : undefined}
+        block={block}
+        disabled={blocked}
+        size="lg"
+        variant="primary"
+        onClick={() => (target ? goTo(target) : void form.start())}
+        type="button"
+      >
+        Send airdrop
+      </KitButton>
+    </>
+  );
+}
+
+/**
+ * The one line above Send: an error in red, what Send waits for in amber (a tap goes to the field),
+ * or a quiet note. The card keeps the line even when empty, so Send never moves; the dock drops it.
+ */
+function ReasonLine({ dock, error, text, warn = false, id, onGo = null }: Readonly<{ dock: boolean; error: string | null; text: string | null; warn?: boolean; id?: string; onGo?: (() => void) | null }>) {
+  if (error) return <p className={styles.reason} data-tone="down" role={dock ? undefined : "alert"}><AlertCircleIcon aria-hidden="true" />{error}</p>;
+  if (!text) return dock ? null : <p className={styles.reason} />;
+  if (warn && onGo) return <KitButton className={styles.reason} icon={<AlertCircleIcon aria-hidden="true" />} id={id} onClick={onGo} start type="button" variant="text" wrap>{text}</KitButton>;
+  return <p className={styles.reason} id={id}>{warn ? <AlertCircleIcon aria-hidden="true" /> : null}{text}</p>;
 }
 
 function gasProblem(error: unknown): string {

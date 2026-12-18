@@ -15,6 +15,9 @@
 .content {
   padding: 0.25rem 0.25rem var(--blast-space-3);
 }
+/* Flush: the label starts and the chevron ends on the card's content edges. Tripled to outrank the kit disclosure's padding. */
+.trigger.trigger.trigger[data-flush] { --control-pad-start: 0; --control-pad-end: 0; }
+.content[data-flush] { padding-inline: 0; }
 /* Reduced motion: the height lands at once and the contents fade in. */
 @media (prefers-reduced-motion: reduce) {
   .panel {
