@@ -205,7 +205,7 @@ async function checkViewSwitch(page) {
 }
 
 async function checkBondSummary(page) {
-  const remaining = page.locator('.story-root b').filter({ hasText: 'ONE left' });
+  const remaining = page.locator('[data-blast-ui] b').filter({ hasText: 'ONE left' });
   await remaining.waitFor();
   await page.evaluate(() => document.fonts.ready);
   async function checkAt(width) {
@@ -303,35 +303,37 @@ async function checkPortfolioDrawer(page, expected) {
 }
 
 export async function checkMarketStory(page, id) {
-  if (id.endsWith('--story-desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
-  if (id.endsWith('--story-desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
-  if (id === 'blocks-leaderboard-leaderboard--story-leaderboard-podium') return checkPodium(page);
-  if (id === 'blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
-  if (id === 'blocks-home-desktop-desktopcoincard--story-desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');
-  if (id === 'blocks-home-desktop-desktoptrending--story-desktop-trending-board') return checkNestedAction(page, '.tr-r', '.tr-a');
-  if (id === 'blocks-coin-bondsummary--story-coin-bond-remaining') return checkBondSummary(page);
-  if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs') return checkViewSwitch(page);
-  if (id === 'foundations--home') {
-    await page.locator('.story-root tbody tr').nth(8).waitFor();
+  if (id.endsWith('desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
+  if (id.endsWith('desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
+  if (id === 'leaderboard-podium') return checkPodium(page);
+  if (id === 'desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
+  if (id === 'desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');
+  if (id === 'desktop-trending-board') return checkNestedAction(page, '.tr-r', '.tr-a');
+  if (id === 'coin-bond-remaining') return checkBondSummary(page);
+  if (id === 'desktop-tabs') return checkViewSwitch(page);
+  if (id === 'foundations-home') {
+    await page.locator('[data-blast-ui] tbody tr').nth(8).waitFor();
   }
-  if (id === 'markets--home-snapshot') return checkSnapshot(page);
-  if (id === 'markets--untraded-row') return checkUntradedRow(page);
-  if (id === 'markets--graduated-rows') return checkGraduatedRows(page);
-  if (id.startsWith('blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-worst')) return checkLongRows(page);
-  if (id === 'markets--home' || id === 'markets--home-phone') return checkHomeThemes(page, id);
+  if (id === 'markets-home-snapshot') return checkSnapshot(page);
+  if (id === 'markets-untraded-row') return checkUntradedRow(page);
+  if (id === 'markets-graduated-rows') return checkGraduatedRows(page);
+  if (id.startsWith('desktop-coin-row-worst')) return checkLongRows(page);
+  if (id === 'markets-home' || id === 'markets-home-phone') return checkHomeThemes(page, id);
 }
 
 async function checkHomeThemes(page, id) {
   const url = new URL(page.url());
   for (const theme of ['dark', 'light']) {
     if (theme === 'light') {
-      url.searchParams.set('globals', 'theme:light;motion:Off');
-      await page.setViewportSize({ width: id === 'markets--home' ? 1440 : 390, height: 900 });
+      url.searchParams.set('theme', 'light');
+      url.searchParams.set('motion', 'Off');
+      await page.setViewportSize({ width: id === 'markets-home' ? 1440 : 390, height: 900 });
       await page.goto(url.href, {waitUntil:'domcontentloaded', timeout: 15000});
+      await page.locator('html[data-blast-motion="Off"]').waitFor({ state: 'attached', timeout: 20000 });
     }
-    await page.locator('.story-root[data-theme="' + theme + '"] [data-kit] .lr-mc').first().waitFor({ timeout: 12000 });
+    await page.locator('[data-blast-ui][data-theme="' + theme + '"] [data-kit] .lr-mc').first().waitFor({ timeout: 12000 });
     await page.evaluate(() => document.fonts.ready);
-    if (id === 'markets--home') await checkHome(page);
+    if (id === 'markets-home') await checkHome(page);
     else await checkPhone(page);
   }
 }

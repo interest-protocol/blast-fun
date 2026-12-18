@@ -1,7 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
-import { SortButton } from "./SortButton.tsx";
-
-const noop = () => undefined;
+import { SortButtonExample } from "./SortButton.example.client.tsx";
 
 const examples: KitExample[] = [
   // The desktop Trending table's header: the sorting column with its arrow, then one at rest.
@@ -12,8 +10,8 @@ const examples: KitExample[] = [
     height: 60,
     render: () => (
       <div className="tr-hd" role="row">
-        <span aria-sort="descending" className="tr-h" role="columnheader"><SortButton label="Volume" onSort={noop} sort="desc" /></span>
-        <span aria-sort="none" className="tr-h" role="columnheader"><SortButton label="Market cap" onSort={noop} sort={null} /></span>
+        <span aria-sort="descending" className="tr-h" role="columnheader"><SortButtonExample label="Volume" sort="desc" /></span>
+        <span aria-sort="none" className="tr-h" role="columnheader"><SortButtonExample label="Market cap" sort={null} /></span>
       </div>
     ),
   },

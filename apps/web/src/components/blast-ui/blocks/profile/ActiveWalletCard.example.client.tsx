@@ -9,3 +9,8 @@ export function ExampleOwnerWallet(props: Omit<ComponentProps<typeof ActiveWalle
   const [hidden, setHidden] = useState(false);
   return <ActiveWalletCard {...card} hidden={hidden} onHide={() => setHidden(!hidden)} value={hidden ? "••••" : card.value} />;
 }
+
+/** The owner's card with amounts hidden on this device; the eye is a function, so it lives here. */
+export function ExampleHiddenWallet(props: Omit<ComponentProps<typeof ActiveWalletCard>, "hidden" | "onHide">) {
+  return <ActiveWalletCard {...props} hidden onHide={() => undefined} />;
+}

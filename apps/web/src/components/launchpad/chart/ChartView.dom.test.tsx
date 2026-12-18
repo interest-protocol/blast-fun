@@ -503,16 +503,16 @@ function seedDesktopLayers() {
 
 async function checkTraderHelp(panel: Element, phone: boolean) {
   const info = panel.querySelector<HTMLButtonElement>('[aria-label="Overlay info"]');
-  assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+  assert.doesNotMatch(panel.textContent ?? "", /Dev buys|Profitable|Top 10%|Avg buy/);
   if (phone) {
     assert.ok(info);
     await act(async () => info.click());
-    assert.match(panel.textContent ?? "", /Creator buys and sells/);
+    assert.match(panel.textContent ?? "", /Dev buys and sells/);
     assert.equal(panel.querySelector('[role="switch"]'), null);
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 16, "My trades adds its buy and sell key");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 16, "Your trades adds its buy and sell key");
   }
 }
 
@@ -563,7 +563,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const traders = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await checkTimeControl(container, time, phone);
     await act(async () => traders.click());
-    const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]'), "Dev switch");
+    const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]'), "Dev switch");
     await render(false);
     assert.ok(traders.isConnected && dev.isConnected, "empty history keeps the Traders panel open");
     let panel = dev.closest('[role="dialog"]')!;
@@ -575,7 +575,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Large trades" ? "false" : "true", name);
     }
     await checkTraderHelp(panel, phone);
-    assert.equal(panel.querySelector('[aria-label="Developer"]')?.getAttribute("aria-checked"), "false");
+    assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
     const toggle = (name: string) => act(async () => choice(name).click());
@@ -610,11 +610,11 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await render(false);
     const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => reopened.click());
-    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
+    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
     assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
     await toggle(marks);
     assert.ok(enabled("Top Traders") && enabled("Large trades") && !enabled("Smart Money"), "restore just the paused filters");
-    assert.equal(enabled("Developer"), false);
+    assert.equal(enabled("Dev"), false);
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
     assert.equal(reopened.getAttribute("aria-expanded"), "false");
@@ -647,8 +647,8 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
-    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Developer"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Developer", "Traders per candle", "Smart Money", "Top Traders", "Large trades"]) {
+    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
+    for (const name of ["Dev", "Traders per candle", "Smart Money", "Top Traders", "Large trades"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;

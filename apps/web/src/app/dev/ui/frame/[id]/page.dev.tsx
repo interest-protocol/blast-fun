@@ -12,7 +12,10 @@ import { catalogExamples } from "#web/components/blast-ui/kit/catalog/registry.g
 import { VestingCharts } from "#web/app/(app)/vesting/VestingCharts.tsx";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
+import { MotionModeBoot } from "./MotionModeBoot.dev.tsx";
 import { webConfig } from "#web/lib/server-config.ts";
+
+import { screenExamples } from "../../screens/screens.dev.tsx";
 
 import styles from "./frame.module.css";
 
@@ -27,14 +30,15 @@ type Props = Readonly<{
  * One catalog example alone on the board's page background, at the iframe's
  * width, for the catalog index and the board comparison. The theme comes from
  * `?theme=light|dark` only: BlastUiRoot's stored-preference boot is left out,
- * so nothing rewrites `data-theme` after the server renders it.
+ * so nothing rewrites `data-theme` after the server renders it. The motion mode
+ * is the device's saved one, as in the app, so a check can turn motion off.
  */
 export default async function CatalogFrame({ params, searchParams }: Props) {
   // Read per request, so a build never bakes the production decision in.
   await connection();
   if (!webConfig().catalog) notFound();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const example = catalogExamples.find((entry) => entry.id === id);
+  const example = catalogExamples.find((entry) => entry.id === id) ?? screenExamples.find((entry) => entry.id === id);
   if (!example) notFound();
   const theme = query.theme === "light" ? "light" : "dark";
   const nonce = (await headers()).get("x-nonce");
@@ -45,6 +49,7 @@ export default async function CatalogFrame({ params, searchParams }: Props) {
       data-blast-ui=""
       data-theme={theme}
     >
+      <MotionModeBoot />
       <LibraryProviders nonce={nonce}>
         <QueryProvider>
           <div data-example={example.id} data-kit="">

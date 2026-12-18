@@ -251,10 +251,6 @@ export const CopyIcon = (p: IconProps) => (
     <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
   </LineIcon>
 );
-/** Coin page creator panel. */
-export const CreatorIcon = (p: IconProps) => (
-  <LineIcon {...p}><path d="M4 8l4 4 4-6 4 6 4-4-2 10H6z" /></LineIcon>
-);
 export const CollectIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M12 4v11m-5-5 5 5 5-5M4 20h16" /></LineIcon>
 );
