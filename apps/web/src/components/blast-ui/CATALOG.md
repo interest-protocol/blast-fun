@@ -1503,14 +1503,14 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 
 [blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
 
-A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step).
+A thesis's own actions, one quiet icon each, for its last line beside the rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action must read without hunting).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `thesis-actions-reader` | Someone else's thesis: copy link, transaction, report | both |
+| `thesis-actions-reader` | Someone else's thesis: on-chain link, share, report | both |
 | `thesis-actions-visitor` | A visitor: report goes through sign-in | both |
 | `thesis-actions-own` | Your own thesis: delete takes two taps | both |
-| `thesis-actions-no-tx` | No transaction, no words: copy link only | both |
+| `thesis-actions-no-tx` | No transaction: share only | both |
 
 ### ThesisPost
 

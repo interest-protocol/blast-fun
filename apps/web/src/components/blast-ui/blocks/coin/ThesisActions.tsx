@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
-import { ExternalIcon, FlagIcon, LinkIcon, TrashIcon } from "../../Icons.tsx";
+import { KitButtonLink } from "../../kit/KitButton.tsx";
+import { ShareIcon } from "../profile/identity-actions.tsx";
+import { ExternalIcon, FlagIcon, TrashIcon } from "../../Icons.tsx";
 import styles from "./ThesisActions.module.css";
 
-/** How long a first tap on the bin waits for the second that deletes. */
+/** How long a first press on the bin waits for the second that deletes. */
 const ARMED_MS = 4000;
-/** A second tap sooner than this is a double-tap, not a decision, so it does not delete. */
+/** A second press sooner than this is a double-tap, not a decision, so it does not delete. */
 const SETTLE_MS = 400;
 
 /** Report: a signed-in viewer's tap reports at once; a visitor's is a link to sign-in. */
@@ -80,8 +82,9 @@ function DeleteAction({ onDelete }: Readonly<{ onDelete: () => void }>) {
 
 /**
  * A thesis's own actions, one quiet icon each, for its last line beside the
- * rocket (Jose, 2026-12-18: no "..." menu, it only adds a step). Copy link,
- * View transaction (opens the explorer) when there is one, then Report on
+ * rocket (Jose, 2026-12-18: no "..." menu, it only adds a step; every action
+ * must read without hunting). A small "On-chain ↗" proof link to the explorer
+ * when the thesis has a transaction, Share (copies the link), then Report on
  * someone else's thesis or Delete on one's own. Delete takes a second press:
  * the first turns the bin red, renames it and says so to a screen reader; a
  * blur (where the browser focuses buttons) or four seconds cancel.
@@ -94,18 +97,16 @@ export function ThesisActions({ onCopyLink, txHref, report, onDelete }: Readonly
 }>) {
   return (
     <span className={styles.actions}>
-      <HoverTip say="Copy link to thesis">
-        <IconButton aria-label="Copy link to thesis" size="sm" tone="muted" onClick={onCopyLink}>
-          <LinkIcon />
+      {txHref ? (
+        <KitButtonLink variant="text" size="xs" aria-label="On-chain: open this trade in the explorer" href={txHref} rel="noopener noreferrer" target="_blank">
+          On-chain<ExternalIcon />
+        </KitButtonLink>
+      ) : null}
+      <HoverTip say="Share: copy the link">
+        <IconButton aria-label="Share: copy the link to this thesis" size="sm" tone="muted" onClick={onCopyLink}>
+          <ShareIcon />
         </IconButton>
       </HoverTip>
-      {txHref ? (
-        <HoverTip say="View transaction">
-          <IconButtonLink aria-label="View transaction" size="sm" tone="muted" href={txHref} rel="noopener noreferrer" target="_blank">
-            <ExternalIcon />
-          </IconButtonLink>
-        </HoverTip>
-      ) : null}
       {report ? <ReportAction report={report} /> : null}
       {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
     </span>

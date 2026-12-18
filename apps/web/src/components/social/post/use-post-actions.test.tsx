@@ -52,13 +52,14 @@ async function tap(element: TestElement): Promise<void> {
   });
 }
 
-test("§3.7: no More menu; copy link, the transaction and report are one icon each, in that order", async (t) => {
+test("§3.7: no More menu; the on-chain link, share and report, in that order", async (t) => {
   const root = await mount(t, ["copy-link", "transaction", "report-why"]);
   assert.equal(root.querySelector('[aria-label="More"]'), null, "no dots");
   const icons = [...root.querySelectorAll<HTMLElement>("button, a")];
-  assert.deepEqual(icons.map((icon) => icon.getAttribute("aria-label")), ["Copy link to thesis", "View transaction", "Report thesis. Sign in first"]);
-  assert.ok(icons.every((icon) => icon.querySelector("svg") && icon.textContent === ""), "icons only, named for screen readers");
-  const tx = icons[1]!;
+  assert.deepEqual(icons.map((icon) => icon.getAttribute("aria-label")), ["On-chain: open this trade in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
+  assert.equal(icons[0]!.textContent, "On-chain", "the proof link says what it is");
+  assert.ok(icons.slice(1).every((icon) => icon.querySelector("svg") && icon.textContent === ""), "share and report are icons, named for screen readers");
+  const tx = icons[0]!;
   assert.equal(tx.localName, "a");
   assert.equal(tx.getAttribute("href"), TX);
   assert.equal(tx.getAttribute("target"), "_blank");
