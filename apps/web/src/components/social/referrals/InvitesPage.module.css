@@ -56,12 +56,7 @@
   border-radius: var(--rd-m);
 }
 
-/* Copy and Share link before the session answers: their row's height and about their width. */
-.linkActionsSkeleton {
-  inline-size: 13rem;
-  block-size: 2.5rem;
-  border-radius: var(--rd-m);
-}
+
 
 @media (max-width: 760px) {
   .linkControls,
@@ -73,8 +68,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .linkActionsSkeleton {
-    inline-size: 100%;
+
+  .linkFieldSkeleton {
+    block-size: 2.75rem;
   }
 
   .linkField[data-ui-resize] {

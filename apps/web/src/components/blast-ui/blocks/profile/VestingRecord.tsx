@@ -96,12 +96,13 @@ export function VestingRecord({ rows, now, wallet, receiving, hidden, name, obse
 }
 
 /** Schedules before their read: the Schedules heading and rows in the real row's grid, so rows land without moving anything. */
-export function VestingRecordSkeleton({ label = "Loading vestings", count = 4 }: Readonly<{ label?: string; count?: number }>) {
+export function VestingRecordSkeleton({ label = "Loading vestings", count = 4, receiving = true }: Readonly<{ label?: string; count?: number; receiving?: boolean }>) {
   return <SkeletonRegion className={styles.record} label={label} listPending>
     <section aria-hidden="true">
       <h2>Schedules</h2>
       {Array.from({ length: count }, (_, row) => <div className={styles.schedule + " " + rowStyles.row} key={row}>
         <div><span className={rowStyles.head}><span className={styles.asset}><SkeletonBox className={styles.markSkeleton} round /><SkeletonText>COIN</SkeletonText></span><span className={badgeStyles.badge}><SkeletonText>Irrevocable</SkeletonText></span></span></div>
+        {receiving ? null : <span className={rowStyles.beneficiary}>Beneficiary<b><SkeletonText>0x12…abc</SkeletonText></b></span>}
         <span className={styles.total}>Total<b><SkeletonText>12.5M</SkeletonText></b></span>
         <span>Locked<b><SkeletonText>8.2M</SkeletonText></b></span>
         <ScheduleIcon name="open" />

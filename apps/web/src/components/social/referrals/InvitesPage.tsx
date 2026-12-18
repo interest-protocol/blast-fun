@@ -28,6 +28,7 @@ import styles from "./InvitesPage.module.css";
 const UNAVAILABLE = "Referral payments couldn’t load";
 const LINK_UNAVAILABLE = "Your invite link couldn’t load";
 const noToken = async () => null;
+const noCopy = async () => false;
 const noSubscription = () => () => {};
 const browserOrigin = () => window.location.origin;
 const siteOrigin = () => SITE_ORIGIN;
@@ -41,13 +42,13 @@ export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean 
       <div aria-busy="true" className={styles.layout}>
         <section className={styles.inviteLink}>
           <h2 className={styles.heading}>Your invite link</h2>
-          <div aria-hidden="true" className={styles.linkControls}><SkeletonBox className={styles.linkFieldSkeleton} /><SkeletonBox className={styles.linkActionsSkeleton} /></div>
+          <LinkControls url={null} />
         </section>
         <section>
           <h2 className={styles.heading}>Payments</h2>
           <PendingPanel framed label="Loading referral payments" />
         </section>
-        <section>
+        <section aria-hidden="true">
           <h2 className={styles.heading}>People you invited</h2>
           <PendingPanel framed label="Loading people you invited" />
         </section>
@@ -148,8 +149,14 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
     }
   }
 
+  return <LinkControls url={url} onCopy={copy} onShare={() => void share()} />;
+}
+
+/** The link field and its two actions. Without a link yet: a skeleton field and the same actions, disabled, so nothing moves when it arrives. */
+function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: string | null; onCopy?: () => Promise<boolean>; onShare?: () => void }>) {
   return (
-    <div aria-busy={url ? undefined : true} aria-label={url ? undefined : "Loading your invite link"} className={styles.linkControls} role={url ? undefined : "status"}>
+    <div aria-busy={url ? undefined : true} className={styles.linkControls}>
+      {url ? null : <span className="sr-only" role="status">Loading your invite link</span>}
       {url ? <TextArea
         aria-label="Your invite link"
         className={styles.linkField}
@@ -160,8 +167,8 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
         value={url}
       /> : <SkeletonBox className={styles.linkFieldSkeleton} />}
       <div className={styles.linkActions}>
-        <CopyButton disabled={!url} label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
-        <Button disabled={!url} onClick={() => void share()} variant="primary">Share link</Button>
+        <CopyButton disabled={!url} label="Copy invite link" onCopy={onCopy} size="md" variant="secondary">Copy</CopyButton>
+        <Button disabled={!url} onClick={onShare} variant="primary">Share link</Button>
       </div>
     </div>
   );

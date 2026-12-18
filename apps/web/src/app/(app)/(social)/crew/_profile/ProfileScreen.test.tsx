@@ -50,7 +50,7 @@ test("switching between profile tools keeps one crew card row beside the keyed p
   }
 });
 
-test("moving between menu pages and back to Profile always lands at the top, never scrolling to a title or a focused link", async (t) => {
+test("a menu page opens at the top and Profile keeps its place; nothing scrolls to a title or a focused link", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const host = document.body.appendChild(document.createElement("div"));
   window.history.replaceState(null, "", "/@kai");
@@ -74,7 +74,9 @@ test("moving between menu pages and back to Profile always lands at the top, nev
     for (const hash of ["#history", "", "#settings", "#history", ""]) {
       scrolls.length = 0;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
-      assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash || "Profile"}`);
+      // A menu page opens at the top; Profile stays where the reader left it (Back restores it natively).
+      if (hash) assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash}`);
+      else assert.equal(scrolls.length, 0, "returning to Profile does not scroll");
       const title = hash === "#history" ? "History" : "Settings";
       if (hash) assert.ok([...host.querySelectorAll("h1, h2")].some((node) => node.textContent === title), `the ${title} title stands where it will be while the page loads`);
     }
