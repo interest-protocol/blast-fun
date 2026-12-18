@@ -7,7 +7,7 @@ import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_LAUNCH_TYPES } from "../read-model/blast-launch-coins.ts";
-import { SMART_MONEY_COLUMNS, SmartMoneyStampUnusable, accountPnlRankReadFailed, isAccountPnlRankFailure, smartMoneyInfraRead, smartMoneyLabelFailed } from "./account-pnl-rank.ts";
+import { SMART_MONEY_COLUMNS, accountPnlRankReadFailed, isAccountPnlRankFailure, smartMoneyInfraRead, smartMoneyLabelFailed, type SmartMoneyInfraRead } from "./account-pnl-rank.ts";
 import { parseChartTradesQuery } from "./chart-trades.ts";
 
 type Query = {
@@ -131,25 +131,6 @@ for (const cte of [SMART_RANK_WALLETS, SMART_LABEL_WALLETS]) {
   assertChainReadThroughViews(`SELECT * FROM (WITH ${cte.trim().replace(/,$/, "")} SELECT * FROM smart_wallets) AS s`);
 }
 
-/** The rule blast-infra's tag applied, which every row must carry alike. */
-const LABEL_RULE_SQL = `SELECT count(*)::int AS rows, count(r.${SMART_MONEY_COLUMNS.basis})::int AS bases, count(r.${SMART_MONEY_COLUMNS.cutoff})::int AS cutoffs,
-    min(r.${SMART_MONEY_COLUMNS.basis}) AS basis, max(r.${SMART_MONEY_COLUMNS.basis}) AS other_basis,
-    min(r.${SMART_MONEY_COLUMNS.cutoff})::text AS cutoff, max(r.${SMART_MONEY_COLUMNS.cutoff})::text AS other_cutoff
-  FROM chain_read_v1.account_pnl_rank r`;
-assertChainReadThroughViews(LABEL_RULE_SQL);
-
-type LabelRuleRow = Readonly<{ rows: number; bases: number; cutoffs: number; basis: string | null; other_basis: string | null; cutoff: string | null; other_cutoff: string | null }>;
-
-/** blast-infra's stamp. Only the realized basis is Smart Money here; rows that disagree say no single rule. */
-async function readLabelRule(db: ReadableDatabase): Promise<SmartMoneyRule> {
-  const row = (await db.read<LabelRuleRow>(LABEL_RULE_SQL)).rows[0]!;
-  const realized = row.rows > 0 && row.bases === row.rows && row.basis === "realized" && row.other_basis === "realized";
-  if (!realized) throw new SmartMoneyStampUnusable();
-  if (row.cutoffs === 0) return { basis: "realized", cutoff: null };
-  if (row.cutoffs !== row.rows || row.cutoff !== row.other_cutoff || !/^\d{1,15}$/.test(row.cutoff!)) throw new SmartMoneyStampUnusable();
-  return { basis: "realized", cutoff: Number(row.cutoff) };
-}
-
 /**
  * The Smart Money rows that may tag `actor`. A wallet ranked on its own (`entity_kind = 'wallet'`) carries
  * its own tag. An account's row tags a wallet only while `linked`, that wallet's link to its account, is
@@ -174,7 +155,7 @@ function ownTagSql(source: SmartSource, actor: string): string {
  * The rule a page's `smart` followed, stamped on the page so clients never hard-code it. The worker's
  * leaderboard read lists only its best `SMART_MONEY_LEADERBOARD_LIMIT` by net; on blast-infra's ranking
  * every read, the leaderboard's list included, is exactly the realized-rank rule (blast-infra's own stamp
- * when its label is read, `readLabelRule`).
+ * when its label is read, `smartMoneyInfraRead`).
  */
 function smartRule(source: Exclude<SmartSource, "label">, mode: Query["mode"]): SmartMoneyRule {
   if (source === "rank") return { basis: "realized", cutoff: SMART_MONEY_RANK_CUTOFF };
@@ -351,7 +332,8 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
   };
 }
 
-async function readWith(db: ReadableDatabase, primary: ReadableDatabase, query: Query, source: SmartSource, rule: SmartMoneyRule): Promise<SmartMoneyPage> {
+/** The page before the primary decides who is shown: the one read that touches blast-infra's ranking. */
+async function readCandidates(db: ReadableDatabase, query: Query, source: SmartSource): Promise<Candidates> {
   const args =
     query.mode === "leaderboard"
       ? []
@@ -368,7 +350,7 @@ async function readWith(db: ReadableDatabase, primary: ReadableDatabase, query: 
   if (query.positions?.some((id) => BigInt(id.split(":")[0]) > BigInt(rows[0].checkpoint))) {
     throw new SocialRouteError("service_unavailable");
   }
-  return publish(primary, rows[0], query, rule);
+  return rows[0];
 }
 
 export type SmartMoneyOptions = Readonly<{
@@ -377,35 +359,33 @@ export type SmartMoneyOptions = Readonly<{
   nowMs?: number;
 }>;
 
-/** blast-infra's label while it can be read, else our copy of its rule over the ranks. */
-async function readInfra(db: ReadableDatabase, primary: ReadableDatabase, query: Query, source: "label" | "rank", nowMs: number): Promise<SmartMoneyPage> {
-  if (source === "label") {
-    try {
-      return await readWith(db, primary, query, "label", await readLabelRule(primary));
-    } catch (error) {
-      if (!isAccountPnlRankFailure(error)) throw error;
+type RuledCandidates = Readonly<{ page: Candidates; rule: SmartMoneyRule }>;
+
+/** blast-infra's label while it can be read, else our copy of its rule over the ranks; null when neither can be. */
+async function readInfraCandidates(db: ReadableDatabase, query: Query, read: SmartMoneyInfraRead, nowMs: number): Promise<RuledCandidates | null> {
+  try {
+    return { page: await readCandidates(db, query, read.source), rule: read.source === "label" ? read.rule : smartRule("rank", query.mode) };
+  } catch (error) {
+    if (!isAccountPnlRankFailure(error)) throw error;
+    if (read.source === "label") {
       smartMoneyLabelFailed(error, nowMs);
+      return readInfraCandidates(db, query, { source: "rank" }, nowMs);
     }
+    accountPnlRankReadFailed("smart_money", error, nowMs);
+    return null;
   }
-  return readWith(db, primary, query, "rank", smartRule("rank", query.mode));
 }
 
 /**
  * One Smart Money page. Behind `options.infraRank`, `smart` follows blast-infra's ranking while both roles
  * can read it (`smartMoneyInfraRead`): its label, then our copy of its rule, then the worker's rule, each
  * taken when the one before fails (`isAccountPnlRankFailure`). If the worker's read fails too, its error is
- * the request's. `smartRule` says which rule the page applied.
+ * the request's, as is any failure after the ranking was read. `smartRule` says which rule the page applied.
  */
 export async function readSmartMoney(db: ReadableDatabase, primary: ReadableDatabase, query: Query, options: SmartMoneyOptions = {}): Promise<SmartMoneyPage> {
   const nowMs = options.nowMs ?? Date.now();
-  const source = options.infraRank === true ? await smartMoneyInfraRead(primary, db, nowMs) : null;
-  if (source) {
-    try {
-      return await readInfra(db, primary, query, source, nowMs);
-    } catch (error) {
-      if (!isAccountPnlRankFailure(error)) throw error;
-      accountPnlRankReadFailed("smart_money", error, nowMs);
-    }
-  }
-  return readWith(db, primary, query, "worker", smartRule("worker", query.mode));
+  const infra = options.infraRank === true ? await smartMoneyInfraRead(primary, db, nowMs) : null;
+  const { page, rule } = (infra && await readInfraCandidates(db, query, infra, nowMs))
+    ?? { page: await readCandidates(db, query, "worker"), rule: smartRule("worker", query.mode) };
+  return publish(primary, page, query, rule);
 }

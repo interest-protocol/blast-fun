@@ -943,7 +943,7 @@ export function accountPnlRankFixture(label: boolean): string {
     total_rank BIGINT,
     complete BOOLEAN NOT NULL,
     wallets INT NOT NULL,
-    as_of_ms BIGINT NOT NULL,
+    as_of_ms BIGINT,
     smart_money BOOLEAN NOT NULL,
     smart_money_basis TEXT NOT NULL,
     smart_money_cutoff BIGINT NOT NULL,
@@ -984,7 +984,7 @@ export type AccountPnlRankEntity = Readonly<{
   /** Both ranks null beside its figures. */
   unranked?: boolean;
   wallets?: readonly string[];
-  as_of_ms: number;
+  as_of_ms: number | null;
   /** blast-infra's label; by default its rule (realized rank at most the cutoff, realized USD above 0). */
   smart_money?: boolean;
 }>;

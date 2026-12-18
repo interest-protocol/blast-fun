@@ -1942,6 +1942,11 @@ test("Traders on blast-infra's ranking: an account infra has no figure for keeps
     assert.equal((await ok<HomeTradersPage>(await tradersInfra("?search=@ben"), "home-traders-page", "public, s-maxage=10")).total, 0);
     assert.deepEqual(await readInfraProfitableTraders(web, 1_000), [A.jules, A.leo, A.maya, A.satoshi]);
     assert.deepEqual(metrics().map(({ outcome, reason, missing }) => ({ outcome, reason, missing })), [{ outcome: "infra", reason: undefined, missing: 0 }]);
+    // A figure without a time takes the stored one; with none stored the page says no time, never 1970.
+    await admin.query("UPDATE blast_infra_fixture.account_pnl_ranks SET as_of_ms = NULL WHERE entity = ANY($1::text[])", [[A.leo, A.late]]);
+    await admin.query("DELETE FROM social_trader_pnl WHERE account_id = $1", [A.late]);
+    const untimed = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(untimed.traders.filter((trader) => ["c:leo", "c:late"].includes(trader.key)).map((trader) => [trader.key, trader.pnl_as_of_ms]), [["c:leo", stored], ["c:late", undefined]]);
     // Listed rows with no figure on either side are no board: the stored or live read serves.
     await admin.query("DELETE FROM social_trader_pnl");
     await seedAccountPnlRank(admin, [{ ...row, entity: A.maya, realized_usd: null, complete: false }]);
@@ -1965,19 +1970,32 @@ test("Traders on blast-infra's ranking: nobody on the stored board is dropped; i
     await onStored();
     assert.equal((await read(tradersInfra)).global_total, 8);
     assert.deepEqual(last(), ["fallback", "partial", 7]);
+    // A later probe runs behind the last answer: ask once to start it, and wait for its report.
+    const probeAfter = async (ms: number) => {
+      const before = metrics().length;
+      elapsed += ms;
+      await read(tradersInfra);
+      while (metrics().length === before) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    };
     // One still missing: no flip back.
     await seed(everyone.slice(1));
-    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
     await onStored();
     assert.deepEqual(last(), ["fallback", "partial", 1]);
     await seed(everyone);
-    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
     assert.deepEqual([(await read(tradersInfra)).traders[0]!.key, last()], ["c:solo", ["infra", undefined, 0]]);
+    // Another account newly missing at each probe: never the stored board, however long it goes on.
+    for (const missing of [...everyone, ...everyone]) {
+      await seed(everyone.filter((id) => id !== missing));
+      await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
+      assert.deepEqual([(await read(tradersInfra)).global_total, last()], [7, ["infra", undefined, 1]]);
+    }
     // One newly missing: tolerated for the two minutes a new account may take, then the stored board.
     await seed(everyone.slice(1));
-    elapsed += ACCOUNT_PNL_RANK_PROBE_MS;
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
     assert.deepEqual([(await read(tradersInfra)).global_total, last()], [7, ["infra", undefined, 1]]);
-    elapsed += ACCOUNT_PNL_RANK_PARTIAL_MS;
+    await probeAfter(ACCOUNT_PNL_RANK_PARTIAL_MS);
     await onStored();
     assert.deepEqual(last(), ["fallback", "partial", 1]);
   }, { elapsedMs: () => elapsed });
@@ -2018,6 +2036,17 @@ test("Traders on blast-infra's ranking: a read that fails for any reason serves 
       const answer = await readHomeTraders(web, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank: true, portfolios: { db: broken(code), wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 });
       assert.deepEqual([keysOf(answer.traders), last()], [keysOf(stored.traders), ["fallback", "read_failed", code]]);
     }
+
+    // A later read of the page is not the ranking's: its error is the request's, as on the stored board, which stays unused.
+    const names: ReadableDatabase = {
+      read: (sql, values, rowMode) => (sql.includes("social_account_identities") && !sql.includes("account_pnl_rank") && !sql.includes("social_trader_pnl")
+        ? Promise.reject(new Error("names failed")) : web.read(sql, values, rowMode)),
+    };
+    resetAccountPnlRankProbe();
+    for (const infraRank of [false, true]) {
+      await assert.rejects(readHomeTraders(web, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank, portfolios: { db: names, wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 }), /names failed/);
+    }
+    assert.equal(await boardInfraFallback(web, now), null, "the board stays on infra's ranking");
   }));
 
 test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone wallets serve pages and searches inside the latency budget", { skip }, () =>
@@ -2041,9 +2070,20 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
     // Everyone stored too, so the probe compares two full rankings.
     await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
       SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'ranked', n, '10.00', '[]', 0, '', $2::bigint, $2::bigint FROM generate_series(1, $1::int) n`, [count, now]);
-    const probeStart = performance.now();
-    assert.equal(await boardInfraFallback(web, now), null);
-    const probeMs = performance.now() - probeStart;
+    // Before the tables have statistics (as after a bulk load) the planner guesses a row or so: the probe must not turn quadratic.
+    const probeTimes = async () => {
+      const times: number[] = [];
+      for (let run = 0; run < 3; run += 1) {
+        resetAccountPnlRankProbe();
+        const start = performance.now();
+        assert.equal(await boardInfraFallback(web, now), null);
+        times.push(performance.now() - start);
+      }
+      return times;
+    };
+    const unanalyzed = await probeTimes();
+    await admin.query("ANALYZE");
+    const analyzed = await probeTimes();
     const timings: number[] = [];
     const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77"];
     let first: HomeTradersPage | undefined;
@@ -2060,7 +2100,8 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
     const sorted = [...timings].sort((a, b) => a - b);
     const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
     const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
-    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms; one probe ${probeMs.toFixed(1)}ms (route, local disposable PostgreSQL)`);
+    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms; board probe before ANALYZE ${unanalyzed.map((ms) => ms.toFixed(1)).join("/")}ms, after ${analyzed.map((ms) => ms.toFixed(1)).join("/")}ms (route, local disposable PostgreSQL)`);
+    assert.ok(Math.min(...unanalyzed) < 600, `probe before ANALYZE ${unanalyzed}ms`);
     assert.ok(p95 < 500, `p95 ${p95}ms`);
   }));
 

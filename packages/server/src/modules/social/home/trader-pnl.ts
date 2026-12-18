@@ -338,7 +338,8 @@ export type RankedTraderRow = Readonly<{
   value_usd: string | null;
   holdings: readonly HomeTraderHolding[];
   holdings_total: number;
-  computed_ms: number;
+  /** When the figure was read; null when neither ranking says. */
+  computed_ms: number | null;
 }>;
 
 export type RankedTradersPage = Readonly<{ rows: readonly RankedTraderRow[]; total: number; global_total: number; page: number }>;
@@ -378,7 +379,7 @@ const RANKED_SQL = `SELECT ranked.* FROM (${RANKED_WITH}) AS ranked ORDER BY ran
 const COUNTS_SQL = `SELECT counts.* FROM (${MATCHED_WITH}
   SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
 
-type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string; total: number; global_total: number }>;
+type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string | null; total: number; global_total: number }>;
 
 /** Two-decimal text as the wire carries it (`numeric(38, 2)` already has two places). */
 function cents(value: string): string {
@@ -413,7 +414,7 @@ async function readRankingPage(db: ReadableDatabase, statements: PageStatements,
     page, total, global_total: globalTotal,
     rows: result.rows.map((row) => ({
       account_id: row.account_id, rank: row.rank, pnl_usd: cents(row.pnl_usd), value_usd: row.value_usd === null ? null : cents(row.value_usd),
-      holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: Number(row.computed_ms),
+      holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: row.computed_ms === null ? null : Number(row.computed_ms),
     })),
   };
 }
@@ -439,13 +440,13 @@ const INFRA_LISTED_SQL = `FROM chain_read_v1.account_pnl_rank r
 const INFRA_FIGURE_SQL = "CASE WHEN r.total_usd = 0 AND r.complete IS NOT TRUE THEN NULL ELSE r.total_usd END";
 
 /**
- * Each listed account's figure and its time: infra's (at its market cut, `as_of_ms`), else the stored
- * ranking's, so nobody on that board drops off this one. An account with neither is not shown, never as 0,
- * as the stored ranking leaves out its `pending` rows.
+ * Each listed account's figure and its time: infra's (at its market cut, `as_of_ms`; a row without one
+ * takes the stored time), else the stored ranking's, so nobody on that board drops off this one. An account
+ * with neither is not shown, never as 0, as the stored ranking leaves out its `pending` rows.
  */
 const INFRA_FIGURES_SQL = `SELECT f.* FROM (
       SELECT a.account_id, i.callsign, i.display_name, i.x_handle, coalesce(${INFRA_FIGURE_SQL}, t.pnl_usd) AS pnl_usd,
-        CASE WHEN ${INFRA_FIGURE_SQL} IS NULL THEN t.computed_ms ELSE r.as_of_ms END AS computed_ms
+        CASE WHEN ${INFRA_FIGURE_SQL} IS NULL THEN t.computed_ms ELSE coalesce(r.as_of_ms, t.computed_ms) END AS computed_ms
       ${INFRA_LISTED_SQL}
     ) f WHERE f.pnl_usd IS NOT NULL`;
 
@@ -480,8 +481,15 @@ const INFRA_COUNTS_SQL = `SELECT counts.* FROM (${INFRA_MATCHED_WITH}
 assertChainReadThroughViews(INFRA_RANKED_SQL);
 assertChainReadThroughViews(INFRA_COUNTS_SQL);
 
-/** What a probe finds: the accounts this ranking would show, the stored ranking's, and how many of those infra has no row for. */
-export type InfraCoverage = Readonly<{ shown: number; stored: number; missing: number; as_of_ms: string | null }>;
+/** At most this many listable accounts may still lack a row (or this share of them, if more) when the board switches. */
+const READY_MISSING_FLOOR = 5;
+const READY_MISSING_SHARE = 0.01;
+
+/**
+ * What a probe finds: the accounts this ranking would show, the stored ranking's, and how many of those infra
+ * has no row for, with their ids (at most `toleratedMissing` of them).
+ */
+export type InfraCoverage = Readonly<{ shown: number; stored: number; missing: number; missing_ids: readonly string[]; as_of_ms: string | null }>;
 
 const INFRA_COVERAGE_SQL = `SELECT coverage.* FROM (WITH infra AS MATERIALIZED (
     SELECT a.account_id, r.as_of_ms, coalesce(${INFRA_FIGURE_SQL}, t.pnl_usd) IS NOT NULL AS shown
@@ -491,9 +499,14 @@ const INFRA_COVERAGE_SQL = `SELECT coverage.* FROM (WITH infra AS MATERIALIZED (
     JOIN social_accounts a ON a.account_id = t.account_id
     JOIN social_account_identities i ON i.account_id = t.account_id
     WHERE t.state = 'ranked' AND ${LISTABLE_ACCOUNT_SQL}
+  ), absent AS MATERIALIZED (
+    -- A set difference, not an anti-join: the planner has no estimate for these sets and could pick a nested loop.
+    SELECT s.account_id FROM stored s EXCEPT SELECT l.account_id FROM infra l
   )
   SELECT (SELECT count(*) FROM infra l WHERE l.shown)::int AS shown, (SELECT count(*) FROM stored)::int AS stored,
-    (SELECT count(*) FROM stored s WHERE NOT EXISTS (SELECT 1 FROM infra l WHERE l.account_id = s.account_id))::int AS missing,
+    (SELECT count(*) FROM absent)::int AS missing,
+    ARRAY(SELECT b.account_id::text FROM absent b ORDER BY b.account_id
+      LIMIT (SELECT greatest(${READY_MISSING_FLOOR}, ceil(count(*) * ${READY_MISSING_SHARE}::float8)) FROM stored)::int) AS missing_ids,
     (SELECT max(l.as_of_ms) FROM infra l)::text AS as_of_ms) AS coverage`;
 assertChainReadThroughViews(INFRA_COVERAGE_SQL);
 
@@ -531,12 +544,9 @@ const READINESS_SQL = `SELECT count(*)::int AS listable, count(*) FILTER (WHERE 
 export const TRADER_RANKING_READINESS_MS = 30_000;
 let readiness: { ready: boolean; checkedMs: number } | undefined;
 
-/** At most this many listable accounts may still lack a row (or 1% of them, if more) when the board switches. */
-const READY_MISSING_FLOOR = 5;
-
 /** How many of `accounts` a ranking may miss and still serve the board: a few, or 1% if that is more. */
 export function toleratedMissing(accounts: number): number {
-  return Math.max(READY_MISSING_FLOOR, Math.ceil(accounts * 0.01));
+  return Math.max(READY_MISSING_FLOOR, Math.ceil(accounts * READY_MISSING_SHARE));
 }
 
 /**

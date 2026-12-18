@@ -280,8 +280,7 @@ export async function readInfraProTraders(db: ReadableDatabase, limit: number, n
 }
 
 /** A page of an all-time ranking (stored, or blast-infra's), each row with its fresh identity and the figure's time. */
-async function selectRankedTraders(reads: RankingReads, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
-  const ranked = await step("ranking", () => reads.page(context.portfolios.db, query));
+async function selectRankedTraders(reads: RankingReads, ranked: RankedTradersPage, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
   // board's default view only, and read only when the day's set is due.
   if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
@@ -296,7 +295,7 @@ async function selectRankedTraders(reads: RankingReads, window: HomeV1Window, co
     if (base.actor.type !== "account") return [];
     accountByKey.set(base.key, row.account_id);
     return [{ ...base, rank: row.rank, holdings_public: true, performance_public: true,
-      holdings: row.holdings, holdings_total: row.holdings_total, pnl_as_of_ms: row.computed_ms,
+      holdings: row.holdings, holdings_total: row.holdings_total, ...(row.computed_ms !== null && { pnl_as_of_ms: row.computed_ms }),
       portfolio: { public: true, value_usd: row.value_usd, pnl_usd: row.pnl_usd }, coins: [], coins_total: 0 }];
   });
   return { selected, accountByKey, page: ranked.page, total: ranked.total, global_total: ranked.global_total };
@@ -410,28 +409,37 @@ type TradersSource = "infra" | "stored" | "live";
  */
 async function tradersSource(context: HomeTradersContext, step: ReadStep): Promise<TradersSource> {
   if (context.infraRank === true && (await step("source", () => boardInfraFallback(context.portfolios.db, context.nowMs))) === null) return "infra";
+  return ownSource(context, step);
+}
+
+/** The web's own ranking: stored, or live until that is ready. */
+async function ownSource(context: HomeTradersContext, step: ReadStep): Promise<"stored" | "live"> {
   return (await step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs))) ? "stored" : "live";
 }
 
 /**
- * The page from its source. Any failure on blast-infra's ranking (`isAccountPnlRankFailure`) serves this
- * request from the web's own ranking instead, and keeps the board there until the next probe. If that
- * fails too, its error is the request's.
+ * A page of blast-infra's ranking. Any failure to read it (`isAccountPnlRankFailure`) is null: the web's
+ * own ranking serves this request, and the board stays there until the next probe.
  */
+async function readInfraPage(context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<RankedTradersPage | null> {
+  try {
+    return await step("ranking", () => INFRA_RANKING.page(context.portfolios.db, query));
+  } catch (error) {
+    if (!isAccountPnlRankFailure(error)) throw error;
+    accountPnlRankReadFailed("board", error, context.nowMs);
+    return null;
+  }
+}
+
+/** The page from its source. Only reading blast-infra's ranking falls back; a later read's error is the request's, from any source. */
 async function selectTraders(source: TradersSource, db: ReadableDatabase, window: HomeV1Window, span: ReturnType<typeof homeSpan>, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   if (source === "infra") {
-    try {
-      return await selectRankedTraders(INFRA_RANKING, window, context, query, step);
-    } catch (error) {
-      if (!isAccountPnlRankFailure(error)) throw error;
-      accountPnlRankReadFailed("board", error, context.nowMs);
-      const stored = await step("stored", () => traderRankingReady(context.portfolios.db, context.nowMs));
-      return selectTraders(stored ? "stored" : "live", db, window, span, context, query, step);
-    }
+    const ranked = await readInfraPage(context, query, step);
+    if (ranked) return selectRankedTraders(INFRA_RANKING, ranked, window, context, query, step);
   }
-  return source === "stored"
-    ? selectRankedTraders(STORED_RANKING, window, context, query, step)
-    : selectLiveTraders(db, window, span, context, query, step);
+  const own = source === "infra" ? await ownSource(context, step) : source;
+  if (own === "live") return selectLiveTraders(db, window, span, context, query, step);
+  return selectRankedTraders(STORED_RANKING, await step("ranking", () => STORED_RANKING.page(context.portfolios.db, query)), window, context, query, step);
 }
 
 /**

@@ -228,6 +228,12 @@ test(
       await assert.rejects(readOn({ replica: failing(failing(replica, (sql) => sql.includes("social_smart_progress"), "53300"), isInfra, "42883") }, MODES.leaderboard),
         (error: Error) => (error.cause as { code?: string }).code === "53300");
 
+      // A failure once the ranking was read is the request's, and Smart Money stays on the ranking.
+      resetAccountPnlRankProbe();
+      await assert.rejects(readOn({ primary: failing(primary, (sql) => sql.includes("AS visible"), "57014") }, MODES.leaderboard),
+        (error: Error) => (error.cause as { code?: string }).code === "57014");
+      assert.equal(metrics().at(-1)!.outcome, "infra");
+
       // The stamp must be one realized rule on every row; otherwise our copy of the rule tags and stamps.
       const stampOf = async (change: string) => {
         await labelled([...fillers(2), maya("9850")], { basis: "realized", cutoff: 7 });

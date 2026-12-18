@@ -547,12 +547,13 @@ infra's ranking. Read the rule from there rather than hard-coding it.
 
 While a view is missing, unreadable or empty (for the board: no listed account with a figure), each surface
 serves today's answer. Each surface checks this every 30 s per process, and a failed check counts as
-unavailable until the next one. Any failed read, whatever the error, also falls back for that request and,
-for that surface only, until the next check.
+unavailable until the next one. Only a process's first check holds up a request; later ones run behind the last
+answer, and one still running after 30 s counts as failed (`cause=ProbeTimeout`). Any failed read of infra's
+ranking, whatever the error, also falls back for that request and, for that surface only, until the next check.
 
 Nobody is dropped from the board: each check counts the accounts the stored ranking has and infra has no
 listed row for. More than 5 (or 1%, if that is more) take the board back to the stored ranking at once. Fewer
-are tolerated for 2 minutes, the lag of infra's refresh for a new account. Once the board has left, it returns
+are tolerated until one of them has been missing for 2 minutes, well past infra's refresh for a new account. Once the board has left, it returns
 only when a check finds none missing.
 
 The board never searches by wallet address. An account's wallet carries infra's tag only while its link to the

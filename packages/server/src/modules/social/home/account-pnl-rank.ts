@@ -3,6 +3,7 @@ import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { databaseErrorCause } from "@blast/core/modules/database/retry.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readInfraCoverage, toleratedMissing, type InfraCoverage } from "@blast/server/modules/social/home/trader-pnl.ts";
 
@@ -16,14 +17,15 @@ import { readInfraCoverage, toleratedMissing, type InfraCoverage } from "@blast/
  * one ranks, because nobody may be dropped from it.
  *
  * Each surface has its own probe, kept for `ACCOUNT_PNL_RANK_PROBE_MS` per process and never sticky:
- * an infra rollback can drop the views again. Stale figures are still served (infra keeps each entity's
+ * an infra rollback can drop the views again. Only a process's first probe is waited for; later ones
+ * run behind the last answer. Stale figures are still served (infra keeps each entity's
  * last known figure); a writer more than `ACCOUNT_PNL_RANK_STALE_MS` behind raises the stale alert.
  */
 
 export const ACCOUNT_PNL_RANK_PROBE_MS = 30_000;
 /** `max(as_of_ms)` this far behind the clock raises `social.account_pnl_rank` `outcome=stale` (infra refreshes every 30 s). */
 export const ACCOUNT_PNL_RANK_STALE_MS = 5 * 60_000;
-/** How long the board tolerates a few accounts infra has not ranked: its refresh lag for a new account. */
+/** How long the board tolerates one account infra has not ranked: its refresh lag for a new account. */
 export const ACCOUNT_PNL_RANK_PARTIAL_MS = 2 * 60_000;
 
 export type AccountPnlRankSurface = "board" | "smart_money";
@@ -58,11 +60,21 @@ const PROBE_SQL = `SELECT
           AND attname IN ('${SMART_MONEY_COLUMNS.tag}', '${SMART_MONEY_COLUMNS.basis}', '${SMART_MONEY_COLUMNS.cutoff}'))
         OR (attrelid = to_regclass('chain_read_v1.account_pnl_rank_wallets') AND attname = '${SMART_MONEY_COLUMNS.tag}')))::int = 4 AS label_columns`;
 
-/** Run only once both views are readable: the ranking's age, and whether each view has a row. */
-const SMART_FILLED_SQL = `SELECT max(r.as_of_ms)::text AS as_of_ms,
-    count(*) > 0 AND EXISTS (SELECT 1 FROM chain_read_v1.account_pnl_rank_wallets) AS filled
+/** Run only once both views are readable: the ranking's age, whether each view has a row, and `stamp`. */
+const smartFilledSql = (stamp: string): string => `SELECT max(r.as_of_ms)::text AS as_of_ms,
+    count(*) > 0 AND EXISTS (SELECT 1 FROM chain_read_v1.account_pnl_rank_wallets) AS filled${stamp}
   FROM chain_read_v1.account_pnl_rank r`;
+const SMART_FILLED_SQL = smartFilledSql("");
+/** With the rule blast-infra's label applied, which every row must carry alike; run only when the label columns are there. */
+const SMART_STAMPED_SQL = smartFilledSql(`,
+    count(*)::int AS rows, count(r.${SMART_MONEY_COLUMNS.basis})::int AS bases, count(r.${SMART_MONEY_COLUMNS.cutoff})::int AS cutoffs,
+    min(r.${SMART_MONEY_COLUMNS.basis}) AS basis, max(r.${SMART_MONEY_COLUMNS.basis}) AS other_basis,
+    min(r.${SMART_MONEY_COLUMNS.cutoff})::text AS cutoff, max(r.${SMART_MONEY_COLUMNS.cutoff})::text AS other_cutoff`);
 assertChainReadThroughViews(SMART_FILLED_SQL);
+assertChainReadThroughViews(SMART_STAMPED_SQL);
+
+type SmartFilledRow = Readonly<{ as_of_ms: string | null; filled: boolean }>;
+type SmartStampedRow = SmartFilledRow & Readonly<{ rows: number; bases: number; cutoffs: number; basis: string | null; other_basis: string | null; cutoff: string | null; other_cutoff: string | null }>;
 
 type ProbeRow = Readonly<{ rank_exists: boolean; rank_readable: boolean; wallets_exists: boolean; wallets_readable: boolean; label_columns: boolean }>;
 
@@ -76,29 +88,34 @@ type Probe = Readonly<{
   asOfMs: number | null;
   /** Board: accounts the stored ranking has and blast-infra's does not. */
   missing?: number;
-  /** Smart Money: why our copy of the rule applies; absent when blast-infra's label does. */
+  /** Smart Money: the rule blast-infra's label applied, or why our copy of it applies instead. */
+  rule?: SmartMoneyRule;
   label?: SmartMoneyLabelFallback;
+  /** Board: the missing accounts this probe leaves behind for the next one. Ids, so never reported. */
+  absence?: Absence;
   checkedMs: number;
 }>;
 
+/** Accounts missing from blast-infra's ranking: since when each has been, and whether the board left infra for them. */
+type Absence = Readonly<{ sinceMs: ReadonlyMap<string, number>; left: boolean }>;
+const NONE_ABSENT: Absence = { sinceMs: new Map(), left: false };
+
+type Refresh = Readonly<{ startedMs: number; done: Promise<Probe> }>;
+
 type SurfaceState = {
   probe: Probe | undefined;
-  inFlight: Promise<void> | undefined;
-  /** The probe last reported, so a surface reports once per probe, not per request. */
-  reported: Probe | undefined;
-  /** Bumped by every failed read, so a probe started before it cannot overwrite it. */
-  latches: number;
+  /** The probe in flight. Its answer is kept only while it is still this one: a failed read drops it. */
+  refresh: Refresh | undefined;
 };
 
 type ProbeState = {
   surfaces: Readonly<Record<AccountPnlRankSurface, SurfaceState>>;
-  /** Since when every board probe has found accounts missing, and whether the board left infra for it. */
-  partial: Readonly<{ sinceMs: number; left: boolean }> | undefined;
+  absence: Absence;
 };
 
 function state(): ProbeState {
-  const surface = (): SurfaceState => ({ probe: undefined, inFlight: undefined, reported: undefined, latches: 0 });
-  return processSingleton("social.home.account-pnl-rank", (): ProbeState => ({ surfaces: { board: surface(), smart_money: surface() }, partial: undefined }));
+  const surface = (): SurfaceState => ({ probe: undefined, refresh: undefined });
+  return processSingleton("social.home.account-pnl-rank", (): ProbeState => ({ surfaces: { board: surface(), smart_money: surface() }, absence: NONE_ABSENT }));
 }
 
 function viewFallback(exists: boolean, readable: boolean): AccountPnlRankFallback | null {
@@ -111,19 +128,15 @@ const milliseconds = (value: string | null): number | null => (value === null ? 
 /**
  * Whether the accounts missing from blast-infra's ranking take the board off it. More than the stored
  * ranking's own tolerance do at once. A few may only be new accounts infra has not refreshed yet, so
- * they do after `ACCOUNT_PNL_RANK_PARTIAL_MS` of probes that each found some. Then the board stays off
- * until a probe finds none missing, so it does not flip between the two rankings.
+ * they do once any one of them has been missing for `ACCOUNT_PNL_RANK_PARTIAL_MS`. Then the board stays
+ * off until a probe finds none missing, so it does not flip between the two rankings.
  */
-function leavesForMissing({ missing, stored }: InfraCoverage, nowMs: number): boolean {
-  const held = state();
-  if (missing === 0) {
-    held.partial = undefined;
-    return false;
-  }
-  const sinceMs = held.partial?.sinceMs ?? nowMs;
-  const left = held.partial?.left === true || missing > toleratedMissing(stored) || nowMs - sinceMs >= ACCOUNT_PNL_RANK_PARTIAL_MS;
-  held.partial = { sinceMs, left };
-  return left;
+function absenceAfter({ missing, missing_ids, stored }: InfraCoverage, nowMs: number): Absence {
+  if (missing === 0) return NONE_ABSENT;
+  const held = state().absence;
+  const sinceMs = new Map(missing_ids.map((id) => [id, held.sinceMs.get(id) ?? nowMs]));
+  const overdue = [...sinceMs.values()].some((since) => nowMs - since >= ACCOUNT_PNL_RANK_PARTIAL_MS);
+  return { sinceMs, left: held.left || overdue || missing > toleratedMissing(stored) };
 }
 
 async function readBoardProbe(primary: ReadableDatabase, nowMs: number): Promise<Probe> {
@@ -134,24 +147,49 @@ async function readBoardProbe(primary: ReadableDatabase, nowMs: number): Promise
   const answer = { asOfMs: milliseconds(coverage.as_of_ms), missing: coverage.missing, checkedMs: nowMs };
   // No row, or none with a figure from either side: there is no board to show from it.
   if (coverage.shown === 0) return { ...answer, fallback: "empty" };
-  return { ...answer, fallback: leavesForMissing(coverage, nowMs) ? "partial" : null };
+  const absence = absenceAfter(coverage, nowMs);
+  return { ...answer, absence, fallback: absence.left ? "partial" : null };
 }
 
-type SmartReader = Readonly<{ fallback: AccountPnlRankFallback | null; asOfMs: number | null; labelColumns: boolean }>;
+type SmartReader = Pick<Probe, "fallback" | "asOfMs" | "rule" | "label" | "cause">;
+
+/** blast-infra's stamp. Only the realized basis is Smart Money here; rows that disagree say no single rule. */
+function ruleOf(row: SmartStampedRow): SmartMoneyRule | null {
+  if (row.bases !== row.rows || row.basis !== "realized" || row.other_basis !== "realized") return null;
+  if (row.cutoffs === 0) return { basis: "realized", cutoff: null };
+  if (row.cutoffs !== row.rows || row.cutoff !== row.other_cutoff || !/^\d{1,15}$/.test(row.cutoff!)) return null;
+  return { basis: "realized", cutoff: Number(row.cutoff) };
+}
+
+const filledReader = (row: SmartFilledRow): SmartReader => ({ fallback: row.filled ? null : "empty", asOfMs: milliseconds(row.as_of_ms) });
 
 async function readSmartReader(db: ReadableDatabase): Promise<SmartReader> {
   const views = (await db.read<ProbeRow>(PROBE_SQL)).rows[0]!;
   const fallback = viewFallback(views.rank_exists, views.rank_readable) ?? viewFallback(views.wallets_exists, views.wallets_readable);
-  if (fallback) return { fallback, asOfMs: null, labelColumns: false };
-  const filled = (await db.read<{ as_of_ms: string | null; filled: boolean }>(SMART_FILLED_SQL)).rows[0]!;
-  return { fallback: filled.filled ? null : "empty", asOfMs: milliseconds(filled.as_of_ms), labelColumns: views.label_columns };
+  if (fallback) return { fallback, asOfMs: null };
+  const filled = async () => filledReader((await db.read<SmartFilledRow>(SMART_FILLED_SQL)).rows[0]!);
+  if (!views.label_columns) return { ...await filled(), label: "rule_columns_missing" };
+  try {
+    const row = (await db.read<SmartStampedRow>(SMART_STAMPED_SQL)).rows[0]!;
+    const rule = ruleOf(row);
+    return { ...filledReader(row), ...(rule ? { rule } : { label: "rule_stamp_unusable" }) };
+  } catch (error) {
+    // Perhaps only the stamp cannot be read: our copy of the rule needs no more than the plain read.
+    return { ...await filled(), ...labelFailed(error) };
+  }
 }
 
-/** Smart Money reads on both roles (the stamp on the primary, the page on the replica), so both must be able to. */
+/** Smart Money reads on both roles (the page on the replica, who is shown on the primary), so both must be able to. */
 async function readSmartProbe(primary: ReadableDatabase, replica: ReadableDatabase, nowMs: number): Promise<Probe> {
   const readers = await Promise.all([...new Set([primary, replica])].map(readSmartReader));
-  const label = readers.every((reader) => reader.labelColumns) ? {} : { label: "rule_columns_missing" as const };
-  return { fallback: readers.find((reader) => reader.fallback)?.fallback ?? null, asOfMs: readers[0]!.asOfMs, ...label, checkedMs: nowMs };
+  const unlabelled = readers.find((reader) => reader.label);
+  return {
+    fallback: readers.find((reader) => reader.fallback)?.fallback ?? null,
+    asOfMs: readers[0]!.asOfMs,
+    // The replica's rule, as the page's tags are.
+    ...(unlabelled ? { label: unlabelled.label, cause: unlabelled.cause } : { rule: readers.at(-1)!.rule }),
+    checkedMs: nowMs,
+  };
 }
 
 /** A failed read (a view gone mid-probe, a timeout, a figure this code cannot parse), as an answer for one probe period. */
@@ -168,24 +206,42 @@ const UNAVAILABLE: Readonly<Record<string, AccountPnlRankFallback>> = {
   "42501": "no_privilege", // insufficient privilege
 };
 
+function settle(surface: AccountPnlRankSurface, probe: Probe, nowMs: number): void {
+  const held = state().surfaces[surface];
+  held.refresh = undefined;
+  held.probe = probe;
+  if (probe.absence) state().absence = probe.absence;
+  report(surface, probe, nowMs);
+}
+
+function startRefresh(surface: AccountPnlRankSurface, nowMs: number, read: () => Promise<Probe>): Refresh {
+  const held = state().surfaces[surface];
+  const mine: Refresh = {
+    startedMs: nowMs,
+    done: read().catch((error: unknown) => failed(error, nowMs)).then((answer) => {
+      if (held.refresh === mine) settle(surface, answer, nowMs);
+      return held.probe ?? answer;
+    }),
+  };
+  return mine;
+}
+
 /**
- * The surface's answer, from this process's last probe when it is under `ACCOUNT_PNL_RANK_PROBE_MS` old.
- * Concurrent callers share one probe. A probe that fails keeps the surface off infra for one probe
- * period; a read that failed while a probe was in flight outlives that probe's answer.
+ * The surface's answer. A process's first caller waits for a probe, shared by concurrent ones. From then
+ * on the last answer serves, and once it is `ACCOUNT_PNL_RANK_PROBE_MS` old a probe replaces it without
+ * holding up a request. A probe that fails keeps the surface off infra for one probe period, and so does
+ * one still unanswered a period after it started, so under steady traffic no answer is served for more
+ * than two periods. A read that fails while a probe is in flight outlives that probe's answer.
  */
 async function currentProbe(surface: AccountPnlRankSurface, nowMs: number, read: () => Promise<Probe>): Promise<Probe> {
   const held = state().surfaces[surface];
-  if (!held.probe || nowMs - held.probe.checkedMs >= ACCOUNT_PNL_RANK_PROBE_MS) {
-    const latches = held.latches;
-    held.inFlight ??= read().catch((error: unknown) => failed(error, nowMs)).then((answer) => {
-      held.inFlight = undefined;
-      if (held.latches === latches || !held.probe) held.probe = answer;
-    });
-    await held.inFlight;
+  if (held.refresh && nowMs - held.refresh.startedMs >= ACCOUNT_PNL_RANK_PROBE_MS) {
+    settle(surface, { fallback: "read_failed", cause: "ProbeTimeout", asOfMs: null, checkedMs: nowMs }, nowMs);
   }
-  const answer = held.probe!;
-  report(surface, answer, nowMs);
-  return answer;
+  if (!held.probe || nowMs - held.probe.checkedMs >= ACCOUNT_PNL_RANK_PROBE_MS) {
+    held.refresh ??= startRefresh(surface, nowMs, read);
+  }
+  return held.probe ?? held.refresh!.done;
 }
 
 /** Why the Home PnL board (and Home's pro traders) is not on blast-infra's ranking; null when it is. */
@@ -194,38 +250,27 @@ export async function boardInfraFallback(primary: ReadableDatabase, nowMs: numbe
 }
 
 /**
- * How Smart Money reads blast-infra's ranking: `label` (its `smart_money` columns, and the rule they
- * stamp), `rank` (our copy of that rule over the ranks) while the label cannot be read, or null when the
- * worker's rule serves.
+ * How Smart Money reads blast-infra's ranking: by its `label` (the `smart_money` columns) with the rule
+ * they stamp, by `rank` (our copy of that rule over the ranks) while the label cannot be read, or null
+ * when the worker's rule serves.
  */
-export async function smartMoneyInfraRead(primary: ReadableDatabase, replica: ReadableDatabase, nowMs: number): Promise<"label" | "rank" | null> {
+export async function smartMoneyInfraRead(primary: ReadableDatabase, replica: ReadableDatabase, nowMs: number): Promise<SmartMoneyInfraRead | null> {
   const probe = await currentProbe("smart_money", nowMs, () => readSmartProbe(primary, replica, nowMs));
   if (probe.fallback) return null;
-  return probe.label ? "rank" : "label";
+  return probe.rule ? { source: "label", rule: probe.rule } : { source: "rank" };
 }
+export type SmartMoneyInfraRead = Readonly<{ source: "label"; rule: SmartMoneyRule } | { source: "rank" }>;
 
-function latch(surface: AccountPnlRankSurface, probe: Probe, nowMs: number): void {
-  const held = state().surfaces[surface];
-  held.latches += 1;
-  held.probe = probe;
-  report(surface, probe, nowMs);
-}
-
-/** A stamp that is not one rule this contract can carry: the label is not usable. */
-export class SmartMoneyStampUnusable extends Error {
-  override readonly name = "SmartMoneyStampUnusable";
-}
-
-function labelFallback(error: unknown): SmartMoneyLabelFallback {
-  if (error instanceof SmartMoneyStampUnusable) return "rule_stamp_unusable";
+function labelFailed(error: unknown): Pick<Probe, "label" | "cause"> {
   const cause = databaseErrorCause(error);
-  return cause && typeof cause === "object" && (cause as { code?: unknown }).code === "42703" ? "rule_columns_missing" : "label_read_failed";
+  const missing = cause !== null && typeof cause === "object" && (cause as { code?: unknown }).code === "42703";
+  return { label: missing ? "rule_columns_missing" : "label_read_failed", cause: errorLabel(cause) };
 }
 
 /** A read of the label failed: Smart Money applies our copy of the rule until the next probe, still on blast-infra's ranking. */
 export function smartMoneyLabelFailed(error: unknown, nowMs: number): void {
   const asOfMs = state().surfaces.smart_money.probe?.asOfMs ?? null;
-  latch("smart_money", { fallback: null, label: labelFallback(error), cause: errorLabel(databaseErrorCause(error)), asOfMs, checkedMs: nowMs }, nowMs);
+  settle("smart_money", { fallback: null, ...labelFailed(error), asOfMs, checkedMs: nowMs }, nowMs);
 }
 
 /**
@@ -234,7 +279,7 @@ export function smartMoneyLabelFailed(error: unknown, nowMs: number): void {
  * other surface keeps its answer.
  */
 export function accountPnlRankReadFailed(surface: AccountPnlRankSurface, error: unknown, nowMs: number): void {
-  latch(surface, failed(error, nowMs), nowMs);
+  settle(surface, failed(error, nowMs), nowMs);
 }
 
 /**
@@ -247,15 +292,12 @@ export function isAccountPnlRankFailure(error: unknown): boolean {
 }
 
 /**
- * `social.account_pnl_rank`, once per surface per probe: `outcome=infra` with the ranking's age, or
+ * `social.account_pnl_rank`, once per surface per probe or failed read: `outcome=infra` with the ranking's age, or
  * `outcome=fallback` with the reason; the board adds how many accounts are `missing`. A ranking more
  * than `ACCOUNT_PNL_RANK_STALE_MS` behind (still served) also logs `outcome=stale` and a warn line, the
  * alert to watch.
  */
 function report(surface: AccountPnlRankSurface, answer: Probe, nowMs: number): void {
-  const held = state().surfaces[surface];
-  if (held.reported === answer) return;
-  held.reported = answer;
   const age_ms = answer.asOfMs === null ? undefined : Math.max(0, nowMs - answer.asOfMs);
   const { missing, cause } = answer;
   if (answer.fallback) {
@@ -285,8 +327,7 @@ export function resetAccountPnlRankProbe(): void {
   const current = state();
   for (const held of Object.values(current.surfaces)) {
     held.probe = undefined;
-    held.inFlight = undefined;
-    held.reported = undefined;
+    held.refresh = undefined;
   }
-  current.partial = undefined;
+  current.absence = NONE_ABSENT;
 }
