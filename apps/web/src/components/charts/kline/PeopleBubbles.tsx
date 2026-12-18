@@ -33,7 +33,7 @@ import { SocialAccountContext } from "#web/components/social/use-social-account.
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
-import { includeOwnTrades, useOwnChartTrades } from "./own-chart-trades.ts";
+import { useWithOwnTrades } from "./own-chart-trades.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -127,11 +127,9 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const callsign = account?.callsign;
   const mine = showOwn && own.size > 0;
   const any = enabled || mine || (showDev && !!launch);
-  const earlier = useOwnChartTrades(mine && coinTrades === null ? coin : null);
-  const ownWallet = account?.wallets[0]?.address ?? null;
-  const recent = useMemo(() => any && coinTrades === null
-    ? includeOwnTrades(personTrades(activity, deployer, quoteDecimals, quoteUsd), earlier, ownWallet) : [],
-  [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades, earlier, ownWallet]);
+  const tape = useMemo(() => any && coinTrades === null
+    ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
+  const recent = useWithOwnTrades(tape, coinTrades, mine);
   const kept = useContext(CreatorMarks);
   const sized = useMemo(() => {
     if (!any) return null;

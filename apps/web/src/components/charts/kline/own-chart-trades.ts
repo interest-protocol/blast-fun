@@ -1,12 +1,15 @@
 "use client";
 
 import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
+import { useContext, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { servedUsd } from "@blast/core/lib/format.ts";
 import { HOME_CHART_TRADES_SPAN_MS, type HomeChartTrade } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
+import { ChartCoin } from "./chart-coin.ts";
 import type { PersonTrade } from "./people-bubbles.ts";
 
 const NO_TRADES: readonly HomeChartTrade[] = [];
@@ -59,4 +62,15 @@ export function includeOwnTrades(activity: PersonTrade[], history: readonly Home
     });
   }
   return [...merged.values()];
+}
+
+/**
+ * `tape` with the account's earlier trades of the chart's coin when `mine` (its own-trades layer is on) and the chart
+ * draws the tape (`coinTrades` null; a chart handed its trades already has every venue's, own ones included).
+ */
+export function useWithOwnTrades(tape: PersonTrade[], coinTrades: readonly PersonTrade[] | null, mine: boolean): PersonTrade[] {
+  const coin = useContext(ChartCoin);
+  const wallet = useContext(SocialAccountContext)?.account?.wallets[0]?.address ?? null;
+  const history = useOwnChartTrades(mine && coinTrades === null ? coin : null);
+  return useMemo(() => includeOwnTrades(tape, history, wallet), [tape, history, wallet]);
 }

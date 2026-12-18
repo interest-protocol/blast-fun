@@ -33,7 +33,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
 const { HeldBalanceProvider, usePublishHeldBalance } = await import("#web/components/launchpad/trade/held-balance.tsx");
-const { HolderLine, formatHolding } = await import("./HolderLine.tsx");
+const { HolderLine } = await import("./HolderLine.tsx");
+const { formatHolding } = await import("#web/components/blast-ui/blocks/coin/holder-line.ts");
 
 const COIN = "0x2::nogas::NOGAS";
 const world = globalThis as unknown as { viewer: unknown; reads: number; pnl: unknown };

@@ -10,10 +10,9 @@ import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-
 import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
-import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { holderLine, type HeldCoin, type HolderLine as PositionLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import { formatHolding, holderLine, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
@@ -65,16 +64,6 @@ function PositionSummary({ line, balance, unknownCost }: Readonly<{ line: Positi
     <span>Entry at current supply {line.entry} </span>
     <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
   </span></CoinPosition>;
-}
-
-type PositionUnits = Readonly<{ symbol: string; memeDecimals: number }>;
-
-/** The card's balance: the account's tokens, and how many of its wallets hold them when more than one. */
-export function formatHolding(atoms: bigint, units: PositionUnits | null | undefined, wallets: number) {
-  if (!units) return null;
-  const amount = compactFigure(atoms.toString(), units.memeDecimals);
-  if (!amount) return null;
-  return wallets > 1 ? `${amount} ${units.symbol} · ${wallets} wallets` : `${amount} ${units.symbol}`;
 }
 
 /** The position the card and the chart read: the account's tracked balance and, when every token's cost is known, its basis. */
