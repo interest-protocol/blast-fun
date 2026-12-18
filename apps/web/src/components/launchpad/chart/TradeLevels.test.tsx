@@ -12,6 +12,7 @@ const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
 const { keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
+const { describeTag } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
 const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
@@ -268,8 +269,9 @@ test("a group with no labelled trade in the sample says so", async () => {
   try {
     await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
-    assert.match(description("Smart Money"), /^Profitable across Blast\. From the latest 100 swaps\. · No qualifying trades yet · Last 4 trades$/);
-    assert.equal(description("Whale"), "A trade met Blast’s large-trade size, or the wallet held a large share of the coin’s supply when it traded. From the latest 100 swaps.");
+    // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
+    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} From the latest 100 swaps. · No qualifying trades yet · Last 4 trades`);
+    assert.equal(description("Whale"), `${describeTag("whale").detail} From the latest 100 swaps.`);
   } finally {
     await act(async () => root.unmount());
     host.remove();
