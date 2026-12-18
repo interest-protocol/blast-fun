@@ -117,12 +117,12 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
     message: `${LINK_MESSAGES.failed} Code: request_failed.`,
   });
 
-  const taken = server({ status: 409, body: { error: { code: "wallet_taken", message: "private provider text" } }, headers: { "X-Request-ID": "wallet-ref-1" } });
+  const taken = server({ status: 201, body: CHALLENGE }, { status: 409, body: { error: { code: "wallet_taken", message: "private provider text" } }, headers: { "X-Request-ID": "wallet-ref-1" } });
   assert.deepEqual(await linkWallet({ choice: SLUSH, adapter: adapter().value, getAccessToken: token, fetch: taken.fetch }), {
     status: "failed",
     message: "That wallet belongs to another Blast account. Nothing was linked. Code: wallet_taken. Reference: wallet-ref-1.",
   });
-  assert.equal(taken.sent.length, 1, "nothing is signed for a taken address");
+  assert.equal(taken.sent.length, 2, "a taken address is answered once it is signed for");
 
   const invalid = server({ status: 201, body: CHALLENGE }, { status: 400, body: { error: { code: "invalid_signature", message: "x" } } });
   assert.equal((await linkWallet({ choice: SLUSH, adapter: adapter().value, getAccessToken: token, fetch: invalid.fetch })).status, "failed");
