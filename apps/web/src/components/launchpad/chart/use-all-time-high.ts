@@ -1,4 +1,4 @@
-import { createContext, useEffect } from "react";
+import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { highestPrice } from "#web/components/charts/kline/key-levels.ts";
@@ -49,10 +49,14 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
  * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or a sale's live
  * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
  */
-export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
+export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
+  // The lifetime read waits for the chart's first answer, so a pool the market read does not know is asked once;
+  // a range switch, which empties the chart's read until it lands, keeps the line.
+  const [answered, setAnswered] = useState(charted);
+  if (charted && !answered) setAnswered(true);
   const { data } = useQuery({
     queryKey: allTimeHighKey(coinType),
-    enabled: coinType !== null,
+    enabled: coinType !== null && answered,
     queryFn: async ({ signal }) => {
       const pool = await read(LIFETIME, signal);
       return lifetimeHigh({ pools: [[poolKey, pool]] }, pool.readAt);

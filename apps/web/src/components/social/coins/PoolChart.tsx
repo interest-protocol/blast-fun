@@ -75,11 +75,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   }, client);
   const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
-  // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. The lifetime read waits for
-  // the chart's first answer, so a pool the market read does not know is never asked twice; a range switch keeps it.
-  const [charted, setCharted] = useState(false);
-  if (query.data && !charted) setCharted(true);
-  const allTimeHigh = usePoolAllTimeHigh(live && coinType && charted ? coinType : null, poolKey, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
+  // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does.
+  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : null, poolKey, query.data !== undefined, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);
