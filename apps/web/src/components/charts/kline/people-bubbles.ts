@@ -176,6 +176,32 @@ function priority(person: Person): number {
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
 export type BarSpan = Readonly<{ x: number; top: number; bottom: number }>;
+
+/** A dev pin's size in px (its 1.25rem circle) and the room it keeps from its candle and the plot's floor. */
+export const DEV_PIN = 20;
+const PIN_GAP = 2;
+
+/**
+ * A dev pin's top in px at column `x`: on the plot's floor under its candles, lifted over candles that reach the
+ * floor, or null when no room is left above them. Every candle the 20px pin spans counts, its neighbours' too, so a
+ * pin never covers a candle.
+ */
+export function devPinTop(spans: readonly BarSpan[], x: number, height: number, topInset = 0, halfBar = 0): number | null {
+  const under = spans.filter(span => Math.abs(span.x - x) < DEV_PIN / 2 + halfBar + PIN_GAP);
+  const floor = height - DEV_PIN - 4;
+  if (under.every(span => span.bottom + PIN_GAP <= floor)) return floor;
+  const lifted = Math.min(...under.map(span => span.top)) - PIN_GAP - DEV_PIN;
+  return lifted >= topInset ? lifted : null;
+}
+/** The chart's legend over the floor's left, in the price pane's px: how far right it reaches and where its top is. */
+export type LegendBox = Readonly<{ right: number; top: number }>;
+/**
+ * The floor a dev pin at column `x` stands on, as the height `devPinTop` takes: just over the legend where the pin
+ * would touch it, else the pane's own. A legend below the price pane (its own volume pane) is no obstacle.
+ */
+export function pinFloor(legend: LegendBox | null, x: number, height: number): number {
+  return legend && legend.top < height && x < legend.right + DEV_PIN / 2 ? legend.top + 2 : height;
+}
 type Placed = Readonly<{ person: Person; point: BarSpan }>;
 export type Bubble =
   | Readonly<{ kind: "person"; key: string; person: Person; x: number; y: number }>

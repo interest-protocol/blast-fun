@@ -32,5 +32,5 @@ export function DateStamp({ at, label = "timestamp", className, href, plain = fa
   );
   if (plain) return visible;
   if (href) return <Link className={className} href={href} aria-label={`${label}: ${text}, ${full}`} title={full} prefetch={false}>{visible}</Link>;
-  return <span className={className}><CopyValue value={full} label={label} triggerLabel={triggerLabel}>{visible}</CopyValue></span>;
+  return <span className={className}><CopyValue value={full} label={label} triggerLabel={triggerLabel && `${triggerLabel}. Copy ${full}`}>{visible}</CopyValue></span>;
 }

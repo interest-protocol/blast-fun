@@ -7,17 +7,11 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { portfolioTrend, trendCaption } from "#web/components/social/profile/portfolio-trend.ts";
-import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
 import { balanceFigures } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
-import { ActiveWalletCard, type PortfolioVisibility, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { useSettingsRecord } from "#web/components/social/settings/use-settings-record.ts";
-import { useSettingsSaver } from "#web/components/social/settings/use-settings-saver.ts";
+import { ActiveWalletCard, type WalletHolding } from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.tsx";
 import { AssetResults } from "#web/components/blast-ui/blocks/profile/AssetResults.tsx";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
@@ -62,30 +56,6 @@ function walletHoldings(summary: PortfolioSummary | null, hidden: boolean): Wall
   return [...coins, ...pieces.map(piece => ({ key: piece.key, label: piece.label, value: piece.value }))];
 }
 
-/** The Settings "Public portfolio" switch, on the portfolio it controls; saved the same way and shared through the same cache. */
-function usePortfolioVisibility(): PortfolioVisibility {
-  const viewer = useSocialViewer();
-  const { account } = useSocialAccount();
-  const toast = useToast();
-  const client = useAppQueryClient();
-  const accountId = viewer.signedIn ? account?.account_id ?? null : null;
-  const { current, setStored } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const saver = useSettingsSaver({
-    accountId,
-    stored: current?.status === "ready" ? current.settings : null,
-    getAccessToken: viewer.getAccessToken,
-    onStored: setStored,
-    onFailed: message => toast(message),
-  });
-  const shown = saver.shown;
-  return {
-    on: shown ? shown.public_portfolio : null,
-    busy: saver.saving,
-    locked: shown?.privacy === "private",
-    onChange: on => saver.change({ patch: { public_portfolio: on } }),
-  };
-}
-
 /**
  * The owner's active wallet, first on the Portfolio tab: its value, the address, Deposit and
  * Withdraw, then what it holds. Comparing wallets, value history and Hide amounts fold away.
@@ -95,7 +65,7 @@ function coinResults(pnl: Loadable<SocialPnl> | undefined, callsign: string | un
   if (hidden || pnl?.status !== "ready") return null;
   const value = pnl.value;
   return value.wallet_sync.status === "ready" && value.assets.length
-    ? <AssetResults assets={value.assets} complete={value.history_complete} owner={callsign} /> : null;
+    ? <AssetResults assets={value.assets} owner={callsign} /> : null;
 }
 
 export function ProfileBalance({ summary, hidden, address, pnl, callsign }: Readonly<{
@@ -104,9 +74,7 @@ export function ProfileBalance({ summary, hidden, address, pnl, callsign }: Read
   const run = useShellActions();
   const figures = summary ? balanceFigures({ status: "ready", summary }, hidden) : null;
   const today = summary && !hidden ? todayChange(summary.today, false, true) : null;
-  const visibility = usePortfolioVisibility();
   return <ActiveWalletCard
-    visibility={visibility}
     address={address}
     value={figures?.total ?? null}
     approx={!!figures?.hasUnpricedAssets}

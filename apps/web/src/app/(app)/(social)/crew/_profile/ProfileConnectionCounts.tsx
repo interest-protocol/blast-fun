@@ -13,10 +13,10 @@ import { useConnectionCounts, usePrefetchConnections } from "#web/components/soc
 import styles from "#web/components/social/profile/Connections.module.css";
 
 /** "1,204 followers · 312 following" (the Profile board), each a link to its list. */
-export function ProfileConnectionCounts({ profile, own, inline, loading = false, className }: Readonly<{ profile: IdentityProfile; own: boolean; inline?: boolean; loading?: boolean; className?: string }>) {
-  const prefetch = usePrefetchConnections(profile.callsign, profile.private);
-  const counts = useConnectionCounts(profile.callsign, profile.private);
-  if ((profile.private && !own) || (counts.error instanceof PublicError && counts.error.code === "not_found")) return null;
+export function ProfileConnectionCounts({ profile, inline, loading = false, className }: Readonly<{ profile: IdentityProfile; inline?: boolean; loading?: boolean; className?: string }>) {
+  const prefetch = usePrefetchConnections(profile.callsign);
+  const counts = useConnectionCounts(profile.callsign);
+  if (counts.error instanceof PublicError && counts.error.code === "not_found") return null;
   if (loading) return <ProfileConnectionCountsSkeleton className={className} />;
   const links = <>
     {(["followers", "following"] as const).map((tab, index) => <Fragment key={tab}>

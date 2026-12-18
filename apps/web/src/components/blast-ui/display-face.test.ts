@@ -82,7 +82,7 @@ const ROLES = [
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".section .amountField input", { weight: "550", spacing: null, tabular: false }],
   // Airdrop sets its amount field and summary total as Create vesting does.
   ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".amount input", { weight: "550", spacing: null, tabular: false }],
-  ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".hero", { weight: "600", spacing: "-1px", tabular: false }],
+  ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".headline", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".dockTotal", { weight: "600", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "750", spacing: "-.045em", tabular: false }],

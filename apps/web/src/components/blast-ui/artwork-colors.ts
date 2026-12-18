@@ -61,6 +61,11 @@ export function bondingPaint(percent: number, form: "ring" | "post") {
   return `hsl(332 ${saturation}% ${lightness}%)`;
 }
 
+/** `identityBackground`'s two colours, for a coin disc drawn in a server-rendered SVG. */
+export function identityStops(hue: number): readonly [string, string] {
+  return [`hsl(${hue} 70% 66%)`, `hsl(${(hue + 52) % 360} 64% 50%)`];
+}
+
 /** Fixed paints supplied with the Blast V2 coin and portfolio share cards. */
 export const pnlPaint = {
   canvas: "#0A0A0D",

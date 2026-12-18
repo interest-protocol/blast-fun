@@ -225,7 +225,7 @@ export function MorePanels({
           <div className={styles.history}>
             <h2>Recent panels</h2>
             {total === 0 ? (
-              <NothingHere title="No recent panels">Open a panel to find it here later.</NothingHere>
+              <NothingHere title="No recent panels" />
             ) : (
               <>
                 <ul className={styles.list}>

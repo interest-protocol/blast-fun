@@ -20,6 +20,8 @@ const TAG_X = 290;
 const PANEL = { x: 12, y: 262, w: 336, h: 132 } as const;
 const FOOT = 410;
 const SPARKS = [-150, -110, -70, -30, 10, 50, 140];
+/** The skipped-coins line sits in the gap between the identity row and the top of the plot, clear of the head's tag. */
+const NOTE_Y = 84;
 /** One replay, start to end, at 1×. */
 export const REPLAY_MS = 4200;
 
@@ -195,7 +197,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
   const frame = replayFrame(replay, progress);
   return <svg xmlns="http://www.w3.org/2000/svg" className={styles.art} viewBox={`0 0 ${REPLAY_W} ${REPLAY_H}`} width={REPLAY_W} height={REPLAY_H}
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img"
-    aria-label={`@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}`}>
+    aria-label={`@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}`}>
     <defs>
       {/* The PNG and video embed their fonts: an SVG drawn into a canvas loads nothing, and no page class reaches it. */}
       {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
@@ -209,6 +211,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
     {/* A quiet dot grid behind the line: depth without lines that compete with it. */}
     <rect x="0" y="78" width={REPLAY_W} height="174" fill={`url(#${id}d)`} />
     <Identity replay={replay} ids={ids} />
+    {replay.note ? <text x={PLOT.left} y={NOTE_Y} fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{replay.note}</text> : null}
     <Chart replay={replay} frame={frame} ids={ids} burst={burst} />
     <Figures replay={replay} frame={frame} burst={burst} />
     <Footer replay={replay} />

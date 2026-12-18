@@ -5,30 +5,40 @@ import test from "node:test";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { STORY_NOW, TIDE, tideFacts } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
-import { fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import type { SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
+import { walletCoinViews } from "../coins/coin-model";
 import type { CommitBlastInput } from "./CommitPanel";
 import type { CommitFacts, CommitKit, CommitSendResult } from "./commit-kit";
-import { HOLD_COIN_NOT_HELD } from "./commit-input";
 import { createCommitQuotes } from "./commit-quote";
-import { heldRefusalText, heldTargetOfItem, heldTargetOfPresale, judgeHeldBlast, sendHeldBlast } from "./use-held-blast.ts";
+import { heldAvailableUsd, heldRefusalText, heldTargetOfItem, heldTargetOfPresale, judgeHeldBlast, sendHeldBlast } from "./use-held-blast.ts";
 
 /**
  * R3-13: a held blast's money path is the one commit module's. The release is
  * judged on the commit quote's fresh facts by `commit/quote.ts`'s refusals, in
  * the gate's words, before anything is built; the write is one `kit.send` —
  * the dialog's own flow (T-024's intent with the digest as its key, R3-27's
- * log, the toast and the sound) — with the held amount, the Settings coin (by
- * default the sale's own), no why, and the post it came through.
+ * log, the toast and the sound) — with the held amount, the sale's own coin
+ * when it covers it (else one other coin, routed), no why, and the post it
+ * came through.
  */
 
 type Sent = Readonly<{ facts: CommitFacts; input: CommitBlastInput; options: unknown }>;
 
-function fakeKit(answer: CommitFacts | null, result: CommitSendResult = { status: "sent", digest: "4vJ9" }, holdCoin: string | null | Error = null) {
+type Coins = ReturnType<typeof walletCoinViews> | null | Error;
+
+function fakeKit(answer: CommitFacts | null, result: CommitSendResult = { status: "sent", digest: "4vJ9" }, coins?: Coins, quotePayment: CommitKit["quotePayment"] = async () => assert.fail("unexpected swap quote")) {
   const sent: Sent[] = [];
   let reads = 0;
-  const kit: Pick<CommitKit, "quotes" | "send" | "quotePayment" | "holdCoin"> = {
-    holdCoin: { peek: () => (holdCoin instanceof Error ? undefined : holdCoin), read: async () => { if (holdCoin instanceof Error) throw holdCoin; return holdCoin; } },
-    quotePayment: async () => assert.fail("unexpected swap quote"),
+  let walletReads = 0;
+  const kit: Pick<CommitKit, "quotes" | "send" | "quotePayment" | "walletCoins"> = {
+    ...(coins === undefined ? {} : {
+      walletCoins: {
+        peek: () => (coins instanceof Error ? null : coins),
+        read: async () => { walletReads += 1; if (coins instanceof Error) throw coins; return coins; },
+      },
+    }),
+    quotePayment,
     quotes: createCommitQuotes<CommitFacts>({
       client: createTestQueryClient(),
       read: async () => {
@@ -47,15 +57,18 @@ function fakeKit(answer: CommitFacts | null, result: CommitSendResult = { status
     get reads() {
       return reads;
     },
+    get walletReads() {
+      return walletReads;
+    },
   };
 }
 
-async function hold(facts: CommitFacts | null, amountUsd: number, nowMs = STORY_NOW, holdCoin: string | null | Error = null) {
-  const fake = fakeKit(facts, undefined, holdCoin);
+async function hold(facts: CommitFacts | null, amountUsd: number, nowMs = STORY_NOW, coins?: Coins, quotePayment?: CommitKit["quotePayment"]) {
+  const fake = fakeKit(facts, undefined, coins, quotePayment);
   const judged = await judgeHeldBlast(fake.kit, TIDE.presaleId, amountUsd, nowMs);
-  if ("refusal" in judged) return { fake, refusal: judged.refusal };
+  if ("refusal" in judged) return { fake, refusal: judged.refusal, addFunds: judged.addFunds === true };
   await sendHeldBlast(fake.kit, judged, { entryId: "a:post-1", through: "Mira" });
-  return { fake, refusal: null };
+  return { fake, refusal: null, addFunds: false };
 }
 
 test("R3-13-AC-4: a charged release sends exactly one commit with that amount, in USDC, with no why, crediting the post it came through", async () => {
@@ -87,7 +100,7 @@ test("a held release uses the exact input balance even if the holdings view has 
     },
   };
   const judged = await judgeHeldBlast({ ...fake.kit, inputBalance }, TIDE.presaleId, 100, STORY_NOW);
-  assert.deepEqual(judged, { refusal: "Not enough to cover it" });
+  assert.deepEqual(judged, { refusal: "No single coin covers $100.00. Most: $95.24 in USDC. Nothing was sent.", addFunds: true });
 });
 
 test("R3-13-AC-10: a sale that closed while held refuses at the release with its own copy, and writes nothing", async () => {
@@ -102,7 +115,8 @@ test("R3-13-AC-10: a sale that closed while held refuses at the release with its
 test("R3-13: the balance, the wallet cap and the blasting-off wall all refuse before anything is built", async () => {
   // The balance moved under the hold: re-checked at the release.
   const poorer = await hold(tideFacts({ viewer: { usdc: 60, sui: 0 } }), 100);
-  assert.equal(poorer.refusal, "Not enough to cover it");
+  assert.equal(poorer.refusal, "No single coin covers $100.00. Most: $60.00 in USDC. Nothing was sent.");
+  assert.equal(poorer.addFunds, true, "the toast offers Add funds");
   // The cap counts what the wallet already holds.
   const capped = await hold(tideFacts({ sale: { walletCap: 1_000 }, viewer: { committed: 950 } }), 100);
   assert.equal(capped.refusal, "The most one wallet can put in is $1,000");
@@ -112,16 +126,65 @@ test("R3-13: the balance, the wallet cap and the blasting-off wall all refuse be
   // An unreadable sale.
   const unreadable = await hold(null, 100);
   assert.equal(unreadable.refusal, "That didn’t go through");
-  // The Settings coin is not in this wallet: refused, never paid with another coin.
-  const notHeld = await hold({ ...tideFacts(), wallet: fixtureWallet() }, 100, STORY_NOW, `0x${"c".repeat(64)}::coin::COIN`);
-  assert.equal(notHeld.refusal, HOLD_COIN_NOT_HELD);
-  // The Settings read failed: the hold cannot know its coin.
-  const noSettings = await hold(tideFacts(), 100, STORY_NOW, new Error("offline"));
-  assert.equal(noSettings.refusal, "That didn’t go through");
-  for (const result of [poorer, capped, off, unreadable, notHeld, noSettings]) assert.deepEqual(result.fake.sent, []);
+  for (const result of [poorer, capped, off, unreadable]) assert.deepEqual(result.fake.sent, []);
 });
 
-test("a hold on a SUI sale with no coin chosen pays SUI directly, sized at SUI's price", async () => {
+/** Kai with no USDC and SUI at $2: a USDC sale's hold routes from SUI. */
+function suiOnly() {
+  const wallet = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
+  const coins = wallet.coins!.map((coin) => (coin.symbol === "SUI" ? { ...coin, atoms: "80000000000", usd_price: "2" } : coin));
+  const facts = { ...tideFacts({ viewer: { usdc: 0, sui: 80, suiUsd: 2 } }), wallet: { ...wallet, coins } };
+  return { facts, coins: walletCoinViews(facts.wallet) };
+}
+
+test("the sale's coin short and SUI covers it: one swap-and-commit order from SUI, never a coin chosen elsewhere", async () => {
+  const { facts, coins } = suiOnly();
+  const requests: SocialTradeQuoteRequest[] = [];
+  // SUI at $2: 1 USDC atom for every 1,000 ÷ 2 SUI atoms.
+  const { fake, refusal } = await hold(facts, 100, STORY_NOW, coins, async (request) => {
+    requests.push(request);
+    return { status: "ok", httpStatus: 200, body: fixtureRoutedQuote(request, { num: 2n, den: 1_000n }, { nowMs: STORY_NOW }) };
+  });
+  assert.equal(refusal, null);
+  assert.equal(fake.walletReads, 1);
+  // Exact-out: 100 USDC grossed for the 0.5% slippage, plus 10 bps and an atom of re-route drift.
+  assert.deepEqual([requests[0]?.amount_out, requests[0]?.amount_in], ["100603017", undefined]);
+  assert.deepEqual(fake.sent[0]?.input, { payWith: "USDC", pay: 50.3015085, usd: 100.1, quote: 100.100001, why: "", swapQuoteId: "q1.fixture_route_50301508500", quoteAtoms: "100100001", paymentSymbol: "SUI", paymentAtoms: "50301508500", paymentDecimals: 9 });
+});
+
+test("the sale's coin covers it: the wallet's other coins are never read", async () => {
+  const fake = await hold(tideFacts(), 100, STORY_NOW, new Error("must not be read"));
+  assert.equal(fake.refusal, null);
+  assert.equal(fake.fake.walletReads, 0);
+});
+
+test("a wallet read that fails, or a wallet with no coin list, is unreadable: nothing is guessed and nothing sent", async () => {
+  const { facts } = suiOnly();
+  for (const coins of [new Error("offline"), null]) {
+    const result = await hold(facts, 100, STORY_NOW, coins);
+    assert.equal(result.refusal, "That didn’t go through");
+    assert.equal(result.addFunds, false);
+    assert.deepEqual(result.fake.sent, []);
+  }
+});
+
+test("the ladder: the highest rung one coin covers, null until the wallet's other coins are read", async () => {
+  const { facts, coins } = suiOnly();
+  const unread = fakeKit(facts, undefined, null);
+  const read = fakeKit(facts, undefined, coins);
+  try {
+    assert.equal(heldAvailableUsd(read.kit, TIDE.presaleId, STORY_NOW), null, "no sale read yet");
+    await Promise.all([unread.kit.quotes.fresh(TIDE.presaleId), read.kit.quotes.fresh(TIDE.presaleId)]);
+    assert.equal(heldAvailableUsd(unread.kit, TIDE.presaleId, STORY_NOW), null, "the sale's coin is short and the other coins are unread: wait, never guess");
+    // $159.96 of SUI after its gas reserve, less the route's 0.8%: $100 is the highest rung.
+    assert.equal(heldAvailableUsd(read.kit, TIDE.presaleId, STORY_NOW), 100);
+  } finally {
+    unread.kit.quotes.dispose();
+    read.kit.quotes.dispose();
+  }
+});
+
+test("a hold on a SUI sale its SUI covers pays SUI directly, sized at SUI's price", async () => {
   const { fake, refusal } = await hold(tideFacts({ sale: { quoteCoin: "SUI" } }), 100);
   assert.equal(refusal, null);
   assert.equal(fake.sent[0]?.input.payWith, "SUI");

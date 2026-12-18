@@ -8,3 +8,4 @@
 .actions > * { flex: 1; }
 .actions svg { width: 1.125rem; height: 1.125rem; }
 .feedback { min-height: 1.25rem; margin-top: .5rem; font-size: .8125rem; text-align: center; }
+.kind { margin-block-start: .75rem; }

@@ -349,7 +349,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const switching = isPlaceholderData || isPending;
   const failure = { retry, error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
-  if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES}>New trades will appear here.</EmptyState>;
+  if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES} />;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
     failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>

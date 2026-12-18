@@ -43,7 +43,7 @@
 /* Mouse targets grow toward 32px tall, the look stays quiet (Blast mode live audit F25, 2026-11-20); stacked figures in coin rows widen on one side only (about 24px). Touch widens to 44px below. */
 .trigger { position:relative; }
 .trigger::after { content:""; position:absolute; top:min(0rem, calc((100% - 2rem) / 2)); bottom:min(0rem, calc((100% - 2rem) / 2)); left:0; right:0; }
-/* On touch the inspector keeps its quiet look but answers a 44px target (Blast mode audit 30, 2026-10-28). */
+/* On touch the copy target keeps its quiet look but answers a 44px target (Blast mode audit 30, 2026-10-28). */
 @media (pointer:coarse) {
   .trigger { position:relative; }
   .trigger::after { content:""; position:absolute; top:min(0px, calc((100% - 44px) / 2)); bottom:min(0px, calc((100% - 44px) / 2)); left:min(0px, calc((100% - 44px) / 2)); right:min(0px, calc((100% - 44px) / 2)); }

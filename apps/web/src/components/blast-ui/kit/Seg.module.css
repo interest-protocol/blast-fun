@@ -29,6 +29,11 @@
   --n: 6;
 }
 
+/* The All range's intervals: 1m to 1w. */
+.seg.seg[data-n="7"] {
+  --n: 7;
+}
+
 .seg.seg[data-i="0"] {
   --i: 0;
 }
@@ -51,4 +56,13 @@
 
 .seg.seg[data-i="5"] {
   --i: 5;
+}
+
+.seg.seg[data-i="6"] {
+  --i: 6;
+}
+
+/* Many short labels in one row: each segment as wide as its label. */
+.seg.seg.tight > button {
+  padding-inline: .5rem;
 }

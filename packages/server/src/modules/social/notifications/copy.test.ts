@@ -31,8 +31,41 @@ test("UI-13 copy: a buy by somebody you follow reads like the tape, and points a
 
 test("a buy with no dollar figure and no name still reads", () => {
   const anonymous = renderNotification(row({ data: {}, callsign: null, display_name: null }), NOW);
-  assert.equal(anonymous.title, "Someone you follow blasted into Meridian");
+  assert.equal(anonymous.title, "A wallet blasted into Meridian");
+  assert.equal(anonymous.actor, null);
   assert.equal(renderNotification(row({ data: {}, callsign: "anon_1" }), NOW).title, "@anon_1 blasted into Meridian");
+});
+
+test("a sell and a venue buy use their own verbs", () => {
+  const named = { callsign: "kaimoreno", display_name: "Kai Moreno" };
+  assert.equal(renderNotification(row({ ...named, data: { usd: "400", side: "sell" } }), NOW).title, "Kai sold $400 of Meridian");
+  assert.equal(renderNotification(row({ ...named, data: { usd: "400", dex: true } }), NOW).title, "Kai bought $400 of Meridian");
+  assert.equal(renderNotification(row({ ...named, data: { side: "sell", dex: true } }), NOW).title, "Kai sold Meridian");
+});
+
+test("a followed coin's dev is named when the naming rule allows, else called the dev", () => {
+  const unnamed = renderNotification(row({ data: { usd: "900", side: "sell", dev: true } }), NOW);
+  assert.deepEqual([unnamed.title, unnamed.sub, unnamed.actor], ["The dev sold $900 of Meridian", "", null]);
+  const named = renderNotification(row({ data: { usd: "900", side: "sell", dev: true }, callsign: "kaimoreno", display_name: "Kai Moreno" }), NOW);
+  // A coin's follower may not know who the dev is, so the second line says.
+  assert.deepEqual([named.title, named.sub], ["Kai sold $900 of Meridian", "Meridian’s dev"]);
+});
+
+test("every coin action reads as one line with its amount", () => {
+  const dev = { dev: true };
+  const title = (data: Record<string, unknown>) => renderNotification(row({ data }), NOW).title;
+  assert.equal(title({ action: "launch", ...dev }), "The dev launched Meridian");
+  assert.equal(title({ action: "creator_fees", q: "12500000000", qd: 9, qs: "SUI", ...dev }), "The dev claimed 12.5 SUI in creator fees from Meridian");
+  assert.equal(title({ action: "creator_fees", ...dev }), "The dev claimed creator fees from Meridian");
+  assert.equal(title({ action: "creator_caps", ...dev }), "The dev claimed the creator caps of Meridian");
+  assert.equal(title({ action: "vest", m: "1200000000000", md: 6, ...dev }), "The dev locked 1.2M MRDN in vesting");
+  assert.equal(title({ action: "vest_claim", m: "50000000000", md: 6 }), "A wallet claimed 50,000 MRDN from vesting");
+  assert.equal(title({ action: "airdrop", m: "1000000000000", md: 6, n: 25 }), "A wallet airdropped 1M MRDN to 25 wallets");
+  assert.equal(title({ action: "transfer", m: "3000000", md: 6, n: 1, ...dev }), "The dev sent 3 MRDN to another wallet");
+  // An amount the write could not record never prints as zero.
+  assert.equal(title({ action: "vest", m: "x", md: 6 }), "A wallet locked Meridian in vesting");
+  // A launch says nothing more: the coin is the dev's by definition.
+  assert.equal(renderNotification(row({ data: { action: "launch", dev: true }, callsign: "kaimoreno", display_name: "Kai" }), NOW).sub, "");
 });
 
 test("a graduation names where the coin trades now", () => {

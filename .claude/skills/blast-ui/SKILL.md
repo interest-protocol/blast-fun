@@ -17,10 +17,11 @@ fresh trade, a quiet period and recovery when changing a live surface. The
 governs the result. Use Trader Arcade for event checks when available.
 Respect [web audio settings](../../../docs/social/audio.md).
 
-**Storybook is required.** Follow the [component review rules](../../../docs/design-system/STORYBOOK.md).
+**Check it in `/dev/ui`.** Follow the [component review rules](../../../docs/design-system/UI-CATALOG.md).
 Search the [catalog](../../../apps/web/src/components/blast-ui/CATALOG.md)
-first. Use the same components in stories and the app. Include examples,
-before and after evidence and relevant Design Audit principle IDs.
+first and reuse what is there. A new shared component needs one example; other
+changes need none. Include before and after evidence and relevant Design Audit
+principle IDs.
 
 ## Competitive benchmark gate
 

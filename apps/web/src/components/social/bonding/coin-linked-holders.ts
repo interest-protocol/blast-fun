@@ -1,0 +1,97 @@
+"use client";
+
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type RefCallback } from "react";
+import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { readCoinLinks, type CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
+import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+/**
+ * A coin's possibly linked holders for its page. One read (`/api/launchpad/market/coins/<coin>/links`,
+ * cached a minute on the CDN and the origin) serves the Checks row, the Holders map and any map
+ * button; it runs only while one of them is in view or open. A caller passing `enabled: false`
+ * (the verdict beside Buy) still sees that read: its answer, and whether it is in flight. The
+ * blocks that show it are in `blast-ui/blocks/coin/LinkedWallets.tsx`.
+ */
+
+const LINKS_MS = 60_000;
+/** Names change rarely; the holders list and wallet switcher share this cache. */
+const NAME_MS = 300_000;
+/** At most this many SuiNS lookups per map: the four coloured groups' wallets, then the dev. */
+const NAMED_MAX = 16;
+
+/** The creator in the holders' canonical form (`0x` and 64 lowercase hex digits), so the DEV tag matches. */
+function canonicalAddress(value: string | null): string | null {
+  return value && isSuiAddressInput(value) ? `0x${value.slice(2).toLowerCase().padStart(64, "0")}` : null;
+}
+
+/** The wallets the map names: members of the four largest groups (the coloured ones), then the dev if it is mapped. */
+function namedWallets(links: CoinLinks | undefined, dev: string | null): string[] {
+  if (!links) return [];
+  const groups = [...links.clusters].sort((a, b) => (b.balance > a.balance ? 1 : b.balance < a.balance ? -1 : a.id - b.id)).slice(0, 4);
+  const wallets = groups.flatMap((cluster) => cluster.members).slice(0, NAMED_MAX);
+  return dev && !wallets.includes(dev) && links.holders.some((holder) => holder.address === dev) ? [...wallets.slice(0, NAMED_MAX - 1), dev] : wallets;
+}
+
+/**
+ * SuiNS names (on-chain only) for the wallets the map names, looked up only while the map is shown
+ * (`enabled`), at most `NAMED_MAX` per coin. Unlinked wallets show their rank and short address.
+ */
+function useLinkedNames(addresses: readonly string[], enabled: boolean): ReadonlyMap<string, string> {
+  const names = useQueries({ queries: addresses.map((address) => ({
+    enabled,
+    queryKey: queryKeys.suiName(address),
+    queryFn: () => resolveDefaultSuiName(address),
+    staleTime: NAME_MS,
+    gcTime: NAME_MS,
+    refetchOnWindowFocus: false,
+    retry: false,
+  })) }, useAppQueryClient());
+  return new Map(addresses.flatMap((address, at) => {
+    const name = names[at]?.data;
+    return name ? [[address, name] as const] : [];
+  }));
+}
+
+export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false): LinksRead {
+  const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
+  const read = useQuery({
+    enabled,
+    queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,
+    queryFn: async () => {
+      const answer = await readCoinLinks(coinType, dependencies);
+      if (answer.status === "unavailable" || answer.data.kind !== "answer") throw new Error("Linked holders unavailable");
+      return answer.data.value;
+    },
+    staleTime: LINKS_MS,
+    retry: false,
+    refetchInterval: (query) => (enabled ? pollInterval(LINKS_MS, query) : false),
+  }, useAppQueryClient());
+  const dev = canonicalAddress(creator);
+  const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);
+  const names = useLinkedNames(named, mapShown);
+  return { links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retry: () => void read.refetch() };
+}
+
+/**
+ * Whether the element given to the returned ref is on screen; reads wait for it. A callback ref, not
+ * a ref object: the row mounts after the hook (the panel draws nothing until its figures load), and
+ * an effect keyed on a ref object never sees that later element.
+ */
+export function useInView<Element extends HTMLElement>(): [RefCallback<Element>, boolean] {
+  const [element, setElement] = useState<Element | null>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, visible];
+}

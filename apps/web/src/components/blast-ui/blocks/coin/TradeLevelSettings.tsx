@@ -4,14 +4,13 @@ import { useId, useState } from "react";
 import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
-import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
-import { SignalGlyph, type SignalName } from "./SignalGlyph.tsx";
+import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import styles from "./TradeLevelSettings.module.css";
 
@@ -22,19 +21,19 @@ type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number }>;
 
-type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles" | "My trades";
+type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
 export type KeyLine = Toggle & Readonly<{ id: string; label: string; hint: string }>;
 
 const keyNames: Record<ChoiceTitle, readonly [string, string]> = {
-  Developer: ["Developer buy", "Developer sell"],
+  Dev: ["Dev buy", "Dev sell"],
   "Smart Money": ["Smart Money buy", "Smart Money sell"],
   "Top Traders": ["Top trader buy", "Top trader sell"],
   "Large trades": ["Whale buy", "Whale sell"],
-  "Wallet bubbles": ["Buying wallet", "Selling wallet"],
+  "Traders per candle": ["Buying wallet", "Selling wallet"],
   "Trade markers": ["Buy marker", "Sell marker"],
   "Average entry & exit": ["Average entry", "Average exit"],
-  "My trades": ["Your buy", "Your sell"],
+  "Your trades": ["Your buy", "Your sell"],
 };
 
 function KeyPair({ title }: Readonly<{ title: ChoiceTitle }>) {
@@ -51,8 +50,10 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
   if (title === "Trade markers") return <svg className={styles.arrow} viewBox="0 0 16 16">
     <path d={side === "buy" ? "M8 14V2M3 7l5-5 5 5" : "M8 2v12m5-5-5 5-5-5"} />
   </svg>;
-  if (title === "Wallet bubbles" || title === "Average entry & exit" || title === "My trades") {
-    return <span className={title === "Wallet bubbles" ? styles.wallet : styles.line} />;
+  // Your trades are drawn as your own bubble is: a wallet ringed in ink. The dashed line is the "Your entry" level.
+  if (title === "Your trades") return <span className={styles.wallet} data-own="" />;
+  if (title === "Traders per candle" || title === "Average entry & exit") {
+    return <span className={title === "Traders per candle" ? styles.wallet : styles.line} />;
   }
   return <SignalGlyph name={title} side={side} />;
 }
@@ -122,9 +123,9 @@ function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; 
   const smartStatus = { levels: smart.levels, loading, ready: priced && smart.wallets !== undefined };
   const topStatus = { levels: top.levels, loading, ready: priced && top.wallets !== undefined };
   return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint="Diamond · Profitable across Blast" />
+    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint="Profitable across Blast" />
     {info && smart.on && <SummaryRow {...smartStatus} />}
-    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} status={topStatus} count={top.wallets} hint="Crown · Top 10% by profit on this coin" />
+    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} status={topStatus} count={top.wallets} hint="Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow {...topStatus} />}
 
   </>;
@@ -138,13 +139,13 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   const status = { levels: result?.levels ?? [], loading: pending, ready: !!result, sample: result?.sample };
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
-    <Choice info={info} title="Large trades" status={status} highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
+    <Choice info={info} title="Large trades" status={status} highlight={setFocus} setting={{ on, toggle }} hint="Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
     {info && on && <SummaryRow {...status} />}
     {info && on && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
   </div>;
 }
 
-// A selected group always needs an output. Wallet bubbles and developer trades are independent.
+// A selected group always needs an output. Traders per candle and developer trades are independent.
 function linkedDisplays(levels: Levels | null): Levels | null {
   if (!levels) return null;
   const { groups, averages } = levels;
@@ -190,7 +191,7 @@ export type Overlays = Readonly<{
   reset?: () => void;
 }>;
 
-/** One panel for trade markers, wallet bubbles, reference lines and averages. Opening it never changes the chart. */
+/** One panel for trade markers, traders per candle, reference lines and averages. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { levels, hideAll, reset } = overlays;
   const [info, setInfo] = useState(false);
@@ -205,10 +206,9 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     if (open) setInfo(false);
   }
   const label = allVenues ? "Overlays, all venues" : "Overlays";
-  // A phone's chart row is tight: the icon carries the same name to assistive tech and in the sheet's title.
-  const trigger = phone
-    ? <IconButton tone="matte" size="lg" className={className} aria-label={label} title="Overlays"><PeopleIcon /></IconButton>
-    : <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
+  // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
+  // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = !info && (hideAll || reset) ? <div className={styles.footer}>
     {hideAll && <KitButton size="sm" variant="text" onClick={hideAll}>Hide all</KitButton>}
@@ -233,13 +233,13 @@ function TraderChoices({ info, dev, levels, wallets, allVenues, size, own, lines
   return <div className={styles.controls}>
     {size ? <>
       <h3>Trade size</h3>
-      {info ? <div className={styles.definition}><span>Markers show trades at least this size. Developer sells and your own trades always show.</span></div>
+      {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
         : <Seg aria-label="Smallest trade shown" className={styles.size} size="md" fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
           value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
     </> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
-    {own && <Choice info={info} title="My trades" hint="Your connected wallet's buys and sells" setting={own} />}
-    {dev && <Choice info={info} title="Developer" hint="Helmet · Creator buys and sells, vesting and transfers" setting={dev} />}
+    {own && <Choice info={info} title="Your trades" hint="Your connected wallet's buys and sells" setting={own} />}
+    {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
     {!!lines?.length && <>
       <h3>Lines</h3>
@@ -247,8 +247,8 @@ function TraderChoices({ info, dev, levels, wallets, allVenues, size, own, lines
     </>}
     <h3>Display</h3>
     {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}
-    <Choice info={info} title="Wallet bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
-    {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
     {levels?.averages && <Choice info={info} title="Average entry & exit" setting={levels.averages} hint="Volume-weighted buys and sells for the selected groups and venues. The chart range does not change the sample." />}
+    {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
+    <Choice info={info} title="Traders per candle" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
   </div>;
 }

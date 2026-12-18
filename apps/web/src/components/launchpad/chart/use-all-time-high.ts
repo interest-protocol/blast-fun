@@ -1,9 +1,9 @@
-import { createContext, useEffect } from "react";
+import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { highestPrice } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
@@ -25,6 +25,8 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
+/** The chart folds newer highs in from its own candles, so the daily read can be minutes old. */
+const LIFETIME_CACHE = { staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false } as const;
 
 /** The coin's all-time high from its daily history: one cached read per pool per coin, shared by every caller. */
 export function useAllTimeHigh(coinType: string, source: ChartSource, dependencies: MarketDataDependencies, enabled = false) {
@@ -35,8 +37,31 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
       const now = Date.now();
       return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now);
     },
-    // The chart folds newer highs in from its own candles, so the daily read can be minutes old.
-    staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false,
+    ...LIFETIME_CACHE,
+  }, useAppQueryClient());
+  return data ?? null;
+}
+
+/**
+ * The same high for a chart of one venue pool with no curve (a sale's live pool), read with that chart's own pool
+ * reader and shared under the same key, which the header reads and raises. Null for no coin.
+ *
+ * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or a sale's live
+ * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
+ */
+export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
+  // The lifetime read waits for the chart's first answer, so a pool the market read does not know is asked once;
+  // a range switch, which empties the chart's read until it lands, keeps the line.
+  const [answered, setAnswered] = useState(charted);
+  if (charted && !answered) setAnswered(true);
+  const { data } = useQuery({
+    queryKey: allTimeHighKey(coinType),
+    enabled: coinType !== null && answered,
+    queryFn: async ({ signal }) => {
+      const pool = await read(LIFETIME, signal);
+      return lifetimeHigh({ pools: [[poolKey, pool]] }, pool.readAt);
+    },
+    ...LIFETIME_CACHE,
   }, useAppQueryClient());
   return data ?? null;
 }

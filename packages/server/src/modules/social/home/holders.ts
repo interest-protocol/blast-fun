@@ -5,6 +5,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
+  HOME_COIN_ALL_TRADERS_PARAM,
   HOME_COIN_INSIGHTS_PARAM,
   HOME_HOLDER_AVERAGE_BUY_PARAM,
   HOME_HOLDER_WALLET_PARAM,
@@ -49,18 +50,21 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  * (`HomeHoldersPage`, `contracts/coin-market.ts`).
  *
  * - **Holders** are Home's (`readTopHolders`): `chain_read_v1.coin_balances`
- *   now, an account's named wallets summed, the sale's object and pools left
- *   out.
+ *   now, the sale's object and pools left out. An account that shares its
+ *   portfolio is one holder, its named wallets summed; every other wallet is
+ *   a holder of its own.
  * - **Basis** is the portfolio's rule (`portfolio/cost-basis.ts`, R3-32: the
  *   figures a wallet's Positions table shows), applied to each holder on its
  *   own: an account over every wallet the naming rule gives it (a transfer
  *   between its wallets changes nothing), an unnamed wallet over itself.
  * - **Exits** (`exits=1`) come from the same ledger rows: what each holder
  *   sold and the dollars it got. No statement is added.
- * - **Privacy.** A named account's figures are shown only when it shares its
- *   portfolio (`portfolio_public`, not private), as Home's traders are; the
- *   others answer the unknown basis, so its P&L is never derived from its
- *   name. An unnamed wallet is chain data only, and always answered.
+ * - **Naming.** Every holder's figures are answered: what is on chain is
+ *   public (Jose, 2026-12-18). Only the link from a wallet to an account is
+ *   not: a row is named only for an account that shares its portfolio
+ *   (`portfolio_public`), as the wallet page names one. Another account's
+ *   wallets are unnamed rows, each with its own figures and no why, so no
+ *   answer joins them to each other or to the account.
  * - **Bounded.** One ledger statement for the page's wallets: per wallet a
  *   range of blast-infra's `(actor, timestamp_ms DESC)` index read oldest
  *   first, kept to this coin, at most `COST_BASIS_ROWS_PER_WALLET + 1` rows;
@@ -96,6 +100,12 @@ export function parseAfterRank(params: URLSearchParams): number | undefined {
 
 export function parseCoinInsights(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_COIN_INSIGHTS_PARAM), HOME_COIN_INSIGHTS_PARAM) !== null;
+}
+
+/** `all_traders`, at most once and only `1`: rank unnamed wallets beside the accounts that share their portfolio. */
+export function parseAllTraders(params: URLSearchParams): boolean {
+  const name = HOME_COIN_ALL_TRADERS_PARAM;
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, name), name) !== null;
 }
 
 /** `exits`, at most once and only `1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
@@ -147,10 +157,6 @@ const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimal
 assertChainReadThroughViews(COIN_SQL);
 
 type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
-
-/** $1 account ids: those that share their portfolio. */
-const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
-  WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
 /** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
 const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
@@ -302,24 +308,23 @@ export type HoldersReadContext = Readonly<{
   holderWallet?: boolean;
   afterRank?: number;
   insights?: boolean;
+  /** Rank unnamed wallets too (`HOME_COIN_ALL_TRADERS_PARAM`). */
+  allTraders?: boolean;
   boundedRead?: BoundedRead;
 }>;
 
 /**
- * Each answered holder's wallets: a sharing account's named wallets (the
- * holding one at least), an unnamed wallet itself. A wallet listed as a
- * holder of its own (not named now) keeps its own rows. Accounts that keep
- * their portfolio private are absent: their basis is never read.
+ * Each holder's wallets: a named account's named wallets (the holding one at
+ * least; `readTopHolders` names only accounts that share their portfolio), an
+ * unnamed wallet itself. A wallet listed as a holder of its own (not named
+ * now) keeps its own rows.
  */
 function walletsOfHolders(
   rows: readonly HolderRow[],
-  shared: ReadonlySet<string>,
   accountWallets: readonly Readonly<{ account_id: string; address: string }>[],
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const walletsOf = new Map<string, Set<string>>();
-  for (const row of rows) {
-    if (row.account_id === null || shared.has(row.account_id)) walletsOf.set(row.who, new Set([row.wallet]));
-  }
+  for (const row of rows) walletsOf.set(row.who, new Set([row.wallet]));
   for (const row of accountWallets) {
     if (!walletsOf.has(`w:${row.address}`)) walletsOf.get(`a:${row.account_id}`)?.add(row.address);
   }
@@ -418,7 +423,7 @@ async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<R
   if (!context.insights) return {};
   if (coin.presale_id || !coin.launch_id || coin.tracked_pool_only) return { insights: null };
   if (context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")) return { insights: null };
-  return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead) };
+  return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead, context.allTraders === true) };
 }
 
 function holderPageSize(limit: number, afterRank?: number) {
@@ -440,7 +445,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    readTopHolders(db, [facts], bounds.clockMs, holderPageSize(limit, context.afterRank), context.afterRank),
+    readTopHolders(db, [facts], bounds.clockMs, holderPageSize(limit, context.afterRank), context.afterRank, true),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
@@ -448,14 +453,13 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const page = holders.get(coin.coin_type) ?? [];
   const rows = page.slice(0, limit);
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
-  const [people, sharing, accountWallets, whys] = await Promise.all([
+  const [people, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
-    accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
     accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
-  const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);
+  const walletsOf = walletsOfHolders(rows, accountWallets?.rows ?? []);
   const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
   const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
     ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) }
@@ -477,7 +481,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
       // A grouped row's MIN(owner) is not an account address. Require a sole holder
-      // wallet, public portfolio sharing and the current named-wallet association.
+      // wallet and the current named-wallet association (a named row shares its portfolio).
       // Tracked pools expose only the largest balances. A second wallet could be missing.
       ...(context.holderWallet && !coin.tracked_pool_only && row.account_id && row.single_wallet && walletsOf.has(row.who)
         && accountWallets?.rows.some(w => w.account_id === row.account_id && w.address === row.wallet)

@@ -223,7 +223,7 @@ function useChartFollowing(active: boolean, callsigns: string, store: ReturnType
 
 /**
  * Overlays (audit 11/15): every optional chart layer in one labelled menu with clear selected
- * states. My trades, Big trades, People you follow and Calls & theses lead; then which people
+ * states. Your trades, Big trades, People you follow and Calls & theses lead; then which people
  * and sides the people layer shows. The trigger counts what is on, so the toolbar keeps one
  * control where Show people and four On chart chips used to compete.
  */
@@ -253,7 +253,7 @@ function OverlaysControl({ enabled, setEnabled, filters, setFilters, signedIn, p
     >
         <Popover.Title className={styles.title}>Overlays</Popover.Title>
         <fieldset className={styles.options}><legend>On chart</legend>
-          <label className={styles.option}><Checkbox checked={signedIn && mine} disabled={!signedIn} onChange={event => onMine(event.currentTarget.checked)} /><span className={styles.layerName}><span aria-hidden="true" className={styles.dot} />My trades{!signedIn && <small>Sign in to show your trades</small>}</span></label>
+          <label className={styles.option}><Checkbox checked={signedIn && mine} disabled={!signedIn} onChange={event => onMine(event.currentTarget.checked)} /><span className={styles.layerName}><span aria-hidden="true" className={styles.dot} />Your trades{!signedIn && <small>Sign in to show your trades</small>}</span></label>
           <label className={styles.option}><Checkbox checked={big} onChange={event => onBig(event.currentTarget.checked)} /><span className={styles.layerName}>Big trades &gt;$1K</span></label>
           <label className={styles.option}><Checkbox checked={people} disabled={!signedIn} onChange={event => onPeople(event.currentTarget.checked)} /><span className={styles.layerName}><span aria-hidden="true" className={styles.dots}><span /><span /></span>People you follow{!signedIn && <small>Sign in to use Following</small>}</span></label>
           <label className={styles.option}><Checkbox checked={theses} disabled={!postsAvailable} onChange={event => onTheses(event.currentTarget.checked)} /><span className={styles.layerName}>Theses{!postsAvailable && <small>No theses for this coin</small>}</span></label>

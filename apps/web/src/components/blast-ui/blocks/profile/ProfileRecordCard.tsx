@@ -16,12 +16,13 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { AssetResults } from "./AssetResults.tsx";
 import type { MouseEventHandler } from "react";
 import { ProfileClaimRow, ProfileRecord } from "./ProfileBoard.tsx";
-import type { PeriodPnl, PeriodPnlEstimate, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { PeriodPnl, PeriodPnlEstimate, PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
 import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, pnlFigure, pricedTotals } from "./pnl-model.ts";
+import { canCreatePnlCard, cardSkipNote, pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
+import type { PnlCard } from "./pnl-card.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
 /** The range, first and plain; what the figure counts sits behind the info tap. */
@@ -37,10 +38,6 @@ function claimText(total: string | null, subcent?: number): string | null {
   return amount && amount.n > 0n ? `$${groupDigits(fixedExact(amount, 2))}` : null;
 }
 
-function canShare(value: SocialPnl | null): value is SocialPnl {
-  return value !== null && value.assets.length > 0 && value.history_complete && value.wallet_sync.status === "ready" && canCreatePnlCard(value.totals);
-}
-
 type Range = "1w" | "1m" | "all";
 type Period = Readonly<{
   range: Range;
@@ -54,6 +51,11 @@ function readFailure(read: Loadable<unknown>) {
   return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
 }
 
+/** A period's figures in a card's shape: its unrealized part is the change over the period. */
+function periodFigures(figures: PeriodPnl | NonNullable<PeriodPnlEstimate> | null): PnlFigures | null {
+  return figures && { total_usd: figures.total_usd, realized_usd: figures.realized_usd, unrealized_usd: figures.unrealized_change_usd };
+}
+
 function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period) {
   const lifetime = pnl.status === "ready" ? pnl.value : null;
   if (period && period.range !== "all") {
@@ -65,7 +67,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
     const total = pnlFigure(figures?.total_usd ?? null, hidden);
     const realized = pnlFigure(figures?.realized_usd ?? null, hidden);
     const unrealized = pnlFigure(figures?.unrealized_change_usd ?? null, hidden);
-    return { slice, total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
+    return { slice, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
       failed: readFailure(result), value: null, excluded: estimate?.excluded ?? [], approximate: estimate !== null,
       untotaled: slice !== null && slice.total_usd === null && estimate === null };
   }
@@ -79,7 +81,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
   const untotaled = value !== null && !syncing && totals?.total_usd === null;
-  return { value, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
+  return { value, figures: totals ?? null, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
 }
 
 /** The share button's own shape, filled as a skeleton, so the range switch never slides while a range loads. */
@@ -101,16 +103,28 @@ function returnText({ value, slice, approximate, waiting }: ReturnType<typeof re
   return slice ? sliceReturn(slice) : value ? portfolioReturn(value) : null;
 }
 
-function cardAction({ value, slice, waiting }: ReturnType<typeof recordState>, ownerCallsign: string) {
-  if (waiting) return cardActionPlaceholder();
-  const snapshot = value && canShare(value) ? { callsign: ownerCallsign, figures: value.totals, returnText: portfolioReturn(value) }
-    : slice && slice.total_usd !== null && sliceReturn(slice) !== null ? {
-      callsign: ownerCallsign,
-      days: slice.period === "1w" ? 7 as const : 30 as const,
-      figures: { total_usd: slice.total_usd, realized_usd: slice.realized_usd, unrealized_usd: slice.unrealized_change_usd },
-      values: slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
-      returnText: sliceReturn(slice)!,
-    } : null;
+/**
+ * The card for the figure the record shows, never another number (owner rule, 2026-12-18): an approximate total
+ * reads "≈" on the card too, with the badge's own words ("Skips BCAT, NPCS and 4 more") on it. No total, no card.
+ */
+function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string): PnlCard | null {
+  if (!figures || !canCreatePnlCard(figures)) return null;
+  const note = approximate ? cardSkipNote(excluded) : undefined;
+  if (slice) return {
+    callsign, figures, note,
+    days: slice.period === "1w" ? 7 : 30,
+    // The daily marks add up to the exact total, so they draw only that one.
+    values: !approximate && slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
+    returnText: approximate ? null : sliceReturn(slice),
+  };
+  // Whenever the headline shows the figure, syncing or not: the button never comes and goes beside the range switch.
+  if (!value?.assets.length) return null;
+  return { callsign, figures, note, returnText: approximate ? null : portfolioReturn(value) };
+}
+
+function cardAction(record: ReturnType<typeof recordState>, ownerCallsign: string) {
+  if (record.waiting) return cardActionPlaceholder();
+  const snapshot = shownCard(record, ownerCallsign);
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
 }
 
@@ -131,10 +145,6 @@ function scopeTip(own: boolean, wallet: boolean) {
   </KitPopover>;
 }
 
-function coinList(symbols: readonly string[]) {
-  return symbols.length <= 2 ? symbols.join(" and ") : symbols.slice(0, 2).join(", ") + " and " + (symbols.length - 2) + " more";
-}
-
 /** The coins an approximate total skips, named on a badge; the reason is one tap away. */
 function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>) {
   if (!approximate) return null;
@@ -143,7 +153,7 @@ function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>)
   const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
     : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
   return <KitPopover>
-    <KitPopoverTrigger render={<TagButton />}>{excluded.length ? "Skips " + coinList(excluded) : "Approximate"}</KitPopoverTrigger>
+    <KitPopoverTrigger render={<TagButton />}>{skipNote(excluded)}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
@@ -197,7 +207,7 @@ function results(value: SocialPnl | null, owner?: string, waiting = false) {
   // While the lifetime record loads, its "PnL by coin" row holds its place.
   if (waiting) return <div aria-hidden="true" className={clsx(styles.results, styles.resultsWait)}><SkeletonText>PnL by coin</SkeletonText></div>;
   return value?.wallet_sync.status === "ready" && value.assets.length ?
-    <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
+    <AssetResults owner={owner} assets={value.assets} /> : null;
 }
 
 function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {

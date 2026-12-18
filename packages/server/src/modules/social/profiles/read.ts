@@ -49,7 +49,8 @@ async function profileRow(db: ReadableDatabase, callsign: string): Promise<Profi
  * A Mission Control member holding `callsign` who never opened Blast has no
  * account row yet (T-015's release backfill covers members who joined before
  * the release; this covers the ones after). Creates it exactly as `GET /me`
- * would (`onboarded_at` null, public, not sharing: it names nothing) with
+ * would (`onboarded_at` null; public, sharing from now and with a visible
+ * portfolio, the column defaults since 0211, as every account is) with
  * `ON CONFLICT DO NOTHING`, so concurrent first reads create one row. Answers
  * whether a member holds the callsign. Runs on the primary (`social` module).
  */

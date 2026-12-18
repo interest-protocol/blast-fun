@@ -382,7 +382,7 @@ function CoinPrice({ coin, facts }: Readonly<{ coin: HomeCoin; facts: ReturnType
       </span>}
       {facts.change && bps !== null ? (
         <span className={styles.figSub} data-direction={bps > 0 ? "up" : bps < 0 ? "down" : "flat"}>
-          <CopyValue label="24 hour change in basis points" value={String(bps)}>
+          <CopyValue label="24h change" value={`${bps > 0 ? "+" : ""}${(bps / 100).toFixed(2)}%`}>
             {facts.change.text}
           </CopyValue>
         </span>
@@ -413,18 +413,21 @@ function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
   if (!coin.sale) return <span className={styles.figs} />;
   const exactAmount = (atoms: string) => {
     const amount = exactAtoms(atoms, coin.quote.decimals);
-    return amount === null ? "Unavailable" : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
+    return amount === null ? null : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
   };
+  const raised = exactAmount(coin.sale.raised);
+  const target = exactAmount(coin.sale.raise_target);
   return (
     <span className={styles.figs}>
       <span className={styles.figTop}>
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
-        <CopyValue
-          label="Presale funding"
-          value={`Raised ${exactAmount(coin.sale.raised)}. Target ${exactAmount(coin.sale.raise_target)}.`}
+        {raised === null ? (sale.raised ?? "—") : <CopyValue
+          label="amount raised"
+          value={raised}
+          description={target === null ? undefined : `Target ${target}`}
         >
           {sale.raised ?? "—"}
-        </CopyValue>
+        </CopyValue>}
       </span>
       <span className={styles.figSub}>of {sale.target ?? "an unknown target"}</span>
     </span>

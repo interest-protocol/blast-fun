@@ -11,7 +11,7 @@ import {
   elapsedTimeScale,
 } from "#web/components/charts/tradingview-model.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -162,23 +162,18 @@ export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
   hidden: boolean;
   showThesis: boolean;
 }>) {
+  // The marker's face is the trigger, not the glass note, so it keeps its own fill.
+  const face = mark.person
+    ? <Avatar callsign={mark.person.callsign ?? mark.who} src={mark.person.avatar_url} size={26} />
+    : <span className={styles.wallet} />;
+  const thesis = mark.why && showThesis ? <span className={styles.thesis} aria-hidden="true" /> : null;
   return (
-    <CopyValue
-      label="funding commitment"
-      value={markText(mark, hidden)}
-    >
-      {mark.person ? (
-        <Avatar
-          callsign={mark.person.callsign ?? mark.who}
-          src={mark.person.avatar_url}
-          size={26}
-        />
-      ) : (
-        <span className={styles.wallet} />
-      )}
-      {mark.why && showThesis ? (
-        <span className={styles.thesis} aria-hidden="true" />
-      ) : null}
-    </CopyValue>
+    <KitPopover>
+      <KitPopoverTrigger className={styles.markTrigger} openOnHover aria-label={`Funding commitment: ${markText(mark, hidden)}`}>
+        {face}
+        {thesis}
+      </KitPopoverTrigger>
+      <KitPopoverNote side="top" align="start">{markText(mark, hidden)}</KitPopoverNote>
+    </KitPopover>
   );
 }

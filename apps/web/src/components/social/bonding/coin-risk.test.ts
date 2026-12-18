@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
+import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { coinChecks, coinRiskModel } from "./coin-risk.ts";
+
+const share: CoinShareModel = {
+  coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
+  cap: "$48.2K", start: null, end: null, progress: 40, sellBurnBps: null, note: "", url: "https://blast.fun/c/1",
+};
+const share10 = (value: number) => ({ text: `${value / 100}%`, value, say: "" });
+
+describe("coinChecks", () => {
+  it("says nothing when no check has a figure", () => {
+    assert.equal(coinChecks({}), null);
+    assert.equal(coinChecks({ top10: { text: "", value: 0, say: "", none: true } })?.worst, undefined);
+  });
+
+  it("takes the worst band and names the checks it came from", () => {
+    const checks = coinChecks({ top10: share10(1_500), dev: share10(600), liq: { text: "$9K", value: 9_000, say: "" } });
+    assert.equal(checks?.worst, "watch");
+    assert.equal(checks?.spoken, "Mixed on top 10 and dev");
+  });
+
+  it("calls a dev who sold risky whatever their share", () => {
+    assert.equal(coinChecks({ dev: { text: "", value: 0, say: "", sold: true } })?.worst, "risk");
+  });
+});
+
+describe("coinRiskModel", () => {
+  const stats: CoinStats = { top10: share10(4_100), dev: { text: "", value: 0, say: "", sold: true }, snipers: { text: "", value: 0, say: "", none: true } };
+
+  it("leads with Top 10, lists the other judged checks and leaves off what the page lacks", () => {
+    const model = coinRiskModel({ share, checks: coinChecks(stats), holders: 1284, liquidity: null, burned: "12.4M NOVA" });
+    assert.deepEqual(model?.verdict, { word: "Risky", state: "risk", spoken: "Risky on top 10 and dev" });
+    assert.deepEqual(model?.top10, { bps: 4_100, text: "41%", state: "risk" });
+    assert.deepEqual(model?.checks, [{ label: "Dev", value: "Sold", state: "risk" }]);
+    assert.deepEqual(model?.facts.map(fact => fact.label), ["Holders", "Market cap", "Burned"]);
+    assert.equal(model?.facts[0]?.value, "1,284");
+  });
+
+  it("lists the largest holder among the judged checks, after Top 10", () => {
+    const model = coinRiskModel({ share, checks: coinChecks({ top10: share10(3_000), largest: share10(1_600) }), holders: null, liquidity: null, burned: null });
+    assert.deepEqual(model?.verdict, { word: "Risky", state: "risk", spoken: "Risky on top 10 and largest holder" });
+    assert.deepEqual(model?.checks, [{ label: "Largest holder", value: "16%", state: "risk" }]);
+  });
+
+  it("makes no card without a verdict", () => {
+    assert.equal(coinRiskModel({ share, checks: coinChecks({ liq: { text: "$9K", value: 9_000, say: "" } }), holders: 3, liquidity: "$9K", burned: null }), null);
+  });
+});
+
+describe("riskCardText", () => {
+  it("draws Top 10 as the headline and as the bar, and the rest of the supply beside it", () => {
+    const model = coinRiskModel({ share, checks: coinChecks({ top10: share10(2_550) }), holders: null, liquidity: null, burned: null });
+    assert.ok(model);
+    const text = riskCardText(model);
+    assert.equal(text.headline, "25.5%");
+    assert.equal(text.headlineLabel, "Top 10 hold");
+    assert.equal(text.bar?.rest, "Rest, curve included 74.5%");
+    assert.equal(text.verdict?.text, "Mixed on checks");
+    assert.match(text.label, /Top 10 hold 25.5%/);
+  });
+
+  it("puts the verdict in the headline when Top 10 is not measured, without a chip repeating it", () => {
+    const model = coinRiskModel({ share, checks: coinChecks({ dev: share10(80) }), holders: null, liquidity: null, burned: null });
+    assert.ok(model);
+    const text = riskCardText(model);
+    assert.equal(text.headline, "Clean");
+    assert.equal(text.headlineLabel, "Risk check");
+    assert.equal(text.verdict, null);
+    assert.equal(text.bar, null);
+  });
+});

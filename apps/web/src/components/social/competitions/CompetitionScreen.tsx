@@ -19,7 +19,6 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
@@ -145,17 +144,7 @@ function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember
           </h3>
           {member.addresses.map((address) => (
             <div key={address} className={styles.address}>
-              <CopyValue value={address} label="wallet address">
-                {address.slice(0, 8)}…{address.slice(-6)}
-              </CopyValue>
-              <CopyButton
-                label={`Copy wallet address ${address}`}
-                title="Copy wallet address"
-                onCopy={async () => {
-                  await navigator.clipboard.writeText(address);
-                  return true;
-                }}
-              />
+              <CopyValue value={address} label="wallet address">{address.slice(0, 8)}…{address.slice(-6)}</CopyValue>
             </div>
           ))}
         </div>

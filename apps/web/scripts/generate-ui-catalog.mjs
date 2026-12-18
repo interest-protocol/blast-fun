@@ -188,11 +188,6 @@ if (errors.length > 0) {
   console.error(`UI catalog: fix the example files first.\n${errors.map((error) => `  ${error}`).join("\n")}`);
   process.exit(1);
 }
-if (process.argv.includes("--stories")) {
-  const { writeStories } = await import("./story-files.mjs");
-  writeStories(WEB, groups);
-  process.exit(0);
-}
 const outputs = [[REGISTRY, registry(groups)], [CATALOG, catalog(groups)]];
 if (process.argv.includes("--check")) {
   const stale = outputs.filter(([path, content]) => !existsSync(join(WEB, path)) || read(path) !== content).map(([path]) => path);

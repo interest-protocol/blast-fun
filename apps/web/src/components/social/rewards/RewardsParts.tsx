@@ -16,7 +16,7 @@ import { PayoutSkeleton } from "./RewardsSkeleton";
 export { RewardsSkeleton } from "./RewardsSkeleton";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useEndReached } from "#web/lib/use-end-reached.ts";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -45,7 +45,6 @@ import {
   anyUsd,
   WAIT_KINDS,
   RW_PAGE_N,
-  RW_MORE,
   type RewardAmountsView,
   type RewardCoinView,
   type RewardPayoutView,
@@ -226,9 +225,9 @@ export type CoinRounds = Readonly<{
 }>;
 
 /**
- * The rounds inside an open coin: five, then ten more each time the list's end scrolls into view,
- * inside a list of bounded height so a long history never stretches the page (no Load more button).
- * New rows ease in.
+ * The rounds inside an open coin: five, then ten more each time "Show more" is pressed, until every round shows
+ * (Jose, 2026-12-18: "I should be able to see everything"). The list grows with the page; the button keeps its place
+ * and size while the next page reads, and goes once the read has no next page. New rows ease in.
  */
 function RoundsList({
   coin,
@@ -238,12 +237,6 @@ function RoundsList({
   const list = useRef<HTMLDivElement>(null);
   const before = useRef<number | null>(null);
   const left = coin.payouts - rounds.rows.length;
-  const busy = rounds.status === "loading" || rounds.loadingMore;
-  const canLoad = rounds.more && left > 0 && !busy && !rounds.pageError;
-  const end = useEndReached(canLoad ? () => {
-    before.current = rounds.rows.length;
-    rounds.loadMore();
-  } : null, rounds.rows.length, 96, `.${styles.scroller}`, true);
   useLayoutEffect(() => {
     const from = before.current;
     const el = list.current;
@@ -277,28 +270,34 @@ function RoundsList({
       </div>
     );
   }
+  const loadMore = () => {
+    before.current = rounds.rows.length;
+    rounds.loadMore();
+  };
   return (
     <>
-      <div aria-busy={busy || undefined} className={styles.scroller}>
+      <div aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined}>
         <div className={styles.list} ref={list}>
           {rounds.rows.map((payout) => (
             <PayoutRow ctx={ctx} inCoin key={payout.key} payout={payout} />
           ))}
         </div>
-        {busy ? (
+        {rounds.status === "loading" ? (
           <div aria-label="Loading payouts" role="status">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-              .slice(0, Math.min(Math.max(left, 1), rounds.loadingMore ? RW_MORE : RW_PAGE_N))
-              .map((slot) => <PayoutSkeleton key={slot} />)}
+            {[1, 2, 3, 4, 5].slice(0, Math.min(Math.max(left, 1), RW_PAGE_N)).map((slot) => <PayoutSkeleton key={slot} />)}
           </div>
         ) : null}
-        <div aria-hidden="true" className={styles.end} ref={end} />
       </div>
       {rounds.pageError ? (
         <div role="alert">
           <p className={styles.panelNote}>More payouts couldn’t load.</p>
-          <Button className={styles.more} onClick={rounds.loadMore} size="sm">Try again</Button>
+          <Button className={styles.more} onClick={loadMore} size="sm">Try again</Button>
         </div>
+      ) : rounds.status === "ready" && rounds.more ? (
+        <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
+          {/* The count comes from the cached summary, so it can lag the pages: the read's cursor decides, the count only says. */}
+          Show more{left > 0 ? ` (${left.toLocaleString("en-US")} left)` : ""}
+        </KitButton>
       ) : null}
     </>
   );
@@ -418,7 +417,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet">Your first payout will appear here.</EmptyState>
+    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet" />
   );
 }
 

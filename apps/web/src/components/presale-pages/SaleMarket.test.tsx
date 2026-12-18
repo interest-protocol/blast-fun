@@ -157,7 +157,7 @@ test("missing, loading, genuine zero, tiny ownership, and failed refresh remain 
 test("only a migrated sale mounts market data, with a separate query key from Home's ten holders", () => {
   const client = createTestQueryClient();
   const coin = fixtureMarket();
-  const query = coinsByIdsQuery([coin.presale_id!], "24h", 100, "market");
+  const query = coinsByIdsQuery([coin.presale_id!], "24h", 100, "row");
   assert.notDeepEqual(
     query.queryKey,
     coinsByIdsQuery([coin.presale_id!], "24h").queryKey,
@@ -449,6 +449,30 @@ test("a pending market holds the compact chart and waits to request history unti
   assert.ok(container.querySelector('[aria-label="Chart range"]'), "no pool opens the existing sale price chart");
 });
 
+// A graduated sale's Checks need Top 10 and the dev, which ride only the row details. The market
+// details carry no `trader_stats`, so the coin page asked for them and drew no Checks at all.
+test("a graduated sale's coin read asks for the row details, which carry its trader stats", async (t) => {
+  const client = createTestQueryClient();
+  const { presale, terms } = fixtureDetail("kstl");
+  const asked: URLSearchParams[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://blast.test");
+    if (url.pathname === "/api/social/home/coins") asked.push(url.searchParams);
+    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={presale} terms={terms} nowMs={FIXTURE_NOW} />)));
+  await waitFor(() => asked.length > 0, "the coin read");
+  assert.equal(asked[0]!.get("trader_stats"), "1");
+  assert.deepEqual(asked[0]!.getAll("presale"), [presale.presale_id]);
+});
+
 /** A graduated sale's market on a pool of `venue`, with every read answering not found. */
 async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMessage: string) {
   // A market socket that stays quiet.
@@ -624,7 +648,7 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   });
   const { pollInterval } = await import("#web/lib/query/polling.ts");
   // The period each market read's timer follows now: 15 or 60 (s).
-  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "market").queryKey].map((key) => {
+  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "row").queryKey].map((key) => {
     const query = client.getQueryCache().find({ queryKey: key, exact: true })!;
     const interval = query.observers[0]!.options.refetchInterval;
     const ms = typeof interval === "function" ? interval(query as never) : interval;

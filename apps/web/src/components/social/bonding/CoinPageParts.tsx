@@ -3,7 +3,7 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, useId, useState, type ReactNode } from "react";
+import { Activity, useId, useState, type ReactNode, type Ref } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -23,7 +23,11 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { CHECK_WORD, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
+import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -376,41 +380,9 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-/** Exclusive upper bounds in basis points, from the Coin checks board. */
-const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
-  top10: [2_500, 4_000],
-  dev: [500, 1_200],
-  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
-  // Tighter than the creator's because a sniper has already shown what it does with the coin.
-  snipers: [300, 800],
-};
+import type { RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 
-type CheckState = "ok" | "watch" | "risk";
-
-/**
- * The checks the board names, in its order, less the ones no read answers.
- *
- * Only measured risk checks contribute to the verdict. The New to Blast
- * buyer share is descriptive and has its own coverage and UTC boundary.
- * Mint authority stays with supply in Tokenomics.
- */
-const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
-
-/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "nothing";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
-
-function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
-  if (stat.none) return undefined;
-  if (key === "dev" && stat.sold) return "risk";
-  const band = key === "liq" ? undefined : CHECK_BANDS[key];
-  if (!band) return undefined;
-  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
-}
+export type CheckState = RiskState;
 
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
@@ -418,38 +390,41 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  *
  * Every figure comes from `coinStatsOf`, the builder Home's own rows use, so a share reads the same
  * here as it does on the board a visitor just came from, down to the "old" marker when the feed is
- * behind and the sentence a screen reader hears. The verdict is the worst state among the checks
- * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
- * nobody has looked at is a lie told confidently.
+ * behind and the sentence a screen reader hears. The verdict (`coinChecks`) is the worst state among
+ * the checks that have a figure, spoken with their names: "Clean on top 10 and dev".
  *
- * The word is true of the checks drawn under it and claims nothing wider, so it is spoken with
- * their names: "Clean on top 10 and dev". A count would have a trader asking which two, which is
- * the shape of the block leaking out through a number; the names say the same thing without the
- * question, and stay right when a third band arrives.
+ * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
+ * hold reads before anything else.
  */
-export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
-  const rows = CHECK_KEYS.flatMap((key) => {
-    const stat = stats[key];
-    return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
-  });
-  if (rows.length === 0) return null;
-  const judged = rows.filter(([, , state]) => state !== undefined);
-  const states = judged.map(([, , state]) => state);
-  const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
+export function ChecksPanel({ stats, coinType, linked }: Readonly<{
+  stats: CheckStats;
+  /** The coin whose buyers new to Blast the last row reads; without it that row is not drawn. */
+  coinType?: string;
+  /**
+   * The possibly-linked read (`useCheckLinks`), whose band counts toward the verdict once it has a
+   * figure. While it is in flight the verdict waits, so it never shows OK and then turns to Risk.
+   */
+  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
+}>) {
+  const { checks, verdict } = judgedChecks(stats, linked && linkedCheckState(linked.read));
+  if (!checks) return null;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {verdict ? <span role="group" aria-label={verdict.spoken} className={styles.verdict} data-state={verdict.state}>{verdict.word}</span> : null}
     </div>
     <dl className={styles.checkRows}>
-      {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
-        <dt>{STAT_WORD[key]}</dt>
+      {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
+        <dt>{CHECK_WORD[key]}</dt>
         {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
             in a hover title and a hidden span, so the row read as an empty cell to anyone on a
-            phone, where there is no hover at all. */}
-        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+            phone, where there is no hover at all. A reason short and certain enough to be the
+            answer ("No dev wallet") is written instead. */}
+        <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+        {key === "top10" && !stat.none && <dd className={styles.supplyCell}><SupplyBar bps={stat.value} state={state} /></dd>}
       </div>)}
-      {buyerCheck}
+      {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
+      {coinType && <BuyerCheck coinType={coinType} />}
     </dl>
   </section>;
 }

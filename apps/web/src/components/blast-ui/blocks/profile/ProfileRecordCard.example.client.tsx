@@ -10,8 +10,8 @@ import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 const unvalued: SocialPnl = { ...pnl, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...pnl.assets,
   { presale_id: null, launch_id: "0x" + "c".repeat(64), coin_type: "0xc::coin::QSUI", symbol: "QSUI", icon_url: null, tracked_balance: "5", basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null }] };
 
-export function ExampleRecord({ missingPeriod = false, unpriced = false, loading = false }: { missingPeriod?: boolean; unpriced?: boolean; loading?: boolean }) {
-  const [range, setRange] = useState<"1w" | "1m" | "all">(missingPeriod || unpriced ? "1w" : "all");
+export function ExampleRecord({ missingPeriod = false, unpriced = false, loading = false, lifetime = false }: { missingPeriod?: boolean; unpriced?: boolean; loading?: boolean; lifetime?: boolean }) {
+  const [range, setRange] = useState<"1w" | "1m" | "all">((missingPeriod || unpriced) && !lifetime ? "1w" : "all");
   const period = range === "1w" ? "1w" as const : "1m" as const;
   const days = period === "1w" ? 7 : 30;
   const end = 1789448400000;

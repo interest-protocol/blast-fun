@@ -1,5 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
-import { withSocialCoverage } from "../../../../test/fixtures/modules/social/worker/shared-evidence-fixture.ts";
+import { seedSocialCheckpoint, withSocialCoverage } from "../../../../test/fixtures/modules/social/worker/shared-evidence-fixture.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -55,6 +55,8 @@ const L2 = hex("2b1d5");
 const C1 = `${hex("c1")}::meridian::MRDN`;
 const C2 = `${hex("c2")}::sable::SABL`;
 const QUOTE = `${hex("dc")}::usdc::USDC`;
+/** The deployment's launchpad package, whose creator events count; another package's never do. */
+const LAUNCHPAD = hex("1a7");
 /** A sale from before V2, for the rows whose kind is no longer written. */
 const OLD_SALE = hex("e1d1a");
 
@@ -152,6 +154,14 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     await follow(ACCOUNTS.nadia.id, ACCOUNTS.mira.id);
     // Nadia turned "People you follow" and the graduation switch off.
     await admin.query("INSERT INTO social_notification_preferences (account_id, people_you_follow, funded) VALUES ($1, false, false)", [ACCOUNTS.nadia.id]);
+    // The chain views this fixture lacks, as blast-infra shapes them and grants them to blast_watcher: utility vesting.
+    await admin.query(`CREATE TABLE vesting_rows (schedule_id text, coin_type text, beneficiary text, creator text, total numeric,
+        coin_decimals smallint, created_checkpoint bigint, created_timestamp_ms bigint, created_digest text);
+      CREATE VIEW chain_read_v1.utility_vesting_schedules AS SELECT * FROM vesting_rows;
+      CREATE TABLE vesting_event_rows (checkpoint bigint, tx_slot bigint, event_slot bigint, schedule_id text, kind text,
+        timestamp_ms bigint, digest text, payload jsonb);
+      CREATE VIEW chain_read_v1.utility_vesting_events AS SELECT * FROM vesting_event_rows;
+      GRANT SELECT ON chain_read_v1.utility_vesting_schedules, chain_read_v1.utility_vesting_events TO blast_watcher`);
     await seedCurveCoin(admin, C1, L1, "Meridian", "MRDN");
     await seedCurveCoin(admin, C2, L2, "Sable", "SABL");
     // The market pipeline starts at checkpoint 1,000, two hours behind.
@@ -172,7 +182,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       return withSocialCoverage(createSocialWorker({
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
         pool: watcher,
-        steps: notificationSteps({ batchSize: 2, retentionDays: 90 }),
+        steps: notificationSteps({ batchSize: 2, retentionDays: 90, launchpadPackage: LAUNCHPAD, network: FIXTURE_NETWORK, notifyTransfers: true }),
         config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 5_000 },
         holder: `00000000-0000-4000-8000-${holder.toString(16).padStart(12, "0")}`,
         log,
@@ -281,7 +291,7 @@ test("a buy on a curve reaches the buyer's followers once, inside the watermark,
     await second.release();
   }));
 
-test("a buy off the curve, a dust buy, and a u32 slot on the batch edge are all passed over", { skip }, () =>
+test("a venue buy still reaches followers, a dust buy does not, and a u32 slot on the batch edge never wedges the step", { skip }, () =>
   withDatabase(async ({ admin, worker }) => {
     const w = worker();
     await w.runPass();
@@ -297,8 +307,9 @@ test("a buy off the curve, a dust buy, and a u32 slot on the batch edge are all 
     await admin.query(advanceWatermark(1_050, 0, "market"));
     await drain(w);
 
-    // Only the real curve buy reaches Kai, and the step still runs.
-    assert.deepEqual(keysOf(await stored(admin)), [`kai|follow:${activityId(real)}`]);
+    // The venue buy and the real curve buy reach Kai; the dust does not, and the step still runs.
+    assert.deepEqual(keysOf(await stored(admin)), [`kai|follow:${activityId(offCurve)}`, `kai|follow:${activityId(real)}`].sort());
+    assert.deepEqual((await stored(admin)).find((row) => row.source_key === `follow:${activityId(offCurve)}`)?.data, { usd: "100", dex: true });
     const after = await w.runPass();
     assert.equal(after.outcome, "ok", "the step survives the u32 slot rather than wedging");
     await w.release();
@@ -334,6 +345,110 @@ test("a curve graduating reaches everyone who bought it, once, by preference", {
     await drain(w);
     assert.deepEqual(keysOf((await stored(admin)).filter((row) => row.kind === "graduated")), [`bob|graduated:${L1}`, `kai|graduated:${L1}`]);
     await w.release();
+  }));
+
+test("following a coin and its dev: each event reaches each follower once, and what a stranger does is not the coin's news", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const { kai, mira, bob, nadia } = ACCOUNTS;
+    const stranger = hex("ff");
+    // Mira launched Meridian, so she is its dev. Kai follows Mira and starred
+    // Meridian; Bob starred it; Mira starred her own coin; Nadia follows Mira
+    // with the switch off.
+    await admin.query("UPDATE coins SET launcher = $1, creator = NULL WHERE coin_type = $2", [mira.wallet, C1]);
+    for (const account of [kai, bob, mira]) {
+      await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [account.id, C1]);
+    }
+    // Vesting and the receipts are their own projections, both covering checkpoint 1,000 to begin with.
+    await admin.query(`INSERT INTO watermarks SELECT 'vesting', epoch_hi_inclusive, checkpoint_hi_inclusive, tx_hi,
+        timestamp_ms_hi_inclusive, 0, pruner_timestamp, pruner_hi, chain_id FROM watermarks WHERE pipeline = 'market'`);
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage (coin_type, first_checkpoint, through_checkpoint) VALUES ($1, 0, 1000)", [C1]);
+    const w = worker();
+    await w.runPass();
+
+    const at = (checkpoint: number) => NOW - 2 * HOUR + (checkpoint - 1_000) * 60_000;
+    const devSell = buy(1_001, mira.wallet, { kind: "trade_sell" });
+    // A stranger trading the coin, and a follower trading it, are nobody's news.
+    const strangerBuy = buy(1_002, stranger);
+    const kaiBuy = buy(1_003, kai.wallet);
+    // Mira is not Sable's dev: only her followers hear of it.
+    const miraOther = buy(1_004, mira.wallet, { coin_type: C2 });
+    await seedChainRead(admin, {
+      activity: [devSell, strangerBuy, kaiBuy, miraOther],
+      coin_metadata: [{ coin_type: QUOTE, name: "USD Coin", symbol: "USDC", description: null, icon_url: null, decimals: 6 }],
+    });
+    // A stranger locks Meridian in vesting for Mira (not the coin's news: anybody could vest dust), and Mira claims from it.
+    const schedule = hex("5c4ed");
+    await admin.query("INSERT INTO vesting_rows VALUES ($1, $2, $3, $4, 1000000000, 9, 1010, $5, 'VestDigest')", [schedule, C1, mira.wallet, stranger, at(1_010)]);
+    await admin.query(`INSERT INTO vesting_event_rows VALUES (1020, 3, 0, $1, 'claimed', $2, 'ClaimDigest',
+      jsonb_build_object('beneficiary', $3::text, 'amount', '250000000', 'released', '250000000'))`, [schedule, at(1_020), mira.wallet]);
+    // Mira claims the curve fees and then the creator caps; both name the coin
+    // only as their first type argument. A look-alike package's event of the
+    // same name never counts.
+    const feesBcs = (quoteAtoms: bigint) => {
+      const bytes = Buffer.alloc(48);
+      Buffer.from(L1.slice(2), "hex").copy(bytes, 0);
+      bytes.writeBigUInt64LE(0n, 32);
+      bytes.writeBigUInt64LE(quoteAtoms, 40);
+      return bytes.toString("base64");
+    };
+    const evidence = (digest: string, checkpoint: number, sender: string, events: readonly object[]) =>
+      admin.query(`INSERT INTO blast_infra_fixture.transaction_evidence (digest, checkpoint, timestamp_ms, sender, success, events)
+        VALUES ($1, $2, $3, $4, true, $5::jsonb)`, [digest, checkpoint, at(checkpoint), sender, JSON.stringify(events)]);
+    await seedSocialCheckpoint(admin, 1_030, at(1_030));
+    await seedSocialCheckpoint(admin, 1_040, at(1_040));
+    await evidence("FeeDigest", 1_030, mira.wallet, [
+      { eventType: `${LAUNCHPAD}::events::CreatorFeesClaimed<${C1}, ${QUOTE}>`, bcs: feesBcs(5_000_000_000n) },
+      { eventType: `${hex("bad")}::events::CreatorFeesClaimed<${C1}, ${QUOTE}>`, bcs: feesBcs(1n) },
+    ]);
+    await evidence("CapsDigest", 1_040, mira.wallet, [{ eventType: `${LAUNCHPAD}::events::CreatorCapsClaimed<${C1}, ${QUOTE}>`, bcs: "" }]);
+    // Mira airdrops Meridian to three wallets with `send_funds` (address
+    // balances: no counterparty, as blast-infra records it). Bob sends some to
+    // one wallet natively and a stranger airdrops it: nobody's news.
+    const movement = (owner: string, digest: string, counterparty: string | null, received: bigint, sent: bigint) =>
+      admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements
+        (owner, coin_type, checkpoint, tx_slot, timestamp_ms, digest, counterparty, received, sent, custody_ambiguous)
+        VALUES ($1, $2, 1045, 1, $3, $4, $5, $6, $7, $8)`, [owner, C1, at(1_045), digest, counterparty, received, sent, counterparty === null]);
+    await movement(mira.wallet, "DropDigest", null, 0n, 3_000_000_000n);
+    for (const recipient of [hex("e1"), hex("e2"), hex("e3")]) await movement(recipient, "DropDigest", null, 1_000_000_000n, 0n);
+    await movement(bob.wallet, "SendDigest", hex("e4"), 0n, 1_000_000_000n);
+    await movement(hex("e4"), "SendDigest", bob.wallet, 1_000_000_000n, 0n);
+    await movement(stranger, "StrangerDrop", null, 0n, 2n);
+    for (const recipient of [hex("e5"), hex("e6")]) await movement(recipient, "StrangerDrop", null, 1n, 0n);
+    // Mira deposits Meridian into a pool that pays a fee to an address: only the fee reached a wallet, so not a transfer.
+    await movement(mira.wallet, "DepositDigest", null, 0n, 1_000_000_000n);
+    await movement(hex("fee"), "DepositDigest", null, 3_000_000n, 0n);
+    await admin.query(advanceWatermark(1_050, 0, "market"));
+    await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 1050 WHERE pipeline = 'vesting'");
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET through_checkpoint = 1050");
+    await drain(w);
+
+    const events = [
+      `follow:${activityId(devSell)}`, "vest_claim:1020:3:0", `creator_fees:FeeDigest:${L1}`,
+      `creator_caps:CapsDigest:${L1}`, `airdrop:DropDigest:${L1}`,
+    ];
+    // Kai follows Mira and the coin, and hears of each event once; Bob hears the coin's news;
+    // Mira never hears of her own actions; Nadia's switch is off; the stranger's vesting and airdrop reach nobody.
+    const rows = await stored(admin);
+    assert.deepEqual(keysOf(rows), [
+      ...events.flatMap((event) => [`kai|${event}`, `bob|${event}`]),
+      `kai|follow:${activityId(miraOther)}`,
+    ].sort());
+    assert.equal(rows.some((row) => row.account_id === nadia.id || row.account_id === mira.id), false);
+
+    // A replay of every range writes nothing new.
+    await admin.query("UPDATE social_worker_state SET value = jsonb_build_object('c', 1000) WHERE name IN ('notify-launch-actions', 'notify-vesting', 'notify-transfers')");
+    assert.equal(await drain(w), 0);
+    await w.release();
+
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [
+      ["Mira airdropped 3 MRDN to 3 wallets", "Meridian’s dev"],
+      ["Mira claimed the creator caps of Meridian", "Meridian’s dev"],
+      ["Mira claimed 5,000 USDC in creator fees from Meridian", "Meridian’s dev"],
+      ["Mira claimed 0.25 MRDN from vesting", "Meridian’s dev"],
+      ["Mira sold $100 of Meridian", "Meridian’s dev"],
+    ]);
+    assert.ok(page.items.every((item) => item.kind === "follow" && item.href === `/coin/${L1}`));
   }));
 
 test("the routes page, count and mark read the caller's own live notifications only", { skip }, () =>

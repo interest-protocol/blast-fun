@@ -1,0 +1,6 @@
+.bar { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: .375rem; }
+.track { fill: var(--track); }
+.fill { fill: var(--ink-2); }
+.bar[data-state="ok"] .fill { fill: var(--up); }
+.bar[data-state="watch"] .fill { fill: var(--warn); }
+.bar[data-state="risk"] .fill { fill: var(--down); }

@@ -418,21 +418,24 @@ function exactQuoteText(quote: StreamQuote): string {
     : `${fixedExact(amount, quote.quote_decimals!)} ${quote.quote_symbol ?? quote.quote_type} (${quote.atoms} atoms)`;
 }
 
-/** The right column: USD at the event (or the quote amount with its mark), over the relative time. */
+/**
+ * The right column: USD at the event (or the quote amount with its mark), over the relative time.
+ * A press on the time copies the transaction digest, with the exact time beside it on hover;
+ * without a digest it copies the exact time.
+ */
 function ActivityFigures({ event, nowMs }: Readonly<{ event: HomeActivityStreamEvent; nowMs: number }>) {
   const at = new Date(event.occurred_at_ms).toISOString();
+  const exactTime = at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+  const age = <time dateTime={at}>{bxAgo(event.occurred_at_ms, nowMs)}</time>;
   return (
     <span className={rowStyles.figs}>
       <span className={rowStyles.figTop}>
         <ActivityAmount quote={event.quote} />
       </span>
       <span className={rowStyles.figSub}>
-        <CopyValue
-          label="event time and transaction"
-          value={`${at.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")} · ${event.digest ?? "Transaction unavailable"}`}
-        >
-          <time dateTime={at}>{bxAgo(event.occurred_at_ms, nowMs)}</time>
-        </CopyValue>
+        {event.digest
+          ? <CopyValue label="transaction digest" value={event.digest} description={exactTime}>{age}</CopyValue>
+          : <CopyValue label="event time" value={exactTime}>{age}</CopyValue>}
       </span>
     </span>
   );
@@ -445,7 +448,8 @@ function ActivityAmount({ quote }: Readonly<{ quote: HomeActivityStreamEvent["qu
     return (
       <CopyValue
         label="USD at event"
-        value={`${quote.usd} USD${quote.usd_complete ? "" : " priced subtotal"} · ${exactQuote}`}
+        value={`${quote.usd} USD`}
+        description={`${quote.usd_complete ? "" : "Priced subtotal · "}${exactQuote}`}
       >
         {quote.usd_complete ? usdFigure(quote.usd, quote.atoms) : partialUsdFigure(quote.usd, quote.atoms)}
       </CopyValue>

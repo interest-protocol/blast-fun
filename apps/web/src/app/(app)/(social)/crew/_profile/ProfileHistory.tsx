@@ -121,15 +121,12 @@ function WalletHistory({ scope, nowMs, address }: Readonly<{ scope: string; nowM
   if (!history.data && failure) return failure;
   if (!history.data) return <HistorySkeleton />;
   const events = history.data.pages.flatMap((page) => page.events);
-  if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet">Your trades, presales and rewards appear here.</EmptyState>;
+  if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet" />;
   return <>
     <ul className={styles.historyList}>{events.map((event) => <HistoryRow nowMs={now} key={event.id} event={event} icon={icons.get(event.coin_type)} />)}</ul>
     {failure}
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
     </ProfileListEnd> : null}
-    <ProfileListNote>All linked wallets.
-      {history.data.pages[0]?.transfers_through ? " Some transfers may be missing; coverage varies by coin." : " Transfer history unavailable."}
-    </ProfileListNote>
   </>;
 }
