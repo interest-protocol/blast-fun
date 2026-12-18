@@ -1129,7 +1129,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
 function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartControls; onControls: (next: ChartControls, exact?: boolean) => void }>) {
   const live = controls.range === "live";
   const shown = new Set<string>(rangeIntervals(controls.range));
-  return <SelectField aria-label="Candle size" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
+  return <SelectField aria-label="Candle interval" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
     onChange={(event) => {
       const interval = CHART_INTERVALS.find(choice => choice === event.currentTarget.value);
       if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);

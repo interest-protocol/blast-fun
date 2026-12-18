@@ -320,7 +320,7 @@
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
 /* One-tap intervals once the chart is wider than about 800 px, where all seven of the All range's fit
    beside the unit, currency, full screen and Overlays; the range button then names only the range. */
-.intervalPicker { display: none; }
+.intervalPicker, .intervalSelect { display: none; }
 @container (width >= 50rem) {
   .intervalPicker { display: inline-flex; }
   .compactTools .filterInterval { display: none; }
@@ -345,6 +345,10 @@
 .chart[data-compact-chart] {
   container-type: inline-size;
   row-gap: .5rem;
+}
+/* A coin page on a wider screen: the thin toolbar, the plot and the return tiles sit 4 px apart, so the candles keep the room. */
+@media (min-width: 761px) {
+  :global([data-coin-page]) .chart[data-compact-chart]:has([data-range-tools]) { row-gap: .25rem; }
 }
 /*
  * From 1024 px, the price pane takes the window's spare height, up to 14rem more (a 640 px plot with
@@ -374,7 +378,7 @@
 }
 @media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 24.25rem) - .5rem, 428px) - 428px);
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 23.5rem) - .5rem, 428px) - 428px);
   }
 }
 @media (max-width: 760px) {
@@ -462,7 +466,7 @@
    * only (its name stays for screen readers); under about 740 px, the seven intervals fold into one menu.
    */
   @container (width < 51rem) {
-    .compactTools[data-range-tools] .phoneTraders [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .compactTools[data-range-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   @container (width < 46.5rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }

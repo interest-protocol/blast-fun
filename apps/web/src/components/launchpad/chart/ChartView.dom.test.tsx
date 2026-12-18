@@ -738,7 +738,7 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
     await render({ range: "1h", interval: "1m" });
     assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");
     // The same intervals as a native menu, for a chart too narrow for the buttons (CSS shows one or the other).
-    const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle size"] option')].map(o => o.value + (o.disabled ? " off" : ""));
+    const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle interval"] option')].map(o => o.value + (o.disabled ? " off" : ""));
     assert.deepEqual(menu(), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
     assert.deepEqual(intervals().map(b => b.textContent + (b.disabled ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
     assert.equal(live().getAttribute("aria-pressed"), "false");
