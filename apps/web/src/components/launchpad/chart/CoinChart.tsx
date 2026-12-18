@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
+import { useIntervalPrefetch } from "./interval-prefetch";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
@@ -84,6 +85,14 @@ export function CoinChart({
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
 
+  const displayed = overview ?? controls;
+  // An interval's candles start loading when the trader reaches for it; its stream below takes that read.
+  const { prefetch, reach } = useIntervalPrefetch({
+    controls: displayed,
+    pools: (next, now) => chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, next, now),
+    read: (pool, next) => readChartPool(pool, next, dependencies, Date.now(), committed ?? known.current),
+  });
+
   const change = (choice: ChartControls, exact = false) => {
     clear();
     entryRange.picked();
@@ -93,7 +102,7 @@ export function CoinChart({
     stream.current?.stop();
     stream.current = null;
     handoff.current = undefined;
-    const next = commit(choice, true, overview ?? controls, exact);
+    const next = commit(choice, true, displayed, exact);
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 
@@ -189,7 +198,7 @@ export function CoinChart({
       request: () => chartTailRequest(controls, Date.now()),
       // Live builds its page from the trade tape, which names no migration: hand it the known one.
       load: async (pool, checkpoint) => chartReadAtLeast(
-        await readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current),
+        await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current)),
         plotted.get(pool),
       ),
       onSection: (pool, section, migration) => {
@@ -220,7 +229,7 @@ export function CoinChart({
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry]);
+  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry, prefetch]);
 
   const refresh = () => {
     setPending(true);
@@ -234,7 +243,7 @@ export function CoinChart({
     <ChartCoin.Provider value={coinType}>
     <ChartTouchInspection value={inspectTouch}>
     <div ref={host} className={styles.chartHost}
-      {...gestures}
+      {...gestures} {...reach}
     >
     <AllTimeHigh value={allTimeHigh}>
     <ChartView
@@ -248,7 +257,7 @@ export function CoinChart({
       tradeUsd={tradeUsd}
       marketCap={marketCap}
       unitChoice={unitChoice}
-      controls={overview ?? controls}
+      controls={displayed}
       request={chartRequest(controls, requestAt)}
       hidden={hidden}
       pending={pending}

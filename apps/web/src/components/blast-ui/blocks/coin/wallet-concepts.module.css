@@ -1,9 +1,8 @@
 /* One hue per concept, wherever it is drawn (wallet-concepts.tsx). Buy and sell never change it. */
 .icon[data-wallet-label="deployer"], :is(.glyph, .extra)[data-signal="Dev"] { color: var(--ink); }
-.icon[data-wallet-label="whale"], :is(.glyph, .extra)[data-signal="Large trades"] { color: var(--series-1); }
+.icon[data-wallet-label="whale"], :is(.glyph, .extra)[data-signal="Whale"] { color: var(--series-1); }
 .icon[data-wallet-label="sniper"] { color: var(--warn); }
 .icon[data-wallet-label="smart-money"], :is(.glyph, .extra)[data-signal="Smart Money"] { color: var(--series-3); }
-:is(.glyph, .extra)[data-signal="Top Traders"] { color: var(--series-4); }
 .icon[data-wallet-label="vested"] { color: var(--ink-2); }
 
 .icon { display: inline-flex; flex: none; align-items: center; gap: .25rem; vertical-align: middle; }
