@@ -4,6 +4,7 @@ import { coinPagePath, shortCoinPagePath } from "@blast/core/modules/launchpad-c
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
+import { coinIdentity, pageLifecycle, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { shortNote, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
@@ -72,4 +73,27 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     note: shortNote(input.description),
     url: new URL(shortCoinPagePath(page.launchId) ?? coinPagePath(coinType), SITE_ORIGIN).href,
   };
+}
+
+/**
+ * The card's facts from the coin page read alone, for a copy many viewers share (the link unfurl image). It reads
+ * the page as `coinView` does before any live tick: the curve's economics and progress, or the venue pool's after
+ * migration. With no chart open, a graduated coin is valued at the venue pool's latest indexed price.
+ */
+export function coinShareFromPage(
+  page: CoinPage,
+  coin: Readonly<{ symbol: string; name: string | null; iconUrl: string | null }>,
+  rate: string | null,
+): CoinShareModel | null {
+  const identity = coinIdentity(page);
+  const curve = sectionData(page.curve);
+  const lifecycle = pageLifecycle(page);
+  const economics = lifecycle === "migrated" || page.source.kind === "venue" ? sectionData(page.venue)?.economics : curve?.launch.economics;
+  const quoteDecimals = economics?.inputs.quoteDecimals != null ? Number(economics.inputs.quoteDecimals) : identity.quoteDecimals;
+  return coinShareModel({
+    page, coinType: identity.coinType, ...coin, quoteSymbol: identity.quoteSymbol, quoteDecimals, lifecycle,
+    progress: curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)),
+    opening: curve?.economics?.openingValuation ?? null, terminal: curve?.economics?.curveTerminalValuation ?? null,
+    economics, price: economics?.price, rate, description: null,
+  });
 }
