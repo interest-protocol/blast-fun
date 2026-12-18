@@ -138,7 +138,7 @@ function top10Share(stat: LiveStat | undefined, row: ReadTraderStats | undefined
 function top10Figure(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   if (stat?.top10Bps !== undefined) return { top10Bps: stat.top10Bps };
   const read = row?.trader_stats;
-  if (read && read.top10_bps !== null) return { top10Bps: read.top10_bps, ...(read.top25_bps != null && { top25Bps: read.top25_bps }), fromRead: { top10: true } };
+  if (read && read.top10_bps !== null) return { top10Bps: read.top10_bps, ...(read.top25_bps !== undefined && { top25Bps: read.top25_bps }), fromRead: { top10: true } };
   if (outsideTop10Coverage(row)) return { top10OutsideCoverage: true };
   return read ? { top10Missing: true } : {};
 }
@@ -264,9 +264,11 @@ function top10Stat(health: TraderHealth): CoinStat | undefined {
 
 /**
  * The 25 largest wallets' share, drawn under Top 10's. Top 10 and Top 25 can come from different reads, so a Top 25
- * below its own Top 10 is two moments, not a figure: it waits for the next one.
+ * below its own Top 10 is two moments, not a figure: it waits for the next one. Undefined when no read carries the
+ * field at all (a server older than it), so no line is drawn for a figure that cannot come.
  */
-export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderHealth): CoinStat {
+export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderHealth): CoinStat | undefined {
+  if (top25Bps === undefined) return undefined;
   const stat = top25Bps != null && top10Bps != null && top25Bps < top10Bps ? undefined
     : top25Bps === 0 ? { text: "0%", value: 0, zero: true as const, say: "Top 25 holders own less than 0.01%" }
     : share(top25Bps, (text) => `Top 25 holders own ${text}`);

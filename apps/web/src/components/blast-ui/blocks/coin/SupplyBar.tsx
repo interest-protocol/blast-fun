@@ -4,7 +4,7 @@ import styles from "./SupplyBar.module.css";
 /**
  * A share of the supply as a bar: the Checks panel's Top 10 under its figure. The fill takes the
  * check's state (clean green, mixed amber, risky red); a measured share above zero is never drawn
- * thinner than a sliver. `wider` is a larger group that includes this one (Top 25), drawn lighter past the fill.
+ * thinner than a sliver. `wider` is a larger group that includes this one (Top 25), drawn past the fill in quiet ink, since it has no band.
  */
 export function SupplyBar({ bps, wider = 0, state }: Readonly<{ bps: number; wider?: number; state: RiskState | undefined }>) {
   const width = Math.min(100, Math.max(0, bps) / 100);

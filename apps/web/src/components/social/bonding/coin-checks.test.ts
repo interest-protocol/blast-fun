@@ -29,7 +29,8 @@ test("Top 25 comes from the frame, else the read, and never reads below its own 
   assert.equal(top25(null)?.text, "52%");
   assert.equal(top25(stats({ top10Bps: 3_900, top25Bps: 5_400 }))?.text, "54%");
   assert.equal(top25(stats({ top10Bps: 5_500 }))?.none, true, "a newer Top 10 above the read's Top 25 is two moments");
-  assert.equal(top25(null, saleCoin())?.none, true, "a server that does not send it yet");
+  assert.equal(top25(null, saleCoin()), undefined, "a server that does not send it draws no line");
+  assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top25_bps: null } })?.none, true, "a read without a figure keeps the line");
   assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top10_excludes_services: true } })?.say, "Top 25 holders own 52%, service wallets left out");
 });
 

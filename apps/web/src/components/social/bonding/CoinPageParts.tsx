@@ -434,7 +434,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   </section>;
 }
 
-/** The Top 25 share under Top 10's bar. The line keeps its place with a dash until a read carries the figure. */
+/** The Top 25 share under Top 10's bar. A read that has no figure yet keeps the line with a dash. */
 function Top25({ stat }: Readonly<{ stat: CoinStat }>) {
   return <p className={styles.top25} data-top25="" title={stat.none ? stat.say : undefined}>
     <span aria-hidden="true">Top 25</span>

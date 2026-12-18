@@ -2,6 +2,6 @@
 .track { fill: var(--track); }
 .fill, .wider { fill: var(--ink-2); }
 .wider { opacity: .35; }
-.bar[data-state="ok"] :is(.fill, .wider) { fill: var(--up); }
-.bar[data-state="watch"] :is(.fill, .wider) { fill: var(--warn); }
-.bar[data-state="risk"] :is(.fill, .wider) { fill: var(--down); }
+.bar[data-state="ok"] .fill { fill: var(--up); }
+.bar[data-state="watch"] .fill { fill: var(--warn); }
+.bar[data-state="risk"] .fill { fill: var(--down); }
