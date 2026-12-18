@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, holderHealthWithin, knownTraderStatsOf, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
 
 const side = (kind: string, usd: string | null, unpriced = "0") => ({ kind, usd, unpriced });
 
@@ -152,4 +152,30 @@ test("holder health hold: a page past its budget serves the hold as it is then, 
   const page = hold.read([coin("A")], other.read, 30, 1);
   slow.land(rowsOf(health("A", "1"), health("B", "2")));
   assert.equal((await page)?.get("A")?.top10, "1", "A landed while this page waited on its own read");
+});
+
+test("Top 10 leaves out blast-infra's listed service wallets only once the reader may read them", async () => {
+  const reads: [string, readonly unknown[]][] = [];
+  const db = {
+    read: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
+      reads.push([sql, params]);
+      return { rows: [] as T[], command: "SELECT", rowCount: 0, oid: 0, fields: [] };
+    },
+  };
+  const coins = [{ coin_type: "0x1::c::C", presale_id: "0xsale", pool_id: "0xpool", launch_id: null }];
+  await readHolderHealth(db, coins, { marketCheckpoint: 9 });
+  await readHolderHealth(db, coins, { marketCheckpoint: 9, hasWalletServices: true });
+  const services = "NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = cb.owner)";
+  assert.equal(reads[0]?.[0].includes(services), false, "without the view the read names it nowhere");
+  assert.equal(reads[1]?.[0].includes(services), true);
+  // The same parameters either way: the sale's and pool's own addresses, and the market checkpoint.
+  assert.deepEqual(reads.map(([, params]) => params), [[["0x1::c::C"], ["0xsale", "0xpool"], 9], [["0x1::c::C"], ["0xsale", "0xpool"], 9]]);
+});
+
+test("Top 10 says it leaves out listed service wallets only when it was read without them", () => {
+  const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", launcher: null, dev_balance: null, dev_sold: false };
+  assert.equal("top10_excludes_services" in traderStatsOf(row, "1000", null, 1), false);
+  assert.equal(traderStatsOf({ ...row, services_excluded: true }, "1000", null, 1).top10_excludes_services, true);
+  // No figure, no claim about one.
+  assert.equal("top10_excludes_services" in traderStatsOf({ ...row, top10: null, services_excluded: true }, "1000", null, 1), false);
 });

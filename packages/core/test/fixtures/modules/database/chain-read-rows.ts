@@ -203,6 +203,13 @@ export type ChainPoolReservesRow = Readonly<{
   timestamp_ms: number;
 }>;
 
+/** A `chain_read_v1.wallet_services` row: a wallet blast-infra lists as a service, in `coin_balances`' owner form. */
+export type ChainWalletServiceRow = Readonly<{
+  owner: string;
+  kind: "exchange" | "router" | "bridge" | "gas_station" | "payout" | "blast" | "service";
+  name: string;
+}>;
+
 /** Rows per `chain_read_v1` view, keyed by the view's name. */
 export type ChainReadRows = Readonly<{
   activity?: readonly ChainActivityRow[];
@@ -216,11 +223,12 @@ export type ChainReadRows = Readonly<{
   vesting_schedules?: readonly ChainVestingScheduleRow[];
   price_history?: readonly ChainPriceHistoryRow[];
   pool_reserves?: readonly ChainPoolReservesRow[];
+  wallet_services?: readonly ChainWalletServiceRow[];
 }>;
 
 const CHAIN_READ_TABLES = [
   "activity", "presale_lifecycle", "presales", "presale_positions", "coin_balances", "coin_holder_history",
-  "prices", "vesting_schedules", "price_history", "coin_metadata", "pool_reserves",
+  "prices", "vesting_schedules", "price_history", "coin_metadata", "pool_reserves", "wallet_services",
 ] as const satisfies readonly (keyof ChainReadRows)[];
 
 type Queryable = { query(text: string, values?: unknown[]): Promise<unknown> };
