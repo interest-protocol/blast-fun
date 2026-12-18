@@ -13,7 +13,8 @@ import { fixtureTradeQuote, fixtureWallet } from "../../../../test/fixtures/soci
 import { SUI_FEE_RESERVE_ATOMS } from "../coins/coin-model";
 import type { TradeKit } from "../trade/trade-kit";
 import { heldBuy } from "./portfolio/portfolio-model.ts";
-import { exactInRetry, exactOutAsk, quickBaseRoute, quickCurveExactOut, readQuickWallet, reviewAction } from "./quick-pay-route.ts";
+import { exactInRetry, exactOutAsk, routedPaidText } from "../coins/pay-route";
+import { quickBaseRoute, quickCurveExactOut, readQuickWallet, reviewAction } from "./quick-pay-route.ts";
 import { quickPayFacts } from "./phone-home-model.ts";
 import { quickBuyPress } from "./use-home-controller.ts";
 
@@ -65,17 +66,10 @@ async function fixtureLaunch() {
   return read.curve.launch;
 }
 
-test("the exact-out ask covers slippage plus a 10 bps pad and one atom; a near miss retries from its own fill", () => {
-  // 4 SUI at 1%: 4.040404041 SUI, then +0.1% and one atom.
-  assert.equal(exactOutAsk(4_000_000_000n, 100), 4_044_444_447n);
-  assert.equal(exactInRetry(1_000n, 1_010n, 1_000n), 1_011n);
-  assert.equal(exactInRetry(999n, 1_000n, 997n), 1_004n);
-});
-
 test("only curve and pool buys route, and only when the Quick Buy coin is known to be short", () => {
   assert.deepEqual(quickPayFacts("curve", { amount: "5", pay: "sui" }, "1000000000"), { enough: false, routes: true });
   assert.deepEqual(quickPayFacts("swap", { amount: "5", pay: "usdc" }, "1"), { enough: false, routes: true });
-  assert.deepEqual(quickPayFacts("join", { amount: "5", pay: "sui" }, "0"), { enough: false });
+  assert.deepEqual(quickPayFacts("join", { amount: "5", pay: "sui" }, "0"), { enough: true });
   assert.deepEqual(quickPayFacts("curve", { amount: "5", pay: "sui" }, undefined), { enough: true });
   assert.deepEqual(quickPayFacts("curve", { amount: "5", pay: "sui" }, "5000000000"), { enough: true });
   assert.deepEqual(quickPayFacts("curve", { amount: "0", pay: "sui" }, "0"), { enough: true });
@@ -107,7 +101,8 @@ test("an exact-out curve buy pays from USDC, landing the whole Quick Buy amount 
   assert.equal(routed.ok.amount, "10.2");
   assert.equal(routed.ok.payment?.quoteAmount, "4000000001");
   assert.equal(routed.ok.payment?.coinType, USDC_COIN_TYPE);
-  assert.equal(routed.ok.paid, "10.2\u00a0USDC → 4.000000001\u00a0SUI");
+  assert.equal(routed.ok.paid, routedPaidText({ atoms: 10_200_000n, decimals: 6, symbol: "USDC" }, { atoms: 4_000_000_001n, decimals: 9, symbol: "SUI" }));
+  assert.equal(routed.ok.paid, "10.2\u00a0USDC → 4\u00a0SUI");
 });
 
 test("a near miss retries the same coin once, exact-in, within the two-quote budget", async () => {
@@ -158,7 +153,7 @@ test("SUI that covers only by eating its gas reserve is not offered", async () =
   // 4.05 SUI ranks ($10.125 ≥ $10 grown by 1%) only before the reserve: it is not a candidate at all.
   const result = await quickCurveExactOut(kit, buy, read, launch);
   assert.ok("failed" in result);
-  assert.match(result.failed, /^No single coin covers 10\u00a0USDC/);
+  assert.match(result.failed, /^No single coin covers \$10\.00\./);
 });
 
 test("a route that lands more than 1% over the Quick Buy amount is refused with its figures", async () => {
@@ -210,7 +205,7 @@ test("no single coin covers it: the refusal says how much was needed and the mos
   assert.ok(!("failed" in read));
   const most = (1_000_000_000 - Number(SUI_FEE_RESERVE_ATOMS)) / 1e9 * 2.5;
   assert.ok(most < 4);
-  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "No single coin covers 10\u00a0USDC ($10.00). Most: $3.96 in DEEP. Nothing was sent." });
+  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "No single coin covers $10.00. Most: $3.96 in DEEP. Nothing was sent." });
 });
 
 test("a pool buy short of SUI pays the router's USDC price for the Quick Buy amount", async () => {

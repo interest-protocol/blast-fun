@@ -22,7 +22,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import { SUI_FEE_RESERVE_ATOMS, walletCoinViews, type WalletCoinView } from "../coins/coin-model";
-import { amountWithSymbol, firstRoute, mostRoutable, nothingCoversText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
+import { amountWithSymbol, exactInRetry, exactOutAsk, firstRoute, mostRoutable, nothingCoversText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed, type RouteAllowance, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
 import type { TradeAction } from "../coins/swap-model";
 import type { TradeKit } from "../trade/trade-kit";
 import { tradeSide } from "../trade/trade-ticket";
@@ -37,21 +37,6 @@ const ROUTE_FAILED = "Couldn’t find a swap for this buy. Nothing was sent.";
 /** The most a routed leg may land above the Quick Buy amount (1%): a route that overshoots would spend more than asked. */
 const OVERSHOOT_BPS = 100n;
 const within = (atoms: bigint, want: bigint) => atoms * 10_000n <= want * (10_000n + OVERSHOOT_BPS);
-
-/** Exact-out asks miss `min_out` by rounding; this pad (10 bps) and one atom keep a near miss rare (Fable). */
-const NEAR_MISS_PAD_BPS = 10n;
-
-/** The exact-out amount to ask for so that `min_out` still covers `need` after slippage. */
-export function exactOutAsk(need: bigint, slippageBps: number): bigint {
-  const keep = 10_000n - BigInt(slippageBps);
-  const grossed = (need * 10_000n + keep - 1n) / keep;
-  return (grossed * (10_000n + NEAR_MISS_PAD_BPS) + 9_999n) / 10_000n + 1n;
-}
-
-/** After a near miss, the exact input that should land `ask`, from the miss's own fill. */
-export function exactInRetry(amountIn: bigint, ask: bigint, amountOut: bigint): bigint {
-  return (amountIn * ask + amountOut - 1n) / amountOut + 1n;
-}
 
 /** The coin a ⚡ pays with when it routes, as the curve trade and the receipt name it. */
 export type QuickPayCoin = Readonly<{ coinType: string; symbol: string; decimals: number }>;
@@ -179,12 +164,9 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
   const quoteType = normalizeStructTag(launch.quoteType);
   const candidates = routeCandidates(wallet.coins, need, slippage);
   if (candidates.length === 0) return { failed: need.usd === null ? PRICE_UNKNOWN : nothingCoversText(need, mostRoutable(wallet.coins, need.coinType, slippage)) };
-  let quotes = 0;
-  let last = ROUTE_FAILED;
   /** This coin's balance refusal, with its figures, when the server refused the quote for balance. */
   let short: string | null = null;
   const ask = async (coin: WalletCoinView, amount: Readonly<{ amount_in: string } | { amount_out: string }>) => {
-    quotes += 1;
     const request: SocialTradeQuoteRequest = { in_coin: coin.coinType, out_coin: quoteType, side: tradeSide(coin.coinType, quoteType), slippage_bps: slippage, ...amount };
     const answer = await kit.quote(request).catch(() => null);
     if (answer?.status === "ok" && answer.quote.offer_refused === "insufficient_balance") {
@@ -193,28 +175,37 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
     }
     return answer?.status === "ok" && quoteMatches(answer.quote, request) ? answer.quote : null;
   };
-  const attempt = async ({ coin }: RouteCandidate): Promise<RouteAttempt<QuickCurveRoute>> => {
-    if (quotes >= 2) return { stop: last };
+  const attempt = async ({ coin }: RouteCandidate, allowance: RouteAllowance): Promise<RouteAttempt<QuickCurveRoute>> => {
+    const verdict = await tryCoin(coin, allowance);
+    return { ...verdict.result, quotes: verdict.quotes };
+  };
+  const tryCoin = async (coin: WalletCoinView, { quotesLeft }: RouteAllowance): Promise<Readonly<{ result: RouteAttempt<QuickCurveRoute>; quotes: number }>> => {
     short = null;
     const target = exactOutAsk(wallet.want, slippage);
     let quote = await ask(coin, { amount_out: target.toString() });
-    if (quote && BigInt(quote.min_out!) < wallet.want && quotes < 2) {
+    let quotes = 1;
+    // A near miss retries the same coin once, exact-in, when the budget still has a quote.
+    if (quote && BigInt(quote.min_out!) < wallet.want && quotesLeft >= 2) {
+      quotes = 2;
       quote = await ask(coin, { amount_in: exactInRetry(BigInt(quote.amount_in!), target, BigInt(quote.amount_out!)).toString() });
     }
-    if (!quote) return { next: (last = short ?? ROUTE_FAILED) };
+    return { result: judge(coin, quote), quotes };
+  };
+  const judge = (coin: WalletCoinView, quote: SocialTradeQuote | null): RouteAttempt<QuickCurveRoute> => {
+    if (!quote) return { next: short ?? ROUTE_FAILED };
     const amountIn = BigInt(quote.amount_in!);
     const landed = BigInt(quote.min_out!);
-    if (landed < wallet.want) return { next: (last = ROUTE_FAILED) };
+    if (landed < wallet.want) return { next: ROUTE_FAILED };
     // The curve buys with all of `min_out`: a route that lands much more would spend more than asked.
     if (!within(landed, wallet.want)) {
-      return { next: (last = `The swap would land ${amountWithSymbol(landed, need.decimals, need.symbol)} for a ${buy.amount} ${buy.pill.coin} buy. Nothing was sent.`) };
+      return { next: `The swap would land ${amountWithSymbol(landed, need.decimals, need.symbol)} for a ${buy.amount} ${buy.pill.coin} buy. Nothing was sent.` };
     }
-    if (amountIn > spendableAtoms(coin)) return { next: (last = shortText(coin, amountIn)) };
+    if (amountIn > spendableAtoms(coin)) return { next: shortText(coin, amountIn) };
     const impact = routeImpactRefusal(quote.price_impact_bps, QUICK_COMMIT_MAX_IMPACT_BPS, coin.symbol);
-    if (impact !== null) return { next: (last = impact) };
+    if (impact !== null) return { next: impact };
     const expected = previewBuy(launch, BigInt(quote.amount_out!)).memeOutNet;
     const minimum = minimumOut(expected, BigInt(tolerance));
-    if (minimum <= 0n || previewBuy(launch, landed).memeOutNet < minimum) return { next: (last = NOT_SENT) };
+    if (minimum <= 0n || previewBuy(launch, landed).memeOutNet < minimum) return { next: NOT_SENT };
     return { ok: {
       amount: atomsText(amountIn, coin.decimals),
       paid: routedPaidText({ atoms: amountIn, decimals: coin.decimals, symbol: coin.symbol }, { atoms: landed, decimals: need.decimals, symbol: need.symbol }),

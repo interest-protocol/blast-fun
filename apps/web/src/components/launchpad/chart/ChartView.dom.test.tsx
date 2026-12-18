@@ -518,11 +518,14 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
 
 /** The phone's time sheet holds no trader layers; desktop has no time menu at all, only the row's intervals and the tiles. */
 async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement | null, phone: boolean) {
+  const indicators = container.querySelector('[aria-label="Indicators"]');
   if (!phone) {
     assert.equal(time, null);
     assert.equal(container.querySelectorAll('[aria-label="Candle interval"] button').length, 7);
+    assert.ok(indicators, "a desktop coin chart offers Indicators");
     return;
   }
+  assert.equal(indicators, null, "a phone keeps the bare candles");
   await act(async () => time!.click());
   const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
   assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
@@ -578,7 +581,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const toggle = (name: string) => act(async () => choice(name).click());
     const marks = "Trade markers";
     const lines = "Average entry & exit";
-    const bubbles = enabled("Wallet bubbles");
+    const bubbles = enabled("Traders per candle");
     assert.ok(enabled(marks), "recover selected groups saved without a display");
     await toggle("Top Traders");
     await toggle("Smart Money");
@@ -591,7 +594,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
       assert.ok(!enabled(marks) && !enabled(group));
       await toggle(group);
       assert.ok(enabled(group) && enabled(marks), group);
-      assert.equal(enabled("Wallet bubbles"), bubbles);
+      assert.equal(enabled("Traders per candle"), bubbles);
       assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
     }
     await toggle(lines);
@@ -641,11 +644,21 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
           onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!.click());
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
+    assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
+    await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Developer"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Developer", "Wallet bubbles", "Smart Money", "Top Traders", "Large trades"]) {
+    for (const name of ["Developer", "Traders per candle", "Smart Money", "Top Traders", "Large trades"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
+    const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;
+    const shown: string[] = [];
+    for (let row = display.nextElementSibling; row && row.tagName !== "H3"; row = row.nextElementSibling) {
+      const name = row.querySelector('[role="switch"]')?.getAttribute("aria-label");
+      if (name) shown.push(name);
+    }
+    assert.deepEqual(shown, ["Average entry & exit", "Trade markers", "Traders per candle"], "averages lead the display");
+    assert.equal(panel.querySelector('[role="switch"][aria-label="Average entry & exit"]')?.getAttribute("aria-checked"), "true", "averages start on");
   } finally {
     await act(async () => root.unmount());
     container.remove();

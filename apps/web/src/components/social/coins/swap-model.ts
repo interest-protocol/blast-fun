@@ -65,10 +65,8 @@ export const ECOSYSTEM_COIN_VIEWS: readonly WalletCoinView[] = CORE_COINS.map((c
   tradableCoinView({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.logoUrl, usd_price: null, presale_id: null }),
 );
 
-/** Known decimals allow a router quote; sale coins retain their trading gate. */
-export function canTrade(coin: Pick<WalletCoinView, "presale" | "metadataAvailable">): boolean {
-  return coin.metadataAvailable !== false && (coin.presale === null || coin.presale.trading);
-}
+/** Known decimals allow a router quote; sale coins retain their trading gate (`pay-route.ts`). */
+export { canTrade } from "./pay-route";
 
 // ---------- exact ratios as text ----------
 

@@ -1,4 +1,5 @@
 import type { TradeLevel } from "./trade-levels.ts";
+import type { ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { createContext } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
 
@@ -16,3 +17,6 @@ export const CreatorMarks = createContext<readonly PersonTrade[]>([]);
 export { CoinPageRanges, type CoinReturns, RETURN_WINDOWS } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 
 export const ChartLevels = createContext<readonly TradeLevel[] | null>(null);
+
+/** The technical indicators the viewer turned on (Indicators menu); none by default. */
+export const ChartIndicators = createContext<readonly ChartIndicatorId[]>([]);
