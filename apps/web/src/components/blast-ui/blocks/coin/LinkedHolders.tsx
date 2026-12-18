@@ -41,6 +41,8 @@ const linkKey = (link: HolderLink) => `${link.kind}:${link.from}:${link.to}`;
 // number of ticks (no running simulation), and wallets placed by an earlier answer stay put.
 
 const SIZE = 100;
+/** The marble's light, from the highlight to the rim. */
+const MARBLE_STOPS = [["0%", "hot"], ["14%", "light"], ["52%", "base"], ["88%", "deep"], ["100%", "rim"]] as const;
 const TICKS = 150;
 /** Room between linked wallets, so the line and arrow between them read. */
 const GAP = 4;
@@ -244,8 +246,26 @@ function BubbleMap({ links, placed, series, selectedCluster, selectedWallet, fre
           markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
           <path d="M0 0L6 3L0 6z" className={styles.arrow} data-series={name} />
         </marker>)}
+        {/* Each wallet is a marble: a soft key light up and to the left, the hue at the body, a
+            deep core shade and a faint rim where the well's light bounces back. */}
+        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
+          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
+        </radialGradient>
+        <radialGradient id={`${markers}-glint`}>
+          <stop offset="0%" className={styles.stop} data-tone="glint" />
+          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
+        </radialGradient>
+        <radialGradient id={`${markers}-shadow`}>
+          <stop offset="0%" className={styles.stop} data-tone="shadow" />
+          <stop offset="100%" className={styles.stop} data-tone="clear" />
+        </radialGradient>
       </defs>
       <g ref={scene}>
+        {/* Contact shadows first, so they show only in the gaps: the marbles rest on the well. */}
+        <g className={styles.shadows} aria-hidden="true">
+          {placed.nodes.map((node) => <ellipse key={node.address} cx={(node.x ?? 0) + node.r * 0.12} cy={(node.y ?? 0) + node.r * 0.78}
+            rx={node.r * 0.92} ry={node.r * 0.36} fill={`url(#${markers}-shadow)`} data-dim={dimmed(node.cluster, node.address) ? "" : undefined} />)}
+        </g>
         {placed.edges.map((edge) => {
           const line = segment(edge);
           const on = selectedCluster === edge.cluster;
@@ -267,6 +287,21 @@ function BubbleMap({ links, placed, series, selectedCluster, selectedWallet, fre
           onClick={() => onSelect(node.cluster === null
             ? { kind: "wallet", address: node.address }
             : { kind: "cluster", anchor: node.address, tab: "wallets" })} />)}
+        {/* The light over each flat hue: highlight, body, core shade and rim. */}
+        <g className={styles.glints} aria-hidden="true">
+          {placed.nodes.map((node) => <circle key={node.address} cx={node.x} cy={node.y} r={node.r} fill={`url(#${markers}-shade)`}
+            data-dim={dimmed(node.cluster, node.address) ? "" : undefined} />)}
+        </g>
+        {/* Glass on the coloured marbles only: a window reflection up and to the left. The grey
+            wallets stay matte, so the groups catch the eye first. */}
+        <g className={styles.glints} aria-hidden="true">
+          {placed.nodes.filter((node) => node.cluster !== null).map((node) => {
+            const x = (node.x ?? 0) - node.r * 0.34;
+            const y = (node.y ?? 0) - node.r * 0.44;
+            return <ellipse key={node.address} cx={x} cy={y} rx={node.r * 0.4} ry={node.r * 0.22} transform={`rotate(-32 ${x} ${y})`}
+              fill={`url(#${markers}-glint)`} data-dim={dimmed(node.cluster, node.address) ? "" : undefined} />;
+          })}
+        </g>
       </g>
     </svg>
     {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true"
