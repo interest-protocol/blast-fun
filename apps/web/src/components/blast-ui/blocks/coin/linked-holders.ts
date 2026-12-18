@@ -1,6 +1,6 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
-import { countWords } from "@blast/core/web/format.ts";
+import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation, ServiceKind } from "@blast/core/modules/launchpad-contract/links.ts";
+import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
 
 /**
  * The verdict on a coin's possibly linked holders, in words and bands. The largest group's share
@@ -38,39 +38,103 @@ export function linkedState(links: CoinLinks): LinkedState {
  * the same card, so by the time anyone sees it the read has started.
  */
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | undefined {
-  if (read.links) return linkedState(read.links);
+  // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
+  if (read.links) return read.links.balanceHistory === "none" ? undefined : linkedState(read.links);
   if (read.failed) return "failed";
   return read.pending ? "loading" : undefined;
 }
 
 /** The Checks figure: the largest group's share, or "None found" among the mapped holders. */
 export function linkedFigure(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return NO_VALUE;
   const top = largestCluster(links);
   return top ? bpsPercent(top.shareBps) : "None found";
 }
 
 /** Under the figure: what it is ("largest of 3 groups"), or the coverage when there is none. */
 export function linkedDetail(links: CoinLinks): string {
-  if (links.clusters.length === 0) return `top ${links.holders.length} holders`;
+  if (links.balanceHistory === "none") return "no history";
+  if (links.clusters.length === 0) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
   return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
 }
 
 /** The whole verdict in words, for names and the map's label. */
 export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
-  if (!top) return `No links found among the top ${links.holders.length} holders`;
+  if (!top) {
+    if (links.balanceHistory === "none") return "No holder history for this presale";
+    const kind = links.mediumGroups.length > 0 ? "strong " : "";
+    return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
+  }
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
   return `Possibly one owner holds ${bpsPercent(top.shareBps)} of supply${all}`;
 }
 
-/** The top holders in no group, and what they hold together: "64 top holders not linked hold 47.3%". */
+/**
+ * The top holders with no tie at all, and what they hold together: "64 top holders with no ties hold 47.3%".
+ * Services and wallets in a weaker tie are left out: neither is "no ties".
+ */
 export function unlinkedLine(links: CoinLinks): string | null {
-  const loose = links.holders.filter((holder) => holder.cluster === null);
-  if (links.clusters.length === 0 || loose.length === 0) return null;
+  const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
+  const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
+  if ((links.clusters.length === 0 && links.mediumGroups.length === 0) || loose.length === 0) return null;
   // From the balances, not the floored shares: 197 floors would lose up to 2%.
   const held = loose.reduce((sum, holder) => sum + holder.balance, 0n);
   const share = links.liveSupply > 0n ? (held * 10_000n) / links.liveSupply : 0n;
-  return `${countWords(loose.length, "top holder", "top holders")} not linked ${loose.length === 1 ? "holds" : "hold"} ${bpsPercent(share)}`;
+  return `${countWords(loose.length, "top holder", "top holders")} with no ties ${loose.length === 1 ? "holds" : "hold"} ${bpsPercent(share)}`;
+}
+
+/** The engine is still reading the mapped holders' wallet history: links found so far are not the whole picture. */
+export function reading(links: CoinLinks): boolean {
+  return links.history !== null && links.history.watched > 0 && links.history.pending > 0;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * How far the wallet history behind the evidence goes, only when it matters: "Wallet history: 140 of 187 read"
+ * while the crawl runs, "Wallet history from 2d ago" once its oldest read is over a day and a half old
+ * (it refreshes about daily). Measured from the answer's own time, so the server and browser agree.
+ */
+export function historyLine(links: CoinLinks): string | null {
+  const { history } = links;
+  if (history === null || history.watched === 0) return null;
+  if (history.pending > 0) return `Wallet history: ${history.complete + history.partial} of ${history.watched} read`;
+  if (history.asOfMs === null) return null;
+  const hours = Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
+  return hours < 36 ? null : `Wallet history from ${Math.floor(hours / 24)}d ago`;
+}
+
+export const SERVICE_LABELS: Readonly<Record<ServiceKind, string>> = {
+  exchange: "Exchange", router: "Router", bridge: "Bridge", gas_station: "Gas station", payout: "Payout wallet", blast: "Blast", service: "Service",
+};
+
+/** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
+export function serviceStatus(holder: LinkedHolder): string | null {
+  return holder.service ? `${SERVICE_LABELS[holder.service.kind]} wallet, left out of groups` : null;
+}
+
+/** A weaker tie's row label. */
+export const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
+  same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
+  one_way_transfer: "One-way send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+};
+
+/** A weaker tie held across refreshes (ids are per answer): its relation, wallet and members. */
+export function mediumKey(group: MediumGroup): string {
+  return [group.relation, group.via ?? "", ...[...group.members].sort()].join("|");
+}
+
+/** Weaker ties, the largest first. Their shares overlap, so they are never summed. */
+export function sortedMedium(links: CoinLinks): MediumGroup[] {
+  return [...links.mediumGroups].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+}
+
+/** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */
+export function possibleLine(links: CoinLinks): string | null {
+  if (links.possibleShareBps === null || links.possibleShareBps <= links.linkedShareBps) return null;
+  const wallets = links.possibleWallets === null ? "" : ` across ${countWords(links.possibleWallets, "wallet", "wallets")}`;
+  return `With weaker ties: up to ${bpsPercent(links.possibleShareBps)}${wallets}`;
 }
 
 /** Sold share of what was bought, for the aligned column; past 100% (coins that arrived by transfer, then sold) it reads "100%+". */
