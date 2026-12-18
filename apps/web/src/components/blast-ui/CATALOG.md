@@ -1181,6 +1181,18 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-claimed` | Fully claimed | both |
 | `coin-fee-amounts` | One party's balance in both tokens | both |
 
+### HeaderFacts
+
+[blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
+
+A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `header-facts-graduated` | Graduated coin: liquidity, volume, holders and ATH | both |
+| `header-facts-bonding` | On the curve: no pool, so no liquidity | both |
+| `header-facts-waiting` | Figures still arriving; ATH unknown on a capped history | both |
+
 ### HistoryMore
 
 [blocks/coin/HistoryMore.tsx](blocks/coin/HistoryMore.tsx) · examples [blocks/coin/HistoryMore.example.tsx](blocks/coin/HistoryMore.example.tsx) · `/dev/ui#blocks/coin/HistoryMore`
@@ -1345,9 +1357,10 @@ Trade averages and markers in the Traders popover and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-levels` | Traders and info guide | both |
+| `coin-levels` | Overlays: size, lines and info guide | both |
+| `coin-levels-graduated` | Overlays on a graduated coin with no position (ATH only) | both |
 | `coin-levels-off` | Choose a group to show markers | both |
-| `coin-levels-sparse` | Trader guide with buys only | both |
+| `coin-levels-sparse` | Overlay guide with buys only | both |
 
 ### TradeUnavailableNotice
 
@@ -1373,6 +1386,8 @@ Trade averages and markers in the Traders popover and phone sheet.
 ### TraderSignals
 
 [blocks/coin/TraderSignals.tsx](blocks/coin/TraderSignals.tsx) · examples [blocks/coin/TraderSignals.example.tsx](blocks/coin/TraderSignals.example.tsx) · `/dev/ui#blocks/coin/TraderSignals`
+
+`wallet` draws a fill's wallet; the chart passes one that also links its explorer page.
 
 | Example | Title | Frame |
 | --- | --- | --- |

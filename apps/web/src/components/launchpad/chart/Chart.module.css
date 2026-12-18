@@ -352,6 +352,8 @@
  */
 @media (min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none) {
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
+  /* On a coin page the plot ends at the window's foot: 260 to 640 px tall, so a 547 px window still shows price, volume and time. */
+  .chart[data-compact-chart][style*="--coin-plot-top"] { --kline-grow: calc(clamp(260px, 100svh - var(--coin-plot-top, 0px) - .5rem, 640px) - 26rem); }
 }
 /*
  * Use the available phone height after the header, coin identity, controls,
@@ -410,7 +412,6 @@
   .tradersToggle { gap: .25rem; }
 }
 
-.filterUnit { grid-column: 1 / -1; }
 .compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
 .compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .5rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }

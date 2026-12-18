@@ -94,6 +94,7 @@ import blocksCoinCoinTradeCard from "#web/components/blast-ui/blocks/coin/CoinTr
 import blocksCoinDevSignals from "#web/components/blast-ui/blocks/coin/DevSignals.example.tsx";
 import blocksCoinFeeDestinations from "#web/components/blast-ui/blocks/coin/FeeDestinations.example.tsx";
 import blocksCoinFeeSummary from "#web/components/blast-ui/blocks/coin/FeeSummary.example.tsx";
+import blocksCoinHeaderFacts from "#web/components/blast-ui/blocks/coin/HeaderFacts.example.tsx";
 import blocksCoinHistoryMore from "#web/components/blast-ui/blocks/coin/HistoryMore.example.tsx";
 import blocksCoinHolderResults from "#web/components/blast-ui/blocks/coin/HolderResults.example.tsx";
 import blocksCoinHoldersSkeleton from "#web/components/blast-ui/blocks/coin/HoldersSkeleton.example.tsx";
@@ -303,6 +304,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinDevSignals, { component: "DevSignals", path: "src/components/blast-ui/blocks/coin/DevSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinFeeDestinations, { component: "FeeDestinations", path: "src/components/blast-ui/blocks/coin/FeeDestinations.tsx", layer: 3 }),
   ...withSource(blocksCoinFeeSummary, { component: "FeeSummary", path: "src/components/blast-ui/blocks/coin/FeeSummary.tsx", layer: 3 }),
+  ...withSource(blocksCoinHeaderFacts, { component: "HeaderFacts", path: "src/components/blast-ui/blocks/coin/HeaderFacts.tsx", layer: 3 }),
   ...withSource(blocksCoinHistoryMore, { component: "HistoryMore", path: "src/components/blast-ui/blocks/coin/HistoryMore.tsx", layer: 3 }),
   ...withSource(blocksCoinHolderResults, { component: "HolderResults", path: "src/components/blast-ui/blocks/coin/HolderResults.tsx", layer: 3 }),
   ...withSource(blocksCoinHoldersSkeleton, { component: "HoldersSkeleton", path: "src/components/blast-ui/blocks/coin/HoldersSkeleton.tsx", layer: 3 }),

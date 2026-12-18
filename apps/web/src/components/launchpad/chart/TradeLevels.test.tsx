@@ -359,7 +359,7 @@ test("large trade markers use individual fills and never change the weighted lev
   const tape = [{ ...buy("a", 1000n), timestampMs: 42 }, { ...buy("b", 3000n), timestampMs: 43 }];
   const [line] = tradeLevels(tape, { ...native, showMarks: true }).levels;
   assert.equal(line?.value, 2);
-  assert.deepEqual(line.marks, [{ timestampMs: 43, value: 3 }, { timestampMs: 42, value: 1 }]);
+  assert.deepEqual(line.marks, [{ timestampMs: 43, value: 3, quote: 3000n, meme: 1n }, { timestampMs: 42, value: 1, quote: 1000n, meme: 1n }], "each fill keeps its exact amounts for the tooltip");
   assert.equal(tradeLevels(tape, native).levels[0]?.marks, undefined);
   const trader = "0x" + "3".repeat(64);
   const enriched = tradeLevels([{ ...tape[0], trader }, tape[1]], { ...native, showMarks: true });

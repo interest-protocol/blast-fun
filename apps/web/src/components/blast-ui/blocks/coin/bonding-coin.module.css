@@ -146,6 +146,11 @@
 /* The price under the market cap: small, in the chosen currency; its line is kept while the rate loads. */
 .marketPrice .capPrice { flex-basis: 100%; min-height: 1.375rem; font-size: .9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .marketPrice .capPrice strong { font-family: var(--font); font-size: inherit; font-weight: 500; letter-spacing: 0; line-height: inherit; color: inherit; }
+/* The header's facts: one wrapping line of short label-and-figure pairs under the cap, spaced wider than each pair. */
+.headerFacts { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .25rem 1.5rem; margin: 0; font-variant-numeric: tabular-nums; }
+.headerFacts > div { display: flex; align-items: baseline; gap: .5rem; }
+.headerFacts dt { font-size: .75rem; color: var(--muted); }
+.headerFacts dd { margin: 0; font-size: .9375rem; font-weight: 600; color: var(--ink); }
 .holderLine { display: inline-flex; flex-wrap: wrap; gap: .25rem .5rem; min-height: 1.375rem; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--ink); }
 
 .stats .amount { max-inline-size: 100%; overflow-wrap: anywhere; }

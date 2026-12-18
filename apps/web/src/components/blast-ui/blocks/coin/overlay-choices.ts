@@ -1,0 +1,20 @@
+/** The Overlays menu's fixed choices, shared by the menu (here) and the chart that applies them (`charts/kline`). */
+
+/** The minimum trade sizes the chart offers, in USD; 0 is All. */
+export const MIN_TRADE_SIZES = [0, 1, 10, 50, 100, 500] as const;
+export type MinTradeSize = (typeof MIN_TRADE_SIZES)[number];
+/** Dev dust buys used to cover the candles: a fresh chart draws trades of $10 or more. */
+export const DEFAULT_MIN_TRADE: MinTradeSize = 10;
+export const minTradeLabel = (min: MinTradeSize) => min === 0 ? "All" : `$${min}`;
+export type MinTradeChoice = Readonly<{ value: MinTradeSize; set: (value: MinTradeSize) => void }>;
+
+/** Reference lines across the plot. */
+export type KeyLevelId = "ath" | "graduation" | "entry";
+export const KEY_LEVEL_IDS = ["ath", "graduation", "entry"] as const satisfies readonly KeyLevelId[];
+export const KEY_LEVEL_LABELS: Record<KeyLevelId, string> = { ath: "ATH", graduation: "Graduation", entry: "Your entry" };
+/** Each line's switch in the Overlays menu, and what it means. */
+export const KEY_LEVEL_HINTS: Record<KeyLevelId, string> = {
+  ath: "Highest price this coin has traded at, from its full daily history.",
+  graduation: "Where the bonding curve completes and the coin moves to its pool, projected from the curve's reserves now.",
+  entry: "Your average cost, from the same record as your position card.",
+};

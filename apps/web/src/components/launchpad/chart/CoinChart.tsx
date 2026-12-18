@@ -8,6 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
+import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
 import { burstInterval } from "./chart-overview.ts";
 import { contextImproves } from "./chart-context.ts";
 import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
@@ -57,6 +58,7 @@ export function CoinChart({
   const { network, deployment } = source.expected ?? { network: null, deployment: null };
   const expected = useMemo(() => network && deployment ? { network, deployment } : null, [network, deployment]);
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
+  const allTimeHigh = useAllTimeHigh(coinType, compact ? source : null, dependencies);
   const stream = useRef<ChartStream | null>(null);
   const liveScreen = useLiveScreen();
   const known = useRef(state.migration);
@@ -234,6 +236,7 @@ export function CoinChart({
     <div ref={host} className={styles.chartHost}
       {...gestures}
     >
+    <AllTimeHigh value={allTimeHigh}>
     <ChartView
       compact={compact}
       keepContext={compact}
@@ -254,6 +257,7 @@ export function CoinChart({
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}
       onRefresh={() => void refresh()}
     />
+    </AllTimeHigh>
     </div>
     </ChartTouchInspection>
     </ChartCoin.Provider>

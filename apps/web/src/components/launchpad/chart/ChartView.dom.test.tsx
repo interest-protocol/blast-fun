@@ -502,7 +502,7 @@ function seedDesktopLayers() {
 }
 
 async function checkTraderHelp(panel: Element, phone: boolean) {
-  const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]');
+  const info = panel.querySelector<HTMLButtonElement>('[aria-label="Overlay info"]');
   assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
   if (phone) {
     assert.ok(info);
@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 14);
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 16, "My trades adds its buy and sell key");
   }
 }
 
@@ -543,7 +543,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     </AppRouterContext>));
     await render(true);
     const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]')!;
-    const traders = container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!;
+    const traders = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => time.click());
     const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
     assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
@@ -595,7 +595,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "paused");
     await act(async () => root.render(null));
     await render(false);
-    const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!;
+    const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => reopened.click());
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
     assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
@@ -631,8 +631,8 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
           onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!.click());
-    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Developer"]')?.closest('[role="dialog"]'), "Traders panel");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!.click());
+    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Developer"]')?.closest('[role="dialog"]'), "Overlays panel");
     for (const name of ["Developer", "Wallet bubbles", "Smart Money", "Top Traders", "Large trades"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }

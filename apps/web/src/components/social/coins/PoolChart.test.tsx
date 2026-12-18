@@ -137,6 +137,8 @@ for (const [kind, outcome] of [["coin", "displaced"], ["pool", "displaced"], ["c
     const chart = await mount(t, (path, url) => {
       if (!path.endsWith("/candles")) return Response.json({}, { status: 404 });
       const interval = url.searchParams.get("interval") as CandleInterval;
+      // The chart's lifetime (ATH) read is not the automatic wider read under test.
+      if (interval === "1d") return Response.json({ ...history("1d"), candles: [] });
       if (discovering && path === CANDLE_PATH) {
         venueReads++;
         return venueReply.promise;

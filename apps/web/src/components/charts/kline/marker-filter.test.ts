@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { clearsMinimum, DEFAULT_MIN_TRADE, filterPersonTrades, hiddenText, minTradeLabel, parseMinTrade } from "./marker-filter.ts";
+import type { PersonTrade } from "./people-bubbles.ts";
+import { attachTraders, sizedLevels, tradeFigures, type MarkerUnits } from "./trade-detail.ts";
+import type { TradeLevel } from "./trade-levels.ts";
+
+const A = `0x${"a".repeat(64)}`, ME = `0x${"f".repeat(64)}`;
+const trade = (usd: number | null, side: "buy" | "sell" = "buy", extra: Partial<Extract<PersonTrade, { address: string }>> = {}): PersonTrade =>
+  ({ id: String(Math.random()), address: A, timestampMs: 1_000 + (usd ?? 0), side, usd, labels: [], ...extra });
+
+test("a fresh chart hides trades under $10 and remembers only sizes it offers", () => {
+  assert.equal(DEFAULT_MIN_TRADE, 10);
+  assert.equal(parseMinTrade(null), 10);
+  assert.equal(parseMinTrade("0"), 0, "All is a choice, not a missing one");
+  assert.equal(parseMinTrade("500"), 500);
+  assert.equal(parseMinTrade("7"), 10, "an unknown size falls back to the default");
+  assert.deepEqual([minTradeLabel(0), minTradeLabel(50)], ["All", "$50"]);
+});
+
+test("dev sells and the viewer's own trades always show; an unknown size clears only All", () => {
+  assert.equal(clearsMinimum({ usd: 9.99, side: "buy" }, 10), false);
+  assert.equal(clearsMinimum({ usd: 10, side: "buy" }, 10), true);
+  assert.equal(clearsMinimum({ usd: 0.01, side: "sell", dev: true }, 500), true, "a dev sell of any size");
+  assert.equal(clearsMinimum({ usd: 0.01, side: "buy", dev: true }, 10), false, "dev dust buys are what the filter hides");
+  assert.equal(clearsMinimum({ usd: 0.01, side: "buy", own: true }, 500), true);
+  assert.equal(clearsMinimum({ usd: null, side: "buy" }, 1), false);
+  assert.equal(clearsMinimum({ usd: null, side: "buy" }, 0), true);
+});
+
+test("the filter reports how many trades it hid, counting each once", () => {
+  const mine = trade(1, "buy", { address: ME.toUpperCase().replace("0X", "0x") });
+  const dev = trade(2, "sell", { labels: ["deployer"] });
+  const { shown, hidden } = filterPersonTrades([trade(5), trade(20), mine, dev, trade(null)], 10, new Set([ME]));
+  assert.deepEqual(shown.map(row => row.usd), [20, 1, 2]);
+  assert.equal(hidden.length, 2);
+  assert.equal(hiddenText(hidden.length, 10), "2 trades under $10 hidden");
+  assert.equal(hiddenText(1, 50), "1 trade under $50 hidden");
+  assert.equal(hiddenText(0, 10), null);
+  assert.equal(hiddenText(4, 0), null, "All hides nothing");
+});
+
+// 2 SUI (9 decimals) for 1,000 coins (6 decimals): 0.002 SUI a coin. At $3 a SUI and 1B coins circulating, a $6M cap.
+const units: MarkerUnits = { quoteSymbol: "SUI", quoteDecimals: 9, memeDecimals: 6, tradeUsd: "3", capRate: "3000000000" };
+const QUOTE = 2_000_000_000n, MEME = 1_000_000_000n;
+
+test("a fill's card figures come from its own atoms, and any figure the inputs cannot give is missing", () => {
+  const figures = tradeFigures(QUOTE, MEME, null, units);
+  assert.equal(figures.usd, 6);
+  assert.equal(figures.quote, "2 SUI");
+  assert.match(figures.cap ?? "", /^\$6(\.0+)?M$/);
+  assert.equal(tradeFigures(QUOTE, MEME, 5.5, units).usd, 5.5, "the tape's execution dollars win");
+  assert.deepEqual(tradeFigures(QUOTE, MEME, null, { ...units, tradeUsd: null, capRate: null }), { usd: null, quote: "2 SUI", cap: null });
+  assert.deepEqual(tradeFigures(null, null, null, units), { usd: null, quote: null, cap: null });
+});
+
+test("a group mark takes the wallet only of the tape row with the same time, atoms and side", () => {
+  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "Smart", marks: [
+    { timestampMs: 5, value: 1, quote: QUOTE, meme: MEME },
+    { timestampMs: 6, value: 1, quote: QUOTE, meme: MEME },
+  ] };
+  const row = (timestampMs: number, kind: string, quote = QUOTE) =>
+    ({ timestampMs, kind, actor: A, amounts: { quote, meme: MEME } }) as unknown as ActivityRow;
+  const [matched] = attachTraders([level], [row(5, "curve_buy"), row(6, "curve_sell"), row(6, "curve_buy", 1n)]);
+  assert.deepEqual(matched!.marks!.map(mark => mark.trader), [A, undefined], "a sell or other amount at the same time is another fill");
+  assert.deepEqual(attachTraders([level], []), [level]);
+});
+
+test("the size filter thins group markers, keeps their average, and gives each shown mark its figures", () => {
+  const level: TradeLevel = { side: "buy", count: 2, value: 1, label: "Smart", marks: [
+    { timestampMs: 5, value: 1, quote: QUOTE, meme: MEME },
+    { timestampMs: 6, value: 1, quote: QUOTE / 10n, meme: MEME },
+  ] };
+  const { levels, hidden } = sizedLevels([level], 1, units);
+  assert.equal(levels[0]!.value, 1);
+  assert.deepEqual(levels[0]!.marks!.map(mark => mark.detail?.usd), [6]);
+  assert.equal(hidden.length, 1, "$0.60 is under $1");
+  assert.equal(sizedLevels([level], 0, units).hidden.length, 0);
+});
