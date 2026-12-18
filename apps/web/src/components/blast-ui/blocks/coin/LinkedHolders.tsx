@@ -413,7 +413,10 @@ function Updated({ at }: Readonly<{ at: number }>) {
     };
   }, []);
   const seconds = Math.max(0, Math.round((now - at) / 1_000));
-  return <span className={styles.updated}>Updated {seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`} ago</span>;
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const age = seconds < 60 ? `${seconds}s` : minutes < 60 ? `${minutes}m` : hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+  return <span className={styles.updated}>Updated {age} ago</span>;
 }
 
 type View = Readonly<{ shown: CoinLinks; fresh: Fresh; placed: Placed }>;
