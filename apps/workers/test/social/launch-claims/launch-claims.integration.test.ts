@@ -98,15 +98,16 @@ function stubChain() {
   const calls = { target: 0, simulate: 0, executed: 0 };
   const seen: { vaultId: string | null; participant: string }[] = [];
   const executions = new Map<string, ExecutedLaunchClaim>();
-  const state: { simulation: LaunchClaimSimulation } = { simulation: { status: "success" } };
+  const state: { simulation: LaunchClaimSimulation; allLegs: readonly ("curve" | "vault")[] } = { simulation: { status: "success" }, allLegs: ["curve", "vault"] };
   const chain: LaunchClaimChain = {
     packages: PACKAGES,
     async target(input) {
       calls.target += 1;
       seen.push({ vaultId: input.vaultId, participant: input.participant });
       if (input.launchId !== LAUNCH || normalizeSuiAddress(input.participant) !== KAI_WALLET) return null;
-      if (input.kind === "claim_launch_lp_fees" && input.vaultId !== VAULT) return null;
-      return { kindBytes: KIND, memeType: MEME, quoteType: QUOTE };
+      if (input.kind !== "claim_launch_fees" && input.vaultId !== VAULT) return null;
+      const legs = input.kind === "claim_launch_all_fees" ? state.allLegs : input.kind === "claim_launch_fees" ? ["curve" as const] : ["vault" as const];
+      return { kindBytes: KIND, memeType: MEME, quoteType: QUOTE, legs };
     },
     async simulate() {
       calls.simulate += 1;
@@ -297,6 +298,37 @@ test("LP-12: a vault claim binds the vault blast-infra names; only that vault's 
   });
 });
 
+test("one-tap: a combined claim binds the vault and the ledgers it took; it confirms only with an event from each", { skip }, async () => {
+  await withFixture(async ({ claim, stub, rows }) => {
+    const body = { launch_id: LAUNCH, kind: "claim_launch_all_fees" };
+    assert.deepEqual(validator.validate("launch-claim-request", body).errors, []);
+    const id = randomUUID();
+    await answer(await claim(id, body, { authorization: KAI }), 201);
+    assert.deepEqual(stub.seen.at(-1), { vaultId: VAULT, participant: KAI_WALLET });
+    assert.equal((await rows())[0]!.idempotency_key, `claim_launch_all_fees:${id}:${LAUNCH}:${VAULT}:both`);
+    // Only the curve's event: the vault's ledger was taken too, so this is not the claim.
+    stub.executions.set(DIGEST, executed());
+    const half = await answer(await claim(id, { ...body, digest: DIGEST }, { authorization: KAI }), 200);
+    assert.deepEqual([half.state, half.failure_code], ["failed", "mismatch"]);
+
+    const both = randomUUID();
+    await answer(await claim(both, body, { authorization: KAI }), 201);
+    stub.executions.set(OTHER_DIGEST, executed({ claims: launchClaimEvents([curveEvent(), vaultEvent()], PACKAGES) }));
+    assert.equal((await answer(await claim(both, { ...body, digest: OTHER_DIGEST }, { authorization: KAI }), 200)).state, "confirmed");
+
+    // Only the vault held fees at build time: the key says so, and the vault's event alone confirms it.
+    stub.state.allLegs = ["vault"];
+    const vaultOnly = randomUUID();
+    await answer(await claim(vaultOnly, body, { authorization: KAI }), 201);
+    assert.equal((await rows()).find((row) => row.tx_id === vaultOnly)!.idempotency_key, `claim_launch_all_fees:${vaultOnly}:${LAUNCH}:${VAULT}:vault`);
+    const third = "6k78AbasGMFFrhG95Pj6jQbqkVt7FQMhVgemxJovWKR6";
+    stub.executions.set(third, executed({ claims: launchClaimEvents([vaultEvent()], PACKAGES) }));
+    assert.equal((await answer(await claim(vaultOnly, { ...body, digest: third }, { authorization: KAI }), 200)).state, "confirmed");
+    // No vault for the launch: nothing to claim, nothing logged.
+    await refused(await claim(randomUUID(), { launch_id: OTHER_LAUNCH, kind: "claim_launch_all_fees" }, { authorization: KAI }), 409, "nothing_to_claim");
+  });
+});
+
 test("LP-12: nothing to claim, claiming off, another launch on a stored id, another account, a sponsor at its limit", { skip }, async () => {
   await withFixture(async ({ claim, rows, released, sponsor, sponsored }) => {
     await refused(await claim(randomUUID(), { launch_id: OTHER_LAUNCH, kind: "claim_launch_fees" }, { authorization: KAI }), 409, "nothing_to_claim");
@@ -361,7 +393,7 @@ test("LP-12: the social worker settles a sent claim whose client never came back
         `INSERT INTO blast_infra_fixture.transaction_evidence(digest,checkpoint,timestamp_ms,sender,success,events) VALUES($1,30,$2,$3,$4,$5::jsonb)`,
         [digest, NOW, sender, success, JSON.stringify(events.map((event) => ({ eventType: event.eventType, bcs: toBase64(event.bcs) })))],
       );
-    const digests = ["1".repeat(32), "2".repeat(32), "3".repeat(32), "4".repeat(32)];
+    const digests = ["1".repeat(32), "2".repeat(32), "3".repeat(32), "4".repeat(32), "5".repeat(32), "6".repeat(32)];
     const request = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
     await insert(1, "claim_launch_fees", `claim_launch_fees:${request(1)}:${LAUNCH}`, digests[0]!);
     await evidence(digests[0]!, KAI_WALLET, true, [curveEvent()]);
@@ -371,16 +403,23 @@ test("LP-12: the social worker settles a sent claim whose client never came back
     await evidence(digests[2]!, normalizeSuiAddress(`0x${"dd".repeat(32)}`), true, [curveEvent()]);
     await insert(4, "claim_launch_fees", `claim_launch_fees:${request(4)}:${LAUNCH}`, digests[3]!);
     await evidence(digests[3]!, KAI_WALLET, false, []);
+    // A combined claim: both events confirm it; the curve's alone does not.
+    await insert(5, "claim_launch_all_fees", `claim_launch_all_fees:${request(5)}:${LAUNCH}:${VAULT}:both`, digests[4]!);
+    await evidence(digests[4]!, KAI_WALLET, true, [curveEvent(), vaultEvent()]);
+    await insert(6, "claim_launch_all_fees", `claim_launch_all_fees:${request(6)}:${LAUNCH}:${VAULT}:both`, digests[5]!);
+    await evidence(digests[5]!, KAI_WALLET, true, [curveEvent()]);
 
     const step = launchClaimStep({ batchSize: 16, packages: PACKAGES });
     const pass = () => withTransaction(watcher, (tx) => step.run(tx.forModule("social"), { pipeline: "presale", checkpoint: 30, timestampMs: NOW }, { now: () => NOW }));
-    assert.deepEqual(await pass(), { claims_confirmed: 1, claims_failed: 3 });
+    assert.deepEqual(await pass(), { claims_confirmed: 2, claims_failed: 4 });
     const states = (await admin.query("SELECT tx_id::text, state, failure_code FROM social_transactions ORDER BY tx_id")).rows;
     assert.deepEqual(states, [
       { tx_id: request(1), state: "confirmed", failure_code: null },
       { tx_id: request(2), state: "failed", failure_code: "mismatch" },
       { tx_id: request(3), state: "failed", failure_code: "mismatch" },
       { tx_id: request(4), state: "failed", failure_code: "execution_failed" },
+      { tx_id: request(5), state: "confirmed", failure_code: null },
+      { tx_id: request(6), state: "failed", failure_code: "mismatch" },
     ]);
     assert.deepEqual(await pass(), { claims_confirmed: 0, claims_failed: 0 }, "recovery is idempotent");
   });
@@ -406,3 +445,22 @@ test("0136: the log takes launch claims and the sponsor the server-built launch_
   });
 });
 
+test("0210: the log takes combined launch claims and the open-claim index covers them; the migration goes down and up again", { skip }, async () => {
+  await withFixture(async ({ admin }) => {
+    const MIGRATIONS = new URL("../../../../../packages/core/src/modules/database/migrations/", import.meta.url);
+    const migration = (direction: "up" | "down") => readFile(new URL(`0210_launch_claim_all_fees.${direction}.sql`, MIGRATIONS), "utf8");
+    const logClaim = (n: number) =>
+      admin.query(
+        `INSERT INTO social_transactions(tx_id,account_id,kind,state,idempotency_key,created_at_ms) VALUES($1,$2,'claim_launch_all_fees','submitted',$3,$4)`,
+        [`00000000-0000-4000-8000-0000000002${n}0`, PRESALE_STORY_ACCOUNTS.kai, `claim_launch_all_fees:${n}`, NOW],
+      );
+    const covers = async () => (await admin.query("SELECT indexdef FROM pg_indexes WHERE indexname = 'social_transactions_open_launch_claims_idx'")).rows[0]?.indexdef as string;
+    assert.match(await covers(), /claim_launch_all_fees/);
+    await admin.query(await migration("down"));
+    assert.doesNotMatch(await covers(), /claim_launch_all_fees/);
+    await assert.rejects(logClaim(1), /social_transactions_kind_check/);
+    await admin.query(await migration("up"));
+    assert.match(await covers(), /claim_launch_all_fees/);
+    await logClaim(2);
+  });
+});

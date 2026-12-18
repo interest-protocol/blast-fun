@@ -7,7 +7,7 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
-import { launchClaimBindingFromKey, launchClaimIdempotencyKey } from "@blast/core/modules/social/claims/identity.ts";
+import { launchClaimBindingFromKey, launchClaimIdempotencyKey, type LaunchClaimLeg } from "@blast/core/modules/social/claims/identity.ts";
 import { claimsBinding } from "@blast/core/modules/social/claims/launch-events.ts";
 import type { SocialClaimClientFailure } from "@blast/core/modules/social/contracts/claims.ts";
 import type { SocialTransferFee } from "@blast/core/modules/social/contracts/coins.ts";
@@ -139,9 +139,9 @@ function claimBody(
   };
 }
 
-/** Where a recorded claim stands once its digest executed: the wallet's own, successful transaction that made this claim. */
+/** Where a recorded claim stands once its digest executed: the wallet's own, successful transaction that made this claim (every ledger it took, for a combined one). */
 export function launchClaimVerdict(
-  claim: Readonly<{ kind: LaunchClaimKind; launchId: string; vaultId: string | null; participant: string }>,
+  claim: Readonly<{ kind: LaunchClaimKind; launchId: string; vaultId: string | null; legs?: readonly LaunchClaimLeg[]; participant: string }>,
   executed: ExecutedLaunchClaim,
 ): Readonly<{ state: "confirmed" }> | Readonly<{ state: "failed"; failureCode: "execution_failed" | "mismatch" }> {
   if (normalizeSuiAddress(executed.sender) !== normalizeSuiAddress(claim.participant)) return { state: "failed", failureCode: "mismatch" };
@@ -177,10 +177,10 @@ export function createLaunchClaimRoutes(dependencies: LaunchClaimRouteDependenci
     }
   }
 
-  /** The claim the Blast wallet may make, as the chain shows it (a vault claim's vault from blast-infra), or `nothing_to_claim`. */
+  /** The claim the Blast wallet may make, as the chain shows it (a vault or combined claim's vault from blast-infra), or `nothing_to_claim`. */
   async function claimable(reads: LaunchClaimChain, input: ClaimInput, participant: string, labels: Record<string, string>, signal: AbortSignal) {
-    const vaultId = input.kind === "claim_launch_lp_fees" ? await vaultOf(input.launchId, signal) : null;
-    const target = input.kind === "claim_launch_lp_fees" && vaultId === null
+    const vaultId = input.kind !== "claim_launch_fees" ? await vaultOf(input.launchId, signal) : null;
+    const target = input.kind !== "claim_launch_fees" && vaultId === null
       ? null
       : await reads.target({ launchId: input.launchId, kind: input.kind, vaultId, participant }, { signal });
     if (target === null) {
@@ -221,7 +221,8 @@ export function createLaunchClaimRoutes(dependencies: LaunchClaimRouteDependenci
     const entry: TransactionEntry = {
       accountId: context.account!.account_id,
       kind: input.kind,
-      idempotencyKey: launchClaimIdempotencyKey(input.kind, requestId, { launchId: input.launchId, vaultId }),
+      // A combined claim's key names the ledgers this transaction takes, so settlement asks each for its event.
+      idempotencyKey: launchClaimIdempotencyKey(input.kind, requestId, { launchId: input.launchId, vaultId, legs: target.legs }),
       txId: requestId,
       presaleId: null,
       coinType: target.memeType,

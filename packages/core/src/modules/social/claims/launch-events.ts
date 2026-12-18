@@ -2,6 +2,9 @@ import { launchpadEventBcs } from "@interest-protocol/blast-sdk/launchpad";
 import { vaultEventBcs } from "@interest-protocol/blast-sdk/vault";
 import { fromBase64, normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 
+import type { LaunchClaimKind } from "../contracts/launch-claims.ts";
+import type { LaunchClaimLeg } from "./identity.ts";
+
 /** The launchpad's and the vault's original package ids, where their events live. */
 export type LaunchClaimPackages = Readonly<{ launchpad: string; vault: string }>;
 
@@ -49,15 +52,27 @@ export function launchClaimEvents(events: readonly EventEvidence[], packages: La
   });
 }
 
-/** Whether `events` hold the claim an attempt bound to `binding` was for. */
+/** The ledgers a claim of `kind` takes when its key does not say: one each for the single kinds. */
+function legsOf(kind: LaunchClaimKind): readonly LaunchClaimLeg[] {
+  return kind === "claim_launch_fees" ? ["curve"] : kind === "claim_launch_lp_fees" ? ["vault"] : [];
+}
+
+/**
+ * Whether `events` hold every claim an attempt bound to `binding` was for: the curve's event for
+ * the launch when it took the curve, the vault's event for the vault when it took the vault. A
+ * combined claim settles only when each ledger it took shows its own event.
+ */
 export function claimsBinding(
   events: readonly LaunchClaimEvent[],
-  kind: LaunchClaimEvent["kind"],
-  binding: Readonly<{ launchId: string; vaultId: string | null }>,
+  kind: LaunchClaimKind,
+  binding: Readonly<{ launchId: string; vaultId: string | null; legs?: readonly LaunchClaimLeg[] }>,
 ): boolean {
-  return events.some((event) =>
-    event.kind === "claim_launch_fees"
-      ? kind === "claim_launch_fees" && event.launchId === normalizeSuiAddress(binding.launchId)
-      : kind === "claim_launch_lp_fees" && binding.vaultId !== null && event.vaultId === normalizeSuiAddress(binding.vaultId),
-  );
+  if (kind !== "claim_launch_all_fees" && binding.legs && binding.legs.join() !== legsOf(kind).join()) return false;
+  const legs = kind === "claim_launch_all_fees" ? binding.legs ?? [] : legsOf(kind);
+  if (legs.length === 0) return false;
+  const launchId = normalizeSuiAddress(binding.launchId);
+  const vaultId = binding.vaultId === null ? null : normalizeSuiAddress(binding.vaultId);
+  return legs.every((leg) => leg === "curve"
+    ? events.some((event) => event.kind === "claim_launch_fees" && event.launchId === launchId)
+    : vaultId !== null && events.some((event) => event.kind === "claim_launch_lp_fees" && event.vaultId === vaultId));
 }
