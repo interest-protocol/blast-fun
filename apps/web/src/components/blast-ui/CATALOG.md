@@ -1456,6 +1456,9 @@ The whole view: headline, map and groups.
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
+| `linked-holders-capped` | A capped answer: links and weaker ties left out | both |
+| `linked-holders-capped-all` | Every link and weaker tie left out | both |
+| `linked-holders-capped-ties` | No groups, every weaker tie left out | both |
 | `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
 | `linked-holders-presale-none` | Presale with no holder history | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
@@ -1470,8 +1473,10 @@ The whole view: headline, map and groups.
 | `linked-check-row-none` | Checks row with none found | both |
 | `linked-check-row-loading` | Checks row while reading | both |
 | `linked-check-row-failed` | Checks row after a failed read | both |
+| `linked-check-row-uncovered` | Checks row for a coin the engine does not cover | both |
 | `linked-wallets-overlay` | The map behind a button | both |
 | `holders-map-switch` | Holders tab on Map | both |
+| `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
 ### OrderTicket
 

@@ -15,6 +15,7 @@ const READS = {
   none: { links: linksFixture([], 30), updatedAt: READ_AT, pending: false, failed: false, retry },
   loading: { links: null, updatedAt: null, pending: true, failed: false, retry },
   failed: { links: null, updatedAt: null, pending: false, failed: true, retry },
+  uncovered: { links: null, updatedAt: READ_AT, pending: false, failed: false, uncovered: true, retry },
 } as const satisfies Record<string, LinksRead>;
 
 /** The Checks row in each state of its read. */
@@ -28,7 +29,7 @@ export function LinkedOverlayFrame() {
 }
 
 /** The Holders tab's switch on Map, with a stand-in list under it. */
-export function HoldersMapFrame() {
+export function HoldersMapFrame({ read = "answered" }: Readonly<{ read?: keyof typeof READS }>) {
   const [view, setView] = useState<HoldersView>("map");
-  return <HoldersMapSwitch view={view} onView={setView} read={READS.answered} units={LINKED_UNITS}><p>Top holders list</p></HoldersMapSwitch>;
+  return <HoldersMapSwitch view={view} onView={setView} read={READS[read]} units={LINKED_UNITS}><p>Top holders list</p></HoldersMapSwitch>;
 }
