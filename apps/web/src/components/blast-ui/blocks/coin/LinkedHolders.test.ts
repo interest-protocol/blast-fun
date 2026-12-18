@@ -3,8 +3,10 @@ import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, sortedMedium, unlinkedLine,
+  historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, SERVICE_LABELS, serviceStatus,
+  sortedMedium, unlinkedLine,
 } from "./linked-holders.ts";
+import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
 
 const SUPPLY = 1_000_000n;
 const cluster = (id: number, balance: bigint): HolderCluster => ({
@@ -81,4 +83,24 @@ test("history: counted while it reads, quiet when fresh, dated when old; no verd
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");
   assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), undefined);
+});
+
+test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {
+  const full = evidenceFixture();
+  const busy = sortedMedium(full).filter((group) => group.relation === "busy_holder");
+  assert.equal(busy.length, 1);
+  assert.equal(busy[0]!.members.length, 6, "the hub and five neighbours");
+  const balances = new Map(full.holders.map((holder) => [holder.address, holder.balance]));
+  const sum = busy[0]!.members.reduce((total, member) => total + balances.get(member)!, 0n);
+  assert.equal(busy[0]!.shareBps, (sum * 10_000n) / full.liveSupply, "from the union, not summed group shares");
+  assert.equal(busy[0]!.proofs.length, 5);
+  assert.equal(sortedMedium(full).length, 4);
+});
+
+test("every service kind has a short label and a status", () => {
+  for (const kind of SERVICE_KINDS) {
+    const status = serviceStatus({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: { kind, name: "X" } })!;
+    assert.equal(status, `${SERVICE_LABELS[kind]} wallet, left out of groups`);
+    assert.doesNotMatch(status, /wallet wallet/);
+  }
 });

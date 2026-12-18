@@ -107,13 +107,15 @@
 .bubble[data-series="4"] { fill: var(--series-4); }
 .bubble[data-series="rest"] { fill: var(--ink-2); fill-opacity: .8; }
 .bubble[data-series="none"] { fill: var(--muted); fill-opacity: .5; }
+/* A known service: a flat, hollow disc, so it reads apart from the wallets the groups weigh (before
+   hover and DEV, so their rings still win). */
+.bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* The dev's wallet: a ring, named in the tip and the wallet rows (a label would not fit a small marble). */
 .bubble[data-dev] { stroke: var(--action); stroke-width: 1.5px; stroke-dasharray: 3 2; }
 .bubble[data-dev][data-hover] { stroke: var(--ink); stroke-dasharray: none; }
 .bubble[data-dim] { opacity: .35; }
-/* A known service: a flat, hollow disc, so it reads apart from the wallets the groups weigh. */
-.bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
+
 
 /* The shading layer: neutral light and shade over any hue. */
 .stop[data-tone="hot"] { stop-color: var(--white); stop-opacity: .7; }
@@ -598,6 +600,17 @@
 }
 
 .bubbleShare[data-dim] { opacity: .35; }
+.bubbleShare:has(.bubbleName) { display: grid; justify-items: center; }
+.bubbleShare[hidden] { display: none; }
+.bubbleName { color: var(--muted); font-weight: 550; }
+.bubbleName[hidden] { display: none; }
+
+.relation {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: .875rem;
+  line-height: 1.5rem;
+}
 
 /* The open wallet: who (rank, name, tools), then the hero share, then the link status and the way on. */
 .walletHead {

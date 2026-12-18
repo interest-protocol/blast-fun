@@ -59,7 +59,7 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
     ...holder,
     service: index === 2 ? { kind: "exchange", name: "Binance" } : index === 9 ? { kind: "router", name: "Aggregator fees" } : null,
     funder: index === 5 || index === 8 || index === 0
-      ? { address: address(0xf00 + (index === 0 ? 1 : 0)), isHolder: false, coinType: SUI, amount: 12_500_000_000n, digest: DIGEST, checkpoint: 300_000_000 + index, timestampMs: now - 40 * DAY }
+      ? { address: address(0xf00 + (index === 0 ? 1 : 0)), isHolder: false, service: index === 0 ? { kind: "exchange", name: "Binance" } : null, coinType: SUI, amount: 12_500_000_000n, digest: DIGEST, checkpoint: 300_000_000 + index, timestampMs: now - 40 * DAY }
       : null,
   }));
   const a = holders[groups[0]?.[0] ?? 0]!.address;
@@ -84,6 +84,12 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
     { id: 2, relation: "one_way_transfer", via: holders[16]!.address, coinType: USDC, members: [holders[16]!.address, holders[25]!.address],
       balance: holders[16]!.balance + holders[25]!.balance, shareBps: ((holders[16]!.balance + holders[25]!.balance) * 10_000n) / base.liveSupply,
       proofs: [leg(16, 25, USDC, 250_000_000n, 5)] },
+    // A busy wallet: the engine sends one group per neighbour; the map reads them as one tie.
+    ...[33, 35, 40, 44, 47].map((other, index): MediumGroup => ({
+      id: 3 + index, relation: "busy_holder", via: holders[30]!.address, coinType: base.coin, members: [holders[30]!.address, holders[other]!.address],
+      balance: holders[30]!.balance + holders[other]!.balance, shareBps: ((holders[30]!.balance + holders[other]!.balance) * 10_000n) / base.liveSupply,
+      proofs: [leg(30, other, base.coin, holders[other]!.balance / 3n, 7 + index)],
+    })),
   ] : [];
   const tied = new Set([...base.clusters.flatMap((cluster) => cluster.members), ...mediumGroups.flatMap((group) => group.members)]);
   const possible = holders.filter((holder) => tied.has(holder.address)).reduce((sum, holder) => sum + holder.balance, 0n);

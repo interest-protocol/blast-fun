@@ -106,7 +106,7 @@ export function historyLine(links: CoinLinks): string | null {
 }
 
 export const SERVICE_LABELS: Readonly<Record<ServiceKind, string>> = {
-  exchange: "Exchange", router: "Router", bridge: "Bridge", gas_station: "Gas station", payout: "Payout wallet", blast: "Blast", service: "Service",
+  exchange: "Exchange", router: "Router", bridge: "Bridge", gas_station: "Gas station", payout: "Payout", blast: "Blast", service: "Service",
 };
 
 /** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
@@ -125,9 +125,36 @@ export function mediumKey(group: MediumGroup): string {
   return [group.relation, group.via ?? "", ...[...group.members].sort()].join("|");
 }
 
-/** Weaker ties, the largest first. Their shares overlap, so they are never summed. */
+const PROOF_SHOWN = 10;
+
+/**
+ * Weaker ties as shown, the largest first. The engine sends a busy wallet as one group per neighbour;
+ * they read as one tie around that wallet (the union of its neighbours, their legs as examples).
+ * Shares overlap across ties, so they are never summed.
+ */
 export function sortedMedium(links: CoinLinks): MediumGroup[] {
-  return [...links.mediumGroups].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+  const balances = new Map(links.holders.map((holder) => [holder.address, holder.balance]));
+  const hubs = new Map<string, MediumGroup>();
+  const rest: MediumGroup[] = [];
+  for (const group of links.mediumGroups) {
+    if (group.relation !== "busy_holder" || group.via === null) {
+      rest.push(group);
+      continue;
+    }
+    const seen = hubs.get(group.via);
+    if (!seen) {
+      hubs.set(group.via, group);
+      continue;
+    }
+    const members = [...new Set([...seen.members, ...group.members])];
+    const balance = members.reduce((sum, member) => sum + (balances.get(member) ?? 0n), 0n);
+    hubs.set(group.via, {
+      ...seen, id: Math.min(seen.id, group.id), members, balance,
+      shareBps: links.liveSupply > 0n ? (balance * 10_000n) / links.liveSupply : 0n,
+      proofs: [...seen.proofs, ...group.proofs].slice(0, PROOF_SHOWN),
+    });
+  }
+  return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
 }
 
 /** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */
