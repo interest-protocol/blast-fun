@@ -498,7 +498,9 @@ export async function readTopHolders(db: ReadableDatabase, facts: readonly Pick<
 
 /** A listed service wallet's tag (blast-infra's kind and name), only on a holder that is one. */
 export function serviceOf(row: Pick<HolderRow, "service_kind" | "service_name">): { service?: { kind: string; name: string } } {
-  return row.service_kind && row.service_name ? { service: { kind: row.service_kind, name: row.service_name } } : {};
+  // blast-infra's name has no length bound; the contract's does (64).
+  const name = row.service_name?.trim().slice(0, 64);
+  return row.service_kind && name ? { service: { kind: row.service_kind, name } } : {};
 }
 
 /** The holders as the item carries them: named where the naming rule names them now, each with its share of the supply. */
