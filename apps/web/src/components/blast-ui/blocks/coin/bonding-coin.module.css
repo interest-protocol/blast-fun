@@ -108,13 +108,16 @@
   /* Lists bleed .5rem into the gutter for row hovers; the scrollport bleeds with them so it never scrolls sideways. */
   margin-inline: -.5rem;
   padding-inline: .5rem;
-  max-block-size: min(30rem, 65dvh);
+  --activity-block: min(30rem, 65dvh);
+  max-block-size: var(--activity-block);
   overflow-y: auto;
   overflow-anchor: none;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;
   scroll-padding-block-end: 3rem;
 }
+/* A coin's tabs share one height, so a tab that is loading, short or empty never moves what sits below it. */
+.card[data-coin-surface] > .activityPanel { min-block-size: var(--activity-block); }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
   .activityPanel[data-activity-panel="posts"]:has(article) {
@@ -132,7 +135,7 @@
 .page[data-coin-page] .activityPanel:has([data-holders-map]) { max-block-size: none; overflow: visible; }
 .activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
-  .activityPanel { max-block-size: min(50dvh, 30rem); }
+  .activityPanel { --activity-block: min(50dvh, 30rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel 140ms ease-out; }
@@ -1281,7 +1284,7 @@
     box-shadow: none;
   }
   .page[data-coin-page] .activityPanel {
-    max-block-size: min(30rem, 61dvh);
+    --activity-block: min(30rem, 61dvh);
     margin-block-start: .25rem;
   }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
