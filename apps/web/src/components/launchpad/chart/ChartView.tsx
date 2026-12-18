@@ -1047,10 +1047,10 @@ function CompactPlotLoading() {
   </SkeletonRegion>;
 }
 
-/** On a chart wider than about 640 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
+/** On a chart wider than about 800 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
 function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls) => void }>) {
   return <span className={styles.intervalPicker}>
-    <Seg aria-label="Candle interval" size="lg" items={rangeIntervals(controls.range).map(value => ({ value, label: value }))} value={controls.interval} onValueChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
+    <Seg aria-label="Candle interval" size="lg" tight items={rangeIntervals(controls.range).map(value => ({ value, label: value }))} value={controls.interval} onValueChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
   </span>;
 }
 
