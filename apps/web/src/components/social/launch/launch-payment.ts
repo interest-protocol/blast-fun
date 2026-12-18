@@ -14,7 +14,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
-import { amountsPending, issuesOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState } from "./launch-store";
+import { amountsPending, issuesOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState, type PressedFor } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -73,18 +73,43 @@ export function launchRoutes(state: LaunchState): boolean {
   return state.walletSigner === "privy" && !selectedPostQuantum(state) && !toX;
 }
 
-/**
- * The plan a press holds its fresh quotes to: the one the last press used, until "Review again"
- * clears it, else the card's review. Null when nothing is swapped.
- */
-export function reviewedRouteOf(state: LaunchState, routed: LaunchPayPlan | null): LaunchPayPlan | null {
-  if (selectedPostQuantum(state)) return null;
-  return state.pressedRoute ?? (routed?.routes.length ? routed : null);
+/** What a press with these costs is made for; null until the draft, wallet, rules and costs are known. */
+export function pressedFor(state: LaunchState, costs: Costs): PressedFor | null {
+  if (!state.draftId || !state.selfAddress || !state.rules || !costs) return null;
+  return { draftId: state.draftId, selfAddress: state.selfAddress, quoteType: state.draft.quote_type, creationFee: state.rules.creation_fee, buy: String(costs.buy) };
 }
 
-/** Whether a launch under way is quoted now over 3% dearer than its press: the creator reviews again. */
-export function pressedDrift(state: LaunchState, plan: LaunchPayPlan): boolean {
-  return Boolean(state.publishing && state.pressedRoute && reviewedDrift(plan, state.pressedRoute));
+/**
+ * The last press's plan, while it still fits: the same draft, wallet, quote coin, creation fee and
+ * first buy, on a launch that may still swap. Any change (an unlock and edit, another draft, an X
+ * fee recipient) leaves it behind.
+ */
+function heldPress(state: LaunchState, costs: Costs): LaunchPayPlan | null {
+  const pin = state.pressedRoute;
+  if (!pin || !launchRoutes(state)) return null;
+  const now = pressedFor(state, costs);
+  if (!now) return null;
+  const same = (Object.keys(now) as (keyof PressedFor)[]).every((field) => now[field] === pin.for[field]);
+  return same ? pin.plan : null;
+}
+
+/**
+ * The plan a press holds its fresh quotes to: the one the last press used while it fits, else the
+ * card's review. Null when nothing is swapped, or when this launch may not swap at all.
+ */
+export function reviewedRouteOf(state: LaunchState, routed: LaunchPayPlan | null, costs: Costs): LaunchPayPlan | null {
+  if (!launchRoutes(state)) return null;
+  return heldPress(state, costs) ?? (routed?.routes.length ? routed : null);
+}
+
+/**
+ * Whether a paused launch is quoted now over 3% dearer than its press: the creator reviews again.
+ * Never while a press is on its way (its own quotes decide).
+ */
+export function pressedDrift(state: LaunchState, plan: LaunchPayPlan, costs: Costs): boolean {
+  if (!state.publishing || (state.sheetOpen && !state.publishError)) return false;
+  const pressed = heldPress(state, costs);
+  return Boolean(pressed && reviewedDrift(plan, pressed));
 }
 
 /** A card refusal: its words without "Nothing was sent." (nothing was pressed), with a code line. */
@@ -234,7 +259,7 @@ function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBala
           return;
         }
         // A resumed launch quoted over 3% off its press goes back to the figures before it goes on.
-        launchStore.set({ payRoute: { base, key, status: "ready", plan: result.plan }, ...(pressedDrift(launchStore.get(), result.plan) ? { reviewAgain: true } : {}) });
+        launchStore.set({ payRoute: { base, key, status: "ready", plan: result.plan }, ...(pressedDrift(launchStore.get(), result.plan, latest.current.costs) ? { reviewAgain: true } : {}) });
       });
     }, PLAN_DEBOUNCE_MS);
     inflight.current = {

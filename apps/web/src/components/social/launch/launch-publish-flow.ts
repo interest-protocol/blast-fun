@@ -29,6 +29,11 @@ const savedSchema = z.strictObject({
   corePackage: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
   /** A routed `create_launch`: when its first quote expires. Bytes past it that never landed are dropped. */
   routeExpiresAtMs: z.number().int().positive().optional(),
+  /**
+   * Whether the wallet signed these bytes: false while they wait for the wallet, true once it signed.
+   * Unsigned bytes can never land; bytes saved without it (older checkpoints, the server's) may have.
+   */
+  signed: z.boolean().optional(),
 });
 /** How many replaced `create_launch` digests a checkpoint remembers. */
 const SUPERSEDED_CAP = 8;
@@ -61,8 +66,8 @@ export type LaunchPaymentRouting = Readonly<{
   coins?: readonly PayCoin[];
 }>;
 
-/** One press's routed plans, by step, for the receipt. */
-type Run = { plans: Partial<Record<LaunchPublishStepKind, LaunchPayPlan>> };
+/** One press's routed plans, by step, for the receipt; `probed` once replaced launches were read before a signature. */
+type Run = { plans: Partial<Record<LaunchPublishStepKind, LaunchPayPlan>>; probed?: boolean };
 
 /** A replaced `create_launch` that landed on chain after all: the launch it created. */
 class SupersededLanded extends Error {
@@ -74,9 +79,12 @@ class SupersededLanded extends Error {
   }
 }
 
-/** Remembers `saved` as a replaced `create_launch` candidate, unless it is the bytes replacing it. */
+/**
+ * Remembers `saved` as a replaced `create_launch` candidate, unless it is the bytes replacing it or
+ * bytes the wallet never signed (they can't land, so they never push a signed one out of the cap).
+ */
 function supersede(checkpoint: Checkpoint, saved: Saved | undefined, replacement?: string): void {
-  if (!saved || saved.digest === replacement) return;
+  if (!saved || saved.digest === replacement || saved.signed === false) return;
   const kept = (checkpoint.superseded ?? []).filter((entry) => entry.digest !== saved.digest);
   checkpoint.superseded = [...kept, { digest: saved.digest, package: saved.package }].slice(-SUPERSEDED_CAP);
 }
@@ -90,11 +98,10 @@ async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Chec
   const list = checkpoint?.superseded ?? [];
   if (list.length === 0) return null;
   const read = async () => {
-    for (const entry of list) {
-      const found = await findTransaction(client, entry.digest);
-      if (found?.$kind === "Transaction" && found.Transaction.digest === entry.digest) return readLaunchCreation(found.Transaction, entry.package).launch.objectId;
-    }
-    return null;
+    const found = await Promise.all(list.map((entry) => findTransaction(client, entry.digest)));
+    const index = found.findIndex((result, at) => result?.$kind === "Transaction" && result.Transaction.digest === list[at]!.digest);
+    const hit = index < 0 ? undefined : found[index];
+    return hit?.$kind === "Transaction" ? readLaunchCreation(hit.Transaction, list[index]!.package).launch.objectId : null;
   };
   const first = await read();
   if (first) return first;
@@ -180,6 +187,8 @@ async function createLaunch(input: LaunchPublishInput, checkpoint: Checkpoint, r
   } catch (error) {
     if (error instanceof SupersededLanded) return error.launchId;
     if (input.api.signal?.aborted || !checkpoint.superseded?.length) throw error;
+    // A no in the wallet right after this press read the replaced launches: nothing new to find.
+    if (run.probed && error instanceof PublicError && error.code === "wallet_rejected") throw error;
     const landed = await landedSuperseded(input.client, checkpoint, input.api.signal).catch(() => null);
     if (!landed) throw error;
     return landed;
@@ -249,8 +258,9 @@ export async function launchReceipt(
   if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
   // The draft read can precede this wallet saving a later step in another tab.
   // Prefer the server's creation digest, then the validated local checkpoint.
-  const localCheckpoint = progress?.create_launch ? undefined : loadProgress(input);
-  const local = localCheckpoint?.transactions;
+  // The local checkpoint is read even then: only it remembers replaced launches that may have landed.
+  const localCheckpoint = progress?.create_launch ? readableProgress(input) : loadProgress(input);
+  const local = progress?.create_launch ? undefined : localCheckpoint?.transactions;
   const creationStep = progress?.create_launch ?? local?.create_launch;
   let unconfirmed = false;
   const confirmed = async (step?: Pick<Saved, "digest" | "routeExpiresAtMs">) => {
@@ -418,6 +428,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
     supersede(checkpoint, checkpoint.transactions.create_launch, prepared.digest);
     saveProgress(input, checkpoint);
     const landed = await landedSuperseded(input.client, checkpoint, input.api.signal);
+    run.probed = true;
     if (landed) throw new SupersededLanded(landed);
   }
   // Only now: a step that already landed has been paid for, so its budget says
@@ -426,7 +437,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
     await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)), step, launchSui ?? input.launchSuiMist);
   }
 
-  checkpoint.transactions[step] = prepared;
+  checkpoint.transactions[step] = { ...prepared, ...signedMark(checkpoint.transactions[step], prepared.digest, confirmed !== null) };
   saveProgress(input, checkpoint);
   if (confirmed) return confirmed;
   return sendPublishTransaction(input, prepared, {
@@ -434,7 +445,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
     unconfirmed: "Blast could not confirm this step.",
     fee: "wallet",
     keep: () => {
-      checkpoint.transactions[step] = prepared;
+      checkpoint.transactions[step] = { ...prepared, signed: true };
       saveProgress(input, checkpoint);
     },
     drop: () => {
@@ -442,6 +453,15 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
       saveProgress(input, checkpoint);
     },
   });
+}
+
+/**
+ * Whether bytes about to be saved were signed: the same bytes keep what was known of them (a
+ * signature can't be taken back), new bytes that haven't landed wait for the wallet unsigned.
+ */
+function signedMark(previous: Saved | undefined, digest: string, landed: boolean): Pick<Saved, "signed"> {
+  if (previous?.digest === digest) return previous.signed === undefined ? {} : { signed: previous.signed };
+  return landed ? {} : { signed: false };
 }
 
 /** The refusal's words for the creator. The draft and finished steps are always kept; the paused sheet's note says so, once. */
@@ -608,6 +628,15 @@ async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKi
   const bytes = readSponsoredBytes(planned.sponsorship.transaction_bytes, kind, input.creator);
   if (!bytes) throw new PublicError("The sponsor changed the launch transaction. Nothing was signed.");
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, ...packages };
+}
+
+/** The local checkpoint where the server's progress already decides: one that can't be read adds nothing. */
+function readableProgress(input: Pick<LaunchPublishInput, "storage" | "creator" | "draftId" | "version">): Checkpoint | undefined {
+  try {
+    return loadProgress(input);
+  } catch {
+    return undefined;
+  }
 }
 
 function loadProgress(input: Pick<LaunchPublishInput, "storage" | "creator" | "draftId" | "version">): Checkpoint {

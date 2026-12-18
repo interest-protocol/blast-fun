@@ -104,8 +104,11 @@ export type LaunchState = Readonly<{
    * may pay the launch from another coin; `wallet` (a wallet session) and null keep paying directly.
    */
   walletSigner?: "privy" | "wallet" | null;
-  /** The plan a press swapped with: a resumed launch is held to it until "Review again" clears it. */
-  pressedRoute?: LaunchPayPlan;
+  /**
+   * The plan a press swapped with, and what it was pressed for: a resumed launch is held to it
+   * until "Review again", an unlock, or another draft or wallet clears it (`reviewedRouteOf`).
+   */
+  pressedRoute?: PressedRoute;
   /** The reviewed payment of a Blast wallet short of the fee's SUI or the first buy's coin (`launch-pay-plan.ts`). */
   payRoute?: LaunchPayRoute;
   /** The paused launch stopped on figures that moved: its primary action goes back to review them. */
@@ -252,6 +255,18 @@ export function admittedLaunchDraft(draft: LaunchDraft, rules: LaunchRules): Lau
   return { ...draft, quote_type: quote, ...compatibleLaunchPool(draft, rules, quote) };
 }
 
+/** What a press's swap plan was made for: the draft, the wallet, and the amounts it pays. */
+export type PressedFor = Readonly<{ draftId: string; selfAddress: string; quoteType: string; creationFee: string; buy: string }>;
+export type PressedRoute = Readonly<{ plan: LaunchPayPlan; for: PressedFor }>;
+
+/**
+ * What an unlocked draft drops: the paused sheet, and the press's figures with their "Review again"
+ * (they were for the locked draft; whatever is edited now is reviewed afresh).
+ */
+export const DRAFT_UNLOCKED = Object.freeze({
+  sheetOpen: false, publishError: null, publishStep: null, deposit: null, pressedRoute: undefined, reviewAgain: false,
+} satisfies Partial<LaunchState>);
+
 const SERVER_STATE: LaunchState = { ...initialLaunchState({ rules: null, publish: { available: false, reasons: ["launch_config"] } }), phase: "loading" };
 let state: LaunchState = SERVER_STATE;
 const listeners = new Set<() => void>();
@@ -265,6 +280,11 @@ export const launchStore = Object.freeze({
     state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
     if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
       state = { ...state, receipt: undefined, receiptError: null };
+    }
+    // A press's figures belong to its draft and wallet. Not keyed on `draftEpoch`: a failed press's
+    // read-back bumps it, and that resume must stay held to its press.
+    if (previous.selfAddress !== state.selfAddress || previous.draftId !== state.draftId) {
+      state = { ...state, pressedRoute: undefined, reviewAgain: false };
     }
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };

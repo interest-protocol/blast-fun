@@ -136,10 +136,16 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     routes: [{ leg: "first_buy" as const, field: "first_buy_quote_id" as const, pay: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, amountIn: 19_000_000_000n,
       lands: { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 }, need: 50_000_000n, minOut: 50_000_000n, quoteId: "q1.pressed_quote_aaaaaa", expiresAtMs: 1 }],
   };
-  await show({ walletSigner: "privy", publishing: true, pressedRoute: pressed, publishError: "Launching was cancelled in your wallet." });
+  const pressedFor = { draftId: "draft", selfAddress: address, quoteType: USDC_COIN_TYPE, creationFee: "0", buy: "50000000" };
+  const paused = { walletSigner: "privy" as const, publishing: true, publishError: "Launching was cancelled in your wallet." };
+  await show({ ...paused, pressedRoute: { plan: pressed, for: pressedFor } });
   await planned();
   assert.equal(launchStore.get().reviewAgain, true);
-  await show({ walletSigner: "privy", publishing: true, pressedRoute: { ...pressed, routes: [{ ...pressed.routes[0]!, amountIn: 20_000_000_000n }] }, publishError: "Launching was cancelled in your wallet." });
+  await show({ ...paused, pressedRoute: { plan: { ...pressed, routes: [{ ...pressed.routes[0]!, amountIn: 20_000_000_000n }] }, for: pressedFor } });
   await planned();
   assert.notEqual(launchStore.get().reviewAgain, true, "within 3% of the press, it resumes as pressed");
+  // A pin pressed for another first buy is not this launch's review: it never flags "you reviewed".
+  await show({ ...paused, pressedRoute: { plan: pressed, for: { ...pressedFor, buy: "40000000" } } });
+  await planned();
+  assert.notEqual(launchStore.get().reviewAgain, true);
 });
