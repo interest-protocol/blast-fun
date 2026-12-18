@@ -19,7 +19,9 @@ export function useProfileTool(own: boolean) {
       const visible = [id, phone, "profile-link-profile"]
         .map(key => document.getElementById(key))
         .find(node => node?.getClientRects().length);
-      visible?.focus();
+      // Focus returns without scrolling: Profile opens at the top, like every menu page.
+      visible?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
       opener.current = null;
     }
   }, [own, section]);

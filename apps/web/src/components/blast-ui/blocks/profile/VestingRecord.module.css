@@ -24,3 +24,6 @@
 @media (hover: hover) and (pointer: fine) {
   .release:hover, .schedule:hover { background-color: var(--track); }
 }
+
+/* The loading row's coin mark: the 28px CoinMark the loaded row draws. */
+.markSkeleton { width: 1.75rem; height: 1.75rem; flex-shrink: 0; }

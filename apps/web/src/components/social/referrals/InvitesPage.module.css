@@ -48,6 +48,21 @@
   overflow-wrap: anywhere;
 }
 
+/* The link field before the link arrives: one line of the field's own height and flex. */
+.linkFieldSkeleton {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+  block-size: 2.5rem;
+  border-radius: var(--rd-m);
+}
+
+/* Copy and Share link before the session answers: their row's height and about their width. */
+.linkActionsSkeleton {
+  inline-size: 13rem;
+  block-size: 2.5rem;
+  border-radius: var(--rd-m);
+}
+
 @media (max-width: 760px) {
   .linkControls,
   .linkActions {
@@ -56,6 +71,10 @@
 
   .linkActions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .linkActionsSkeleton {
+    inline-size: 100%;
   }
 
   .linkField[data-ui-resize] {

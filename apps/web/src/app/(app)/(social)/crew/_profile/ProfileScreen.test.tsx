@@ -49,3 +49,42 @@ test("switching between profile tools keeps one crew card row beside the keyed p
     window.history.replaceState(null, "", "/");
   }
 });
+
+test("moving between menu pages and back to Profile always lands at the top, never scrolling to a title or a focused link", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const host = document.body.appendChild(document.createElement("div"));
+  window.history.replaceState(null, "", "/@kai");
+  const root = createRoot(host);
+  const scrolls: unknown[] = [];
+  const focusOptions: unknown[] = [];
+  let intoView = 0;
+  const scrollTo = window.scrollTo;
+  window.scrollTo = ((options: unknown) => { scrolls.push(options); }) as typeof window.scrollTo;
+  t.mock.method(window.HTMLElement.prototype, "scrollIntoView", () => { intoView += 1; });
+  const focus = window.HTMLElement.prototype.focus;
+  t.mock.method(window.HTMLElement.prototype, "focus", function (this: HTMLElement, options?: FocusOptions) { focusOptions.push(options); focus.call(this, options); });
+  try {
+    await act(async () => root.render(
+      <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+        <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
+          <ProfileScreen data={{ own: true, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} sheet={<span key="kai" />} />
+        </SocialViewerProvider></QueryProvider>
+      </PresetPrefsProvider></PathnameContext></AppRouterContext>,
+    ));
+    for (const hash of ["#history", "", "#settings", "#history", ""]) {
+      scrolls.length = 0;
+      await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
+      assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash || "Profile"}`);
+      const title = hash === "#history" ? "History" : "Settings";
+      if (hash) assert.ok([...host.querySelectorAll("h1, h2")].some((node) => node.textContent === title), `the ${title} title stands where it will be while the page loads`);
+    }
+    assert.equal(intoView, 0, "no page scrolls a title into view");
+    assert.ok(focusOptions.every((options) => (options as FocusOptions | undefined)?.preventScroll === true), "focus never scrolls the page");
+  } finally {
+    window.scrollTo = scrollTo;
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    window.history.replaceState(null, "", "/");
+  }
+});

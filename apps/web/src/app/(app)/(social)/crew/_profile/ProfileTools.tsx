@@ -3,6 +3,9 @@
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
+import { VestingRecordSkeleton } from "#web/components/blast-ui/blocks/profile/VestingRecord.tsx";
 import { unstable_rethrow } from "next/navigation";
 import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
@@ -33,18 +36,34 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
+const TITLES: Record<NonNullable<ReturnType<typeof useProfileTool>>, string> = {
+  "#history": "History", "#presales": "Presales", "#theses": "Theses", "#settings": "Settings",
+  "#invites": "Invites", "#vesting": "My vestings", "#claims": "Claims",
+};
+
+/** While a menu page's code arrives: its title where the title will be and rows in its rows' shape, so it lands without a jump. */
+function ToolSkeleton({ tool }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>> }>) {
+  const label = "Loading " + TITLES[tool].toLowerCase();
+  return <>
+    <PageHeader title={TITLES[tool]} />
+    {tool === "#history" ? <HistorySkeleton label={label} />
+      : tool === "#vesting" ? <VestingRecordSkeleton label={label} />
+      : <SkeletonRows label={label} />}
+  </>;
+}
+
 export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number; callsign: string; address?: string }>) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    // A tall panel can straddle the viewport. Always land on its title.
-    panel.current?.scrollIntoView?.({ block: "start", inline: "nearest" });
+    // Every menu page starts at the top, as Profile does, so moving between them never jumps.
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [tool]);
 
   return (
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
       <ToolBoundary key={tool}>
-        <Suspense fallback={<PendingPanel label={"Loading " + tool.slice(1)} />}>
+        <Suspense fallback={<ToolSkeleton tool={tool} />}>
           {tool === "#history" ? <History nowMs={nowMs} address={address} /> : null}
           {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}

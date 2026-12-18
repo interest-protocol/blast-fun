@@ -66,7 +66,7 @@ function launchWalletsOf(data: ClaimsViewData): readonly string[] | null {
 
 function LaunchesBody({ data }: Readonly<{ data: ClaimsViewData }>) {
   const wallets = launchWalletsOf(data);
-  return wallets === null ? <PendingPanel label="Loading your launches" /> : <WalletLaunches addresses={wallets} />;
+  return <WalletLaunches addresses={wallets} />;
 }
 
 function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: number }>) {
