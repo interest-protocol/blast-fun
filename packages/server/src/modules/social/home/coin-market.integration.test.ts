@@ -860,16 +860,28 @@ test("public trader totals include live holdings and omit missing costs, unclass
     assert.deepEqual(await read(), []);
   }, terms, Date.UTC(2026, 0, 15, 12)));
 
-test("a coin past the ranking's row cap answers no ranking, never a partial one", { skip }, () =>
+test("all_traders ranks a wallet that traded before its account was named on its own, unnamed; past the row cap nothing is ranked", { skip }, () =>
   withFixture(async ({ admin, now, holders }) => {
     await launchCurve(admin, now, hex("de02"));
     const read = async (query: string) => (await cachedOk(await holders(`?coin=${encodeURIComponent(CURVE)}&insights=1${query}`))).insights?.public_traders;
-    await seedChainRead(admin, { activity: [onCurve(now - 100, "buy", W.anon, 10, 57_000), onCurve(now - 90, "sell", W.anon, 20, 57_001, { coin_amount: "250000000000" })] });
-    assert.equal((await read("&all_traders=1"))?.length, 1);
-    // 20,000 more rows: one over the cap.
+    const ranked = (traders: Awaited<ReturnType<typeof read>>) =>
+      traders?.map(t => [t.actor.type === "account" ? t.actor.callsign : t.actor.address, t.bought_usd, t.sold_usd, t.holding_usd, t.pnl_usd]);
+    await seedChainRead(admin, { activity: [
+      onCurve(now - 100, "buy", W.anon, 10, 57_000), onCurve(now - 90, "sell", W.anon, 20, 57_001, { coin_amount: "250000000000" }),
+      onCurve(now - 80, "buy", W.mayaA, 4, 57_002), onCurve(now - 70, "sell", W.mayaA, 6, 57_003, { coin_amount: "100000000000" }),
+    ] });
+    // Maya started sharing between her buy and her sale: neither is hers to show, but the wallet's own record is.
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - 75), A.maya]);
+    const early = await read("&all_traders=1");
+    assert.deepEqual(ranked(early), [[W.anon, "10.00", "20.00", "0.00", "10.00"], [W.mayaA, "4.00", "6.00", "0.00", "2.00"]]);
+    assert.ok(!JSON.stringify(early).includes("maya"));
+    assert.deepEqual(await read(""), [], "a reader from before all_traders still sees no account for it");
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - 400 * DAY), A.maya]);
+    assert.deepEqual(ranked(await read("&all_traders=1")), [[W.anon, "10.00", "20.00", "0.00", "10.00"], ["maya", "4.00", "6.00", "0.00", "2.00"]]);
+    // 20,000 more rows: past the cap.
     await admin.query(`INSERT INTO blast_infra_fixture.activity
       (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,usd_value,venue)
-      SELECT 57002 + n, 777, 1, 0, $1::bigint - 1000 + n % 900, 'cap' || n, 'trade_buy', 'market', $2, $2, $3, $4, 1000000, 25000000000, '1.00', 'blast_curve'
+      SELECT 57004 + n, 777, 1, 0, $1::bigint - 1000 + n % 900, 'cap' || n, 'trade_buy', 'market', $2, $2, $3, $4, 1000000, 25000000000, '1.00', 'blast_curve'
       FROM generate_series(1, 20000) n`, [now, hex("cafe"), CURVE, QUOTE]);
     assert.equal(await read("&all_traders=1"), null);
     assert.equal(await read(""), null);
