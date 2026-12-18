@@ -193,7 +193,7 @@ test("§3.7 and T-022: each viewer sees the thesis's own actions as icons: a rea
 
 test("OA-24: who came through the thesis, then its on-chain proof, sit on its last line at every width, and nobody through it draws nothing", () => {
   const html = card(feedItem());
-  assert.match(html, /<div class="tail"><span class="lead"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><a class="proof" aria-label="On-chain: open this transaction in the explorer"[^>]*>On-chain<svg.*?<\/a><\/span><div class="footer">/s);
+  assert.match(html, /<div class="tail"><span class="evidence"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><a class="proof" aria-label="On-chain: open this transaction in the explorer"[^>]*>On-chain<svg.*?<\/a><\/span><div class="footer">/s);
   assert.doesNotMatch(card(feedItem({ through: { people: 0, volume_usd: "0.00" } })), /class="thru"|blasted too/);
 });
 

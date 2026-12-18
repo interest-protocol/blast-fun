@@ -270,7 +270,7 @@ function Through({ post }: Readonly<{ post: PostView }>) {
 /** The last line's evidence: who came through this thesis, then its on-chain proof. */
 function ThesisLead({ post, txHref }: Readonly<{ post: PostView; txHref: string | null }>) {
   if (!post.through && !txHref) return null;
-  return <span className={styles.lead}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;
+  return <span className={styles.evidence}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;
 }
 
 /** A news thesis's second line, and when the sale closes. */
