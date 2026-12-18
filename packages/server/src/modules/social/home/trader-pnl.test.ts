@@ -34,13 +34,17 @@ test("a wallets digest ignores order and repeats, as the SQL digest does", () =>
   assert.notEqual(walletsDigest(["0xa"]), digest);
 });
 
-test("heavy reads wait before recent activity prices them again: a long history minutes, one over every bound an hour", () => {
-  const rows = new Map([row("long", "ranked", TRADER_PNL_RETRY_MS - 1), row("huge", "ranked", TRADER_PNL_RETRY_MS), row("light", "ranked", 1_000)]
-    .map((entry) => [entry.account_id, entry]));
-  const waits = new Map([["long", TRADER_PNL_RETRY_MS], ["huge", TRADER_PNL_OVER_LIMIT_RETRY_MS]]);
+test("heavy reads wait before either queue prices them again: a long history minutes, one over every bound an hour", () => {
+  const rows = new Map([
+    row("long", "ranked", TRADER_PNL_RETRY_MS - 1), row("huge", "ranked", TRADER_PNL_RETRY_MS), row("light", "ranked", 1_000),
+    row("huge-quiet", "ranked", TRADER_PNL_OVER_LIMIT_RETRY_MS - 1), row("huge-due", "ranked", TRADER_PNL_OVER_LIMIT_RETRY_MS),
+  ].map((entry) => [entry.account_id, entry]));
+  const waits = new Map([["long", TRADER_PNL_RETRY_MS], ["huge", TRADER_PNL_OVER_LIMIT_RETRY_MS],
+    ["huge-quiet", TRADER_PNL_OVER_LIMIT_RETRY_MS], ["huge-due", TRADER_PNL_OVER_LIMIT_RETRY_MS]]);
   const { priority, staleIds } = dueQueues(rows, new Set(["long", "huge", "light"]), NOW, waits);
   assert.deepEqual(priority, ["light"]);
-  assert.deepEqual(staleIds, ["huge", "long"]);
+  // Waiting rows keep their figures and sit out the staleness pass too, until their wait has passed.
+  assert.deepEqual(staleIds, ["huge-due"]);
 });
 
 test("a read that throws records an attempt for its accounts, so the next tick moves past them", async () => {

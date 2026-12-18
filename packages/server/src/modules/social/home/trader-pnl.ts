@@ -155,9 +155,10 @@ const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, w
  * The tick's two queues. Priority: accounts whose wallets just acted, accounts with no row, and
  * rows whose figure was computed over other wallets than the account's now (a link or an unlink,
  * or a pending row's empty digest) once their retry wait has passed; in that order. `waits` holds
- * the heavy reads' longer waits (a long history, one over every bound): recent activity takes
- * those only once their wait has passed. Staleness: every other row, the longest unattempted
- * first (a row with no history only every few hours).
+ * the heavy reads' longer waits (a long history, one over every bound): neither queue takes
+ * those before their wait has passed (the row keeps its figure meanwhile). Staleness: every other
+ * row, the longest unattempted first (a row with no history only every few hours). Ties go to the
+ * longest unattempted, so accounts past one tick's capacity are not starved by a fixed order.
  */
 export function dueQueues(rows: ReadonlyMap<string, ListableRow>, recent: ReadonlySet<string>, startedMs: number,
   waits: ReadonlyMap<string, number> = new Map()): { priority: string[]; staleIds: string[] } {
@@ -166,13 +167,13 @@ export function dueQueues(rows: ReadonlyMap<string, ListableRow>, recent: Readon
   for (const row of rows.values()) {
     const since = startedMs - Number(row.attempted_ms);
     const wait = waits.get(row.account_id);
-    const changed = row.wallets_digest !== row.current_digest && since >= Math.max(TRADER_PNL_RETRY_MS, wait ?? 0);
-    const active = recent.has(row.account_id) && (wait === undefined || since >= wait);
-    if (row.state === null || changed || active) priority.push(row);
-    else if (row.state !== "no_history" || since >= TRADER_PNL_NO_HISTORY_RECHECK_MS) stale.push(row);
+    const waited = since >= (wait ?? 0);
+    const changed = row.wallets_digest !== row.current_digest && waited && since >= TRADER_PNL_RETRY_MS;
+    if (row.state === null || changed || (waited && recent.has(row.account_id))) priority.push(row);
+    else if (waited && (row.state !== "no_history" || since >= TRADER_PNL_NO_HISTORY_RECHECK_MS)) stale.push(row);
   }
   const order = (row: ListableRow) => (row.state === null ? 1 : recent.has(row.account_id) ? 0 : 2);
-  priority.sort((a, b) => order(a) - order(b) || a.account_id.localeCompare(b.account_id));
+  priority.sort((a, b) => order(a) - order(b) || Number(a.attempted_ms) - Number(b.attempted_ms) || a.account_id.localeCompare(b.account_id));
   stale.sort((a, b) => Number(a.attempted_ms) - Number(b.attempted_ms) || a.account_id.localeCompare(b.account_id));
   return { priority: priority.map((row) => row.account_id), staleIds: stale.map((row) => row.account_id) };
 }
@@ -359,8 +360,9 @@ const MATCHED_WITH = `WITH listed AS (
     SELECT DISTINCT o.account_id FROM social_wallet_owners o WHERE $1 <> '' AND strpos(lower(o.address), $1) > 0
   ), matched AS (
     SELECT l.* FROM listed l
-    WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0 OR strpos(lower(l.callsign), $2) > 0
-      OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0
+    WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
+      -- A bare '@' is no handle: it matches no callsign rather than every one.
+      OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
       OR l.account_id IN (SELECT h.account_id FROM wallet_hits h)
   )`;
 
