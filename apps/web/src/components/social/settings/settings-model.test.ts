@@ -35,7 +35,7 @@ const SETTINGS: SocialSettingsResponse = {
 
 test("UI-07: a switch is shown only when it decides something, and every shown one is stored", () => {
   assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), ["people_you_follow", "almost_full", "funded"]);
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People you follow", "Near bonding (90%)", "Coin bonded"]);
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People and coins you follow", "Near bonding (90%)", "Coin bonded"]);
   for (const row of NOTIFICATION_ROWS) assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(row.key), row.key);
   for (const gone of ["opens_soon", "last_hour", "claims_open", "unlocks", "call_moves"]) {
     assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);

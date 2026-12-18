@@ -14,7 +14,8 @@ import {
 // Keep the stored keys so existing notification preferences carry over.
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
   // `FEATURE-MAP-R3.md` §7 (R3-05): "When someone you follow commits" became this.
-  { key: "people_you_follow", title: "People you follow" },
+  // Coins you follow (their watchlist stars) answer to the same switch (2026-12-18).
+  { key: "people_you_follow", title: "People and coins you follow" },
   { key: "almost_full", title: "Near bonding (90%)" },
   // Stored as `funded`: the curve filling is what finishes a launch now.
   { key: "funded", title: "Coin bonded" },

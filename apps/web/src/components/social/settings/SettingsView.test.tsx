@@ -64,7 +64,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.deepEqual(switches(html), [
     // Appearance names people on the tape; the rest are notifications, then the device and privacy switches.
     ["Show trader names", "true"],
-    ["People you follow", "true"],
+    ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
     ["Celebrations", "true"],
