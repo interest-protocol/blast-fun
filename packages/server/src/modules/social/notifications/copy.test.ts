@@ -157,3 +157,27 @@ test("the first-party notification boundary keeps complete producer copy", () =>
   assert.equal(socialNotificationPageSchema.safeParse(page).success, false);
   assert.deepEqual(socialNotificationWirePageSchema.parse(page), page);
 });
+
+test("coin actions: each action reads as one line with its amount; an unnamed dev is \"The dev\"; a named dev's row says whose dev", () => {
+  const L = `0x${"1a0c4".padStart(64, "0")}`;
+  const coin = (data: Record<string, unknown>, named = true) => renderNotification(row({
+    kind: "follow", presale_id: null, launch_id: L, coin_name: "Meridian", coin_symbol: "MRDN", data,
+    ...(named ? { callsign: "mirachen", display_name: "Mira Chen" } : {}),
+  }), NOW);
+  const lines = (notification: ReturnType<typeof renderNotification>) => [notification.title, notification.sub];
+  // A trade keeps the curve step's words, whichever step wrote it.
+  assert.deepEqual(lines(coin({ usd: "900", side: "sell", dev: true })), ["Mira sold $900 of Meridian", "Meridian’s dev"]);
+  assert.deepEqual(lines(coin({ usd: "900", side: "buy", dex: true })), ["Mira bought $900 of Meridian", ""]);
+  assert.deepEqual(lines(coin({ usd: "900", side: "sell", dev: true }, false)), ["The dev sold $900 of Meridian", ""]);
+  assert.deepEqual(lines(coin({ usd: "900", side: "buy" }, false)), ["Someone you follow bought $900 of Meridian", ""]);
+  assert.deepEqual(lines(coin({ action: "launch", dev: true })), ["Mira launched Meridian", ""]);
+  assert.deepEqual(lines(coin({ action: "creator_fees", q: "12500000000", qd: 9, qs: "SUI", dev: true })),
+    ["Mira claimed 12.5 SUI in creator fees from Meridian", "Meridian’s dev"]);
+  assert.equal(coin({ action: "creator_fees", dev: true }).title, "Mira claimed creator fees from Meridian");
+  assert.equal(coin({ action: "creator_caps", dev: true }).title, "Mira claimed the creator caps of Meridian");
+  assert.equal(coin({ action: "vest", m: "1200000000000000", md: 9, dev: true }).title, "Mira locked 1.2M MRDN in vesting");
+  assert.equal(coin({ action: "vest_claim", m: "50000000000000", md: 9 }).title, "Mira claimed 50,000 MRDN from vesting");
+  assert.equal(coin({ action: "airdrop", m: "3000000000", md: 9, n: 3 }).title, "Mira airdropped 3 MRDN to 3 wallets");
+  assert.equal(coin({ action: "transfer", m: "1000000000", md: 9 }).title, "Mira sent 1 MRDN to another wallet");
+  assert.equal(coin({ action: "vest" }).title, "Mira locked Meridian in vesting");
+});

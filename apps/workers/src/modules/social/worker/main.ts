@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { isSocialWorkerEnabled } from "@blast/core/lib/social-flag.ts";
@@ -50,6 +51,14 @@ export function socialWorkerSecrets(environment: Environment): string[] {
   return secrets;
 }
 
+/** The selected deployment's launchpad original package id, or null when the selection is not a known deployment. */
+function launchpadPackageOf(selection: ReturnType<typeof socialWorkerConfigFromEnvironment>["selection"]): string | null {
+  const deployment = selection ? BLAST_DEPLOYMENTS[selection.network] : undefined;
+  return deployment && deploymentFingerprint(deployment) === selection?.deployment
+    ? normalizeSuiAddress(deployment.packages.launchpad.originalPackageId)
+    : null;
+}
+
 /** Builds the worker from `environment` (configuration errors name variables only). */
 export function openSocialWorker(
   environment: Environment,
@@ -58,6 +67,11 @@ export function openSocialWorker(
   const secrets = socialWorkerSecrets(environment);
   const log = overrides.log ?? redactingLog(secrets, undefined, environment);
   const config = socialWorkerConfigFromEnvironment(environment);
+  const launchpadPackage = launchpadPackageOf(config.selection);
+  // Creator fee and cap notifications need the selected deployment's launchpad; say once when they are off.
+  if (config.notifyCoinActions && config.selection && launchpadPackage === null) {
+    log("social.worker.creator_claims_off", { network: config.selection.network });
+  }
   const nodeUrl = mainnetNodeUrl(environment);
   if (!nodeUrl) throw new Error("PRESALE_SUI_GRPC_URL must be an https URL.");
   const referralProfile = environment.SOCIAL_REFERRAL_PROFILE
@@ -106,6 +120,9 @@ export function openSocialWorker(
         retentionDays: config.retentionDays,
         unlockLeadDays: config.unlockLeadDays,
         participantMilestones,
+        coinActions: config.notifyCoinActions && config.selection
+          ? { batchSize: config.batchSize, launchpadPackage, network: config.selection.network, notifyTransfers: config.notifyTransfers }
+          : null,
       }),
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({

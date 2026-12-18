@@ -1,3 +1,4 @@
+import { coinActionSteps, type CoinActionStepsConfig } from "./coin-actions.ts";
 import { curveNotificationSteps } from "./curve-notifications.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -82,6 +83,8 @@ export type NotificationStepsConfig = Readonly<{
   unlockLeadDays: number;
   /** `participant_milestones` (`social_config`), read per pass through the 30 s cached reader. */
   participantMilestones: () => Promise<readonly number[]>;
+  /** The coin action steps (`coin-actions.ts`), or null while `SOCIAL_NOTIFY_COIN_ACTIONS` is off. */
+  coinActions?: CoinActionStepsConfig | null;
 }>;
 
 const HOUR_MS = 3_600_000;
@@ -456,6 +459,8 @@ export function notificationSteps(config: NotificationStepsConfig): readonly Soc
     { name: "notify-clock", pipeline: "presale", run: (tx, bounds) => clockStep(tx, "notify-clock", bounds!, config) },
     // Prices from the market pipeline; sales, claims and the callers' commits from the presale pipeline.
     { name: "notify-calls", pipeline: "market", requiredPipelines: ["market", "presale"], run: (tx, bounds) => callsStep(tx, "notify-calls", bounds!) },
+    // After the existing steps, so a failure of one of these never runs before them.
+    ...(config.coinActions ? coinActionSteps(config.coinActions) : []),
     {
       name: "notify-retention",
       pipeline: null,
