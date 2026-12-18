@@ -14,7 +14,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  TIME_AXIS, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -142,6 +142,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
+  // The price axis as drawn (64 px for market cap, else as wide as its labels): the legend stops short of it.
+  const [priceAxis, setPriceAxis] = useState<number | null>(null);
   const priceHeight = pricePane ?? layout.price;
   // Arrow keys step the readout through the bars, Home and End jump to either end; a screen reader hears each one.
   const step = (event: React.KeyboardEvent) => {
@@ -173,8 +175,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
     // Adding the volume pane can shrink the price axis after the host's
     // resize callback. Measure the settled axis before reserving readout space.
-    const height = current.getSize("candle_pane", "yAxis")?.height;
+    const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
     if (height && height !== pricePane) setPricePane(height);
+    if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
     const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
@@ -472,9 +475,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        <MarkerNotes signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
+          // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
+          // its own pane, over that pane's foot. Never over the time axis, and short of the price axis.
+          place={layout.pane ? { insetBlockEnd: TIME_AXIS + 4 } : { insetBlockStart: priceHeight - 4 }} axis={priceAxis ?? 64} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
-      <MarkerNotes signals={signals} hiddenNote={hiddenNote} onShowAll={() => minTrade.set(0)} />
     </div>
     </MarkerUnitsContext>
   );
@@ -527,14 +533,26 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
   return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
 }
 
-/** The dev's own trades and the count of trades under the size filter, under the plot. */
-function MarkerNotes({ signals, hiddenNote, onShowAll }: Readonly<{ signals: ComponentProps<typeof DevSignals>["events"]; hiddenNote: string | null; onShowAll: () => void }>) {
-  if (!hiddenNote && signals.length === 0) return null;
-  return <div className={styles.markerNotes} data-marker-notes="">
+/**
+ * The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off. It lies
+ * over the plot's lower left and takes no height of its own, so the plot keeps every px; only its chips take a touch.
+ * A narrow chart folds the count into its button.
+ */
+export function MarkerNotes({ signals, hidden, onShowAll, place, axis }: Readonly<{
+  signals: ComponentProps<typeof DevSignals>["events"];
+  hidden: Readonly<{ text: string; count: number }> | null;
+  onShowAll: () => void;
+  place: Readonly<{ insetBlockStart: number } | { insetBlockEnd: number }>;
+  axis: number;
+}>) {
+  if (!hidden && signals.length === 0) return null;
+  return <div className={styles.markerNotes} data-marker-notes="" data-from-top={"insetBlockStart" in place ? "" : undefined} {...dyn({ ...place, maxInlineSize: `calc(100% - ${axis + 8}px)` })}>
     {signals.length > 0 && <DevSignals events={signals} />}
-    {hiddenNote && <p className={styles.hiddenTrades} role="status">
-      <span>{hiddenNote}</span>
-      <KitButton size="xs" variant="text" onClick={onShowAll}>Show all</KitButton>
+    {hidden && <p className={styles.hiddenTrades} role="status">
+      <span className={styles.hiddenWide}>{hidden.text}</span>
+      <KitButton size="xs" variant="text" onClick={onShowAll}>
+        <span className={styles.hiddenWide}>Show all</span><span className={styles.hiddenNarrow}>Show {hidden.count.toLocaleString("en-US")} hidden</span>
+      </KitButton>
     </p>}
   </div>;
 }

@@ -209,3 +209,32 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   await show("Smart Money");
   assert.ok(sell());
 });
+
+test("the legend lies over the plot's floor, short of the price axis, and Show all clears the size filter", async t => {
+  const { MarkerNotes } = await import("./KLineCoinChart.tsx");
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let cleared = 0;
+  const hidden = { text: "141 trades under $10 hidden", count: 141 };
+  const show = (place: { insetBlockStart: number } | { insetBlockEnd: number }, notes = hidden as typeof hidden | null) => act(async () => root.render(
+    <MarkerNotes signals={[]} hidden={notes} onShowAll={() => { cleared++; }} place={place} axis={64} />,
+  ));
+  await show({ insetBlockStart: 300 });
+  const legend = container.querySelector<HTMLElement>("[data-marker-notes]")!;
+  const style = legend.getAttribute("data-csp-style") ?? "";
+  assert.match(style, /inset-block-start: 300px/, "anchored to the price pane's foot");
+  assert.match(style, /max-inline-size: calc\(100% - 72px\)/, "short of the price axis, and only as wide as its chips");
+  assert.ok(legend.hasAttribute("data-from-top"), "hangs up from that foot");
+  assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
+  const button = container.querySelector<HTMLButtonElement>("[data-marker-notes] button")!;
+  assert.match(button.textContent ?? "", /Show all/);
+  assert.match(button.textContent ?? "", /Show 141 hidden/, "the narrow form carries the count in its button");
+  await act(async () => button.click());
+  assert.equal(cleared, 1);
+  await show({ insetBlockEnd: 29 });
+  assert.equal(container.querySelector("[data-marker-notes]")!.hasAttribute("data-from-top"), false, "over a volume pane's foot, it sits up from the axis");
+  await show({ insetBlockStart: 300 }, null);
+  assert.equal(container.querySelector("[data-marker-notes]"), null, "nothing to say: no legend");
+});

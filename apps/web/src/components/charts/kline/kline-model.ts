@@ -217,7 +217,8 @@ export function foldTrades(history: readonly Bar[], interval: CandleInterval, tr
  * floor (`FLOOR_VOLUME_SHARE`), so the price pane takes the whole plot over the time axis.
  */
 export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, floor: { price: 391, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
-const TIME_AXIS = 25;
+/** The time axis under the panes, in px. */
+export const TIME_AXIS = 25;
 /** The share of a phone's price pane, from its floor, that the volume bars may reach. */
 export const FLOOR_VOLUME_SHARE = .15;
 
