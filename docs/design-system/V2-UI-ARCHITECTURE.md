@@ -2,7 +2,7 @@
 
 Historical architecture proposal from 2026-12-02. Use the
 [current design system](BLAST-DESIGN-SYSTEM.md#direction) for web decisions
-and [Storybook](STORYBOOK.md) for implementation and verification.
+and [the UI catalog review](UI-CATALOG.md) for implementation and verification.
 Owner of the decision: Jose. Scope: the V2 pages in `apps/web`, starting with
 Home and the coin page. V1 pages keep working and are not rewritten.
 
@@ -284,8 +284,8 @@ Blocks carry these once, so pages stop re-solving them.
   before building; it replaces the hand-kept table in the skill.
 - **Examples.** Each block gets `<Block>.example.tsx` with its real states
   (loading, unpriced, live, long ticker, sale, graduated). Tests render the
-  examples. [Storybook](STORYBOOK.md) and /dev/ui use those same examples.
-  Every visual component and variation requires coverage in the same change.
+  examples. /dev/ui renders those same examples. (Since 2026-12-18 only a new
+  shared component requires an example; see [the UI catalog review](UI-CATALOG.md).)
 - **PR record.** Create `.github/pull_request_template.md` (the repo has
   none today) and add the same lines to the workspace `pr` skill: "UI skills loaded" and
   "Shared parts used / added / promoted". Reviewers check the second line

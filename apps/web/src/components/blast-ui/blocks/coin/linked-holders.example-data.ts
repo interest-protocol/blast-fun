@@ -7,11 +7,11 @@ const address = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const DIGEST = "8Lq3nTw9vXc2JbZp5RkHf7Ym4Ds1Ga6Ue2Wq9Nt3Hx5P";
 const COIN = `${address(9)}::froggy::FROGGY`;
 
-/** Three clusters among 80 holders (balances falling off like a real coin), one bundled wallet. */
-export function linksFixture(groups: readonly (readonly number[])[], count = 80): CoinLinks {
+/** Groups among `count` holders (balances falling off like a real coin), one bundled wallet, then `dust` specks under 0.01%. */
+export function linksFixture(groups: readonly (readonly number[])[], count = 80, dust = 0): CoinLinks {
   const cluster = new Map(groups.flatMap((members, id) => members.map((member) => [member, id] as const)));
-  const holders: LinkedHolder[] = Array.from({ length: count }, (_, index) => {
-    const balance = SUPPLY / BigInt(12 + index * 3);
+  const holders: LinkedHolder[] = Array.from({ length: count + dust }, (_, index) => {
+    const balance = index < count ? SUPPLY / BigInt(12 + index * 3) : SUPPLY / 1_000_000n;
     return { address: address(index + 1), balance, shareBps: (balance * 10_000n) / SUPPLY, cluster: cluster.get(index) ?? null, bundled: index === 4, funder: null };
   });
   const clusters: HolderCluster[] = groups.map((members, id) => {

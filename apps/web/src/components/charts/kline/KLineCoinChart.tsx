@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type IndicatorCreateTooltipDataSourceParams, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
@@ -39,8 +39,7 @@ import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { DevSignals } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import styles from "./KLineCoinChart.module.css";
 
 /** A group fill's wallet on its card: copy it, or open it on the explorer. */
@@ -149,6 +148,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
+  // The price axis as drawn (64 px for market cap, else as wide as its labels): the legend stops short of it. And the
+  // foot the legend stands on: the price pane's, or its own volume pane's, above any indicator pane under them.
+  const [priceAxis, setPriceAxis] = useState<number | null>(null);
+  const [legendFoot, setLegendFoot] = useState<number | null>(null);
   const priceHeight = pricePane ?? layout.price;
   // Arrow keys step the readout through the bars, Home and End jump to either end; a screen reader hears each one.
   const step = (event: React.KeyboardEvent) => {
@@ -180,8 +183,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
     // Adding the volume pane can shrink the price axis after the host's
     // resize callback. Measure the settled axis before reserving readout space.
-    const height = current.getSize("candle_pane", "yAxis")?.height;
+    const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
     if (height && height !== pricePane) setPricePane(height);
+    if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
+    const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
+    if (foot && foot !== legendFoot) setLegendFoot(foot);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
     const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
@@ -363,6 +369,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     stepped.current = () => stepping ? view.hovered.get() : null;
   }, [stepping, view]);
   useChartIndicators(chart, host, indicators, { theme, precision, stepped });
+  // An indicator pane can take the price pane's height without the plot resizing (a capped plot): measure it again.
+  useEffect(() => { readMarksAfterLayout(); }, [indicators]);
   useEffect(() => {
     if (!stepping || indicators.length === 0) return;
     // The first step landed before this subscribed: redraw once for it, then on every step.
@@ -517,9 +525,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
+          // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
+          // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
+          foot={(legendFoot ?? priceHeight) - 4} axis={priceAxis ?? 64} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
-      <MarkerNotes signals={signals} hiddenNote={hiddenNote} onShowAll={() => minTrade.set(0)} />
     </div>
     </MarkerUnitsContext>
   );
@@ -570,18 +581,6 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     }
   }, [chart, levelLines, anchor, theme]);
   return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
-}
-
-/** The dev's own trades and the count of trades under the size filter, under the plot. */
-function MarkerNotes({ signals, hiddenNote, onShowAll }: Readonly<{ signals: ComponentProps<typeof DevSignals>["events"]; hiddenNote: string | null; onShowAll: () => void }>) {
-  if (!hiddenNote && signals.length === 0) return null;
-  return <div className={styles.markerNotes} data-marker-notes="">
-    {signals.length > 0 && <DevSignals events={signals} />}
-    {hiddenNote && <p className={styles.hiddenTrades} role="status">
-      <span>{hiddenNote}</span>
-      <KitButton size="xs" variant="text" onClick={onShowAll}>Show all</KitButton>
-    </p>}
-  </div>;
 }
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {

@@ -554,6 +554,11 @@ export const homeTraderSchema = homeParticipantSchema.extend({
   performance_public: z.boolean().optional(),
   holdings_total: homeIntegerSchema.min(0).optional(),
   rank: homeIntegerSchema.min(1).nullable().optional(),
+  pnl_as_of_ms: feedItemDefinitions.millis
+    .describe(
+      "When `portfolio.pnl_usd` was computed: the leaderboard serves each account's last complete all-time figure, so an account whose figure cannot be computed right now keeps its last one. Absent on older responses.",
+    )
+    .optional(),
   holdings: z
     .array(
       z
@@ -866,7 +871,8 @@ export const coinInsightsSchema = z.strictObject({
     new_to_blast: homeIntegerSchema.min(0),
   }).nullable(),
   public_traders: z.array(z.strictObject({
-    actor: feedItemDefinitions.accountActor,
+    // An address only with `all_traders=1`: a reader from before it parses an account and refuses the page.
+    actor: z.xor([feedItemDefinitions.accountActor, feedItemDefinitions.addressActor]),
     bought_usd: coinDollars,
     sold_usd: coinDollars,
     holding_usd: coinDollars,
@@ -890,7 +896,7 @@ export const homeHoldersPageSchema = z
     as_of: socialAsOfSchema,
   })
   .describe(
-    "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); a named account's figures only when it shares its portfolio.",
+    "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); every holder's figures, a holder named only when its account shares its portfolio.",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-holders-page.schema.json",

@@ -1,0 +1,29 @@
+/* Layout for the dev catalog's feature screens. Inline style attributes do not apply under the CSP. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  max-width: 80.75rem;
+  margin: auto;
+  align-items: start;
+}
+
+.graduatedRows { width: 25.0625rem; }
+.untradedRow { width: 21.8125rem; }
+.coin { max-width: 60rem; container-type: inline-size; }
+.activity { max-width: 52.5rem; }
+.foundations { max-width: 57.5rem; margin: 1.5rem auto; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; }
+.swatch { height: 3.25rem; border-radius: var(--rd-m); border: 0.0625rem solid var(--hair-2); }
+.typeSamples { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22.5rem), 1fr)); }
+.typeSample { min-width: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0.5rem; align-items: start; }
+.typeTable { width: 100%; table-layout: fixed; text-align: left; font-size: 0.875rem; line-height: 2; font-variant-numeric: tabular-nums; }
+.roleColumn { width: 34%; }
+.tokenName { font-size: 0.75rem; }
+.swatch[data-token="bg"] { background: var(--bg); }
+.swatch[data-token="card"] { background: var(--card); }
+.swatch[data-token="ink"] { background: var(--ink); }
+.swatch[data-token="market-detail"] { background: var(--market-detail); }
+.swatch[data-token="pink-text"] { background: var(--pink-text); }
+.swatch[data-token="up"] { background: var(--up); }
+.swatch[data-token="down"] { background: var(--down); }
