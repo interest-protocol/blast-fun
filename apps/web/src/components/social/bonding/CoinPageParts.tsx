@@ -41,7 +41,7 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, compact = false, metadataInChart = false }: Readonly<{
+export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
   name: string | null;
   symbol: string | null;
@@ -50,6 +50,8 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   mark?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
+  /** After the coin type: the byline's last item, so a late width change moves nothing after it. */
+  trailing?: ReactNode;
   compact?: boolean;
   metadataInChart?: boolean;
 }>) {
@@ -60,7 +62,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
-          {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} /></>}
+          {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} />{trailing}</>}
         </span>}
       />
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}

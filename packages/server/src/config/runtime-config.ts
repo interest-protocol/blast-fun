@@ -15,6 +15,12 @@ import {
   PROMOTION_PRICE_VERSION,
   PROMOTION_SPOTS,
 } from "@blast/core/modules/social/contracts/promotions.ts";
+import {
+  COIN_NAME_DEFAULT_DAYS,
+  COIN_NAME_DEFAULT_PRICE_UNITS,
+  COIN_NAME_PRICE_VERSION,
+  COIN_NAME_USDC_DECIMALS,
+} from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import {
@@ -168,6 +174,10 @@ export type RuntimeConfig = Readonly<{
    * this service reads.
    */
   promotedSpotsRead: boolean;
+  /** Null while `BLAST_COIN_NAME_TREASURY` is unset or names are paused: nothing can be bought. */
+  coinNames: CoinNameSettings | null;
+  /** `BLAST_COIN_NAMES_READ=1`: the coin-names table is on the database this service reads. */
+  coinNamesRead: boolean;
   /** The partner quota namespace, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
   quotaNamespace: string;
 }>;
@@ -272,6 +282,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     },
     promotions: promotionSettings(environment),
     promotedSpotsRead: promotedSpotsRead(environment),
+    coinNames: coinNameSettings(environment),
+    coinNamesRead: coinNamesRead(environment),
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
   };
 }
@@ -302,9 +314,8 @@ export type PromotionSettings = Readonly<{
 
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
 
-function promotionSettings(environment: Environment): PromotionSettings | null {
-  const treasury = environment.BLAST_PROMOTION_TREASURY?.trim();
-  if (!treasury || environment.BLAST_PROMOTIONS_PAUSED === "1") return null;
+/** Throws unless `treasury` is a full 32-byte Sui address that is not the zero address. */
+function checkTreasury(treasury: string, key: string): void {
   // The raw value, not the normalized one: `normalizeSuiAddress` zero-pads, so
   // a truncated address like `0xdead` would pass as a real one and every
   // payment would go to an address nobody holds.
@@ -323,8 +334,58 @@ function promotionSettings(environment: Environment): PromotionSettings | null {
     //
     // Ours, not the SDK's: `isValidSuiAddress` documents itself as a shape
     // check, and the zero address is a real shape.
-    throw new Error("BLAST_PROMOTION_TREASURY must be a full 32-byte Sui address that is not the zero address.");
+    throw new Error(`${key} must be a full 32-byte Sui address that is not the zero address.`);
   }
+}
+
+/**
+ * What a coin name costs and where the money goes (`contracts/coin-names.ts`).
+ *
+ * - `BLAST_COIN_NAME_TREASURY`: the Sui address every USDC payment is sent to.
+ *   Unset keeps names closed.
+ * - `BLAST_COIN_NAMES_PAUSED=1`: stops selling. Names already paid for keep
+ *   running; an operator revokes one with a reason.
+ * - `BLAST_COIN_NAME_PRICE_USDC`, `BLAST_COIN_NAME_DAYS`: the price in whole
+ *   USDC and how long a name lasts.
+ */
+export type CoinNameSettings = Readonly<{
+  treasury: string;
+  priceUnits: bigint;
+  days: number;
+  priceVersion: string;
+}>;
+
+function coinNameSettings(environment: Environment): CoinNameSettings | null {
+  const treasury = environment.BLAST_COIN_NAME_TREASURY?.trim();
+  if (!treasury || environment.BLAST_COIN_NAMES_PAUSED === "1") return null;
+  checkTreasury(treasury, "BLAST_COIN_NAME_TREASURY");
+  const usdc = environment.BLAST_COIN_NAME_PRICE_USDC?.trim();
+  const priceUnits = usdc === undefined || usdc === ""
+    ? COIN_NAME_DEFAULT_PRICE_UNITS
+    : parsed("BLAST_COIN_NAME_PRICE_USDC must be a whole number of USDC from 1 to 100000.", () =>
+      BigInt(z.coerce.number().int().min(1).max(100_000).parse(usdc)) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS));
+  return {
+    treasury: normalizeSuiAddress(treasury),
+    priceUnits,
+    days: boundedInteger(environment, "BLAST_COIN_NAME_DAYS", COIN_NAME_DEFAULT_DAYS, 1, 3660),
+    priceVersion: COIN_NAME_PRICE_VERSION,
+  };
+}
+
+/**
+ * Whether this service may read coin names (`mission_control_coin_name`,
+ * migration 0212). Off unless `BLAST_COIN_NAMES_READ=1`, for the reason
+ * `promotedSpotsRead` gives: code reaches a deployment before its migration.
+ * Read straight from the environment, because the coin page asks it.
+ */
+export function coinNamesRead(environment: Environment = process.env): boolean {
+  return environment.BLAST_COIN_NAMES_READ === "1";
+}
+
+function promotionSettings(environment: Environment): PromotionSettings | null {
+  const treasury = environment.BLAST_PROMOTION_TREASURY?.trim();
+  if (!treasury || environment.BLAST_PROMOTIONS_PAUSED === "1") return null;
+  checkTreasury(treasury, "BLAST_PROMOTION_TREASURY");
   const sui = environment.BLAST_PROMOTION_PRICE_SUI?.trim();
   const priceMist = sui === undefined || sui === ""
     ? PROMOTION_DEFAULT_PRICE_MIST

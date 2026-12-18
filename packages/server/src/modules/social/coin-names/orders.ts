@@ -1,0 +1,412 @@
+import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import {
+  COIN_NAME_HOLD_MS,
+  COIN_NAME_HOLDS_PER_BUYER,
+  COIN_NAME_LAPSED_PER_COIN,
+  type CoinNameRecord,
+  type CoinNameState,
+} from "@blast/core/modules/social/contracts/coin-names.ts";
+import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
+import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
+import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+
+/**
+ * The coin-name orders (`mission_control_coin_name`, migration 0212). One row is
+ * one order, and its id is the gas pool's reservation id. The shape and the
+ * reasons are a promoted coin's (`promotions/orders.ts`); what differs is that
+ * there is no cap on how many names exist, only one live name per coin and one
+ * live coin per name.
+ */
+export type CoinNameOrders = ModuleTransaction<"launchpad-coin-names">;
+
+type OrderRow = Readonly<{
+  id: string;
+  name: string;
+  coin_key: string;
+  buyer_address: string;
+  amount_units: string;
+  price_version: string;
+  days: number;
+  state: CoinNameState;
+  digest: string | null;
+  started_at: Date | null;
+  ends_at: Date | null;
+  revoked_reason: string | null;
+}>;
+
+const COLUMNS = "id, name, coin_key, buyer_address, amount_units, price_version, days, state, digest, started_at, ends_at, revoked_reason";
+
+export function coinNameRecordOf(row: OrderRow): CoinNameRecord {
+  return {
+    order_id: row.id,
+    coin_key: row.coin_key,
+    name: row.name,
+    state: row.state,
+    price_units: row.amount_units,
+    price_version: row.price_version,
+    days: row.days,
+    digest: row.digest,
+    started_at_ms: row.started_at === null ? null : row.started_at.getTime(),
+    ends_at_ms: row.ends_at === null ? null : row.ends_at.getTime(),
+    revoked_reason: row.revoked_reason,
+  };
+}
+
+/**
+ * The sweep every claim, settle and grant runs under the lock. First, an order
+ * whose payment the gas pool recorded as executed and successful becomes its
+ * name, even if the buyer closed the tab before settling and the hold ran out,
+ * as long as nobody else holds the name or the coin by now (a paid order that
+ * lost its name stays on the operator list, owed a refund). Then a hold nobody
+ * paid becomes `expired` and a year that ran out becomes `ended`, which frees
+ * the name and the coin.
+ */
+export async function sweepCoinNames(orders: CoinNameOrders, now: Date): Promise<void> {
+  const { rows: paid } = await orders.read<{ id: string; digest: string }>(
+    `SELECT o.id, r.digest
+       FROM mission_control_coin_name o
+       JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
+      WHERE o.state IN ('held', 'expired') AND o.refunded_at IS NULL
+        AND o.created_at > $1::timestamptz - interval '7 days'
+        AND r.state = 'executed' AND r.effects_status = 'success' AND r.digest IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM mission_control_coin_name other
+           WHERE other.id <> o.id AND other.state IN ('held', 'paid')
+             AND (other.name = o.name OR other.coin_key = o.coin_key))
+      ORDER BY o.created_at
+      LIMIT 20`,
+    [now],
+  );
+  // One at a time: two paid orders for one name both pass the check above, and
+  // the second must see the first one's row before it tries.
+  for (const row of paid) await markPaid(orders, { id: row.id, digest: row.digest, now });
+  await orders.write(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name
+        SET state = CASE WHEN state = 'held' THEN 'expired' ELSE 'ended' END,
+            holds_until = NULL,
+            updated_at = $1::timestamptz
+      WHERE (state = 'held' AND holds_until <= $1::timestamptz)
+         OR (state = 'paid' AND ends_at <= $1::timestamptz)`,
+    [now],
+  );
+}
+
+/** Turns a held or lapsed order into its year, unless another live row has the name or the coin. */
+async function markPaid(orders: CoinNameOrders, request: Readonly<{ id: string; digest: string; now: Date }>): Promise<OrderRow | null> {
+  const { rows } = await orders.write<OrderRow>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name mine
+        SET state = 'paid', digest = $2, holds_until = NULL, released = false,
+            started_at = $3::timestamptz,
+            ends_at = $3::timestamptz + (days || ' days')::interval,
+            updated_at = $3::timestamptz
+      WHERE id = $1::uuid AND state IN ('held', 'expired') AND refunded_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM mission_control_coin_name other
+           WHERE other.id <> mine.id AND other.state IN ('held', 'paid')
+             AND (other.name = mine.name OR other.coin_key = mine.coin_key))
+      RETURNING ${COLUMNS}`,
+    [request.id, request.digest, request.now],
+  );
+  return rows[0] ?? null;
+}
+
+/** The live name a name or a coin key points at, filtered by the clock so a lapsed year never shows. */
+export async function readLiveCoinName(
+  db: ReadableDatabase,
+  key: Readonly<{ name: string } | { coinKey: string }>,
+  now: Date,
+): Promise<Readonly<{ name: string; coinKey: string; endsAtMs: number }> | null> {
+  const [column, value] = "name" in key ? ["name", key.name] : ["coin_key", key.coinKey];
+  const { rows } = await db.read<{ name: string; coin_key: string; ends_at: Date }>(
+    `SELECT name, coin_key, ends_at
+       FROM mission_control_coin_name
+      WHERE ${column} = $1 AND state = 'paid' AND ends_at > $2::timestamptz
+      LIMIT 1`,
+    [value, now],
+  );
+  const row = rows[0];
+  return row ? { name: row.name, coinKey: row.coin_key, endsAtMs: row.ends_at.getTime() } : null;
+}
+
+/** The lock every claim and settle takes, so two buyers can never both pay for one name. Nothing else may use this number. */
+const COIN_NAME_CLAIM_LOCK = 7_310_552_840_119_026_431n;
+
+/** Holds one buyer may walk away from in ten minutes before they have to wait. */
+const COIN_NAME_LAPSED_HOLD_LIMIT = 3;
+
+export type CoinNameClaim =
+  | Readonly<{ status: "held"; order: CoinNameRecord; created: boolean }>
+  /** The buyer's own payment for this name already landed (the sweep just settled it): that year, no new hold. */
+  | Readonly<{ status: "paid"; order: CoinNameRecord }>
+  | Readonly<{ status: "refused"; reason: "name_taken" | "coin_named" | "too_many_holds" | "coin_busy" }>;
+
+/**
+ * Takes a name for a coin, or says why not, under one lock with the hold
+ * written before it is released. A buyer who already holds this exact name
+ * for this coin gets that hold back, so asking twice never opens a second order.
+ */
+export async function claimCoinName(
+  orders: CoinNameOrders,
+  request: Readonly<{ name: string; coinKey: string; buyer: string; amountUnits: bigint; priceVersion: string; days: number; now: Date }>,
+): Promise<CoinNameClaim> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await sweepCoinNames(orders, request.now);
+  const { rows } = await orders.read<OrderRow>(
+    `SELECT ${COLUMNS}
+       FROM mission_control_coin_name
+      WHERE state IN ('held', 'paid') AND (name = $1 OR coin_key = $2 OR (state = 'held' AND buyer_address = $3))`,
+    [request.name, request.coinKey, request.buyer],
+  );
+  const own = rows.find((row) => row.name === request.name && row.coin_key === request.coinKey && row.buyer_address === request.buyer);
+  if (own?.state === "paid") return { status: "paid", order: coinNameRecordOf(own) };
+  if (own) return { status: "held", order: coinNameRecordOf(own), created: false };
+  if (rows.some((row) => row.name === request.name)) return { status: "refused", reason: "name_taken" };
+  if (rows.some((row) => row.coin_key === request.coinKey)) return { status: "refused", reason: "coin_named" };
+  const holds = rows.filter((row) => row.state === "held" && row.buyer_address === request.buyer).length;
+  const { rows: lapsed } = await orders.read<{ lapsed: string }>(
+    `SELECT count(*)::text AS lapsed
+       FROM mission_control_coin_name
+      WHERE buyer_address = $1 AND state = 'expired' AND NOT released
+        AND updated_at > $2::timestamptz - interval '10 minutes'`,
+    [request.buyer, request.now],
+  );
+  if (holds >= COIN_NAME_HOLDS_PER_BUYER || Number(lapsed[0]?.lapsed ?? 0) >= COIN_NAME_LAPSED_HOLD_LIMIT) {
+    return { status: "refused", reason: "too_many_holds" };
+  }
+  // Holds cost nothing, so one account could keep re-holding a rival coin's
+  // name. Past a few walked-away holds on one coin in an hour, that buyer (and
+  // only that buyer) waits; everyone else can still buy the coin's name.
+  const { rows: coinLapsed } = await orders.read<{ lapsed: string }>(
+    `SELECT count(*)::text AS lapsed
+       FROM mission_control_coin_name
+      WHERE coin_key = $1 AND buyer_address = $3 AND state = 'expired' AND NOT released
+        AND updated_at > $2::timestamptz - interval '1 hour'`,
+    [request.coinKey, request.now, request.buyer],
+  );
+  if (Number(coinLapsed[0]?.lapsed ?? 0) >= COIN_NAME_LAPSED_PER_COIN) return { status: "refused", reason: "coin_busy" };
+  const { rows: written } = await orders.write<OrderRow>(
+    "mission_control_coin_name",
+    `INSERT INTO mission_control_coin_name
+       (name, coin_key, buyer_address, amount_units, price_version, days, state, holds_until, created_at, updated_at)
+     VALUES ($1, $2, $3, $4::bigint, $5, $6::smallint, 'held', $7::timestamptz + ($8 || ' milliseconds')::interval, $7::timestamptz, $7::timestamptz)
+     RETURNING ${COLUMNS}`,
+    [request.name, request.coinKey, request.buyer, request.amountUnits.toString(), request.priceVersion,
+      String(request.days), request.now, String(COIN_NAME_HOLD_MS)],
+  );
+  const row = written[0];
+  if (!row) throw new Error("Coin name hold wrote no row");
+  return { status: "held", order: coinNameRecordOf(row), created: true };
+}
+
+/** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone. */
+export async function extendCoinNameHold(orders: CoinNameOrders, id: string, until: Date, now: Date): Promise<boolean> {
+  const { rows } = await orders.write<{ id: string }>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name
+        SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
+      WHERE id = $1::uuid AND state = 'held'
+      RETURNING id`,
+    [id, until, now],
+  );
+  return rows.length > 0;
+}
+
+/** Gives up a hold whose payment could not be built, so the name is free at once. */
+export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, now: Date): Promise<void> {
+  await orders.write(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name
+        SET state = 'expired', released = true, holds_until = NULL, updated_at = $2::timestamptz
+      WHERE id = $1::uuid AND state = 'held'`,
+    [id, now],
+  );
+}
+
+/**
+ * An operator recording that a paid order which lost its name was refunded.
+ * Only an `expired` order whose payment the gas pool recorded as successful
+ * qualifies; it stays `expired`, closed, so it never becomes a name later and
+ * drops off the owed list. Null when the order is not owed.
+ */
+export async function markCoinNameRefunded(
+  orders: CoinNameOrders,
+  request: Readonly<{ id: string; note: string; now: Date }>,
+): Promise<Readonly<{ order_id: string; name: string; coin_key: string }> | null> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  const { rows } = await orders.write<{ id: string; name: string; coin_key: string }>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name o
+        SET refunded_at = $3::timestamptz, refund_note = $2, updated_at = $3::timestamptz
+       FROM presale_sponsor_reservations r
+      WHERE o.id = $1::uuid AND o.state = 'expired' AND NOT o.released AND o.refunded_at IS NULL
+        AND r.id = o.id AND r.intent = 'coin_name' AND r.state = 'executed' AND r.effects_status = 'success'
+      RETURNING o.id, o.name, o.coin_key`,
+    [request.id, request.note, request.now],
+  );
+  const row = rows[0];
+  return row ? { order_id: row.id, name: row.name, coin_key: row.coin_key } : null;
+}
+
+export type CoinNameSettle =
+  | Readonly<{ status: "paid"; order: CoinNameRecord }>
+  /** Paid, but the hold lapsed and somebody else took the name or the coin since: owed a refund, on the operator list. */
+  | Readonly<{ status: "taken" }>
+  | Readonly<{ status: "unchanged" }>;
+
+/**
+ * Turns a hold into the year it paid for. An `expired` order settles too: the
+ * money arrived, so the name is owed whenever the buyer comes back, unless the
+ * name or the coin has been sold since. That is checked first, under the lock,
+ * because a unique-index failure would abort the transaction.
+ */
+export async function settleCoinName(
+  orders: CoinNameOrders,
+  request: Readonly<{ id: string; digest: string; now: Date }>,
+): Promise<CoinNameSettle> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await sweepCoinNames(orders, request.now);
+  const { rows: blocking } = await orders.read<{ taken: string }>(
+    `SELECT count(*)::text AS taken
+       FROM mission_control_coin_name other, mission_control_coin_name mine
+      WHERE mine.id = $1::uuid AND other.id <> mine.id
+        AND other.state IN ('held', 'paid')
+        AND (other.name = mine.name OR other.coin_key = mine.coin_key)`,
+    [request.id],
+  );
+  const current = await readCoinNameOrder(orders, request.id);
+  // The sweep above may already have settled this very payment.
+  if (current?.state === "paid" && current.digest === request.digest) return { status: "paid", order: current };
+  if (current === null || (current.state !== "held" && current.state !== "expired")) return { status: "unchanged" };
+  // An order an operator refunded is closed: never a name, never owed again.
+  const { rows: closed } = await orders.read<{ refunded: boolean }>(
+    "SELECT refunded_at IS NOT NULL AS refunded FROM mission_control_coin_name WHERE id = $1::uuid",
+    [request.id],
+  );
+  if (closed[0]?.refunded) return { status: "unchanged" };
+  if (Number(blocking[0]?.taken ?? 0) > 0) return { status: "taken" };
+  const row = await markPaid(orders, request);
+  return row ? { status: "paid", order: coinNameRecordOf(row) } : { status: "unchanged" };
+}
+
+/** One order, for its buyer's own read and for settling. */
+export async function readCoinNameOrder(
+  db: ReadableDatabase,
+  id: string,
+): Promise<(CoinNameRecord & Readonly<{ buyer: string }>) | null> {
+  const { rows } = await db.read<OrderRow>(`SELECT ${COLUMNS} FROM mission_control_coin_name WHERE id = $1::uuid`, [id]);
+  const row = rows[0];
+  return row ? { ...coinNameRecordOf(row), buyer: row.buyer_address } : null;
+}
+
+/**
+ * This buyer's recent lapsed orders, any name and any coin. A payment can land
+ * after its hold ran out; the buy path settles such an order, or waits for one
+ * still confirming, instead of charging a second 50 USDC.
+ */
+export async function readOwnLapsedCoinNames(
+  db: ReadableDatabase,
+  request: Readonly<{ buyer: string; now: Date }>,
+): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string; createdAtMs: number }>)[]> {
+  const { rows } = await db.read<OrderRow & { created_at: Date }>(
+    `SELECT ${COLUMNS}, created_at
+       FROM mission_control_coin_name
+      WHERE buyer_address = $1 AND state = 'expired' AND NOT released AND refunded_at IS NULL
+        AND created_at > $2::timestamptz - interval '1 day'
+      ORDER BY created_at DESC
+      LIMIT 5`,
+    [request.buyer, request.now],
+  );
+  return rows.map((row) => ({ ...coinNameRecordOf(row), buyer: row.buyer_address, createdAtMs: row.created_at.getTime() }));
+}
+
+/** A buyer's own orders, newest first, lapsed holds included so an unclaimed payment never disappears. */
+export async function readBuyerCoinNames(db: ReadableDatabase, buyer: string): Promise<readonly CoinNameRecord[]> {
+  const { rows } = await db.read<OrderRow>(
+    `SELECT ${COLUMNS} FROM mission_control_coin_name
+      WHERE buyer_address = $1
+      ORDER BY created_at DESC LIMIT 50`,
+    [buyer],
+  );
+  return rows.map(coinNameRecordOf);
+}
+
+/**
+ * What a settle request should do, from the order and the reservation alone
+ * (the same decision as `promotions/orders.ts#settleVerdict`, for this intent).
+ */
+export type CoinNameVerdict = "not_mine" | "done" | "pay_out" | "ask_chain" | "nothing_owed";
+
+export function coinNameVerdict(
+  order: Readonly<{ buyer: string; state: CoinNameState }> | null,
+  buyer: string,
+  reservation: Readonly<{ intent: string; state: SponsorReservationState; outcome: SponsorExecutionOutcome | null }> | null,
+): CoinNameVerdict {
+  if (!order || order.buyer !== buyer) return "not_mine";
+  if (order.state !== "held" && order.state !== "expired") return "done";
+  if (!reservation || reservation.intent !== "coin_name") return "not_mine";
+  const recorded = recordedPayment(reservation);
+  if (recorded === "paid") return "pay_out";
+  return recorded === "unknown" ? "ask_chain" : "nothing_owed";
+}
+
+/**
+ * An operator revoking a name, with the reason the buyer is shown (Jose: Blast
+ * can remove any name at any time when it breaks the rules). The name stops
+ * resolving at once and is free to buy again.
+ */
+export async function revokeCoinName(
+  orders: CoinNameOrders,
+  request: Readonly<{ id: string; reason: string; now: Date }>,
+): Promise<CoinNameRecord | null> {
+  const { rows } = await orders.write<OrderRow>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name
+        SET state = 'revoked', revoked_reason = $2, updated_at = $3::timestamptz,
+            ends_at = GREATEST($3::timestamptz, started_at + interval '1 millisecond')
+      WHERE id = $1::uuid AND state = 'paid'
+      RETURNING ${COLUMNS}`,
+    [request.id, request.reason, request.now],
+  );
+  const row = rows[0];
+  return row ? coinNameRecordOf(row) : null;
+}
+
+export type CoinNameGrant =
+  | Readonly<{ status: "granted"; order: CoinNameRecord }>
+  | Readonly<{ status: "refused"; reason: "name_taken" | "coin_named" }>;
+
+/**
+ * An operator granting a name without payment (Jose 2026-12-18, from the admin
+ * website). It skips the price and the ticker rule, since the operator decides,
+ * but not the one-live-name-per-coin and one-coin-per-name rules, checked under
+ * the same lock a sale takes. The row is live at once and lasts `days`.
+ */
+export async function assignCoinName(
+  orders: CoinNameOrders,
+  request: Readonly<{ name: string; coinKey: string; owner: string; days: number; assignedBy: string; now: Date }>,
+): Promise<CoinNameGrant> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await sweepCoinNames(orders, request.now);
+  const { rows } = await orders.read<{ name: string; coin_key: string }>(
+    `SELECT name, coin_key FROM mission_control_coin_name
+      WHERE state IN ('held', 'paid') AND (name = $1 OR coin_key = $2)`,
+    [request.name, request.coinKey],
+  );
+  if (rows.some((row) => row.name === request.name)) return { status: "refused", reason: "name_taken" };
+  if (rows.length > 0) return { status: "refused", reason: "coin_named" };
+  const { rows: written } = await orders.write<OrderRow>(
+    "mission_control_coin_name",
+    `INSERT INTO mission_control_coin_name
+       (name, coin_key, buyer_address, amount_units, price_version, days, state, assigned_by,
+        started_at, ends_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 0, 'assigned', $4::smallint, 'paid', $5,
+        $6::timestamptz, $6::timestamptz + ($4 || ' days')::interval, $6::timestamptz, $6::timestamptz)
+     RETURNING ${COLUMNS}`,
+    [request.name, request.coinKey, request.owner, String(request.days), request.assignedBy, request.now],
+  );
+  const row = written[0];
+  if (!row) throw new Error("Coin name grant wrote no row");
+  return { status: "granted", order: coinNameRecordOf(row) };
+}

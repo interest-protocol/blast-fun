@@ -9,6 +9,7 @@ import {
 import { createAdminBondingFeatureRoute } from "@blast/server/modules/launchpad-discovery/admin-feature.ts";
 import { createAdminPresaleRoute } from "@blast/server/modules/social/admin-presales/route.ts";
 import { createAdminPromotionsRoute } from "@blast/server/modules/social/promotions/admin-route.ts";
+import { createAdminCoinNamesRoute } from "@blast/server/modules/social/coin-names/admin-route.ts";
 import { createAdminVerifiedMarkRoute } from "@blast/server/modules/social/admin-verified/route.ts";
 import { adminFeedback } from "@blast/server/modules/feedback/routes.ts";
 import { rewardBlacklistRoute } from "@blast/server/modules/social/rewards/blacklist-runtime.ts";
@@ -63,6 +64,7 @@ export function createBackendOperators(
     "bonding-feature": createAdminBondingFeatureRoute(primaryPool),
     "verified-mark": createAdminVerifiedMarkRoute(primaryPool),
     promotions: createAdminPromotionsRoute(primaryPool),
+    "coin-names": createAdminCoinNamesRoute(primaryPool),
     feedback: adminFeedback,
     "reward-coins": rewardBlacklist,
     "reward-blacklist": rewardBlacklist,

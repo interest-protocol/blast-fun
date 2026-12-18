@@ -10,6 +10,14 @@ export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
+/**
+ * Public build-time opt-in for coin names (`docs/social/coin-names.md`): with it the coin
+ * header holds the name's slot from the first paint, so the read landing moves nothing.
+ */
+export function areCoinNamesEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_BLAST_COIN_NAMES === "1";
+}
+
 export const SITE_NAME = "BLAST.FUN";
 export const SITE_X_URL = "https://x.com/blastdotfun";
 export const SITE_TELEGRAM_URL = "https://t.me/blastdofun";

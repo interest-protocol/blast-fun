@@ -91,6 +91,8 @@ import blocksCoinCoinHistoryEmpty from "#web/components/blast-ui/blocks/coin/Coi
 import blocksCoinCoinLinksForm from "#web/components/blast-ui/blocks/coin/CoinLinksForm.example.tsx";
 import blocksCoinCoinLoading from "#web/components/blast-ui/blocks/coin/CoinLoading.example.tsx";
 import blocksCoinCoinMetadataRow from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.example.tsx";
+import blocksCoinCoinNameControl from "#web/components/blast-ui/blocks/coin/CoinNameControl.example.tsx";
+import blocksCoinCoinNameForm from "#web/components/blast-ui/blocks/coin/CoinNameForm.example.tsx";
 import blocksCoinCoinPosition from "#web/components/blast-ui/blocks/coin/CoinPosition.example.tsx";
 import blocksCoinCoinQuote from "#web/components/blast-ui/blocks/coin/CoinQuote.example.tsx";
 import blocksCoinCoinReturnStrip from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.example.tsx";
@@ -307,6 +309,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinCoinLinksForm, { component: "CoinLinksForm", path: "src/components/blast-ui/blocks/coin/CoinLinksForm.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinLoading, { component: "CoinLoading", path: "src/components/blast-ui/blocks/coin/CoinLoading.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinMetadataRow, { component: "CoinMetadataRow", path: "src/components/blast-ui/blocks/coin/CoinMetadataRow.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinNameControl, { component: "CoinNameControl", path: "src/components/blast-ui/blocks/coin/CoinNameControl.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinNameForm, { component: "CoinNameForm", path: "src/components/blast-ui/blocks/coin/CoinNameForm.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinPosition, { component: "CoinPosition", path: "src/components/blast-ui/blocks/coin/CoinPosition.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinQuote, { component: "CoinQuote", path: "src/components/blast-ui/blocks/coin/CoinQuote.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinReturnStrip, { component: "CoinReturnStrip", path: "src/components/blast-ui/blocks/coin/CoinReturnStrip.tsx", layer: 3 }),
