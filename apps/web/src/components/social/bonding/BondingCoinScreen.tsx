@@ -14,6 +14,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { CoinCheckVerdict, CoinChecks, checkStatsOf, type CheckSource } from "./CoinChecks.tsx";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -1306,7 +1307,8 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const source = useBondingCheckSource(view, page, poolKey, expected);
-  if (!view.identity.coinType) return null;
+  // The slot is drawn even before the coin is known, so Buy and Sell never move when it is.
+  if (!view.identity.coinType) return <CheckVerdict verdict={null} />;
   return <CoinCheckVerdict source={source} coinType={view.identity.coinType} expected={expected} />;
 }
 
