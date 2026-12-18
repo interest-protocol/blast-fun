@@ -172,7 +172,7 @@ function PresalesContent() {
             read.data.coins?.as_of.lag_ms ?? 0,
           ) > 60_000 && <DelayedNote />}
           {coins.length === 0 ? (
-            <NothingHere title="No open presales">New presales show here when they open.</NothingHere>
+            <NothingHere title="No open presales" />
           ) : (
             <>
               <CoinsRows

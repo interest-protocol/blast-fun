@@ -56,7 +56,7 @@ export function useRewards(): RewardsRead {
   return { viewer: who, status, view, meta, errorMessage: publicErrorMessage(read.error, "Your rewards could not load. Try again."), retry: () => void read.refetch() };
 }
 
-/** One coin's rounds on the Rewards page: five, then ten more at a time; read only while it is open. */
+/** One coin's rounds on the Rewards page: five, then ten more per "Show more"; read only while it is open. */
 export function useRewardCoinPayouts(sourceId: string, meta: RewardCoinMeta, open: boolean) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();

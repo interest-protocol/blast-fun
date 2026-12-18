@@ -104,9 +104,7 @@ export function WatchlistCardView({
           className={styles.compactEmpty}
           row
           title="No saved presales"
-        >
-          Save a presale to find it here.
-        </EmptyState>
+        />
       ) : null}
       {status === "loading" && items.length === 0 ? <WatchlistRowsSkeleton /> : null}
       {watchlistOrder(items).map((presale) => <WatchlistItem changeBps={changes ? changes.get(presale.presale_id) : null} key={presale.presale_id} nowMs={nowMs} presale={presale} />)}

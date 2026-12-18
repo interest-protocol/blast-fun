@@ -119,9 +119,8 @@ test("persisted settings appear independently of wallet balances, and known wall
   assert.match(accountKnown, /aria-label="Log out @kaimoreno"[^>]*type="button"/);
   assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
 
-  const settingsReady = view({ holdCoins: "pending", settings: { ...SETTINGS, withdrawal_undo: true } });
+  const settingsReady = view({ settings: { ...SETTINGS, withdrawal_undo: true } });
   assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Transaction delay")(?=[^>]*role="switch")/);
-  assert.match(settingsReady, /<span aria-hidden="true" class="skeleton fieldSize"/);
 });
 
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
@@ -177,13 +176,9 @@ test("the transaction delay is off without an explicit account opt-in, independe
   }
 });
 
-test("Hold pays with: the stored coin once the wallet is read, a placeholder while it reads, never a guess when it fails", () => {
-  const sui = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
-  const lp = `0x${"a".repeat(64)}::lp::LP<0x2::sui::SUI>`;
-  const ready = view({ settings: { ...SETTINGS, commit_too_coin_type: lp }, holdCoins: [{ coinType: sui, symbol: "SUI" }] });
-  assert.match(ready, /aria-label="Hold-to-commit coin"/);
-  assert.match(ready, /<option value="">Each sale’s coin<\/option><option value="0x0+2::sui::SUI">SUI<\/option><option value="0xa+::lp::LP&lt;0x2::sui::SUI&gt;" selected="">LP<\/option>/);
-  for (const holdCoins of ["pending", "error"] as const) assert.doesNotMatch(view({ holdCoins }), /aria-label="Hold-to-commit coin"/);
+test("a hold picks its coin itself: Settings has no pay-coin choice", () => {
+  const html = view({ settings: { ...SETTINGS, commit_too_coin_type: `0x${"a".repeat(64)}::lp::LP` } });
+  assert.doesNotMatch(html, /Hold-to-commit coin|Each sale’s coin/);
 });
 
 test("failed account settings never invent notification or privacy switch values", () => {
@@ -193,6 +188,6 @@ test("failed account settings never invent notification or privacy switch values
   // Every switch whose stored value failed to load says so rather than
   // showing a default: the three notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 5);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 4);
   assert.match(html, /Copy full Blast wallet address/);
 });

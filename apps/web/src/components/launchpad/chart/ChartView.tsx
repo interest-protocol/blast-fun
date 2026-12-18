@@ -13,6 +13,8 @@ import dynamic from "next/dynamic";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
+import { ChartIndicatorsMenu, type IndicatorChoice } from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx";
+import { indicatorPanes, parseIndicators, toggleIndicator, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -57,7 +59,7 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -694,6 +696,20 @@ function useShownPreference(key: ShownPreference) {
   };
 }
 
+const NO_INDICATORS: readonly ChartIndicatorId[] = [];
+
+/** The indicators the viewer turned on, none until they pick one; the choice is remembered for every coin. */
+function useIndicatorChoice(): IndicatorChoice {
+  const saved = useChartPreference("indicators");
+  const [chosen, setChosen] = useState<readonly ChartIndicatorId[]>();
+  const on = chosen ?? parseIndicators(saved);
+  const save = (next: readonly ChartIndicatorId[]) => {
+    setChosen(next);
+    saveChartPreference("indicators", next.join(","));
+  };
+  return { on, toggle: (id, shown) => save(toggleIndicator(on, id, shown)), clear: () => save([]) };
+}
+
 /** The smallest trade drawn as a marker: $10 until the viewer picks another size, which is remembered. */
 function useMinTradeChoice(): MinTradeChoice {
   const saved = useChartPreference("min-trade");
@@ -815,6 +831,9 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
   const keyLevels = useKeyLevels(view);
+  // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
+  const desktopPage = pageRanges && !phone;
+  const indicators = useIndicatorChoice();
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, choose } = useIntervalTransition(view);
@@ -824,22 +843,43 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
-        {pageRanges && <PriceCurrencySelect size={phone ? "md" : "sm"} />}
-        {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
-        {/* Held while the bars load, so the row never shifts when they arrive. */}
-        <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
-          size={minTrade} own={own} keyLevels={keyLevels} />
+        <PageChartTools page={pageRanges} phone={phone} indicators={indicators}
+          expand={<ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}>
+          {/* Held while the bars load, so the row never shifts when they arrive. */}
+          <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
+            size={minTrade} own={own} keyLevels={keyLevels} />
+        </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <ShowDevTrades value={creator?.on ?? true}><ShowOwnTrades value={own.on}><MinTrade value={minTrade}><KeyLevels value={keyLevels.shown}>
-      <LaunchMarks><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} empty={empty} /></LaunchMarks>
-    </KeyLevels></MinTrade></ShowOwnTrades></ShowDevTrades>
+    <ChartLayers dev={creator} own={own} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
+      <CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} empty={empty} />
+    </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
   </>;
+}
+
+/**
+ * The coin page's end of the chart row. Phone: unit, full screen, then Overlays (`children`). Desktop: unit, then what
+ * draws on the chart side by side (Indicators, Overlays), full screen at the row's end. Elsewhere only Overlays.
+ */
+function PageChartTools({ page, phone, indicators, expand, children }: Readonly<{ page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
+  if (!page) return children;
+  if (phone) return <><PriceCurrencySelect size="md" />{expand}{children}</>;
+  return <><PriceCurrencySelect size="sm" /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
+}
+
+/** What the chart draws besides the candles, as the toolbar's menus set it. */
+function ChartLayers({ dev, own, minTrade, keyLevels, indicators, children }: Readonly<{
+  dev?: ReturnType<typeof useTradersShown>; own: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
+  keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
+}>) {
+  return <ShowDevTrades value={dev?.on ?? true}><ShowOwnTrades value={own.on}><MinTrade value={minTrade}><KeyLevels value={keyLevels.shown}>
+    <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
+  </KeyLevels></MinTrade></ShowOwnTrades></ShowDevTrades>;
 }
 
 function CompactFilters({ view, ranges, phone }: Readonly<{
@@ -1043,9 +1083,13 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
 /** Preserve the price grid and axes without implying trades before the range answers. */
 function CompactPlotLoading() {
   const coinPage = useContext(CoinPageRanges) !== null;
+  const phone = usePhoneLayout();
+  const saved = useChartPreference("indicators");
+  // The room the saved indicator panes will take, held from the first paint (desktop coin page only, as ChartLayers draws them).
+  const panes = coinPage && !phone ? indicatorPanes(parseIndicators(saved)) : 0;
   return <SkeletonRegion label="Loading price history">
     {coinPage ? (
-      <div aria-hidden="true" data-chart-skeleton="" className={clsx(klineStyles.loading, styles.plotSkeleton)}>
+      <div aria-hidden="true" data-chart-skeleton="" className={clsx(klineStyles.loading, styles.plotSkeleton)} data-indicator-panes={panes || undefined}>
         <div className={styles.readoutSkeleton}>
           <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
         </div>

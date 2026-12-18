@@ -36,6 +36,9 @@ test("closing a card finishes the sheet exit and restores the opener, including 
   await act(async () => opener.click());
   assert.match(container.textContent!, /Card could not render/);
   assert.ok(document.querySelector('[role="dialog"]'));
+  // Every profile is public now, so the note says only what Share on X does.
+  assert.match(document.body.textContent!, /Share on X creates a public card link\./);
+  assert.doesNotMatch(document.body.textContent!, /portfolio settings/);
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   assert.ok(document.querySelector('[role="dialog"]'), "sheet stays mounted for its exit");
   await act(async () => motion.finishAll());

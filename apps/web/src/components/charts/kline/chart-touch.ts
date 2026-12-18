@@ -2,7 +2,8 @@ import type { AxisRange, Chart, Crosshair } from "klinecharts";
 
 type ChartTouchOptions = Readonly<{
   onInspect: (() => void) | null;
-  onCrosshair: (x: number | undefined) => void;
+  /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
+  onCrosshair: (x: number | undefined, priceY?: number) => void;
   onPriceRange: (range: AxisRange) => void;
 }>;
 
@@ -26,12 +27,13 @@ export function bindChartTouch(
   // Whether this touch is scrubbing: a hold, or a drag from where the last tap left the crosshair.
   let held = false;
   const crosshair = (data?: unknown) => {
-    const x = (data as Crosshair | undefined)?.x;
+    const point = data as Crosshair | undefined;
+    const x = point?.x;
     if (x !== undefined && swipe && !swipe.vertical && !held) {
       held = true;
       onInspect?.();
     }
-    onCrosshair(x);
+    onCrosshair(x, point?.paneId === "candle_pane" ? point.y : undefined);
   };
   chart.subscribeAction("onCrosshairChange", crosshair);
   // KLineCharts reports no action when the mouse leaves.

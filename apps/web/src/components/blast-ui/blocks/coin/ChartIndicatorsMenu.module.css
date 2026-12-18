@@ -1,0 +1,2 @@
+/* The indicator's settings after its name, quieter: "Moving averages  MA 7 · 25". */
+.detail { margin-inline-start: auto; padding-inline-end: .5rem; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
