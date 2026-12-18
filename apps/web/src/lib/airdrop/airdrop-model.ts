@@ -112,8 +112,9 @@ export function applyLoad(draft: RowsDraft, loaded: readonly DraftRow[]): RowsDr
   return { ...readMode(draft, loaded, loaded.filter((row) => row.amount.trim() !== "").length), rows: loaded };
 }
 
+/** A whole list of addresses alone is a same-amount airdrop; addresses with amounts are amounts per wallet, unless they all match. */
 function readMode(draft: RowsDraft, rows: readonly DraftRow[], withAmounts: number): Pick<RowsDraft, "mode" | "amount"> {
-  if (withAmounts === 0) return { mode: draft.mode, amount: draft.amount };
+  if (withAmounts === 0) return { mode: "same", amount: draft.amount };
   const shared = withAmounts === rows.length ? commonAmount(rows) : null;
   return shared === null ? { mode: "listed", amount: draft.amount } : { mode: "same", amount: shared };
 }
