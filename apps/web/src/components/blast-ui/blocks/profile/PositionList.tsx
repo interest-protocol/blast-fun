@@ -9,7 +9,14 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd, ProfileListNote, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 
-export type Position = DesktopPortfolioCoin & { usd: number | null; small: boolean };
+export type Position = DesktopPortfolioCoin & {
+  usd: number | null;
+  small: boolean;
+  /** Blast checked who is behind the coin. */
+  verified?: boolean;
+  /** The full coin type, copied from the row's short address. */
+  coinType?: string;
+};
 
 const PAGE = 20;
 function split(coins: readonly Position[]) {
@@ -28,7 +35,7 @@ function PositionRows({ page, action, onOpen }: Readonly<{ page: readonly Positi
   const open = (coin: Position) => onOpen && (() => onOpen(coin));
   return <>
     <ProfilePositionHead action={!!action} />
-    {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} onOpen={open(coin)} />)}
+    {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} coinType={coin.coinType} holding={coin.amount} key={coin.key} onOpen={open(coin)} verified={coin.verified} />)}
   </>;
 }
 
