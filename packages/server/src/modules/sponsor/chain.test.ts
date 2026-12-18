@@ -313,3 +313,18 @@ test("the adapter simulates the bytes it is given and reads the reference gas pr
   assert.deepEqual(calls.simulated, [bytes]);
   assert.deepEqual(await chain.gasContext(), { price: 750n, epoch: 900n });
 });
+
+test("a node refusing a budget under its minimum is the gas cap (dry_run_failed), and any other node error is rethrown", async () => {
+  const refusing = (message: string) => {
+    const { client } = fixtureClient({}, effects({ success: true, error: null }));
+    (client as unknown as { core: { simulateTransaction: () => Promise<never> } }).core.simulateTransaction = async () => {
+      throw new Error(message);
+    };
+    return createSponsorChain({ client, identity });
+  };
+  await assert.rejects(
+    refusing("Error checking transaction input objects: Gas budget: 500000000 is lower than min: 1080100000").simulate(Uint8Array.from([1])),
+    (error: { code?: string; extra?: { reason?: string } }) => error.code === "dry_run_failed" && error.extra?.reason === "gas_cap_exceeded",
+  );
+  await assert.rejects(refusing("connection reset").simulate(Uint8Array.from([1])), { message: "connection reset" });
+});
