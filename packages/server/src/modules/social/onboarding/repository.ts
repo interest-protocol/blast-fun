@@ -101,7 +101,8 @@ const COMPLETE = `
   UPDATE social_accounts AS a SET
     onboarded_at = now(),
     privacy = 'public',
-    sharing_since = COALESCE(a.sharing_since, a.created_at)
+    sharing_since = COALESCE(a.sharing_since, a.created_at),
+    portfolio_public = true
   WHERE a.account_id = $1 AND a.onboarded_at IS NULL`;
 
 const CURRENT_STATE = `
@@ -173,8 +174,10 @@ export async function onboardingFollows(social: Social, accountId: string): Prom
  * `onboarding/complete` in the caller's transaction. An account that already
  * finished keeps its state. Otherwise the shown step runs first when it has
  * not (both markers checked, so it is a no-op after `shown`), then
- * `onboarded_at` is set. Every account is public and shares from its
- * creation (0211), so a sharing start the account already has is kept.
+ * `onboarded_at` is set. Every account is public, shares from its creation
+ * and shows its portfolio (0211), so a sharing start the account already has
+ * is kept; the portfolio is set visible here too, so an account finishing
+ * onboarding after 0211's column defaults were rolled back still shows it.
  */
 export async function completeOnboarding(
   social: Social,

@@ -394,8 +394,9 @@ test("T-013-AC-3 (AC-020, 0211): complete leaves every account public, sharing s
     assert.equal((await followsOf(admin, plain.account_id)).length, SOCIAL_DEFAULT_ACCOUNT_COUNT);
     assert.deepEqual((await me(memberDid("plain"))).account!.onboarding, { shown: true, completed: true });
 
-    // An account with no sharing start (written before 0211) starts sharing from its creation.
-    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE account_id = $1", [NEW_ACCOUNT.id]);
+    // An account with no sharing start and a hidden portfolio (written before 0211, or after its defaults were rolled
+    // back) starts sharing from its creation and shows its portfolio.
+    await admin.query("UPDATE social_accounts SET sharing_since = NULL, portfolio_public = false WHERE account_id = $1", [NEW_ACCOUNT.id]);
     const done3 = await ok<SocialOnboardingCompleteResponse>(
       await routes.complete.POST(post("complete", NEW_ACCOUNT.did, { private: false }), testClient()),
       "onboarding-complete-response",
@@ -403,6 +404,7 @@ test("T-013-AC-3 (AC-020, 0211): complete leaves every account public, sharing s
     assert.equal(done3.privacy, "public");
     const fresh = (await accountOf(admin, { id: NEW_ACCOUNT.id }))!;
     assert.equal(fresh.sharing_since, fresh.created_at);
+    assert.equal((await admin.query<{ portfolio_public: boolean }>("SELECT portfolio_public FROM social_accounts WHERE account_id = $1", [NEW_ACCOUNT.id])).rows[0]!.portfolio_public, true);
     assert.equal(done3.sharing_since_ms, (await me(NEW_ACCOUNT.did)).account!.sharing_since_ms);
   }));
 
