@@ -231,6 +231,52 @@ test("a new indexer activity kind keeps its position without hiding or becoming 
     { message: "activity[1].kind: must be a non-empty string" });
 });
 
+test("label reasons ride beside their own labels, and a malformed or unknown reason never fails the page", () => {
+  const body = captured("v1-activity-classified.json");
+  const buy = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "curve_buy")!;
+  const whale = [
+    { rule: "trade_usd", value: "12400.5", cutoff: "10000" },
+    { rule: "holding_bps", value: "412", cutoff: "300", balance: "4120", live_supply: "100000" },
+  ];
+  const sniper = [{ rule: "first_minute_buy", value: 14, cutoff: 60, amount_usd: null, coin_amount: "77", position: buy.position }];
+  const parse = (row: Record<string, unknown>) => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [row] }).activity[0]!;
+
+  assert.deepEqual(parse({ ...buy, labels: ["whale", "sniper"], label_reasons: { whale, sniper } }).labelReasons, {
+    whale: [
+      { rule: "trade_usd", value: "12400.5", cutoff: "10000" },
+      { rule: "holding_bps", value: "412", cutoff: "300", balance: "4120", liveSupply: "100000" },
+    ],
+    sniper: [{ rule: "first_minute_buy", value: 14, cutoff: 60, amountUsd: null, coinAmount: "77", position: buy.position }],
+  });
+  // Older rows and engines: the tag stands alone.
+  assert.equal(parse({ ...buy, labels: ["whale"] }).labelReasons, undefined);
+  assert.equal("labelReasons" in parse({ ...buy, labels: ["whale"] }), false);
+  // A reason is kept only beside its own label.
+  assert.deepEqual(parse({ ...buy, labels: ["whale"], label_reasons: { whale, sniper } }).labelReasons, { whale: parse({ ...buy, labels: ["whale"], label_reasons: { whale } }).labelReasons!.whale });
+  assert.equal(parse({ ...buy, label_reasons: { whale } }).labelReasons, undefined);
+  // A rule this client does not know yet is left out; the known ones still explain the tag.
+  assert.deepEqual(parse({ ...buy, labels: ["whale"], label_reasons: { whale: [{ rule: "future_rule", value: 1 }, whale[0]] } }).labelReasons,
+    { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "10000" }] });
+  // A known rule may grow fields; they are ignored.
+  assert.deepEqual(parse({ ...buy, labels: ["whale"], label_reasons: { whale: [{ ...whale[0], extra: true }] } }).labelReasons,
+    { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "10000" }] });
+  // An entry that does not read as its rule is left out alone.
+  assert.deepEqual(parse({ ...buy, labels: ["whale"], label_reasons: { whale: [{ ...whale[0], value: 12400.5 }, whale[1]] } }).labelReasons!.whale!.map(({ rule }) => rule),
+    ["holding_bps"]);
+  // Malformed reasons read as none, and the row and page still parse.
+  for (const broken of [
+    "whale",
+    { whale: "trade_usd" },
+    { whale: [{ ...whale[0], value: 12400.5 }] },
+    { whale: [{ value: "1" }] },
+    { whale: [null], sniper: [{ ...sniper[0], value: "14" }] },
+    { sniper: [{ ...sniper[0], position: "1:2" }] },
+  ]) {
+    const row = parse({ ...buy, labels: ["whale", "sniper"], label_reasons: broken });
+    assert.deepEqual([row.labels, row.labelReasons], [["whale", "sniper"], undefined], JSON.stringify(broken));
+  }
+});
+
 test("a classified page that mislabels a row, reorders, or names a sender is refused", () => {
   const body = captured("v1-activity-classified.json");
   const rows = body.activity as Record<string, unknown>[];
@@ -267,6 +313,9 @@ test("request paths take bounded limits and only their own list's cursor", () =>
   const activity = encodeCursor(activityCursor(LAUNCH), [], [pad(12), pad(1), pad(3), pad(1)]);
   const bidders = encodeCursor(biddersCursor(LAUNCH), [], [pad(9), pad(1), pad(4)]);
   assert.equal(classifiedActivityPath(LAUNCH, {}), `/v1/launches/${LAUNCH}/activity?view=classified&limit=25`);
+  assert.equal(classifiedActivityPath(LAUNCH, { walletLabels: true, labelReasons: true }),
+    `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&wallet_labels=true&label_reasons=true`);
+  assert.throws(() => classifiedActivityPath(LAUNCH, { labelReasons: true }), CursorError);
   assert.equal(
     classifiedActivityPath(LAUNCH, { limit: "100", cursor: activity }),
     `/v1/launches/${LAUNCH}/activity?view=classified&limit=100&cursor=${activity}`,

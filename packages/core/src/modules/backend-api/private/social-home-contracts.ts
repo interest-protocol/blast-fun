@@ -24,6 +24,7 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.my_trades", method: "GET", path: "/api/social/me/home/trades", maxBodyBytes: 0 },
   { id: "social.portfolio", method: "GET", path: "/api/social/me/portfolio", maxBodyBytes: 0 },
   { id: "social.portfolio.coins", method: "GET", path: "/api/social/me/portfolio/coins", maxBodyBytes: 0 },
+  { id: "social.portfolio.position", method: "GET", path: "/api/social/me/portfolio/position", maxBodyBytes: 0 },
   { id: "social.account.history", method: "GET", path: "/api/social/me/history", maxBodyBytes: 0 },
   { id: "social.portfolio.history", method: "GET", path: "/api/social/me/portfolio/history", maxBodyBytes: 0 },
   { id: "social.pnl", method: "GET", path: "/api/social/me/pnl", maxBodyBytes: 0 },

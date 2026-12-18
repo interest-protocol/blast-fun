@@ -594,6 +594,7 @@ The shared trigger owns the chevron for menus, panels and quote details.
 | --- | --- | --- |
 | `fields-text` | Search | both |
 | `fields-amount` | Amount | both |
+| `fields-display` | Display value | both |
 | `fields-disabled` | Disabled | both |
 | `fields-invalid` | Invalid | both |
 | `fields-textarea` | Description | both |
@@ -1126,7 +1127,7 @@ The Checks verdict as one word beside Buy, in the Checks card's own badge (`.ver
 | `check-verdict-clean` | Checks verdict beside Buy: clean | both |
 | `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
 | `check-verdict-risky` | Checks verdict beside Buy: risky | both |
-| `check-verdict-waiting` | No verdict yet: the slot keeps its size | both |
+| `check-verdict-waiting` | Checks still reading: the chip's room is held empty | both |
 
 ### CoinAge
 
@@ -1203,6 +1204,38 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
 | `coin-project-links-share` | Project links with share card and short link | both |
+
+### CoinNameControl
+
+[blocks/coin/CoinNameControl.tsx](blocks/coin/CoinNameControl.tsx) · examples [blocks/coin/CoinNameControl.example.tsx](blocks/coin/CoinNameControl.example.tsx) · `/dev/ui#blocks/coin/CoinNameControl`
+
+A coin's bought name beside its creator (`contracts/coin-names.ts`): the link, copied in one press.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-name-control` | Coin without a name: Get a name | both |
+| `coin-name-control-open` | Get a name, open | both |
+| `coin-name-control-pending` | Reading the coin's name | both |
+| `coin-name-control-named` | Coin with a name: copy its link | both |
+| `coin-name-demo-nogas` | NOGAS: try the whole purchase (nothing is paid) | both |
+
+### CoinNameForm
+
+[blocks/coin/CoinNameForm.tsx](blocks/coin/CoinNameForm.tsx) · examples [blocks/coin/CoinNameForm.example.tsx](blocks/coin/CoinNameForm.example.tsx) · `/dev/ui#blocks/coin/CoinNameForm`
+
+Buying a coin's name (`contracts/coin-names.ts`).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-name` | Available name | both |
+| `coin-name-unchecked` | The check failed: Pay still works | both |
+| `coin-name-checking` | Checking a name | both |
+| `coin-name-taken` | Name someone else has | both |
+| `coin-name-ticker` | Name that doesn't start with the ticker | both |
+| `coin-name-signed-out` | Signed out | both |
+| `coin-name-paying` | Waiting for the wallet | both |
+| `coin-name-short` | Not enough USDC | both |
+| `coin-name-bought` | Bought | both |
 
 ### CoinPosition
 
@@ -1420,6 +1453,9 @@ The whole view: headline, map and groups.
 | --- | --- | --- |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
+| `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
+| `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
+| `linked-holders-presale-none` | Presale with no holder history | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
 
 ### LinkedWallets
@@ -1500,7 +1536,7 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
 
-`size` follows the row it sits in: `sm` on the desktop chart toolbar.
+The market cap stays in USD.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2426,11 +2462,15 @@ Launch market caps and required funds.
 
 [blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
 
+A sale as a shareable card, named by its wallet or by its account.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
 | `leaderboard-card-sale` | Winning trade | both |
 | `leaderboard-card-loss` | Losing trade | both |
+| `leaderboard-card-account` | Account’s trade | both |
+| `leaderboard-card-account-owner` | Share my account’s trade | both |
 
 ### art
 
@@ -2455,6 +2495,7 @@ Launch market caps and required funds.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades` | Wallet with no realized sales | both |
+| `leaderboard-trades-account` | Account’s closed trades | both |
 
 ### ActiveWalletCard
 

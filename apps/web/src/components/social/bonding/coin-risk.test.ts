@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { coinChecks, coinRiskModel } from "./coin-risk.ts";
+import { coinChecks, coinRiskModel, dockVerdictState, type DockVerdict } from "./coin-risk.ts";
 
 const share: CoinShareModel = {
   coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
@@ -71,5 +71,25 @@ describe("riskCardText", () => {
     assert.equal(text.headlineLabel, "Risk check");
     assert.equal(text.verdict, null);
     assert.equal(text.bar, null);
+  });
+});
+
+describe("dockVerdictState: the dock's verdict column moves Buy and Sell at most once", () => {
+  const risky: DockVerdict = { state: "risk", word: "Risky", spoken: "Risky on top 10", cause: "Top 10" };
+  it("holds the room while the figures or the linked read are on their way, whichever finishes first", () => {
+    for (const linked of [undefined, "loading", "ok", "failed"] as const) assert.equal(dockVerdictState(null, "loading", linked), "pending", `figures loading, linked ${linked}`);
+    for (const figures of ["ready", "missing"] as const) {
+      assert.equal(dockVerdictState(null, figures, undefined), "pending");
+      assert.equal(dockVerdictState(null, figures, "loading"), "pending");
+    }
+  });
+  it("collapses only when both have settled with nothing to say", () => {
+    for (const figures of ["ready", "missing"] as const) for (const linked of ["ok", "watch", "risk", "failed"] as const) {
+      assert.equal(dockVerdictState(null, figures, linked), null, `${figures} / ${linked}`);
+    }
+  });
+  it("shows a verdict as soon as there is one", () => {
+    assert.equal(dockVerdictState(risky, "ready", "loading"), risky);
+    assert.equal(dockVerdictState(risky, "ready", "failed"), risky);
   });
 });

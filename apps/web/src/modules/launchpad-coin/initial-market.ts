@@ -138,7 +138,7 @@ async function refreshedChart(path: string, cached: string, pending: Promise<str
 }
 
 // Keep a refusal out of the successful body cache. The activity reader needs
-// this exact status to retry an older relay without the optional fee flag.
+// this exact status to retry an older relay without the optional flags (fees, label reasons).
 class UnsupportedActivityQuery extends Error {}
 
 /** One public read's body, shared across viewers by path for 5 s. */
@@ -148,7 +148,7 @@ async function sharedRead(path: string, ingress: Headers): Promise<{ body: strin
       headers: ingress,
       signal: AbortSignal.timeout(INITIAL_MARKET_TIMEOUT_MS),
     }));
-    if (response.status === 400 && path.includes("/activity?") && path.includes("trade_fees=true")) {
+    if (response.status === 400 && path.includes("/activity?") && /[?&](trade_fees|label_reasons)=true/.test(path)) {
       const body = await boundedPageText(new Response(response.body), 4096, "Invalid market error");
       const refusal = JSON.parse(body);
       if (refusal?.error?.code === "invalid_parameter") throw new UnsupportedActivityQuery(body);

@@ -13,8 +13,9 @@ import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
-import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
 type DevHolding = Readonly<{ address: string; symbol: string; balance: bigint; decimals: number; share: number | null }>;
 
@@ -61,13 +62,13 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ symbol, tags, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
-    <HoldersTape symbol={symbol} tags={tags} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
+    <HoldersTape symbol={symbol} tags={tags} smartRule={smartRule} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
     emptyNote="No holders reported." />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {!isError && !changed &&
@@ -96,6 +97,7 @@ type HolderResultsProps = Readonly<{
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
   symbol?: string;
-  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
+  smartRule?: SmartMoneyRule;
   theses?: ReadonlyMap<string, HolderThesis>;
 }>;

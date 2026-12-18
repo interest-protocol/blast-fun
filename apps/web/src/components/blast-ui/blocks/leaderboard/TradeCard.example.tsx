@@ -20,5 +20,17 @@ const examples: KitExample[] = [
     frame: "both",
     render: () => <ExampleCard state="loss" />,
   },
+  {
+    id: "leaderboard-card-account",
+    title: "Account’s trade",
+    frame: "both",
+    render: () => <ExampleCard state="account" />,
+  },
+  {
+    id: "leaderboard-card-account-owner",
+    title: "Share my account’s trade",
+    frame: "both",
+    render: () => <ExampleCard state="account-owner" />,
+  },
 ];
 export default examples;

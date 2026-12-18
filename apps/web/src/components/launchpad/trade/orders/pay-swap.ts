@@ -3,7 +3,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
-import { aftermathPost, sameCoin, SUI_TYPE, type OrderFee } from "./aftermath-orders.ts";
+import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
 
 /**
  * Paying for an order with a coin other than the order's quote coin (owner
@@ -16,7 +16,7 @@ import { aftermathPost, sameCoin, SUI_TYPE, type OrderFee } from "./aftermath-or
  * is simulated and refused unless the sender only spends the pay coin (and SUI
  * for gas) and only gains the quote coin.
  */
-const SLIPPAGE = 0.01;
+const SLIPPAGE = SWAP_SLIPPAGE_BPS / 10_000;
 /** The most SUI the swap may take beyond what it spends, for the network fee. */
 const GAS_ALLOWANCE = 100_000_000n;
 

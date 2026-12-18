@@ -1,4 +1,5 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
@@ -42,19 +43,22 @@ export type HolderRow = Readonly<{
 export type Profit = Readonly<{ text: string; direction: "up" | "down" | "flat" }>;
 
 export type HolderTag = "smart-money" | "whale" | "sniper";
+/** When the wallet last earned a tag (0 for a standing one such as Smart Money) and the engine's reasons then. */
+export type HolderTagSeen = Readonly<{ at: number; reasons?: LabelReasons }>;
 
-/** Positive evidence only. A trade label describes that trade, never today's wallet balance. */
-export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels" | "timestampMs">[] = []) {
-  const tags = new Map<string, Map<HolderTag, number>>();
-  function add(address: string, tag: HolderTag, at = 0) {
-    const group = tags.get(address) ?? new Map<HolderTag, number>();
-    group.set(tag, Math.max(group.get(tag) ?? 0, at));
+/** Positive evidence only. A trade label describes that trade, never today's wallet balance. The latest trade explains it. */
+export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels" | "labelReasons" | "timestampMs">[] = []) {
+  const tags = new Map<string, Map<HolderTag, HolderTagSeen>>();
+  function add(address: string, tag: HolderTag, at = 0, reasons?: LabelReasons) {
+    const group = tags.get(address) ?? new Map<HolderTag, HolderTagSeen>();
+    const seen = group.get(tag);
+    if (!seen || at > seen.at || (at === seen.at && reasons && !seen.reasons)) group.set(tag, reasons ? { at, reasons } : { at });
     tags.set(address, group);
   }
   for (const score of scores) if (score.smart === true && score.wallet) add(score.wallet, "smart-money");
-  for (const { actor, labels, timestampMs } of trades) {
-    if (actor && labels?.includes("whale")) add(actor, "whale", timestampMs);
-    if (actor && labels?.includes("sniper")) add(actor, "sniper", timestampMs);
+  for (const { actor, labels, labelReasons, timestampMs } of trades) {
+    if (actor && labels?.includes("whale")) add(actor, "whale", timestampMs, labelReasons);
+    if (actor && labels?.includes("sniper")) add(actor, "sniper", timestampMs, labelReasons);
   }
   return tags;
 }

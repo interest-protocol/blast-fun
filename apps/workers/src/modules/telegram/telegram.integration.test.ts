@@ -332,3 +332,23 @@ test("QSUI isolates migrated venue buys, rejects a ticker clone and never replay
     await db.drop();
   }
 });
+
+test("the whale size rule reads blast-infra's label reasons when the column exists, and nothing before it does", { skip }, async () => {
+  const { WHALE_TRADE_SQL } = await import("./collect.ts");
+  const db = await freshTestDatabase();
+  const admin = new Pool({ connectionString: db.url });
+  try {
+    const before = await admin.query(`SELECT ${WHALE_TRADE_SQL} AS whale FROM (SELECT 1 AS usd) a`);
+    assert.deepEqual(before.rows, [{ whale: null }]);
+    const { rows } = await admin.query(`SELECT ${WHALE_TRADE_SQL} AS whale FROM (VALUES
+      (1, NULL::jsonb),
+      (2, '{"whale":[{"rule":"trade_usd","value":"12400.5","cutoff":"10000"}]}'),
+      (3, '{"whale":[{"rule":"holding_bps","value":"412","cutoff":"300","balance":"1","live_supply":"2"}]}'),
+      (4, '{"sniper":[{"rule":"first_minute_buy","value":14,"cutoff":60,"amount_usd":null,"coin_amount":"1","position":"1:1:1:0"}]}')
+    ) a(n, label_reasons) ORDER BY n`);
+    assert.deepEqual(rows.map((row) => row.whale), [false, true, false, false]);
+  } finally {
+    await admin.end();
+    await db.drop();
+  }
+});

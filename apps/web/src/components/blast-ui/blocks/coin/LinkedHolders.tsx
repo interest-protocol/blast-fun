@@ -7,9 +7,9 @@ import "d3-transition";
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { flushSync } from "react-dom";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue, countWords, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -21,7 +21,10 @@ import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, Rep
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { largestCluster, linkedHeadline, linkedState, soldFact, soldText, unlinkedLine, type LinkedUnits } from "./linked-holders.ts";
+import {
+  historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS, SERVICE_LABELS, serviceStatus,
+  soldFact, soldText, sortedMedium, unlinkedLine, type LinkedUnits,
+} from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
 
 /**
@@ -153,11 +156,14 @@ function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<numbe
 // ---------------------------------------------------------------------------------------------
 
 type DetailTab = "wallets" | "proof";
-/** What the reader has open: a group (optionally at one link's proof) or one unlinked wallet. */
+/** What the reader has open: a group (optionally at one link's proof), a weaker tie (by `mediumKey`) or one wallet outside groups. */
 export type LinkedSelection =
   | Readonly<{ kind: "cluster"; anchor: string; tab: DetailTab; link?: string }>
+  | Readonly<{ kind: "medium"; key: string }>
   | Readonly<{ kind: "wallet"; address: string }>
   | null;
+/** The side list's two lists when weaker ties exist. */
+type ListTab = "groups" | "weaker";
 
 /** Changes the last refresh brought, so only they animate. */
 type Fresh = Readonly<{ links: ReadonlySet<string>; members: ReadonlySet<string>; sold: ReadonlySet<string>; held: ReadonlySet<string> }>;
@@ -219,10 +225,13 @@ function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
     .on("zoom", (event: { transform: ZoomTransform }) => onZoom(event.transform));
 }
 
-function BubbleMap({ links, placed, series, names, dev, selectedCluster, selectedWallet, fresh, onSelect, onBusy }: Readonly<{
+function BubbleMap({ links, placed, series, names, dev, selectedCluster, selectedWallet, selectedMembers, fresh, onSelect, onBusy }: Readonly<{
   links: CoinLinks; placed: Placed; series: ReadonlyMap<number, string>;
   names: ReadonlyMap<string, string>; dev: string | null;
-  selectedCluster: number | null; selectedWallet: string | null; fresh: Fresh;
+  selectedCluster: number | null; selectedWallet: string | null;
+  /** An open weaker tie's wallets: they stay lit, the rest dim. */
+  selectedMembers: ReadonlySet<string> | null;
+  fresh: Fresh;
   onSelect: (selection: LinkedSelection) => void;
   /** True while the pointer rests on a bubble or holds the map: refreshes wait until it lets go. */
   onBusy: (busy: boolean) => void;
@@ -285,8 +294,12 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
     for (const share of shares.current?.children ?? []) {
       const element = share as HTMLElement;
       const r = Number(element.dataset.r);
-      const need = (element.textContent?.length ?? 0) > 4 ? 48 : 44;
-      const fits = width > 0 && (2 * r * k * width) / SIZE >= need;
+      const named = element.firstElementChild as HTMLElement | null;
+      const room = width > 0 ? (2 * r * k * width) / SIZE : 0;
+      // A service's name shows where it fits; the share alone where only that does.
+      if (named) named.hidden = room < Number(element.dataset.need);
+      const figure = element.lastChild?.textContent ?? "";
+      const fits = room > 0 && room >= (figure.length > 4 ? 48 : 44);
       element.hidden = !fits;
       if (!fits) continue;
       const [x, y] = transform.current.apply([Number(element.dataset.x), Number(element.dataset.y)]);
@@ -351,7 +364,8 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
   const fit = () => animateTo(zoomIdentity);
   const hoveredHolder = hover === null ? undefined : holders.get(hover);
   const dimmed = (cluster: number | null, address: string) =>
-    (selectedCluster !== null && cluster !== selectedCluster) || (selectedWallet !== null && address !== selectedWallet);
+    (selectedCluster !== null && cluster !== selectedCluster) || (selectedWallet !== null && address !== selectedWallet)
+    || (selectedMembers !== null && !selectedMembers.has(address));
 
   return <div className={styles.well}>
     <svg ref={svg} className={styles.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={linkedHeadline(links)}
@@ -399,6 +413,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
           data-dim={dimmed(node.cluster, node.address) ? "" : undefined}
           data-hover={hover === node.address ? "" : undefined}
           data-dev={node.address === dev ? "" : undefined}
+          data-service={holders.get(node.address)!.service ? "" : undefined}
           data-new={fresh.members.has(node.address) ? "" : undefined}
           onPointerEnter={() => { setHover(node.address); setBusy("hover", true); }}
           onPointerLeave={() => { setHover(null); setBusy("hover", false); }}
@@ -407,7 +422,8 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
             : { kind: "cluster", anchor: node.address, tab: "wallets" })} />)}
         {/* The light over each flat hue: highlight, body, core shade and rim. */}
         <g className={styles.glints} aria-hidden="true">
-          {placed.nodes.map((node) => <circle key={node.address} cx={node.x} cy={node.y} r={node.r} fill={`url(#${markers}-shade)`}
+          {/* Services stay flat: a known exchange or router is not a wallet the groups weigh. */}
+          {placed.nodes.filter((node) => !holders.get(node.address)!.service).map((node) => <circle key={node.address} cx={node.x} cy={node.y} r={node.r} fill={`url(#${markers}-shade)`}
             data-dim={dimmed(node.cluster, node.address) ? "" : undefined} />)}
         </g>
         {/* Glass on the coloured marbles only: a window reflection up and to the left. The grey
@@ -425,19 +441,27 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
     {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true"
       data-series={hoveredHolder.cluster === null ? "none" : series.get(hoveredHolder.cluster) ?? "rest"}>
       <span className={styles.tipRank}>#{rank.get(hoveredHolder.address)}</span>
-      {names.get(hoveredHolder.address) ?? <span className={styles.mono}>{shortAddress(hoveredHolder.address)}</span>}
+      {hoveredHolder.service?.name ?? names.get(hoveredHolder.address) ?? <span className={styles.mono}>{shortAddress(hoveredHolder.address)}</span>}
+      {hoveredHolder.service ? <span className={styles.badge}>{SERVICE_LABELS[hoveredHolder.service.kind]}</span> : null}
       {hoveredHolder.address === dev ? <span className={styles.badge}>DEV</span> : null}
       <b>{bpsPercent(hoveredHolder.shareBps)}</b>
     </div> : null}
     <div ref={chips} className={styles.chips} aria-hidden="true">
       {labels.map((label) => <div key={label.anchor} className={styles.chip} data-series={label.series} data-x={label.x} data-y={label.y}
         data-below={label.below ? "" : undefined}
-        data-dim={selectedWallet !== null || (selectedCluster !== null && selectedCluster !== label.cluster) ? "" : undefined}>{label.share}</div>)}
+        data-dim={selectedWallet !== null || selectedMembers !== null || (selectedCluster !== null && selectedCluster !== label.cluster) ? "" : undefined}>{label.share}</div>)}
     </div>
     <div ref={shares} className={styles.bubbleShares} aria-hidden="true">
-      {placed.nodes.map((node) => <span key={node.address} className={styles.bubbleShare} hidden
-        data-x={node.x} data-y={node.y} data-r={node.r}
-        data-dim={dimmed(node.cluster, node.address) ? "" : undefined}>{bpsPercent(holders.get(node.address)!.shareBps)}</span>)}
+      {placed.nodes.map((node) => {
+        const holder = holders.get(node.address)!;
+        // A service names itself above its share, so a hollow disc never reads as a hole.
+        const name = holder.service ? (holder.service.name.length > 10 ? `${holder.service.name.slice(0, 9)}\u2026` : holder.service.name) : null;
+        return <span key={node.address} className={styles.bubbleShare} hidden
+          data-x={node.x} data-y={node.y} data-r={node.r} data-need={name ? Math.max(48, name.length * 7 + 12) : undefined}
+          data-dim={dimmed(node.cluster, node.address) ? "" : undefined}>
+          {name ? <span className={styles.bubbleName}>{name}</span> : null}{bpsPercent(holder.shareBps)}
+        </span>;
+      })}
     </div>
     {/* Fit comes first, so appearing once zoomed it does not move Zoom in and out. */}
     <div className={styles.zoom}>
@@ -455,11 +479,58 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
  * moved (this coin, SUI, a stable, another Blast coin) once its symbol and decimals are known.
  */
 function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): ReactNode {
-  const coin = link.coinType === links.coin ? units : links.coins.get(link.coinType) ?? null;
-  const amount = link.kind === "gas" || coin?.decimals == null ? null : atomsValue(link.amount, coin.decimals);
-  const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
-  const priced = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : null;
+  const { ticker, priced } = coinWords(link.kind === "gas" ? 0n : link.amount, link.coinType, units, links);
   return LINK_WORDS[link.kind](priced ?? ticker, priced);
+}
+
+/** What moved, in that coin: "2,000 $USDC" when its decimals are known, the ticker alone when not. */
+function coinWords(amount: bigint, coinType: string, units: LinkedUnits, links: CoinLinks): Readonly<{ ticker: ReactNode; priced: ReactNode }> {
+  const coin = coinType === links.coin ? units : links.coins.get(coinType) ?? null;
+  const value = coin?.decimals == null ? null : atomsValue(amount, coin.decimals);
+  const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
+  return { ticker, priced: value !== null && value > 0 && ticker ? <>{smallQty(value)}&nbsp;{ticker}</> : null };
+}
+
+/** An amount that may be a fraction of one coin (gas in SUI): two significant digits under 1, never a bare 0. */
+const smallQty = (value: number) => (value >= 1 ? shortQty(value) : value.toLocaleString("en-US", { maximumSignificantDigits: 2 }));
+
+/** One evidence row: a link, or both directions of an asset swap between the same two wallets. */
+type EvidenceRow = Readonly<{ key: string; links: readonly HolderLink[] }>;
+const latest = (row: EvidenceRow) => Math.max(...row.links.map((link) => link.last.timestampMs ?? -1));
+
+/** Newest first; an asset transfer counts as Strong only both ways, so its two directions read as one row. */
+function evidenceRows(links: readonly HolderLink[]): EvidenceRow[] {
+  const rows = new Map<string, HolderLink[]>();
+  for (const link of links) {
+    const key = link.kind === "asset_transfer" ? `asset:${[link.from, link.to].sort().join(":")}` : linkKey(link);
+    rows.set(key, [...(rows.get(key) ?? []), link]);
+  }
+  return [...rows].map(([key, group]) => ({ key, links: group })).sort((a, b) => latest(b) - latest(a));
+}
+
+function EvidenceItem({ row, units, links, names, dev, on }: Readonly<{
+  row: EvidenceRow; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null; on: boolean;
+}>) {
+  const [link] = row.links as [HolderLink, ...HolderLink[]];
+  const last = row.links.reduce((pick, each) => ((each.last.timestampMs ?? -1) > (pick.last.timestampMs ?? -1) ? each : pick), link);
+  const first = row.links.reduce((pick, each) => ((each.first.timestampMs ?? Infinity) < (pick.first.timestampMs ?? Infinity) ? each : pick), link);
+  const count = row.links.reduce((sum, each) => sum + each.count, 0);
+  const both = row.links.length > 1;
+  const moved = both ? row.links.flatMap((each) => {
+    const words = coinWords(each.amount, each.coinType, units, links);
+    const text = words.priced ?? words.ticker;
+    return text ? [{ key: `${each.from}:${each.coinType}`, text }] : [];
+  }) : [];
+  return <li data-on={on ? "" : undefined}>
+    <span>
+      <WalletName address={link.from} names={names} dev={dev} />
+      {both
+        ? <> and <WalletName address={link.to} names={names} dev={dev} /> sent each other {moved.length > 0 ? moved.map((each, index) => <span key={each.key}>{index > 0 ? " + " : null}{each.text}</span>) : "coins"}</>
+        : <> {linkWords(link, units, links)} <WalletName address={link.to} names={names} dev={dev} /></>}
+      {count > 1 && link.kind !== "funded" ? <span className={styles.count}> · {countWords(count, "time", "times")}</span> : null}
+    </span>
+    <Proof first={first.first} last={last.last} count={count} />
+  </li>;
 }
 
 /** Each kind's verb, with what moved when it is known. */
@@ -477,11 +548,10 @@ const LINK_WORDS: Record<HolderLink["kind"], (coins: ReactNode, priced: ReactNod
  * Where to check a link: the day it happened when the engine has the time, and the transaction when it
  * has the digest, else the checkpoint (a plain transfer has no digest yet), so every row can be checked.
  */
-function Proof({ link }: Readonly<{ link: HolderLink }>) {
-  const { last, first } = link;
+function Proof({ first, last, count }: Readonly<{ first: LinkProof; last: LinkProof; count: number }>) {
   const url = useExplorerUrl("tx", last.digest);
   const days = last.timestampMs === null ? null
-    : link.count > 1 && first.timestampMs !== null && localDay(first.timestampMs) !== localDay(last.timestampMs)
+    : count > 1 && first.timestampMs !== null && localDay(first.timestampMs) !== localDay(last.timestampMs)
       ? `${localDay(first.timestampMs)} – ${localDay(last.timestampMs)}` : localDay(last.timestampMs);
   return <span className={styles.proof}>
     {days ? <span>{days}</span> : null}
@@ -543,7 +613,9 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
   const holders = new Map(links.holders.map((holder) => [holder.address, holder]));
   const members = cluster.members.map((address) => holders.get(address)!);
   const inGroup = new Set(cluster.members);
-  const evidence = links.links.filter((each) => inGroup.has(each.from) || inGroup.has(each.to));
+  const evidence = evidenceRows(links.links.filter((each) => inGroup.has(each.from) || inGroup.has(each.to)));
+  const outside = links.inflows.filter((inflow) => inGroup.has(inflow.to));
+  const funded = members.filter((holder) => holder.funder !== null && (!holder.funder.isHolder || holders.get(holder.funder.address)?.service));
   const bought = units.decimals === null ? null : atomsValue(cluster.boughtMeme, units.decimals);
   const anchor = cluster.members[0]!;
   return <div className={styles.detail}>
@@ -567,15 +639,15 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
           <span className={styles.share}>{bpsPercent(holder.shareBps)}</span>
         </li>)}
       </ul>
-      : <ul className={styles.evidence} aria-label="Why they are possibly linked">
-        {evidence.map((each) => {
-          const key = linkKey(each);
-          return <li key={key} data-on={key === link ? "" : undefined}>
-            <span><WalletName address={each.from} names={names} dev={dev} /> {linkWords(each, units, links)} <WalletName address={each.to} names={names} dev={dev} />{each.count > 1 ? <span className={styles.count}> · {countWords(each.count, "time", "times")}</span> : null}</span>
-            <Proof link={each} />
-          </li>;
-        })}
-      </ul>}
+      : <>
+        <ul className={styles.evidence} aria-label="Why they are possibly linked">
+          {evidence.map((row) => <EvidenceItem key={row.key} row={row} units={units} links={links} names={names} dev={dev}
+            on={row.links.some((each) => linkKey(each) === link)} />)}
+        </ul>
+        {outside.length > 0 || funded.length > 0 ? <Inflows inflows={outside} units={units} links={links} names={names} dev={dev}>
+          {funded.map((holder) => <li key={holder.address}><FunderLine holder={holder} units={units} links={links} names={names} dev={dev} member /></li>)}
+        </Inflows> : null}
+      </>}
   </div>;
 }
 
@@ -593,18 +665,204 @@ function BackButton({ label, focus, onBack }: Readonly<{
   return <BoardAction surface="plain" ref={ref} className={styles.back} onClick={onBack}><PreviousIcon aria-hidden="true" />{label}</BoardAction>;
 }
 
+/** This coin reaching wallets from outside the map: who sent it, how much, when. */
+function Inflows({ inflows, units, links, names, dev, limit, children }: Readonly<{
+  inflows: readonly LinkInflow[]; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null;
+  limit?: number;
+  /** Rows before the transfers in (members' first funders). */
+  children?: ReactNode;
+}>) {
+  const shown = limit === undefined ? inflows : inflows.slice(0, limit);
+  return <section className={styles.part} aria-label="From outside">
+    <h4 className={styles.partHead}>From outside{shown.length < inflows.length ? ` · ${shown.length} largest of ${inflows.length}` : null}</h4>
+    <ul className={styles.evidence}>
+      {children}
+      {shown.map((inflow) => {
+        const { priced, ticker } = coinWords(inflow.amount, links.coin, units, links);
+        return <li key={`${inflow.from}:${inflow.to}`}>
+          <span>
+            {inflow.fromService ? <b className={styles.serviceName}>{inflow.fromService.name}</b> : <WalletName address={inflow.from} names={names} dev={dev} />}
+            {" sent "}{priced ?? ticker ?? "coins"} to <WalletName address={inflow.to} names={names} dev={dev} />
+            {inflow.count > 1 ? <span className={styles.count}> · {countWords(inflow.count, "time", "times")}</span> : null}
+          </span>
+          <Proof first={inflow.first} last={inflow.last} count={inflow.count} />
+        </li>;
+      })}
+    </ul>
+    {links.inflowsTruncated ? <p className={styles.note}>Only the coin’s 100 largest transfers in are listed.</p> : null}
+  </section>;
+}
+
+/** The sentence under a weaker tie's head: what ties them, around which wallet. */
+function relationSentence(group: MediumGroup, names: ReadonlyMap<string, string>, dev: string | null, moved: ReactNode): ReactNode {
+  const via = group.via === null ? null : <WalletName address={group.via} names={names} dev={dev} />;
+  const others = group.members.filter((member) => member !== group.via);
+  switch (group.relation) {
+    case "same_funder": return <>Each first got SUI from {via} within 3 days.</>;
+    case "received_from": return <>Each got coins from {via} within 3 days.</>;
+    case "sent_to": return <>Each sent coins to {via} within 3 days.</>;
+    case "pass_through": return <>Coins moved between them through {via}.</>;
+    case "one_way_transfer": return <>{via} sent {moved ?? "coins"} to {others.length === 1 ? <WalletName address={others[0]!} names={names} dev={dev} /> : "the others"}. Nothing came back.</>;
+    case "unvalued_transfer": return "One sent the other a coin with no set price.";
+    case "busy_holder": return <>{via} has ties to {countWords(others.length, "holder", "holders")}, too many to read as one owner.</>;
+  }
+}
+
+/** One transfer behind a weaker tie. */
+function LegItem({ leg, units, links, names, dev }: Readonly<{
+  leg: LinkLeg; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null;
+}>) {
+  const { priced, ticker } = coinWords(leg.amount, leg.coinType, units, links);
+  const at: LinkProof = { digest: leg.digest, checkpoint: leg.checkpoint, txSlot: leg.txSlot, timestampMs: leg.timestampMs };
+  return <li>
+    <span><WalletName address={leg.from} names={names} dev={dev} /> sent {priced ?? ticker ?? "coins"} to <WalletName address={leg.to} names={names} dev={dev} /></span>
+    <Proof first={at} last={at} count={1} />
+  </li>;
+}
+
+// A module constant: the React Compiler does not take bigint literals inside components.
+const NO_AMOUNT = 0n;
+
+/** Keys for a tie's transfers: two identical ones in a transaction get an occurrence count, so neither drops. */
+function legKeys(legs: readonly LinkLeg[]): readonly { leg: LinkLeg; key: string }[] {
+  const seen = new Map<string, number>();
+  return legs.map((leg) => {
+    const base = `${leg.checkpoint}:${leg.txSlot ?? leg.digest}:${leg.from}:${leg.to}:${leg.coinType}:${leg.amount}`;
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return { leg, key: nth === 0 ? base : `${base}#${nth}` };
+  });
+}
+
+/** One wallet in a weaker tie: its name, a Bundled tag and its share. */
+function TieMember({ member, holder, names, dev }: Readonly<{
+  member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
+}>) {
+  const bundled = holder !== undefined && holder.bundled;
+  const share = holder === undefined ? NO_AMOUNT : holder.shareBps;
+  return <li>
+    <WalletName address={member} names={names} dev={dev} copy />
+    <span className={styles.badgeSlot}>{bundled ? <span className={styles.badge}>Bundled</span> : null}</span>
+    <span className={styles.share}>{bpsPercent(share)}</span>
+  </li>;
+}
+
+/** A weaker tie: what ties them (never one owner), its wallets and the transfers behind it. */
+function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Readonly<{
+  links: CoinLinks; group: MediumGroup; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
+  focusBack: boolean; onBack: () => void;
+}>) {
+  const holders = new Map<string, LinkedHolder>();
+  for (const holder of links.holders) holders.set(holder.address, holder);
+  const moved = group.coinType === null ? null : coinWords(NO_AMOUNT, group.coinType, units, links).ticker;
+  return <div className={styles.detail}>
+    <BackButton label="Weaker ties" focus={focusBack} onBack={onBack} />
+    <div className={styles.detailHead}>
+      <span className={styles.rowName}>{countWords(group.members.length, "wallet", "wallets")}, possibly related</span>
+    </div>
+    <p className={styles.relation}>{relationSentence(group, names, dev, moved)}</p>
+    <dl className={styles.facts}>
+      <div><dt>Holds</dt><dd>{bpsPercent(group.shareBps)}</dd></div>
+    </dl>
+    <ul className={styles.members} aria-label="Wallets">
+      {group.members.map((member) => <TieMember key={member} member={member} holder={holders.get(member)} names={names} dev={dev} />)}
+    </ul>
+    {group.proofs.length > 0 ? <section className={styles.part} aria-label="Transfers">
+      <h4 className={styles.partHead}>{group.proofs.length >= 10 ? "Examples" : "Transfers"}</h4>
+      <ul className={styles.evidence}>
+        {legKeys(group.proofs).map(({ leg, key }) => <LegItem key={key} leg={leg} units={units} links={links} names={names} dev={dev} />)}
+      </ul>
+    </section> : null}
+  </div>;
+}
+
+const MEDIUM_SHOWN = 8;
+
+/** Weaker ties, the largest first: what ties them and the share they hold, eight then the rest on a press. */
+function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
+  links: CoinLinks;
+  /** Every tie shown (held above, so Back from a tie keeps the list as it was). */
+  all: boolean; onAll: () => void;
+  /** The tie just closed: its row takes focus again. */
+  returnTo: string | null;
+  onOpen: (group: MediumGroup) => void;
+}>) {
+  const groups = sortedMedium(links);
+  const shown = all ? groups : groups.slice(0, MEDIUM_SHOWN);
+  const head = possibleLine(links);
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (returnTo !== null) list.current?.querySelector<HTMLElement>(`[data-tie="${CSS.escape(returnTo)}"]`)?.focus({ preventScroll: true });
+  }, [returnTo]);
+  return <div className={styles.rows}>
+    {head ? <p className={styles.possible}>{head}</p> : null}
+    <div className={styles.tieHead} aria-hidden="true"><span>Tie</span><span>Holds</span></div>
+    <ol ref={list} className={styles.clusters} aria-label="Weaker ties">
+      {shown.map((group) => <li key={mediumKey(group)}>
+        <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
+          aria-label={`${RELATION_LABELS[group.relation]}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${bpsPercent(group.shareBps)}`}>
+          <span className={styles.rowName}>{RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
+          <span className={styles.figure}>{bpsPercent(group.shareBps)}</span>
+        </BoardAction>
+      </li>)}
+    </ol>
+    {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={onAll}>Show {groups.length - shown.length} more</BoardAction> : null}
+  </div>;
+}
+
+/** A wallet's first funder, when it came from outside the map (a holder funder is already a Strong link). */
+function FunderLine({ holder, units, links, names, dev, member = false }: Readonly<{
+  holder: LinkedHolder; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null;
+  /** In a group's list: names the member it funded. */
+  member?: boolean;
+}>) {
+  const funder = holder.funder;
+  const url = useExplorerUrl("tx", funder?.digest ?? null);
+  // A holder funder that is a wallet is already a Strong "first sent" link; a listed one (an exchange) is not.
+  const listed = funder?.service ?? (funder?.isHolder ? links.holders.find((each) => each.address === funder.address)?.service ?? null : null);
+  if (!funder || (funder.isHolder && !listed)) return null;
+  const { priced, ticker } = coinWords(funder.amount, funder.coinType, units, links);
+  const who = listed ? <b className={styles.serviceName}>{listed.name}</b> : <WalletName address={funder.address} names={names} dev={dev} />;
+  return <p className={styles.funder}>
+    <span>{member ? <>{who} first funded <WalletName address={holder.address} names={names} dev={dev} /></> : <>First funded by {who}</>}{priced || ticker ? <> · {priced ?? ticker}</> : null} · {localDay(funder.timestampMs)}</span>
+    {url ? <span className={styles.proof}><a href={url} target="_blank" rel="noreferrer">View transaction</a></span> : null}
+  </p>;
+}
+
+/** Where a wallet outside groups stands: a service left out by rule, its weaker ties (each opens), or no ties. */
+function WalletStatus({ links, holder, top, onOpenTie }: Readonly<{
+  links: CoinLinks; holder: LinkedHolder; top: number; onOpenTie: (group: MediumGroup) => void;
+}>) {
+  const service = serviceStatus(holder);
+  if (service) return <p className={styles.status}><LinkIcon aria-hidden="true" />{service}</p>;
+  const ties = sortedMedium(links).filter((group) => group.members.includes(holder.address));
+  if (ties.length === 0) {
+    return <p className={styles.status}><LinkIcon aria-hidden="true" />{links.balanceHistory === "none" ? "No transfer history to read" : `Not linked to another top-${top} holder`}</p>;
+  }
+  return <ul className={styles.ties} aria-label="Weaker ties">
+    {ties.map((group) => <li key={mediumKey(group)}>
+      <BoardAction surface="plain" className={styles.tieRow} onClick={() => onOpenTie(group)}>
+        <span className={styles.rowName}>Weaker tie · {RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
+        <span className={styles.figure}>{bpsPercent(group.shareBps)}</span>
+      </BoardAction>
+    </li>)}
+  </ul>;
+}
+
 /**
  * One unlinked wallet: who it is, how much it holds (the hero), that nothing links it, then its
  * wallet page for PnL, positions and trades. The name is plain here: Open wallet is the one way on.
  */
-function WalletDetail({ holder, rank, top, units, names, dev, grouped, focusBack, onBack }: Readonly<{
-  holder: LinkedHolder; rank: number; top: number; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
+function WalletDetail({ links, holder, rank, top, units, names, dev, grouped, focusBack, onBack, onOpenTie }: Readonly<{
+  links: CoinLinks; holder: LinkedHolder; rank: number; top: number; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
   /** Other groups are listed, so Back returns to them. */
   grouped: boolean;
   focusBack: boolean;
   onBack: () => void;
+  onOpenTie: (group: MediumGroup) => void;
 }>) {
-  const name = names.get(holder.address);
+  const inflows = links.inflows.filter((inflow) => inflow.to === holder.address);
+  const name = holder.service?.name ?? names.get(holder.address);
   const label = name ?? shortAddress(holder.address);
   const explorer = useWalletExplorer(holder.address);
   const amount = units.decimals === null ? null : atomsValue(holder.balance, units.decimals);
@@ -613,6 +871,7 @@ function WalletDetail({ holder, rank, top, units, names, dev, grouped, focusBack
     <div className={styles.walletHead}>
       <span className={styles.rank}>#{rank}</span>
       <span className={styles.walletTitle} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
+      {holder.service ? <span className={styles.badge}>{SERVICE_LABELS[holder.service.kind]}</span> : null}
       {holder.address === dev ? <span className={styles.badge}>DEV</span> : null}
       {holder.bundled ? <span className={styles.badge}>Bundled</span> : null}
       <span className={styles.walletTools}>
@@ -627,7 +886,9 @@ function WalletDetail({ holder, rank, top, units, names, dev, grouped, focusBack
       <p className={styles.heroFigure}>{bpsPercent(holder.shareBps)} <span className={styles.heroUnit}>of supply</span></p>
       {amount !== null && amount > 0 && units.symbol ? <p className={styles.heroSub}>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></p> : null}
     </div>
-    <p className={styles.status}><LinkIcon aria-hidden="true" />Not linked to another top-{top} holder</p>
+    <WalletStatus links={links} holder={holder} top={top} onOpenTie={onOpenTie} />
+    <FunderLine holder={holder} units={units} links={links} names={names} dev={dev} />
+    {inflows.length > 0 ? <Inflows inflows={inflows} units={units} links={links} names={names} dev={dev} limit={3} /> : null}
     <KitButtonLink className={styles.open} href={walletPagePath(holder.address)} size="md" variant="line">Open wallet</KitButtonLink>
   </div>;
 }
@@ -693,23 +954,28 @@ function useLinkedView(links: CoinLinks): Readonly<{ view: View; onBusy: (busy: 
 /** First read: the largest group's share in its band colour, then the total, then the read's age. */
 function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: number | null }>) {
   const top = largestCluster(links);
+  const history = historyLine(links);
+  const subline = top || links.mediumGroups.length > 0 ? [
+    links.clusters.length > 1 ? `${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : null,
+    unlinkedLine(links),
+  ].filter(Boolean).join(" · ") : "";
   return <div className={styles.head}>
     {top
       ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(links)}>{bpsPercent(top.shareBps)}</b> of supply</p>
       : <p className={styles.headline}>{linkedHeadline(links)}</p>}
-    {top ? <p className={styles.subline}>{[
-      links.clusters.length > 1 ? `${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : null,
-      unlinkedLine(links),
-    ].filter(Boolean).join(" · ")}</p> : null}
+    {subline ? <p className={styles.subline}>{subline}</p> : null}
+    {history ? <p className={styles.history}>{history}</p> : null}
     {updatedAt !== null ? <Updated at={updatedAt} /> : null}
   </div>;
 }
 
 /** Third read: the group list, or the open group or wallet. */
-function SidePanel({ links, series, units, names, dev, fresh, selection, openCluster, openWallet, returnTo, focusBack, onSelect, onBack }: Readonly<{
+function SidePanel({ links, series, units, names, dev, fresh, selection, openCluster, openMedium, openWallet, returnTo, returnTie, focusBack, listTab, onListTab, allTies, onAllTies, onSelect, onBack }: Readonly<{
   links: CoinLinks; series: ReadonlyMap<number, string>; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
   fresh: Fresh; selection: LinkedSelection;
-  openCluster: HolderCluster | null; openWallet: LinkedHolder | null; returnTo: string | null;
+  openCluster: HolderCluster | null; openMedium: MediumGroup | null; openWallet: LinkedHolder | null; returnTo: string | null;
+  listTab: ListTab; onListTab: (tab: ListTab) => void;
+  returnTie: string | null; allTies: boolean; onAllTies: () => void;
   /** The keyboard opened the detail: its Back takes focus. */
   focusBack: boolean;
   onSelect: (selection: LinkedSelection) => void; onBack: () => void;
@@ -719,20 +985,103 @@ function SidePanel({ links, series, units, names, dev, fresh, selection, openClu
       tab={selection.tab} link={selection.link} onBack={onBack}
       onTab={(tab) => onSelect({ ...selection, tab, link: undefined })} />;
   }
-  if (openWallet) {
-    return <WalletDetail holder={openWallet} rank={links.holders.indexOf(openWallet) + 1} top={links.holders.length} units={units}
-      names={names} dev={dev} grouped={links.clusters.length > 0} focusBack={focusBack} onBack={onBack} />;
+  const openTie = (group: MediumGroup) => onSelect({ kind: "medium", key: mediumKey(group) });
+  if (openMedium) {
+    return <MediumDetail links={links} group={openMedium} units={units} names={names} dev={dev} focusBack={focusBack} onBack={onBack} />;
   }
-  if (links.clusters.length === 0) {
+  if (openWallet) {
+    return <WalletDetail links={links} holder={openWallet} rank={links.holders.indexOf(openWallet) + 1} top={links.holders.length} units={units}
+      names={names} dev={dev} grouped={links.clusters.length > 0 || links.mediumGroups.length > 0} focusBack={focusBack} onBack={onBack} onOpenTie={openTie} />;
+  }
+  const weaker = sortedMedium(links).length;
+  if (links.clusters.length === 0 && weaker === 0) {
     return <EmptyState icon={<MapIcon />} title="Select a bubble to see the wallet">{NOTE(links)}</EmptyState>;
   }
-  return <ClusterRows links={links} series={series} fresh={fresh} returnTo={returnTo}
+  const groups = <ClusterRows links={links} series={series} fresh={fresh} returnTo={returnTo}
     onOpen={(cluster) => onSelect({ kind: "cluster", anchor: cluster.members[0]!, tab: "wallets" })} />;
+  if (weaker === 0) return groups;
+  const ties = <MediumRows links={links} all={allTies} onAll={onAllTies} returnTo={returnTie} onOpen={openTie} />;
+  // With no groups there is nothing to choose between: the ties under a plain heading.
+  if (links.clusters.length === 0) return <div className={styles.lists}><h4 className={styles.partHead}>Weaker ties · {weaker}</h4>{ties}</div>;
+  return <div className={styles.lists}>
+    <SegTabs size="sm" aria-label="Group lists" value={listTab} onValueChange={onListTab}
+      items={[{ value: "groups", label: `Groups · ${links.clusters.length}` }, { value: "weaker", label: `Weaker ties · ${weaker}` }]} />
+    {listTab === "weaker" ? ties : groups}
+  </div>;
 }
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
-const NOTE = (links: CoinLinks) =>
-  `Possibly one owner, not proof: coins sent between wallets, buys for another wallet and paid gas, among the top ${links.holders.length} holders.`;
+const NOTE = (links: CoinLinks, weaker = false) => links.balanceHistory === "none"
+  ? "This presale’s holders have no transfer history to read."
+  : weaker
+    ? `Possibly related, not proof. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
+    : `Possibly one owner, not proof. From transfers and gas payments among the top ${links.holders.length} holders.`;
+
+/** What the side has open, found again in each refresh, and which list and note it shows. */
+function opened(selection: LinkedSelection, shown: CoinLinks, placed: Placed, pickedList: ListTab | null) {
+  // Cluster ids are per answer, so an open group is held by one of its wallets.
+  const anchor = selection?.kind === "cluster" ? selection.anchor : null;
+  const address = selection?.kind === "wallet" ? selection.address : null;
+  // A weaker tie is held by its relation, wallet and members; a refresh that changes them closes it.
+  const openMedium = selection?.kind === "medium" ? sortedMedium(shown).find((group) => mediumKey(group) === selection.key) ?? null : null;
+  const listTab: ListTab = pickedList ?? (shown.clusters.length === 0 ? "weaker" : "groups");
+  const openCluster = anchor === null ? null : shown.clusters.find((cluster) => cluster.members.includes(anchor)) ?? null;
+  // A wallet that a refresh shrank to dust has no bubble any more: its detail closes with it.
+  const openWallet = address === null || !placed.nodes.some((node) => node.address === address) ? null
+    : shown.holders.find((holder) => holder.address === address) ?? null;
+  const nothingOpen = openCluster === null && openMedium === null && openWallet === null;
+  const empty = nothingOpen && shown.clusters.length === 0 && shown.mediumGroups.length === 0;
+  // The note follows what the side shows: a tie, or the ties list (a stale selection falls back to the list).
+  const weakerShown = openMedium !== null
+    || (nothingOpen && shown.mediumGroups.length > 0 && (shown.clusters.length === 0 || listTab === "weaker"));
+  return { anchor, openCluster, openMedium, openWallet, listTab, empty, weakerShown };
+}
+
+/** Scrolls the side into view only where it sits under the map (phones); beside it, the page stays put. */
+function revealSide(side: HTMLDivElement | null, mapColumn: HTMLDivElement | null) {
+  if (side === null) return;
+  const below = side.getBoundingClientRect().top >= (mapColumn?.getBoundingClientRect().bottom ?? Infinity) - 1;
+  if (below) side.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/** The side's selection and how it returns: the list tab and the row that takes focus back. */
+function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HTMLDivElement | null>, mapColumn: RefObject<HTMLDivElement | null>) {
+  const [selection, setSelection] = useState<LinkedSelection>(null);
+  const [pickedList, setListTab] = useState<ListTab | null>(null);
+  const [allTies, setAllTies] = useState(false);
+  const [returnTie, setReturnTie] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
+  const [focusBack, setFocusBack] = useState(false);
+  const open = opened(selection, shown, placed, pickedList);
+  const choose = (next: LinkedSelection) => {
+    // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
+    flushSync(() => {
+      setFocusBack(side.current?.contains(document.activeElement) ?? false);
+      setSelection(next);
+    });
+    if (next !== null) revealSide(side.current, mapColumn.current);
+  };
+  const back = () => {
+    setReturnTo(open.anchor);
+    // Back from a tie lands on the ties, at its row, wherever it was opened from.
+    const tie = selection?.kind === "medium" ? selection.key : null;
+    setReturnTie(tie);
+    if (tie !== null) {
+      setListTab("weaker");
+      // A tie opened from a wallet may sit past the first eight: show them all so its row can take focus.
+      if (sortedMedium(shown).findIndex((group) => mediumKey(group) === tie) >= MEDIUM_SHOWN) setAllTies(true);
+    }
+    setSelection(null);
+  };
+  const onListTab = (tab: ListTab) => {
+    // A tab switch is the reader's own move: the rows it mounts must not pull focus back to a closed detail.
+    setReturnTo(null);
+    setReturnTie(null);
+    setListTab(tab);
+  };
+  return { ...open, selection, onListTab, allTies, setAllTies, returnTo, returnTie, focusBack, choose, back };
+}
 
 /** The whole view: headline, map and groups. */
 export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null }: Readonly<{
@@ -744,47 +1093,25 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 }>) {
   const { view: { shown, fresh, placed }, onBusy } = useLinkedView(links);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
-  // Cluster ids are per answer, so an open group is held by one of its wallets and found again in each refresh.
-  const [selection, setSelection] = useState<LinkedSelection>(null);
-  const anchor = selection?.kind === "cluster" ? selection.anchor : null;
-  const address = selection?.kind === "wallet" ? selection.address : null;
-  const openCluster = anchor === null ? null : shown.clusters.find((cluster) => cluster.members.includes(anchor)) ?? null;
-  // A wallet that a refresh shrank to dust has no bubble any more: its detail closes with it.
-  const openWallet = address === null || !placed.nodes.some((node) => node.address === address) ? null
-    : shown.holders.find((holder) => holder.address === address) ?? null;
   const side = useRef<HTMLDivElement>(null);
   const mapColumn = useRef<HTMLDivElement>(null);
-  // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
-  const [focusBack, setFocusBack] = useState(false);
-  const choose = (next: LinkedSelection) => {
-    // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
-    flushSync(() => {
-      setFocusBack(side.current?.contains(document.activeElement) ?? false);
-      setSelection(next);
-    });
-    if (next === null) return;
-    // Only where the side sits under the map (phones); beside it, the page stays put.
-    const below = (side.current?.getBoundingClientRect().top ?? 0) >= (mapColumn.current?.getBoundingClientRect().bottom ?? Infinity) - 1;
-    if (below) side.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-  };
-  const empty = openCluster === null && openWallet === null && shown.clusters.length === 0;
-  const [returnTo, setReturnTo] = useState<string | null>(null);
-  const back = () => {
-    setReturnTo(anchor);
-    setSelection(null);
-  };
+  const { selection, openCluster, openMedium, openWallet, listTab, onListTab, allTies, setAllTies, returnTo, returnTie,
+    focusBack, choose, back, empty, weakerShown } = useLinkedSelection(shown, placed, side, mapColumn);
 
   return <div className={styles.frame}><div className={styles.view}>
     <Headline links={shown} updatedAt={updatedAt} />
     <div ref={mapColumn} className={styles.mapColumn}>
       <BubbleMap links={shown} placed={placed} series={series} names={names} dev={dev} fresh={fresh} onBusy={onBusy}
-        selectedCluster={openCluster?.id ?? null} selectedWallet={openWallet?.address ?? null} onSelect={choose} />
+        selectedCluster={openCluster?.id ?? null} selectedWallet={openWallet?.address ?? null}
+        selectedMembers={openMedium ? new Set(openMedium.members) : null} onSelect={choose} />
       {placed.dust > 0 ? <p className={styles.dust}>+{countWords(placed.dust, "wallet", "wallets")} under 0.01% not drawn</p> : null}
     </div>
     <div ref={side} className={styles.side} data-empty={empty ? "" : undefined}>
       <SidePanel links={shown} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}
-        openWallet={openWallet} returnTo={returnTo} focusBack={focusBack} onSelect={choose} onBack={back} />
-      {empty ? null : <p className={styles.note}>{NOTE(shown)}</p>}
+        openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={onListTab}
+        allTies={allTies} onAllTies={() => setAllTies(true)}
+        onSelect={choose} onBack={back} />
+      {empty ? null : <p className={styles.note}>{NOTE(shown, weakerShown)}</p>}
     </div>
   </div></div>;
 }

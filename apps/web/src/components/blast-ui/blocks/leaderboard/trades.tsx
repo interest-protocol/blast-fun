@@ -37,7 +37,15 @@ import { Seg } from "#web/components/blast-ui/kit/Seg";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { circulation, details, publicX } from "./feed";
-import { sales, money, compactPnl, nameOf, type Player } from "./scores";
+import {
+  sales,
+  money,
+  compactPnl,
+  nameOf,
+  isAccount,
+  ownerId,
+  type Owner,
+} from "./scores";
 import { Face } from "./Face";
 import { TradeCard } from "./TradeCard";
 import type {
@@ -45,50 +53,101 @@ import type {
   SmartMoneyPage,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 
+// An account shows the counts its two tabs list; a wallet its buys and sells.
+function volumeOf(p: Owner) {
+  const [up, down]: [number, number] = isAccount(p)
+    ? [p.wins, p.losses]
+    : [p.buys, p.sells];
+  const plural = (n: number, one: string, many: string) =>
+    n + " " + (n === 1 ? one : many);
+  const share = Math.round((10000 * up) / Math.max(1, up + down));
+  return isAccount(p)
+    ? {
+        up: plural(up, "win", "wins"),
+        total: plural(up + down, "closed trade", "closed trades"),
+        down: plural(down, "loss", "losses"),
+        share,
+        parts: ["Wins", "Losses"] as const,
+      }
+    : {
+        up: plural(up, "buy", "buys"),
+        total: plural(up + down, "trade", "trades"),
+        down: plural(down, "sell", "sells"),
+        share,
+        parts: ["Buys", "Sells"] as const,
+      };
+}
+
+// An account is named by its profile alone: never an address or its copy.
+function OwnerName({ p, suiName }: { p: Owner; suiName?: string }) {
+  if (isAccount(p))
+    return (
+      <div className={styles.ownerName}>
+        <a
+          href={"/@" + encodeURIComponent(p.callsign)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {p.name}
+        </a>
+        {p.name !== "@" + p.callsign && (
+          <span title={"@" + p.callsign}>@{p.callsign}</span>
+        )}
+      </div>
+    );
+  return (
+    <>
+      <div className={styles.ownerName}>
+        {p.callsign && (
+          <a
+            href={"/@" + encodeURIComponent(p.callsign)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            @{p.callsign}
+          </a>
+        )}
+        {!p.callsign && suiName && <span title={suiName}>{suiName}</span>}
+        <strong title={p.wallet}>{shortAddress(p.wallet)}</strong>
+      </div>
+      <CopyControl
+        size="avatar"
+        aria-label="Copy wallet address"
+        value={p.wallet}
+      />
+    </>
+  );
+}
+
 function Trader({
   p,
   checkpoint,
   suiName,
 }: {
-  p: Player;
+  p: Owner;
   checkpoint: string;
   suiName?: string;
 }) {
   const [handle, link] = useState<string>();
+  const callsign = p.callsign;
+  // A board refresh replaces p; only a new callsign or checkpoint asks again.
   useEffect(() => {
     const ctrl = new AbortController();
 
-    publicX(p, ctrl.signal)
+    publicX({ callsign }, ctrl.signal)
       .then((x) => {
         if (!ctrl.signal.aborted) link(x);
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [p, checkpoint]);
-  const buys = Math.round((10000 * p.buys) / Math.max(1, p.buys + p.sells));
+  }, [callsign, checkpoint]);
+  const volume = volumeOf(p);
   return (
     <div className={styles.trader}>
       <div className={styles.owner}>
         {p.rank > 0 && <b className={styles.numRank}>#{p.rank}</b>}
         <Face callsign={p.callsign} avatarUrl={p.avatarUrl} />
-        <div className={styles.ownerName}>
-          {p.callsign && (
-            <a
-              href={"/@" + encodeURIComponent(p.callsign)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              @{p.callsign}
-            </a>
-          )}
-          {!p.callsign && suiName && <span title={suiName}>{suiName}</span>}
-          <strong title={p.wallet}>{shortAddress(p.wallet)}</strong>
-        </div>
-        <CopyControl
-          size="avatar"
-          aria-label="Copy wallet address"
-          value={p.wallet}
-        />
+        <OwnerName p={p} suiName={suiName} />
         {handle && (
           <a
             className={styles.x}
@@ -102,18 +161,14 @@ function Trader({
       </div>
       <div className={styles.volume}>
         <div>
-          <strong className={styles.gain}>
-            {p.buys} {p.buys === 1 ? "buy" : "buys"}
-          </strong>
-          <span className={styles.detailCount}>{p.buys + p.sells} trades</span>
-          <strong className={styles.loss}>
-            {p.sells} {p.sells === 1 ? "sell" : "sells"}
-          </strong>
+          <strong className={styles.gain}>{volume.up}</strong>
+          <span className={styles.detailCount}>{volume.total}</span>
+          <strong className={styles.loss}>{volume.down}</strong>
         </div>
         <SplitBar
           parts={[
-            [buys, "up", "Buys"],
-            [10000 - buys, "down", "Sells"],
+            [volume.share, "up", volume.parts[0]],
+            [10000 - volume.share, "down", volume.parts[1]],
           ]}
         />
       </div>
@@ -145,7 +200,7 @@ function TradeRow({
   t,
   checkpoint,
 }: {
-  p: Player;
+  p: Owner;
   t: Fill;
   checkpoint: string;
 }) {
@@ -344,33 +399,54 @@ function Placeholders({ count }: { count: number }) {
     </SkeletonRegion>
   );
 }
-// Hide profile attribution until the public history confirms it can still be shown.
+// Hide a wallet's profile attribution until its public history confirms it
+// can still be shown. An account is named by its own published identity.
 function traderIdentity(
-  p: Player,
+  p: Owner,
   suiName: string | undefined,
   page: SmartMoneyPage | undefined,
-) {
+): { p: Owner; suiName?: string } {
+  if (isAccount(p)) return { p, suiName: undefined };
   return page
     ? { p, suiName }
     : { p: { ...p, callsign: null, avatarUrl: null }, suiName: undefined };
 }
 
 type Kind = "wins" | "losses";
+/**
+ * Appends an older page without repeating a trade. A repeated cursor, or a page
+ * with nothing new (a cycle), ends the history rather than loading forever.
+ */
+function appendOlder(
+  page: Pick<SmartMoneyPage, "next" | "trades">,
+  next: Pick<SmartMoneyPage, "next" | "trades">,
+) {
+  const seen = new Set(page.trades.map((t) => t.position));
+  const fresh = next.trades.filter((t) => !seen.has(t.position));
+  return {
+    next: next.next === page.next || !fresh.length ? null : next.next,
+    trades: [...page.trades, ...fresh],
+  };
+}
+
 export function History({
   p,
   suiName,
   checkpoint,
+  initial,
   onWithdrawn,
 }: {
-  p: Player;
+  p: Owner;
   suiName?: string;
   checkpoint: string;
-  onWithdrawn?: (wallet: string) => void;
+  /** Pages already read, such as the account's first page of wins. */
+  initial?: Partial<Record<Kind, SmartMoneyPage>>;
+  onWithdrawn?: () => void;
 }) {
   const [filter, choose] = useState<Kind>("wins");
   const [data, set] = useState<Partial<Record<Kind, SmartMoneyPage>>>(() => ({
-    wins: recent(p, "wins"),
-    losses: recent(p, "losses"),
+    wins: initial?.wins ?? recent(p, "wins"),
+    losses: initial?.losses ?? recent(p, "losses"),
   }));
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
@@ -403,7 +479,7 @@ export function History({
       details(p, filter, ctrl.signal)
         .then((result) => {
           if (ctrl.signal.aborted) return;
-          if (!result.wallets.length) return onWithdrawn?.(p.wallet);
+          if (!result.wallets.length) return onWithdrawn?.();
           set((prev) => ({ ...prev, [filter]: result }));
         })
         .catch(() => {
@@ -423,7 +499,7 @@ export function History({
       if (!ctrl.signal.aborted) {
         if (!next.wallets.length) {
           set({});
-          onWithdrawn?.(p.wallet);
+          onWithdrawn?.();
           return;
         }
         const box = list.current;
@@ -441,7 +517,10 @@ export function History({
           };
         set((prev) => ({
           ...prev,
-          [filter]: { ...next, trades: [...page.trades, ...next.trades] },
+          [filter]: {
+            ...next,
+            ...appendOlder(page, next),
+          },
         }));
         setMore("ready");
       }
@@ -455,7 +534,7 @@ export function History({
       aria-label={"Trades by " + nameOf(trader.p, trader.suiName)}
     >
       <Trader
-        key={trader.p.callsign ?? p.wallet}
+        key={trader.p.callsign ?? ownerId(p)}
         {...trader}
         checkpoint={checkpoint}
       />

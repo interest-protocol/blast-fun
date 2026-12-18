@@ -1,5 +1,6 @@
 "use client";
 
+import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
@@ -197,9 +198,17 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
+    trailing={coinNameSlot(view, details)}
   >
     <CreatorByline page={page} />
   </CoinIdentityHeader>;
+}
+
+/** The name slot after the coin type, in the header on desktop and under the chart on phones. */
+function coinNameSlot({ identity }: View, details: LaunchPageDetails | null) {
+  // Names are keyed as Home keys the coin: a curve or graduated coin by its coin type (a presale by its id, on its own page).
+  if (!identity.coinType) return null;
+  return nameSlot({ key: identity.coinType, symbol: identity.symbol, coinType: identity.coinType, iconUrl: identity.iconUrl || details?.iconUrl || null });
 }
 
 /** The sell burn beside the ticker while sells still burn: until graduation. */
@@ -885,7 +894,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
@@ -1271,7 +1280,7 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): CheckSource | null {
+function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): { source: CheckSource | null; loading: boolean } {
   const live = useLiveCoin({
     coin: view.identity.coinType,
     pools: poolKey ? [poolKey] : [],
@@ -1291,14 +1300,14 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
-  return coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null;
+  const { coin, stats, isLoading } = useHomeCoin(view.identity.coinType, live.stats);
+  return { source: coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const source = useBondingCheckSource(view, page, poolKey, expected);
+  const { source } = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
   const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
   if (!coinType || !source) return null;
@@ -1306,13 +1315,12 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
-/** The Checks verdict beside Buy, from the card's own source: same reads, no request of its own. */
+/** The Checks verdict beside Buy, from the card's own source; it starts the card's linked-wallets read (`useCheckVerdict`). */
 function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const source = useBondingCheckSource(view, page, poolKey, expected);
-  // Drawn even before the coin is known (a null verdict is the dash), so Buy and Sell never move.
-  return <CheckVerdict verdict={useCheckVerdict(source, view.identity.coinType ?? "", expected)} />;
+  const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
+  return <CheckVerdict verdict={useCheckVerdict(source, loading, view.identity.coinType ?? "", expected)} />;
 }
 
 /** The Holders tab with its List/Map switch; the map reads only once chosen. */

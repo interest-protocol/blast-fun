@@ -10,7 +10,7 @@ import {
 } from "@blast/core/modules/social/contracts/promotions.ts";
 
 /**
- * The promoted-coin orders (`mission_control_promoted_coin`, migration 0185).
+ * The promoted-coin orders (`mission_control_promoted_coin`, migration 0219).
  * One row is one order, and its id is the gas pool's reservation id, so the
  * order names the transaction that pays for it before the money moves.
  *

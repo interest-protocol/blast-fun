@@ -16,6 +16,7 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
+import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -226,7 +227,13 @@ function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>)
   return <span className={cx("sale-meta")}>
     <SaleCreator creator={detail.creator} />
     <CoinTypeTag coinType={detail.presale.sale_token} />
+    {coinNameSlot(saleNameCoin(detail.presale))}
   </span>;
+}
+
+/** A presale's name is keyed by its presale id, the key its page reads, from the first day of the raise. */
+function saleNameCoin(sale: SocialPresaleDetail["presale"]) {
+  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url };
 }
 
 /** The "…" menu also holds the watchlist action on a compact phone header. */
@@ -367,6 +374,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
     <span className={coinStyles.addresses}>
       <SaleCreator creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
+      {coinNameSlot(saleNameCoin(sale))}
     </span>
     <CoinProjectLinks links={links}>
       {editable ? <>
@@ -1474,15 +1482,16 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
 /**
  * The Checks card's source on a graduated sale: the reads the sale's market already makes (Home's
  * row with its trader stats, the pool market, the pool's frame), so the card's figures add no
- * request. Its linked-wallets and New-to-Blast rows read only while they are in view.
+ * request. Its New-to-Blast row reads only while in view; the linked-wallets read starts once for the
+ * verdict beside Buy and polls while its row is in view.
  */
-function useSaleCheckSource(sale: Sale): CheckSource | null {
-  const { coin, market, stats } = useSaleMarketReads(sale);
-  return coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null;
+function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
+  const { coin, market, stats, query } = useSaleMarketReads(sale);
+  return { source: coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
-  const source = useSaleCheckSource(sale);
+  const { source } = useSaleCheckSource(sale);
   const { rowRef, read, open, onOpenChange } = useCheckLinks(sale.sale_token, null, creator);
   if (!source) return null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={sale.sale_token}
@@ -1490,7 +1499,8 @@ function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: st
 }
 
 function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
-  return <CheckVerdict verdict={useCheckVerdict(useSaleCheckSource(sale), sale.sale_token, null)} />;
+  const { source, loading } = useSaleCheckSource(sale);
+  return <CheckVerdict verdict={useCheckVerdict(source, loading, sale.sale_token, null)} />;
 }
 
 function TradingSale(props: TradingProps) {

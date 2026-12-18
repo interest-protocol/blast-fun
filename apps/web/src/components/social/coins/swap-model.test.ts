@@ -579,6 +579,15 @@ test("Home's ⚡ carries its amount into a curve Buy; a bad amount or a Sell car
   assert.equal(decodeTradeAction(encodeTradeAction({ side: "sell", coin, amount: "1" }))?.amount, undefined);
 });
 
+test("Home's ⚡ carries the wallet coin it pays with into a curve Buy, with the amount in that coin", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: "0xlaunch" };
+  const deep = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
+  assert.deepEqual(
+    curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount: "52.5", payKey: deep, slippageBps: 200 }))),
+    { launchId: "0xlaunch", coin, amount: "52.5", slippageBps: 200, payKey: deep },
+  );
+});
+
 test("Coin floors the minimum, uses quoted costs and drops stale or unavailable routes", () => {
   const pair = { inCoin: SUI, outCoin: USDC, walletFee: "reading", slippageBps: 100 } as const;
   const quote = quoteOf({
