@@ -10,7 +10,7 @@ import {
 
 const SOCIAL_APIS = ["/api/social", "/api/social/me", "/api/social/competitions", "/api/social/feed", "/api/social/crew/kai/follow"];
 // UI-02/03: `/p/<post id>` is a post permalink.
-const SOCIAL_PAGES = ["/crew", "/crew/kai", "/crew/nova_7", "/crew/kai/followers", SOCIAL_ENTRY, `${SOCIAL_ENTRY}/x`, "/notifications", "/create", "/claims", "/invites", "/competitions", "/competitions/sui-week", "/p/a-1200-0-0-0"];
+const SOCIAL_PAGES = ["/crew", "/crew/kai", "/crew/nova_7", "/crew/kai/followers", SOCIAL_ENTRY, `${SOCIAL_ENTRY}/x`, "/notifications", "/create", "/claims", "/invites", "/competitions", "/competitions/sui-week", "/p/a-1200-0-0-0", "/wallet/0x" + "ab".repeat(32)];
 /** A profile page's own path (OA-4: redirected to `/@<callsign>` while the feed is on). */
 const PROFILE_PAGES = ["/crew/kai", "/crew/nova_7", "/crew/kai/followers", "/crew/kai/following"];
 /** The canonical profile addresses (OA-4: rewritten to the profile page while the feed is on). */

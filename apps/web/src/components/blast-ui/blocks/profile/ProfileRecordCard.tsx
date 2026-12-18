@@ -122,8 +122,9 @@ function recordLabel(own: boolean, period?: Period) {
   return own && period ? "PnL · " + rangeName(period.range) : LABEL;
 }
 
-function scopeTip(own: boolean) {
-  const note = "Trades in Blast coins since Blast launched, across " + (own ? "all your" : "their") + " linked wallets. Gas isn’t counted.";
+function scopeTip(own: boolean, wallet: boolean) {
+  const where = wallet ? "in this wallet" : "across " + (own ? "all your" : "their") + " linked wallets";
+  const note = "Trades in Blast coins since Blast launched, " + where + ". Gas isn’t counted.";
   return <KitPopover>
     <KitPopoverTrigger className={styles.scope} render={<IconButton size="sm" hit aria-label="What this PnL counts"><InfoIcon /></IconButton>} />
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
@@ -209,7 +210,7 @@ function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
   };
 }
 
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry, worth }: Readonly<{
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry, worth, wallet = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: Period;
@@ -226,6 +227,8 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
    * for a visitor: what someone holds stays theirs, even when their PnL is public.
    */
   worth?: string | null;
+  /** One wallet's record, on its own page, rather than an account's across its linked wallets. */
+  wallet?: boolean;
 }>) {
   const canAct = own && !hidden;
   const claim = claimText(canAct ? claimable : null, subcent);
@@ -249,19 +252,19 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       claim={claimRow}
       label={recordLabel(own, period)}
       second={breakdown(record, Boolean(selected), own ? worth : undefined)}
-      {...recordFacts(record, { hidden, note, selected, own, owner: own ? ownerCallsign : undefined })}
+      {...recordFacts(record, { hidden, note, selected, own, wallet, owner: own ? ownerCallsign : undefined })}
     />
   );
 }
 
 /** What surrounds the figures: its colour, the left-out coins, why a range has none, and the per-coin results. */
-function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, own, owner }: Readonly<{
-  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; own: boolean; owner?: string;
+function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, own, wallet, owner }: Readonly<{
+  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; own: boolean; wallet: boolean; owner?: string;
 }>) {
   const quiet = hidden || record.waiting;
   return {
     // Drawn while loading too: the label row keeps its width when the figure arrives.
-    scope: scopeTip(own),
+    scope: scopeTip(own, wallet),
     note: hidden ? null : note,
     status: quiet ? null : unavailableStatus(record, selected),
     flag: quiet ? null : excludedFlag(record),

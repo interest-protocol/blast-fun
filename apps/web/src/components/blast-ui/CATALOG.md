@@ -2381,6 +2381,7 @@ The shared Profile identity, account menu and active section.
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
 | `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-wallet` | Wallet page: address byline, no account | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |
 | `profile-board-busy` | Restoring profile | both |
@@ -2426,6 +2427,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-owner-loading` | Your record while it loads | both |
 | `profile-pnl-public` | Public record | both |
+| `profile-pnl-wallet` | One wallet’s record, on its page | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
 | `profile-claim-only` | Known claim without trading results | both |

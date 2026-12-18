@@ -2,6 +2,7 @@ import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
 import { atomsToUsd, atomsToUsdExact, isFreshPrice, PORTFOLIO_COIN_TYPES, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 
@@ -30,7 +31,7 @@ type Row = {
   missing_curve: boolean; price_unavailable: boolean | null; launch_id: string | null; verified_team: boolean | null;
 };
 
-const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
+const HOLDING_COLUMNS = `w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
     b.coin_type, b.balance::text, coalesce(m.name,c.name) AS name, coalesce(m.symbol,c.symbol) AS symbol,
     coalesce(m.decimals,c.decimals)::int AS decimals, coalesce(m.icon_url,c.icon_url) AS icon_url, c.presale_id, c.launch_id,
     ${verifiedTeamSql("c.presale_id", "b.coin_type")} AS verified_team,
@@ -38,13 +39,31 @@ const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.tim
     c.asset_id IS NULL AND EXISTS (SELECT FROM chain_read_v1.pools curve WHERE curve.coin_type=b.coin_type AND curve.venue='blast_curve') AS missing_curve,
     EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = b.coin_type)
       OR (pr.coin_type IS NULL AND (b.coin_type = ANY($2::text[])
-        OR (c.pool_id IS NOT NULL AND c.quote_type = ANY($2::text[])))) AS price_unavailable
+        OR (c.pool_id IS NOT NULL AND c.quote_type = ANY($2::text[])))) AS price_unavailable`;
+
+const HOLDING_DETAILS = `LEFT JOIN LATERAL (SELECT * FROM chain_read_v1.coin_metadata WHERE coin_type = b.coin_type OFFSET 0) m ON TRUE
+    LEFT JOIN ${chainPriceOf("b.coin_type")} pr ON TRUE
+    LEFT JOIN LATERAL (SELECT * FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = b.coin_type LIMIT 1) c ON TRUE`;
+
+const WALLET_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
     LEFT JOIN chain_read_v1.wallet_sync s USING (owner)
     LEFT JOIN chain_read_v1.wallet_balances b USING (owner)
-    LEFT JOIN LATERAL (SELECT * FROM chain_read_v1.coin_metadata WHERE coin_type = b.coin_type OFFSET 0) m ON TRUE
-    LEFT JOIN ${chainPriceOf("b.coin_type")} pr ON TRUE
-    LEFT JOIN LATERAL (SELECT * FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = b.coin_type LIMIT 1) c ON TRUE`;
+    ${HOLDING_DETAILS}`;
+
+/**
+ * Any address's holdings of the coins the indexer counts holders for (`coin_balances`: every Blast
+ * sale and curve coin, every owner), with the market pipeline's watermark as the snapshot's
+ * checkpoint, read in the same statement as the balances that pipeline commits with it. An address
+ * nobody linked has no `wallet_balances` sync, so this is how a wallet page measures a basis.
+ */
+const CHAIN_HOLDINGS_SQL = `SELECT ${HOLDING_COLUMNS}
+    FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
+    CROSS JOIN (SELECT CASE WHEN market_checkpoint IS NULL THEN 'stale' ELSE 'ready' END AS status,
+      market_checkpoint AS checkpoint, market_timestamp_ms AS timestamp_ms FROM chain_read_v1.watermark) s
+    LEFT JOIN chain_read_v1.coin_balances b ON b.owner = w.owner AND b.balance > 0
+    ${HOLDING_DETAILS}`;
+assertChainReadThroughViews(CHAIN_HOLDINGS_SQL);
 
 const DISPLAY_QUOTE_TYPES = [...Object.values(PORTFOLIO_COIN_TYPES), CREATE_TEST_SUI_QUOTE_TYPE];
 
@@ -54,6 +73,13 @@ export async function readWalletHoldings(db: ReadableDatabase, wallets: readonly
   // The InitPlan keeps wallet-array estimates stable so prepared reads reuse the indexed plan.
   // Keep metadata lookups per held coin; flattening this view scans the whole coin catalog.
   const { rows } = await db.read<Row>(WALLET_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
+  return holdingsOf(rows);
+}
+
+/** `readWalletHoldings` for addresses no account linked: the indexer's holder balances (`CHAIN_HOLDINGS_SQL`). */
+export async function readChainHoldings(db: ReadableDatabase, wallets: readonly string[]): Promise<WalletHoldings> {
+  if (wallets.length === 0) return { holdings: [], sync: { status: "ready", checkpoint: null, as_of_ms: null } };
+  const { rows } = await db.read<Row>(CHAIN_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
   return holdingsOf(rows);
 }
 

@@ -248,13 +248,13 @@ function AccountCheck() {
   );
 }
 
-/** A private account: its actions never carry its name, so the page says so instead of showing nothing. */
-function PrivateNote() {
+/** A private account (or a wallet one keeps private): the page says so instead of showing nothing. */
+export function PrivateNote({ title = "This account is private", children = <>Their actions don&apos;t appear on Blast.</> }: Readonly<{ title?: string; children?: ReactNode }>) {
   return (
     <section className={clsx("k-card", styles.privateNote)}>
       <span className={styles.ico}><LockIcon /></span>
-      <b>This account is private</b>
-      <span>Their actions don&apos;t appear on Blast.</span>
+      <b>{title}</b>
+      <span>{children}</span>
     </section>
   );
 }
