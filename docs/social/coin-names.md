@@ -8,7 +8,7 @@ curve coin, a graduated coin. The coin's normal address keeps working.
 notice, and a revoked name is not refunded** (Jose, 2026-12-18). The docs site says so in a warning at the top of
 the page, and the sheet's Rules say it too. Abuse (sniping, impersonation,
 promotion we don't want) is handled by revoking, not by limiting who can buy. The public rules are
-on the docs site (`docs.blast.fun/launchpad/coin-names/`).
+on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
 
 ## Rules
 
