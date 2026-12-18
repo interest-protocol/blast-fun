@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, payingKinds, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -159,12 +159,16 @@ test("an account's wallets are the ones the primary names now, and only while th
   assert.deepEqual([...walletsOfHolders(rows, new Set(["maya"]), named, named).get("a:maya") ?? []], [a]);
 });
 
-test("a commitment counts as paying only for a claim that delivered tokens", () => {
-  const fill = (kind: string, coin_amount: string | null) => ({ kind, coin_amount }) as Parameters<typeof payingKinds>[0][number];
-  assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "0"), fill("trade_buy", "5")]), ["trade_buy", "presale_claim"]);
-  assert.deepEqual(payingKinds([fill("presale_commit", null), fill("presale_claim", "25")]), ["trade_buy", "presale_claim", "presale_commit"]);
-  // A refund-only claim acquired nothing, so its time never decides the naming check.
-  assert.deepEqual(payingFills([fill("presale_claim", "0"), fill("presale_claim", null), fill("trade_buy", "5"), fill("presale_claim", "25")]).map(f => f.coin_amount), ["5", "25"]);
+test("a commitment pays only for a claim of the same wallet and sale that delivered tokens", () => {
+  const fill = (kind: string, actor: string, coin_amount: string | null, presale_id = "0xsale") =>
+    ({ kind, actor, coin_amount, presale_id, asset_id: "0xsale" }) as Parameters<typeof payingFills>[0][number];
+  const fills = [
+    fill("presale_commit", "0xa", null), fill("presale_claim", "0xa", "0"), // A: fully refunded
+    fill("presale_commit", "0xb", null), fill("presale_claim", "0xb", "25"), // B: claimed tokens
+    fill("presale_commit", "0xb", null, "0xother"), // B's commitment to another sale, never claimed
+    fill("presale_claim", "0xc", null), fill("trade_buy", "0xc", "5"),
+  ];
+  assert.deepEqual(payingFills(fills).map((f) => `${f.kind}:${f.actor}:${f.presale_id}`), ["presale_commit:0xb:0xsale", "presale_claim:0xb:0xsale", "trade_buy:0xc:0xsale"]);
 });
 
 test("the first buy is the earliest buy or claim that delivered tokens", () => {

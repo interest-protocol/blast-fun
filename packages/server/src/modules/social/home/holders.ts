@@ -419,29 +419,29 @@ export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amoun
   return first;
 }
 
+type PayingFill = Pick<HolderFill, "kind" | "coin_amount" | "actor" | "presale_id" | "asset_id">;
+
 /** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
-function deliveredClaim(fill: Pick<HolderFill, "kind" | "coin_amount">) {
+function deliveredClaim(fill: PayingFill) {
   return fill.kind === "presale_claim" && fill.coin_amount !== null && /^[1-9][0-9]*$/.test(fill.coin_amount);
 }
 
-function claimedTokens(fills: readonly HolderFill[]) {
-  return fills.some(deliveredClaim);
-}
+/** A wallet's commitments to a sale and the claim they pay, keyed as the cost book keys them. */
+const saleWalletKey = (fill: PayingFill) => `${fill.presale_id ?? fill.asset_id}|${fill.actor}`;
 
-/** The rows that paid for what the holder holds: a refund-only claim, which acquired nothing, is none of them. */
-export function payingFills<F extends Pick<HolderFill, "kind" | "coin_amount">>(fills: readonly F[]): readonly F[] {
-  return fills.filter(fill => fill.kind !== "presale_claim" || deliveredClaim(fill));
-}
-
-/** The rows that paid for what the holder holds: commitments only when a claim delivered tokens. */
-export function payingKinds(fills: readonly HolderFill[]) {
-  return claimedTokens(fills) ? PAYING_KINDS : ACQUISITION_KINDS;
+/**
+ * The rows that paid for what the holder holds: its buys, its claims that delivered tokens, and the
+ * commitments of the same wallet and sale as such a claim. A refund-only claim, and a commitment it fully
+ * refunded, acquired nothing, so neither decides the naming or the free-buy check.
+ */
+export function payingFills<F extends PayingFill>(fills: readonly F[]): readonly F[] {
+  const claimed = new Set(fills.filter(deliveredClaim).map(saleWalletKey));
+  return fills.filter(fill => fill.kind === "trade_buy" || deliveredClaim(fill) || (fill.kind === "presale_commit" && claimed.has(saleWalletKey(fill))));
 }
 
 /** A buy, or a commitment that paid for a claim, stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
-function boughtForNothing(fills: readonly HolderFill[]) {
-  const paying = payingKinds(fills).filter(kind => kind !== "presale_claim");
-  return fills.some(fill => paying.includes(fill.kind) && exactDecimal(fill.usd_value)?.n === 0n);
+function boughtForNothing(paying: readonly HolderFill[]) {
+  return paying.some(fill => fill.kind !== "presale_claim" && exactDecimal(fill.usd_value)?.n === 0n);
 }
 
 /**
@@ -453,7 +453,7 @@ function boughtForNothing(fills: readonly HolderFill[]) {
 function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
   if (!context.buys) return {};
   if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
-    || boughtForNothing(fills) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, payingKinds(fills))) return UNKNOWN_BUYS;
+    || boughtForNothing(payingFills(fills)) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, PAYING_KINDS)) return UNKNOWN_BUYS;
   const bought = coinBoughtUsd(book, key);
   return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
 }
