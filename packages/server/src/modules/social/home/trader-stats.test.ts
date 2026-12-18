@@ -176,4 +176,6 @@ test("Top 10 says it leaves out listed service wallets only when it was read wit
   const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", launcher: null, dev_balance: null, dev_sold: false };
   assert.equal("top10_excludes_services" in traderStatsOf(row, "1000", null, 1), false);
   assert.equal(traderStatsOf({ ...row, services_excluded: true }, "1000", null, 1).top10_excludes_services, true);
+  // No figure, no claim about one.
+  assert.equal("top10_excludes_services" in traderStatsOf({ ...row, top10: null, services_excluded: true }, "1000", null, 1), false);
 });

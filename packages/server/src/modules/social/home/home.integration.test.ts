@@ -2332,20 +2332,20 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       .coins.find((coin) => coin.symbol === "SEVENTY");
     // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
     const seventyRow = await statsAt("limit=50");
-    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms }, "a curve's net is counted to the activity window's end");
+    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
       coin_balances: [{ coin_type: seventy, owner: W.anon, balance: "10000000000", updated_checkpoint: 45_000 }],
     });
     const sold = await statsAt("limit=49");
-    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
+    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms, top10_excludes_services: true }, "the launcher's own sell marks the dev sold");
     // Once blast-infra writes the curve's minutes with their buy side, its net is that pool's bought less sold USDC,
     // cut at the window's first minute: 7 bought and 2 sold five minutes ago, 4 sold two hours ago, and a stale slot.
     const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
     await admin.query(`INSERT INTO blast_infra_fixture.pool_activity_sides VALUES ($1,$2,'9000000','7000000'), ($1,$3,'4000000','0'), ($1,$4,'999000000','0')`,
       [`blast_curve:${hex("c700")}`, minuteOf(now - 5 * MINUTE), minuteOf(now - 2 * HOUR), minuteOf(now - DAY - 30 * MINUTE)]);
     const pooled = await statsAt("limit=48");
-    assert.deepEqual(pooled?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "1.00", net_as_of_ms: pooled?.activity.to_ms }, "a curve's day net from its pool's sides");
+    assert.deepEqual(pooled?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "1.00", net_as_of_ms: pooled?.activity.to_ms, top10_excludes_services: true }, "a curve's day net from its pool's sides");
     assert.equal((await statsAt("limit=48&window=1h"))?.trader_stats?.net_usd, "5.00", "the hour holds only the last minutes");
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");

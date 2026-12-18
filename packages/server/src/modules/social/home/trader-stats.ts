@@ -284,12 +284,14 @@ export function knownTraderStatsOf(health: HolderHealthRow | undefined, supply: 
 /** The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it was counted to. */
 export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number): HomeTraderStats {
   const top10 = health?.top10 ?? null;
+  const top10Bps = top10 === null ? null : shareBps(top10, supply);
   return {
-    top10_bps: top10 === null ? null : shareBps(top10, supply),
+    top10_bps: top10Bps,
     dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,
-    // Only once the list is read, so the label that states the rule is never shown before the rule applies.
-    ...(health?.services_excluded ? { top10_excludes_services: true as const } : {}),
+    // Only once the list is read and there is a figure, so the label that states the rule never shows before the
+    // rule applies or beside no figure.
+    ...(health?.services_excluded && top10Bps !== null ? { top10_excludes_services: true as const } : {}),
   };
 }
