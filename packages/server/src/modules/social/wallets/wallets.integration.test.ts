@@ -398,9 +398,11 @@ test("T-017-AC-2 (AC-016): a taken address is wallet_taken; a wrong, reused or e
       "INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', now())",
       [novaProven, NOVA.id],
     );
+    const signInWallet = signer(25).toSuiAddress();
+    await admin.query("INSERT INTO social_accounts (account_id, sui_address, callsign) VALUES ($1, $2, 'walletonly')", [uuid(0xd2), signInWallet]);
     const before = await proven(admin);
     const answers: unknown[] = [];
-    for (const [key, address] of [[24, signer(24).toSuiAddress()], [21, memberWallet], [22, embedded], [23, novaProven]] as const) {
+    for (const [key, address] of [[24, signer(24).toSuiAddress()], [21, memberWallet], [22, embedded], [23, novaProven], [25, signInWallet]] as const) {
       await resetLimits(admin);
       const asked = await routes.challenge.POST(...post("/api/social/me/wallets/challenge", KAI.did, { address }));
       const unproven = await json<SocialWalletChallenge>(asked.clone(), 201, "wallet-challenge-response");
@@ -415,7 +417,7 @@ test("T-017-AC-2 (AC-016): a taken address is wallet_taken; a wrong, reused or e
         "wallet_taken",
       );
     }
-    // The first address is in no wallet source; the other three answer exactly like it.
+    // The first address is in no wallet source; the others answer exactly like it.
     for (const answer of answers.slice(1)) assert.deepEqual(answer, answers[0]);
     assert.deepEqual(await proven(admin), before);
     await resetLimits(admin);
