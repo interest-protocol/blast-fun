@@ -2909,74 +2909,40 @@ test("a routed creation replaced past its quotes or for a routed request is reco
     ]);
   }));
 
-test("a draft step holds at most 16 open digests: a full history is checked, then refuses, and keeps 32 settled", { skip }, () =>
+test("a draft step records every replaced digest, however many may still land, and keeps 32 settled", { skip }, () =>
   withDatabase(async ({ admin, web, routes: make, png }) => {
     let status: "pending" | "failed" = "pending";
-    const routes = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => make({ ...distinctDigests, publicationStatus: async () => status, ...overrides });
+    const routes = make({ ...distinctDigests, publicationStatus: async () => status });
     const id = uuid(0x1b0);
-    const draft = await finishedDraft(routes(), png, id);
-    for (const step of ["publish_coin", "create_launch"] as const) {
-      await ok<LaunchPublishPlan>(await routes().publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
-        version: draft.version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}),
-      } }), testClient()));
-    }
+    const draft = await finishedDraft(routes, png, id);
+    const publish = async (version: number, step: "publish_coin" | "create_launch") => ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}),
+    } }), testClient()));
+    const lower = async (version: number, first_buy: number) => ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version, draft: named({ first_buy }) } }), testClient()));
+    await publish(draft.version, "publish_coin");
+    await publish(draft.version, "create_launch");
     const landed = await seedSuperseded(admin, { draftId: id, outcome: "landed", ageSeconds: 3 * 3_600 });
     const voids: string[] = [];
     for (let index = 0; index < 32; index++) voids.push(await seedSuperseded(admin, { draftId: id, outcome: "void", ageSeconds: 2 * 3_600 - index }));
-    const open: string[] = [];
-    for (let index = 0; index < 16; index++) open.push(await seedSuperseded(admin, { draftId: id, ageSeconds: 3_600 - index }));
+    for (let index = 0; index < 16; index++) await seedSuperseded(admin, { draftId: id, ageSeconds: 3_600 - index });
     const counts = async () => Object.fromEntries((await admin.query<{ outcome: string; count: number }>(
       "SELECT outcome, count(*)::int AS count FROM social_launch_superseded_plans WHERE draft_id = $1 GROUP BY outcome", [id])).rows.map((row) => [row.outcome, row.count]));
-    const creation = await storedDigest(admin, id, "create_launch");
-    const lower = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => routes(overrides).draft.PUT(request(KAI.did, path(id), { method: "PUT", json: {
-      version: draft.version, draft: named({ first_buy: 7 }),
-    } }), testClient());
 
-    // Full, with nothing to settle it: refused, and the draft keeps its plan and amount.
-    const refused = await refusal(await lower(), 400, "invalid_request");
-    assert.deepEqual([refused.field, refused.reason], ["first_buy", "replacement_limit"]);
-    const checked: string[] = [];
-    await refusal(await lower({ resolveSupersededPlan: async (row) => {
-      checked.push(row.digest);
-      return { status: "not_found" };
-    } }), 400, "invalid_request");
-    assert.deepEqual(checked, open, "the inline check reads the open rows, oldest first");
-    assert.equal(await storedDigest(admin, id, "create_launch"), creation);
-    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
+    // Both ways a pending plan goes, past sixteen: neither is refused.
+    const changed = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, `${path(id)}&${LAUNCH_RECOVERY_CAPABILITY}=1`, { method: "PUT", json: { version: draft.version, draft: named({ first_buy: 7 }) } }), testClient()));
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 17 });
+    assert.deepEqual(changed.recovery, { unresolved: 16 }, "the answer stays within its contract");
+    await publish(changed.version, "create_launch");
+    const { digest, plan } = (await admin.query<{ step: { digest: string; plan: LaunchPublishPlan } }>("SELECT publication #> '{steps,create_launch}' AS step FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0]!.step;
+    await withTransaction(web, (tx) => saveLaunchPublication(tx.forModule("social"), KAI.id, id, changed.version, KAI.wallet, "wallet", "create_launch", { digest: freshDigest(), plan }, { digest, reason: "route_expired" }, null));
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 18 });
 
-    // The publish path refuses the same way and hands back the bytes the draft already holds.
-    const stored = (await admin.query<{ step: { plan: LaunchPublishPlan } }>("SELECT publication #> '{steps,create_launch}' AS step FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0]!.step;
-    await assert.rejects(withTransaction(web, (tx) => saveLaunchPublication(tx.forModule("social"), KAI.id, id, draft.version, KAI.wallet, "wallet", "create_launch",
-      { digest: freshDigest(), plan: stored.plan, routeExpiresAtMs: Date.now() }, { digest: creation!, reason: "route_expired" }, null)),
-    (error: { code?: string; extra?: Record<string, unknown> }) => {
-      assert.equal(error.code, "invalid_request");
-      assert.equal(error.extra?.reason, "replacement_limit");
-      assert.deepEqual(error.extra?.plan, stored.plan);
-      return true;
-    });
-    assert.equal(await storedDigest(admin, id, "create_launch"), creation);
-
-    // A fence that proves the oldest dead makes room: it is voided with one re-check, and the change goes through.
-    const saved = await ok<LaunchDraftResponse>(await lower({ resolveSupersededPlan: async (row) => (row.digest === open[0] ? { status: "dead" } : { status: "not_found" }) }));
-    assert.equal(saved.draft.first_buy, 7);
-    const oldest = (await admin.query("SELECT outcome, next_check_at > now() + interval '9 minutes' AS recheck FROM social_launch_superseded_plans WHERE digest = $1", [open[0]])).rows[0];
-    assert.deepEqual(oldest, { outcome: "void", recheck: true });
-    assert.equal((await history(admin, id)).find((row) => row.digest === creation)?.outcome, "open");
-    // Settled rows beyond 32 lose their oldest void; a landed row is never pruned.
-    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
-    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [voids[0]])).rowCount, 0);
-    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [landed])).rowCount, 1);
-
-    // A failed creation is replaced even at the cap: it is void and never counts.
-    await ok<LaunchPublishPlan>(await routes().publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
-      version: saved.version, step: "create_launch", creator: KAI.wallet, coin: CREATION_COIN,
-    } }), testClient()));
-    const doomed = await storedDigest(admin, id, "create_launch");
+    // A failed creation is void. Settled rows beyond 32 lose their oldest void; a landed row is never pruned.
     status = "failed";
-    await ok<LaunchDraftResponse>(await routes().draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: saved.version, draft: named({ first_buy: 3 }) } }), testClient()));
-    assert.equal((await history(admin, id)).find((row) => row.digest === doomed)?.outcome, "void");
-    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 16 });
-    assert.equal((await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [voids[1]])).rowCount, 0);
+    await lower(changed.version, 8);
+    assert.deepEqual(await counts(), { landed: 1, void: 32, open: 18 });
+    const exists = async (value: string) => (await admin.query("SELECT 1 FROM social_launch_superseded_plans WHERE digest = $1", [value])).rowCount;
+    assert.deepEqual([await exists(voids[0]!), await exists(landed)], [0, 1]);
   }));
 
 test("the backfill records only abandoned first steps whose coin was never recorded, once", { skip }, () =>
@@ -3407,6 +3373,64 @@ test("a revoked sponsored creation is never read again, and one its sponsor may 
     assert.deepEqual(chain.asked, []);
   }));
 
+test("the launch is found among forty replaced creations, wherever it sits, and looked for only once the ticket is gone", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const chain = fakeChain();
+    let ticket: "held" | "gone" | "unreadable" = "held";
+    const routes = make({
+      ...distinctDigests, readLandedPlan: chain.readLandedPlan, launchMemeType: async () => COIN,
+      ownedObjectRefs: async (ids) => {
+        if (ticket === "unreadable") throw new Error("node unavailable");
+        return ids.map((object_id) => (ticket === "gone" ? null : { object_id, version: "12", digest: DIGEST, owner: KAI.wallet }));
+      },
+    });
+    const crowded = async (tag: number) => {
+      const id = uuid(tag);
+      const { version } = await finishedDraft(routes, png, id);
+      await ok(await publishStep(routes, id, version, "publish_coin"));
+      // The first creation recorded the coin; each of these replaced one.
+      await admin.query("UPDATE social_launch_drafts SET coin_type = $2 WHERE draft_id = $1", [id, COIN]);
+      const digests: string[] = [];
+      for (let index = 0; index < 40; index++) digests.push(await seedSuperseded(admin, { draftId: id, ageSeconds: 4_000 - index }));
+      chain.asked.length = 0;
+      return { id, version, digests };
+    };
+    const statesOf = async (id: string) => [...new Set(Object.values(await outcomes(admin, id)))].sort();
+
+    type Press = (draft: Readonly<{ id: string; version: number; launchId: string }>) => Promise<unknown>;
+    const presses: Press[] = [
+      async ({ id, version }) => refusal(await publishStep(routes, id, version, "create_launch"), 409, "draft_published"),
+      async ({ id, version }) => ok(await changeFirstBuy(routes, id, version, 5)),
+      async ({ id, launchId }) => ok(await routes.published.POST(request(KAI.did, path(id, "/published"), { method: "POST", json: { launch_id: launchId } }), testClient())),
+    ];
+    for (const [index, press] of presses.entries()) {
+      for (const [turn, found] of (["gone", "unreadable"] as const).entries()) {
+        ticket = found;
+        const { id, version, digests } = await crowded(0x2e0 + index * 2 + turn);
+        const launchId = OBJECT(`e${index}${turn}`);
+        chain.land(digests[19]!, launchLanded(launchId));
+        await press({ id, version, launchId });
+        assert.equal((await draftState(admin, id)).launch, launchId);
+        assert.equal((await outcomes(admin, id))[digests[19]!], "adopted");
+        assert.deepEqual([...chain.asked].sort(), digests.slice(8).sort(), "newest first, and no further than the batch that held it");
+      }
+    }
+
+    // While the ticket is there nothing has landed, and no digest is read.
+    ticket = "held";
+    const waiting = await crowded(0x2f0);
+    const { version } = await ok<LaunchDraftResponse>(await changeFirstBuy(routes, waiting.id, waiting.version, 5));
+    await ok(await publishStep(routes, waiting.id, version, "create_launch"));
+    assert.deepEqual(chain.asked, []);
+    // Not knowing about the ticket is no verdict on a row: all are read, and all stay open.
+    ticket = "unreadable";
+    await changeFirstBuy(routes, waiting.id, version, 6);
+    assert.equal(chain.asked.length, 40);
+    chain.down.value = true;
+    await refusal(await publishStep(routes, waiting.id, version + 1, "create_launch"), 503, "service_unavailable");
+    assert.deepEqual(await statesOf(waiting.id), ["open"]);
+  }));
+
 test("a landed digest its draft cannot take is kept for an operator and logged, never attached", { skip }, () =>
   withDatabase(async ({ admin, web, routes: make, png }) => {
     const chain = fakeChain();
@@ -3697,15 +3721,6 @@ test("a refund unwinds its draft once, keeps a live worker publication open, and
     assert.equal((stale.draft as LaunchDraftResponse).publishing, false);
     const saved = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(raced), { method: "PUT", json: { version: 5, draft: named({ name: "Pop" }) } }), testClient()));
     await ok(await publishStep(routes, raced, saved.version, "publish_coin"));
-    // The worker's open row uses none of the retry's replacements: fifteen others leave room for one more, and no second.
-    for (let index = 0; index < 15; index++) await seedSuperseded(admin, { draftId: raced, step: "publish_coin", reason: "route_expired" });
-    const replace = async () => {
-      const step = (await admin.query("SELECT publication #> '{steps,publish_coin}' AS step FROM social_launch_drafts WHERE draft_id = $1", [raced])).rows[0].step as { digest: string; plan: LaunchPublishPlan };
-      return withTransaction(web, (tx) => saveLaunchPublication(tx.forModule("social"), KAI.id, raced, saved.version, KAI.wallet, "wallet", "publish_coin",
-        { digest: freshDigest(), plan: step.plan }, { digest: step.digest, reason: "route_expired" }, null));
-    };
-    await replace();
-    await assert.rejects(replace(), (error: { extra?: { reason?: string } }) => error.extra?.reason === "replacement_limit");
 
     // Refunded before the unwind existed: the sweep unwinds it, and no slot is guessed at.
     const stuck = uuid(0x271);

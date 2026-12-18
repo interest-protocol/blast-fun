@@ -59,8 +59,9 @@ sweep stored as `landed`. It must match the draft its row names: a digest two
 drafts share belongs to the draft that recorded it first.
 
 The backend's sweep checks these digests every minute at first, then less often
-for 30 days. A publish or first-buy save checks the draft's open creations
-itself (8 seconds at most), so a creator never signs a launch that already
+for 30 days. A publish or first-buy save checks for itself: while the coin's
+launch ticket still exists nothing has landed, and once it is gone, or cannot be
+read, the draft's open creations are read newest first (8 seconds at most), so a creator never signs a launch that already
 exists. `POST .../published` settles them with the launch it records.
 
 A refunded post-quantum publishing fee unwinds the draft in the transaction that
@@ -128,11 +129,6 @@ Refusals:
     an X account.
   - `plan_already_built`: a plan built without quotes can no longer be
     replaced; ask again without quotes to get it.
-  - `replacement_limit`: the draft step already holds 16 replaced plans
-    that may still land (`social_launch_superseded_plans`), and none could be
-    proven dead, so a pending plan is not replaced. On a publish it carries
-    `plan`, the plan the draft still holds; on a first-buy save it carries
-    `field: "first_buy"` and the draft keeps its creation plan.
   - `not_owned`, with `field: "coin"`: the creator no longer holds the ticket
     or the sealed treasury cap.
 - `insufficient_gas` / `insufficient_first_buy` for a routed leg add:

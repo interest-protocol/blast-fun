@@ -1,6 +1,5 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   LAUNCH_RECOVERED_LIMIT,
@@ -351,7 +350,7 @@ export async function changeLaunchFirstBuy(
     await recordSupersededPlan(social, {
       draftId, accountId, step: "create_launch", creator: row.publication.creator, fee: stepFee(row.publication, "create_launch"),
       reason: "first_buy_changed", plan: creation.plan, executed: { digest: creation.digest, transaction: creation.plan.steps[0].transaction },
-      open: spent.status === "pending", figures: creationFigures(row.body, creation, spent.firstBuy), refusal: { field: "first_buy" },
+      open: spent.status === "pending", figures: creationFigures(row.body, creation, spent.firstBuy),
     });
   }
   return row;
@@ -564,8 +563,7 @@ export async function saveLaunchPublication(social: ModuleTransaction<"social">,
 /**
  * The step a publish replaces, recorded before the draft drops it. Registration
  * is never recorded (it creates nothing a draft could lose), nor bytes the
- * replacement repeats exactly. A refusal at the cap hands back the plan the
- * draft still holds.
+ * replacement repeats exactly.
  */
 async function recordReplacedStep(social: ModuleTransaction<"social">, replaced: Readonly<{
   accountId: string; draftId: string; step: LaunchPublishStepKind; publication: LaunchPublication;
@@ -577,7 +575,6 @@ async function recordReplacedStep(social: ModuleTransaction<"social">, replaced:
     draftId: replaced.draftId, accountId: replaced.accountId, step, creator: publication.creator, fee: stepFee(publication, step), reason: replaced.reason,
     plan: current.plan, executed: { digest: current.digest, transaction: current.plan.steps[0].transaction },
     open: replaced.reason !== "failed", figures: step === "create_launch" ? creationFigures(replaced.body, current) : undefined,
-    refusal: { plan: current.plan },
   });
 }
 
@@ -635,8 +632,6 @@ export async function saveWorkerHandoff(social: ModuleTransaction<"social">, inp
  */
 const SUPERSEDED = "social_launch_superseded_plans";
 
-/** Open rows one draft step may hold before a pending plan can no longer be replaced. */
-export const SUPERSEDED_OPEN_LIMIT = 16;
 /** Settled rows one draft step keeps; the oldest void ones beyond it go. */
 export const SUPERSEDED_SETTLED_LIMIT = 32;
 
@@ -658,7 +653,7 @@ export type SupersededPlan = Readonly<{
   plan: LaunchPublishPlan;
   /** The superseded bytes themselves, for the fence; a payment's are not the plan's own step. */
   executed: Readonly<{ digest: string; transaction: string }>;
-  /** Whether the digest may still land. A void row never counts against the cap. */
+  /** Whether the digest may still land. */
   open: boolean;
   /**
    * A void row's one confirming re-check ten minutes on (default). Off for a
@@ -666,17 +661,8 @@ export type SupersededPlan = Readonly<{
    * definition, and a re-check would read it as a late landing.
    */
   recheck?: boolean;
-  /** Recorded even past `SUPERSEDED_OPEN_LIMIT`: a refund's unwind is never refused. */
-  uncapped?: boolean;
   figures?: Readonly<Record<string, string | number | boolean | null>>;
-  /** Extra fields for the `replacement_limit` refusal, so the caller can hand back what it already holds. */
-  refusal?: Readonly<Record<string, unknown>>;
 }>;
-
-// A refunded worker's bytes stay open only to be noticed if they land: they are
-// not the creator's replacement, and never use up a slot of their retry's.
-const OPEN_COUNT_SQL = `SELECT count(*)::int AS open FROM ${SUPERSEDED}
-  WHERE draft_id = $1 AND step = $2 AND outcome = 'open' AND reason <> 'refunded' AND digest <> $3`;
 
 /**
  * A landed row this code has judged (`markLanded`) carries `reviewed` in
@@ -707,20 +693,12 @@ const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND next_che
 
 /**
  * Records a digest the caller's write is about to drop, under the draft row
- * lock the caller holds. An open one beyond `SUPERSEDED_OPEN_LIMIT` refuses the
- * whole write with `invalid_request` `replacement_limit` (the transaction rolls
- * back, so the draft keeps its plan); a void one is always recorded. A digest
- * already recorded keeps its first row.
+ * lock the caller holds, however many of the step's are open already: the
+ * creator's change is never refused for it. A digest already recorded keeps its
+ * first row.
  */
 export async function recordSupersededPlan(social: ModuleTransaction<"social">, superseded: SupersededPlan): Promise<void> {
   const { draftId, accountId, step, plan, executed } = superseded;
-  if (superseded.open && !superseded.uncapped) {
-    const { rows } = await social.read<{ open: number }>(OPEN_COUNT_SQL, [draftId, step, executed.digest]);
-    if ((rows[0]?.open ?? 0) >= SUPERSEDED_OPEN_LIMIT) {
-      recordMetric("social.launch", { operation: "superseded", outcome: "replacement_limit" });
-      throw new SocialRouteError("invalid_request", { extra: { ...superseded.refusal, reason: "replacement_limit" } });
-    }
-  }
   const reservation = step === "payment" ? null : plan.steps[0]?.sponsorship?.reservation_id ?? null;
   await social.write(SUPERSEDED, RECORD_SQL, [
     executed.digest, draftId, accountId, step, superseded.creator, superseded.fee, superseded.reason, plan.version,
@@ -806,19 +784,15 @@ const toSupersededRow = (row: RawSupersededRow): SupersededPlanRow => ({
   transaction: row.transaction,
 });
 
-/** A draft step's open rows that count against the cap, oldest first: what the replacement cap's inline check tries to settle. */
-export async function readOpenSupersededPlans(db: ReadableDatabase, accountId: string, draftId: string, step: SupersededStep): Promise<SupersededPlanRow[]> {
-  const { rows } = await db.read<RawSupersededRow>(`SELECT ${SUPERSEDED_COLUMNS("s")} FROM ${SUPERSEDED} s
-    WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = $3 AND s.outcome = 'open' AND s.reason <> 'refunded'
-    ORDER BY s.superseded_at, s.digest LIMIT ${SUPERSEDED_OPEN_LIMIT}`, [draftId, accountId, step]);
-  return rows.map(toSupersededRow);
-}
-
-/** A draft's replaced creations that may be its launch: open ones, and landed ones nobody has judged yet (`UNREVIEWED_SQL`). */
+/**
+ * All of a draft's replaced creations that may be its launch, however many:
+ * landed ones nobody has judged yet (`UNREVIEWED_SQL`), then open ones, newest
+ * first. The caller reads them from the chain in batches.
+ */
 export async function readAdoptableCreations(db: ReadableDatabase, accountId: string, draftId: string): Promise<SupersededPlanRow[]> {
   const { rows } = await db.read<RawSupersededRow>(`SELECT ${SUPERSEDED_COLUMNS("s")} FROM ${SUPERSEDED} s
     WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = 'create_launch' AND (s.outcome = 'open' OR ${UNREVIEWED_SQL("s")})
-    ORDER BY (s.outcome = 'landed') DESC, s.superseded_at, s.digest LIMIT ${SUPERSEDED_OPEN_LIMIT}`, [draftId, accountId]);
+    ORDER BY (s.outcome = 'landed') DESC, s.superseded_at DESC, s.digest DESC`, [draftId, accountId]);
   return rows.map(toSupersededRow);
 }
 
@@ -1177,7 +1151,7 @@ export async function unwindRefundedPublication(social: ModuleTransaction<"socia
   if (!saved || !terms) throw new SocialRouteError("draft_incomplete");
   const { rowCount } = await social.write(TABLE, UNWIND_SQL, [draftId, accountId, JSON.stringify(before), saved.digest]);
   if (rowCount !== 1) throw new SocialRouteError("draft_conflict");
-  const base = { draftId, accountId, creator: publication.creator, reason: "refunded", plan: saved.plan, uncapped: true } as const;
+  const base = { draftId, accountId, creator: publication.creator, reason: "refunded", plan: saved.plan } as const;
   await recordSupersededPlan(social, {
     ...base, step: "payment", fee: "wallet", executed: before.payment, open: false, recheck: false,
     figures: { fee_mist: terms.fee_mist, refund_digest: refunded.refund?.digest ?? null },

@@ -147,11 +147,6 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         if (!client) throw new LaunchStepError("launch_node_unconfigured");
         return withNamedSuiErrors(readLandedPlan(client, row, signal));
       },
-      resolveSupersededPlan(row, signal) {
-        const client = createNode();
-        if (!client) throw new LaunchStepError("launch_node_unconfigured");
-        return withNamedSuiErrors(resolveSupersededPlan(client, row, signal));
-      },
       resolveCreatorX: creatorXLookup(config.launchCreatorXSocialDataKey, config.launchCreatorXLookupConcurrency),
       async canAssignCreatorX(signal) {
         const signer = config.creatorClaimSigner;
