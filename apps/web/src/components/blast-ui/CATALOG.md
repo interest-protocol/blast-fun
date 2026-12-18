@@ -61,6 +61,7 @@ Give the amount the actual space left beside its coin and keep the native input 
 | --- | --- | --- |
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
+| `shell-more-current` | More holds Vesting and Airdrop, current on a tool page | desktop |
 
 ### AudioMenu
 
@@ -929,6 +930,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 | `schedule-symbols` | Schedule states and amounts | both |
 | `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
+| `airdrop-icon` | Parachute with a crate | both |
 
 ## Layer 3: blocks
 
@@ -959,6 +961,48 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 | `agent-sign-success` | Successful | both |
 | `agent-sign-failure` | Failed on Sui | both |
 | `agent-sign-unknown` | Not shown yet | both |
+
+### AirdropProgress
+
+[blocks/airdrop/AirdropProgress.tsx](blocks/airdrop/AirdropProgress.tsx) · examples [blocks/airdrop/AirdropProgress.example.tsx](blocks/airdrop/AirdropProgress.example.tsx) · `/dev/ui#blocks/airdrop/AirdropProgress`
+
+A running or finished airdrop, read in order: how much has gone out of the total, then how many wallets are paid, then the transactions being approved, sent or needing attention.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-progress-running` | Progress: approving, sending, waiting | both |
+| `airdrop-progress-done` | Progress: every wallet paid | both |
+| `airdrop-progress-stuck` | Progress: one failed, one not confirmed | both |
+| `airdrop-progress-many` | Progress: 20 transactions, the rest behind All transactions | both |
+
+### AirdropSummary
+
+[blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
+
+What the airdrop costs, read in order: the total sent first, then how many wallets and the network gas, then (behind Details) transactions, wallet approvals and the Blast fee, which is none.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-summary-empty` | Summary before a coin or list | both |
+| `airdrop-summary-estimating` | Summary: gas being estimated | both |
+| `airdrop-summary-ready` | Summary: 1,240 wallets, approvals in an external wallet | both |
+| `airdrop-summary-short` | Summary: the wallet holds less than the total | both |
+| `airdrop-summary-long` | Summary: a long total and symbol | both |
+
+### WalletRows
+
+[blocks/airdrop/WalletRows.tsx](blocks/airdrop/WalletRows.tsx) · examples [blocks/airdrop/WalletRows.example.tsx](blocks/airdrop/WalletRows.example.tsx) · `/dev/ui#blocks/airdrop/WalletRows`
+
+The airdrop's wallets as rows of address and (with amounts per wallet) amount, 50 to a page.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `airdrop-wallet-rows-empty` | One empty row to paste into | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
+| `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
+| `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
+| `airdrop-wallet-rows-pages` | 1,240 wallets: pages of 50, three to fix | both |
 
 ### AllocationDonut
 

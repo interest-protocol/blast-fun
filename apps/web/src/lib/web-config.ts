@@ -42,6 +42,8 @@ export type WebConfig = Readonly<{
   /** `BLAST_DEV_SITE_PASSWORD`, set only on the Vercel dev environment. */
   devSitePassword: string | null;
   coinShareImageConcurrency: number;
+  /** `BLAST_AIRDROP_CONCURRENCY`: an airdrop's transactions in flight at once in the browser, 1 to 8 (default 4). */
+  airdropConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
   telegramEnabled: boolean;
@@ -109,6 +111,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     gate: gateConfig(environment, production),
     devSitePassword: optionalSecret(environment, "BLAST_DEV_SITE_PASSWORD"),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
+    airdropConcurrency: concurrencyFromEnvironment(environment, "BLAST_AIRDROP_CONCURRENCY", 4, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     telegramEnabled: environment.BLAST_TELEGRAM_ENABLED === "true",
     telegramOwner: accountId && did ? { accountId, did } : null,

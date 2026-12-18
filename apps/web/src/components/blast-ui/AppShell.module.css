@@ -252,9 +252,9 @@
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
-.navItem[aria-current="page"] { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.navItem[aria-current="page"] > svg { color: var(--pink); stroke-width: 2.2; }
-.rail .navItem[aria-current="page"] > svg { color: var(--ink); }
+.navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
+.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--pink); stroke-width: 2.2; }
+.rail .navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); }
 /* The rail's actions are the shared nav Button, drawn as the places' rows. */
 .rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--rd-l); --control-pad: calc((3rem - 1.125rem) / 2); --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
 /* The foot's tools are quieter than the places. */
@@ -286,10 +286,10 @@
 }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
-.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])),
-.shell:has([data-missing-page]) .navItem[aria-current="page"] { background: none; box-shadow: none; }
-.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) > svg,
-.shell:has([data-missing-page]) .navItem[aria-current="page"] > svg { color: inherit; stroke-width: inherit; }
+.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])),
+.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; box-shadow: none; }
+.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) > svg,
+.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
 .rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
@@ -398,9 +398,17 @@
 .menu.audioMenu { width: min(13rem, calc(100vw - 1rem)); }
 .audioMenu [role="menuitemcheckbox"][data-highlighted] { background: var(--chip); }
 .audioMenu svg { width: 1rem; height: 1rem; }
-/* The phone's Profile menu. */
-.tabMenu .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
-.tabMenu .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
+/* The rail's More menu (232px, 40px rows) and the phone's Profile menu: solid, with the item's icon in ink-2. */
+.menu.moreMenu { width: 14.5rem; padding: 0.25rem; }
+:is(.moreMenu, .tabMenu) .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
+.moreMenu .mitem { min-height: 2.5rem; border-radius: var(--rd-m); cursor: pointer; }
+:is(.moreMenu, .tabMenu) .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
+/* The page you are on reads as the rail's current row does: ink icon, heavier name. */
+.moreMenu .mitem[aria-current="page"] { font-weight: 600; }
+.moreMenu .mitem[aria-current="page"] > svg { color: var(--ink); stroke-width: 2.2; }
+@media (pointer: coarse) {
+  .moreMenu .mitem { min-height: max(44px, 2.75rem); }
+}
 
 .mitem {
   width: 100%;
@@ -723,7 +731,7 @@
 /* ---------- hover (fine pointers only) ---------- */
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-  .rail .navItem[aria-current="page"]:hover { background-color: var(--ink-tint-16); }
+  .rail .navItem:is([aria-current="page"], [data-current]):hover { background-color: var(--ink-tint-16); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   /* Hover lifts the pill a step and fades in a faint pink ring; it never darkens, so it does not read as pressed. */
   .rail .railLaunch:hover::before { background: var(--rail-action-bg-hover); }

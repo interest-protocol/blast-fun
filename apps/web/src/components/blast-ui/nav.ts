@@ -9,7 +9,11 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "airdrop" | "alerts" | "profile";
+
+/** The tools behind the rail's More and in the phone's Profile menu. */
+export const VESTING_PATH = "/vesting";
+export const AIRDROP_PATH = "/airdrop";
 
 export const ABANDONED_NAVIGATION_MS = 15_000;
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
@@ -41,7 +45,8 @@ export function profileCallsignOf(pathname: string): string | null {
 export function shellNavKeyFor(pathname: string | null, ownCallsign: string | null): ShellNavKey | null {
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
-  if (pathname === "/vesting" || pathname.startsWith("/vesting/")) return "vesting";
+  if (pathname === VESTING_PATH || pathname.startsWith(`${VESTING_PATH}/`)) return "vesting";
+  if (pathname === AIRDROP_PATH) return "airdrop";
   if (pathname === LAUNCH_PATH) return "launch";
   if (pathname === LEADERBOARD_PATH) return "leaderboard";
   // Coins belong to Home: V2 has no separate launch lists.
@@ -78,7 +83,8 @@ const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [NOTIFICATIONS_PATH, "Notifications"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],
-  ["/vesting", "Vesting"],
+  [VESTING_PATH, "Vesting"],
+  [AIRDROP_PATH, "Airdrop"],
   [SETTINGS_PATH, "Settings"],
 ]);
 

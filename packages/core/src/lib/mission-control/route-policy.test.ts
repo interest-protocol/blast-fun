@@ -146,6 +146,10 @@ test("vesting pages and reads work independently of the social surface", () => {
   }
 });
 
+test("the airdrop tool works independently of the social surface", () => {
+  assert.equal(decideMissionControlRoute("/airdrop", false, false), "allow");
+});
+
 test("the app API follows the social surface whose Home reads it, and answers a JSON 404 without it", () => {
   assert.equal(decideMissionControlRoute("/api/app/home", true, false), "not-found");
   assert.equal(decideMissionControlRoute("/api/app/home", false, true), "allow");
