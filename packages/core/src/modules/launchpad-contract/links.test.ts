@@ -120,3 +120,22 @@ test("slice 2 rows that name outsiders as holders, or bad coin types, are refuse
   (extra.coverage as Record<string, unknown>).surprise = 1;
   refuse(extra);
 });
+
+test("slice 2 edges: generic coins, a pair linked in two coins, sums past u64, nulls for absent keys", () => {
+  const body = sliceTwo();
+  const lp = `0x${"a".repeat(64)}::lp::LP<0x${"b".repeat(64)}::a::A, 0x${"c".repeat(64)}::b::B>`;
+  (body.medium_groups as Record<string, unknown>[])[0]!.coin_type = lp;
+  (body.coins as Record<string, unknown>)[lp] = { symbol: "X".repeat(40), decimals: 255 };
+  body.links.push({ ...body.links[1]!, coin_type: `0x${"0".repeat(63)}2::sui::SUI` } as Row);
+  body.links[1]!.amount = (1n << 70n).toString();
+  (body.inflows as Record<string, unknown>[])[0]!.amount = (1n << 70n).toString();
+  body.possible_wallets = null;
+  (body.coverage as Record<string, unknown>).history = null;
+  const links = parseCoinLinks(COIN, body);
+  assert.equal(links.mediumGroups[0]!.coinType, lp);
+  assert.deepEqual(links.coins.get(lp), { symbol: null, decimals: null }, "unusable metadata reads as unknown");
+  assert.equal(links.links.length, 3, "the same pair in this coin and in SUI is two rows");
+  assert.equal(links.links[1]!.amount, 1n << 70n);
+  assert.equal(links.possibleWallets, null);
+  assert.equal(links.history, null);
+});

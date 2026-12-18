@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { ContractViolation, contractObject, contractValue, listSchema, matchesSchema, parseAtomic, parseCount } from "./decimal.ts";
 import type { RoutedRead } from "./read.ts";
@@ -156,9 +156,21 @@ const addressSchema = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const BODY_KEYS = ["coin", "live_supply", "linked_share_bps", "linked_clusters", "holders", "clusters", "links", "coverage", "checkpoint", "timestamp_ms"];
 const LATER_BODY_KEYS = ["provenance", "possible_share_bps", "possible_wallets", "medium_groups", "inflows", "coins"];
 const INFLOW_CEILING = 50;
+/** A bound, not a contract: 200 holders can share more outside wallets than they number. */
+const MEDIUM_CEILING = 2_000;
 
+/** A slice 2 key the engine may send as null or leave out: both read as absent. */
+const absent = (value: unknown): value is null | undefined => value === null || value === undefined;
+
+/** A canonical coin type, generics included (an LP coin can move between holders). */
 function coinTypeOf(value: unknown, field: string): string {
-  if (typeof value !== "string" || !COIN_TYPE.test(value)) throw new ContractViolation(field, "must be a canonical coin type");
+  if (typeof value !== "string" || !COIN_TYPE_WITH_GENERICS.test(value)) throw new ContractViolation(field, "must be a canonical coin type");
+  return value;
+}
+
+/** An outside wallet: any address, `0x0` included (two holders can both send there). */
+function outsideAddress(value: unknown, field: string): string {
+  if (!matchesSchema(addressSchema, value)) throw new ContractViolation(field, "must be an address");
   return value;
 }
 
@@ -173,13 +185,14 @@ function digest(value: unknown, field: string): string | null {
 }
 
 function optionalTime(value: unknown, field: string): number | null {
-  return value === undefined || value === null ? null : parseCount(value, field);
+  return absent(value) ? null : parseCount(value, field);
 }
 
 function text(value: unknown, field: string, max: number): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "string" || value.length > max) throw new ContractViolation(field, `must be text of at most ${max} characters or null`);
-  return value;
+  if (absent(value)) return null;
+  if (typeof value !== "string") throw new ContractViolation(field, "must be text or null");
+  // Third-party coins name themselves: an over-long name is not shown, not a failed answer.
+  return value.length > max ? null : value;
 }
 
 function address(value: unknown, field: string): string {
@@ -193,22 +206,22 @@ function list(value: unknown, field: string, max?: number): unknown[] {
 }
 
 function proof(value: unknown, field: string): LinkProof {
-  const body = contractObject(value, field, ["digest", "checkpoint", "tx_slot"], ["timestamp_ms", "amount"]);
+  const body = contractObject(value, field, ["digest", "checkpoint"], ["tx_slot", "timestamp_ms", "amount"]);
   return {
     digest: digest(body.digest, `${field}.digest`),
     checkpoint: parseCount(body.checkpoint, `${field}.checkpoint`),
-    txSlot: body.tx_slot === null ? null : parseCount(body.tx_slot, `${field}.tx_slot`),
+    txSlot: absent(body.tx_slot) ? null : parseCount(body.tx_slot, `${field}.tx_slot`),
     timestampMs: optionalTime(body.timestamp_ms, `${field}.timestamp_ms`),
-    amount: body.amount === undefined || body.amount === null ? null : parseAtomic(body.amount, `${field}.amount`, 64),
+    amount: absent(body.amount) ? null : parseAtomic(body.amount, `${field}.amount`, 64),
   };
 }
 
 function funder(value: unknown, field: string): HolderFunder | null {
-  if (value === undefined || value === null) return null;
+  if (absent(value)) return null;
   const body = contractObject(value, field, ["address", "is_holder", "coin_type", "amount", "digest", "checkpoint"], ["timestamp_ms"]);
   if (typeof body.is_holder !== "boolean") throw new ContractViolation(`${field}.is_holder`, "must be a boolean");
   return {
-    address: address(body.address, `${field}.address`),
+    address: outsideAddress(body.address, `${field}.address`),
     isHolder: body.is_holder,
     coinType: coinTypeOf(body.coin_type, `${field}.coin_type`),
     amount: parseAtomic(body.amount, `${field}.amount`, 64),
@@ -219,32 +232,33 @@ function funder(value: unknown, field: string): HolderFunder | null {
 }
 
 function coins(value: unknown): ReadonlyMap<string, LinkCoin> {
-  if (value === undefined) return new Map();
+  if (absent(value)) return new Map();
   contractValue(z.record(z.string(), z.unknown()), value, "coins", "must be an object of coin types");
   return new Map(Object.entries(value as Record<string, unknown>).map(([type, meta]) => {
     const field = `coins[${type}]`;
     coinTypeOf(type, field);
     const body = contractObject(meta, field, ["symbol", "decimals"]);
-    const decimals = body.decimals === null ? null : parseCount(body.decimals, `${field}.decimals`);
-    if (decimals !== null && decimals > 30) throw new ContractViolation(`${field}.decimals`, "must be at most 30");
-    return [type, { symbol: text(body.symbol, `${field}.symbol`, 32), decimals }] as const;
+    const decimals = absent(body.decimals) ? null : parseCount(body.decimals, `${field}.decimals`);
+    // Beyond what any amount here can use: read as unknown, so the row falls back to its ticker.
+    return [type, { symbol: text(body.symbol, `${field}.symbol`, 32), decimals: decimals !== null && decimals <= 30 ? decimals : null }] as const;
   }));
 }
 
 /** Medium groups: an unknown kind or direction drops that group or member (fewer than two members drops the group). */
 function mediumGroups(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): MediumGroup[] {
-  if (value === undefined) return [];
-  return list(value, "medium_groups", HOLDER_CEILING).flatMap((raw, index): MediumGroup[] => {
+  if (absent(value)) return [];
+  return list(value, "medium_groups", MEDIUM_CEILING).flatMap((raw, index): MediumGroup[] => {
     const field = `medium_groups[${index}]`;
-    const row = contractObject(raw, field, ["id", "kind", "via", "via_label", "coin_type", "share_bps", "members"]);
+    const row = contractObject(raw, field, ["id", "kind", "coin_type", "share_bps", "members"], ["via", "via_label"]);
     if (typeof row.kind !== "string" || !/^[a-z_]{1,24}$/.test(row.kind)) throw new ContractViolation(`${field}.kind`, "must be a kind name");
     const members = list(row.members, `${field}.members`, HOLDER_CEILING).flatMap((member, at): MediumMember[] => {
       const where = `${field}.members[${at}]`;
       const leg = contractObject(member, where, ["address", "direction", "amount", "digest", "checkpoint"], ["timestamp_ms"]);
       if (typeof leg.direction !== "string" || !/^[a-z_]{1,24}$/.test(leg.direction)) throw new ContractViolation(`${where}.direction`, "must be a direction name");
+      // A direction added later may name a wallet this reader does not expect: drop it before checking.
+      if (!matchesSchema(z.enum(MEDIUM_DIRECTIONS), leg.direction)) return [];
       const holder = address(leg.address, `${where}.address`);
       if (!mapped.has(holder)) throw new ContractViolation(`${where}.address`, "must be a mapped holder");
-      if (!matchesSchema(z.enum(MEDIUM_DIRECTIONS), leg.direction)) return [];
       return [{
         address: holder,
         direction: leg.direction,
@@ -258,7 +272,7 @@ function mediumGroups(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>)
     return [{
       id: parseCount(row.id, `${field}.id`),
       kind: row.kind,
-      via: row.via === null ? null : address(row.via, `${field}.via`),
+      via: absent(row.via) ? null : outsideAddress(row.via, `${field}.via`),
       viaLabel: text(row.via_label, `${field}.via_label`, 64),
       coinType: coinTypeOf(row.coin_type, `${field}.coin_type`),
       shareBps: parseAtomic(row.share_bps, `${field}.share_bps`),
@@ -268,7 +282,7 @@ function mediumGroups(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>)
 }
 
 function inflows(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): LinkInflow[] {
-  if (value === undefined) return [];
+  if (absent(value)) return [];
   return list(value, "inflows", INFLOW_CEILING).map((raw, index): LinkInflow => {
     const field = `inflows[${index}]`;
     const row = contractObject(raw, field, ["to", "from", "amount", "share_bps", "count", "first", "last"]);
@@ -276,8 +290,9 @@ function inflows(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): Lin
     if (!mapped.has(to)) throw new ContractViolation(`${field}.to`, "must be a mapped holder");
     return {
       to,
-      from: address(row.from, `${field}.from`),
-      amount: parseAtomic(row.amount, `${field}.amount`, 64),
+      from: outsideAddress(row.from, `${field}.from`),
+      // A sum over `count` transfers: it can pass u64.
+      amount: parseAtomic(row.amount, `${field}.amount`),
       shareBps: parseAtomic(row.share_bps, `${field}.share_bps`),
       count: parseCount(row.count, `${field}.count`),
       first: proof(row.first, `${field}.first`),
@@ -360,15 +375,18 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     if (from === to || ends.some((end) => end?.cluster === null || end === undefined) || ends[0]?.cluster !== ends[1]?.cluster) {
       throw new ContractViolation(field, "joins two mapped holders of one cluster");
     }
-    const key = `${kind}:${from}:${to}`;
-    if (seen.has(key)) throw new ContractViolation(field, "must not repeat a kind between the same holders");
+    // One row per kind and coin between two holders: A sending B this coin and SUI is two rows.
+    const rowCoin = absent(row.coin_type) ? coinType : coinTypeOf(row.coin_type, `${field}.coin_type`);
+    const key = `${kind}:${rowCoin}:${from}:${to}`;
+    if (seen.has(key)) throw new ContractViolation(field, "must not repeat a kind and coin between the same holders");
     seen.add(key);
     return [{
       kind, from, to,
       count: parseCount(row.count, `${field}.count`),
-      coinType: row.coin_type === undefined ? coinType : coinTypeOf(row.coin_type, `${field}.coin_type`),
-      grade: row.grade === undefined ? "strong" : gradeName(row.grade, `${field}.grade`),
-      amount: parseAtomic(row.amount, `${field}.amount`, 64),
+      coinType: rowCoin,
+      grade: absent(row.grade) ? "strong" : gradeName(row.grade, `${field}.grade`),
+      // A sum over `count` transactions: it can pass u64.
+      amount: parseAtomic(row.amount, `${field}.amount`),
       first: proof(row.first, `${field}.first`),
       last: proof(row.last, `${field}.last`),
     }];
@@ -378,7 +396,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   const linked = clusters.reduce((sum, cluster) => sum + cluster.balance, 0n);
   if (linkedShareBps !== share(linked, liveSupply)) throw new ContractViolation("linked_share_bps", "is floor(clustered balance × 10000 ÷ live_supply)");
   const coverage = contractObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["history"]);
-  const history = coverage.history === undefined ? null : contractObject(coverage.history, "coverage.history", ["complete", "partial", "pending"]);
+  const history = absent(coverage.history) ? null : contractObject(coverage.history, "coverage.history", ["complete", "partial", "pending"]);
   if (parseCount(coverage.holders, "coverage.holders") !== holders.length) throw new ContractViolation("coverage.holders", "is the number of holders mapped");
   parseCount(coverage.changes_per_holder, "coverage.changes_per_holder");
   parseAtomic(coverage.dust_floor, "coverage.dust_floor", 64);
@@ -387,8 +405,8 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     coin: coinType,
     liveSupply,
     linkedShareBps,
-    possibleShareBps: answer.possible_share_bps === undefined ? null : parseAtomic(answer.possible_share_bps, "possible_share_bps"),
-    possibleWallets: answer.possible_wallets === undefined ? null : parseCount(answer.possible_wallets, "possible_wallets"),
+    possibleShareBps: absent(answer.possible_share_bps) ? null : parseAtomic(answer.possible_share_bps, "possible_share_bps"),
+    possibleWallets: absent(answer.possible_wallets) ? null : parseCount(answer.possible_wallets, "possible_wallets"),
     mediumGroups: mediumGroups(answer.medium_groups, mapped),
     inflows: inflows(answer.inflows, mapped),
     coins: coins(answer.coins),

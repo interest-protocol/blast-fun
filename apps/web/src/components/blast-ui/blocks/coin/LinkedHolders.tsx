@@ -39,7 +39,7 @@ function seriesByCluster(links: CoinLinks): ReadonlyMap<number, string> {
   return new Map(ranked.map((cluster, rank) => [cluster.id, rank < 4 ? String(rank + 1) : "rest"]));
 }
 
-const linkKey = (link: HolderLink) => `${link.kind}:${link.from}:${link.to}`;
+const linkKey = (link: HolderLink) => `${link.kind}:${link.coinType}:${link.from}:${link.to}`;
 
 // ---------------------------------------------------------------------------------------------
 // Layout: the circle pack seeds every position; linked wallets then settle on springs for a fixed
@@ -379,7 +379,7 @@ function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): Reac
   const ticker = coin?.symbol ? <span className="ticker">${coin.symbol}</span> : null;
   const coins = amount !== null && amount > 0 && ticker ? <>{shortQty(amount)}&nbsp;{ticker}</> : ticker;
   if (link.kind === "gas") return "paid gas for";
-  if (link.kind === "funded") return coins ? <>first funded with {coins}</> : "first funded";
+  if (link.kind === "funded") return coins ? <>first sent {coins} to</> : "first funded";
   if (link.kind === "sent_for") return coins ? <>bought or claimed {coins} for</> : "bought or claimed for";
   return coins ? <>sent {coins} to</> : "sent coins to";
 }
