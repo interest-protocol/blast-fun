@@ -68,11 +68,12 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, cha
 
 /**
  * The same read for the page header, which never starts it: undefined until the chart's read answers, null when the
- * history cannot prove a lifetime high.
+ * history cannot prove a lifetime high or the read failed.
  */
 export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
-  const { data } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  return data as string | null | undefined;
+  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
+  const known = data as string | null | undefined;
+  return isError ? known ?? null : known;
 }
 
 /**

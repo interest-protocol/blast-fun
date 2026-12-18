@@ -3,8 +3,7 @@ import { contextImproves } from "#web/components/launchpad/chart/chart-context.t
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
 import { currentChartSnapshot, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { CoinLoading, CoinScreenBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import { CoinLoading, CoinScreenBoundary, TradeLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
@@ -267,7 +266,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
     <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
       chart={<Suspense fallback={<CompactChartLoading controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
-      trade={trading ? <Suspense fallback={<SkeletonLine label="Loading trading" />}><GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} /></Suspense> : null}
+      trade={trading ? <Suspense fallback={<TradeLoading />}><GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} /></Suspense> : null}
       legacy={poolCoin.category === "Legacy"}
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
@@ -364,7 +363,7 @@ async function renderLaunchCoin(
   });
   // Only an unverified launch is guaranteed to have a wholly inert execution slot.
   // Show its reason immediately. No action may render outside the signer boundary.
-  const fallback = page.availability.kind === "unverified" ? slots.execution : <SkeletonLine label="Loading trading" />;
+  const fallback = page.availability.kind === "unverified" ? slots.execution : <TradeLoading />;
   const execution = <Suspense key={launchId} fallback={fallback}>
     <CoinTradeExecution page={page} availability={tradeAvailability} connection={connection}>{slots.execution}</CoinTradeExecution>
   </Suspense>;
