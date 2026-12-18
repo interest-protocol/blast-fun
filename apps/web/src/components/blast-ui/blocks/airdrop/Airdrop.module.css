@@ -1,0 +1,122 @@
+/* The Airdrop page: the form beside a sticky summary (stacked under 900px, with a dock holding the cost and Send), as Create vesting lays out. */
+.page { max-width: 66rem; margin: 0 auto; padding: 0 0 3.5rem; color: var(--ink); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
+.fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
+.section { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; border-radius: var(--rd-l); background: var(--card); }
+/* A CSV held over the wallets: the card lifts a tone, as a pressed row does. */
+.section[data-dragging] { background: var(--raised); }
+.section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
+.heading { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
+.number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--rd-s); background: var(--raised); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.label { display: grid; gap: 0.5rem; min-width: 0; color: var(--ink-2); font-size: 0.8125rem; font-weight: 550; }
+.coinSelect { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; min-height: 3.5rem; padding: 0.75rem; border-radius: var(--rd-m); background: var(--field); box-shadow: inset 0 0 0 1px var(--hair-2); text-align: left; font-size: 0.9375rem; font-weight: 600; }
+.coinSelect > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--muted); }
+.coinSelect > span { min-width: 0; }
+@media (hover: hover) and (pointer: fine) { .coinSelect:hover { background: var(--raised); } }
+.amount input { height: 3rem; font: 550 1.125rem var(--display); }
+.amount > span { flex-shrink: 0; max-width: 6rem; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; }
+
+.listFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.listFoot b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.listCount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+/* "3 to fix": amber, and a tap opens those rows. */
+.fixChip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; height: 1.5rem; padding: 0 0.5rem; border-radius: var(--rd-f); background: var(--warn-soft); color: var(--warn); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fixChip svg { width: 0.875rem; height: 0.875rem; }
+@media (pointer: coarse) { .fixChip { position: relative; } .fixChip::after { content: ""; position: absolute; inset: -0.75rem 0; } }
+
+/* Wallet rows: number, address, amount (amounts per wallet), remove; a row's note sits under it. */
+.rowTools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.rowSearch { flex: 1 1 12rem; min-width: 0; }
+.rowSearch > svg { flex: none; width: 1rem; height: 1rem; margin-inline-start: 0.75rem; color: var(--muted); }
+.rows { display: grid; gap: 0.5rem; min-width: 0; }
+.rowHead, .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 2.25rem; column-gap: 0.5rem; align-items: center; }
+.rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: 2rem minmax(0, 1fr) minmax(7rem, 9rem) 2.25rem; }
+.rowHead { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.rowHeadAmount { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 0.75rem; }
+.rowIndex { color: var(--faint); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.rowList { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.row { row-gap: 0.25rem; }
+.address { font: 500 0.8125rem/1.25rem var(--mono); }
+.rowAmount { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+/* A row to fix is amber like its note; red stays for what failed. */
+.row input[aria-invalid="true"] { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
+.rowNote { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 0.25rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.rowNote[data-kind="issue"] { color: var(--warn); }
+.rowNote svg { flex: none; width: 0.875rem; height: 0.875rem; transform: translateY(0.125rem); color: var(--warn); }
+.rowsMore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 0.75rem; font-size: 0.8125rem; font-weight: 600; }
+.pager span span { color: var(--muted); font-weight: 500; }
+.rowActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.undo { display: inline-flex; align-items: center; gap: 0.25rem; margin-inline-start: auto; color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 560px) {
+  .rowHead, .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
+  .rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 6.5rem 2.25rem; }
+  .rowIndex { display: none; }
+  .rowNote { grid-column: 1 / -1; }
+}
+
+/* Summary and progress: one card, sticky beside the form on desktop. */
+.summary { position: sticky; top: 5.3125rem; display: grid; gap: 1.5rem; min-width: 0; padding: 1rem; }
+.summaryBody { display: grid; gap: 0.5rem; min-width: 0; }
+.kicker { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
+.hero { margin: 0 0 0.5rem; font: 600 1.625rem/2rem var(--display); letter-spacing: -1px; overflow-wrap: anywhere; }
+.heroOf { color: var(--muted); font-size: 0.9375rem; font-weight: 500; letter-spacing: 0; }
+.short { display: flex; align-items: baseline; gap: 0.25rem; margin: -0.25rem 0 0.5rem; color: var(--warn); font-size: 0.8125rem; line-height: 1.25rem; }
+.short svg { flex: none; width: 0.875rem; height: 0.875rem; transform: translateY(0.125rem); }
+.facts { display: grid; gap: 0.5rem; margin: 0; }
+.facts > div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; line-height: 1.25rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.details { justify-self: start; color: var(--muted); font-size: 0.8125rem; font-weight: 550; }
+.action { display: grid; gap: 0.75rem; }
+/* What Send waits for: amber, and a tap goes to the field that needs it. */
+.reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 2.75rem; margin: 0; padding: 0; color: var(--ink); font-size: 0.8125rem; font-weight: 550; line-height: 1.25rem; text-align: left; }
+.reason svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--warn); }
+p.reason { min-height: 0; color: var(--muted); font-weight: 400; }
+.error { margin: 0; padding: 0.75rem; border-radius: var(--rd-m); background: var(--down-soft); color: var(--down); font-size: 0.8125rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+.secondary { justify-self: center; }
+
+.paid { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+.paid b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.batches { display: grid; gap: 0.25rem; margin: 0.5rem 0 0; padding: 0; list-style: none; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
+.batch { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 2.5rem; font-size: 0.8125rem; }
+.batchName { min-width: 0; font-weight: 600; }
+.batchName span { color: var(--muted); font-weight: 500; }
+.state { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); font-weight: 550; white-space: nowrap; }
+.state svg { width: 0.875rem; height: 0.875rem; }
+.state[data-phase="sent"] { color: var(--ink); }
+.state[data-phase="unconfirmed"] { color: var(--warn); }
+.state[data-phase="failed"] { color: var(--down); }
+.state a { display: inline-flex; color: inherit; }
+
+/* The phone and narrow-window dock: the total, the wallets and Send stay in reach while the list scrolls. */
+.dock { display: none; }
+
+@media (max-width: 1054px) { .layout { grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1rem; } }
+@media (max-width: 900px), (max-height: 850px) { .summary { position: static; } }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .summary .action { display: none; }
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--rd-l);
+    background: var(--card);
+  }
+  .dockTotal { grid-row: 1; grid-column: 1; min-width: 0; margin: 0; font: 600 1.0625rem/1.5rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dockMeta { grid-row: 2; grid-column: 1; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
+  .dock > :is(button, a) { grid-row: 1 / span 2; grid-column: 2; }
+  .dock > :is(.reason, .error) { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+  .dock { bottom: var(--shell-phone-nav-height, max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px)))); }
+}
+@media (pointer: coarse) { .batch { min-height: 44px; } }

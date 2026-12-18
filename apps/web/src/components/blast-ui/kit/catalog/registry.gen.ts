@@ -75,6 +75,9 @@ import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
 import blocksAgentAgentSignView from "#web/components/blast-ui/blocks/agent/AgentSignView.example.tsx";
+import blocksAirdropAirdropProgress from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.example.tsx";
+import blocksAirdropAirdropSummary from "#web/components/blast-ui/blocks/airdrop/AirdropSummary.example.tsx";
+import blocksAirdropWalletRows from "#web/components/blast-ui/blocks/airdrop/WalletRows.example.tsx";
 import blocksCoinAllocationDonut from "#web/components/blast-ui/blocks/coin/AllocationDonut.example.tsx";
 import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSummary.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
@@ -284,6 +287,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
   ...withSource(blocksAgentAgentSignView, { component: "AgentSignView", path: "src/components/blast-ui/blocks/agent/AgentSignView.tsx", layer: 3 }),
+  ...withSource(blocksAirdropAirdropProgress, { component: "AirdropProgress", path: "src/components/blast-ui/blocks/airdrop/AirdropProgress.tsx", layer: 3 }),
+  ...withSource(blocksAirdropAirdropSummary, { component: "AirdropSummary", path: "src/components/blast-ui/blocks/airdrop/AirdropSummary.tsx", layer: 3 }),
+  ...withSource(blocksAirdropWalletRows, { component: "WalletRows", path: "src/components/blast-ui/blocks/airdrop/WalletRows.tsx", layer: 3 }),
   ...withSource(blocksCoinAllocationDonut, { component: "AllocationDonut", path: "src/components/blast-ui/blocks/coin/AllocationDonut.tsx", layer: 3 }),
   ...withSource(blocksCoinBondSummary, { component: "BondSummary", path: "src/components/blast-ui/blocks/coin/BondSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),

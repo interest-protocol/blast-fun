@@ -731,7 +731,7 @@
 
 /* ---------- hover (fine pointers only) ---------- */
 @media (hover: hover) {
-  .navItem:not([aria-current="page"], [data-current]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .rail .navItem:is([aria-current="page"], [data-current]):hover { background-color: var(--ink-tint-16); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   /* Hover lifts the pill a step and fades in a faint pink ring; it never darkens, so it does not read as pressed. */
