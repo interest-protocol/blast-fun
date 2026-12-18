@@ -18,7 +18,7 @@ const examples: KitExample[] = [
   { id: "coin-signals-dev", title: "Dev buy, sell and both", frame: "both", render: () => <Sides name="Dev" /> },
   { id: "coin-signals-smart", title: "Smart Money buy, sell and both", frame: "both", render: () => <Sides name="Smart Money" /> },
   { id: "coin-signals-large", title: "Whale buy, sell and both", frame: "both", render: () => <Sides name="Whale" /> },
-  { id: "coin-signals-top", title: "One fill both Smart Money and Whale", frame: "both", render: () => <SignalGlyph name="Smart Money" side="buy" others={["Whale"]} /> },
+  { id: "coin-signals-top", title: "Smart Money buys and sells on a Whale candle", frame: "both", render: () => <SignalGlyph name="Smart Money" side="both" others={["Whale"]} /> },
   { id: "coin-signals-groups", title: "A candle with several groups", frame: "both", render: () => <SignalGlyph name="Smart Money" side="buy" others={["Whale", "Dev"]} /> },
 ];
 export default examples;
