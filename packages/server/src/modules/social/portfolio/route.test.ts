@@ -39,10 +39,14 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
     },
     database: unused,
   });
-  for (const [route, suffix] of [[routes.GET, ""], [routes.COINS, "/coins"]] as const) {
-    const request = new Request(`${origin}/api/social/me/portfolio${suffix}?wallet=${outsideAddress}`, {
+  for (const [route, suffix] of [[routes.GET, ""], [routes.COINS, "/coins"], [routes.POSITION, "/position"]] as const) {
+    const request = new Request(`${origin}/api/social/me/portfolio${suffix}?wallet=${outsideAddress}&coin=0x2::sui::SUI`, {
       headers: { Authorization: "Bearer test" },
     });
     assert.equal((await route(request, testClient())).status, 404);
+  }
+  for (const query of ["", "?coin=not-a-coin", "?coin=0x2::sui::SUI&coin=0x2::sui::SUI"]) {
+    const request = new Request(`${origin}/api/social/me/portfolio/position${query}`, { headers: { Authorization: "Bearer test" } });
+    assert.equal((await routes.POSITION(request, testClient())).status, 400, query);
   }
 });
