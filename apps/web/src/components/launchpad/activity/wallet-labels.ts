@@ -4,7 +4,7 @@ export type WalletLabel = "deployer" | IndexedTradeLabel;
 
 export const WALLET_LABELS = {
   deployer: { name: "Dev", detail: "This wallet launched the coin." },
-  whale: { name: "Whale", detail: "This trade met Blast’s large-trade threshold or the wallet held a large share of this coin when it traded." },
+  whale: { name: "Whale", detail: "This trade was $10K or more, or the wallet held 3% or more of this coin when it traded." },
   sniper: { name: "Sniper", detail: "This wallet bought on the curve in the first 60 seconds of public trading." },
 } as const;
 

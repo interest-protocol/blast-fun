@@ -289,6 +289,11 @@ test("a fill with both labels shares one label and one marker carrying both grou
   const labels = levelLabels(both, () => 10, 300);
   assert.equal(labels.length, 1);
   assert.equal(labels[0].both, true);
+  // Focusing either group keeps the shared line lit.
+  for (const focus of ["Whale", "Smart Money"]) {
+    const [shared] = levelLabels(both.map(level => ({ ...level, dim: level.group !== focus })), () => 10, 300);
+    assert.equal(shared.dim, false, focus);
+  }
   const marks = traderMarks(both, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, whale: true, bucket: 120000, fills: [
     { group: "Smart Money", side: "buy", timestampMs: 120001, trader: undefined },
