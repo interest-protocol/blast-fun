@@ -167,7 +167,7 @@ test("unknown kinds render nothing; the permalink page shows the one card with a
   assert.match(page, /<header class="phead" data-page-head=""><div><h1>Thesis<\/h1>/);
   assert.equal(page.match(/<article /g)?.length, 1);
   const failed = at(<PostPage postId="fixture" loaded={null} />);
-  assert.match(failed, /<div class="empty card" role="alert"><p class="title">This thesis couldn’t load<\/p>/);
+  assert.match(failed, /<div class="empty card"[^>]* role="alert"><p class="title">This thesis couldn’t load<\/p>/);
 });
 
 test("T-021: the author's own item without words offers Add thesis (collapsed to the one button); nobody else sees it", () => {
