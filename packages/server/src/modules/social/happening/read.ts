@@ -29,6 +29,7 @@ import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { PUBLIC_PRESALES, PUBLIC_ACTIVITY, pinnablePresaleSql } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
+import { HAS_WALLET_SERVICES_SQL } from "@blast/server/modules/social/home/sql.ts";
 import { saleMetadataJoinSql } from "@blast/server/modules/social/sales/store.ts";
 import { TEST_SUI_COIN_TYPES_SQL } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
@@ -70,9 +71,11 @@ type BoundsRow = {
   market_timestamp_ms: string | null;
   presale_checkpoint: string | null;
   presale_timestamp_ms: string | null;
+  has_wallet_services: boolean;
 };
 
-const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms
+const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
+  ${HAS_WALLET_SERVICES_SQL} AS has_wallet_services
 FROM chain_read_v1.watermark`;
 
 /**
@@ -309,7 +312,7 @@ function tapeEvent(row: TapeRow): HappeningTapeEvent {
 }
 
 /** The watermark's per-pipeline bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
-async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: number; presaleMs: number; marketCheckpoint: number; marketMs: number }> {
+async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: number; presaleMs: number; marketCheckpoint: number; marketMs: number; hasWalletServices: boolean }> {
   const row = (await db.read<BoundsRow>(BOUNDS_SQL)).rows[0];
   if (!row || row.presale_checkpoint === null || row.presale_timestamp_ms === null || row.market_checkpoint === null) {
     throw new SocialRouteError("service_unavailable");
@@ -319,6 +322,7 @@ async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: nu
     presaleMs: Number(row.presale_timestamp_ms),
     marketCheckpoint: Number(row.market_checkpoint),
     marketMs: Number(row.market_timestamp_ms ?? row.presale_timestamp_ms),
+    hasWalletServices: row.has_wallet_services,
   };
 }
 
@@ -400,7 +404,7 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
     settledAll([
       step("last_hour", () => db.read<{ wallets: number; usd: string; unpriced: number }>(LAST_HOUR_SQL, [clockMs, bounds.presaleCheckpoint])),
       step("tape", () => db.read<TapeRow>(TAPE_SQL, [clockMs, kinds, bounds.presaleCheckpoint, bounds.marketCheckpoint, HAPPENING_TAPE_MAX])),
-      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint)),
+      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint, bounds.hasWalletServices)),
       recentPresales === "2" ? step("active_curves", () => readActiveCurves(db, nowMs, Math.min(nowMs, bounds.marketMs), bounds.marketCheckpoint, kinds)) : null,
     ]),
     step("presales", presales),

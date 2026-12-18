@@ -10,7 +10,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -467,7 +467,7 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
   ),
   home_holders AS (
     SELECT b.coin_type,
-      CASE WHEN w.account_id IS NULL THEN 'w:' || b.owner ELSE 'a:' || w.account_id::text END AS who,
+      ${identitySql("w.account_id", "b.owner")} AS who,
       w.account_id::text AS account_id, min(b.owner) AS wallet, min(b.owner) = max(b.owner) AS single_wallet, sum(b.balance) AS balance
     FROM (SELECT t.coin_type, t.owner, t.balance FROM home_top t UNION SELECT h.coin_type, h.owner, h.balance FROM home_account_balances h) b
     LEFT JOIN (SELECT hn.address, hn.account_id FROM home_named hn UNION SELECT aw.address, aw.account_id FROM home_account_wallets aw) w ON w.address = b.owner

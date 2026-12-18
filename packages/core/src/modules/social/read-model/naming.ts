@@ -124,6 +124,16 @@ export function namedWalletsOfSql(addresses: string): string {
 }
 
 /**
+ * One identity per row, as text: the account that publicly names the wallet
+ * (`a:<account id>`), else the wallet itself (`w:<address>`). `account` is the
+ * expression a left join to a named set above yields, NULL when nothing names
+ * the wallet.
+ */
+export function identitySql(account: string, wallet: string): string {
+  return `CASE WHEN ${account} IS NULL THEN 'w:' || ${wallet} ELSE 'a:' || ${account}::text END`;
+}
+
+/**
  * True when the entry aliased `entry` is a person entry (named or not). A
  * trade under `SMALL_TRADE_USD` is dust, as the trades lists hide it; an
  * unpriced trade is not dust.

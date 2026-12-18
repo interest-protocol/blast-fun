@@ -14,10 +14,15 @@ import type { HomeBounds, SideRow } from "./sql.ts";
  * Blast's own wallets, burn addresses, routers and exchanges hold fees, burns and custody, not a trader's position.
  */
 export function holderBalanceSql(services: boolean): string {
-  return `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
-        AND cb.owner <> ('0x' || repeat('0', 64))
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)${services ? `
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = cb.owner)` : ""}`;
+  return `cb.balance > 0 AND ${positionWalletSql("cb.owner", "cb.owner = ANY($2::text[])", services)}`;
+}
+
+/** The wallet half of `holderBalanceSql`: `wallet` may hold a position. `leftOut` is the condition that the coins' own supply addresses hold it. */
+export function positionWalletSql(wallet: string, leftOut: string, services: boolean): string {
+  return `NOT (${leftOut})
+        AND ${wallet} <> ('0x' || repeat('0', 64))
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = ${wallet})${services ? `
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = ${wallet})` : ""}`;
 }
 
 /** The coin facts the holder health needs: what it is, and the addresses that hold its supply rather than a position. */

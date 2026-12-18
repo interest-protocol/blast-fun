@@ -392,7 +392,8 @@
               "type": "integer",
               "minimum": 0
             }
-          ]
+          ],
+          "description": "Holders, as `holders` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $50. Buys under $0.01 are left out; every sell counts. Null for SUI."
         },
         "holders": {
           "oneOf": [
@@ -403,7 +404,8 @@
               "type": "integer",
               "minimum": 0
             }
-          ]
+          ],
+          "description": "Holders with at least $50 of the coin at `price_usd`: a publicly named account's wallets together, any other wallet on its own. Null for SUI."
         },
         "verified_team": {
           "type": "boolean",
