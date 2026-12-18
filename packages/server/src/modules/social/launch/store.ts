@@ -668,11 +668,14 @@ const PRUNE_SQL = `DELETE FROM ${SUPERSEDED} WHERE outcome = 'void' AND digest I
  * back, so the draft keeps its plan); a void one is always recorded. A digest
  * already recorded keeps its first row. Anything that is not a transaction
  * digest (base58, as the table checks) names nothing the chain could land, and
- * is skipped rather than failing the write that drops it.
+ * is skipped, and counted, rather than failing the write that drops it.
  */
 export async function recordSupersededPlan(social: ModuleTransaction<"social">, superseded: SupersededPlan): Promise<void> {
   const { draftId, accountId, step, plan, executed } = superseded;
-  if (!TRANSACTION_DIGEST.test(executed.digest)) return;
+  if (!TRANSACTION_DIGEST.test(executed.digest)) {
+    recordMetric("social.launch", { operation: "superseded", outcome: "invalid_digest" });
+    return;
+  }
   if (superseded.open) {
     const { rows } = await social.read<{ open: number }>(OPEN_COUNT_SQL, [draftId, step, executed.digest]);
     if ((rows[0]?.open ?? 0) >= SUPERSEDED_OPEN_LIMIT) {
@@ -681,10 +684,12 @@ export async function recordSupersededPlan(social: ModuleTransaction<"social">, 
     }
   }
   const reservation = step === "payment" ? null : plan.steps[0]?.sponsorship?.reservation_id ?? null;
+  // Bytes that do not parse have no fence: SQL NULL, never JSON `null`, which the table's check refuses.
+  const fence = storedFence(executed.transaction);
   await social.write(SUPERSEDED, RECORD_SQL, [
     executed.digest, draftId, accountId, step, superseded.creator, superseded.fee, superseded.reason, plan.version,
     plan.deployment_fingerprint ?? null, plan.launchpad_original_package_id, plan.core_original_package_id ?? null, reservation,
-    JSON.stringify(storedFence(executed.transaction)), superseded.figures ? JSON.stringify(superseded.figures) : null, superseded.open,
+    fence ? JSON.stringify(fence) : null, superseded.figures ? JSON.stringify(superseded.figures) : null, superseded.open,
   ]);
   if (!superseded.open) await pruneSupersededPlans(social, draftId, step);
 }
@@ -781,7 +786,7 @@ export const SUPERSEDED_BACKOFF: readonly (readonly [ageBelowMs: number, waitMs:
   [DAY_MS, 10 * MINUTE_MS],
   [30 * DAY_MS, 6 * HOUR_MS],
 ];
-/** One confirming re-check of a row voided by a fence proof. */
+/** One confirming re-check of a row voided by a fence proof, and the retry of a last check whose read fails. */
 export const SUPERSEDED_RECHECK_MS = 10 * MINUTE_MS;
 
 /** The wait before an open row of this age is read again, or null once it is past the schedule. */
@@ -789,8 +794,10 @@ export function supersededBackoffMs(ageMs: number): number | null {
   return SUPERSEDED_BACKOFF.find(([below]) => ageMs < below)?.[1] ?? null;
 }
 
-const BACKOFF_SQL = `CASE ${SUPERSEDED_BACKOFF.map(([below, wait]) =>
-  `WHEN s.superseded_at > now() - interval '${below} milliseconds' THEN now() + interval '${wait} milliseconds'`).join(" ")} END`;
+const BACKOFF_SQL = SUPERSEDED_BACKOFF.map(([below, wait]) =>
+  `WHEN s.superseded_at > now() - interval '${below} milliseconds' THEN now() + interval '${wait} milliseconds'`).join(" ");
+/** The age past which an open row's successful read is its last. */
+const SUPERSEDED_SCHEDULE_MS = SUPERSEDED_BACKOFF.at(-1)![0];
 
 export const SUPERSEDED_CLAIM_LIMIT = 20;
 
@@ -798,11 +805,14 @@ export const SUPERSEDED_CLAIM_LIMIT = 20;
  * Claims up to `SUPERSEDED_CLAIM_LIMIT` due rows for one sweeper and pushes
  * each one's next check in the same statement, so a concurrent sweeper skips
  * the locked rows and, once this commits, finds them not due. An open row
- * moves along the backoff schedule; a void row's one re-check is spent.
+ * moves along the backoff schedule. A row on its last check (void, or open past
+ * the schedule) is due again in `SUPERSEDED_RECHECK_MS`, so a read that fails is
+ * retried; `settleSupersededPlan` clears it once a read succeeds.
  */
 export async function claimSupersededPlans(social: ModuleTransaction<"social">): Promise<SupersededPlanRow[]> {
   const { rows } = await social.write<RawSupersededRow>(SUPERSEDED, `UPDATE ${SUPERSEDED} s
-    SET next_check_at = CASE WHEN s.outcome = 'open' THEN ${BACKOFF_SQL} END
+    SET next_check_at = CASE WHEN s.outcome = 'void' THEN now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds'
+      ${BACKOFF_SQL} ELSE now() + interval '${SUPERSEDED_RECHECK_MS} milliseconds' END
     WHERE s.digest IN (
       SELECT digest FROM ${SUPERSEDED} WHERE next_check_at < now()
       ORDER BY next_check_at LIMIT ${SUPERSEDED_CLAIM_LIMIT} FOR UPDATE SKIP LOCKED
@@ -813,11 +823,13 @@ export async function claimSupersededPlans(social: ModuleTransaction<"social">):
 
 /**
  * Voids open `create_launch` rows whose draft is already published: its ticket
- * is spent, so none of them can launch again. Answers how many it voided.
+ * is spent, so none of them can launch again. One of them may be the creation
+ * that did land (recorded through `/published`), so each is due one re-check at
+ * once, where landed wins over void. Answers how many it voided.
  */
 export async function voidPublishedCreations(social: ModuleTransaction<"social">): Promise<number> {
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} s
-    SET outcome = 'void', settled_at = clock_timestamp(), checked_at = clock_timestamp(), next_check_at = NULL
+    SET outcome = 'void', settled_at = clock_timestamp(), next_check_at = clock_timestamp()
     WHERE s.digest IN (
       SELECT o.digest FROM ${SUPERSEDED} o JOIN ${TABLE} d ON d.draft_id = o.draft_id AND d.account_id = o.account_id
       WHERE o.outcome = 'open' AND o.step = 'create_launch' AND d.published_launch_id IS NOT NULL
@@ -837,8 +849,9 @@ export type SupersededSettlement = "landed" | "void" | "open";
  * Applies a verdict to a row read as `row.outcome`; a row that changed since is
  * left alone. Landed wins over void (a re-check can still find it executed). A
  * fence proof voids an open row with one confirming re-check; a failure needs
- * none. A void row's re-check ends with any other verdict. Answers the row's
- * outcome after this.
+ * none. Any other verdict ends a last check: a void row's re-check, or an open
+ * row past the backoff schedule, is not read again. Answers the row's outcome
+ * after this.
  */
 export async function settleSupersededPlan(social: ModuleTransaction<"social">, row: SupersededPlanRow, verdict: SupersededVerdict): Promise<SupersededSettlement> {
   if (verdict.status === "landed") {
@@ -857,7 +870,7 @@ export async function settleSupersededPlan(social: ModuleTransaction<"social">, 
     return rowCount ? "void" : "open";
   }
   await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = clock_timestamp(),
-      next_check_at = CASE WHEN outcome = 'open' THEN next_check_at END
+      next_check_at = CASE WHEN outcome = 'open' AND superseded_at > now() - interval '${SUPERSEDED_SCHEDULE_MS} milliseconds' THEN next_check_at END
     WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome]);
   return row.outcome === "open" ? "open" : "void";
 }

@@ -18,8 +18,9 @@ const CHECK_TIMEOUT_MS = 20_000;
 /**
  * One pass of the superseded-digest sweep (record-only): voids open creations
  * of drafts that are already published, then claims the due rows
- * (`claimSupersededPlans`) and settles each from the chain as `landed`, `void`
- * or still open. Nothing is attached to a draft here. Several backend
+ * (`claimSupersededPlans`, those just voided included) and settles each from the
+ * chain as `landed`, `void` or still open. A read that fails leaves its row due
+ * again. Nothing is attached to a draft here. Several backend
  * processes may run it at once: the claim skips rows another holds, and every
  * settlement is conditional on the outcome it read.
  */

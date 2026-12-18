@@ -218,6 +218,45 @@ const supersededRow = (outcome: SupersededPlanRow["outcome"], step: SupersededPl
   fence: { gas_owner: ID, gas: [{ objectId: ID, version: "5", digest: DIGEST }], min_epoch: null, max_epoch: null },
 });
 
+test("a landed creation names its launch and coin, and a landed publication its coin and the creator's ticket", async () => {
+  const launchpad = `0x${"1".repeat(64)}`;
+  const core = `0x${"2".repeat(64)}`;
+  const coinPackage = `0x${"3".repeat(64)}`;
+  const object = (tag: string) => `0x${tag.repeat(64)}`;
+  const coin = `${coinPackage}::pip::PIP`;
+  const executed = (changedObjects: object[], objectTypes: Record<string, string>) => ({ core: {
+    getTransaction: async ({ digest }: { digest: string }) => ({ $kind: "Transaction", Transaction: {
+      digest, effects: { status: { success: true }, changedObjects }, objectTypes,
+    } }),
+  } }) as unknown as SuiGrpcClient;
+  const row = (step: SupersededPlanRow["step"]) => ({ ...supersededRow("open", step), launchpadOriginalPackageId: launchpad, coreOriginalPackageId: core });
+  const signal = new AbortController().signal;
+
+  const creation = executed(
+    [{ idOperation: "Created", objectId: object("4"), outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } } }],
+    { [object("4")]: `${launchpad}::launch::Launch<${coin},0x2::sui::SUI>` },
+  );
+  assert.deepEqual(await readLandedPlan(creation, row("create_launch"), signal),
+    { status: "landed", landed: { coin_type: coin, launch_id: object("4"), ticket_id: null } });
+
+  const publication = (owner: string) => {
+    const owned = (objectId: string, address: string) => ({ idOperation: "Created", objectId, outputState: "ObjectWrite", outputVersion: "9", outputDigest: DIGEST, outputOwner: { $kind: "AddressOwner", AddressOwner: address } });
+    return executed([
+      { idOperation: "Created", objectId: coinPackage, outputState: "PackageWrite", outputVersion: "1", outputDigest: DIGEST, outputOwner: { $kind: "Immutable", Immutable: true } },
+      owned(object("5"), owner), owned(object("6"), owner), owned(object("7"), `0x${"c".padStart(64, "0")}`),
+    ], {
+      [coinPackage]: "package",
+      [object("5")]: `${launchpad}::launch_ticket::LaunchTicket<${coin}>`,
+      [object("6")]: `${core}::sealed_treasury_cap::SealedTreasuryCap<${coin}>`,
+      [object("7")]: `0x2::coin_registry::Currency<${coin}>`,
+    });
+  };
+  assert.deepEqual(await readLandedPlan(publication(ID), row("publish_coin"), signal),
+    { status: "landed", landed: { coin_type: coin, launch_id: null, ticket_id: object("5") } });
+  assert.deepEqual(await readLandedPlan(publication(object("b")), row("publish_coin"), signal),
+    { status: "landed", landed: { coin_type: coin, launch_id: null, ticket_id: null } }, "a worker still holds the ticket");
+});
+
 test("a superseded digest reads as the chain has it, and only an open one tries its fence", async () => {
   const signal = new AbortController().signal;
   assert.deepEqual(await readLandedPlan(landedNode("notFound"), supersededRow("open"), signal), { status: "not_found" });
