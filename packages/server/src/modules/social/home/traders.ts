@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
@@ -22,11 +23,6 @@ import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, 
 import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard } from "@blast/server/modules/social/home/pro-traders.ts";
-
-/**
- * Public PnL since launch, ranked among the accounts active in the window
- * (`HOME_TRADER_CANDIDATES_DEFAULT`); the window also scopes each visible row's details.
- */
 
 /**
  * The traders read's context: the page's, plus the profile's ledger (the
@@ -174,7 +170,7 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   // Only financial calculations are reused; identities/ranks are read afresh.
   // The set is the window's candidates (at most `HOME_TRADER_CANDIDATES_DEFAULT`, the most recently active), so it
   // changes with trading, not with every signup, and one miss prices that many accounts at most.
-  const values = ledger.cache ? await ledger.cache.read(JSON.stringify([...shared].sort()), load) : await load();
+  const values = ledger.cache ? await ledger.cache.read(createHash("sha256").update(JSON.stringify([...shared].sort())).digest("hex"), load) : await load();
   for (const id of shared) answer.set(id, values.get(id)!);
   return answer;
 }
@@ -286,7 +282,10 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
   });
   const ranked = rankTraders(candidates);
   // Home's pro traders are this ranking's accounts in profit, taken from it rather than ranked again (`pro-traders.ts`).
-  void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
+  // Only the default window seeds it: the set is kept for a day, and a quiet 1h window would shrink it for all of Home.
+  if (window === HOME_DEFAULT_WINDOW) {
+    void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
+  }
   let matches = ranked;
   if (query.search) {
     const term = query.search.toLowerCase();
