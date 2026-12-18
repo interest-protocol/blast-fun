@@ -118,6 +118,10 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_deposit",
   "social_bridge_withdraw",
   "social_mayan_bridge_out_ip",
+  "social_promotion_ip",
+  "social_promotion_settle_ip",
+  "social_coin_name_ip",
+  "social_coin_name_settle_ip",
   "social_read_search",
   "social_read_presales",
   "social_read_prices",
@@ -574,6 +578,21 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
+  // Promoted coins (`contracts/promotions.ts`): buying a paid spot and settling
+  // it, per IP. Four spots exist and each lasts a day, so a real buyer makes a
+  // handful of calls; buying dry-runs on a fullnode, and the eligibility read
+  // is one coin's facts, so this is the ceiling on both.
+  social_promotion_ip: socialPolicy("social_promotion_ip", "ip", 30, 600),
+  // Settling has its own allowance, deliberately roomier: it is the call that
+  // turns a payment into the day it paid for, it changes nothing when asked
+  // again, and a browser may have to ask several times while a transaction
+  // confirms. Sharing the buying bucket would let a run of failed buys starve
+  // the one call a paying buyer must get through.
+  social_promotion_settle_ip: socialPolicy("social_promotion_settle_ip", "ip", 120, 600),
+  // Coin names (`contracts/coin-names.ts`): the same shape as promotions. A
+  // buyer tries a few names and settles one; settling gets the roomier bucket.
+  social_coin_name_ip: socialPolicy("social_coin_name_ip", "ip", 30, 600),
+  social_coin_name_settle_ip: socialPolicy("social_coin_name_settle_ip", "ip", 120, 600),
   // Reverse Bridge (dev only): prepare and execute calls per IP.
   social_mayan_bridge_out_ip: socialPolicy("social_mayan_bridge_out_ip", "ip", 30, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the

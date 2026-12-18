@@ -422,7 +422,7 @@ export type SocialHomeRoutes = ReturnType<typeof createSocialHomeRoutes>;
  * Spend the same ten-second freshness budget at origin and edge, never twice.
  * `fresh`: an answer its owner can withdraw is never served stale either.
  */
-async function cachedResponse<T>(
+export async function cachedResponse<T>(
   ctx: SocialRequestContext,
   cache: ReadCache<T> | undefined,
   key: string,

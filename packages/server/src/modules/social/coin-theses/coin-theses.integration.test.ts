@@ -1,0 +1,314 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import test from "node:test";
+
+import type { Pool } from "pg";
+
+import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
+import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import {
+  coinThesesPageSchema,
+  coinThesisEligibilitySchema,
+  coinThesisSchema,
+  socialCoinThesesPath,
+  socialCoinThesisEligibilityPath,
+  type CoinThesesPage,
+  type CoinThesis,
+  type CoinThesisEligibility,
+} from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
+import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { seedChainRead, type ChainActivityRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
+import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { hex, uuid } from "../../../../../core/test/kit.ts";
+import { createSocialCoinThesesRoutes } from "./route.ts";
+import { walletsDigest } from "./stamp.ts";
+
+/**
+ * Theses on a listed coin over a disposable database with the fixture `chain_read_v1`: posts through the kit as
+ * `blast_web` on the primary, the list and eligibility as `blast_replica`, as in production. The coin is a tracked
+ * pool's (`INDEXED_POOL_COINS[0]`), so it is listed without any seeded sale.
+ */
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
+const ORIGIN = "https://blast.fun";
+const APP_ID = "social-coin-theses-app";
+const PEPPER = "social-coin-theses-fixture-pepper-0123456789";
+const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const POOL = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 8, statementTimeoutMs: 10_000 };
+const NOW = Date.now();
+const COIN = INDEXED_POOL_COINS[0]!.coinType;
+const OTHER_COIN = `${hex("0e7")}::coin::OTHER`;
+const QUOTE = `${hex("2")}::usdc::USDC`;
+const A = { maya: uuid(0xa01), nova: uuid(0xa02), kai: uuid(0xa03), leo: uuid(0xa04) } as const;
+const W = { maya: hex("aa01"), nova: hex("aa02"), kai: hex("aa03"), kaiNew: hex("aa13"), leo: hex("aa04") } as const;
+const did = (callsign: string) => `did:privy:coin-theses-${callsign}`;
+
+function bearer(subject: string): string {
+  const now = Math.floor(Date.now() / 1_000);
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "ES256", typ: "JWT" });
+  const payload = encode({ aud: APP_ID, exp: now + 3_600, iat: now - 60, iss: "privy.io", sid: "s-1", sub: subject });
+  const signature = sign("sha256", Buffer.from(`${header}.${payload}`), { dsaEncoding: "ieee-p1363", key: keys.privateKey });
+  return `Bearer ${header}.${payload}.${signature.toString("base64url")}`;
+}
+
+let activitySlot = 0;
+function trade(actor: string, coinType: string, timestampMs: number, kind = "trade_buy"): ChainActivityRow {
+  activitySlot += 1;
+  return {
+    checkpoint: 70_000 + activitySlot, tx_slot: 0, event_slot: 0, part: 0, timestamp_ms: timestampMs, digest: `Th${activitySlot}`.padEnd(44, "1"),
+    kind, product: "market", actor, tx_sender: actor, presale_id: null, coin_type: coinType, quote_type: QUOTE,
+    quote_amount: "1000000", coin_amount: "5000", quote_refund: null, usd_value: "1", usd_price_as_of_ms: timestampMs,
+    venue: "cetus", participants_after: null, total_commitments_after: null,
+  };
+}
+
+type Fixture = Readonly<{
+  admin: Pool;
+  web: Pool;
+  post(callsign: string, body: unknown, options?: Readonly<{ perCoinHour?: number }>): Promise<Response>;
+  eligibility(callsign: string, coin?: string, options?: Readonly<{ rowsPerWallet?: number }>): Promise<Response>;
+  list(query: Readonly<{ author?: string; before?: string }>): Promise<CoinThesesPage>;
+  hold(owner: string, balance: string): Promise<void>;
+  sync(owner: string): Promise<void>;
+  account(id: string, callsign: string, wallet: string): Promise<void>;
+  thesis(id: string, author: string, createdMs: number, extra?: Readonly<{ balance?: string; digest?: string }>): Promise<void>;
+}>;
+
+async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
+  const database = await freshTestDatabase();
+  const admin = createPool(database.url, { max: 4 });
+  const replicaPool = createRuntimePool(urlAs(database.url, "blast_replica"), POOL, "coin-theses-replica");
+  const webPool = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "coin-theses-web");
+  const since = new Date(NOW - 30 * 86_400_000).toISOString();
+  const account = async (id: string, callsign: string, wallet: string) => {
+    await admin.query(
+      `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'public', $7, $7)`,
+      [id, did(callsign), callsign, callsign, `x-${callsign}`, `${callsign}_x`, since],
+    );
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, id, since]);
+  };
+  const sync = async (owner: string) => {
+    await admin.query("INSERT INTO blast_infra_fixture.wallet_sync (owner, timestamp_ms) VALUES ($1, $2) ON CONFLICT DO NOTHING", [owner, NOW - 1_000]);
+  };
+  const hold = async (owner: string, balance: string) => {
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE owner = $1 AND coin_type = $2", [owner, COIN]);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: COIN, owner, balance, updated_checkpoint: 60_000 }] });
+  };
+  for (const [name, id] of Object.entries(A)) {
+    await account(id, name, W[name as keyof typeof W]);
+    await sync(W[name as keyof typeof W]);
+  }
+  const accounts = new PostgresSocialAccounts(() => webPool);
+  const kit = createSocialRouteKit({
+    tradingVisible: () => true,
+    expectedOrigin: ORIGIN,
+    verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString() }),
+    limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+    accounts,
+    primary: () => webPool,
+  });
+  const routes = (options: Readonly<{ perCoinHour?: number; rowsPerWallet?: number }> = {}) => createSocialCoinThesesRoutes({
+    kit,
+    database: () => autocommitReader(replicaPool, "social"),
+    primary: () => autocommitReader(webPool, "social"),
+    wallets: accounts,
+    authorWallets: new PostgresSocialAccounts(() => replicaPool),
+    findBlockedTerm: async () => null,
+    perCoinHour: options.perCoinHour ?? 60,
+    rowsPerWallet: options.rowsPerWallet,
+  });
+  const standard = routes();
+  try {
+    await run({
+      admin,
+      web: webPool,
+      account,
+      sync,
+      hold,
+      post: (callsign, body, options) => (options ? routes(options) : standard).CREATE(new Request(`${ORIGIN}/api/social/me/home/theses`, {
+        method: "POST",
+        headers: { authorization: bearer(did(callsign)), origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }), testClient()),
+      eligibility: (callsign, coin = COIN, options) => (options ? routes(options) : standard).ELIGIBILITY(new Request(`${ORIGIN}${socialCoinThesisEligibilityPath(coin)}`, {
+        headers: { authorization: bearer(did(callsign)) },
+      }), testClient()),
+      list: async (query) => {
+        const response = await standard.LIST(new Request(`${ORIGIN}${socialCoinThesesPath(COIN, query)}`), testClient());
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "public, s-maxage=10");
+        return coinThesesPageSchema.parse(await response.json());
+      },
+      thesis: async (id, author, createdMs, extra = {}) => {
+        await admin.query(
+          `INSERT INTO social_coin_theses (thesis_id, coin_type, author_account_id, text, created_at, eligibility, wallets_digest,
+             as_of_checkpoint, as_of_ms, balance_atoms, decimals, basis_complete)
+           VALUES ($1, $2, $3, $4, 'epoch'::timestamptz + $5::bigint * interval '1 millisecond', 'holds', $6, 1, 1, $7, 9, false)`,
+          [id, COIN, author, `Thesis ${id.slice(-3)}`, createdMs, extra.digest ?? "x", extra.balance ?? "1"],
+        );
+      },
+    });
+  } finally {
+    await Promise.all([admin.end(), replicaPool.end(), webPool.end()]);
+    await database.drop();
+  }
+}
+
+const created = async (response: Response): Promise<CoinThesis> => {
+  assert.equal(response.status, 201, await response.clone().text());
+  return coinThesisSchema.parse(await response.json());
+};
+const refusal = async (response: Response) => ({ status: response.status, ...((await response.json()) as { error: { code: string; reason?: string } }).error });
+
+test("two posts keep two stamps; the list shows each author's newest with its earlier count and live line", { skip }, () =>
+  withFixture(async ({ admin, post, list, hold }) => {
+    await hold(W.maya, "1000");
+    const first = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
+    assert.deepEqual([first.author.callsign, first.stamp.eligibility, first.stamp.balance_atoms, first.live], ["maya", "holds", "1000", { state: "still_holds" }]);
+    assert.equal(first.stamp.basis_complete, false);
+    await hold(W.maya, "400");
+    const second = await created(await post("maya", { coin_type: COIN, text: "Trimmed, still in" }));
+    assert.equal(second.stamp.balance_atoms, "400");
+    const stored = await admin.query<{ balance_atoms: string; wallets_digest: string }>(
+      "SELECT balance_atoms::text, wallets_digest FROM social_coin_theses WHERE author_account_id = $1 ORDER BY created_at", [A.maya]);
+    assert.deepEqual(stored.rows.map((row) => row.balance_atoms), ["1000", "400"], "each post froze its own stamp");
+    assert.ok(stored.rows.every((row) => row.wallets_digest === walletsDigest([W.maya])));
+
+    const page = await list({});
+    assert.deepEqual(page.theses.map((thesis) => [thesis.thesis_id, thesis.earlier_count, thesis.live]), [[second.thesis_id, 1, { state: "still_holds" }]]);
+    const own = await list({ author: "maya" });
+    assert.deepEqual(own.theses.map((thesis) => [thesis.text, thesis.live]), [
+      ["Trimmed, still in", { state: "still_holds" }],
+      ["Volume is real", { state: "sold", change_pct: 60 }],
+    ]);
+    assert.equal(own.theses.some((thesis) => "earlier_count" in thesis), false);
+  }));
+
+test("an account posts 3 theses on a coin a day; the coin's hourly cap is exact", { skip }, () =>
+  withFixture(async ({ post, hold }) => {
+    await hold(W.maya, "10");
+    await hold(W.nova, "10");
+    for (let n = 0; n < 3; n += 1) await created(await post("maya", { coin_type: COIN, text: `Take ${n}` }));
+    assert.deepEqual(await refusal(await post("maya", { coin_type: COIN, text: "One more" })), { status: 429, code: "thesis_limit", message: "You can post 3 theses on a coin a day." });
+    const busy = await post("nova", { coin_type: COIN, text: "Me too" }, { perCoinHour: 3 });
+    assert.equal(busy.status, 429);
+    assert.ok(busy.headers.has("retry-after"));
+    assert.equal((await refusal(busy)).code, "coin_busy");
+    await created(await post("nova", { coin_type: COIN, text: "Me too" }, { perCoinHour: 4 }));
+  }));
+
+test("posts at once: six accounts against a coin cap of 3 store exactly 3; one account's five store exactly 3", { skip }, () =>
+  withFixture(async ({ admin, post, hold, sync, account }) => {
+    const crowd: string[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      const callsign = `rush_${n}`;
+      const wallet = hex(`bb0${n}`);
+      await account(uuid(0xf00 + n), callsign, wallet);
+      await sync(wallet);
+      await hold(wallet, "10");
+      crowd.push(callsign);
+    }
+    const codes = async (responses: readonly Response[]) => Promise.all(responses.map(async (response) =>
+      response.status === 201 ? "201" : (await refusal(response)).code));
+    const tally = (values: readonly string[]) => Object.fromEntries([...new Set(values)].sort().map((value) => [value, values.filter((v) => v === value).length]));
+
+    const coinRace = await codes(await Promise.all(crowd.map((callsign) => post(callsign, { coin_type: COIN, text: `Racing ${callsign}` }, { perCoinHour: 3 }))));
+    assert.deepEqual(tally(coinRace), { "201": 3, coin_busy: 3 });
+
+    await admin.query("DELETE FROM social_coin_theses");
+    await hold(W.maya, "10");
+    const accountRace = await codes(await Promise.all(Array.from({ length: 5 }, (_, n) => post("maya", { coin_type: COIN, text: `Burst ${n}` }))));
+    assert.deepEqual(tally(accountRace), { "201": 3, thesis_limit: 2 });
+    const stored = await admin.query("SELECT 1 FROM social_coin_theses WHERE author_account_id = $1", [A.maya]);
+    assert.equal(stored.rowCount, 3);
+  }));
+
+test("as blast_web a thesis's text and stamp can't change and nothing is deleted; moderation columns can", { skip }, () =>
+  withFixture(async ({ web, post, hold }) => {
+    await hold(W.maya, "10");
+    const thesis = await created(await post("maya", { coin_type: COIN, text: "Immutable" }));
+    for (const statement of [
+      "UPDATE social_coin_theses SET balance_atoms = 1 WHERE thesis_id = $1",
+      "UPDATE social_coin_theses SET text = 'Edited' WHERE thesis_id = $1",
+      "DELETE FROM social_coin_theses WHERE thesis_id = $1",
+    ]) await assert.rejects(web.query(statement, [thesis.thesis_id]), { code: "42501" }, statement);
+    const removed = await web.query(
+      "UPDATE social_coin_theses SET state = 'removed', removed_at = now(), removed_by = 'operator', removal_reason = 'spam' WHERE thesis_id = $1",
+      [thesis.thesis_id]);
+    assert.equal(removed.rowCount, 1);
+  }));
+
+test("a past trader with no balance is eligible as traded; a full probe window is unknown; no trade is not_found_trade", { skip }, () =>
+  withFixture(async ({ eligibility, post, admin }) => {
+    const read = async (response: Response) => { assert.equal(response.status, 200); return coinThesisEligibilitySchema.parse(await response.json()) as CoinThesisEligibility; };
+    assert.deepEqual(await read(await eligibility("nova")), { coin_type: COIN, eligible: false, reason: "not_found_trade", stamp: null });
+    await seedChainRead(admin, { activity: [trade(W.nova, COIN, NOW - 40 * 86_400_000, "trade_sell")] });
+    const traded = await read(await eligibility("nova"));
+    assert.deepEqual([traded.eligible, traded.reason, traded.stamp?.eligibility, traded.stamp?.balance_atoms], [true, "traded", "traded", "0"]);
+    // Two newer rows of another coin fill a one-row window before the trade.
+    await seedChainRead(admin, { activity: [trade(W.nova, OTHER_COIN, NOW - 2_000), trade(W.nova, OTHER_COIN, NOW - 1_000)] });
+    assert.equal((await read(await eligibility("nova", COIN, { rowsPerWallet: 1 }))).reason, "unknown");
+    assert.equal((await read(await eligibility("nova"))).reason, "traded");
+    const posted = await created(await post("nova", { coin_type: COIN, text: "Sold too early" }));
+    assert.deepEqual([posted.stamp.eligibility, posted.stamp.balance_atoms, posted.live], ["traded", "0", null]);
+    // A coin that is not a tracked pool's is not found.
+    assert.equal((await eligibility("nova", OTHER_COIN)).status, 404);
+  }));
+
+test("one ready wallet plus one with no sync row: eligibility is syncing, a post is 503, and the live line is null", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post, list, hold, thesis }) => {
+    await hold(W.kai, "1000");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now())", [W.kaiNew, A.kai]);
+    const gate = coinThesisEligibilitySchema.parse(await (await eligibility("kai")).json());
+    assert.deepEqual([gate.eligible, gate.reason, gate.stamp], [false, "syncing", null]);
+    assert.deepEqual(await refusal(await post("kai", { coin_type: COIN, text: "Too early" })), { status: 503, code: "position_syncing", message: "Your wallets are still syncing." });
+    // A thesis stamped over both wallets: only the missing sync row keeps the live line off.
+    await thesis(uuid(0xb01), A.kai, NOW - 5_000, { balance: "1000", digest: walletsDigest([W.kai, W.kaiNew]) });
+    assert.deepEqual((await list({})).theses.map((row) => [row.author.callsign, row.live]), [["kai", null]]);
+  }));
+
+test("the list pages by keyset, one row per author, and leaves out closed accounts and removed theses", { skip }, () =>
+  withFixture(async ({ admin, list, account, thesis }) => {
+    // 22 authors one second apart, newest first; maya has two older theses besides her newest.
+    const authors: string[] = [];
+    for (let n = 0; n < 22; n += 1) {
+      const id = uuid(0xc00 + n);
+      await account(id, `crew_${String(n).padStart(2, "0")}`, hex(`cc${n.toString(16).padStart(2, "0")}`));
+      await thesis(uuid(0xd00 + n), id, NOW - n * 1_000);
+      authors.push(id);
+    }
+    await thesis(uuid(0xe01), A.maya, NOW - 100_000);
+    await thesis(uuid(0xe02), A.maya, NOW - 200_000);
+    await thesis(uuid(0xe03), A.maya, NOW + 1_000);
+    // The same millisecond as crew_18, the 20th row: the cursor's thesis id splits the tie across the pages exactly.
+    await thesis(uuid(0xe04), A.nova, NOW - 18_000);
+    const first = await list({});
+    assert.equal(first.theses.length, 20);
+    assert.ok(first.next_cursor);
+    const second = await list({ before: first.next_cursor! });
+    const seen = [...first.theses, ...second.theses].map((row) => row.thesis_id);
+    assert.equal(new Set(seen).size, seen.length, "no thesis on both pages");
+    assert.equal(seen.length, 24, "22 crew, maya and nova once each");
+    assert.equal(second.next_cursor, null);
+    assert.deepEqual([first.theses.at(-1)!.author.callsign, second.theses[0]!.author.callsign], ["crew_18", "nova"]);
+    assert.deepEqual(first.theses[0]!.author.callsign, "maya");
+    assert.equal(first.theses[0]!.earlier_count, 2);
+    // A closed account never shows. (A live account always has a callsign: `social_accounts_profile_or_callsign`.)
+    await admin.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', portfolio_public = false, sharing_since = NULL, privy_did = NULL WHERE account_id = $1", [A.maya]);
+    const after = await list({});
+    assert.equal(after.theses.some((row) => row.author.callsign === "maya"), false);
+    assert.equal(after.theses[0]!.author.callsign, "crew_00");
+    // A removed thesis leaves the list; the author's previous one is newest again.
+    await admin.query("UPDATE social_coin_theses SET state = 'removed', removed_at = now(), removed_by = 'operator' WHERE thesis_id = $1", [uuid(0xd00)]);
+    assert.equal((await list({})).theses.some((row) => row.author.callsign === "crew_00"), false);
+    assert.equal(authors.length, 22);
+  }));

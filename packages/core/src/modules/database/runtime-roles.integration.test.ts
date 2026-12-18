@@ -41,11 +41,16 @@ const SOCIAL_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
 /**
  * Launchpad outcome commitments (0037) are web-only and never updated.
  * The bonding banner pins (0149) is managed by web operators and read by
- * the replica; no worker role touches it.
+ * the replica; no worker role touches it. The paid promotions (0219) are money
+ * records: the web runtime writes them and changes their state, the replica
+ * reads which coins hold a paid spot, and no role may delete one. Coin names
+ * (0220) are money records the same way.
  */
 const LAUNCHPAD_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   mission_control_bonding_feature: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   mission_control_launchpad_outcome_commitments: ["blast_web:DELETE,INSERT,SELECT"],
+  mission_control_promoted_coin: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_coin_name: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
 };
 /**
  * The presale tables (`presale_` prefix, migration 0039 on): every table-level
@@ -192,6 +197,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_smart_progress: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0215: the leaderboard refresher (an API process) keeps each account's last complete figure.
   social_trader_pnl: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  // 0217: a thesis's text and stamp are written once; the web role may change only its moderation columns (column grants, below).
+  social_coin_theses: ["blast_replica:SELECT", "blast_web:INSERT,SELECT"],
   // 0216: blast-infra's account ranking reads who owns which wallet; nobody else does.
   social_account_wallet_links: ["blast_indexer:SELECT"],
   social_account_wallet_links_revision: ["blast_indexer:SELECT"],
@@ -446,6 +453,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
         // 0208: a marked coin's official X handle, nothing else on the mark.
         "blast_web:social_coin_trust:official_x:UPDATE",
+        // 0217: a thesis's moderation, never its text or stamp.
+        ...["state", "removed_at", "removed_by", "removal_reason"].map((column) => `blast_web:social_coin_theses:${column}:UPDATE`),
       ].sort(),
       "social column-level privileges are limited to the named fields",
     );

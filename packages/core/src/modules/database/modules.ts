@@ -18,6 +18,10 @@ export const MISSION_CONTROL_MODULES = [
   // Launchpad identity: Wallet Proof challenges for protected launchpad writes.
   "launchpad-identity",
   "launchpad-discovery",
+  // Paid promotions: the orders that bought Trending's paid spots, and what was paid.
+  "launchpad-promoted",
+  // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year.
+  "launchpad-coin-names",
   // Read-only: chain joins over blast-infra's `chain_read_v1` views and the replica lag probe.
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
@@ -129,6 +133,8 @@ export const TABLE_OWNERSHIP = {
   ],
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
+  "launchpad-promoted": ["mission_control_promoted_coin"],
+  "launchpad-coin-names": ["mission_control_coin_name"],
   "chain-read": [],
   "worker-runtime": [
     "mission_control_worker_leases",
@@ -210,6 +216,8 @@ export const TABLE_OWNERSHIP = {
     "social_smart_progress",
     // 0215: each account's last complete all-time PnL, the leaderboard's ranking.
     "social_trader_pnl",
+    // 0217: theses on listed coins, each with the position it was written from.
+    "social_coin_theses",
     "social_wallet_balance_requests",
     // 0058 (UI-08 sign-in): wallet sign-in sessions.
     "social_wallet_sessions",
@@ -408,6 +416,13 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.pool_reserves",
   // blast-infra #330: each pool minute's quote volume and its buy side, for Home's net.
   "chain_read_v1.pool_activity_sides",
+  // blast-infra's wallet services list (deploy/wallet-link-services.mainnet.toml): wallets that hold no position,
+  // left out of the Top 10 figure; holder lists keep them, tagged with their kind and name.
+  // Not published yet: blast-infra's slice 2 reader work
+  // (feat/coin-wallet-links-slice2-read, table wallet_link_services) is asked to publish it as
+  // (owner text '0x' + 64 lowercase hex, kind, name), SELECT to blast_web, blast_watcher, blast_social, blast_replica.
+  // Read only once the reader may (`readHomeBounds`), so it is safe to ship first.
+  "chain_read_v1.wallet_services",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
   // blast-infra Release C: every entity's all-time PnL rank (the Home board, total basis; Smart Money, realized

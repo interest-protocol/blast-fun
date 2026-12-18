@@ -43,6 +43,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
+  "chain_read_v1.wallet_services",
   "chain_read_v1.wallet_sync",
   "chain_read_v1.coin_holder_history",
   "chain_read_v1.coin_metadata",
@@ -823,6 +824,18 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.pool_activity_sides OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.pool_activity_sides FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.pool_activity_sides TO blast_social, blast_replica;
+  -- The view blast-fun asks blast-infra to publish over \`wallet_link_services\` (its
+  -- deploy/wallet-link-services.mainnet.toml): each listed service wallet in coin_balances' owner form.
+  CREATE TABLE blast_infra_fixture.wallet_services (
+    owner TEXT PRIMARY KEY CHECK (owner ~ '^0x[0-9a-f]{64}$'),
+    kind TEXT NOT NULL CHECK (kind IN ('exchange', 'router', 'bridge', 'gas_station', 'payout', 'blast', 'service')),
+    name TEXT NOT NULL
+  );
+  CREATE VIEW chain_read_v1.wallet_services AS SELECT owner, kind, name FROM blast_infra_fixture.wallet_services;
+  ALTER TABLE blast_infra_fixture.wallet_services OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.wallet_services OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.wallet_services FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.activity OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presale_lifecycle OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presales OWNER TO blast_indexer;
