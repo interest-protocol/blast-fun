@@ -531,14 +531,14 @@ suppress the address.
 ### blast-infra's ranking switches
 
 Two switches, both off by default, move the Home PnL board and Smart Money onto blast-infra's all-time
-ranking (`chain_read_v1.account_pnl_rank` and `chain_read_v1.account_pnl_rank_wallets`). Set them in the
+rankings (`chain_read_v1.account_pnl_rank` and `chain_read_v1.smart_money_wallets`). Set them in the
 Render dashboard for the backend API and redeploy; `0` (or unset) turns each back off, and a value other
 than `1`, `true`, `0` or `false` stops boot.
 
 | Variable | On (`1`) |
 | --- | --- |
 | `BLAST_HOME_TRADERS_INFRA_RANK` | `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by the PnL shown, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's, incomplete books included. Without a usable infra figure (null, or 0 on an incomplete book) they are the stored row's; with neither, the account is not listed. Holdings stay the stored rows'. Home's pro traders and Blast mode's Top traders filter (the board's first ten) follow it. |
-| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills and the chart filter) is blast-infra's own label, `account_pnl_rank_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. While the label cannot be read, our copy of infra's rule applies (`realized_rank <= 10` with positive realized USD: `SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). Trades, figures and visibility stay the worker's. |
+| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills and the chart filter) is blast-infra's own label, `smart_money_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (the ones with a worker record), by rank, with no 50 cut. Wallets are named as their own wallet page names them now. Trades and figures stay the worker's. While infra's view cannot serve, the worker's rule applies to the whole page. |
 
 Each page says which Smart Money rule it applied: `smartRule` is `{ "basis": "net", "cutoff": 50 }` on the
 worker's leaderboard read (the best 50 by positive net), `{ "basis": "net", "cutoff": null }` on its other
@@ -556,15 +556,20 @@ listed row for. More than 5 (or 1%, if that is more) take the board back to the 
 are tolerated until one of them has been missing for 2 minutes, well past infra's refresh for a new account. Once the board has left, it returns
 only when a check finds none missing.
 
-The board never searches by wallet address. An account's wallet carries infra's tag only while its link to the
-account is public; a wallet ranked on its own carries its own. Watch `social.account_pnl_rank`:
+Smart Money's check also needs every column of infra's view, and on every row the scope `public_links`, the
+`realized` basis and one cutoff. Infra groups wallets by `social_account_wallet_links.portfolio_shared`
+(migration 0224), the rule the wallet page names a wallet by: an account's shown wallets rank together, any
+other wallet alone. A wallet ranked under an account is named and tagged only while the primary shows it for
+that same account. Otherwise it reads as any unnamed wallet, untagged, until infra's next refresh, and leaves
+the leaderboard and chart, which list Smart Money only.
+
+The board never searches by wallet address. Watch `social.account_pnl_rank`:
 
 - `surface` (`board`, `smart_money`) and `outcome`: `infra` (with `age_ms`, how far infra's latest market cut
-  is behind), `fallback` (with `reason`: `view_missing`, `no_privilege`, `empty`, `partial`, `read_failed`),
+  is behind), `fallback` (with `reason`: `view_missing`, `no_privilege`, `empty`, `read_failed`;
+  the board also `partial`, Smart Money also `columns_missing` and `rule_unusable`),
   or `stale`. The board adds `missing`, how many accounts infra has no row for. A failed read adds `cause`, its
   SQLSTATE or error name.
-- Smart Money on our copy of infra's rule reports `outcome=infra` with `reason`: `rule_columns_missing`,
-  `rule_stamp_unusable` (infra's stamp is not one realized rule on every row) or `label_read_failed`.
 - `outcome=stale` means infra's ranking is more than 5 minutes behind. Its last figures are still served, and
   the same line is written at warn level. It repeats about every 30 s per process and surface while the
   ranking stays behind, so deduplicate it in the alert. Alert on any `stale`, and on `fallback` while a switch is on.

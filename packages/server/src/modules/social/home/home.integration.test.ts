@@ -1819,16 +1819,16 @@ test("Traders on blast-infra's ranking: listed accounts ranked among themselves 
     const asOf = now - 45_000;
     await seedAccountPnlRank(admin, [
       // Two listed accounts tie on infra's unrounded figure (they print the same cents).
-      { entity: A.maya, realized_usd: "300.004", unrealized_usd: "199.999", wallets: [W.mayaA, W.mayaB], as_of_ms: asOf },
-      { entity: A.leo, realized_usd: "500.003", wallets: [W.leo], as_of_ms: asOf },
+      { entity: A.maya, realized_usd: "300.004", unrealized_usd: "199.999", as_of_ms: asOf },
+      { entity: A.leo, realized_usd: "500.003", as_of_ms: asOf },
       // Incomplete: served as it is, ranked by its figure.
-      { entity: A.jules, realized_usd: "40", unrealized_usd: "60", complete: false, wallets: [W.jules], as_of_ms: asOf },
-      { entity: A.satoshi, realized_usd: "-50.5", wallets: [W.satoshi], as_of_ms: asOf },
+      { entity: A.jules, realized_usd: "40", unrealized_usd: "60", complete: false, as_of_ms: asOf },
+      { entity: A.satoshi, realized_usd: "-50.5", as_of_ms: asOf },
       // Outrank everyone but are not shown, and leave no gap: an unlisted account, a lone wallet, and an
       // account infra still lists that is private here.
-      { entity: A.late, listed: false, realized_usd: "10000", wallets: [W.late], as_of_ms: asOf },
-      { entity: W.anon, entity_kind: "wallet", realized_usd: "9000", wallets: [W.anon], as_of_ms: asOf },
-      { entity: A.priv, realized_usd: "8000", wallets: [W.priv], as_of_ms: asOf },
+      { entity: A.late, listed: false, realized_usd: "10000", as_of_ms: asOf },
+      { entity: W.anon, entity_kind: "wallet", realized_usd: "9000", as_of_ms: asOf },
+      { entity: A.priv, realized_usd: "8000", as_of_ms: asOf },
     ]);
     const page = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual(page.traders.map((row) => [row.key, row.rank, row.portfolio.pnl_usd, row.pnl_as_of_ms]), [
@@ -1873,7 +1873,7 @@ test("Traders on blast-infra's ranking: listed accounts ranked among themselves 
     assert.deepEqual(warnings(), []);
 
     // A writer more than five minutes behind is still served, with the stale alert.
-    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", wallets: [W.mayaA], as_of_ms: now - 6 * MINUTE }]);
+    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", as_of_ms: now - 6 * MINUTE }]);
     resetAccountPnlRankProbe();
     const old = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual(old.traders.map((row) => [row.key, row.pnl_as_of_ms]), [["c:maya", now - 6 * MINUTE]]);
@@ -1896,7 +1896,7 @@ test("Traders on blast-infra's ranking: a view with no listed account yet keeps 
     const { metrics } = captureRankMetrics(t);
     await storeFixtureRanking(admin, now);
     await createAccountPnlRank(admin);
-    await seedAccountPnlRank(admin, [{ entity: W.anon, entity_kind: "wallet", realized_usd: "9000", wallets: [W.anon], as_of_ms: now }]);
+    await seedAccountPnlRank(admin, [{ entity: W.anon, entity_kind: "wallet", realized_usd: "9000", as_of_ms: now }]);
     assert.deepEqual(withoutLag(await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")),
       withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10")));
     assert.deepEqual(metrics().map(({ outcome, reason }) => ({ outcome, reason })), [{ outcome: "fallback", reason: "empty" }]);
@@ -2012,7 +2012,7 @@ test("Traders on blast-infra's ranking: a read that fails for any reason serves 
     const last = () => { const { outcome, reason, cause } = metrics().at(-1)!; return [outcome, reason, cause]; };
     assert.equal((await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")).traders[0]!.key, "c:solo");
     // Under the cached probe the figure turns to text: an operator the board's SQL has no function for.
-    await admin.query("DROP VIEW chain_read_v1.account_pnl_rank_wallets, chain_read_v1.account_pnl_rank");
+    await admin.query("DROP VIEW chain_read_v1.account_pnl_rank");
     await admin.query(`CREATE VIEW chain_read_v1.account_pnl_rank AS SELECT entity, entity_kind, listed, total_usd::text AS total_usd, complete, as_of_ms FROM blast_infra_fixture.account_pnl_ranks;
       GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web`);
     const profitable = await readInfraProTraders(web, 1_000, now);
@@ -2060,10 +2060,8 @@ test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone 
       SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(900000 + n), 64, '0'), now() FROM generate_series(1, $1::int) n`, [count]);
     await createAccountPnlRank(admin);
     await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
-        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms,
-         smart_money, smart_money_basis, smart_money_cutoff)
-      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint,
-        false, 'realized', 10
+        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
+      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint
       FROM (
         SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0')) AS entity, 'account' AS kind, (n - $1::int / 2)::numeric AS figure FROM generate_series(1, $1::int) n
         UNION ALL SELECT '0x' || lpad(to_hex(2000000 + n), 64, '0'), 'wallet', (n % 7000 - 3500)::numeric FROM generate_series(1, 20000) n

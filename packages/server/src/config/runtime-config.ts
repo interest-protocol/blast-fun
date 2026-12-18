@@ -176,8 +176,8 @@ export type RuntimeConfig = Readonly<{
   homeTradersInfraRank: boolean;
   /**
    * `BLAST_SMART_MONEY_INFRA_RANK`, off unless `1` or `true`: Smart Money's `smart` is blast-infra's own label
-   * instead of the worker's positive net. While the label cannot be read, our copy of its rule applies
-   * (`SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`); while the ranking cannot, the worker's does.
+   * (`chain_read_v1.smart_money_wallets`) instead of the worker's positive net. While that view cannot be read,
+   * or does not carry the rule the web expects on every row, the worker's rule serves the whole page.
    */
   smartMoneyInfraRank: boolean;
   /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */

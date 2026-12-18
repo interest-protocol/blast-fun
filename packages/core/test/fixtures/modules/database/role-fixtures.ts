@@ -919,18 +919,12 @@ export async function resetSharedDatabase(admin: Pool): Promise<void> {
 }
 
 /**
- * A stand-in for blast-infra's Release C ranking (`chain_read_v1.account_pnl_rank` and
- * `chain_read_v1.account_pnl_rank_wallets`), with the contract's columns and grants. With `label`, both
- * views also carry blast-infra's Smart Money label (`smart_money`, and on the ranking its
- * `smart_money_basis` and `smart_money_cutoff`), as the final contract does; without it they are the
- * earlier draft. Not part of `CHAIN_FIXTURE`: a default test database is the "views absent" case, and a
- * test that needs them creates them (`createAccountPnlRank`), fills them (`seedAccountPnlRank`) and may
- * drop them (`dropAccountPnlRank`) to see the fallback.
+ * Stand-in for blast-infra's Release C board ranking (`chain_read_v1.account_pnl_rank`), with the contract's
+ * columns and grants. Not part of `CHAIN_FIXTURE`: a default test database is the "view absent" case, and a
+ * test that needs it creates it (`createAccountPnlRank`), fills it (`seedAccountPnlRank`) and may drop it
+ * (`dropAccountPnlRank`) to see the fallback.
  */
-export function accountPnlRankFixture(label: boolean): string {
-  const rankLabel = label ? ", smart_money, smart_money_basis, smart_money_cutoff" : "";
-  const walletLabel = label ? ", r.smart_money" : "";
-  return `
+const ACCOUNT_PNL_RANK_FIXTURE = `
   CREATE TABLE blast_infra_fixture.account_pnl_ranks (
     entity TEXT PRIMARY KEY,
     entity_kind TEXT NOT NULL CHECK (entity_kind IN ('account', 'wallet')),
@@ -944,35 +938,21 @@ export function accountPnlRankFixture(label: boolean): string {
     complete BOOLEAN NOT NULL,
     wallets INT NOT NULL,
     as_of_ms BIGINT,
-    smart_money BOOLEAN NOT NULL,
-    smart_money_basis TEXT NOT NULL,
-    smart_money_cutoff BIGINT NOT NULL,
     CHECK (total_usd = realized_usd + unrealized_usd),
     CHECK (entity_kind = 'account' OR NOT listed)
   );
   CREATE INDEX account_pnl_ranks_total ON blast_infra_fixture.account_pnl_ranks (total_rank, entity);
   CREATE INDEX account_pnl_ranks_realized ON blast_infra_fixture.account_pnl_ranks (realized_rank, entity);
-  CREATE TABLE blast_infra_fixture.account_pnl_rank_members (
-    wallet TEXT PRIMARY KEY,
-    entity TEXT NOT NULL REFERENCES blast_infra_fixture.account_pnl_ranks ON DELETE CASCADE
-  );
-  CREATE INDEX account_pnl_rank_members_entity ON blast_infra_fixture.account_pnl_rank_members (entity);
   ALTER TABLE blast_infra_fixture.account_pnl_ranks OWNER TO blast_indexer;
-  ALTER TABLE blast_infra_fixture.account_pnl_rank_members OWNER TO blast_indexer;
   CREATE VIEW chain_read_v1.account_pnl_rank AS
-    SELECT entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms${rankLabel}
+    SELECT entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms
     FROM blast_infra_fixture.account_pnl_ranks;
-  CREATE VIEW chain_read_v1.account_pnl_rank_wallets AS
-    SELECT m.wallet, r.entity, r.entity_kind, r.realized_rank, r.total_rank, r.listed${walletLabel}
-    FROM blast_infra_fixture.account_pnl_rank_members m JOIN blast_infra_fixture.account_pnl_ranks r USING (entity);
   ALTER VIEW chain_read_v1.account_pnl_rank OWNER TO blast_indexer;
-  ALTER VIEW chain_read_v1.account_pnl_rank_wallets OWNER TO blast_indexer;
-  REVOKE ALL ON chain_read_v1.account_pnl_rank, chain_read_v1.account_pnl_rank_wallets FROM PUBLIC;
-  GRANT SELECT ON chain_read_v1.account_pnl_rank, chain_read_v1.account_pnl_rank_wallets TO blast_web, blast_social, blast_replica;
+  REVOKE ALL ON chain_read_v1.account_pnl_rank FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web, blast_replica;
 `;
-}
 
-/** One ranked entity: an account (its id) or a lone wallet (its address), the wallets it was ranked over. */
+/** One ranked entity: an account (its id) or a lone wallet (its address). */
 export type AccountPnlRankEntity = Readonly<{
   entity: string;
   entity_kind?: "account" | "wallet";
@@ -983,47 +963,98 @@ export type AccountPnlRankEntity = Readonly<{
   complete?: boolean;
   /** Both ranks null beside its figures. */
   unranked?: boolean;
-  wallets?: readonly string[];
   as_of_ms: number | null;
-  /** blast-infra's label; by default its rule (realized rank at most the cutoff, realized USD above 0). */
-  smart_money?: boolean;
 }>;
 
-export async function createAccountPnlRank(admin: Pool, options: Readonly<{ label?: boolean }> = {}): Promise<void> {
-  await admin.query(accountPnlRankFixture(options.label ?? false));
+export async function createAccountPnlRank(admin: Pool): Promise<void> {
+  await admin.query(ACCOUNT_PNL_RANK_FIXTURE);
 }
 
 /**
- * Replaces the ranking with `rows`, both ranks as the contract defines them: 1 + the number of
- * entities with a strictly greater figure (`rank()` descending), so ties share a rank; null without a
- * figure. The label's
- * stamp is `rule` on every row (blast-infra's: realized, 10).
+ * Replaces the ranking with `rows`, both ranks as the contract defines them: 1 + the number of entities with
+ * a strictly greater figure (`rank()` descending), so ties share a rank; null without a figure.
  */
-export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlRankEntity[],
-  rule: Readonly<{ basis: string; cutoff: number }> = { basis: "realized", cutoff: 10 }): Promise<void> {
+export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlRankEntity[]): Promise<void> {
   const values = rows.map((row) => ({
     entity: row.entity, entity_kind: row.entity_kind ?? "account", listed: row.listed ?? (row.entity_kind ?? "account") === "account",
     realized_usd: row.realized_usd, unrealized_usd: row.unrealized_usd ?? "0", complete: row.complete ?? true,
-    wallets: row.wallets ?? [], as_of_ms: row.as_of_ms, smart_money: row.smart_money ?? null, unranked: row.unranked ?? false,
+    as_of_ms: row.as_of_ms, unranked: row.unranked ?? false,
   }));
-  await admin.query("TRUNCATE blast_infra_fixture.account_pnl_ranks CASCADE");
+  await admin.query("TRUNCATE blast_infra_fixture.account_pnl_ranks");
   await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
-      (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms,
-       smart_money, smart_money_basis, smart_money_cutoff)
+      (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
     SELECT r.entity, r.entity_kind, r.listed, r.realized_usd, r.unrealized_usd, r.realized_usd + r.unrealized_usd,
       CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) END,
       CASE WHEN NOT r.unranked AND r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC NULLS LAST) END,
-      r.complete, jsonb_array_length(r.wallets), r.as_of_ms,
-      coalesce(r.smart_money, rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) <= $3::bigint AND r.realized_usd > 0, false), $2, $3::bigint
+      r.complete, 1, r.as_of_ms
     FROM jsonb_to_recordset($1::jsonb) AS r(entity text, entity_kind text, listed boolean, realized_usd numeric,
-      unrealized_usd numeric, complete boolean, wallets jsonb, as_of_ms bigint, smart_money boolean, unranked boolean)`, [JSON.stringify(values), rule.basis, rule.cutoff]);
-  await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_rank_members (wallet, entity)
-    SELECT w.wallet, r.entity FROM jsonb_to_recordset($1::jsonb) AS r(entity text, wallets jsonb)
-    CROSS JOIN LATERAL jsonb_array_elements_text(r.wallets) AS w(wallet)`, [JSON.stringify(values)]);
+      unrealized_usd numeric, complete boolean, as_of_ms bigint, unranked boolean)`, [JSON.stringify(values)]);
 }
 
-/** blast-infra rolls Release C back: both views (and their tables) are gone. */
+/** blast-infra rolls the board's ranking back: the view and its table are gone. */
 export async function dropAccountPnlRank(admin: Pool): Promise<void> {
-  await admin.query(`DROP VIEW IF EXISTS chain_read_v1.account_pnl_rank_wallets, chain_read_v1.account_pnl_rank;
-    DROP TABLE IF EXISTS blast_infra_fixture.account_pnl_rank_members, blast_infra_fixture.account_pnl_ranks`);
+  await admin.query(`DROP VIEW IF EXISTS chain_read_v1.account_pnl_rank;
+    DROP TABLE IF EXISTS blast_infra_fixture.account_pnl_ranks`);
+}
+
+/** Stand-in for blast-infra's Smart Money label (`chain_read_v1.smart_money_wallets`), absent until a test creates it, as above. */
+const SMART_MONEY_WALLETS_FIXTURE = `
+  CREATE TABLE blast_infra_fixture.smart_money_wallets (
+    wallet TEXT PRIMARY KEY,
+    sm_entity TEXT NOT NULL,
+    sm_entity_kind TEXT NOT NULL CHECK (sm_entity_kind IN ('account', 'wallet')),
+    sm_realized_usd NUMERIC,
+    sm_realized_rank BIGINT,
+    smart_money BOOLEAN NOT NULL,
+    smart_money_basis TEXT NOT NULL,
+    smart_money_cutoff BIGINT,
+    smart_money_scope TEXT NOT NULL,
+    links_revision BIGINT NOT NULL,
+    as_of_ms BIGINT NOT NULL,
+    CHECK (sm_entity_kind = 'account' OR sm_entity = wallet)
+  );
+  ALTER TABLE blast_infra_fixture.smart_money_wallets OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.smart_money_wallets AS SELECT * FROM blast_infra_fixture.smart_money_wallets;
+  ALTER VIEW chain_read_v1.smart_money_wallets OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.smart_money_wallets FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.smart_money_wallets TO blast_web, blast_replica;
+`;
+
+/** One labelled wallet. `realized_usd` is its entity's: the account's (the same on each of its rows), or its own. */
+export type SmartMoneyWallet = Readonly<{
+  wallet: string;
+  /** The account the wallet is ranked under; absent when it is ranked alone. */
+  account?: string;
+  realized_usd: string | null;
+  /** By default infra's rule: a realized rank of at most the cutoff, and realized USD above 0. */
+  smart_money?: boolean;
+  /** No rank beside its figure. */
+  unranked?: boolean;
+  as_of_ms: number;
+}>;
+
+export async function createSmartMoneyWallets(admin: Pool): Promise<void> {
+  await admin.query(SMART_MONEY_WALLETS_FIXTURE);
+}
+
+/** Replaces the label with `rows`: ranks are among entities (`rank()` by realized USD, ties share one), and `rule` is stamped on every row. */
+export async function seedSmartMoneyWallets(admin: Pool, rows: readonly SmartMoneyWallet[],
+  rule: Readonly<{ basis?: string; cutoff?: number; scope?: string }> = {}): Promise<void> {
+  const { basis = "realized", cutoff = 10, scope = "public_links" } = rule;
+  const values = rows.map((row) => ({ ...row, entity: row.account ?? row.wallet, kind: row.account === undefined ? "wallet" : "account", unranked: row.unranked ?? false }));
+  await admin.query("TRUNCATE blast_infra_fixture.smart_money_wallets");
+  await admin.query(`INSERT INTO blast_infra_fixture.smart_money_wallets
+    WITH given AS (
+      SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(wallet text, entity text, kind text, realized_usd numeric, smart_money boolean, unranked boolean, as_of_ms bigint)
+    ), ranks AS (
+      SELECT e.entity, rank() OVER (ORDER BY e.realized_usd DESC) AS rank FROM (SELECT DISTINCT entity, realized_usd FROM given WHERE realized_usd IS NOT NULL AND NOT unranked) e
+    )
+    SELECT r.wallet, r.entity, r.kind, r.realized_usd, k.rank, coalesce(r.smart_money, k.rank <= $3::bigint AND r.realized_usd > 0, false), $2, $3::bigint, $4, 1, r.as_of_ms
+    FROM given r LEFT JOIN ranks k USING (entity)`, [JSON.stringify(values), basis, cutoff, scope]);
+}
+
+/** blast-infra rolls the label back: the view and its table are gone. */
+export async function dropSmartMoneyWallets(admin: Pool): Promise<void> {
+  await admin.query(`DROP VIEW IF EXISTS chain_read_v1.smart_money_wallets;
+    DROP TABLE IF EXISTS blast_infra_fixture.smart_money_wallets`);
 }

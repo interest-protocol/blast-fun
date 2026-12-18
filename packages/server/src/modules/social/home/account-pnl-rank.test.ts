@@ -12,25 +12,21 @@ import {
   isAccountPnlRankFailure,
   resetAccountPnlRankProbe,
   SMART_MONEY_COLUMNS,
-  smartMoneyInfraRead,
-  smartMoneyLabelFailed,
+  smartMoneyInfraRule,
 } from "./account-pnl-rank.ts";
 
-type View = "missing" | "denied" | "ok";
+/** `partial`: some of its contract's columns only. */
+type View = "missing" | "denied" | "partial" | "ok";
 type Views = {
+  /** The board's ranking, and Smart Money's label. */
   rank: View;
-  wallets: View;
-  /** Both views carry the label columns. */
-  label: boolean;
-  /** What the label columns hold, over one rule on every row; and why only they cannot be read. */
-  stamp?: Partial<Record<keyof typeof STAMP, number | string | null>>;
-  stampFails?: Error;
+  label: View;
+  /** What the label's rows say of their rule, over one rule on every row. */
+  stamp?: Partial<Record<keyof typeof RULED, number | string | null>>;
   /** Accounts the board would show, accounts the stored ranking has, and those of them infra has no row for. */
   shown: number;
   stored: number;
   missing: readonly string[];
-  /** Both views have a row. */
-  filled: boolean;
   asOfMs: number | null;
   /** The read past the catalog fails with this. */
   fails?: Error;
@@ -39,9 +35,8 @@ type Views = {
 };
 
 const PERIOD = ACCOUNT_PNL_RANK_PROBE_MS;
-const STAMP = { rows: 3, bases: 3, cutoffs: 3, basis: "realized", other_basis: "realized", cutoff: "10", other_cutoff: "10" };
-const LABEL = { source: "label", rule: { basis: "realized", cutoff: 10 } };
-const RANK = { source: "rank" };
+const RULED = { rows: 3, ruled: 3, cutoffs: 3, cutoff: "10", other_cutoff: "10" };
+const RULE = { basis: "realized", cutoff: 10 };
 /** `count` account ids, the same ones for the same `from`. */
 const accounts = (count: number, from = 0) => Array.from({ length: count }, (_, i) => `account-${from + i}`);
 const sqlState = (code: string) => Object.assign(new Error("database"), { code });
@@ -57,27 +52,23 @@ async function refreshed<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
 
 /** A database that answers the probes from `views`, naming each statement it ran. */
 function database(given: Partial<Views> = {}) {
-  const views: Views = { rank: "ok", wallets: "ok", label: true, shown: 3, stored: 3, missing: [], filled: true, asOfMs: 0, ...given };
+  const views: Views = { rank: "ok", label: "ok", shown: 3, stored: 3, missing: [], asOfMs: 0, ...given };
   const reads: string[] = [];
   const texts: string[] = [];
   const answer = async (sql: string): Promise<QueryResultRow> => {
     texts.push(sql);
+    const smart = sql.includes("smart_money_wallets");
     if (sql.includes("to_regclass")) {
-      reads.push("catalog");
+      reads.push(smart ? "label view" : "board view");
       await views.gate;
-      return { rank_exists: views.rank !== "missing", rank_readable: views.rank === "ok", wallets_exists: views.wallets !== "missing", wallets_readable: views.wallets === "ok", label_columns: views.label };
+      const view = smart ? views.label : views.rank;
+      return { present: view !== "missing", readable: view !== "missing" && view !== "denied", complete: view === "ok" };
     }
+    reads.push(smart ? "rule" : "coverage");
+    if (views.fails) throw views.fails;
     const as_of_ms = views.asOfMs === null ? null : String(views.asOfMs);
-    if (sql.includes("AS coverage")) {
-      reads.push("coverage");
-      if (views.fails) throw views.fails;
-      return { shown: views.shown, stored: views.stored, missing: views.missing.length, missing_ids: views.missing.slice(0, Math.max(5, Math.ceil(views.stored * 0.01))), as_of_ms };
-    }
-    const stamped = sql.includes("AS bases");
-    reads.push(stamped ? "stamped" : "filled");
-    const failure = views.fails ?? (stamped ? views.stampFails : undefined);
-    if (failure) throw failure;
-    return { filled: views.filled, as_of_ms, ...(stamped && { ...STAMP, ...views.stamp }) };
+    return smart ? { as_of_ms, ...RULED, ...views.stamp }
+      : { shown: views.shown, stored: views.stored, missing: views.missing.length, missing_ids: views.missing.slice(0, Math.max(5, Math.ceil(views.stored * 0.01))), as_of_ms };
   };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string) {
@@ -114,59 +105,59 @@ test("each surface probes once per period per process, shared by concurrent call
   fresh(t);
   const { db, reads, views } = database();
   assert.deepEqual(await Promise.all([boardInfraFallback(db, 1_000), boardInfraFallback(db, 1_000)]), [null, null]);
-  assert.deepEqual(reads, ["catalog", "coverage"]);
-  assert.deepEqual(await Promise.all([smartMoneyInfraRead(db, db, 1_000), smartMoneyInfraRead(db, db, 1_000)]), [LABEL, LABEL]);
-  assert.deepEqual(reads.splice(0), ["catalog", "coverage", "catalog", "stamped"]);
+  assert.deepEqual(reads, ["board view", "coverage"]);
+  assert.deepEqual(await Promise.all([smartMoneyInfraRule(db, 1_000), smartMoneyInfraRule(db, 1_000)]), [RULE, RULE]);
+  assert.deepEqual(reads.splice(0), ["board view", "coverage", "label view", "rule"]);
   assert.equal(await boardInfraFallback(db, 1_000 + PERIOD - 1), null);
   assert.deepEqual(reads, []);
   // An infra rollback drops the views: the next probes answer so, naming neither view, and later ones come back.
-  views.rank = "missing";
+  Object.assign(views, { rank: "missing", label: "missing" });
   assert.equal(await refreshed(() => boardInfraFallback(db, 1_000 + PERIOD)), "view_missing");
-  assert.equal(await refreshed(() => smartMoneyInfraRead(db, db, 1_000 + PERIOD)), null);
-  assert.deepEqual(reads, ["catalog", "catalog"]);
+  assert.equal(await refreshed(() => smartMoneyInfraRule(db, 1_000 + PERIOD)), null);
+  assert.deepEqual(reads, ["board view", "label view"]);
   views.rank = "ok";
   assert.equal(await refreshed(() => boardInfraFallback(db, 1_000 + 2 * PERIOD)), null);
 });
 
-test("each surface needs its own views, filled: the board an account with a figure, Smart Money a row in each view", async (t) => {
+test("each surface needs its own view, readable, filled and as the contract has it; neither needs the other's", async (t) => {
   fresh(t);
   const { metrics } = captureMetrics(t);
-  const cases: readonly [Partial<Views>, string | null, string | null][] = [
-    [{ rank: "missing", wallets: "missing" }, "view_missing", "view_missing"],
-    [{ rank: "denied" }, "no_privilege", "no_privilege"],
-    [{ wallets: "missing" }, null, "view_missing"],
-    [{ wallets: "denied" }, null, "no_privilege"],
+  for (const [given, board, smartMoney] of [
+    [{ rank: "missing" }, "view_missing", null],
+    [{ rank: "denied" }, "no_privilege", null],
     [{ shown: 0 }, "empty", null],
-    [{ filled: false }, null, "empty"],
-  ];
-  for (const [given, board, smartMoney] of cases) {
+    [{ label: "missing" }, null, "view_missing"],
+    [{ label: "denied" }, null, "no_privilege"],
+    [{ label: "partial" }, null, "columns_missing"],
+    [{ stamp: { rows: 0, ruled: 0, cutoffs: 0, cutoff: null, other_cutoff: null } }, null, "empty"],
+  ] as const) {
     resetAccountPnlRankProbe();
     const { db } = database(given);
     assert.equal(await boardInfraFallback(db, 10), board, JSON.stringify(given));
-    assert.deepEqual(await smartMoneyInfraRead(db, db, 10), smartMoney ? null : LABEL, JSON.stringify(given));
+    assert.deepEqual(await smartMoneyInfraRule(db, 10), smartMoney ? null : RULE, JSON.stringify(given));
     assert.equal(metrics().at(-1)!.reason, smartMoney ?? undefined, JSON.stringify(given));
   }
 });
 
-test("Smart Money needs both roles: a replica without the grant, the rows or the label columns decides for the surface", async (t) => {
+test("Smart Money carries the rule every row of infra's label was stamped with; any other scope, basis or a mixed stamp is no rule", async (t) => {
   fresh(t);
   const { metrics } = captureMetrics(t);
-  const primary = database();
-  const on = async (given: Partial<Views>) => {
+  const { db, texts, views } = database();
+  const probe = async (stamp: Views["stamp"]) => {
     resetAccountPnlRankProbe();
-    return smartMoneyInfraRead(primary.db, database(given).db, 0);
+    views.stamp = stamp;
+    return smartMoneyInfraRule(db, 0);
   };
-  assert.equal(await on({ wallets: "denied" }), null);
-  assert.equal(metrics().at(-1)!.reason, "no_privilege");
-  assert.equal(await on({ filled: false }), null);
-  assert.equal(metrics().at(-1)!.reason, "empty");
-  assert.deepEqual(await on({ label: false }), RANK);
-  assert.equal(metrics().at(-1)!.reason, "rule_columns_missing");
-  assert.deepEqual(await on({}), LABEL);
-  // The page's tags are the replica's, so its rule is too.
-  assert.deepEqual(await on({ stamp: { cutoff: "7", other_cutoff: "7" } }), { source: "label", rule: { basis: "realized", cutoff: 7 } });
-  // The board reads on the primary alone.
-  assert.equal(await boardInfraFallback(primary.db, 0), null);
+  assert.deepEqual(await probe({ cutoff: "7", other_cutoff: "7" }), { basis: "realized", cutoff: 7 });
+  assert.deepEqual(await probe({ cutoffs: 0, cutoff: null, other_cutoff: null }), { basis: "realized", cutoff: null });
+  // `ruled` counts the rows of the expected scope and basis.
+  for (const stamp of [{ ruled: 0 }, { ruled: 2 }, { cutoffs: 2 }, { other_cutoff: "11" }, { cutoff: "-1", other_cutoff: "-1" }]) {
+    assert.equal(await probe(stamp), null, JSON.stringify(stamp));
+    assert.deepEqual(metrics().at(-1), { surface: "smart_money", outcome: "fallback", reason: "rule_unusable", age_ms: 0 }, JSON.stringify(stamp));
+  }
+  // The probe asks for every column of the contract, and for the one scope and basis.
+  for (const column of SMART_MONEY_COLUMNS) assert.ok(texts[0]!.includes(`'${column}'`), column);
+  assert.ok(texts[1]!.includes("w.smart_money_scope = 'public_links' AND w.smart_money_basis = 'realized'"));
 });
 
 test("nobody is dropped from the board: past the floor it leaves infra at once and returns only when none is missing", async (t) => {
@@ -260,13 +251,13 @@ test("a failed read takes only its own surface off the ranking, until its next p
   fresh(t);
   const { db, reads } = database();
   assert.equal(await boardInfraFallback(db, 0), null);
-  assert.deepEqual(await smartMoneyInfraRead(db, db, 0), LABEL);
+  assert.deepEqual(await smartMoneyInfraRule(db, 0), RULE);
   reads.length = 0;
   accountPnlRankReadFailed("smart_money", sqlState("42501"), 10);
-  assert.equal(await smartMoneyInfraRead(db, db, 10 + PERIOD - 1), null);
+  assert.equal(await smartMoneyInfraRule(db, 10 + PERIOD - 1), null);
   assert.equal(await boardInfraFallback(db, 20), null);
   assert.deepEqual(reads, []);
-  assert.deepEqual(await refreshed(() => smartMoneyInfraRead(db, db, 10 + PERIOD)), LABEL);
+  assert.deepEqual(await refreshed(() => smartMoneyInfraRule(db, 10 + PERIOD)), RULE);
 });
 
 test("a probe that fails is an answer: the surface is off infra for one period, one attempt per period", async (t) => {
@@ -274,10 +265,10 @@ test("a probe that fails is an answer: the surface is off infra for one period, 
   const { db, reads, views } = database({ fails: sqlState("42883") });
   assert.equal(await boardInfraFallback(db, 0), "read_failed");
   assert.equal(await boardInfraFallback(db, PERIOD - 1), "read_failed");
-  assert.deepEqual(reads, ["catalog", "coverage"]);
-  assert.equal(await smartMoneyInfraRead(db, db, 0), null);
-  assert.equal(await smartMoneyInfraRead(db, db, PERIOD - 1), null);
-  assert.deepEqual(reads.slice(2), ["catalog", "stamped", "filled"]);
+  assert.deepEqual(reads, ["board view", "coverage"]);
+  assert.equal(await smartMoneyInfraRule(db, 0), null);
+  assert.equal(await smartMoneyInfraRule(db, PERIOD - 1), null);
+  assert.deepEqual(reads.slice(2), ["label view", "rule"]);
   views.fails = undefined;
   assert.equal(await refreshed(() => boardInfraFallback(db, PERIOD)), null);
 });
@@ -298,11 +289,11 @@ test("only the first probe is waited for; a due one runs behind the last answer,
   reads.length = 0;
   // Each of these would never return if it waited for the held probe.
   for (const ms of [PERIOD, PERIOD + 1, 2 * PERIOD - 1]) assert.equal(await boardInfraFallback(db, ms), null, `${ms}`);
-  assert.deepEqual(reads, ["catalog"]);
+  assert.deepEqual(reads, ["board view"]);
   open();
   await settled();
   assert.equal(await boardInfraFallback(db, 2 * PERIOD - 1), "empty");
-  assert.deepEqual(reads, ["catalog", "coverage"]);
+  assert.deepEqual(reads, ["board view", "coverage"]);
 });
 
 test("a probe that never answers takes its surface off the ranking a period after it started; the next one can bring it back", async (t) => {
@@ -318,7 +309,7 @@ test("a probe that never answers takes its surface off the ranking a period afte
   open();
   await settled();
   assert.equal(await boardInfraFallback(db, 3 * PERIOD - 1), "read_failed");
-  assert.equal(reads.filter((read) => read === "catalog").length, 2);
+  assert.equal(reads.filter((read) => read === "board view").length, 2);
   assert.equal(await refreshed(() => boardInfraFallback(db, 3 * PERIOD)), null);
   // The same for a process's first probe: later requests do not join one that hangs.
   resetAccountPnlRankProbe();
@@ -348,7 +339,7 @@ test("social.account_pnl_rank: once per surface per probe, with the ranking's ag
   const { db } = database({ asOfMs: 100_000 });
   for (let i = 0; i < 3; i += 1) {
     await boardInfraFallback(db, 160_000);
-    await smartMoneyInfraRead(db, db, 160_000);
+    await smartMoneyInfraRule(db, 160_000);
   }
   assert.deepEqual(metrics(), [
     { surface: "board", outcome: "infra", missing: 0, age_ms: 60_000 },
@@ -363,48 +354,4 @@ test("social.account_pnl_rank: once per surface per probe, with the ranking's ag
   resetAccountPnlRankProbe();
   await boardInfraFallback(db, 100_000 + ACCOUNT_PNL_RANK_STALE_MS);
   assert.equal(warnings().length, 1);
-});
-
-test("Smart Money reads blast-infra's label while it can, else our copy of its rule, still on the ranking, with the reason", async (t) => {
-  fresh(t);
-  const { metrics } = captureMetrics(t);
-  const { db, texts, views } = database();
-  assert.deepEqual(await smartMoneyInfraRead(db, db, 0), LABEL);
-  // The probe looks for every label column by the one set of names.
-  for (const column of Object.values(SMART_MONEY_COLUMNS)) assert.ok(texts[0]!.includes(`'${column}'`), column);
-  for (const [error, reason, cause] of [
-    [new Error("query failed", { cause: sqlState("42703") }), "rule_columns_missing", "42703"],
-    [sqlState("57014"), "label_read_failed", "57014"],
-  ] as const) {
-    smartMoneyLabelFailed(error, 10);
-    assert.deepEqual(metrics().at(-1), { surface: "smart_money", outcome: "infra", reason, cause, age_ms: 10 });
-    assert.deepEqual(await smartMoneyInfraRead(db, db, 10 + PERIOD - 1), RANK);
-  }
-  assert.deepEqual(await refreshed(() => smartMoneyInfraRead(db, db, 10 + PERIOD)), LABEL);
-  // Columns absent (the earlier draft): our rule, reported once per probe.
-  views.label = false;
-  resetAccountPnlRankProbe();
-  const before = metrics().length;
-  for (let i = 0; i < 2; i += 1) assert.deepEqual(await smartMoneyInfraRead(db, db, 0), RANK);
-  assert.deepEqual(metrics().slice(before), [{ surface: "smart_money", outcome: "infra", reason: "rule_columns_missing", age_ms: 0 }]);
-});
-
-test("the probe reads infra's stamp: one realized rule on every row, else our copy of the rule; a stamp that cannot be read costs the label only", async (t) => {
-  fresh(t);
-  const { metrics } = captureMetrics(t);
-  const { db, views } = database();
-  const probe = async (stamp: Views["stamp"], stampFails?: Error) => {
-    resetAccountPnlRankProbe();
-    Object.assign(views, { stamp, stampFails });
-    return smartMoneyInfraRead(db, db, 0);
-  };
-  assert.deepEqual(await probe({ cutoffs: 0, cutoff: null, other_cutoff: null }), { source: "label", rule: { basis: "realized", cutoff: null } });
-  for (const stamp of [{ basis: "net" }, { other_basis: "spot" }, { basis: "net", other_basis: "net" }, { bases: 2 }, { cutoffs: 2 }, { other_cutoff: "11" }, { cutoff: "-1", other_cutoff: "-1" }]) {
-    assert.deepEqual(await probe(stamp), RANK, JSON.stringify(stamp));
-    assert.deepEqual(metrics().at(-1), { surface: "smart_money", outcome: "infra", reason: "rule_stamp_unusable", age_ms: 0 }, JSON.stringify(stamp));
-  }
-  for (const [code, reason] of [["42703", "rule_columns_missing"], ["42883", "label_read_failed"]] as const) {
-    assert.deepEqual(await probe({}, sqlState(code)), RANK, code);
-    assert.deepEqual(metrics().at(-1), { surface: "smart_money", outcome: "infra", reason, cause: code, age_ms: 0 });
-  }
 });

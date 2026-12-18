@@ -1,23 +1,14 @@
 export const SMART_MONEY_PATH = "/api/social/home/smart-money";
 
-/**
- * Smart Money on blast-infra's ranking (`chain_read_v1.account_pnl_rank`, behind
- * `BLAST_SMART_MONEY_INFRA_RANK`): a wallet whose entity (its account, or the wallet alone) ranks at
- * most this high by realized USD. Ties share a rank, so a tie at the cutoff tags more than this many
- * entities. blast-infra holds its own copy for the live `top_trader` label; the two must agree.
- */
-export const SMART_MONEY_RANK_CUTOFF = 10;
-/** ...and whose realized USD is strictly above this (so a top-ranked entity at a loss is not tagged). */
-export const SMART_MONEY_MIN_REALIZED_USD = 0;
-
 /** The worker's leaderboard read (`?leaderboard=1`): the wallets with positive net, the best this many. */
 export const SMART_MONEY_LEADERBOARD_LIMIT = 50;
 
 /**
  * Which rule `smart` follows on this page, so a client never hard-codes it. `net`: positive realized USD
  * on the worker's own positions; the leaderboard read lists only the best `cutoff` (50) of those, every
- * other read tags any (`cutoff` null). `realized`: blast-infra's realized rank, at most `cutoff`, with
- * positive realized USD, on every read (the leaderboard read lists exactly those wallets, by rank).
+ * other read tags any (`cutoff` null). `realized` (`BLAST_SMART_MONEY_INFRA_RANK`): blast-infra's label, a realized
+ * rank of at most `cutoff` with positive realized USD, where an account's wallets shown by name rank together
+ * and every other wallet alone. The same on every read (the leaderboard read lists exactly those wallets, by rank).
  */
 export type SmartMoneyRule = { basis: "realized" | "net"; cutoff: number | null };
 

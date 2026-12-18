@@ -1,13 +1,13 @@
-import { SMART_MONEY_LEADERBOARD_LIMIT, SMART_MONEY_MIN_REALIZED_USD, SMART_MONEY_RANK_CUTOFF, type SmartMoneyPage, type SmartMoneyFill, type SmartMoneyRule, type SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { SMART_MONEY_LEADERBOARD_LIMIT, type SmartMoneyPage, type SmartMoneyFill, type SmartMoneyRule, type SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { ACTIVITY_ID_PATTERN } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { namedWalletsOfSql, shownWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_LAUNCH_TYPES } from "../read-model/blast-launch-coins.ts";
-import { SMART_MONEY_COLUMNS, accountPnlRankReadFailed, isAccountPnlRankFailure, smartMoneyInfraRead, smartMoneyLabelFailed, type SmartMoneyInfraRead } from "./account-pnl-rank.ts";
+import { accountPnlRankReadFailed, isAccountPnlRankFailure, smartMoneyInfraRule } from "./account-pnl-rank.ts";
 import { parseChartTradesQuery } from "./chart-trades.ts";
 
 type Query = {
@@ -96,73 +96,50 @@ const ANONYMOUS: Identity = Object.freeze({ actor: "", callsign: null, avatarUrl
 
 // The replica can prefilter for pagination, but the primary makes the final decision.
 const NAMED = "a.portfolio_public AND n.named_from_ms <= h.first_ms";
-/** The same, as a column: whether the link to its account is public. */
-const LINKED = `(${NAMED})`;
+/** On blast-infra's ranking a wallet is named as its own page names it now (`shownWalletsOfSql`), the rule infra groups by. */
+const SHOWN = "a.portfolio_public AND n.named_from_ms <= extract(epoch FROM now()) * 1000";
 
 /**
  * What `smart` is computed from. `worker`: the worker's own positions, any wallet with positive realized
- * USD across Blast (`net`). On blast-infra's ranking (`BLAST_SMART_MONEY_INFRA_RANK`), a wallet the
- * ranking counted for a Smart Money entity (its account, or itself alone): `label` reads blast-infra's own
- * tag (`SMART_MONEY_COLUMNS`, the single source of truth for labels); `rank` applies our copy of its rule
- * (`SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`) while those columns are absent. Only
- * `smart` (and the leaderboard's list, which is its Smart Money) changes: trades, scores, the sharing
- * rule and the cut stay the worker's.
+ * USD across Blast (`net`). `infra` (`BLAST_SMART_MONEY_INFRA_RANK`): blast-infra's label, which ranks an
+ * account's shown wallets together and every other wallet alone (`chain_read_v1.smart_money_wallets`). Only
+ * `smart` (and the leaderboard's list, which is its Smart Money) and the naming rule change: trades, scores
+ * and the cut stay the worker's. One page never mixes the two.
  */
-export type SmartSource = "worker" | "rank" | "label";
+export type SmartSource = "worker" | "infra";
 
-/** Our copy of blast-infra's rule, only while its label columns are absent. */
-const SMART_RANK_WALLETS = `
+/** blast-infra's Smart Money, by wallet. `account` is the one a wallet was ranked under, null when it was ranked alone. */
+const SMART_WALLETS = `
     smart_wallets AS MATERIALIZED (
-      SELECT w.wallet, w.entity_kind, r.realized_rank FROM chain_read_v1.account_pnl_rank r
-      JOIN chain_read_v1.account_pnl_rank_wallets w ON w.entity = r.entity AND w.entity_kind = r.entity_kind
-      WHERE r.realized_rank <= ${SMART_MONEY_RANK_CUTOFF} AND r.realized_usd > ${SMART_MONEY_MIN_REALIZED_USD}
+      SELECT w.wallet, w.sm_realized_rank AS rank, CASE WHEN w.sm_entity_kind = 'wallet' THEN NULL ELSE coalesce(w.sm_entity, '') END AS account
+      FROM chain_read_v1.smart_money_wallets w
+      WHERE w.smart_money AND w.sm_realized_rank IS NOT NULL AND w.sm_realized_usd IS NOT NULL
     ),`;
-/** blast-infra's tag, by wallet; never from a row without a realized figure and rank (a book infra could not read). */
-const SMART_LABEL_WALLETS = `
-    smart_wallets AS MATERIALIZED (
-      SELECT w.wallet, w.entity_kind, w.realized_rank FROM chain_read_v1.account_pnl_rank_wallets w
-      JOIN chain_read_v1.account_pnl_rank r ON r.entity = w.entity AND r.entity_kind = w.entity_kind
-      WHERE w.${SMART_MONEY_COLUMNS.tag} AND w.realized_rank IS NOT NULL AND r.realized_usd IS NOT NULL
-    ),`;
-for (const cte of [SMART_RANK_WALLETS, SMART_LABEL_WALLETS]) {
-  assertChainReadThroughViews(`SELECT * FROM (WITH ${cte.trim().replace(/,$/, "")} SELECT * FROM smart_wallets) AS s`);
+assertChainReadThroughViews(`SELECT * FROM (WITH ${SMART_WALLETS.trim().replace(/,$/, "")} SELECT * FROM smart_wallets) AS s`);
+
+/** Whether `actor` is Smart Money; `net` is its worker figure. */
+function smartSql(source: SmartSource, actor: string, net: string): string {
+  return source === "worker" ? `coalesce(${net}>0,false)` : `EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=${actor})`;
+}
+
+/** On blast-infra's ranking, the account `actor` was ranked under, for `publish` to check on the primary. */
+function accountSql(source: SmartSource, actor: string): string {
+  return source === "worker" ? "" : `'account',(SELECT sw.account FROM smart_wallets sw WHERE sw.wallet=${actor}),`;
 }
 
 /**
- * The Smart Money rows that may tag `actor`. A wallet ranked on its own (`entity_kind = 'wallet'`) carries
- * its own tag. An account's row tags a wallet only while `linked`, that wallet's link to its account, is
- * public: the tag would otherwise tell anyone the address belongs to a top account. That holds too for a
- * wallet no link table has any more, which infra may still count for the account it left.
+ * The rule a worker page's `smart` followed, stamped on the page so clients never hard-code it: its
+ * leaderboard read lists only the best `SMART_MONEY_LEADERBOARD_LIMIT` by net. A page on blast-infra's
+ * ranking carries blast-infra's own stamp (`smartMoneyInfraRule`), the same on every read.
  */
-function smartRows(actor: string, linked: string): string {
-  return `FROM smart_wallets sw WHERE sw.wallet=${actor} AND (sw.entity_kind='wallet' OR ${linked})`;
-}
-
-/** Whether a `scores` row is Smart Money; `row` is that table's alias prefix. */
-function smartSql(source: SmartSource, actor: string, row: "" | "s."): string {
-  return source === "worker" ? `coalesce(${row}net>0,false)` : `EXISTS (SELECT 1 ${smartRows(actor, `${row}linked`)})`;
-}
-
-/** On blast-infra's ranking, whether the tag is the wallet's own, for `publish` to check the others on the primary. */
-function ownTagSql(source: SmartSource, actor: string): string {
-  return source === "worker" ? "" : `'ownTag',EXISTS (SELECT 1 FROM smart_wallets sw WHERE sw.wallet=${actor} AND sw.entity_kind='wallet'),`;
-}
-
-/**
- * The rule a page's `smart` followed, stamped on the page so clients never hard-code it. The worker's
- * leaderboard read lists only its best `SMART_MONEY_LEADERBOARD_LIMIT` by net; on blast-infra's ranking
- * every read, the leaderboard's list included, is exactly the realized-rank rule (blast-infra's own stamp
- * when its label is read, `smartMoneyInfraRead`).
- */
-function smartRule(source: Exclude<SmartSource, "label">, mode: Query["mode"]): SmartMoneyRule {
-  if (source === "rank") return { basis: "realized", cutoff: SMART_MONEY_RANK_CUTOFF };
+function workerRule(mode: Query["mode"]): SmartMoneyRule {
   return { basis: "net", cutoff: mode === "leaderboard" ? SMART_MONEY_LEADERBOARD_LIMIT : null };
 }
 
 /** The leaderboard's list: the worker's best by net, or on blast-infra's ranking its Smart Money wallets by rank. */
 function leaderboardOrder(source: SmartSource): string {
   return source !== "worker"
-    ? `WHERE ${smartSql(source, "actor", "")} ORDER BY (SELECT min(sw.realized_rank) ${smartRows("actor", "linked")}), actor`
+    ? "ORDER BY (SELECT sw.rank FROM smart_wallets sw WHERE sw.wallet=actor), actor"
     : `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`;
 }
 
@@ -170,7 +147,7 @@ function walletScores(mode: Query["mode"], source: SmartSource) {
   if (mode === "chart" || mode === "tags") return "ARRAY[]::json[]";
   const order = mode === "leaderboard" ? leaderboardOrder(source) : "ORDER BY actor";
   return `ARRAY(SELECT json_build_object('wallet',actor,'firstMs',first_ms::text,
-        'smart',${smartSql(source, "actor", "")},${ownTagSql(source, "actor")}
+        'smart',${smartSql(source, "actor", "net")},${accountSql(source, "actor")}
         'realizedUsd',trim_scale(net * 1e-18)::text,'buys',buys,'sells',sells,'wins',wins,'losses',losses)
         FROM scores ${order})`;
 }
@@ -212,7 +189,7 @@ export function smartMoneyStatement(query: Query, smart: SmartSource = "worker")
             WHERE p.pool_id=c.launch_id AND p.venue='blast_curve' AND p.lifecycle IN ('live','migration_ready','migrated'))
             AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales s WHERE s.sale_token=c.coin_type)))
     ),
-    ${cards ? "" : candidates}${smart === "worker" ? "" : smart === "label" ? SMART_LABEL_WALLETS : SMART_RANK_WALLETS}
+    ${cards ? "" : candidates}${smart === "worker" ? "" : SMART_WALLETS}
     actors AS MATERIALIZED (${actorSql(mode, smart)}),
     pending AS MATERIALIZED (
       SELECT DISTINCT a.actor FROM chain_read_v1.activity a
@@ -237,9 +214,9 @@ export function smartMoneyStatement(query: Query, smart: SmartSource = "worker")
       FROM holdings h GROUP BY h.actor
     ),
     scores AS MATERIALIZED (
-      SELECT h.*${smart === "worker" ? "" : `, ${LINKED} IS TRUE AS linked`} FROM totals h LEFT JOIN named n ON n.address=h.actor
+      SELECT h.* FROM totals h LEFT JOIN named n ON n.address=h.actor
       LEFT JOIN social_accounts a ON a.account_id=n.account_id
-      WHERE ${profile ? NAMED : "TRUE"}
+      WHERE ${profile ? (smart === "worker" ? NAMED : SHOWN) : "TRUE"}
     )
     ${resultSql(mode, candidates, cards, limit, smart)}
   ) AS smart_money`;
@@ -249,7 +226,7 @@ export function smartMoneyStatement(query: Query, smart: SmartSource = "worker")
 function tradeFilter(mode: Query["mode"], cards: boolean, source: SmartSource): string {
   if (cards) return "h.complete";
   if (mode !== "chart") return "true";
-  return source === "worker" ? "s.net > 0" : smartSql(source, "t.actor", "s.");
+  return source === "worker" ? "s.net > 0" : smartSql(source, "t.actor", "s.net");
 }
 
 function resultSql(mode: Query["mode"], candidates: string, cards: boolean, limit: number, source: SmartSource) {
@@ -263,7 +240,7 @@ function resultSql(mode: Query["mode"], candidates: string, cards: boolean, limi
         'position',t.activity_id,'wallet',t.actor,'firstMs',s.first_ms::text,'timestampMs',t.timestamp_ms,
         'digest',t.digest,'side',t.side,'venue',t.venue,'coin',t.coin_type,'symbol',h.symbol,
         'decimals',h.decimals,'icon',h.icon_url,'amount',t.coin_amount::text,'quote',t.quote_type,
-        'quoteAmount',t.quote_amount::text,'usd',t.usd_value::text,'smart',${smartSql(source, "t.actor", "s.")},${ownTagSql(source, "t.actor")}
+        'quoteAmount',t.quote_amount::text,'usd',t.usd_value::text,'smart',${smartSql(source, "t.actor", "s.net")},${accountSql(source, "t.actor")}
         'costUsd',CASE WHEN h.complete THEN trim_scale(t.cost * 1e-18)::text END,
         'profitUsd',CASE WHEN h.complete THEN trim_scale(t.profit * 1e-18)::text END,
         'returnPct',CASE WHEN h.complete THEN round(100*t.profit/nullif(t.cost,0),4)::text END)
@@ -275,8 +252,8 @@ function resultSql(mode: Query["mode"], candidates: string, cards: boolean, limi
     FROM cut`;
 }
 
-/** `ownTag` only on blast-infra's ranking: whether `smart` is the wallet's own rather than its account's. */
-type Candidate<T> = Omit<T, "wallet" | "callsign" | "avatarUrl"> & { wallet: string; firstMs: string; ownTag?: boolean };
+/** `account` only on blast-infra's ranking: the one a Smart Money wallet was ranked under, null when it was ranked alone. */
+type Candidate<T> = Omit<T, "wallet" | "callsign" | "avatarUrl"> & { wallet: string; firstMs: string; account?: string | null };
 type Candidates = {
   wallets: Candidate<SmartMoneyScore>[];
   trades: Candidate<SmartMoneyFill>[];
@@ -284,16 +261,10 @@ type Candidates = {
   checkpoint: string;
   asOfMs: string;
 };
-type Identity = Pick<SmartMoneyScore, "callsign" | "avatarUrl"> & { actor: string };
+type Identity = Pick<SmartMoneyScore, "callsign" | "avatarUrl"> & { actor: string; account?: string };
 
-// Only page actors go to the primary. A stale replica cannot release a revoked
-// wallet, old callsign or avatar. Profile membership is checked again there too.
-async function publish(primary: ReadableDatabase, page: Candidates, query: Query, rule: SmartMoneyRule): Promise<SmartMoneyPage> {
-  const actors = new Map([...page.wallets, ...page.trades].map((row) => [row.wallet, row.firstMs]));
-  const identities = new Map<string, Identity>();
-  if (actors.size) {
-    const { rows } = await primary.read<Identity>(
-      `SELECT * FROM (WITH actors AS MATERIALIZED (
+/** $1 the page's actors with their first trade, $2 a profile's callsign. */
+const NAMED_SQL = `SELECT * FROM (WITH actors AS MATERIALIZED (
          SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(actor text, first_ms bigint)
        ), named AS MATERIALIZED (${namedWalletsOfSql("ARRAY(SELECT actor FROM actors)")})
        SELECT h.actor, i.callsign, i.avatar_url AS "avatarUrl"
@@ -302,20 +273,35 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
        LEFT JOIN social_account_identities i ON i.account_id=n.account_id
        WHERE (${NAMED}) AND ($2::text IS NULL OR EXISTS (
          SELECT 1 FROM social_account_callsigns c WHERE c.account_id=n.account_id AND c.callsign=$2))
-       ) AS visible`,
-      [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null],
-    );
+       ) AS visible`;
+/** The same parameters, named as the wallet page does, with the account to compare with blast-infra's. */
+const SHOWN_SQL = `SELECT shown.address AS actor, shown.account_id::text AS account, shown.callsign, shown.avatar_url AS "avatarUrl"
+  FROM (${shownWalletsOfSql("ARRAY(SELECT r.actor FROM jsonb_to_recordset($1::jsonb) AS r(actor text))")}) shown
+  WHERE $2::text IS NULL OR EXISTS (SELECT 1 FROM social_account_callsigns c WHERE c.account_id=shown.account_id AND c.callsign=$2)`;
+
+/** A page's rows, the rule their `smart` follows, and where both came from. */
+type RuledCandidates = Readonly<{ page: Candidates; rule: SmartMoneyRule; source: SmartSource }>;
+
+// Only page actors go to the primary. A stale replica cannot release a revoked
+// wallet, old callsign or avatar. Profile membership is checked again there too.
+async function publish(primary: ReadableDatabase, { page, rule, source }: RuledCandidates, query: Query): Promise<SmartMoneyPage> {
+  const actors = new Map([...page.wallets, ...page.trades].map((row) => [row.wallet, row.firstMs]));
+  const identities = new Map<string, Identity>();
+  if (actors.size) {
+    const { rows } = await primary.read<Identity>(source === "worker" ? NAMED_SQL : SHOWN_SQL,
+      [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null]);
     for (const row of rows) identities.set(row.actor, row);
   }
-  function visible<T extends { wallet: string; firstMs: string; ownTag?: boolean; smart: boolean }>({ wallet, firstMs, ownTag, ...rest }: T) {
+  function visible<T extends { wallet: string; firstMs: string; account?: string | null; smart: boolean }>({ wallet, firstMs, account, ...rest }: T) {
     void firstMs; // Only the primary needs this sharing boundary.
-    const identity = identities.get(wallet) ?? (query.mode === "profile" ? undefined : ANONYMOUS);
+    const named = identities.get(wallet);
+    // Ranked under an account the primary does not show for this wallet now (infra regroups within its refresh):
+    // the row is unnamed and untagged until then, and leaves a list of Smart Money only.
+    const regrouping = typeof account === "string" && named?.account !== account;
+    if (regrouping && (query.mode === "leaderboard" || query.mode === "chart")) return [];
+    const identity = (regrouping ? undefined : named) ?? (query.mode === "profile" ? undefined : ANONYMOUS);
     if (!identity) return [];
-    // The replica tagged this wallet for its account, but the primary no longer names one: the tag goes,
-    // and with it the row where only Smart Money is listed.
-    const revoked = rest.smart && ownTag === false && identity.callsign === null;
-    if (revoked && (query.mode === "leaderboard" || query.mode === "chart")) return [];
-    return [{ ...rest, ...(revoked && { smart: false }), wallet: query.mode === "profile" ? null : wallet, callsign: identity.callsign, avatarUrl: identity.avatarUrl }];
+    return [{ ...rest, ...(regrouping && { smart: false }), wallet: query.mode === "profile" ? null : wallet, callsign: identity.callsign, avatarUrl: identity.avatarUrl }];
   }
   const wallets = page.wallets.flatMap(visible);
   return {
@@ -356,33 +342,26 @@ export type SmartMoneyOptions = Readonly<{
   nowMs?: number;
 }>;
 
-type RuledCandidates = Readonly<{ page: Candidates; rule: SmartMoneyRule }>;
-
-/** blast-infra's label while it can be read, else our copy of its rule over the ranks; null when neither can be. */
-async function readInfraCandidates(db: ReadableDatabase, query: Query, read: SmartMoneyInfraRead, nowMs: number): Promise<RuledCandidates | null> {
+/** Null when blast-infra's ranking cannot be read: the worker's rule then serves the whole page. */
+async function readInfraCandidates(db: ReadableDatabase, query: Query, nowMs: number): Promise<RuledCandidates | null> {
+  const rule = await smartMoneyInfraRule(db, nowMs);
+  if (!rule) return null;
   try {
-    return { page: await readCandidates(db, query, read.source), rule: read.source === "label" ? read.rule : smartRule("rank", query.mode) };
+    return { page: await readCandidates(db, query, "infra"), rule, source: "infra" };
   } catch (error) {
     if (!isAccountPnlRankFailure(error)) throw error;
-    if (read.source === "label") {
-      smartMoneyLabelFailed(error, nowMs);
-      return readInfraCandidates(db, query, { source: "rank" }, nowMs);
-    }
     accountPnlRankReadFailed("smart_money", error, nowMs);
     return null;
   }
 }
 
 /**
- * One Smart Money page. Behind `options.infraRank`, `smart` follows blast-infra's ranking while both roles
- * can read it (`smartMoneyInfraRead`): its label, then our copy of its rule, then the worker's rule, each
- * taken when the one before fails (`isAccountPnlRankFailure`). If the worker's read fails too, its error is
- * the request's, as is any failure after the ranking was read. `smartRule` says which rule the page applied.
+ * One Smart Money page. Behind `options.infraRank`, `smart` is blast-infra's label while its view can be
+ * read (`smartMoneyInfraRule`); otherwise, or when reading it fails (`isAccountPnlRankFailure`), the
+ * worker's rule serves the whole page. Any other failure is the request's. `smartRule` says which rule
+ * the page applied.
  */
 export async function readSmartMoney(db: ReadableDatabase, primary: ReadableDatabase, query: Query, options: SmartMoneyOptions = {}): Promise<SmartMoneyPage> {
-  const nowMs = options.nowMs ?? Date.now();
-  const infra = options.infraRank === true ? await smartMoneyInfraRead(primary, db, nowMs) : null;
-  const { page, rule } = (infra && await readInfraCandidates(db, query, infra, nowMs))
-    ?? { page: await readCandidates(db, query, "worker"), rule: smartRule("worker", query.mode) };
-  return publish(primary, page, query, rule);
+  const infra = options.infraRank === true ? await readInfraCandidates(db, query, options.nowMs ?? Date.now()) : null;
+  return publish(primary, infra ?? { page: await readCandidates(db, query, "worker"), rule: workerRule(query.mode), source: "worker" }, query);
 }
