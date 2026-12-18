@@ -17,7 +17,7 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { stillSeed, useSeededQuery } from "#web/lib/query/seed.ts";
-import { useWalletSearchSubmit, WALLET_SEARCH_MAX_LENGTH } from "#web/lib/wallet-search.ts";
+import { TRADER_SEARCH_TEXT_LIMIT, useWalletSearchSubmit } from "#web/lib/wallet-search.ts";
 import { HOME_DEFAULT_WINDOW, hasPublicPnl, type HomeTradersQuery, type HomeTrader, type HomeTraderHolding, type HomeTradersPage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { PresaleMark } from "../post/PostMedia";
@@ -123,7 +123,7 @@ function TraderSearch({ search, loading, onEdit, onSearch }: Readonly<{
       event.preventDefault(); onSearch(draft);
     }}>
       <FieldGroup className={styles.traderField} size="chip">
-        <TextField aria-label="Name or handle" type="search" value={draft} maxLength={WALLET_SEARCH_MAX_LENGTH} placeholder="Name or @handle" autoComplete="off" spellCheck={false}
+        <TextField aria-label="Name or handle" type="search" value={draft} maxLength={TRADER_SEARCH_TEXT_LIMIT} placeholder="Name or @handle" autoComplete="off" spellCheck={false}
           onChange={(event) => {
             const value = event.target.value;
             if (!value) { clear(); return; }
@@ -179,7 +179,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
   const query = useTraderRead(props, { search, page: pagination.page, limit: pagination.rows });
   const { cancel, issue, pending, submit } = useWalletSearchSubmit((value) => {
     setSearch(value); pagination.onPage(1); setOpen(null);
-  });
+  }, { names: false });
   const pages = Math.max(1, Math.ceil((query.data?.total ?? 0) / pagination.rows));
   // The basis and the search sit on the section's title line (the Main board); the table card follows.
   // Search stays while a search is on (to change or clear it); with no search, an empty or failed board drops it.

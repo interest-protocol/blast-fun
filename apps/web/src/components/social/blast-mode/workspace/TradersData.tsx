@@ -6,7 +6,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { TRADER_SEARCH_TEXT_LIMIT, useWalletSearchSubmit, WALLET_SEARCH_MAX_LENGTH } from "#web/lib/wallet-search.ts";
+import { TRADER_SEARCH_TEXT_LIMIT, useWalletSearchSubmit } from "#web/lib/wallet-search.ts";
 
 import { useEffect, useId, useState } from "react";
 import {
@@ -107,7 +107,7 @@ function TradersContent() {
     });
   const { cancel, issue, pending, submit } = useWalletSearchSubmit((search, query) => {
     select(search, 1, query.length <= TRADER_SEARCH_TEXT_LIMIT ? query : search);
-  });
+  }, { names: false });
   return (
     <>
       <div className={styles.searchRow}>
@@ -129,7 +129,7 @@ function TradersContent() {
               id={`${id}-search`}
               type="search"
               placeholder="Name or @handle"
-              maxLength={WALLET_SEARCH_MAX_LENGTH}
+              maxLength={TRADER_SEARCH_TEXT_LIMIT}
               autoComplete="off"
               spellCheck={false}
               value={draft}
