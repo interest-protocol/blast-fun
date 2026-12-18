@@ -95,7 +95,7 @@ function coinResults(pnl: Loadable<SocialPnl> | undefined, callsign: string | un
   if (hidden || pnl?.status !== "ready") return null;
   const value = pnl.value;
   return value.wallet_sync.status === "ready" && value.assets.length
-    ? <AssetResults assets={value.assets} complete={value.history_complete} owner={callsign} /> : null;
+    ? <AssetResults assets={value.assets} owner={callsign} /> : null;
 }
 
 export function ProfileBalance({ summary, hidden, address, pnl, callsign }: Readonly<{

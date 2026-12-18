@@ -196,7 +196,7 @@ function results(value: SocialPnl | null, owner?: string, waiting = false) {
   // While the lifetime record loads, its "PnL by coin" row holds its place.
   if (waiting) return <div aria-hidden="true" className={clsx(styles.results, styles.resultsWait)}><SkeletonText>PnL by coin</SkeletonText></div>;
   return value?.wallet_sync.status === "ready" && value.assets.length ?
-    <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
+    <AssetResults owner={owner} assets={value.assets} /> : null;
 }
 
 function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
