@@ -20,8 +20,9 @@
 .listFoot b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .listCount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 /* "3 to fix": amber, and a tap opens those rows. */
-.fixChip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; height: 1.5rem; padding: 0 0.5rem; border-radius: var(--rd-f); background: var(--warn-soft); color: var(--warn); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fixChip svg { width: 0.875rem; height: 0.875rem; }
+/* Doubled to outrank the kit text button it is built on. */
+.listFoot .fixChip.fixChip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; height: 1.5rem; padding: 0 0.5rem; border-radius: var(--rd-f); background: var(--warn-soft); color: var(--warn); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.listFoot .fixChip.fixChip svg { width: 0.875rem; height: 0.875rem; }
 @media (pointer: coarse) { .fixChip { position: relative; } .fixChip::after { content: ""; position: absolute; inset: -0.75rem 0; } }
 
 /* Wallet rows: number, address, amount (amounts per wallet), remove; a row's note sits under it. */
