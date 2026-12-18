@@ -7,6 +7,7 @@ import { requestWorkSignal } from "@blast/server/lib/request-work.ts";
 
 const cases = [
   ["GET", "/api/social/me/vesting", "social.vesting.mine", 0, 60_000],
+  ["GET", "/api/social/me/vesting/history", "social.vesting.history", 0, 30_000],
   ["GET", "/api/social/me/vesting/attempts/synthetic-id", "social.vesting.attempt.read", 0, 30_000],
   [
     "PUT",

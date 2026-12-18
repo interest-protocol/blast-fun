@@ -61,3 +61,33 @@ export const vestingAttemptResponseSchema = z.object({
   // Historical wallet-paid attempts omit this; every preparation is now sponsored and never falls back to wallet gas.
   sponsor_reservation_id: z.string().nullable().optional(),
 });
+
+/** One indexed lifecycle event on a schedule that pays or was created by the wallet. */
+export const vestingHistoryEventSchema = z.object({
+  event_id: z.string(),
+  kind: z.enum(["created", "claimed", "canceled", "closed"]),
+  timestamp_ms: z.string(),
+  digest: z.string(),
+  schedule_id: z.string(),
+  presale_id: z.string().nullable(),
+  coin_type: z.string(),
+  coin_symbol: z.string().nullable(),
+  coin_decimals: z.number().nullable(),
+  coin_icon_url: z.string().nullable(),
+  beneficiary: z.string(),
+  creator: z.string(),
+  refund_recipient: z.string().nullable(),
+  total: z.string(),
+  /** Claimed: the claim. Canceled: what the beneficiary received. Otherwise null. */
+  amount: z.string().nullable(),
+  /** Canceled: what went back to the refund recipient. Otherwise null. */
+  refunded: z.string().nullable(),
+  /** Released to the beneficiary so far, after this event; null for created. */
+  released: z.string().nullable(),
+});
+
+export const walletVestingHistorySchema = z.object({
+  wallet: z.string().nullable(),
+  events: z.array(vestingHistoryEventSchema),
+  next: z.string().nullable(),
+});
