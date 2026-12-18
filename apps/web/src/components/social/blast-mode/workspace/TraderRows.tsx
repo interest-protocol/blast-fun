@@ -274,7 +274,7 @@ function TraderHoldings({
       ) : holdings === undefined ? (
         <p className={rowStyles.note}>Holdings unavailable.</p>
       ) : holdings.length === 0 ? (
-        <NothingHere title="No holdings to show">Public balances for this trader appear here.</NothingHere>
+        <NothingHere title="No holdings to show" />
       ) : (
         <ul className={styles.holdings}>
           {holdings.map((holding) => (

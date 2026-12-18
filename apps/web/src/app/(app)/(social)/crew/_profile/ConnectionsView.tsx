@@ -120,11 +120,11 @@ function ConnectionEmpty({ tab, searching, clear, own }: Readonly<{ tab: Connect
       await navigator.clipboard.writeText(new URL(profilePath(callsign), window.location.origin).href);
       return true;
     }}>Copy profile link</CopyButton>}>
-    {own ? "Share your profile so friends can find you." : "This trader’s followers will appear here."}
+    {own ? "Share your profile so friends can find you." : null}
   </EmptyState>;
   return <EmptyState icon={<PeopleIcon />} title="Not following anyone yet"
     action={own && <KitButton onClick={() => run("openSearch", "people")}>Find traders</KitButton>}>
-    {own ? "Follow a trader to see what they buy." : "Accounts this trader follows will appear here."}
+    {own ? "Follow a trader to see what they buy." : null}
   </EmptyState>;
 }
 

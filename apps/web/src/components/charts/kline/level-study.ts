@@ -14,6 +14,8 @@ export type LevelStudy = Readonly<{
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
   /** The key levels (ATH, graduation, your entry) whose names sit at the plot's left edge, read at each draw. */
   keyNames?: () => readonly KeyName[];
+  /** The value of the level under the pointer: only its name is drawn. Lines always are. */
+  hovered?: () => number | null;
 }>;
 
 /** A key level's line value on the price axis, its name and its formatted value. */
@@ -112,6 +114,13 @@ function prefixFor(both: boolean | undefined, group: string | undefined, levels:
   return group ?? "Avg";
 }
 
+/** Only the pointed-at level's name is drawn (dimmed levels never are): the lines alone stay on the plot at rest. */
+function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
+  if (pointed === null) return [];
+  const at = pixel(pointed);
+  return labels.filter(label => !label.dim && Math.abs(label.y - at) <= 1);
+}
+
 export function registerLevelStudy() {
   registerIndicator<unknown, unknown, LevelStudy>({
     name: BLAST_LEVELS,
@@ -156,8 +165,8 @@ export function registerLevelStudy() {
       ctx.font = "600 12px " + colors.family;
       ctx.textBaseline = "middle";
       let budget = compact ? 2 : 6;
-      for (const { side, y, center, label, group, both, dim } of labels) {
-        if (!center || !budget || dim) continue;
+      for (const { side, center, label, group, both, y } of pointedLabels(labels, indicator.extendData.hovered?.() ?? null, value => yAxis.convertToPixel(value))) {
+        if (!center || !budget) continue;
         const color = side === "buy" ? colors.up : colors.down;
         const prefix = prefixFor(both, group, levels);
         const text = prefix + " " + side + "  " + label;
