@@ -8,7 +8,7 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -227,17 +227,6 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   </span>;
   if (!coinHeader) return <>{headline}{detail}</>;
   return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{facts}{cap && holder}</>;
-}
-
-/** A holder count that opens the page's Holders tab. */
-export function HoldersShortcut({ count }: Readonly<{ count: string }>) {
-  return <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + count + " holders"} onClick={event => {
-    const root = event.currentTarget.closest("[data-coin-page], main");
-    const tab = root?.querySelector<HTMLElement>('[role="tab"][aria-controls$="-holders-panel"]');
-    tab?.click();
-    tab?.focus({ preventScroll: true });
-    tab?.scrollIntoView({ block: "center" });
-  }}>{count}</KitButton>;
 }
 
 export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {

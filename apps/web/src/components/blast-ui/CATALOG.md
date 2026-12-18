@@ -1218,6 +1218,17 @@ Page through already-loaded rows too.
 | `coin-holders-limited` | End of the available ranking | both |
 | `coin-holders-recovery` | Waiting for the next read | both |
 
+### HoldersShortcut
+
+[blocks/coin/HoldersShortcut.tsx](blocks/coin/HoldersShortcut.tsx) · examples [blocks/coin/HoldersShortcut.example.tsx](blocks/coin/HoldersShortcut.example.tsx) · `/dev/ui#blocks/coin/HoldersShortcut`
+
+A holder count that opens the coin page's Holders tab, scrolled into view and focused.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `holders-shortcut` | Holder count that opens the Holders tab | both |
+| `holders-shortcut-header` | In the coin header's facts | both |
+
 ### HoldersSkeleton
 
 [blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
