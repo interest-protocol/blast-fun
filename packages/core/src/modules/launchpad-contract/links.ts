@@ -26,6 +26,8 @@ import { readV1, type V1Answer } from "./v1.ts";
  * or a one-way or unvalued transfer) is `medium_groups`, which never joins clusters. A holder the engine
  * lists as a service (an exchange, router, Blast's own wallets) has no cluster and is in no group.
  * Every key slice 2 added is optional here, so this reader accepts the engine before and after it.
+ * blast-infra only ever adds keys, so one this reader does not know is ignored, at any level; the known
+ * ones are still required and checked.
  *
  * Shares are of live supply, floored, in basis points. A proof names its checkpoint and position;
  * its digest is null for a plain transfer no Blast package took part in, and its position is null
@@ -180,6 +182,15 @@ const PROOF_CEILING = 10;
 /** Shown at most; the engine sets no cap, so more are dropped here rather than failing the answer. */
 const MEDIUM_CEILING = 2_000;
 
+const recordSchema = z.record(z.string(), z.unknown());
+
+/** `contractObject` over the keys this reader knows: a key the engine added later never fails the answer. */
+function openObject(value: unknown, field: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
+  if (!matchesSchema(recordSchema, value)) return contractObject(value, field, keys, optional);
+  const known = [...keys, ...optional].filter((key) => Object.hasOwn(value, key));
+  return contractObject(Object.fromEntries(known.map((key) => [key, value[key]])), field, keys, optional);
+}
+
 /** A slice 2 key an older engine leaves out. */
 const absent = (value: unknown): value is null | undefined => value === null || value === undefined;
 
@@ -241,7 +252,7 @@ function located(body: Record<string, unknown>, field: string): Pick<LinkProof, 
 }
 
 function proof(value: unknown, field: string): LinkProof {
-  const body = contractObject(value, field, ["digest", "checkpoint", "tx_slot"], ["timestamp_ms"]);
+  const body = openObject(value, field, ["digest", "checkpoint", "tx_slot"], ["timestamp_ms"]);
   return {
     ...located(body, field),
     checkpoint: parseCount(body.checkpoint, `${field}.checkpoint`),
@@ -250,7 +261,7 @@ function proof(value: unknown, field: string): LinkProof {
 }
 
 function leg(value: unknown, field: string): LinkLeg {
-  const body = contractObject(value, field, ["from", "to", "coin_type", "amount", "digest", "checkpoint", "tx_slot", "timestamp_ms"]);
+  const body = openObject(value, field, ["from", "to", "coin_type", "amount", "digest", "checkpoint", "tx_slot", "timestamp_ms"]);
   return {
     from: outsideAddress(body.from, `${field}.from`),
     to: outsideAddress(body.to, `${field}.to`),
@@ -265,7 +276,7 @@ function leg(value: unknown, field: string): LinkLeg {
 /** A service label; a kind this reader does not know yet reads as a plain service, never a failed answer. */
 function service(value: unknown, field: string): WalletService | null {
   if (absent(value)) return null;
-  const body = contractObject(value, field, ["kind", "name"]);
+  const body = openObject(value, field, ["kind", "name"]);
   const kind = name(body.kind, `${field}.kind`);
   if (typeof body.name !== "string" || body.name.trim() === "") throw new ContractViolation(`${field}.name`, "must be a name");
   // The engine's table sets no length; a long name is shortened, never a failed map.
@@ -275,7 +286,7 @@ function service(value: unknown, field: string): WalletService | null {
 function funder(value: unknown, field: string): HolderFunder | null {
   if (absent(value)) return null;
   // `service` arrives with PR B's regenerated answer; optional so the engine can ship it after this reader.
-  const body = contractObject(value, field, ["address", "holder", "coin_type", "amount", "digest", "checkpoint", "timestamp_ms"], ["service"]);
+  const body = openObject(value, field, ["address", "holder", "coin_type", "amount", "digest", "checkpoint", "timestamp_ms"], ["service"]);
   const at = digest(body.digest, `${field}.digest`);
   if (at === null) throw new ContractViolation(`${field}.digest`, "must be a transaction digest");
   return {
@@ -296,7 +307,7 @@ function coins(value: unknown): ReadonlyMap<string, LinkCoin> {
   return new Map(Object.entries(value as Record<string, unknown>).map(([type, meta]) => {
     const field = `coins[${type}]`;
     coinTypeOf(type, field);
-    const body = contractObject(meta, field, ["symbol", "decimals"]);
+    const body = openObject(meta, field, ["symbol", "decimals"]);
     const decimals = absent(body.decimals) ? null : parseCount(body.decimals, `${field}.decimals`);
     // Beyond what any amount here can use: read as unknown, so the row falls back to its ticker.
     return [type, { symbol: text(body.symbol, `${field}.symbol`, 32), decimals: decimals !== null && decimals <= 30 ? decimals : null }] as const;
@@ -308,7 +319,7 @@ function mediumGroups(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>,
   if (absent(value)) return [];
   return list(value, "medium_groups").slice(0, MEDIUM_CEILING).flatMap((raw, index): MediumGroup[] => {
     const field = `medium_groups[${index}]`;
-    const row = contractObject(raw, field, ["id", "relation", "via", "coin_type", "members", "balance", "share_bps", "proofs"]);
+    const row = openObject(raw, field, ["id", "relation", "via", "coin_type", "members", "balance", "share_bps", "proofs"]);
     const relation = name(row.relation, `${field}.relation`);
     if (!matchesSchema(z.enum(MEDIUM_RELATIONS), relation)) return [];
     const members = list(row.members, `${field}.members`, HOLDER_CEILING).map((member, at) => mappedHolder(member, `${field}.members[${at}]`, mapped));
@@ -333,7 +344,7 @@ function inflows(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): Lin
   if (absent(value)) return [];
   return list(value, "inflows", INFLOW_CEILING).map((raw, index): LinkInflow => {
     const field = `inflows[${index}]`;
-    const row = contractObject(raw, field, ["from", "from_service", "to", "count", "amount", "first", "last"]);
+    const row = openObject(raw, field, ["from", "from_service", "to", "count", "amount", "first", "last"]);
     return {
       from: outsideAddress(row.from, `${field}.from`),
       fromService: service(row.from_service, `${field}.from_service`),
@@ -349,7 +360,7 @@ function inflows(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): Lin
 
 function history(value: unknown): LinkHistory | null {
   if (absent(value)) return null;
-  const body = contractObject(value, "coverage.history", ["watched", "complete", "partial", "pending", "as_of"]);
+  const body = openObject(value, "coverage.history", ["watched", "complete", "partial", "pending", "as_of"]);
   return {
     watched: parseCount(body.watched, "coverage.history.watched"),
     complete: parseCount(body.complete, "coverage.history.complete"),
@@ -371,14 +382,14 @@ function share(amount: bigint, supply: bigint): bigint {
 
 /** A validated links answer for `coinType`: members, links and cluster indexes all name mapped holders. */
 export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
-  const answer = contractObject(body, "body", BODY_KEYS, LATER_BODY_KEYS);
+  const answer = openObject(body, "body", BODY_KEYS, LATER_BODY_KEYS);
   if (answer.coin !== coinType) throw new ContractViolation("coin", "must be the requested coin");
   const liveSupply = parseAtomic(answer.live_supply, "live_supply", 64);
 
   const rawClusters = list(answer.clusters, "clusters", HOLDER_CEILING);
   const holders = list(answer.holders, "holders", HOLDER_CEILING).map((value, index): LinkedHolder => {
     const field = `holders[${index}]`;
-    const row = contractObject(value, field, ["address", "balance", "share_bps", "cluster", "bundled"], ["funder", "service"]);
+    const row = openObject(value, field, ["address", "balance", "share_bps", "cluster", "bundled"], ["funder", "service"]);
     const balance = parseAtomic(row.balance, `${field}.balance`, 64);
     const shareBps = parseAtomic(row.share_bps, `${field}.share_bps`);
     if (shareBps !== share(balance, liveSupply)) throw new ContractViolation(`${field}.share_bps`, "is floor(balance × 10000 ÷ live_supply)");
@@ -396,7 +407,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
 
   const clusters = rawClusters.map((value, index): HolderCluster => {
     const field = `clusters[${index}]`;
-    const row = contractObject(value, field, ["id", "members", "balance", "share_bps", "grade", "bought_meme", "bought_quote", "sold_meme", "sold_bps"]);
+    const row = openObject(value, field, ["id", "members", "balance", "share_bps", "grade", "bought_meme", "bought_quote", "sold_meme", "sold_bps"]);
     if (row.id !== index) throw new ContractViolation(`${field}.id`, "is the cluster's index");
     // A later grade is read the same way; the view does not show the grade yet.
     const grade = name(row.grade, `${field}.grade`);
@@ -432,7 +443,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   const seen = new Set<string>();
   const links = list(answer.links, "links").flatMap((value, index): HolderLink[] => {
     const field = `links[${index}]`;
-    const row = contractObject(value, field, ["kind", "from", "to", "count", "amount", "first", "last"], ["coin_type"]);
+    const row = openObject(value, field, ["kind", "from", "to", "count", "amount", "first", "last"], ["coin_type"]);
     // A kind added upstream later is evidence this client cannot word yet: leave it out, keep the rest.
     const kind = name(row.kind, `${field}.kind`);
     if (!matchesSchema(z.enum(LINK_KINDS), kind)) return [];
@@ -461,7 +472,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   const linkedShareBps = parseAtomic(answer.linked_share_bps, "linked_share_bps");
   const linked = clusters.reduce((sum, cluster) => sum + cluster.balance, 0n);
   if (linkedShareBps !== share(linked, liveSupply)) throw new ContractViolation("linked_share_bps", "is floor(clustered balance × 10000 ÷ live_supply)");
-  const coverage = contractObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "history"]);
+  const coverage = openObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "history"]);
   if (!absent(coverage.edges_per_holder)) parseCount(coverage.edges_per_holder, "coverage.edges_per_holder");
   if (parseCount(coverage.holders, "coverage.holders") !== holders.length) throw new ContractViolation("coverage.holders", "is the number of holders mapped");
   parseCount(coverage.changes_per_holder, "coverage.changes_per_holder");
