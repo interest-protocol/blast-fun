@@ -1,9 +1,0 @@
-import examples from "../../src/components/blast-ui/blocks/coin/HolderResults.example.tsx";
-export default { title: "Blocks/coin/HolderResults", argTypes: {"example":{"control":"select","options":["coin-holders-wallets","coin-holders-changed","coin-holders-more-pending","coin-holders-more-retry","coin-holders-limited","coin-holders-recovery"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_coin_holders_wallets = { name: "Individual wallets and grouped accounts", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-wallets"}, parameters: {"exampleId":"coin-holders-wallets","blastFrame":"both"}, render };
-export const Story_coin_holders_changed = { name: "Wallet balances moved between pages", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-changed"}, parameters: {"exampleId":"coin-holders-changed","blastFrame":"both"}, render };
-export const Story_coin_holders_more_pending = { name: "Loading another page", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-more-pending"}, parameters: {"exampleId":"coin-holders-more-pending","blastFrame":"both"}, render };
-export const Story_coin_holders_more_retry = { name: "Retry the next page", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-more-retry"}, parameters: {"exampleId":"coin-holders-more-retry","blastFrame":"both"}, render };
-export const Story_coin_holders_limited = { name: "End of the available ranking", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-limited"}, parameters: {"exampleId":"coin-holders-limited","blastFrame":"both"}, render };
-export const Story_coin_holders_recovery = { name: "Waiting for the next read", tags: ["blast-both"], globals: {}, args: {"example":"coin-holders-recovery"}, parameters: {"exampleId":"coin-holders-recovery","blastFrame":"both"}, render };

@@ -1,8 +1,0 @@
-import examples from "../../src/components/blast-ui/blocks/home/posts/PostParts.example.tsx";
-export default { title: "Blocks/home/posts/PostParts", argTypes: {"example":{"control":"select","options":["post-coin-wells-desktop","post-coin-wells-phone","post-curve","post-parts-desktop","post-parts-phone"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_post_coin_wells_desktop = { name: "Coin wells: market cap, price, missing change, curve", tags: ["blast-desktop"], globals: {}, args: {"example":"post-coin-wells-desktop"}, parameters: {"exampleId":"post-coin-wells-desktop","blastFrame":"desktop"}, render };
-export const Story_post_coin_wells_phone = { name: "Coin wells (phone)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"post-coin-wells-phone"}, parameters: {"exampleId":"post-coin-wells-phone","blastFrame":"phone"}, render };
-export const Story_post_curve = { name: "Curve: filling, nearly full", tags: ["blast-both"], globals: {}, args: {"example":"post-curve"}, parameters: {"exampleId":"post-curve","blastFrame":"both"}, render };
-export const Story_post_parts_desktop = { name: "Headline and words, well, buys against sells, actions (desktop)", tags: ["blast-desktop"], globals: {}, args: {"example":"post-parts-desktop"}, parameters: {"exampleId":"post-parts-desktop","blastFrame":"desktop"}, render };
-export const Story_post_parts_phone = { name: "Headline and words, well, buys against sells, actions (phone)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"post-parts-phone"}, parameters: {"exampleId":"post-parts-phone","blastFrame":"phone"}, render };

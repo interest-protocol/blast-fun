@@ -1,6 +1,0 @@
-import examples from "../../src/components/blast-ui/blocks/home/phone/PhoneTabBar.example.tsx";
-export default { title: "Blocks/home/phone/PhoneTabBar", argTypes: {"example":{"control":"select","options":["phone-tab-bar","phone-tab-bar-search","phone-tab-bar-off-tab"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_phone_tab_bar = { name: "Tab bar on Home, as on the board", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"phone-tab-bar"}, parameters: {"exampleId":"phone-tab-bar","blastFrame":"phone"}, render };
-export const Story_phone_tab_bar_search = { name: "Tab bar on Search", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"phone-tab-bar-search"}, parameters: {"exampleId":"phone-tab-bar-search","blastFrame":"phone"}, render };
-export const Story_phone_tab_bar_off_tab = { name: "Tab bar on a page that is not a tab (nothing raised)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"phone-tab-bar-off-tab"}, parameters: {"exampleId":"phone-tab-bar-off-tab","blastFrame":"phone"}, render };

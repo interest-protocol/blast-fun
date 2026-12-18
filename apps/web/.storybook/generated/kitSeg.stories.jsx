@@ -1,9 +1,0 @@
-import examples from "../../src/components/blast-ui/kit/Seg.example.tsx";
-export default { title: "Components/Seg", argTypes: {"example":{"control":"select","options":["seg-tabs-home","seg-tabs-dot","seg-view","seg-launch-stage","seg-disabled","seg-trending-phone"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_seg_tabs_home = { name: "Tabs with hotkeys (Home lists)", tags: ["blast-desktop"], globals: {}, args: {"example":"seg-tabs-home"}, parameters: {"exampleId":"seg-tabs-home","blastFrame":"desktop"}, render };
-export const Story_seg_tabs_dot = { name: "Tabs, one with something new", tags: ["blast-desktop"], globals: {}, args: {"example":"seg-tabs-dot"}, parameters: {"exampleId":"seg-tabs-dot","blastFrame":"desktop"}, render };
-export const Story_seg_view = { name: "List and Grid, icons with accessible names", tags: ["blast-desktop"], globals: {}, args: {"example":"seg-view"}, parameters: {"exampleId":"seg-view","blastFrame":"desktop"}, render };
-export const Story_seg_launch_stage = { name: "Launch stage", tags: ["blast-desktop"], globals: {}, args: {"example":"seg-launch-stage"}, parameters: {"exampleId":"seg-launch-stage","blastFrame":"desktop"}, render };
-export const Story_seg_disabled = { name: "Timeframe with an unavailable choice", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"seg-disabled"}, parameters: {"exampleId":"seg-disabled","blastFrame":"phone"}, render };
-export const Story_seg_trending_phone = { name: "Timeframe and scope (phone Trending)", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"seg-trending-phone"}, parameters: {"exampleId":"seg-trending-phone","blastFrame":"phone"}, render };

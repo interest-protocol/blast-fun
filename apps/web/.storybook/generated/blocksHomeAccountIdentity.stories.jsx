@@ -1,7 +1,0 @@
-import examples from "../../src/components/blast-ui/blocks/home/AccountIdentity.example.tsx";
-export default { title: "Blocks/home/AccountIdentity", argTypes: {"example":{"control":"select","options":["account-identity-long","account-identity-desktop","account-identity-phone","account-identity-callsign"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_account_identity_long = { name: "Long Blast display name and callsign", tags: ["blast-both"], globals: {}, args: {"example":"account-identity-long"}, parameters: {"exampleId":"account-identity-long","blastFrame":"both"}, render };
-export const Story_account_identity_desktop = { name: "Account menu with Blast name and callsign", tags: ["blast-desktop"], globals: {}, args: {"example":"account-identity-desktop"}, parameters: {"exampleId":"account-identity-desktop","blastFrame":"desktop"}, render };
-export const Story_account_identity_phone = { name: "Bottom profile menu with Blast identity", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"account-identity-phone"}, parameters: {"exampleId":"account-identity-phone","blastFrame":"phone"}, render };
-export const Story_account_identity_callsign = { name: "Profile with only a callsign", tags: ["blast-phone"], globals: {"viewport":{"value":"blastPhone","isRotated":false}}, args: {"example":"account-identity-callsign"}, parameters: {"exampleId":"account-identity-callsign","blastFrame":"phone"}, render };

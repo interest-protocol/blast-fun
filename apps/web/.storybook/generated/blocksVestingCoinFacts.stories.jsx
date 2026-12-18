@@ -1,8 +1,0 @@
-import examples from "../../src/components/blast-ui/blocks/vesting/CoinFacts.example.tsx";
-export default { title: "Blocks/vesting/CoinFacts", argTypes: {"example":{"control":"select","options":["vesting-coin-facts","vesting-coin-facts-long","vesting-coin-facts-loading","vesting-coin-facts-hidden","vesting-coin-facts-failed"]}} };
-const render = ({ example }) => examples.find(x => x.id === example).render();
-export const Story_vesting_coin_facts = { name: "Exact balance, decimals and address", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-facts"}, parameters: {"exampleId":"vesting-coin-facts","blastFrame":"both"}, render };
-export const Story_vesting_coin_facts_long = { name: "Nine decimals, a long balance", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-facts-long"}, parameters: {"exampleId":"vesting-coin-facts-long","blastFrame":"both"}, render };
-export const Story_vesting_coin_facts_loading = { name: "Balance loading", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-facts-loading"}, parameters: {"exampleId":"vesting-coin-facts-loading","blastFrame":"both"}, render };
-export const Story_vesting_coin_facts_hidden = { name: "Balance hidden", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-facts-hidden"}, parameters: {"exampleId":"vesting-coin-facts-hidden","blastFrame":"both"}, render };
-export const Story_vesting_coin_facts_failed = { name: "No metadata, balance failed", tags: ["blast-both"], globals: {}, args: {"example":"vesting-coin-facts-failed"}, parameters: {"exampleId":"vesting-coin-facts-failed","blastFrame":"both"}, render };
