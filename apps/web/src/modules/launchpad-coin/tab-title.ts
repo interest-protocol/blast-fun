@@ -23,9 +23,19 @@ export function useCoinTabTitle(symbol: string | undefined, capUsd: string | nul
   const title = amountsHidden ? null : live ?? (held && held.symbol === symbol ? held.title : null);
   useEffect(() => {
     if (!title) return;
-    const served = document.title;
-    document.title = title;
-    // Leave a title the next page has already set alone.
-    return () => { if (document.title === title) document.title = served; };
+    let served = document.title;
+    // Next's metadata <title> can commit after this effect (streamed or on navigation): keep what it set to give back, and win again.
+    const apply = () => {
+      if (document.title === title) return;
+      served = document.title;
+      document.title = title;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      if (document.title === title) document.title = served;
+    };
   }, [title]);
 }
