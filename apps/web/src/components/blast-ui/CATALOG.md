@@ -2409,7 +2409,7 @@ The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
-| `active-wallet-card-private` | Active wallet: a private account hides the portfolio | both |
+| `active-wallet-card-private` | Active wallet: amounts hidden on this device | both |
 | `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
 | `active-wallet-card-loading` | Active wallet: balances still reading | both |
 
@@ -2559,7 +2559,7 @@ The shared Profile identity, account menu and active section.
 | `profile-board-owner` | Owner with a claim | both |
 | `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
-| `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-private` | Visitor with a long name, nothing listed yet | both |
 | `profile-board-wallet` | Wallet page: address byline, no account | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |

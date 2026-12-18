@@ -52,13 +52,13 @@ test("an account switch discards its queued changes and an earlier save cannot u
   const page = await mount(t);
   let confirmations = 0;
   await act(async () => {
-    page.shown().change({ patch: { private: true }, onSaved: () => { confirmations += 1; } });
+    page.shown().change({ patch: { sound: true }, onSaved: () => { confirmations += 1; } });
     page.shown().change({ patch: { explorer: "suivision" } });
   });
   assert.equal(page.requests.length, 1, "writes are serialized");
   await page.render("b", async () => "token-b");
   assert.deepEqual(page.shown().shown, SETTINGS, "the earlier account's optimistic changes do not render");
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
   assert.deepEqual(page.saved, [], "the earlier answer never reaches the new account's cache");
   assert.equal(confirmations, 0);
   assert.equal(page.requests.length, 1, "the earlier account's queued changes are discarded");
@@ -66,25 +66,25 @@ test("an account switch discards its queued changes and an earlier save cannot u
 
 test("the new account's queued save waits for the earlier request and keeps its own pending state", async (t) => {
   const page = await mount(t);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   await page.render("b", async () => "token-b");
-  await act(async () => { page.shown().change({ patch: { public_portfolio: true } }); });
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
+  await act(async () => { page.shown().change({ patch: { explorer: "suivision" } }); });
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
   assert.deepEqual(page.saved, []);
   assert.equal(page.requests.length, 2);
-  assert.equal(page.shown().shown?.public_portfolio, true);
+  assert.equal(page.shown().shown?.explorer, "suivision");
   assert.equal(page.shown().shown?.privacy, "public");
   assert.equal(new Headers(page.requests[1]!.init?.headers).get("authorization"), "Bearer token-b");
-  assert.deepEqual(JSON.parse(String(page.requests[1]!.init?.body)), { public_portfolio: true });
-  await act(async () => { page.requests[1]!.answer(Response.json({ ...SETTINGS, public_portfolio: true })); });
-  assert.deepEqual(page.saved, [{ accountId: "b", settings: { ...SETTINGS, public_portfolio: true } }]);
+  assert.deepEqual(JSON.parse(String(page.requests[1]!.init?.body)), { explorer: "suivision" });
+  await act(async () => { page.requests[1]!.answer(Response.json({ ...SETTINGS, explorer: "suivision" })); });
+  assert.deepEqual(page.saved, [{ accountId: "b", settings: { ...SETTINGS, explorer: "suivision" } }]);
   assert.equal(page.shown().saving, false);
 });
 
 test("without a session source an unsaved optimistic change rolls back and reports the failure", async (t) => {
   const page = await mount(t);
   await page.render("a", undefined);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   assert.deepEqual(page.shown().shown, SETTINGS);
   assert.equal(page.requests.length, 0);
   assert.equal(page.failed.length, 1);
@@ -95,11 +95,11 @@ test("without a session source an unsaved optimistic change rolls back and repor
 test("an unmounted settings page drops queued changes and its later answer cannot update the shared cache", async (t) => {
   const page = await mount(t);
   await act(async () => {
-    page.shown().change({ patch: { private: true } });
+    page.shown().change({ patch: { sound: true } });
     page.shown().change({ patch: { explorer: "suivision" } });
   });
   await page.unmount();
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
   assert.deepEqual(page.saved, []);
   assert.equal(page.requests.length, 1);
 });
@@ -107,11 +107,11 @@ test("an unmounted settings page drops queued changes and its later answer canno
 test("changes queued by the same account merge into one following save, with later values winning", async (t) => {
   const page = await mount(t);
   await act(async () => {
-    page.shown().change({ patch: { private: true } });
+    page.shown().change({ patch: { sound: true } });
     page.shown().change({ patch: { explorer: "suivision", notifications: { opens_soon: false } } });
     page.shown().change({ patch: { explorer: "suiscan", notifications: { funded: false } } });
   });
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
   assert.equal(page.requests.length, 2);
   assert.deepEqual(JSON.parse(String(page.requests[1]!.init?.body)), { explorer: "suiscan", notifications: { opens_soon: false, funded: false } });
   await act(async () => { page.requests[1]!.answer(Response.json(SETTINGS)); });
@@ -123,7 +123,7 @@ test("changes queued by the same account merge into one following save, with lat
 test("a refused save removes its optimistic patch without confirming it", async (t) => {
   const page = await mount(t);
   let confirmations = 0;
-  await act(async () => { page.shown().change({ patch: { private: true }, onSaved: () => { confirmations += 1; } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true }, onSaved: () => { confirmations += 1; } }); });
   await act(async () => { page.requests[0]!.answer(Response.json({ error: { code: "unauthorized" } }, { status: 401 })); });
   assert.deepEqual(page.shown().shown, SETTINGS);
   assert.deepEqual(page.saved, []);
@@ -136,7 +136,7 @@ test("a token resolving after an account switch cannot dispatch the earlier acco
   let finishToken!: (token: string | null) => void;
   const token = new Promise<string | null>((resolve) => { finishToken = resolve; });
   const page = await mount(t, () => token);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   assert.deepEqual(page.requests, []);
   await page.render("b", async () => "token-b");
   await act(async () => { finishToken("token-b"); });
@@ -149,7 +149,7 @@ test("switching back to the same account cannot resurrect a cancelled save waiti
   let finishToken!: (token: string | null) => void;
   const token = new Promise<string | null>((resolve) => { finishToken = resolve; });
   const page = await mount(t, () => token);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   await page.render("b", async () => "token-b");
   await page.render("a", async () => "token-a");
   await act(async () => { finishToken("token-a"); });
@@ -162,7 +162,7 @@ test("a token resolving after unmount cannot dispatch a queued patch", async (t)
   let finishToken!: (token: string | null) => void;
   const token = new Promise<string | null>((resolve) => { finishToken = resolve; });
   const page = await mount(t, () => token);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   await page.unmount();
   await act(async () => { finishToken(null); });
   assert.deepEqual(page.requests, [], "a wallet cookie is not sent after its owner left");
@@ -171,21 +171,21 @@ test("a token resolving after unmount cannot dispatch a queued patch", async (t)
 
 test("returning to an account ignores the response of its previously cancelled in-flight request", async (t) => {
   const page = await mount(t);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   await page.render("b", async () => "token-b");
   await page.render("a", async () => "token-a");
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
   assert.deepEqual(page.saved, []);
   assert.deepEqual(page.shown().shown, SETTINGS);
 });
 
 test("a valid wallet session saves through its same-origin cookie when the token source returns null", async (t) => {
   const page = await mount(t, async () => null);
-  await act(async () => { page.shown().change({ patch: { private: true } }); });
+  await act(async () => { page.shown().change({ patch: { sound: true } }); });
   assert.equal(page.requests.length, 1);
   assert.equal(page.requests[0]!.init?.credentials, "same-origin");
   assert.equal(new Headers(page.requests[0]!.init?.headers).has("authorization"), false);
-  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, privacy: "private" })); });
-  assert.deepEqual(page.saved, [{ accountId: "a", settings: { ...SETTINGS, privacy: "private" } }]);
+  await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, sound: true })); });
+  assert.deepEqual(page.saved, [{ accountId: "a", settings: { ...SETTINGS, sound: true } }]);
   assert.equal(page.shown().saving, false);
 });

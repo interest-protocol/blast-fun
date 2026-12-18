@@ -11,7 +11,6 @@ import {
 
 import {
   applyPatch,
-  COPY,
   isEmptyPatch,
   mergePatches,
   NOTIFICATION_ROWS,
@@ -41,7 +40,6 @@ test("UI-07: a switch is shown only when it decides something, and every shown o
     assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);
     assert.equal(NOTIFICATION_ROWS.find((row) => row.key === gone), undefined, `${gone} is not shown`);
   }
-  assert.equal(COPY.privacyNote, "Onchain data is public. A private account can still appear by wallet address in theses about big moves, without your name.");
 });
 
 test("UI-07: wallet linking and failure feedback retain their copy", () => {
@@ -82,21 +80,19 @@ test("UI-07: wallets are named, shortened, dated and ordered as the design lists
 
 test("UI-07: patches merge (switches merge too), apply over the stored settings, and an empty one is nothing", () => {
   const merged = mergePatches(
-    { private: true, notifications: { funded: false } },
+    { sound: true, notifications: { funded: false } },
     { explorer: "suivision", notifications: { unlocks: false, funded: true } },
   );
-  assert.deepEqual(merged, { private: true, explorer: "suivision", notifications: { funded: true, unlocks: false } });
-  const shown = applyPatch(SETTINGS, { ...merged, public_portfolio: true });
-  assert.equal(shown.privacy, "private");
-  assert.equal(shown.public_portfolio, true);
+  assert.deepEqual(merged, { sound: true, explorer: "suivision", notifications: { funded: true, unlocks: false } });
+  const shown = applyPatch(SETTINGS, merged);
+  assert.equal(shown.sound, true);
   assert.equal(shown.explorer, "suivision");
   assert.deepEqual(shown.notifications, { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false });
-  assert.equal(applyPatch(SETTINGS, { private: false }).privacy, "public");
   assert.deepEqual(applyPatch(SETTINGS, {}), SETTINGS);
   assert.equal(isEmptyPatch({}), true);
   assert.equal(isEmptyPatch({ notifications: {} }), true);
   assert.equal(isEmptyPatch({ notifications: { funded: false } }), false);
-  assert.equal(isEmptyPatch({ private: false }), false);
+  assert.equal(isEmptyPatch({ sound: false }), false);
 });
 
 test("UI-07: the coin amounts the wallet card's rows use: qty", () => {
