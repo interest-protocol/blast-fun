@@ -116,6 +116,18 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "seg-chart-intervals-toolbar",
+    title: "Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.header}>
+        <Seg aria-label="Candle interval" size="sm" tight defaultValue="1m"
+          items={["1m", "5m", "15m", "1h", "4h", "1d", "1w"].map((value, index) => ({ value, label: value, disabled: index > 1 }))} />
+      </div>
+    ),
+  },
+  {
     id: "seg-disabled",
     title: "Timeframe with an unavailable choice",
     frame: "phone",

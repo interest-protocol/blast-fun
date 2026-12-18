@@ -446,6 +446,22 @@
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
 
+/*
+ * A coin page on desktop: one thin row of 36 px controls: Live, the seven intervals, the unit, the currency, full
+ * screen and Overlays (Pump.fun keeps its chart toolbar about this tall). The range is the return tiles under the plot.
+ * A narrow window scrolls the row sideways rather than wrap it, so it keeps one height loading and loaded.
+ */
+@media (min-width: 761px) {
+  .compactTools[data-range-tools] .intervalPicker[data-every] { display: inline-flex; }
+  :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
+}
+.intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
+  .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
+  /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
+  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: 0; }
+  .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
+}
 .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] {
   --control-height: 2.5rem;
   padding-inline: .75rem;
