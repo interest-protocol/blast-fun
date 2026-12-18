@@ -100,7 +100,7 @@
  .empty h1 { font-size:1.25rem; }
 }
 @media (max-width:360px) { .brand { gap:0.5rem; } .mode { font-size:0.75rem; } .header { gap:0.5rem; } }
-/* Touch: inline inspect values (prices, changes, amounts, addresses) stay at text height so rows and figures keep their drawn size; ::after keeps a larger tap area. */
+/* Touch: inline copy values (prices, changes, amounts, addresses) stay at text height so rows and figures keep their drawn size; ::after keeps a larger tap area. */
 @media (pointer:coarse) {
  :is(.frame,.tradeSheet,.marketPicker) [data-copy-value] { position:relative; min-height:0; }
  :is(.frame,.tradeSheet,.marketPicker) [data-copy-value]::after { content:""; position:absolute; inset:-8px -2px; }
@@ -397,7 +397,7 @@
  .panels[data-phone-feed] { flex:1 1 0; min-height:0; height:100%; }
 }
 
-/* The app-wide 2.8rem button minimum is a touch-target rule: inside Blast mode, fine pointers use each control's drawn size (inspect values, chips, icon buttons); coarse pointers keep it. */
+/* The app-wide 2.8rem button minimum is a touch-target rule: inside Blast mode, fine pointers use each control's drawn size (copy values, chips, icon buttons); coarse pointers keep it. */
 @media (pointer:fine), (pointer:none) {
  :is(.frame,.tradeSheet,.marketPicker) button { min-width:0; min-height:0; }
 }

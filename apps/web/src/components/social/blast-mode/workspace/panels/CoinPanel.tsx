@@ -19,7 +19,6 @@ import {
 import { WorkspaceTradeDockContext } from "../workspace-trade-dock-context";
 import { createPortal } from "react-dom";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -571,7 +570,8 @@ function TradeAmount({ quote, quantity }: Readonly<{ quote: NonNullable<HomeEven
   const figure = compactFigure(quote.atoms, quote.quote_decimals);
   return (
     <CopyValue
-      value={`${amount}${quote.usd == null ? " · USD unavailable" : ` · $${quote.usd}`}${quantity ? ` · ${quantity}` : ""}`}
+      value={amount}
+      description={`${quote.usd == null ? "USD unavailable" : `$${quote.usd}`}${quantity ? ` · ${quantity}` : ""}`}
       label="activity amount"
     >
       {quote.usd != null ? (
@@ -851,8 +851,8 @@ function HolderCount({ checkedAt, coin, facts, waiting, hidden }: FactProps & Re
   if (holders === null) return waiting ? <SkeletonText>000.00</SkeletonText> : <MissingFigure />;
   if (hidden) return "••••";
   const observed = coin?.holders != null ? (coin.holders_read_ms ?? checkedAt) : (facts?.checkedAt ?? null);
-  const change = coin?.holders_as_of_ms == null ? "" : ` Last count change: ${new Date(coin.holders_as_of_ms).toISOString()}`;
-  return <CopyValue label="holder count" description={checkedTime(observed)} value={`${holders.toLocaleString("en-US")} holders.${change}`}>{compactFigure(String(holders), 0)}</CopyValue>;
+  const change = coin?.holders_as_of_ms == null ? "" : `Last count change: ${new Date(coin.holders_as_of_ms).toISOString()} · `;
+  return <CopyValue label="holder count" description={`${change}${checkedTime(observed)}`} value={holders.toLocaleString("en-US")}>{compactFigure(String(holders), 0)}</CopyValue>;
 }
 
 function HolderRefresh({ label, onRefresh }: Readonly<{ label: string; onRefresh: () => void }>) {
@@ -1160,8 +1160,7 @@ function CoinBoardIdentity({ coin, asset, socials }: Readonly<{ coin: CoinRecord
         <span className={focusStyles.coinMeta}>
           <CoinBoardVenue coin={coin} sale={!!sale} />
           {asset.network !== "mainnet" && <strong>{asset.network}</strong>}
-          <CopyValue label={`coin type on Sui ${asset.network}`} value={asset.coin_type}><span className={focusStyles.address}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</span></CopyValue>
-          <CopyButton key={asset.coin_type} className={focusStyles.copy} label={`Copy ${label} coin address`} onCopy={async () => { await navigator.clipboard.writeText(asset.coin_type); return true; }} />
+          <CopyValue label={`${label} coin address`} value={asset.coin_type}><span className={focusStyles.address}>{address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address}</span></CopyValue>
         </span>
       </span>
     </div>

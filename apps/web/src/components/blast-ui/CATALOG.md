@@ -523,6 +523,8 @@ A short figure that shows its full value on hover and copies it in one press; th
 | --- | --- | --- |
 | `copy-value-balance` | Short balance: hover shows the exact value, a press copies it | both |
 | `copy-value-address` | Short address with a note | both |
+| `copy-value-coin-type` | Long coin type: the tip wraps it | both |
+| `copy-value-exact-units` | Shows a readable amount, copies the exact units | both |
 
 ### Delta
 
