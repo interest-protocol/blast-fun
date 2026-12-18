@@ -115,6 +115,7 @@ import {
   type CreationReads,
   type LaunchReplacement,
   readAdoptableCreations,
+  stampSupersededReads,
   storedCoinType,
   type SupersededPlanRow,
 } from "@blast/server/modules/social/launch/store.ts";
@@ -197,6 +198,8 @@ type Context = SocialRequestContext;
 /** The most a request waits on the chain for a draft's replaced digests, and how many it reads at once. */
 const SUPERSEDED_READ_MS = 8_000;
 const SUPERSEDED_READ_BATCH = 16;
+/** The ticket check's share of that time, so a slow one leaves the rest to the creations. */
+const TICKET_READ_MS = 2_000;
 
 const LAUNCH_PATHS = [SOCIAL_LAUNCH_PATH, SOCIAL_LAUNCH_LOGO_PATH, SOCIAL_LAUNCH_COVER_PATH, SOCIAL_LAUNCH_PUBLISHED_PATH, SOCIAL_LAUNCH_PUBLISH_PATH] as const;
 
@@ -786,16 +789,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return read(context, "social.launch_superseded", (db) => readAdoptableCreations(db, context.account!.account_id, draftId));
   }
 
+  /** The time one request may spend asking the node about replaced creations, the ticket included. */
+  const supersededReadSignal = (context: Context): AbortSignal => AbortSignal.any([context.request.signal, AbortSignal.timeout(SUPERSEDED_READ_MS)]);
+
   /**
-   * Reads replaced creations from the chain, newest first in bounded batches
-   * (8 s at most for all), until `isLaunch` recognises the one that launched
-   * the draft. One the node did not answer for is absent from the result and
-   * left for the sweep.
+   * Reads replaced creations from the chain in bounded batches until `signal`
+   * ends or `isLaunch` recognises the one that launched the draft. Each batch
+   * is stamped as it is answered, so the next request starts where this one
+   * stopped. One the node did not answer for is absent from the result, keeps
+   * its place and is left for the sweep.
    */
-  async function readReplacedCreations(context: Context, rows: readonly SupersededPlanRow[],
+  async function readReplacedCreations(context: Context, rows: readonly SupersededPlanRow[], signal: AbortSignal,
     isLaunch: (row: SupersededPlanRow, landed: LandedPlan) => boolean | Promise<boolean>): Promise<CreationReads> {
     const reads = new Map<string, LandedPlanRead>();
-    const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(SUPERSEDED_READ_MS)]);
     for (let start = 0; start < rows.length && !signal.aborted; start += SUPERSEDED_READ_BATCH) {
       const batch = await Promise.all(rows.slice(start, start + SUPERSEDED_READ_BATCH).map(async (row) =>
         ({ row, read: await dependencies.readLandedPlan!(row, signal).catch(() => null) })));
@@ -803,6 +809,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       for (const { row, read } of batch) {
         if (read?.status === "landed" && await isLaunch(row, read.landed)) return reads;
       }
+      const answered = batch.flatMap(({ row, read }) => (read ? [row.digest] : []));
+      if (answered.length > 0) await context.transaction((social) => stampSupersededReads(social, answered), { label: "social.launch_superseded" });
     }
     return reads;
   }
@@ -810,17 +818,22 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   /**
    * Whether the node still shows the coin's launch ticket. A creation consumes
    * it, so while it exists none has landed. Anything the node cannot say is
-   * false: not knowing is never proof that nothing landed.
+   * false, and so is running out of time: not knowing is never proof that
+   * nothing landed.
    */
-  async function ticketHeld(context: Context, publication: LaunchPublication): Promise<boolean> {
-    try {
+  async function ticketHeld(publication: LaunchPublication, signal: AbortSignal): Promise<boolean> {
+    const held = async () => {
       const { ticket } = await dependencies.publicationCoin(publication);
       if (!ticket || !dependencies.ownedObjectRefs) return false;
-      const [held] = await dependencies.ownedObjectRefs([ticket.object_id], context.request.signal);
-      return held != null && normalizeSuiAddress(held.object_id) === normalizeSuiAddress(ticket.object_id);
-    } catch {
-      return false;
-    }
+      const [object] = await dependencies.ownedObjectRefs([ticket.object_id], signal);
+      return object != null && normalizeSuiAddress(object.object_id) === normalizeSuiAddress(ticket.object_id);
+    };
+    // `publicationCoin` takes no signal, so the wait ends here.
+    const ended = new Promise<false>((resolve) => {
+      if (signal.aborted) resolve(false);
+      signal.addEventListener("abort", () => resolve(false), { once: true });
+    });
+    return Promise.race([held().catch(() => false), ended]);
   }
 
   /**
@@ -832,10 +845,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function resolveSupersededCreation(context: Context, stored: LaunchDraftRow): Promise<LaunchDraftRow | null> {
     const rows = await replacedCreations(context, stored.draftId);
     if (rows.length === 0 || !stored.publication) return null;
+    const signal = supersededReadSignal(context);
     // A row already seen to land is read whatever this node says of the ticket.
-    if (rows.every((row) => row.outcome === "open") && await ticketHeld(context, stored.publication)) return null;
+    if (rows.every((row) => row.outcome === "open") && await ticketHeld(stored.publication, AbortSignal.any([signal, AbortSignal.timeout(TICKET_READ_MS)]))) return null;
     let launched: LaunchDraftRow | null = null;
-    await readReplacedCreations(context, rows, async (row, landed) => {
+    await readReplacedCreations(context, rows, signal, async (row, landed) => {
       const draft = await adoptLanded(context, row, landed);
       if (draft?.publishedLaunchId) launched = draft;
       return launched !== null;
@@ -1542,7 +1556,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           await verifyStandardLaunch(row.coinType, row.publication, launchId);
         }
         const accountId = context.account!.account_id;
-        const reads = await readReplacedCreations(context, await replacedCreations(context, row.draftId), (_row, landed) => landed.launch_id === launchId);
+        const reads = await readReplacedCreations(context, await replacedCreations(context, row.draftId), supersededReadSignal(context), (_row, landed) => landed.launch_id === launchId);
         const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId, saved?.digest, reads), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");

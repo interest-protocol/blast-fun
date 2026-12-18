@@ -786,14 +786,26 @@ const toSupersededRow = (row: RawSupersededRow): SupersededPlanRow => ({
 
 /**
  * All of a draft's replaced creations that may be its launch, however many:
- * landed ones nobody has judged yet (`UNREVIEWED_SQL`), then open ones, newest
- * first. The caller reads them from the chain in batches.
+ * landed ones nobody has judged yet (`UNREVIEWED_SQL`), then open ones never
+ * checked, then the least recently checked, newest first among equals. The
+ * caller reads them from the chain in batches and stamps each
+ * (`stampSupersededReads`), so a read cut short continues on the next request.
  */
 export async function readAdoptableCreations(db: ReadableDatabase, accountId: string, draftId: string): Promise<SupersededPlanRow[]> {
   const { rows } = await db.read<RawSupersededRow>(`SELECT ${SUPERSEDED_COLUMNS("s")} FROM ${SUPERSEDED} s
     WHERE s.draft_id = $1 AND s.account_id = $2 AND s.step = 'create_launch' AND (s.outcome = 'open' OR ${UNREVIEWED_SQL("s")})
-    ORDER BY (s.outcome = 'landed') DESC, s.superseded_at DESC, s.digest DESC`, [draftId, accountId]);
+    ORDER BY (s.outcome = 'landed') DESC, s.checked_at NULLS FIRST, s.superseded_at DESC, s.digest DESC`, [draftId, accountId]);
   return rows.map(toSupersededRow);
+}
+
+/**
+ * Notes when the node last answered for these digests: the order of the next
+ * read, and nothing else. A row another transaction holds is being settled
+ * there, and is skipped rather than waited for.
+ */
+export async function stampSupersededReads(social: ModuleTransaction<"social">, digests: readonly string[]): Promise<void> {
+  await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = now()
+    WHERE digest IN (SELECT s.digest FROM ${SUPERSEDED} s WHERE s.digest = ANY($1::text[]) FOR UPDATE SKIP LOCKED)`, [digests]);
 }
 
 const MINUTE_MS = 60_000;

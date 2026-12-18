@@ -61,8 +61,10 @@ drafts share belongs to the draft that recorded it first.
 The backend's sweep checks these digests every minute at first, then less often
 for 30 days. A publish or first-buy save checks for itself: while the coin's
 launch ticket still exists nothing has landed, and once it is gone, or cannot be
-read, the draft's open creations are read newest first (8 seconds at most), so a creator never signs a launch that already
-exists. `POST .../published` settles them with the launch it records.
+read, the draft's open creations are read (8 seconds at most, ticket included),
+so a creator does not sign a launch that already exists. Those never checked
+come first, then the least recently checked: a check cut short continues on the
+next request. `POST .../published` settles them with the launch it records.
 
 A refunded post-quantum publishing fee unwinds the draft in the transaction that
 records the refund: it is editable again at the next version, and the daily slot

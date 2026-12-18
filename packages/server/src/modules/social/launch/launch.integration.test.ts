@@ -3431,6 +3431,96 @@ test("the launch is found among forty replaced creations, wherever it sits, and 
     assert.deepEqual(await statesOf(waiting.id), ["open"]);
   }));
 
+test("a search for the launch that runs out of time continues on the next request, and the ticket check ends with it", { skip }, (t) =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const chain = fakeChain();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    let limits = new Map<number, AbortController>();
+    t.mock.method(AbortSignal, "timeout", (ms: number) => {
+      if (ms !== 8_000 && ms !== 2_000) return timeout(ms);
+      const limit = new AbortController();
+      limits.set(ms, limit);
+      return limit.signal;
+    });
+    let slowAfter = Number.POSITIVE_INFINITY;
+    let hungTicket = false;
+    let asking: () => void = () => {};
+    const readLandedPlan = async (row: SupersededPlanRow): Promise<LandedPlanRead> => {
+      if (chain.asked.length < slowAfter) return chain.readLandedPlan(row);
+      limits.get(8_000)!.abort();
+      throw new Error("out of time");
+    };
+    const base = make({ ...distinctDigests });
+    const routes = make({
+      ...distinctDigests, readLandedPlan, launchMemeType: async () => COIN, ownedObjectRefs: async (ids) => {
+        if (!hungTicket) return ids.map(() => null);
+        asking();
+        return new Promise<never>(() => {});
+      },
+    });
+    const crowded = async (tag: number) => {
+      const id = uuid(tag);
+      const { version } = await finishedDraft(base, png, id);
+      await ok(await publishStep(base, id, version, "publish_coin"));
+      await admin.query("UPDATE social_launch_drafts SET coin_type = $2 WHERE draft_id = $1", [id, COIN]);
+      const digests: string[] = [];
+      for (let index = 0; index < 40; index++) digests.push(await seedSuperseded(admin, { draftId: id, ageSeconds: 4_000 - index }));
+      chain.asked.length = 0;
+      limits = new Map();
+      return { id, version, newestFirst: digests.toReversed() };
+    };
+    const rowsOf = async (id: string) => (await admin.query<{ digest: string; outcome: string; next_check_at: Date | null; checked: boolean }>(
+      "SELECT digest, outcome, next_check_at, checked_at IS NOT NULL AS checked FROM social_launch_superseded_plans WHERE draft_id = $1 ORDER BY superseded_at DESC", [id])).rows;
+
+    // The node answers for twenty of forty; the launch is the thirty-first.
+    const { id, version, newestFirst } = await crowded(0x2f1);
+    const launchId = OBJECT("e50");
+    await admin.query("UPDATE social_launch_superseded_plans SET next_check_at = now() + interval '1 hour' WHERE draft_id = $1", [id]);
+    const before = await rowsOf(id);
+    chain.land(newestFirst[30]!, launchLanded(launchId));
+    slowAfter = 20;
+    assert.notEqual((await publishStep(routes, id, version, "create_launch")).status, 409);
+    assert.equal((await draftState(admin, id)).launch, null);
+    assert.deepEqual(chain.asked, newestFirst.slice(0, 20));
+    assert.deepEqual(await rowsOf(id), before.map((row, place) => ({ ...row, checked: place < 20 })), "only the answered rows are stamped, and nothing else changes");
+    slowAfter = Number.POSITIVE_INFINITY;
+    chain.asked.length = 0;
+    await refusal(await publishStep(routes, id, version, "create_launch"), 409, "draft_published");
+    assert.deepEqual(chain.asked, newestFirst.slice(20, 36), "the next request starts where the last one stopped");
+    assert.equal((await draftState(admin, id)).launch, launchId);
+
+    // `/published` records its launch either way; a row it did not reach stays due for the sweep.
+    const told = await crowded(0x2f2);
+    const toldLaunch = OBJECT("e51");
+    chain.land(told.newestFirst[30]!, launchLanded(toldLaunch));
+    slowAfter = 20;
+    await ok(await routes.published.POST(request(KAI.did, path(told.id, "/published"), { method: "POST", json: { launch_id: toldLaunch } }), testClient()));
+    assert.equal((await draftState(admin, told.id)).launch, toldLaunch);
+    const unreached = (await rowsOf(told.id))[30]!;
+    assert.equal(unreached.outcome, "void");
+    assert.ok(unreached.next_check_at! <= new Date());
+
+    // Every row checked before: the least recently checked comes first, newest first among equals.
+    slowAfter = Number.POSITIVE_INFINITY;
+    const checked = await crowded(0x2f3);
+    await admin.query("UPDATE social_launch_superseded_plans SET checked_at = now() - CASE WHEN digest = $2 THEN interval '2 hours' ELSE interval '1 hour' END WHERE draft_id = $1", [checked.id, checked.newestFirst[39]]);
+    await publishStep(routes, checked.id, checked.version, "create_launch");
+    assert.deepEqual(chain.asked.slice(0, 16), [checked.newestFirst[39], ...checked.newestFirst.slice(0, 15)]);
+
+    // A ticket read that never answers ends at its own limit, and the creations are still read.
+    hungTicket = true;
+    const hung = await crowded(0x2f4);
+    const hungLaunch = OBJECT("e60");
+    chain.land(hung.newestFirst[0]!, launchLanded(hungLaunch));
+    const ticketAsked = new Promise<void>((resolve) => { asking = resolve; });
+    const pressed = publishStep(routes, hung.id, hung.version, "create_launch");
+    await ticketAsked;
+    assert.deepEqual([[...limits.keys()].sort(), chain.asked.length], [[2_000, 8_000], 0]);
+    limits.get(2_000)!.abort();
+    await refusal(await pressed, 409, "draft_published");
+    assert.equal((await draftState(admin, hung.id)).launch, hungLaunch);
+  }));
+
 test("a landed digest its draft cannot take is kept for an operator and logged, never attached", { skip }, () =>
   withDatabase(async ({ admin, web, routes: make, png }) => {
     const chain = fakeChain();
