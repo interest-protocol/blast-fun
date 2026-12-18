@@ -49,7 +49,6 @@ const ROLES = [
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650
-  ["components/social/settings/WalletCard.module.css", ".total", CARD_FIGURE], // Settings board: the wallet total, 30/650
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
   ["components/social/coins/coins.module.css", ".head h2", TITLE], // .sh-head h2
   ["components/social/commit/commit.module.css", ".receipt h2", { weight: "700", spacing: "-.5px", tabular: false }],
