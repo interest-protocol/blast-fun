@@ -78,7 +78,7 @@ type Fixture = Readonly<{
   list(query: Readonly<{ author?: string; before?: string }>): Promise<CoinThesesPage>;
   hold(owner: string, balance: string): Promise<void>;
   sync(owner: string): Promise<void>;
-  account(id: string, callsign: string | null, wallet: string): Promise<void>;
+  account(id: string, callsign: string, wallet: string): Promise<void>;
   thesis(id: string, author: string, createdMs: number, extra?: Readonly<{ balance?: string; digest?: string }>): Promise<void>;
 }>;
 
@@ -88,11 +88,11 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const replicaPool = createRuntimePool(urlAs(database.url, "blast_replica"), POOL, "coin-theses-replica");
   const webPool = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "coin-theses-web");
   const since = new Date(NOW - 30 * 86_400_000).toISOString();
-  const account = async (id: string, callsign: string | null, wallet: string) => {
+  const account = async (id: string, callsign: string, wallet: string) => {
     await admin.query(
       `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at)
        VALUES ($1, $2, $3, $4, $5, $6, 'public', $7, $7)`,
-      [id, did(callsign ?? id), callsign, callsign, `x-${callsign ?? id}`, callsign && `${callsign}_x`, since],
+      [id, did(callsign), callsign, callsign, `x-${callsign}`, `${callsign}_x`, since],
     );
     await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)", [wallet, id, since]);
   };
@@ -249,7 +249,7 @@ test("one ready wallet plus one with no sync row: eligibility is syncing, a post
     assert.deepEqual((await list({})).theses.map((row) => [row.author.callsign, row.live]), [["kai", null]]);
   }));
 
-test("the list pages by keyset, one row per author, and leaves out closed accounts and accounts without a callsign", { skip }, () =>
+test("the list pages by keyset, one row per author, and leaves out closed accounts and removed theses", { skip }, () =>
   withFixture(async ({ admin, list, account, thesis }) => {
     // 22 authors one second apart, newest first; maya has two older theses besides her newest.
     const authors: string[] = [];
@@ -275,14 +275,10 @@ test("the list pages by keyset, one row per author, and leaves out closed accoun
     assert.deepEqual([first.theses.at(-1)!.author.callsign, second.theses[0]!.author.callsign], ["crew_18", "nova"]);
     assert.deepEqual(first.theses[0]!.author.callsign, "maya");
     assert.equal(first.theses[0]!.earlier_count, 2);
-    // A closed account and an account without a callsign never show.
+    // A closed account never shows. (A live account always has a callsign: `social_accounts_profile_or_callsign`.)
     await admin.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', portfolio_public = false, sharing_since = NULL, privy_did = NULL WHERE account_id = $1", [A.maya]);
-    const noCallsign = uuid(0xf01);
-    await account(noCallsign, null, hex("ff01"));
-    await thesis(uuid(0xf02), noCallsign, NOW + 5_000);
     const after = await list({});
     assert.equal(after.theses.some((row) => row.author.callsign === "maya"), false);
-    assert.equal(after.theses.some((row) => row.thesis_id === uuid(0xf02)), false);
     assert.equal(after.theses[0]!.author.callsign, "crew_00");
     // A removed thesis leaves the list; the author's previous one is newest again.
     await admin.query("UPDATE social_coin_theses SET state = 'removed', removed_at = now(), removed_by = 'operator' WHERE thesis_id = $1", [uuid(0xd00)]);
