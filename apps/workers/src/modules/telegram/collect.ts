@@ -15,15 +15,24 @@ export type Identity = { fingerprint: string; launchpad: string; logoHost?: stri
 // A presale vault proves migration on the same market watermark as its trades.
 // Its origin ID is the sale page key, independent of the venue used for a buy.
 const PRESALE_VAULT = `origin_kind='presale' AND quote_type <> ALL($5::text[])`;
+/**
+ * Whether blast-infra judged the trade a whale by its size (`label_reasons.whale` has a `trade_usd` rule): true or false
+ * once the indexer records reasons, null before (no such column yet), when the poster keeps its own dollar rule.
+ * `to_jsonb(a)` reads the column without naming it, so this query runs before and after it exists.
+ */
+export const WHALE_TRADE_SQL = `(SELECT CASE WHEN row ? 'label_reasons'
+  THEN coalesce(jsonb_path_exists(row, '$.label_reasons.whale[*] ? (@.rule == "trade_usd")'), false) END
+  FROM (SELECT to_jsonb(a) AS row) j)`;
+
 const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_slot::text,10,'0'),
     lpad(e.event_slot::text,10,'0'),lpad(e.part::text,10,'0')) AS source,
     e.timestamp_ms::text AS ms, p.pool_id AS launch, e.presale_id IS NOT NULL AS presale, m.symbol, m.icon_url AS logo, e.event, e.opening,
     e.reserve, p.graduation_target::text AS target, e.side, e.amount, q.symbol AS quote,
     e.quote_type AS "quoteType", q.decimals, e.usd, e.actor, e.digest, e.venue, e.cap,
-    e.coin_atoms AS "coinAtoms", m.decimals AS "coinDecimals", p.coin_type AS "coinType"
+    e.coin_atoms AS "coinAtoms", m.decimals AS "coinDecimals", p.coin_type AS "coinType", e.whale
   FROM (
     SELECT checkpoint,tx_slot,event_slot,part,coalesce(l.timestamp_ms,t.timestamp_ms) AS timestamp_ms,
-      coalesce(t.digest,l.tx_digest) AS digest,t.actor,t.venue,t.coin_atoms,t.cap,
+      coalesce(t.digest,l.tx_digest) AS digest,t.actor,t.venue,t.coin_atoms,t.cap,t.whale,
       l.launch,coalesce(l.presale_id,t.presale_id) AS presale_id,l.event,l.opening,l.reserve,
       t.coin_type,t.side,t.amount,t.quote_type,t.usd
     FROM (
@@ -44,7 +53,7 @@ const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_s
       SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,coin_type,presale_id,kind AS side,
         quote_amount::text AS amount,quote_type,
         digest,actor,venue,coin_amount::text AS coin_atoms,market_cap_usd::text AS cap,
-        (${tradeUsdSql("a")})::text AS usd
+        (${tradeUsdSql("a")})::text AS usd, ${WHALE_TRADE_SQL} AS whale
       FROM chain_read_v1.activity a
       WHERE checkpoint > $1 AND checkpoint <= $2 AND timestamp_ms >= $3
         AND product='market' AND kind IN ('trade_buy','trade_sell')

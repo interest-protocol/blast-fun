@@ -18,7 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
+import { currentLaunchPayment, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
 import { LaunchMayExist, LaunchReviewAgain } from "./launch-pay-refusal";
@@ -31,7 +31,7 @@ import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 
 const SAVE_DELAY_MS = 800;
@@ -258,8 +258,8 @@ export function useRecoveredLaunchOpen(api: Api, save: SaveLaunch): (draftId: st
       const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId));
       if (!inEditor()) return;
       if (answer.status === "ok" && answer.body.draft_id === draftId && adoptLaunchDraft(answer.body, "read")) {
-        // Another draft: the blank editor's pressed route and review prompt are not its own.
-        reopenLiveLaunchDraft({ ...launchStore.get(), pressedRoute: undefined, reviewAgain: false }, before.draftId);
+        // Adoption changed `draftId`, so the store already dropped the blank editor's pressed route and review prompt.
+        reopenLiveLaunchDraft(launchStore.get(), before.draftId);
         return;
       }
       toast("Your coin couldn’t open", { tone: "error", sub: diagnosticMessage(NOT_LOADED, answer.status === "ok" ? { code: "draft_conflict" } : answer) });
@@ -877,7 +877,7 @@ export function useLaunchDraftEdit(api: Api): () => void {
       if (answer.status === "ok" && answer.body.draft_id === draftId && !answer.body.publishing
         && (creationStamp === undefined || answer.body.creation_stamp === creationStamp)
         && adoptLaunchDraft(answer.body, "read")) {
-        launchStore.set({ sheetOpen: false, publishError: null, publishStep: null, deposit: null });
+        launchStore.set(DRAFT_UNLOCKED);
         toast("Draft unlocked");
         return;
       }
@@ -990,7 +990,7 @@ async function runLaunch(
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
   // The figures the person reviewed (or the last press used): a routed launch is quoted again against them.
-  const reviewedRoute = reviewedRouteOf(current, payment.routed);
+  const reviewedRoute = reviewedRouteOf(current, payment.routed, payment.costs);
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
@@ -1006,7 +1006,8 @@ async function runLaunch(
     ? launchPaymentRouting({ reviewed: reviewedRoute, creator: signer.address, costs: payment.costs, fee: BigInt(current.rules.creation_fee), queries, options, reader })
     : undefined;
   // A resume, after a cancel or a lost answer, is held to this press's figures, not to newer card quotes.
-  if (routing && reviewedRoute && sameDraft()) launchStore.set({ pressedRoute: reviewedRoute });
+  const pinFor = pressedFor(current, payment.costs);
+  if (routing && reviewedRoute && pinFor && sameDraft()) launchStore.set({ pressedRoute: { plan: reviewedRoute, for: pinFor } });
   return publishWithDraftLock("launch", draftId, signer.address, async () => {
     requireSameDraft();
     return publishLaunch({

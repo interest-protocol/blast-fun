@@ -80,13 +80,17 @@ function chain({ landed }: Chain) {
   return { client, lookups };
 }
 
-type Saved = Readonly<{ bytes: string; digest: string; routeExpiresAtMs?: number }>;
+type Saved = Readonly<{ bytes: string; digest: string; routeExpiresAtMs?: number; signed?: boolean }>;
 
-function storage(saved: Saved | null) {
+function storage(saved: Saved | null, superseded?: readonly string[]) {
   const key = launchProgressKey(ID, CREATOR);
   const values = new Map<string, string>();
-  const step = saved && { bytes: saved.bytes, digest: saved.digest, package: PKG, ...(saved.routeExpiresAtMs ? { routeExpiresAtMs: saved.routeExpiresAtMs } : {}) };
-  if (step) values.set(key, JSON.stringify({ version: 1, transactions: { create_launch: step } }));
+  const step = saved && {
+    bytes: saved.bytes, digest: saved.digest, package: PKG,
+    ...(saved.routeExpiresAtMs ? { routeExpiresAtMs: saved.routeExpiresAtMs } : {}), ...(saved.signed === undefined ? {} : { signed: saved.signed }),
+  };
+  const replaced = superseded ? { superseded: superseded.map((digest) => ({ digest, package: PKG })) } : {};
+  if (step || superseded) values.set(key, JSON.stringify({ version: 1, transactions: step ? { create_launch: step } : {}, ...replaced }));
   return {
     key, values,
     getItem: (name: string) => values.get(name) ?? null,
@@ -177,6 +181,53 @@ test("with no earlier launch on chain the replacement is signed once, and the re
   assert.equal(saved.transactions.create_launch.digest, replacement.digest);
   assert.ok(saved.transactions.create_launch.routeExpiresAtMs > Date.now(), "the new bytes carry their quotes' expiry");
   assert.deepEqual(saved.superseded.map((entry: { digest: string }) => entry.digest), [old.digest]);
+  assert.equal(saved.transactions.create_launch.signed, true, "the wallet signed the replacement");
+});
+
+test("bytes the wallet never signed are not kept as candidates, and never push a signed one out", async () => {
+  const unsigned = await launchBytes("1");
+  const replacement = await launchBytes("2");
+  // Eight signed candidates already fill the list.
+  const signed = await Promise.all(["11", "12", "13", "14", "15", "16", "17", "18"].map(launchBytes));
+  const { client, lookups } = chain({ landed: () => false });
+  const store = storage({ ...unsigned, routeExpiresAtMs: 1_000, signed: false }, signed.map((entry) => entry.digest));
+  const api = server(replacement);
+  const { done, signs } = run(client, store, api.fetch);
+  await assert.rejects(done, RECORDING);
+  assert.equal(signs(), 1);
+  assert.deepEqual(superseded(store)?.map((entry) => entry.digest), signed.map((entry) => entry.digest));
+  assert.equal(lookups.get(unsigned.digest), 1, "read once as the saved step, never probed as a candidate");
+  // Each probe pass reads every candidate: twice before signing (no wallet no, no failure after).
+  assert.equal(lookups.get(signed[0]!.digest), 2);
+});
+
+test("a no in the wallet right after the pre-sign probe is not probed again", async () => {
+  const old = await launchBytes("1");
+  const replacement = await launchBytes("2");
+  const { client, lookups } = chain({ landed: () => false });
+  const store = storage({ ...old, routeExpiresAtMs: 1_000 });
+  const api = server(replacement);
+  const { done, signs } = run(client, store, api.fetch, { sign: async () => { throw Object.assign(new Error("User rejected the request."), { code: 4001 }); } });
+  await assert.rejects(done, /Launching was cancelled in your wallet/);
+  assert.equal(signs(), 0);
+  // One read as the saved step, two as a candidate before signing; none after the no.
+  assert.equal(lookups.get(old.digest), 3);
+  const saved = JSON.parse(store.values.get(store.key)!);
+  assert.equal(saved.transactions.create_launch.signed, false, "the replacement waits for the wallet, unsigned");
+});
+
+test("progress probes the local candidates even when the server already holds a create_launch", async () => {
+  const old = await launchBytes("1");
+  const current = await launchBytes("2");
+  const progress = { creator: CREATOR, create_launch: { bytes: current.bytes, digest: current.digest, package: PKG } };
+  const input = { creator: CREATOR, draftId: ID, version: 1 };
+  const landed = chain({ landed: (digest) => digest === old.digest }).client;
+  assert.deepEqual(await launchReceipt({ ...input, client: landed, storage: storage(null, [old.digest]) }, progress as never), { launchId: LAUNCH_ID });
+  // A local checkpoint that can't be read adds nothing where the server's progress decides.
+  const broken = storage(null);
+  broken.values.set(broken.key, "{not json");
+  assert.deepEqual(await launchReceipt({ ...input, client: chain({ landed: () => false }).client, storage: broken }, progress as never),
+    { launchId: null, coinPublished: false, unconfirmed: true });
 });
 
 test("a refusal that the ticket is gone finds the replaced launch that took it and records it", async () => {

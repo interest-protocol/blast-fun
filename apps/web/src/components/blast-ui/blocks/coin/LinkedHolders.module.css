@@ -107,11 +107,15 @@
 .bubble[data-series="4"] { fill: var(--series-4); }
 .bubble[data-series="rest"] { fill: var(--ink-2); fill-opacity: .8; }
 .bubble[data-series="none"] { fill: var(--muted); fill-opacity: .5; }
+/* A known service: a flat, hollow disc, so it reads apart from the wallets the groups weigh (before
+   hover and DEV, so their rings still win). */
+.bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* The dev's wallet: a ring, named in the tip and the wallet rows (a label would not fit a small marble). */
 .bubble[data-dev] { stroke: var(--action); stroke-width: 1.5px; stroke-dasharray: 3 2; }
 .bubble[data-dev][data-hover] { stroke: var(--ink); stroke-dasharray: none; }
 .bubble[data-dim] { opacity: .35; }
+
 
 /* The shading layer: neutral light and shade over any hue. */
 .stop[data-tone="hot"] { stop-color: var(--white); stop-opacity: .7; }
@@ -596,6 +600,17 @@
 }
 
 .bubbleShare[data-dim] { opacity: .35; }
+.bubbleShare:has(.bubbleName) { display: grid; justify-items: center; }
+.bubbleShare[hidden] { display: none; }
+.bubbleName { color: var(--muted); font-weight: 550; }
+.bubbleName[hidden] { display: none; }
+
+.relation {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: .875rem;
+  line-height: 1.5rem;
+}
 
 /* The open wallet: who (rank, name, tools), then the hero share, then the link status and the way on. */
 .walletHead {
@@ -678,3 +693,89 @@
 }
 
 .status svg { inline-size: 1rem; block-size: 1rem; flex: none; color: var(--muted); }
+
+/* Weaker ties: their own two-column grid (tie, Holds), apart from the groups' figures. */
+.lists { display: grid; gap: .75rem; }
+
+.tieHead,
+.tieRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: .75rem;
+}
+
+.tieHead {
+  padding-inline: .75rem;
+  font-size: .8125rem;
+  color: var(--muted);
+}
+
+.tieHead span:last-child { text-align: end; }
+
+.tieRow {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0 .75rem;
+  border: 0;
+  border-radius: var(--rd-m);
+  text-align: start;
+}
+
+.tieRow:hover { background: var(--toolbar-hover); }
+/* Above the shell's button reset, as the group rows. */
+.clusters .tieRow,
+.ties .tieRow { padding: 0 .75rem; }
+
+.tieCount { color: var(--muted); font-weight: 500; }
+
+.possible,
+.history {
+  margin: 0;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.history { grid-column: 1 / -1; }
+
+.more {
+  justify-self: start;
+  min-block-size: 2.75rem;
+  padding: 0 .75rem;
+  border-radius: var(--rd-m);
+  color: var(--ink-2);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.ties {
+  display: grid;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part { display: grid; gap: .5rem; }
+
+.partHead {
+  margin: 0;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.serviceName { color: var(--ink); font-weight: 550; }
+
+.funder {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  margin: 0;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}

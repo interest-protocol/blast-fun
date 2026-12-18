@@ -3,7 +3,8 @@
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
-import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import { describeTag } from "./wallet-tags.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -30,7 +31,7 @@ import styles from "./bonding-coin.module.css";
 export function HoldersTape({ symbol, tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
   symbol?: string;
-  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
   decimals?: number;
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
@@ -103,7 +104,7 @@ function entryLabel(row: HolderRow) {
 
 function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   symbol?: string; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
-  row: HolderRow; tags?: ReadonlyMap<HolderTag, number>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
+  row: HolderRow; tags?: ReadonlyMap<HolderTag, HolderTagSeen>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
 }>) {
   const vested = useContext(VestedWallets);
   const locked = !!row.address && vested.has(row.address);
@@ -134,31 +135,25 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
   </tr>;
 }
 
-const tagInfo = {
-  "smart-money": ["Smart Money", "Top 50 on Blast’s public leaderboard by net realized profit."],
-  whale: ["Whale", "A trade met Blast’s size or holding threshold."],
-  sniper: ["Sniper", "Bought in the first 60 seconds of public trading."],
-} as const;
-
 const tradeDay = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 
 function tradeDate(at?: number) {
   return at ? " · " + tradeDay.format(at) : "";
 }
 
-function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, number>; locked: boolean }>) {
+function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, HolderTagSeen>; locked: boolean }>) {
   const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><WalletConceptIcon concept="vested" /><span>Vested</span></span>;
   if (!tags?.size) return lock;
-  const keys = [...tags.keys()];
-  const label = [...keys.map(key => tagInfo[key][0]), ...(locked ? ["Vested"] : [])].join(", ");
+  const described = [...tags].map(([key, seen]) => ({ key, at: seen.at, ...describeTag(key, seen.reasons) }));
+  const label = [...described.map(tag => tag.name), ...(locked ? ["Vested"] : [])].join(", ");
   return <KitPopover>
     <KitPopoverTrigger className={styles.walletTags} openOnHover aria-label={label}>
-      {keys.map(key => <WalletConceptIcon key={key} concept={key} name={key === "smart-money" ? tagInfo[key][0] : undefined} />)}{lock}
+      {described.map(tag => <WalletConceptIcon key={tag.key} concept={tag.key} name={tag.key === "smart-money" ? tag.name : undefined} />)}{lock}
     </KitPopoverTrigger>
     <KitPopoverNote label="Wallet tags">
-      {keys.map(key => <div key={key}>
-        <strong>{tagInfo[key][0]}</strong>{tradeDate(tags.get(key))}<br />
-        {tagInfo[key][1]}
+      {described.map(tag => <div key={tag.key}>
+        <strong>{tag.name}</strong>{tradeDate(tag.at)}
+        {(tag.facts.length ? tag.facts : [tag.detail]).map(line => <div key={line}>{line}</div>)}
       </div>)}
       {locked && <div><strong>Vested</strong> · Receives locked tokens.</div>}
     </KitPopoverNote>

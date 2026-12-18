@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
-import { largestCluster, linkedDetail, linkedFigure, linkedHeadline, linkedState, unlinkedLine } from "./linked-holders.ts";
+import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
+import {
+  historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, SERVICE_LABELS, serviceStatus,
+  sortedMedium, unlinkedLine,
+} from "./linked-holders.ts";
+import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
 
 const SUPPLY = 1_000_000n;
 const cluster = (id: number, balance: bigint): HolderCluster => ({
@@ -41,6 +46,61 @@ test("no group says what was searched, never that nobody is linked", () => {
 test("the not-linked line sums balances, not floored shares, and is silent with no group", () => {
   // 199 loose holders of 1 atom each floor to 0 bps apiece; together they are 19 bps of supply.
   const one = links([cluster(0, 40_000n)]);
-  assert.equal(unlinkedLine({ ...one, liveSupply: 100_000n, holders: one.holders.slice(0, 199) }), "199 top holders not linked hold 0.19%");
+  assert.equal(unlinkedLine({ ...one, liveSupply: 100_000n, holders: one.holders.slice(0, 199) }), "199 top holders with no ties hold 0.19%");
   assert.equal(unlinkedLine(links([])), null);
+});
+
+test("weaker ties: never in the headline, sorted by share, keyed by what ties them, never summed", () => {
+  const only = evidenceFixture({ groups: [] });
+  assert.equal(linkedHeadline(only), "No strong links found among the top 80 holders");
+  assert.equal(linkedState(only), "ok", "the band reads Strong groups only");
+  const sorted = sortedMedium(only);
+  assert.ok(sorted.every((group, index) => index === 0 || sorted[index - 1]!.shareBps >= group.shareBps));
+  const [first] = sorted;
+  assert.equal(mediumKey({ ...first!, id: 99, members: [...first!.members].reverse() }), mediumKey(first!), "a refresh's new id or order finds the same tie");
+  assert.match(possibleLine(only)!, /^With weaker ties: up to [\d.]+% across \d+ wallets$/);
+  assert.equal(possibleLine({ ...only, possibleShareBps: only.linkedShareBps }), null, "nothing to add");
+});
+
+test("no ties leaves out services and weaker-tie members", () => {
+  const full = evidenceFixture();
+  const services = full.holders.filter((holder) => holder.service).length;
+  const tied = new Set(full.mediumGroups.flatMap((group) => group.members));
+  const loose = full.holders.filter((holder) => holder.cluster === null).length - services - tied.size;
+  assert.match(unlinkedLine(full)!, new RegExp(`^${loose} top holders with no ties hold`));
+});
+
+test("history: counted while it reads, quiet when fresh, dated when old; no verdict over a presale with no history", () => {
+  const reading = evidenceFixture({ groups: [], pending: 40 });
+  assert.equal(historyLine(reading), "Wallet history: 147 of 187 read");
+  assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found yet among the top 80 holders");
+  assert.equal(linkedHeadline(reading), "No strong links found yet among the top 80 holders");
+  assert.equal(linkedDetail(reading), "reading history");
+  assert.equal(historyLine(evidenceFixture()), null, "a five-hour-old crawl says nothing");
+  const old = evidenceFixture();
+  assert.equal(historyLine({ ...old, history: { ...old.history!, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallet history from 2d ago");
+  const none = presaleNoHistoryFixture();
+  assert.equal(linkedHeadline(none), "No holder history for this presale");
+  assert.equal(linkedFigure(none), "\u2014");
+  assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), undefined);
+});
+
+test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {
+  const full = evidenceFixture();
+  const busy = sortedMedium(full).filter((group) => group.relation === "busy_holder");
+  assert.equal(busy.length, 1);
+  assert.equal(busy[0]!.members.length, 6, "the hub and five neighbours");
+  const balances = new Map(full.holders.map((holder) => [holder.address, holder.balance]));
+  const sum = busy[0]!.members.reduce((total, member) => total + balances.get(member)!, 0n);
+  assert.equal(busy[0]!.shareBps, (sum * 10_000n) / full.liveSupply, "from the union, not summed group shares");
+  assert.equal(busy[0]!.proofs.length, 5);
+  assert.equal(sortedMedium(full).length, 4);
+});
+
+test("every service kind has a short label and a status", () => {
+  for (const kind of SERVICE_KINDS) {
+    const status = serviceStatus({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: { kind, name: "X" } })!;
+    assert.equal(status, `${SERVICE_LABELS[kind]} wallet, left out of groups`);
+    assert.doesNotMatch(status, /wallet wallet/);
+  }
 });

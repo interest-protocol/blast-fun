@@ -1126,7 +1126,7 @@ The Checks verdict as one word beside Buy, in the Checks card's own badge (`.ver
 | `check-verdict-clean` | Checks verdict beside Buy: clean | both |
 | `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
 | `check-verdict-risky` | Checks verdict beside Buy: risky | both |
-| `check-verdict-waiting` | No verdict yet: the slot keeps its size | both |
+| `check-verdict-waiting` | Checks still reading: the chip's room is held empty | both |
 
 ### CoinAge
 
@@ -1420,6 +1420,9 @@ The whole view: headline, map and groups.
 | --- | --- | --- |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
+| `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
+| `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
+| `linked-holders-presale-none` | Presale with no holder history | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
 
 ### LinkedWallets
@@ -2426,11 +2429,15 @@ Launch market caps and required funds.
 
 [blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
 
+A sale as a shareable card, named by its wallet or by its account.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
 | `leaderboard-card-sale` | Winning trade | both |
 | `leaderboard-card-loss` | Losing trade | both |
+| `leaderboard-card-account` | Account’s trade | both |
+| `leaderboard-card-account-owner` | Share my account’s trade | both |
 
 ### art
 
@@ -2455,6 +2462,7 @@ Launch market caps and required funds.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades` | Wallet with no realized sales | both |
+| `leaderboard-trades-account` | Account’s closed trades | both |
 
 ### ActiveWalletCard
 

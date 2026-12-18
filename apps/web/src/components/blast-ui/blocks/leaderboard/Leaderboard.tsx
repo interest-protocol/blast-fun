@@ -3,6 +3,7 @@ import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
 import {
   useCallback,
+  useMemo,
   useState,
   useEffect,
   useLayoutEffect,
@@ -19,7 +20,6 @@ import {
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
 import { SearchIcon } from "#web/components/blast-ui/kit/icons";
-import { Seg } from "#web/components/blast-ui/kit/Seg";
 import { Pager } from "#web/components/blast-ui/Pager";
 import { CoinMark } from "#web/components/blast-ui/CoinMark";
 import { Ticker } from "#web/components/blast-ui/Ticker";
@@ -33,12 +33,13 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
 import { traders, accountScores, boardInterval, type BoardQuery } from "./feed";
+import { accountPage } from "./trade-cache";
 import {
+  SCORE_LABEL,
   accountOf,
+  accountPlayer,
   shownHoldings,
-  walletPlayers,
   pnlAsOf,
   leaderOf,
   tied,
@@ -56,7 +57,6 @@ import {
 } from "#web/components/blast-ui/Skeleton";
 
 const surface = "k-card " + fade.surface;
-const SCORE_LABEL = "PnL, all time";
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
 const BASIS = "All time: realized + unrealized across linked wallets";
@@ -295,28 +295,43 @@ type AccountRead =
   | { status: "ready"; page: SmartMoneyPage };
 
 /**
- * An account's closed trades: its wallet with the most sales first, with a
- * switcher when several of its wallets are public. Without one, the account's
- * holdings and a link to its profile.
+ * An account's closed trades, wins first, across the wallets it shares. The
+ * read that opens it is the first page of wins. Without closed trades, the
+ * account's holdings and a link to its profile.
  */
-function AccountDetail({ t, load }: { t: HomeTrader; load: LoadAccount }) {
+function AccountDetail({
+  t,
+  load,
+  clockMs,
+}: {
+  t: HomeTrader;
+  load: LoadAccount;
+  clockMs: number;
+}) {
   const callsign = accountOf(t).callsign;
   const [read, update] = useState<AccountRead>({ status: "loading" });
   const [attempt, retry] = useState(0);
-  const [gone, drop] = useState<ReadonlySet<string>>(new Set());
-  const [chosen, choose] = useState<string>();
+  const [gone, drop] = useState(false);
+  const withdrawn = useCallback(() => drop(true), []);
   useEffect(() => {
     if (!callsign) return;
     const ctrl = new AbortController();
     load(callsign, ctrl.signal)
       .then((page) => {
-        if (!ctrl.signal.aborted) update({ status: "ready", page });
+        if (!ctrl.signal.aborted)
+          update({ status: "ready", page: accountPage(callsign, page) });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) update({ status: "failed" });
       });
     return () => ctrl.abort();
   }, [callsign, attempt, load]);
+  const page = read.status === "ready" ? read.page : undefined;
+  const player = useMemo(
+    () =>
+      page && !gone ? accountPlayer(t, page.wallets, clockMs) : undefined,
+    [page, gone, t, clockMs],
+  );
 
   let body: ReactNode;
   if (callsign && read.status === "loading") {
@@ -343,49 +358,23 @@ function AccountDetail({ t, load }: { t: HomeTrader; load: LoadAccount }) {
       />
     );
   } else {
-    const page = read.status === "ready" ? read.page : undefined;
-    const players = walletPlayers(page?.wallets ?? [], t.rank ?? 0).filter(
-      (p) => !gone.has(p.wallet),
-    );
-    const player = players.find((p) => p.wallet === chosen) ?? players[0];
     body =
-      page && player ? (
-        <>
-          {players.length > 1 && (
-            <div className={styles.walletPick}>
-              <Seg
-                size="sm"
-                aria-label="Wallet"
-                items={players.map((p) => ({
-                  value: p.wallet,
-                  label: shortAddress(p.wallet, 4, 3),
-                }))}
-                value={player.wallet}
-                onValueChange={(wallet) => choose(wallet)}
-              />
-            </div>
-          )}
-          <History
-            key={player.wallet}
-            p={player}
-            checkpoint={page.checkpoint}
-            onWithdrawn={(wallet) => drop((prev) => new Set(prev).add(wallet))}
-          />
-        </>
-      ) : (
-        <AccountHoldings
-          t={t}
-          closed={(page?.wallets ?? []).reduce(
-            (n, s) => n + s.wins + s.losses,
-            0,
-          )}
+      page && player && player.wins + player.losses > 0 ? (
+        <History
+          key={player.callsign}
+          p={player}
+          checkpoint={page.checkpoint}
+          initial={{ wins: page }}
+          onWithdrawn={withdrawn}
         />
+      ) : (
+        <AccountHoldings t={t} />
       );
   }
   return <div className={styles.account}>{body}</div>;
 }
 
-function AccountHoldings({ t, closed }: { t: HomeTrader; closed: number }) {
+function AccountHoldings({ t }: { t: HomeTrader }) {
   const account = accountOf(t);
   const held = shownHoldings(t);
   return (
@@ -411,13 +400,7 @@ function AccountHoldings({ t, closed }: { t: HomeTrader; closed: number }) {
         </>
       )}
       <p className={styles.note}>
-        <span>
-          {closed
-            ? count(closed) +
-              (closed === 1 ? " closed trade" : " closed trades") +
-              " on the profile"
-            : "No closed trades to show"}
-        </span>
+        <span>No closed trades to show</span>
         {account.path && (
           <KitButtonLink size="sm" href={account.path}>
             View profile
@@ -565,7 +548,12 @@ function Standings({
       <Collapse open={!!selected} keepMounted={false}>
         {shown && (
           <FollowHeight identity={shown.key}>
-            <AccountDetail key={shown.key} t={shown} load={loadAccount} />
+            <AccountDetail
+              key={shown.key}
+              t={shown}
+              load={loadAccount}
+              clockMs={data.clock_ms}
+            />
           </FollowHeight>
         )}
       </Collapse>
@@ -648,7 +636,7 @@ function Tools({
         <FieldBoxInput
           type="search"
           aria-label="Search accounts"
-          placeholder="Search name, @handle or wallet"
+          placeholder="Search name or @handle"
           autoComplete="off"
           spellCheck={false}
           maxLength={SEARCH_MAX_LENGTH}

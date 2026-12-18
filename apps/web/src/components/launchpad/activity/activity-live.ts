@@ -176,7 +176,8 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
           want(frame.checkpoint);
         } else {
           const overflow = feed.addLive(row, frame.historical);
-          // A frame has no Sniper classification. Coalesce reads for eligible buys only.
+          // A frame has no Sniper classification. Coalesce reads for eligible buys only. The minute is a fetch
+          // heuristic (blast-infra's sniper window today), never shown: the tag and its window come from the read.
           const start = options.publicStartMs;
           const early = row.kind === "curve_buy" && start != null &&
             row.timestampMs >= start && row.timestampMs - start < 60_000;

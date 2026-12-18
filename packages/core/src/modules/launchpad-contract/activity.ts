@@ -6,6 +6,7 @@ import type { RoutedRead } from "./read.ts";
 import { readV1, type V1Answer } from "./v1.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { MIGRATOR_POOL_KEY, type MigratorVenue } from "./venues.ts";
+import { parseLabelReasons, type LabelReasons } from "./label-reasons.ts";
 
 /**
  * The opening-round and core activity reads of blast-infra's `/v1` (its
@@ -409,6 +410,8 @@ export type ActivityRow = Readonly<{
    */
   actor: string | null;
   labels?: readonly IndexedTradeLabel[];
+  /** Why each label was stamped, when asked with `labelReasons` and the engine records it. */
+  labelReasons?: LabelReasons;
   fees?: TradeFees;
   volumeUsd?: string;
   lifecycle: "opening_round" | "live" | "migration_ready" | "migrated" | null;
@@ -419,7 +422,7 @@ export type ClassifiedActivityPage = Readonly<{ activity: readonly ActivityRow[]
 
 const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 
-function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKind, field: string): Pick<ActivityRow, "labels" | "fees"> {
+function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKind, field: string): Pick<ActivityRow, "labels" | "labelReasons" | "fees"> {
   const labels = row.labels === undefined ? [] : contractValue(tradeLabelsSchema, row.labels, `${field}.labels`, "must list known trade labels");
   if (labels.length && (!isActivityTrade({ kind }) || new Set(labels).size !== labels.length)) {
     throw new ContractViolation(`${field}.labels`, "must list each label once on a trade");
@@ -427,8 +430,10 @@ function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKin
   if (row.fees !== undefined && !isActivityTrade({ kind })) {
     throw new ContractViolation(`${field}.fees`, "are recorded on trades only");
   }
+  const labelReasons = labels.length ? parseLabelReasons(row.label_reasons, labels) : undefined;
   return {
     ...(labels.length ? { labels } : {}),
+    ...(labelReasons ? { labelReasons } : {}),
     ...(row.fees === undefined ? {} : { fees: parseTradeFees(row.fees, `${field}.fees`) }),
   };
 }
@@ -445,7 +450,7 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
     // Keep its place in the page so a new kind cannot break trade reads or pagination.
     return { position, ...stamp, kind: "unrecognized", source: null, actor: null, lifecycle: null, amounts: {} };
   }
-  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels", "fees"]);
+  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels", "label_reasons", "fees"]);
   const rules = KIND_RULES[kind];
   const source = sourceOf(kind, row.source, `${field}.source`);
   const actor = nullable(row.actor, (value) => matching(value, SUI_OBJECT_ID_PATTERN, `${field}.actor`, "an address"));
@@ -495,7 +500,7 @@ export function countsAsUserTrade(row: ActivityRow): boolean {
 // --- Requests --------------------------------------------------------------------------------------
 
 export type LaunchPageRequest = Readonly<{ limit?: string | null; cursor?: string | null }>;
-type ClassifiedActivityRequest = LaunchPageRequest & Readonly<{ walletLabels?: boolean; tradeFees?: boolean }>;
+type ClassifiedActivityRequest = LaunchPageRequest & Readonly<{ walletLabels?: boolean; tradeFees?: boolean; labelReasons?: boolean }>;
 
 function launchPath(launchId: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(launchId)) throw new CursorError("launch_id must be a canonical object id");
@@ -525,8 +530,10 @@ export function classifiedActivityPath(
 ): string {
   launchPath(launchId);
   const params = pageParams(request, activityCursor(launchId), bounds);
+  if (request.labelReasons && !request.walletLabels) throw new CursorError("label_reasons requires wallet_labels");
   if (request.walletLabels) params.set("wallet_labels", "true");
   if (request.tradeFees) params.set("trade_fees", "true");
+  if (request.labelReasons) params.set("label_reasons", "true");
   return `${launchPath(launchId)}/activity?view=classified&${params.toString()}`;
 }
 
