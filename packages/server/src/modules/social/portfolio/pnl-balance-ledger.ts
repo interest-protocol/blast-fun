@@ -68,11 +68,15 @@ function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint
   // The indexer marks every movement of a transaction it cannot parse (a trade routed through
   // another coin) as unproven custody. A wallet's change that equals, in each direction, exactly
   // the curve trades it signed in that transaction is those trades and nothing else.
-  const signedExactly = rows.length > 0 && inbound === 0n && outbound === 0n
-    && rows.every((row) => row.signed_curve_trade === true);
-  if ((ambiguous && !signedExactly) || unprovedCustody || rows.some((row) => row.accounting_complete === false)) {
+  const exactly = rows.length > 0 && inbound === 0n && outbound === 0n;
+  const signedExactly = exactly && rows.every((row) => row.signed_curve_trade === true);
+  const incomplete = rows.some((row) => row.accounting_complete === false);
+  if ((ambiguous && !signedExactly) || unprovedCustody || incomplete) {
     result.push(...rows.map((row) => row.kind === "trade_sell" ? { ...row, pnl_cost_unknown: true } : row));
-    result.push(custodyRow(movement, "pnl_unordered_balance", after));
+    // A routed trade the wallet did not sign on a curve (a balance row on another venue) still moved
+    // the coin by exactly these rows. Their own cost keeps the evidence-only rule, and the cost of what
+    // was held before them stands: a reset here erased a presale claim's cost (NOGAS, 2026-12-18).
+    if (!exactly || incomplete) result.push(custodyRow(movement, "pnl_unordered_balance", after));
     return;
   }
   result.push(...rows);
