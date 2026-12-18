@@ -1,38 +1,51 @@
+"use client";
+
 import clsx from 'clsx';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
-import { launchRules } from '../e2e/stub/launch.ts';
+import { launchRulesSchema } from '@blast/core/modules/social/contracts/launch.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
 import { LaunchSheet } from '#web/components/social/launch/LaunchReview.tsx';
 import { CoinMedia } from '#web/components/blast-ui/CoinMedia.tsx';
 import { LaunchCard } from '#web/components/social/launch/LaunchCard.tsx';
-import { initialLaunchState, issuesOf, launchStore, useLaunchState } from '#web/components/social/launch/launch-store.ts';
+import { initialLaunchState, issuesOf, launchStore, useLaunchState, type LaunchState } from '#web/components/social/launch/launch-store.ts';
 
-const meta = { title: 'Launch/Identity' };
-export default meta;
-
+// The e2e stub's rules (e2e/stub/launch.ts): every quote coin, including Test SUI.
+const launchRules = launchRulesSchema.parse({
+  meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250,
+  protocol_quote_bps: 150, creation_fee: '0', protocol_fee_share_bps: 6500,
+  pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+  quotes: CREATE_QUOTES.map(q => q.quote_type), cetus_tiers: {},
+  bluefin_options: { status: 'ready', min_tick: -443636, max_tick: 443636 },
+});
 const realPairs = { ...launchRules, quotes: launchRules.quotes.filter(type => type !== CREATE_TEST_SUI_QUOTE_TYPE) };
 
-function Example({ suggestion, discountPct = 0, atMinimum = false, completed = false, payment, rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
+type Payment = 'new' | 'waiting' | 'paid' | 'refunding' | 'refunded' | 'legacy';
+type ExampleProps = Readonly<{
+  suggestion?: string; atMinimum?: boolean; completed?: boolean; payment?: Payment;
+  rules?: typeof launchRules; reviewed?: boolean; logoUrl?: string | null; logoPreview?: string | null; logoFailed?: boolean;
+}>;
+
+function Example({ suggestion, atMinimum = false, completed = false, payment, rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }: ExampleProps) {
   const state = useLaunchState();
   useLayoutEffect(() => {
     const terms = { worker: "0x" + "9".repeat(64), fee_mist: "3000000000" };
     const base = initialLaunchState({ rules, ...(payment ? { post_quantum: terms } : {}), publish: { available: true, reasons: [] } });
     const type = CREATE_QUOTES.find(q => q.symbol === suggestion)?.quote_type;
-    const amounts = type ? launchDefaultAmounts(type, 1, discountPct) : null;
+    const amounts = type ? launchDefaultAmounts(type, 1) : null;
     launchStore.reset({
       ...base,
       ...(completed ? { sheetOpen: true, completedLaunch: { publishedLaunchId: "0x" + "1".repeat(64), logoUrl: sample, draft: { ...base.draft, name: "Wheels", symbol: "WHEEL" } } } : {}),
       selectPostQuantum: Boolean(payment),
-      ...(payment && payment !== "new" ? { publishing: true, stored: { publishing: true, post_quantum: terms, payment_state: payment } } : {}),
+      ...(payment && payment !== "new" ? { publishing: true, stored: { publishing: true, post_quantum: terms, payment_state: payment } as LaunchState['stored'] } : {}),
       phase: 'ready', reviewed, logoUrl, logoPreview, logoFailed,
       draft: { ...base.draft, virtual_quote: 268, graduation_target: 759, ...(type && { quote_type: type, ...amounts }) },
-      advancedOpen: !!type, suggestedQuote: type ? { type, discountPct, atMinimum } : null,
+      advancedOpen: !!type, suggestedQuote: type ? { type, atMinimum } : null,
       amountsFor: null,
     });
-  }, [suggestion, discountPct, atMinimum, completed, payment, rules, reviewed, logoUrl, logoPreview, logoFailed]);
+  }, [suggestion, atMinimum, completed, payment, rules, reviewed, logoUrl, logoPreview, logoFailed]);
   if (!state.rules) return null;
   return <div className={clsx(cx('createPage'), lcx('lc-page'))} data-create-page="" data-launch-page="">
     <LaunchCard form={{ state, rules: state.rules, issues: issuesOf(state) }}
@@ -45,21 +58,31 @@ const sample = '/blast-ui/coins/v1-wheels.jpg';
 export const Empty = () => <Example />;
 export const MissingFields = () => <Example reviewed />;
 export const Uploading = () => <Example logoPreview={sample} />;
-export const Uploaded = ({ logoUrl = sample }) => <Example logoUrl={logoUrl} />;
-Uploaded.args = { logoUrl: sample };
-Uploaded.argTypes = { logoUrl: { control: 'text', description: 'Paste a saved Launch poster URL to check playback in Full motion and fallback in Subtle or Off.' } };
+export const Uploaded = () => <Example logoUrl={sample} />;
 export const UploadFailed = () => <Example logoFailed />;
 
-export const PoolSuggestion = () => <Example suggestion="ONE" discountPct={15} />;
+export const PoolSuggestion = () => <Example suggestion="ONE" />;
 export const PoolMinimum = () => <Example suggestion="ONE" atMinimum />;
 export const OracleSuggestion = () => <Example suggestion="SUI" />;
 export const StableSuggestion = () => <Example suggestion="USDC" />;
 
-export const PairGrid = () => <Example rules={realPairs} />;
-PairGrid.play = async ({ canvas }) => {
-  const trigger = await canvas.findByRole('button', { name: /^Trading pair,/ });
-  trigger.click();
-};
+// Opens the pair picker once, as a trader would, so the grid shows on load.
+export function PairGrid() {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The card mounts a frame or two after the store is seeded; give up after about a second.
+    const started = performance.now();
+    let frame = 0;
+    const open = () => {
+      const trigger = host.current?.querySelector<HTMLButtonElement>('[aria-label^="Trading pair,"]');
+      if (trigger) trigger.click();
+      else if (performance.now() - started < 1000) frame = requestAnimationFrame(open);
+    };
+    frame = requestAnimationFrame(open);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <div ref={host}><Example rules={realPairs} /></div>;
+}
 
 export const UpfrontFee = () => <Example payment="new" />;
 export const WaitingForPayment = () => <Example payment="waiting" />;
@@ -69,8 +92,6 @@ export const FeeRefunded = () => <Example payment="refunded" />;
 export const LegacyFee = () => <Example payment="legacy" />;
 
 export const CoinLive = () => <Example completed />;
-export const HomeLoops = ({ poster }) => <div data-list-row="example" data-list-lane="new">
-  {[0, 1, 2].map(key => <CoinMedia alt="" key={key} width={64} height={64} src={poster} />)}
+export const HomeLoops = () => <div data-list-row="example" data-list-lane="new">
+  {[0, 1, 2].map(key => <CoinMedia alt="" key={key} width={64} height={64} src={sample} />)}
 </div>;
-HomeLoops.args = { poster: sample };
-HomeLoops.argTypes = { poster: { control: 'text', description: 'Paste a saved Launch poster URL to check all three Home logos play without hover.' } };

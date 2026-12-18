@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launcherPage, currentAccountRows, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
-import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const holderRows = (rows: readonly HomeHolderPosition[]) =>
@@ -359,4 +359,23 @@ test("dev balance follows the newest disclosed wallet across address and account
   const withheld = page(holder({ actor: named.data.holders[0]!.actor }), 25);
   const pages = [raw, named, withheld];
   assert.equal(launcherPage(pages, currentAccountRows(pages, 30), "dev"), raw.data);
+});
+
+test("an unnamed holder carries its figures under its short address, and the owner sees their own wallet named", () => {
+  const mine = `0x${"b".repeat(64)}`;
+  const rows = [
+    holder(),
+    holder({ actor: { type: "address", address: mine, short: "0xbbbb…bbbb" }, basis_usd: "100.00", pnl_usd: "50.00", pnl_multiple: "1.5000" }),
+  ];
+  // Anyone else: both are addresses, each with its own entry and profit.
+  const outside = holderRows(rows);
+  assert.deepEqual(outside.map(row => [row.name, row.path, row.profit?.text]), [["0xaaaa…aaaa", null, "+200%"], ["0xbbbb…bbbb", null, "+50%"]]);
+  assert.ok(outside.every(row => row.averageEntry !== null));
+  // The owner of the second wallet, whose portfolio is not shared: their own row reads as their name, the other stays.
+  const account = { callsign: "kai", display_name: null, wallets: [{ address: mine, kind: "outside", verified_at_ms: 0 }] } as unknown as Parameters<typeof withOwnNames>[1];
+  const own = positions(rows, { atoms: 1_000_000_000_000_000n, decimals: 6 }, withOwnNames(new Map([[mine, "kai.sui"]]), account));
+  assert.deepEqual(own.map(row => [row.name, row.address, row.profit?.text]), [["0xaaaa…aaaa", rows[0]!.actor.type === "address" ? rows[0]!.actor.address : null, "+200%"], ["@kai", mine, "+50%"]]);
+  // Signed out, nothing changes.
+  const names = new Map([[mine, "kai.sui"]]);
+  assert.equal(withOwnNames(names, null), names);
 });

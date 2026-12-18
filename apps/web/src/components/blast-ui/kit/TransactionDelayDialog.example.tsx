@@ -1,5 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
-import { TransactionDelayDialog } from "./TransactionDelayDialog.tsx";
+import { TransactionDelayExample } from "./TransactionDelayDialog.example.client.tsx";
 
 const examples: KitExample[] = [
   {
@@ -7,7 +7,7 @@ const examples: KitExample[] = [
     title: "Opt-in transaction delay",
     frame: "both",
     height: 640,
-    render: () => <TransactionDelayDialog action="Swap" seconds={3} onCancel={() => undefined} />,
+    render: () => <TransactionDelayExample action="Swap" seconds={3} />,
   },
 ];
 

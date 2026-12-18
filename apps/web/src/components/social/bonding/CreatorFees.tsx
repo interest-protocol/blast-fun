@@ -9,7 +9,7 @@ import type { CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
-import { CollectIcon, CreatorIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CollectIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
@@ -185,7 +185,7 @@ function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipien
   const viewer = useSocialViewer();
   const active = viewer.signedIn && !viewer.sessionPending;
   return <div className={styles.creatorTitle}>
-    <h2><span><CreatorIcon /></span>Creator</h2>
+    <h2><span><CollectIcon /></span>Creator fees</h2>
     {active && <span className={styles.creatorActions}>
       {setup && metadataCapId && units.coinType && <Suspense fallback={null}>
         <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}

@@ -45,14 +45,16 @@ template to copy:
 Before the PR, show desktop and 390px phone with realistic data, empty and
 full, beside Create vesting, and confirm alignment and that nothing shifts.
 
-## Storybook is required for every visual change
+## Check visual changes in the dev catalog
 
-Use the shared Blast implementation in both the app and Storybook. Search the
-catalog first. Every component, variant and user-visible state needs an example
-in the same change. Reuse an existing block for repeated patterns. No local
-copies or story-only implementations. Exercise both themes and phone and desktop
-layouts. Include a before/after comparison, the relevant Design Audit principle
-IDs and remaining unverified behavior. See [the review rules](../../docs/design-system/STORYBOOK.md).
+There is no Storybook. The live site is the reference for how a screen looks;
+`/dev/ui` (in `next dev` and on dev.blast.fun) shows the shared components in
+the states the live site rarely shows. Search the catalog first and reuse an
+existing block for repeated patterns. Only a new shared `blast-ui` component
+needs an example (`Name.example.tsx`); feature components and new variants of
+an existing one need none. Exercise both themes and phone and desktop layouts.
+Include a before/after comparison, the relevant Design Audit principle IDs and
+remaining unverified behavior. See [the review rules](../../docs/design-system/UI-CATALOG.md).
 
 ## Generated files: never edit these by hand
 

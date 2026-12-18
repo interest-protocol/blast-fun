@@ -29,6 +29,7 @@
   inline-size: 1rem; block-size: 1rem; border: .125rem solid currentColor;
   background: var(--raised); border-radius: 50%;
 }
+.wallet[data-own] { box-shadow: 0 0 0 .125rem var(--ink); }
 .choice strong, .definition strong { font-size: .875rem; font-weight: 600; }
 .definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
 .info { justify-self: end; }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export const launchStates = new Set(['empty', 'missing-fields', 'uploading', 'uploaded', 'upload-failed']
-  .map(state => 'launch-identity--' + state));
+  .map(state => 'launch-identity-' + state));
 
 // Phones, both sides of the identity layout and phone breakpoints, iPad portrait/landscape, and desktop.
 export const launchViewports = [
@@ -20,7 +20,7 @@ export async function checkLaunchStory(page, id) {
   const logo = page.locator('[data-f="logo"]');
   await logo.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  if (id === 'launch-identity--empty') {
+  if (id === 'launch-identity-empty') {
     await inSequence(['logo', 'name', 'symbol'], async path => {
       const field = page.locator(`[data-f="${path}"]`);
       await field.focus();
@@ -28,10 +28,10 @@ export async function checkLaunchStory(page, id) {
       assert.equal(await field.getAttribute('aria-invalid'), null, path + ' showed an error on blur');
     });
   }
-  const expectedInvalid = id === 'launch-identity--missing-fields' ? 3 : Number(id === 'launch-identity--upload-failed');
+  const expectedInvalid = id === 'launch-identity-missing-fields' ? 3 : Number(id === 'launch-identity-upload-failed');
   assert.equal(await page.locator('[data-f][aria-invalid="true"]').count(), expectedInvalid, id + ' invalid fields');
-  assert.equal(await logo.getAttribute('aria-busy'), String(id === 'launch-identity--uploading'));
-  assert.equal((await logo.getAttribute('data-empty')) !== null, !['launch-identity--uploading', 'launch-identity--uploaded'].includes(id));
+  assert.equal(await logo.getAttribute('aria-busy'), String(id === 'launch-identity-uploading'));
+  assert.equal((await logo.getAttribute('data-empty')) !== null, !['launch-identity-uploading', 'launch-identity-uploaded'].includes(id));
   await inSequence(launchViewports, async ([width, height]) => {
     await page.setViewportSize({ width, height });
     const error = await logo.evaluate(tile => {
