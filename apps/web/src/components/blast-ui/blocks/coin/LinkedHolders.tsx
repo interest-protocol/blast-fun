@@ -120,7 +120,7 @@ function segment(edge: Edge) {
 }
 
 /** Where each coloured group's share chip sits: over its topmost wallet, or under its lowest one near the top edge. */
-type GroupLabel = Readonly<{ anchor: string; series: string; share: string; x: number; y: number; below: boolean }>;
+type GroupLabel = Readonly<{ anchor: string; cluster: number; series: string; share: string; x: number; y: number; below: boolean }>;
 const LABEL_ROOM = 9;
 
 function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<number, string>): GroupLabel[] {
@@ -134,7 +134,7 @@ function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<numbe
     const below = top < LABEL_ROOM;
     const x = nodes.reduce((sum, node) => sum + (node.x ?? 0), 0) / nodes.length;
     const y = below ? Math.max(...nodes.map((node) => (node.y ?? 0) + node.r)) : top;
-    return [{ anchor: cluster.members[0]!, series: hue, share: bpsPercent(cluster.shareBps), x, y, below }];
+    return [{ anchor: cluster.members[0]!, cluster: cluster.id, series: hue, share: bpsPercent(cluster.shareBps), x, y, below }];
   });
 }
 
@@ -356,7 +356,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
     <div ref={chips} className={styles.chips} aria-hidden="true">
       {labels.map((label) => <div key={label.anchor} className={styles.chip} data-series={label.series} data-x={label.x} data-y={label.y}
         data-below={label.below ? "" : undefined}
-        data-dim={selectedWallet !== null || (selectedCluster !== null && !links.clusters[selectedCluster]?.members.includes(label.anchor)) ? "" : undefined}>{label.share}</div>)}
+        data-dim={selectedWallet !== null || (selectedCluster !== null && selectedCluster !== label.cluster) ? "" : undefined}>{label.share}</div>)}
     </div>
     {/* Fit comes first, so appearing once zoomed it does not move Zoom in and out. */}
     <div className={styles.zoom}>
@@ -596,9 +596,9 @@ function SidePanel({ links, series, units, names, dev, fresh, selection, openClu
     onOpen={(cluster) => onSelect({ kind: "cluster", anchor: cluster.members[0]!, tab: "wallets" })} />;
 }
 
-/** The whole view: headline, map and groups. */
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
+/** The whole view: headline, map and groups. */
 export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null }: Readonly<{
   links: CoinLinks; units: LinkedUnits; updatedAt?: number | null;
   /** SuiNS names the screen resolved for linked wallets and the dev; others show a short address. */
