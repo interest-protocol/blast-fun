@@ -1,7 +1,7 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { shareText, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import { coinStatsOf, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
+import { coinStatsOf, top25Stat, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
 import type { CheckStats } from "./coin-risk.ts";
@@ -36,6 +36,7 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
     ...(health.devSold !== null && { devSold: health.devSold }),
     ...(health.devBps !== null && { devBps: health.devBps }),
     ...(health.top10Bps !== null && { top10Bps: health.top10Bps }),
+    ...(health.top25Bps !== null && { top25Bps: health.top25Bps }),
     ...(health.sniperBps !== null && { sniperBps: health.sniperBps }),
     ...(health.insiderBps !== null && { insiderBps: health.insiderBps }),
     ...(health.bundledBps !== null && { bundledBps: health.bundledBps }),
@@ -94,5 +95,5 @@ export function checkStatsOf({ coin, streamed, liquidityUsd }: CheckSource): Che
   const usd = Number(liquidityUsd);
   const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true) };
+  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true), top25: top25Stat(health) };
 }

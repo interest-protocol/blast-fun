@@ -115,6 +115,19 @@ test("the reader's coin_stats example parses, with its health shares as numbers"
   assert.deepEqual(homeLaneStatOf(frame).w, { "5m": ["41.42", 412], "1h": ["179.50", 1630], "6h": ["897.54", null], "24h": ["897.54", null] });
 });
 
+test("health.top25_bps (blast-infra#379) parses as a number, and a bad one drops alone, never the block", () => {
+  const example = JSON.parse(READER_EXAMPLE);
+  const withTop25 = (top25_bps: unknown) => coinStatsFrameSchema.parse({ ...example, health: { ...example.health, top25_bps } }).health;
+  assert.deepEqual(withTop25("3120"), { holders: 211, top10_bps: 1873, top25_bps: 3120, dev_bps: 412, dev_sold: false, sniper_bps: 655, reserves: [{ label: "curve", bps: 7206 }] });
+  assert.equal(withTop25(null)?.top25_bps, null);
+  for (const bad of ["10001", "-1", "31.2", 3120]) {
+    const health = withTop25(bad);
+    assert.equal(health?.top25_bps, undefined, String(bad));
+    assert.deepEqual([health?.top10_bps, health?.dev_bps, health?.holders], [1873, 412, 211], `${String(bad)}: the older fields stand`);
+  }
+  assert.equal("top25_bps" in coinStatsFrameSchema.parse(example).health!, false, "a writer before the field: nothing to show");
+});
+
 test("a windows or health block that does not parse drops alone, never the frame", () => {
   const example = JSON.parse(READER_EXAMPLE);
   const frame = coinStatsFrameSchema.parse({ ...example, windows: { "5m": { buys: "three" } }, health: { top10_bps: "10001" } });

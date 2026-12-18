@@ -185,6 +185,8 @@ const homeDexSwapsSchema = z.strictObject({
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
     .describe("The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale and 0x0 are left out, and so are the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) once it publishes that list. Null when the coin's holders are not tracked or its supply is unknown."),
+  top25_bps: homeIntegerSchema.min(0).max(10_000).nullable().optional()
+    .describe("The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null."),
   dev: z.xor([z.null(), z.strictObject({
     bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
     sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),

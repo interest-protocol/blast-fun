@@ -150,7 +150,7 @@ test("Buyers counts the wallets that bought, not the ones that sold", () => {
 test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
-  assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
+  assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%Top 25—No Top 25 share for this coin yet");
   assert.equal(checkRow(doc, "Dev"), "Dev43%The dev holds 43%");
 });
 

@@ -25,8 +25,11 @@ const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", read
 const CHECK_KEYS = ["top10", "largest", "dev", "snipers", "liq"] as const;
 type CheckKey = (typeof CHECK_KEYS)[number];
 
-/** Home's stats plus the one check only the coin page draws: the largest single holder's share. */
-export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat }>;
+/**
+ * Home's stats plus what only the coin page draws: the largest single holder's share, a check of its own, and the Top
+ * 25 share, which sits under Top 10 and never moves the verdict: the board has no band for it.
+ */
+export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat; top25?: CoinStat }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
 export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };

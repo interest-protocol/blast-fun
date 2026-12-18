@@ -21,7 +21,7 @@ function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinSta
 }
 
 const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
-const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null };
+const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null };
 
 // The wire type for a signed figure allows 80 characters, and the page draws these as percentages.
 // `bpsOrNull` -- the same helper Home's lanes decode with -- rejects anything past a safe integer or
@@ -47,7 +47,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     market: { fdv_usd: "1250000.5", market_cap_usd: "840000", change_24h_bps: "-2124" },
     window_24h: { volume_usd: "99", trades: 3 },
     volume_24h: { usd: "8400.25", usd_complete: false },
-    health: { top10_bps: "1873", dev_bps: "250", dev_sold: false, sniper_bps: "40", insider_bps: "12", bundled_bps: "8", reserves: [{ label: "curve", bps: "7100" }, { label: "pool", bps: "200" }] },
+    health: { top10_bps: "1873", top25_bps: "2610", dev_bps: "250", dev_sold: false, sniper_bps: "40", insider_bps: "12", bundled_bps: "8", reserves: [{ label: "curve", bps: "7100" }, { label: "pool", bps: "200" }] },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volume_usd: "512.00", change_bps: "180" },
       "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volume_usd: "11000.00", change_bps: "322" },
@@ -68,7 +68,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.deepEqual(stats, {
     poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
-    health: { top10Bps: 1873, devBps: 250, devSold: false, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
+    health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", changeBps: 180 },
       "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", changeBps: 322 },
