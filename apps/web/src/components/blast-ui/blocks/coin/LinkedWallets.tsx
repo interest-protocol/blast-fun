@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -57,7 +57,7 @@ function CheckValue({ links }: Readonly<{ links: CoinLinks }>) {
 
 /** The Checks row: the largest group's share, a press away from the map. `rowRef` lets the screen read once it is in view. */
 export function LinkedCheckRow({ read, units, rowRef }: Readonly<{
-  read: LinksRead; units: LinkedUnits; rowRef?: RefObject<HTMLDivElement | null>;
+  read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>;
 }>) {
   const links = read.links;
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>

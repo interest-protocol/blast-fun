@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { readCoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -35,15 +35,19 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
   return { links: read.data ?? null, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && enabled, failed: read.isError, retry: () => void read.refetch() };
 }
 
-/** Whether `ref`'s element is on screen; reads wait for it. */
-export function useInView<Element extends HTMLElement>(): [RefObject<Element | null>, boolean] {
-  const ref = useRef<Element>(null);
+/**
+ * Whether the element given to the returned ref is on screen; reads wait for it. A callback ref, not
+ * a ref object: the row mounts after the hook (the panel draws nothing until its figures load), and
+ * an effect keyed on a ref object never sees that later element.
+ */
+export function useInView<Element extends HTMLElement>(): [RefCallback<Element>, boolean] {
+  const [element, setElement] = useState<Element | null>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!ref.current || typeof IntersectionObserver === "undefined") return;
+    if (!element || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  return [ref, visible];
+  }, [element]);
+  return [setElement, visible];
 }
