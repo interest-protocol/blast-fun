@@ -112,13 +112,15 @@ function settled(share: LedgerShare): boolean {
 }
 
 /**
- * The one claim a launch row makes: once the launch migrated, both ledgers (curve and vault) in
- * one transaction, which the server builds from the ledgers that hold fees; before, the curve's.
- * `claimed` is the summed claimed `meme:quote`, so a confirmed claim is seen once it is indexed.
+ * The one claim a launch row makes: when the vault holds fees, both ledgers in one transaction
+ * (the server builds it from the ledgers that hold fees); otherwise the curve's alone, which needs
+ * no vault. `claimed` is the claimed `meme:quote` of what it takes, so a confirmed claim is seen
+ * once it is indexed.
  */
 function rowClaimTarget(row: WalletLaunchReward, name: string) {
-  const share = combined(row);
-  return launchClaimTarget({ launchId: row.launchId, name }, { kind: row.vault ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${share.meme.claimed}:${share.quote.claimed}` });
+  const both = row.vault !== null && !settled(row.vault);
+  const share = both ? combined(row) : row.curve;
+  return launchClaimTarget({ launchId: row.launchId, name }, { kind: both ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${share.meme.claimed}:${share.quote.claimed}` });
 }
 
 function rowClaim(claiming: LaunchClaiming, row: WalletLaunchReward, units: Units): ReactNode {

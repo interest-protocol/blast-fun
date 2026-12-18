@@ -210,6 +210,12 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await waitFor(() => poolAction()?.textContent === "Claim 3 TEST", "only meme fees remain");
   assert.deepEqual(totals(), ["Available3 TEST", "Total claimed5 SUI5 TEST"]);
+  // Once the pool is empty, the curve's fees are claimed alone: that claim needs no vault.
+  quote = { accrued: 4_000_000_000n, claimed: 3_000_000_000n, outstanding: 1_000_000_000n };
+  poolMeme = { ...poolMeme, claimed: poolMeme.accrued, outstanding: 0n };
+  await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
+  await waitFor(() => panel()?.querySelector('[data-claim="claim_launch_fees"]')?.textContent === "Claim 1 SUI", "curve-only claim once the pool is empty");
+  assert.equal(poolAction(), null);
   await render();
   assert.equal(button(), null);
 });

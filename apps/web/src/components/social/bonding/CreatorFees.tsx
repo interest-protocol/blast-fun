@@ -104,9 +104,11 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   const { amountsHidden } = useShellPrefs();
   const path = useShellClaimPath();
   const claims = useToastedClaims(path, { onSettled: refresh });
-  const party = together(curve, pool);
+  // The vault is only named when it holds fees: a curve-only claim needs no vault.
+  const both = pool !== undefined && hasBalance(pool);
+  const party = both ? together(curve, pool) : curve;
   const { meme, quote } = party;
-  const target = launchClaimTarget(launch, { kind: pool ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${meme.claimed}:${quote.claimed}` });
+  const target = launchClaimTarget(launch, { kind: both ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${meme.claimed}:${quote.claimed}` });
   if (!claimPathSupports(path, target.kind)) return null;
   const amounts: string[] = [];
   const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
@@ -248,7 +250,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   return <>
     <FeeSummary units={units} creator={data.creator} pool={data.pool} />
     {rights}
-    {signedIn && !recipientPending && capId && claimPathSupports(path, data.pool ? "claim_launch_all_fees" : "claim_launch_fees") &&
+    {signedIn && !recipientPending && capId && claimPathSupports(path, data.pool && hasBalance(data.pool) ? "claim_launch_all_fees" : "claim_launch_fees") &&
       <OwnedFees key={key} visible={visible} capId={capId} launch={launch} units={units} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
   </>;
 }

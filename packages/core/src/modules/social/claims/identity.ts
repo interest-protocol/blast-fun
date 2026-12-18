@@ -51,6 +51,7 @@ const LEG_TOKENS: Readonly<Record<string, readonly LaunchClaimLeg[]>> = { curve:
 
 function legToken(legs: readonly LaunchClaimLeg[] | undefined): string | null {
   const named = new Set(legs ?? []);
+  if ([...named].some((leg) => leg !== "curve" && leg !== "vault")) return null;
   if (named.size === 2) return "both";
   if (named.size === 1) return [...named][0]!;
   return null;
