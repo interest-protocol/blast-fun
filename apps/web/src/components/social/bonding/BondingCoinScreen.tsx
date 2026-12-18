@@ -557,22 +557,27 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
 
+/** Copies the launch's short link (base58 launch ID, about 67 characters): short enough for an X profile. */
+function ShortLinkCopy({ page }: Readonly<{ page: CoinPage }>) {
+  const path = page.confirmed ? shortCoinPagePath(page.launchId) : null;
+  if (!path) return null;
+  const link = new URL(path, SITE_ORIGIN).href;
+  return <CopyButton size="sm" label="Copy short coin link" onCopy={async () => { await navigator.clipboard.writeText(link); return true; }}><span className={styles.explorerLabel}>Link</span></CopyButton>;
+}
+
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
   const coinType = view.identity.coinType;
   const createdAt = view.curve?.launch.createdAtMs;
   const description = details?.tagline || view.curve?.launch.metadata?.description;
   const creator = coinCreatorAddress(page);
   const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
-  // The launch ID in base58: about 67 characters, short enough for an X profile link.
-  const shortPath = page.confirmed ? shortCoinPagePath(page.launchId) : null;
-  const shortLink = shortPath && new URL(shortPath, SITE_ORIGIN).href;
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
     <span className={styles.headerExtra}><CreatorByline page={page} />
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
     </span>
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
-    {shortLink && <CopyButton size="sm" label="Copy short coin link" onCopy={async () => { await navigator.clipboard.writeText(shortLink); return true; }}><span className={styles.explorerLabel}>Link</span></CopyButton>}
+    <ShortLinkCopy page={page} />
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
     {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel="Token details: creator, creation date and description"><InfoIcon /></InspectValue></span>}
   </>;
