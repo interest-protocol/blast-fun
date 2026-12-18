@@ -18,6 +18,8 @@ type SegLook = {
   fit?: boolean;
   /** `.float`: a larger control for floating over content. */
   float?: boolean;
+  /** Segments padded to their labels, for many short labels in one row (a chart's 1m to 1w intervals). */
+  tight?: boolean;
   /** `.in-glass`: kept for existing glass layouts. The segment surface is opaque in all contexts. */
   inGlass?: boolean;
   /** Layout only (flex basis, margins). */
@@ -86,6 +88,7 @@ function segClasses({
   size = "md",
   fit = false,
   float = false,
+  tight = false,
   inGlass = false,
   className,
 }: SegLook) {
@@ -95,6 +98,7 @@ function segClasses({
     size !== "md" && size,
     fit && "fit",
     float && "float",
+    tight && styles.tight,
     inGlass && "in-glass",
     className,
   );
@@ -123,6 +127,7 @@ export function Seg<V extends string>({
   size,
   fit,
   float,
+  tight,
   inGlass,
   className,
   ...props
@@ -136,7 +141,7 @@ export function Seg<V extends string>({
   return (
     <RadioGroup
       {...props}
-      className={segClasses({ size, fit, float, inGlass, className })}
+      className={segClasses({ size, fit, float, tight, inGlass, className })}
       data-i={index}
       data-n={items.length}
       onValueChange={(next) => select(next as V)}
@@ -188,6 +193,7 @@ export function SegTabs<V extends string>({
   size,
   fit,
   float,
+  tight,
   inGlass,
   className,
   hotkeyPlacement = "inline",
@@ -208,7 +214,7 @@ export function SegTabs<V extends string>({
       <Tabs.List
         {...props}
         activateOnFocus
-        className={segClasses({ size, fit, float, inGlass, className })}
+        className={segClasses({ size, fit, float, tight, inGlass, className })}
         data-i={index}
         data-n={items.length}
       >

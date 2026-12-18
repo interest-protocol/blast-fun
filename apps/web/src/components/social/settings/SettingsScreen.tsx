@@ -12,7 +12,6 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialExplorer, SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import { walletQuery } from "../queries";
@@ -75,16 +74,6 @@ export function SettingsScreen() {
 
   const holdCoins = useWalletHoldCoins(client, viewer.getAccessToken, mode === "account");
 
-  const copy = async (wallet: SocialAccountWallet) => {
-    try {
-      await navigator.clipboard.writeText(wallet.address);
-      return true;
-    } catch (error) {
-      toast(publicErrorMessage(error, "Copying is blocked here. Select the address instead."));
-      return false;
-    }
-  };
-
   const logOut = () => {
     if (!viewer.signOut || loggingOut) return;
     setLoggingOut(true);
@@ -120,7 +109,6 @@ export function SettingsScreen() {
       onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
       holdCoins={holdCoins}
       onHoldCoin={(coinType) => saver.change({ patch: { commit_too_coin_type: coinType === null ? null : normalizeStructTag(coinType) } })}
-      onCopy={copy}
       onExplorer={(next) => {
         if (mode === "account") saver.change({ patch: { explorer: next } });
         else setDevicePref("explorer", next);

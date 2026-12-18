@@ -131,6 +131,17 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | `copy-wallet` | Wallet address | both |
 | `copy-token` | Coin type | both |
 
+### CopyButton
+
+[CopyButton.tsx](CopyButton.tsx) · examples [CopyButton.example.tsx](CopyButton.example.tsx) · `/dev/ui#CopyButton`
+
+`variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-button` | Copy buttons: address, link and chip | both |
+| `copy-glyph` | Copy glyph before and after, with its status | both |
+
 ### DateStamp
 
 [DateStamp.tsx](DateStamp.tsx) · examples [DateStamp.example.tsx](DateStamp.example.tsx) · `/dev/ui#DateStamp`
@@ -825,6 +836,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
 | `seg-view` | List and Grid, icons with accessible names | desktop |
 | `seg-launch-stage` | Launch stage | desktop |
+| `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
@@ -1149,6 +1161,7 @@ Reserve the market and execution columns without a quote, account or action.
 | --- | --- | --- |
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
+| `coin-project-links-share` | Project links with share card and short link | both |
 
 ### CoinPosition
 
@@ -1206,6 +1219,9 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
+| `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
+| `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
+| `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
 
 ### CoinTradeCard
 
