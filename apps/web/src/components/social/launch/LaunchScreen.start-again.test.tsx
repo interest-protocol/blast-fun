@@ -1602,7 +1602,7 @@ async function newestToastText(t: import("node:test").TestContext): Promise<stri
   return host.textContent ?? "";
 }
 
-test("A reset the server refuses because another tab saved the draft reloads that draft and names its version", async (t) => {
+test("A reset the server refuses because the draft was saved since reloads that draft on its first step", async (t) => {
   const initial = typed({ staleDraft: true });
   const stored = await draftResponse({ ...initial, stored: { creation_stamp: "1765000000.123456" } as LaunchDraftResponse }, initial.draft, initial.version).json() as LaunchDraftResponse;
   const newer = await draftResponse({ ...initial, stored }, { ...initial.draft, name: "Pip From Another Tab" }, 7).json() as LaunchDraftResponse;
@@ -1631,9 +1631,10 @@ test("A reset the server refuses because another tab saved the draft reloads tha
   assert.equal(reloaded.stored?.creation_stamp, "1765000000.123456", "the full read, not the refusal's copy");
   assert.deepEqual([reloaded.staleDraft, reloaded.saveConflict, reloaded.dirty], [false, false, false]);
   assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the kept draft, not the blank one");
+  assert.equal(reloaded.step, "coin", "an editable draft opens where a fresh load opens it, not on Review");
   const text = await newestToastText(t);
-  assert.match(text, /This draft changed in another tab \(version 7\)\. Reloaded it; nothing was abandoned\./);
-  assert.doesNotMatch(text, /Retry|couldn’t sync/);
+  assert.match(text, /\$PIP was saved again after this page loaded it\. Reloaded it; nothing was reset\./);
+  assert.doesNotMatch(text, /Retry|couldn’t sync|version|abandon/);
 });
 
 test("A refused reset leaves the creator's typing in the blank editor and offers the kept draft instead", async (t) => {
@@ -1659,10 +1660,55 @@ test("A refused reset leaves the creator's typing in the blank editor and offers
   answerAbandon();
   await waitFor(() => { const entry = sonner.getToasts().at(-1); return entry !== undefined && "jsx" in entry && entry.id !== before; }, "the refusal is reported");
   const text = await newestToastText(t);
-  assert.match(text, /This draft changed in another tab \(version 7\)\. Nothing was abandoned\./);
+  assert.match(text, /\$PIP was saved again after this page loaded it\. Nothing was reset\./);
   assert.match(text, /Reload it/);
   assert.equal(launchStore.get().draftId, blankId, "the blank editor and its typing stay until the creator chooses");
   assert.equal(launchStore.get().draft.name, "Second coin");
+});
+
+/** Mounts a page whose reset abandons through `answer`, and records each abandon body it sends. */
+async function mountAbandoning(t: import("node:test").TestContext, state: LaunchState, answer: (body: Record<string, unknown>) => Response) {
+  const bodies: Record<string, unknown>[] = [];
+  const page = await mountPage(t, state, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return answer(body);
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  return { page, bodies };
+}
+
+test("A reset over a held save conflict sends no version: the creator chose to reset over the newer save", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ saveConflict: true, dirty: true }), () => Response.json({ abandoned: true }));
+  await page.press();
+  await waitFor(() => bodies.length === 1, "the abandon went out");
+  assert.deepEqual(bodies, [{ abandon: true }]);
+});
+
+test("A reset from a stale draft still names the version it saw", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ staleDraft: true }), () => Response.json({ abandoned: true }));
+  await page.press();
+  await waitFor(() => bodies.length === 1, "the abandon went out");
+  assert.deepEqual(bodies, [{ abandon: true, version: typed().version }]);
+});
+
+test("A backend that refuses the version gets the reset once more without it, and the reset succeeds", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ staleDraft: true }), (body) => "version" in body
+    ? Response.json({ error: { code: "invalid_request" } }, { status: 400 })
+    : Response.json({ abandoned: true }));
+  const before = sonner.getToasts().at(-1)?.id;
+  await page.press();
+  await waitFor(() => bodies.length === 2, "the abandon went out again");
+  assert.deepEqual(bodies, [{ abandon: true, version: typed().version }, { abandon: true }]);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const entry = sonner.getToasts().at(-1);
+  assert.ok(!entry || entry.id === before || !/couldn’t sync/.test(await newestToastText(t)), "no failure is reported for a reset that worked");
+  assert.equal(bodies.length, 2, "and no third request");
 });
 
 test("An image-only draft can reset and Undo", async (t) => {
