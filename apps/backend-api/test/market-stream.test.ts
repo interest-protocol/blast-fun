@@ -53,6 +53,7 @@ const trade = (checkpoint = 11, key = pool()) => ({
     meme_amount: "123",
     volume_usd: "1.25",
     labels: ["whale"],
+    label_reasons: { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "10000" }] },
   },
 });
 
@@ -436,6 +437,7 @@ test("one socket shares pool topics, committed fences and precise replay-shaped 
   assert.equal(first.text, second.text);
   assert.match(first.text, /^id: 11:1:1:2/m);
   assert.equal(JSON.stringify(first.data).includes("labels"), false);
+  assert.equal(JSON.stringify(first.data).includes("label_reasons"), false);
   assert.equal((first.data.trade as Record<string, unknown>).quote_amount, "9007199254740993");
   const late = open(relay, request([pool(), pool(2)])).body!.getReader();
   assert.equal((await read(late)).data.state, "connecting");
