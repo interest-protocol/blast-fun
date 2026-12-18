@@ -93,12 +93,20 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
         Rounds={({ children }) => children({ rows: loadingMore ? rows : [], status: loadingMore ? "ready" : "loading", more: true, loadingMore, loadMore: () => undefined, retry: () => undefined })}
       />,
     );
-    const pending = container.querySelector('[aria-label="Loading payouts"]')!;
-    assert.equal(pending.querySelectorAll('.row').length, loadingMore ? 10 : 5);
-    assert.equal(pending.querySelectorAll('a, button').length, 0);
+    const pending = container.querySelector('[aria-label="Loading payouts"]');
     if (loadingMore) {
+      assert.equal(pending, null, "the next page waits in the button, so no skeleton rows push it away from the finger");
       assert.equal(container.querySelectorAll('.panel a').length, 1, "loaded payouts stay visible while more arrive");
-      assert.equal(container.querySelector('.scroller')?.getAttribute("aria-busy"), "true", "the bounded list says it is busy; there is no Load more button");
+      assert.equal(container.querySelector('.panel [aria-busy="true"] .list') !== null, true, "the list says it is busy");
+      // The button keeps its words (so its size) and says what it waits for.
+      const more = [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))!;
+      assert.match(more.textContent!, /Show more \(11 left\)/);
+      assert.equal(more.getAttribute("aria-busy"), "true");
+      assert.match(more.innerHTML, /Loading more payouts/);
+    } else {
+      assert.equal(pending!.querySelectorAll('.row').length, 5);
+      assert.equal(pending!.querySelectorAll('a, button').length, 0);
+      assert.doesNotMatch(container.textContent!, /Show more/, "no button before the first page");
     }
     assert.doesNotMatch(container.textContent!, /Loading payouts/);
   }
@@ -203,13 +211,18 @@ test("a single coin starts collapsed and opens its waiting share and payout hist
     text(html),
     /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago/,
   );
-  assert.doesNotMatch(text(html), /Load more/, "more rounds load as the bounded list's end nears, not from a button");
-  assert.match(html, /class="scroller"/);
+  // Five, then a press for the rest: the button counts what is left and goes once every round shows.
+  assert.match(text(html), /Show more \(1 left\)/);
+  assert.doesNotMatch(html, /class="scroller"/, "the list grows with the page: no scroll box of its own");
   assert.match(
     html,
     /class="part">\+\$2\.10<span class="unit">/,
   );
   assert.equal([...html.matchAll(/>Round \d+<\/b>/g)].length, 5);
+  const more = [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))!;
+  await act(async () => more.click());
+  assert.equal([...container.innerHTML.matchAll(/>Round \d+<\/b>/g)].length, 6, "every round shows");
+  assert.doesNotMatch(container.textContent!, /Show more/, "nothing left, no button");
   const lumen = sample.coins[1]!;
   const lhtml = page({
     coins: [lumen],
@@ -307,7 +320,7 @@ test("reward rows keep the shared grid", () => {
 
 test("an open coin's rounds never pan sideways: a round bleeds left only, into room its list makes", () => {
   const css = readFileSync(new URL("./Rewards.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.section \.panel \.scroller \{ margin-left: -8px; padding-left: 8px; \}/);
+  assert.doesNotMatch(css, /\.scroller|overflow-y: auto/, "the rounds list has no scroll box of its own to pan");
   const round = /\.section \.panel \.row\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
   assert.match(round, /margin-left: -8px;/);
   assert.match(round, /padding: 6px 0 6px 8px;/);
