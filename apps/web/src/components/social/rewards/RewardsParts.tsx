@@ -418,7 +418,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet">Your first payout will appear here.</EmptyState>
+    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet" />
   );
 }
 
