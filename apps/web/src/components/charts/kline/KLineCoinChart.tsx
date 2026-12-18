@@ -462,9 +462,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   useEffect(() => {
     const current = chart.current;
     if (!current) return;
+    // A finger on a wide tablet still gets a finger's reach.
+    const coarse = mobile || window.matchMedia("(pointer: coarse)").matches;
     const pixel = (value: number) => ([current.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0])?.y;
     const refresh = () => {
-      const next = nearestLevel(view.pointerY.get(), levels ?? [], pixel, levelHoverReach(mobile));
+      const next = nearestLevel(view.pointerY.get(), levels ?? [], pixel, levelHoverReach(coarse));
       if (hoveredRef.current === next) return;
       hoveredRef.current = next;
       // Redraw the study so the pointed-at level's name shows, or the last one's goes.
