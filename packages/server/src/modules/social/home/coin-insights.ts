@@ -42,8 +42,10 @@ assertChainReadThroughViews(BUYERS);
 // an account that shares its portfolio as one trader across all its currently
 // named wallets, including wallets that only received transfers, and every
 // other wallet on its own, unnamed. Never attribute a trade from before
-// linking or sharing to an account. $7 false ranks only the sharing accounts,
-// for readers from before unnamed traders (`all_traders=1`).
+// linking or sharing to an account: with $7, a wallet that traded before the
+// rule named it ranks on its own, unnamed, and leaves its account's total.
+// $7 false ranks only the sharing accounts, for readers from before unnamed
+// traders (`all_traders=1`), as they always were.
 const RANKING = `SELECT results.* FROM (WITH indexed_coin_rows AS MATERIALIZED (
   SELECT a.actor,a.timestamp_ms,a.kind,a.checkpoint,a.tx_slot,a.event_slot,a.part,a.usd_value,a.coin_amount
   FROM chain_read_v1.activity a WHERE a.coin_type = $1 AND a.kind = ANY($4::text[])
@@ -54,17 +56,22 @@ const RANKING = `SELECT results.* FROM (WITH indexed_coin_rows AS MATERIALIZED (
   SELECT n.* FROM (${namedWalletsOfSql("ARRAY(SELECT DISTINCT actor FROM indexed_coin_rows WHERE (SELECT covered FROM scope))")}) n
   JOIN social_accounts s ON s.account_id = n.account_id AND s.portfolio_public
   WHERE n.named_from_ms <= $3
+), early AS MATERIALIZED (
+  SELECT r.actor FROM indexed_coin_rows r JOIN named n ON n.address = r.actor
+  WHERE $7::boolean AND r.timestamp_ms < n.named_from_ms GROUP BY r.actor
+), attributed AS MATERIALIZED (
+  SELECT n.* FROM named n WHERE n.address NOT IN (SELECT actor FROM early)
 ), wallets AS MATERIALIZED (
-  SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("ARRAY(SELECT DISTINCT account_id FROM named)")}) w)`)}) n
-  WHERE n.named_from_ms <= $3 AND n.account_id IN (SELECT account_id FROM named)
+  SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("ARRAY(SELECT DISTINCT account_id FROM attributed)")}) w)`)}) n
+  WHERE n.named_from_ms <= $3 AND n.account_id IN (SELECT account_id FROM attributed) AND n.address NOT IN (SELECT actor FROM early)
 ), account_totals AS MATERIALIZED (
   SELECT w.account_id,coalesce(sum(b.balance),0) AS balance FROM wallets w
   LEFT JOIN chain_read_v1.coin_balances b ON b.coin_type = $1 AND b.owner = w.address
   GROUP BY w.account_id
 ), keyed AS (
   SELECT r.*,n.account_id,n.named_from_ms,CASE WHEN n.account_id IS NULL THEN r.actor END AS wallet
-  FROM indexed_coin_rows r LEFT JOIN named n ON n.address = r.actor
-  WHERE (SELECT covered FROM scope) AND ($7::boolean OR n.account_id IS NOT NULL)
+  FROM indexed_coin_rows r LEFT JOIN attributed n ON n.address = r.actor
+  WHERE (SELECT covered FROM scope) AND r.actor IS NOT NULL AND ($7::boolean OR n.account_id IS NOT NULL)
 ), flows AS (
   SELECT r.account_id,r.wallet,r.kind,r.usd_value,
     (r.timestamp_ms BETWEEN coalesce(r.named_from_ms,r.timestamp_ms) AND $3 AND r.checkpoint <= $2 AND r.coin_amount > 0
@@ -83,10 +90,9 @@ const RANKING = `SELECT results.* FROM (WITH indexed_coin_rows AS MATERIALIZED (
 ), valued AS (
   SELECT l.account_id,l.wallet,l.bought,l.sold,b.balance * $5::numeric / power(10::numeric,$6::int) AS holding
   FROM ledger l
-  CROSS JOIN LATERAL (SELECT CASE WHEN l.account_id IS NOT NULL
-      THEN (SELECT t.balance FROM account_totals t WHERE t.account_id = l.account_id)
-      ELSE coalesce((SELECT cb.balance FROM chain_read_v1.coin_balances cb WHERE cb.coin_type = $1 AND cb.owner = l.wallet), 0)
-    END AS balance) b
+  LEFT JOIN account_totals t ON t.account_id = l.account_id
+  LEFT JOIN chain_read_v1.coin_balances cb ON l.account_id IS NULL AND cb.coin_type = $1 AND cb.owner = l.wallet
+  CROSS JOIN LATERAL (SELECT CASE WHEN l.account_id IS NOT NULL THEN t.balance ELSE coalesce(cb.balance, 0) END AS balance) b
   WHERE b.balance = l.tracked AND (b.balance = 0 OR $5::numeric IS NOT NULL)
 ), ranked AS (
   SELECT v.*,coalesce(holding,0)+sold-bought AS gain FROM valued v ORDER BY gain DESC,account_id,wallet LIMIT 20
