@@ -30,7 +30,8 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.portfolio.public", method: "GET", path: SOCIAL_PROFILE_PORTFOLIO_PATH, maxBodyBytes: 0 },
   { id: "social.portfolio.public.history", method: "GET", path: SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH, maxBodyBytes: 0 },
   { id: "social.pnl.public", method: "GET", path: SOCIAL_PROFILE_PNL_PATH, maxBodyBytes: 0 },
-  { id: "social.wallet.page", method: "GET", path: SOCIAL_WALLET_PAGE_PATH, maxBodyBytes: 0 },
+  // `/wallet/<address>` reads it while rendering, to open the owning profile before any page shows.
+  { id: "social.wallet.page", method: "GET", path: SOCIAL_WALLET_PAGE_PATH, maxBodyBytes: 0, ssrRead: true },
 ];
 
 export const SOCIAL_HOME_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
