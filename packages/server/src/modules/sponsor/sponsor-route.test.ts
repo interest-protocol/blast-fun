@@ -689,19 +689,24 @@ test("the sponsor settings: a sponsor address, a cap of at least 2,000,000 MIST 
   assert.equal(sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: SPONSOR }, fee)!.tradeFee(), fee);
   const configured = sponsorConfigFromEnvironment({
     PRESALE_SPONSOR_ADDRESS: ` ${SPONSOR.toUpperCase().replace("0X", "0x")} `,
-    PRESALE_SPONSOR_MAX_GAS_MIST: "2000000",
+    SPONSOR_MAX_GAS_MIST: "2000000",
     PRESALE_SPONSOR_SWAP_TARGETS: CETUS_SWAP_TARGETS,
   }, null)!;
   assert.deepEqual(
     [configured.sponsorAddress, configured.maxGasMist, configured.swapTargets.length],
     [SPONSOR, 2_000_000n, 3],
   );
+  // The presale-era name still configures the cap, and the general name wins over it.
+  const legacy = { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "3000000" };
+  assert.equal(sponsorConfigFromEnvironment(legacy, null)!.maxGasMist, 3_000_000n);
+  assert.equal(sponsorConfigFromEnvironment({ ...legacy, SPONSOR_MAX_GAS_MIST: "4000000" }, null)!.maxGasMist, 4_000_000n);
   // This fails if an unset sponsor stops boot instead of leaving sponsoring off.
   assert.equal(sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: " " }, null), null);
   // This fails if a set but invalid value is accepted, or its message repeats the value.
   for (const [environment, message] of [
     [{ PRESALE_SPONSOR_ADDRESS: "sponsor" }, /^Error: PRESALE_SPONSOR_ADDRESS must be a Sui address\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: "0x5b" }, /^Error: PRESALE_SPONSOR_ADDRESS must be a Sui address\.$/],
+    [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, SPONSOR_MAX_GAS_MIST: "1999999" }, /^Error: SPONSOR_MAX_GAS_MIST must be a whole number of MIST from 2000000 to 9007199254740991\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "1999999" }, /^Error: PRESALE_SPONSOR_MAX_GAS_MIST must be a whole number of MIST from 2000000 to 9007199254740991\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "5e7" }, /^Error: PRESALE_SPONSOR_MAX_GAS_MIST must be/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_SWAP_TARGETS: "0x2::coin" }, /^Error: PRESALE_SPONSOR_SWAP_TARGETS must list valid swap targets\.$/],
