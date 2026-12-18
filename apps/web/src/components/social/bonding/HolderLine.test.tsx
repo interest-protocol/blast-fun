@@ -317,7 +317,7 @@ test("the line is the account's position: every wallet's tokens, and a transfer'
   await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the account's average entry", 5_000);
   world.pnl = held(null, { basis_unavailable_reason: "transfer_in" });
   const transferred = await mount(true, 10n);
-  await waitFor(() => transferred.container.textContent === "You hold $10 · Cost unknown for tokens received by transfer", "the transfer's copy", 5_000);
+  await waitFor(() => transferred.container.textContent === "You hold $10 · Cost unknown · transferred in", "the transfer's copy", 5_000);
   // An incomplete basis is never priced as an entry, even with its known part.
   world.pnl = held("1", { basis_complete: false });
   const partial = await mount(true, 10n);
@@ -354,7 +354,10 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   await waitFor(() => /\+400\.0%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
   assert.equal(card(container), waiting);
   assert.equal(container.querySelector('[aria-busy="true"]'), null);
-  // A finished read with no cost says so.
+  // A finished read with no cost says so, and so does an index that has fallen behind.
+  world.pnl = held("2", { wallet_sync: { status: "stale" } });
+  const delayed = await mount(true, 10n, "me", units);
+  await waitFor(() => /Cost unavailable/.test(delayed.container.textContent ?? ""), "a delayed index", 5_000);
   world.pnl = held(null);
   const unknown = await mount(true, 10n, "me", units);
   await waitFor(() => /Cost unavailable/.test(unknown.container.textContent ?? ""), "a read with no cost", 5_000);

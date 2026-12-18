@@ -16,9 +16,6 @@ test("a holder reads the market cap they bought in at and the P&L at today's", (
   assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { value: "$120", basis: "$120", entry: "$12K", pnl: "−<$0.01", percent: "−<0.1%", tone: "down" });
   assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { value: "$120.01", basis: "$120", entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
 });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { value: "$120", basis: "$120", entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { value: "$120.01", basis: "$120", entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
-});
 
 test("a gain or loss keeps its sign and never rounds up to a milestone", () => {
   assert.equal(holderLine(HELD, SUPPLY, "11999.5")?.percent, "−<0.1%");

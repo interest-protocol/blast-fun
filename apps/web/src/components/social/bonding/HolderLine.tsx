@@ -18,7 +18,8 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 
 const ZERO_ATOMS = 0n;
 const noToken = async () => null;
-const TRANSFER_COST = "Cost unknown for tokens received by transfer";
+// Short enough to stay on the value's line on a phone.
+const TRANSFER_COST = "Cost unknown · transferred in";
 /** The cost basis moves only with the trader's own trades, which invalidate it; syncing and mismatched reads may need to catch up. */
 const HOLDER_STALE_MS = 30 * 60_000;
 const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
@@ -89,9 +90,10 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
   // The balance whose one retry has answered.
   const [retried, setRetried] = useState<string | null>(null);
   const balance = `${address}:${atoms}:${coinType}`;
+  const enabled = !!holding && isValidStructTag(coinType);
   const { data, isError, refetch } = useQuery({
     ...portfolioPositionQuery(getAccessToken, address, normalizedCoin(coinType)),
-    enabled: !!holding && isValidStructTag(coinType),
+    enabled,
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -109,8 +111,10 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     const timer = setTimeout(() => { void refetch({ cancelRefetch: false }).finally(() => setRetried(balance)); }, spreadMs(5_000, Date.now()));
     return () => clearTimeout(timer);
   }, [mismatch, balance, refetch]);
-  // Waiting until the index has a say on this balance: a wallet still syncing is read again, a mismatch once.
-  const pending = !isError && (!ready || (mismatch && retried !== balance));
+  // Waiting until the index has a say on this balance: a wallet's first sync is read again, a mismatch once. A delayed
+  // index can stay behind for as long as it likes, so its cost is unavailable until it catches up.
+  const unread = data === undefined || data.wallet_sync.status === "syncing";
+  const pending = enabled && !isError && (unread || (mismatch && retried !== balance));
   return { asset, pending };
 }
 
