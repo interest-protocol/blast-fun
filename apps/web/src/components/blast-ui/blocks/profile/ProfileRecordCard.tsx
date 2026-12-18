@@ -117,7 +117,8 @@ function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<
     values: !approximate && slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
     returnText: approximate ? null : sliceReturn(slice),
   };
-  if (!value?.assets.length || value.wallet_sync.status !== "ready") return null;
+  // Whenever the headline shows the figure, syncing or not: the button never comes and goes beside the range switch.
+  if (!value?.assets.length) return null;
   return { callsign, figures, note, returnText: approximate ? null : portfolioReturn(value) };
 }
 

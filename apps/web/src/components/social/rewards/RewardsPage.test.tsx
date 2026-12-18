@@ -112,6 +112,25 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
   }
 });
 
+test("the read's next page decides Show more; a stale summary count only drops the number", () => {
+  const coin = sample.coins[1]!;
+  const rows = sample.byCoin.get(coin.sourceId)!;
+  const ctx = { nowMs: sample.nowMs, hidden: false, explorer: "Suiscan" as const, href: (digest: string) => `https://example.invalid/tx/${digest}` };
+  const render = (payouts: number, more: boolean) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <CoinGroup coin={{ ...coin, payouts }} ctx={ctx} open onToggle={() => undefined}
+        Rounds={({ children }) => children({ rows, status: "ready", more, loadingMore: false, loadMore: () => undefined, retry: () => undefined })} />,
+    );
+    return [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))?.textContent ?? null;
+  };
+  // The summary was read before the latest payouts: it counts no more than are drawn, yet the cursor has more.
+  assert.equal(render(rows.length, true), "Show more");
+  assert.equal(render(rows.length - 3, true), "Show more");
+  assert.equal(render(rows.length + 4, true), "Show more (4 left)");
+  assert.equal(render(rows.length + 4, false), null, "no next page, no button, whatever the count says");
+});
+
 test("reward panels retain closing content but immediately remove keyboard access", async (t) => {
   const Rounds = staticRounds(sample.byCoin);
   const ctx: RowContext = {

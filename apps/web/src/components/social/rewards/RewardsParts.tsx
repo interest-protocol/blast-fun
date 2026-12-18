@@ -227,7 +227,7 @@ export type CoinRounds = Readonly<{
 /**
  * The rounds inside an open coin: five, then ten more each time "Show more" is pressed, until every round shows
  * (Jose, 2026-12-18: "I should be able to see everything"). The list grows with the page; the button keeps its place
- * and size while the next page reads, and goes once nothing is left. New rows ease in.
+ * and size while the next page reads, and goes once the read has no next page. New rows ease in.
  */
 function RoundsList({
   coin,
@@ -293,9 +293,10 @@ function RoundsList({
           <p className={styles.panelNote}>More payouts couldn’t load.</p>
           <Button className={styles.more} onClick={loadMore} size="sm">Try again</Button>
         </div>
-      ) : rounds.status === "ready" && rounds.more && left > 0 ? (
+      ) : rounds.status === "ready" && rounds.more ? (
         <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
-          Show more ({left.toLocaleString("en-US")} left)
+          {/* The count comes from the cached summary, so it can lag the pages: the read's cursor decides, the count only says. */}
+          Show more{left > 0 ? ` (${left.toLocaleString("en-US")} left)` : ""}
         </KitButton>
       ) : null}
     </>

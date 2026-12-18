@@ -65,14 +65,15 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: 
   const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
   const headline = card.returnText ?? cardTotal(card);
   const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(headline)));
-  const dollars = Math.min(52, Math.floor(456 / (width(total.text) + .04 * total.text.length)));
+  const dollarText = cardTotal(card);
+  const dollars = Math.min(52, Math.floor(456 / (width(dollarText) + .04 * dollarText.length)));
   const line = card.asset ? executionSeries(card.asset, card.period, card.mark) : { portfolio: true, values: card.values ?? [] };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="${pnlPaint.ink}">
     <defs>${options.fonts ? `<style>${fontCss(options.fonts)}</style>` : ""}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
     ${FIELD}${chart(line, color, 44 + size * width(headline))}${LOCKUP}
     ${identity(card, options.coinIcon)}
     <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(headline)}</text>
-    ${card.returnText ? `<text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${total.text}</text>` : ""}
+    ${card.returnText ? `<text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${escapeSvgText(dollarText)}</text>` : ""}
     ${card.note ? `<text x="44" y="581" font-size="24" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(card.note)}</text>` : ""}
     <text x="44" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
   </svg>`;

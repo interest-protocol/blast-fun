@@ -169,6 +169,10 @@ test("a missing scoped record leaves positions and verified claims available unt
   const ready = screen({ status: "ready", value: PROFILE_PNL }, null);
   assert.match(ready, /Trading PnL period/);
   assert.match(ready, /PnL card/);
+  // A sync in progress keeps the known total on the headline, so it keeps the card beside it too.
+  const syncing = screen({ status: "ready", value: { ...PROFILE_PNL, wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }, null);
+  assert.match(text(syncing), /−\$170\.00/);
+  assert.match(syncing, />PnL card</);
 });
 
 test("the selected interval is independent of the lifetime result", () => {

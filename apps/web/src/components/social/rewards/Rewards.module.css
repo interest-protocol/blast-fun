@@ -239,7 +239,6 @@
 .section .head { width: calc(100% + 1rem); max-width: none; margin-inline: -0.5rem; padding-inline: 0.5rem; }
 .section .panel .row.c > svg:last-child { justify-self: center; }
 
-
 /* An amount's number then its coin's logo, in place of the ticker. */
 .parts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.375rem; }
 .part { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }

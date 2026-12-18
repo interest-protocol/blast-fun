@@ -61,10 +61,10 @@ export function skipNote(excluded: readonly string[]): string {
 }
 
 /** Beyond this the card's note line would run into its chart tag, so it counts the coins instead of naming them. */
-const CARD_NOTE_CHARS = 36;
+const CARD_NOTE_CHARS = 30;
 
 /** The badge's words on the shareable card, counted rather than named when two long tickers would not fit its line. */
 export function cardSkipNote(excluded: readonly string[]): string {
   const note = skipNote(excluded);
-  return note.length <= CARD_NOTE_CHARS ? note : "Skips " + excluded.length + " coins";
+  return note.length <= CARD_NOTE_CHARS ? note : "Skips " + excluded.length + (excluded.length === 1 ? " coin" : " coins");
 }
