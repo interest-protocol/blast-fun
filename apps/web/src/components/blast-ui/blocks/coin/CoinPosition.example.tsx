@@ -3,9 +3,9 @@ import { CoinOrdersPlacement, CoinPosition, CoinPositionProvider, CoinPositionSl
 import { OrdersExample } from "./OrdersCard.example.client.tsx";
 import type { ComponentProps } from "react";
 
-function position(line: ComponentProps<typeof CoinPosition>["line"], orders = false) {
+function position(line: ComponentProps<typeof CoinPosition>["line"], orders = false, balance = "1,877 JOEY", unknownCost?: string) {
   return <CoinPositionProvider>
-    <CoinPosition line={line} label="Your JOEY position" balance="1,877 JOEY">{line.value}</CoinPosition>
+    <CoinPosition line={line} label="Your JOEY position" balance={balance} unknownCost={unknownCost}>{line.value}</CoinPosition>
     {orders && <CoinOrdersPlacement><OrdersExample state="open" /></CoinOrdersPlacement>}
     <CoinPositionSlot />
   </CoinPositionProvider>;
@@ -16,6 +16,8 @@ const examples: KitExample[] = [
   { id: "coin-loss", title: "Open loss", frame: "both", render: () => position({ value: "$90", basis: "$120", entry: "$16.2K", pnl: "−$30", percent: "−25%", tone: "down" }) },
   { id: "coin-with-orders", title: "Position with open orders", frame: "both", render: () => position({ value: "$180", basis: "$120", entry: "$16.2K", pnl: "+$60", percent: "+50%", tone: "up" }, true) },
   { id: "coin-untracked", title: "Unknown cost basis", frame: "both", render: () => position({ value: "$90", basis: null }) },
+  { id: "coin-transfer", title: "Tokens received by transfer", frame: "both", render: () => position({ value: "$90", basis: null }, false, "1,877 JOEY", "Cost unknown for tokens received by transfer") },
+  { id: "coin-wallets", title: "Held across two wallets", frame: "both", render: () => position({ value: "$180", basis: "$120", entry: "$16.2K", pnl: "+$60", percent: "+50%", tone: "up" }, false, "6.03M JOEY · 2 wallets") },
 ];
 
 export default examples;
