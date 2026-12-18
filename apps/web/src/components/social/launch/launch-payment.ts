@@ -100,18 +100,28 @@ function paymentShortfall(costs: Costs, available: bigint | null, other: bigint 
   return null;
 }
 
+/** The shortfall to show, and for a Blast wallet short of a payment, the review's swaps instead. */
+function routedPayment(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null) {
+  const direct = directShortfall(state, costs, available, other);
+  // A Blast wallet short of a payment pays it from another coin once the review's quotes answer.
+  if (direct === null || !launchRoutes(state)) return { shortfall: direct, routed: null, routeRetry: null, quoting: false };
+  const route = routeView(state, costs, available, other);
+  return {
+    shortfall: route.status === "refused" ? route.refusal : null,
+    routed: route.status === "ready" ? route.plan : null,
+    routeRetry: route.status === "refused" && route.action === "retry" ? () => launchStore.set({ payRoute: undefined }) : null,
+    quoting: route.status === "loading",
+  };
+}
+
 function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance) {
   const balances = costs?.separate ? [sui, quote] : [sui];
   const failed = balances.find((b): b is Extract<WalletCoinBalance, { status: "unavailable" }> => b.status === "unavailable" && !b.retrying);
   const restoring = restoringOf(state);
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  const direct = directShortfall(state, costs, available, other);
-  // A Blast wallet short of a payment pays it from another coin once the review's quotes answer.
-  const route = direct !== null && launchRoutes(state) ? routeView(state, costs, available, other) : null;
-  const shortfall = route ? (route.status === "refused" ? route.refusal : null) : direct;
-  const routeRetry = route?.status === "refused" && route.action === "retry" ? () => launchStore.set({ payRoute: undefined }) : null;
-  const loading = restoring || route?.status === "loading" || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
+  const { shortfall, routed, routeRetry, quoting } = routedPayment(state, costs, available, other);
+  const loading = restoring || quoting || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
   const active = Boolean(!busy && !wrongWallet && !state.receiptError && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
@@ -124,8 +134,6 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   // An incomplete draft can reveal its errors, but can never reach signing.
   const canReview = ready && !state.publishing && visibleIssues(state, issues).length > 0;
   const eligible = Boolean(ready && costs?.valid && !amountsPending(state) && state.logoUrl && issues.length === 0);
-  const routed = route?.status === "ready" ? route.plan : null;
-  const quoting = route?.status === "loading";
   return { costs, available, other, shortfall, failed, loading, canReview, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
 }
 

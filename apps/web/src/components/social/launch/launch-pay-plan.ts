@@ -331,43 +331,52 @@ export function reviewedDrift(fresh: LaunchPayPlan, reviewed: LaunchPayPlan): La
 
 const pinOf = (reviewed: LaunchPayPlan | null | undefined, leg: LaunchLeg): PayCoin | null => reviewed?.routes.find((route) => route.leg === leg)?.pay ?? null;
 
-/**
- * Decides each payment of a launch from a Blast wallet: directly where the wallet's own coin
- * covers it, else through one other coin's sealed quote. With `reviewed`, a launch press: every
- * payment keeps the reviewed mode and coin, and the fresh figures are held to the reviewed ones.
- */
-export async function planLaunchPay(input: LaunchPayInput): Promise<LaunchPayResult> {
-  const now = input.now ?? Date.now;
-  const { coins, quoteCoin, fee, buy, gas, reviewed } = input;
-  if (fee < 0n || buy < 0n || gas < 0n) throw new RangeError("negative launch amount");
-  const suiAtoms = heldCoin(coins, SUI_COIN_TYPE)?.atoms ?? 0n;
-  // Gas is the wallet's own SUI: nothing routes into it.
-  if (suiAtoms < gas) return { refusal: addText(gas - suiAtoms, SUI_PAY_COIN), action: "fund" };
-  const room = suiAtoms - gas;
-  const pricesQuote = input.prices?.quote;
+/** A payment's mode: none when there is nothing to pay, the reviewed one on a press, else direct when covered. */
+function legMode(amount: bigint, reviewedMode: LegMode | undefined, covered: boolean): LegMode {
+  if (amount === 0n) return "none";
+  if (reviewedMode) return reviewedMode;
+  return covered ? "direct" : "routed";
+}
 
-  if (sameCoinType(quoteCoin.coinType, SUI_COIN_TYPE)) {
-    const need = fee + buy;
-    const mode: LegMode = reviewed ? (reviewed.routes.length ? "routed" : "direct") : room >= need ? "direct" : "routed";
-    if (need === 0n || mode === "direct") {
-      if (room < need) return noLongerCovers(SUI_PAY_COIN, room, need, buy > 0n && fee > 0n ? "both" : buy > 0n ? "first_buy" : "fee");
-      return { plan: { fee: fee > 0n ? "direct" : "none", firstBuy: buy > 0n ? "direct" : "none", routes: [], spentSui: need } };
-    }
-    // One quote for both SUI amounts: the first buy's when there is one, else the fee's.
-    const leg: LaunchLeg = buy > 0n ? (fee > 0n ? "both" : "first_buy") : "fee";
-    const routed = await routeLeg(input, {
-      leg, field: buy > 0n ? "first_buy_quote_id" : "fee_quote_id", lands: SUI_PAY_COIN, need, coins, spentSui: launchSpentSui(0n, gas),
-      add: addText(need - room, SUI_PAY_COIN), usdFallback: pricesQuote, pinned: pinOf(reviewed, leg),
-    }, now);
-    if ("refusal" in routed) return routed;
-    return checked({ fee: fee > 0n ? "routed" : "none", firstBuy: buy > 0n ? "routed" : "none", routes: [routed.ok], spentSui: 0n }, reviewed);
+/** A press whose payment appeared or vanished since the review (the amounts changed). */
+function changedSinceReview(label: string, mode: LegMode, reviewedMode: LegMode): LaunchPayRefusal | null {
+  return (mode === "none") === (reviewedMode === "none") ? null : { refusal: `The ${label} changed since you reviewed it. ${REVIEW_AGAIN}`, action: "review" };
+}
+
+/** Which payments a SUI quote coin's one quote pays, and the field it rides on. */
+function oneQuoteLeg(fee: bigint, buy: bigint): Readonly<{ leg: LaunchLeg; field: LaunchPublishQuoteField }> {
+  if (buy === 0n) return { leg: "fee", field: "fee_quote_id" };
+  return { leg: fee > 0n ? "both" : "first_buy", field: "first_buy_quote_id" };
+}
+
+const paidAs = (amount: bigint, mode: LegMode): LegMode => (amount > 0n ? mode : "none");
+
+/** A SUI quote coin: the fee and first buy are both SUI, paid directly together or by one quote. */
+async function planOneCoin(input: LaunchPayInput, room: bigint, now: () => number): Promise<LaunchPayResult> {
+  const { coins, fee, buy, gas, reviewed } = input;
+  const need = fee + buy;
+  const { leg, field } = oneQuoteLeg(fee, buy);
+  const direct = reviewed ? reviewed.routes.length === 0 : room >= need;
+  if (need === 0n || direct) {
+    if (room < need) return noLongerCovers(SUI_PAY_COIN, room, need, leg);
+    return { plan: { fee: paidAs(fee, "direct"), firstBuy: paidAs(buy, "direct"), routes: [], spentSui: need } };
   }
+  const routed = await routeLeg(input, {
+    leg, field, lands: SUI_PAY_COIN, need, coins, spentSui: launchSpentSui(0n, gas),
+    add: addText(need - room, SUI_PAY_COIN), usdFallback: input.prices?.quote, pinned: pinOf(reviewed, leg),
+  }, now);
+  if ("refusal" in routed) return routed;
+  return checked({ fee: paidAs(fee, "routed"), firstBuy: paidAs(buy, "routed"), routes: [routed.ok], spentSui: 0n }, reviewed);
+}
 
+/** A non-SUI quote coin: the fee (SUI) and the first buy (the quote coin) are decided on their own. */
+async function planTwoCoins(input: LaunchPayInput, room: bigint, now: () => number): Promise<LaunchPayResult> {
+  const { coins, quoteCoin, fee, buy, gas, reviewed } = input;
   const quoteHeld = heldCoin(coins, quoteCoin.coinType)?.atoms ?? 0n;
-  const feeMode: LegMode = fee === 0n ? "none" : reviewed ? reviewed.fee : room >= fee ? "direct" : "routed";
-  const buyMode: LegMode = buy === 0n ? "none" : reviewed ? reviewed.firstBuy : quoteHeld >= buy ? "direct" : "routed";
-  if (reviewed && (feeMode === "none" ? reviewed.fee !== "none" : reviewed.fee === "none")) return { refusal: `The fee changed since you reviewed it. ${REVIEW_AGAIN}`, action: "review" };
-  if (reviewed && (buyMode === "none" ? reviewed.firstBuy !== "none" : reviewed.firstBuy === "none")) return { refusal: `The first buy changed since you reviewed it. ${REVIEW_AGAIN}`, action: "review" };
+  const feeMode = legMode(fee, reviewed?.fee, room >= fee);
+  const buyMode = legMode(buy, reviewed?.firstBuy, quoteHeld >= buy);
+  const changed = reviewed ? changedSinceReview("fee", feeMode, reviewed.fee) ?? changedSinceReview("first buy", buyMode, reviewed.firstBuy) : null;
+  if (changed) return changed;
   if (feeMode === "direct" && room < fee) return noLongerCovers(SUI_PAY_COIN, room, fee, "fee");
   if (buyMode === "direct" && quoteHeld < buy) return noLongerCovers(quoteCoin, quoteHeld, buy, "first_buy");
 
@@ -379,24 +388,39 @@ export async function planLaunchPay(input: LaunchPayInput): Promise<LaunchPayRes
   if (feeMode === "routed") {
     const routed = await routeLeg(input, {
       leg: "fee", field: "fee_quote_id", lands: SUI_PAY_COIN, need: fee, coins: pool, spentSui,
-      add: addText(fee - (room > 0n ? room : 0n), SUI_PAY_COIN), usdFallback: null, pinned: pinOf(reviewed, "fee"),
+      add: addText(fee - room, SUI_PAY_COIN), usdFallback: null, pinned: pinOf(reviewed, "fee"),
     }, now);
     if ("refusal" in routed) return routed;
     routes.push(routed.ok);
     // The fee's swap never spends SUI (it lands SUI), so only another coin is promised.
     pool = promised(pool, routed.ok.pay.coinType, routed.ok.amountIn);
   }
-  let swappedSui = 0n;
   if (buyMode === "routed") {
     const routed = await routeLeg(input, {
       leg: "first_buy", field: "first_buy_quote_id", lands: quoteCoin, need: buy, coins: pool, spentSui,
-      add: addText(buy - quoteHeld, quoteCoin), usdFallback: pricesQuote, pinned: pinOf(reviewed, "first_buy"),
+      add: addText(buy - quoteHeld, quoteCoin), usdFallback: input.prices?.quote, pinned: pinOf(reviewed, "first_buy"),
     }, now);
     if ("refusal" in routed) return routed;
     routes.push(routed.ok);
-    if (sameCoinType(routed.ok.pay.coinType, SUI_COIN_TYPE)) swappedSui = routed.ok.amountIn;
   }
+  const swappedSui = routes.find((route) => route.leg === "first_buy" && sameCoinType(route.pay.coinType, SUI_COIN_TYPE))?.amountIn ?? 0n;
   return checked({ fee: feeMode, firstBuy: buyMode, routes, spentSui: directSui + swappedSui }, reviewed);
+}
+
+/**
+ * Decides each payment of a launch from a Blast wallet: directly where the wallet's own coin
+ * covers it, else through one other coin's sealed quote. With `reviewed`, a launch press: every
+ * payment keeps the reviewed mode and coin, and the fresh figures are held to the reviewed ones.
+ */
+export async function planLaunchPay(input: LaunchPayInput): Promise<LaunchPayResult> {
+  const now = input.now ?? Date.now;
+  const { coins, fee, buy, gas } = input;
+  if (fee < 0n || buy < 0n || gas < 0n) throw new RangeError("negative launch amount");
+  const suiAtoms = heldCoin(coins, SUI_COIN_TYPE)?.atoms ?? 0n;
+  // Gas is the wallet's own SUI: nothing routes into it.
+  if (suiAtoms < gas) return { refusal: addText(gas - suiAtoms, SUI_PAY_COIN), action: "fund" };
+  const room = suiAtoms - gas;
+  return sameCoinType(input.quoteCoin.coinType, SUI_COIN_TYPE) ? planOneCoin(input, room, now) : planTwoCoins(input, room, now);
 }
 
 function checked(plan: LaunchPayPlan, reviewed: LaunchPayPlan | null | undefined): LaunchPayResult {

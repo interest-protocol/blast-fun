@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 
 const { document } = installTestDom();
@@ -44,7 +44,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
       const wallet = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
       return Response.json({
         ...wallet, address,
-        coins: wallet.coins.map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: "75" } : held),
+        coins: wallet.coins.map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : held),
       });
     }
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
@@ -70,11 +70,13 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     });
     await act(async () => settleQueries(client));
   }
-  /** Past the plan's debounce, then the quote. */
+  /** The review's plan answered (past its debounce and its quote), or the state that never got there. */
   async function planned() {
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
-    for (let tries = 0; tries < 20 && launchStore.get().payRoute?.status === "loading"; tries++) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+    try {
+      await waitFor(() => { const route = launchStore.get().payRoute; return route && route.status !== "loading"; }, "the launch payment plan", 10_000);
+    } catch (error) {
+      const { payRoute, walletSigner } = launchStore.get();
+      throw new Error(`${(error as Error).message}: ${JSON.stringify({ payRoute: payRoute?.status ?? null, walletSigner, quotes: quotes.length, text: container.textContent })}`);
     }
     await rerender();
   }
@@ -83,7 +85,6 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   // A wallet session (or an unknown signer) keeps today's way: add the coin.
   for (const walletSigner of ["wallet", null] as const) {
     await show({ walletSigner });
-    await planned();
     assert.equal(button().textContent, "Add funds");
     assert.match(container.textContent!, /Add 50 USDC to continue/);
     assert.equal(container.querySelector("[data-routed]"), null);

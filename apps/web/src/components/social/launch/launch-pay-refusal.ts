@@ -74,60 +74,70 @@ const amountOf = (value: bigint, coin: PayCoin) => amountWithSymbol(value, coin.
 /** The words for a payment the route had to pay directly: `2 SUI`. */
 const directWords = (route: RoutedLeg | null) => route ? `the ${legLabel(route.leg)} (${amountOf(route.need, route.lands)})` : "this payment";
 
+type RoutedInvalid = z.infer<typeof routedInvalidSchema>;
+
+/** ` (4.10 USDC → 2 SUI)` for a known swap, else nothing. */
+const swapFigures = (route: RoutedLeg | null) => (route ? ` (${routedLegText(route)})` : "");
+const paymentWords = (route: RoutedLeg | null) => (route ? legLabel(route.leg) : "payment");
+const landsWords = (route: RoutedLeg | null) => (route ? `; it must land ${amountOf(route.need, route.lands)}` : "");
+
+function quoteShortWords(route: RoutedLeg | null, data: RoutedInvalid): string {
+  if (!route || data.need_atoms === undefined || data.min_out_atoms === undefined) return `The ${swapWords(route)} quote lands too little.`;
+  return `The ${legLabel(route.leg)} swap lands at least ${amountOf(BigInt(data.min_out_atoms), route.lands)}; it needs ${amountOf(BigInt(data.need_atoms), route.lands)}.`;
+}
+
+/** The words of each review-again reason: the person reviews new figures, then the step resumes. */
+const REVIEW_WORDS: Readonly<Record<string, (route: RoutedLeg | null, data: RoutedInvalid) => string>> = {
+  one_quote_for_sui: (route) => `A SUI launch pays its fee and first buy with one swap${swapFigures(route)}.`,
+  nothing_to_pay: (route) => `There’s no ${paymentWords(route)} left for the ${swapWords(route)} to pay.`,
+  quote_invalid: (route) => `Blast couldn’t read the ${swapWords(route)} quote.`,
+  quote_not_yours: (route) => `The ${swapWords(route)} quote belongs to another wallet.`,
+  quote_expired: (route) => `The ${swapWords(route)} quote expired.`,
+  quote_fee_changed: (route) => `Blast’s swap fee changed since the ${swapWords(route)} quote.`,
+  quote_coin: (route) => `The ${swapWords(route)} quote swaps into the wrong coin${landsWords(route)}.`,
+  quote_short: quoteShortWords,
+};
+
+function routedInvalid(error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan): PublicError | null {
+  const parsed = routedInvalidSchema.safeParse(error);
+  if (!parsed.success) return null;
+  const { reason } = parsed.data;
+  const route = legOf(plan, parsed.data.field);
+  const code = "invalid_request";
+  const review = REVIEW_WORDS[reason];
+  if (review) return new LaunchReviewAgain(`${review(route, parsed.data)} ${REVIEW_AGAIN}`, reason === "quote_expired" ? "quote_expired" : code);
+  switch (reason) {
+    case "not_owned":
+      return new LaunchMayExist("Your coin may already be launched: this wallet no longer holds its launch ticket. Checking launch progress. Nothing was sent.");
+    case "blast_wallet_only":
+      return new PublicError(`Only your Blast wallet can pay ${directWords(route)} from another coin. Nothing was sent.`, { code, reason });
+    case "plan_already_built":
+      return new PublicError(`This step was already prepared to pay ${directWords(route)} from your wallet directly. Add funds to pay it directly. Nothing was sent.`, { code, reason });
+    default:
+      return new PublicError(`Creator fees that go to an X account need ${directWords(route)} paid directly. Add funds to continue. Nothing was sent.`, { code, reason });
+  }
+}
+
+function routedShortfall(code: "insufficient_gas" | "insufficient_first_buy", error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[]): PublicError | null {
+  const parsed = routedShortfallSchema.safeParse(error);
+  if (!parsed.success) return null;
+  const { payment_coin: paymentCoin, required_atoms: required, available_atoms: available } = parsed.data;
+  const fee = code === "insufficient_gas";
+  const spends = plan.routes.find((candidate) => sameCoinType(candidate.pay.coinType, paymentCoin));
+  const coin = spends?.pay ?? coins.find((candidate) => sameCoinType(candidate.coinType, paymentCoin)) ?? null;
+  // A coin the plan does not name keeps its exact atoms: the figures stay, without a ticker to guess.
+  const figure = (value: string) => (coin ? amountOf(BigInt(value), coin) : `${value} base units of ${paymentCoin}`);
+  const held = available == null ? `your ${coin?.symbol ?? "balance"} couldn’t be read` : `your wallet has ${figure(available)}`;
+  return new PublicError(`The ${fee ? "fee" : "first buy"} swap needs ${figure(required)}; ${held}. Nothing was sent.`, { code });
+}
+
 /**
  * The error for a refusal of a routed step, or null when the refusal is not one of the routed
  * ones. `coins` names a payment coin no route of the plan spends.
  */
 export function routedRefusal(code: string, error: Readonly<Record<string, unknown>>, plan: LaunchPayPlan, coins: readonly PayCoin[] = []): PublicError | null {
-  if (code === "invalid_request") {
-    const parsed = routedInvalidSchema.safeParse(error);
-    if (!parsed.success) return null;
-    const { reason } = parsed.data;
-    const route = legOf(plan, parsed.data.field);
-    const review = (words: string) => new LaunchReviewAgain(`${words} ${REVIEW_AGAIN}`, reason === "quote_expired" ? "quote_expired" : "invalid_request");
-    switch (reason) {
-      case "not_owned":
-        return new LaunchMayExist("Your coin may already be launched: this wallet no longer holds its launch ticket. Checking launch progress. Nothing was sent.");
-      case "blast_wallet_only":
-        return new PublicError(`Only your Blast wallet can pay ${directWords(route)} from another coin. Nothing was sent.`, { code, reason });
-      case "one_quote_for_sui":
-        return review(`A SUI launch pays its fee and first buy with one swap${route ? ` (${routedLegText(route)})` : ""}.`);
-      case "nothing_to_pay":
-        return review(`There’s no ${route ? legLabel(route.leg) : "payment"} left for the ${swapWords(route)} to pay.`);
-      case "quote_invalid":
-        return review(`Blast couldn’t read the ${swapWords(route)} quote.`);
-      case "quote_not_yours":
-        return review(`The ${swapWords(route)} quote belongs to another wallet.`);
-      case "quote_expired":
-        return review(`The ${swapWords(route)} quote expired.`);
-      case "quote_fee_changed":
-        return review(`Blast’s swap fee changed since the ${swapWords(route)} quote.`);
-      case "quote_coin":
-        return review(`The ${swapWords(route)} quote swaps into the wrong coin${route ? `; it must land ${amountOf(route.need, route.lands)}` : ""}.`);
-      case "quote_short": {
-        const { need_atoms: need, min_out_atoms: minOut } = parsed.data;
-        if (!route || need === undefined || minOut === undefined) return review(`The ${swapWords(route)} quote lands too little.`);
-        return review(`The ${legLabel(route.leg)} swap lands at least ${amountOf(BigInt(minOut), route.lands)}; it needs ${amountOf(BigInt(need), route.lands)}.`);
-      }
-      case "plan_already_built":
-        return new PublicError(`This step was already prepared to pay ${directWords(route)} from your wallet directly. Add funds to pay it directly. Nothing was sent.`, { code, reason });
-      case "wallet_fee_needs_digest":
-        return new PublicError(`Creator fees that go to an X account need ${directWords(route)} paid directly. Add funds to continue. Nothing was sent.`, { code, reason });
-    }
-  }
-  if (code === "insufficient_gas" || code === "insufficient_first_buy") {
-    const parsed = routedShortfallSchema.safeParse(error);
-    if (!parsed.success) return null;
-    const { payment_coin: paymentCoin, required_atoms: required, available_atoms: available } = parsed.data;
-    const route = plan.routes.find((candidate) => sameCoinType(candidate.pay.coinType, paymentCoin))
-      ?? plan.routes.find((candidate) => (code === "insufficient_gas") === (candidate.leg !== "first_buy")) ?? null;
-    const coin = route && sameCoinType(route.pay.coinType, paymentCoin) ? route.pay : coins.find((candidate) => sameCoinType(candidate.coinType, paymentCoin)) ?? null;
-    const label = code === "insufficient_gas" ? "fee" : "first buy";
-    // A coin the plan does not name keeps its exact atoms: the figures stay, without a ticker to guess.
-    const figure = (value: string) => coin ? amountOf(BigInt(value), coin) : `${value} base units of ${paymentCoin}`;
-    const held = available == null ? `your ${coin?.symbol ?? "balance"} couldn’t be read` : `your wallet has ${figure(available)}`;
-    return new PublicError(`The ${label} swap needs ${figure(required)}; ${held}. Nothing was sent.`, { code });
-  }
+  if (code === "invalid_request") return routedInvalid(error, plan);
+  if (code === "insufficient_gas" || code === "insufficient_first_buy") return routedShortfall(code, error, plan, coins);
   return null;
 }
 

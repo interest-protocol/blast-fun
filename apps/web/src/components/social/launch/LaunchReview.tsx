@@ -382,6 +382,13 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
+/** The paused sheet's action: back to the draft, back to new figures, a gas recheck, or resume. */
+function resumeLabel(returnToDraft: boolean, reviewAgain: boolean, recheck: boolean): string {
+  if (returnToDraft) return "Back to draft";
+  if (reviewAgain) return "Review again";
+  return recheck ? "Recheck gas budget" : "Resume launching";
+}
+
 function LaunchSheetFooter({ done, error, recheck, reviewAgain = false, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
   recheck: boolean; reviewAgain?: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
   onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
@@ -389,7 +396,7 @@ function LaunchSheetFooter({ done, error, recheck, reviewAgain = false, launchId
   return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <KitButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="xl" variant="primary"><ViewCoinLabel /></KitButtonLink>
-      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : reviewAgain ? "Review again" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
+      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{resumeLabel(returnToDraft, reviewAgain, recheck)}</KitButton> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
       <KitButton className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="default">{resetLabel}</KitButton>

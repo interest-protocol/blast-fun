@@ -832,6 +832,15 @@ export function useLaunchDraftEdit(api: Api): () => void {
 // a server draft reconciliation that could replace the creator's edits.
 class PaymentChanged extends Error {}
 
+/** What a stopped routed launch changes on the card. */
+function routedStop(error: unknown): Partial<LaunchState> {
+  // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
+  if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
+  // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
+  if (error instanceof LaunchMayExist) return { receipt: undefined, receiptError: null };
+  return {};
+}
+
 /**
  * A reviewed launch that swaps another coin into a payment: before `publish_coin` and again right
  * before `create_launch` it reads the Blast wallet afresh, quotes the reviewed coins again and
@@ -1089,10 +1098,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
           deposit: error instanceof LaunchFundingError ? error.deposit : null,
-          // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
-          ...(error instanceof LaunchReviewAgain ? { reviewAgain: true, payRoute: undefined } : {}),
-          // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
-          ...(error instanceof LaunchMayExist ? { receipt: undefined, receiptError: null } : {}),
+          ...routedStop(error),
           // A no in the wallet is a calm status, not an alert.
           ...launchStopped(error),
         });
