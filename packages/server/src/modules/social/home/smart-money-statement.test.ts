@@ -15,7 +15,6 @@ const WALLET = "0x" + "1".repeat(64);
  */
 const WORKER_STATEMENTS: Readonly<Record<string, string>> = {
   "leaderboard=1": "8e747b6a0154009cde227cda1e2fb0c75e9d503f62f9e6d35fb0cdc5f833cdc3",
-  [`levels=1&coin=${encodeURIComponent(COIN)}`]: "9b7815763cc4a619dc392a92efe5fcd218b20c0b3bcac451a397db2417b72750",
   "positions=900:1:0:0,900:2:0:0": "a0d255e470f269ff94cebba983c43af7cf73d6324c90dbaf25247591da910b6f",
   [`coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2`]: "390f2617fc937fc5d545cdf3dee5c5a0575a0878f404dfb78a82d7ee51ea6872",
   [`wallet=${WALLET}`]: "e29df3937fd67463656173be57171dded52fe756ed4539de32c8d955405267c3",
@@ -65,7 +64,6 @@ for (const source of ["label", "rank"] as const) test(`on blast-infra's ranking 
         `WHERE net>0 ORDER BY net DESC, actor LIMIT ${SMART_MONEY_LEADERBOARD_LIMIT}`)
       .replace(`WHERE ${lookup("t.actor", "s.linked")}`, "WHERE s.net > 0")
       .replaceAll(lookup("t.actor", "s.linked"), "coalesce(s.net>0,false)")
-      .replaceAll(lookup("s.actor", "s.linked"), "coalesce(s.net>0,false)")
       .replaceAll(lookup("actor", "linked"), "coalesce(net>0,false)");
     assert.equal(restored, worker, query);
   }

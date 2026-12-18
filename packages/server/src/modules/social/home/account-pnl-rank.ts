@@ -147,7 +147,7 @@ async function readSmartReader(db: ReadableDatabase): Promise<SmartReader> {
   return { fallback: filled.filled ? null : "empty", asOfMs: milliseconds(filled.as_of_ms), labelColumns: views.label_columns };
 }
 
-/** Smart Money reads on both roles (levels and the stamp on the primary, the rest on the replica), so both must be able to. */
+/** Smart Money reads on both roles (the stamp on the primary, the page on the replica), so both must be able to. */
 async function readSmartProbe(primary: ReadableDatabase, replica: ReadableDatabase, nowMs: number): Promise<Probe> {
   const readers = await Promise.all([...new Set([primary, replica])].map(readSmartReader));
   const label = readers.every((reader) => reader.labelColumns) ? {} : { label: "rule_columns_missing" as const };

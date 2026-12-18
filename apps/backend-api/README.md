@@ -460,18 +460,8 @@ defines the response. Choose one query per request.
 | Leaderboard | `?leaderboard=1` | Up to 50 wallets ranked by positive net realized USD, highest first. Ties use ascending canonical address. Use the array order for rank. |
 | Trade tags | `?positions=900:1:0:0,900:2:0:0` | Up to 50 distinct activity IDs. Match by `position`, never by digest alone. Show a tag only for `smart: true`. |
 | Chart | `?coin=<encoded coin type>&from_ms=<exclusive>&to_ms=<inclusive>` | Buys and sells by currently qualifying wallets. Use the same range as chart trades, up to 30 days. |
-| Trader levels | `?coin=<encoded coin type>&levels=1` | Anonymous buy and sell aggregates and the latest 80 fills per group. |
 | Wallet | `?wallet=<canonical 0x address>` | One visible address's score and verified profitable sells, including wins by an overall losing wallet. |
 | Profile | `?callsign=maya` | Separate scores for qualifying public portfolio addresses and their profitable sells. The address fields are null. |
-
-For `levels`, Smart Money uses the leaderboard's positive realized USD rule across Blast.
-Top Traders includes the best 10% of visible, fully accounted profitable wallets
-on this coin by realized USD, rounding up and breaking ties by address. Membership
-is current at the read checkpoint and applies to prior trades, including full exits.
-The two groups may overlap. Use total quote atoms divided by total token atoms
-for the selected venues and quote, scaled like the chart. The recent markers are
-a bounded sample independent of the full averages. This mode checks visibility and
-scores together on primary. Over 50,000 fills or wallet positions returns 503 to avoid partial ranks.
 
 Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
 losses or `outcome=all` for all verified sales, including break-even sales.
@@ -548,7 +538,7 @@ than `1`, `true`, `0` or `false` stops boot.
 | Variable | On (`1`) |
 | --- | --- |
 | `BLAST_HOME_TRADERS_INFRA_RANK` | `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by the PnL shown, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's, incomplete books included. Without a usable infra figure (null, or 0 on an incomplete book) they are the stored row's; with neither, the account is not listed. Holdings stay the stored rows'. Home's pro traders and Blast mode's Top traders filter (the board's first ten) follow it. |
-| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills, the chart filter and the `levels` Smart Money group) is blast-infra's own label, `account_pnl_rank_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. While the label cannot be read, our copy of infra's rule applies (`realized_rank <= 10` with positive realized USD: `SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). Trades, figures and visibility stay the worker's. |
+| `BLAST_SMART_MONEY_INFRA_RANK` | `smart` (wallet scores, fills and the chart filter) is blast-infra's own label, `account_pnl_rank_wallets.smart_money`, and each page's `smartRule` is the rule infra stamped on it (`smart_money_basis`, `smart_money_cutoff`). `?leaderboard=1` lists exactly those wallets (visible ones with a worker record), by rank, with no 50 cut. While the label cannot be read, our copy of infra's rule applies (`realized_rank <= 10` with positive realized USD: `SMART_MONEY_RANK_CUTOFF`, `SMART_MONEY_MIN_REALIZED_USD`). Trades, figures and visibility stay the worker's. |
 
 Each page says which Smart Money rule it applied: `smartRule` is `{ "basis": "net", "cutoff": 50 }` on the
 worker's leaderboard read (the best 50 by positive net), `{ "basis": "net", "cutoff": null }` on its other

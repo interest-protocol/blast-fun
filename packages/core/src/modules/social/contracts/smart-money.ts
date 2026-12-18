@@ -55,46 +55,11 @@ export type SmartMoneyFill = {
   smart: boolean;
 };
 export type SmartMoneyPage = {
-  levels?: TraderLevels;
-  /** The rule `smart` (and `levels.smart`) follows on this page. Absent on older responses. */
+  /** The rule `smart` follows on this page. Absent on older responses. */
   smartRule?: SmartMoneyRule;
   asOfMs: number;
   checkpoint: string;
   wallets: SmartMoneyScore[];
   trades: SmartMoneyFill[];
   next: string | null;
-};
-
-/** Raw atoms, grouped by market so hiding a venue also hides its contribution. */
-export type TraderFlow = {
-  side: "buy" | "sell";
-  quote: string;
-  venue: string;
-  amount: string;
-  quoteAmount: string;
-};
-
-/**
- * Who made a recent group fill, as the public Smart Money feed names it: the wallet, the fill's activity id
- * (`SmartMoneyFill.position`) and its transaction digest. Optional so a reply from an older server still
- * parses. A wallet the feed hides is never a group member, so its fills are absent rather than unnamed and
- * `wallet` is a string today; null stays allowed so a later rule can hide a name without breaking readers.
- */
-export type TraderFillIdentity = {
-  wallet?: string | null;
-  position?: string;
-  digest?: string;
-};
-
-export type TraderGroup = {
-  wallets: number;
-  totals: (TraderFlow & { fills: number })[];
-  recent: (TraderFlow & TraderFillIdentity & { timestampMs: number })[];
-};
-
-export type TraderLevels = {
-  coin: string;
-  profitable: number;
-  smart: TraderGroup;
-  top: TraderGroup;
 };
