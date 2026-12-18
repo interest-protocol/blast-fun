@@ -227,7 +227,7 @@ export function noMatches(raw: string, answer: SocialSearchResponse | null, grou
  * mistaken for a coin search that never ran. Only once the coins read is in.
  */
 export function noCoinMatches(raw: string, coinsRead: boolean, groups: readonly SearchGroup[]): boolean {
-  return raw.trim() !== "" && coinsRead
+  return raw.trim() !== "" && coinsRead && searchedAddress(raw) === null
     && !groups.some((group) => group.id === "coins")
     && groups.some((group) => group.id !== "recent" && group.rows.length > 0);
 }

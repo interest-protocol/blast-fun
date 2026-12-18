@@ -28,8 +28,8 @@ export function readProfileFromBackend(callsign: string): Promise<SocialProfile 
 }
 
 /** A wallet's profile answer, checked against the contract; null when the backend answers otherwise. */
-export async function readWalletPageFromBackend(address: string): Promise<WalletPageAnswer | null> {
-  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address)));
+export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
+  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address), signal));
   return parsed.success && parsed.data.address === address ? parsed.data : null;
 }
 

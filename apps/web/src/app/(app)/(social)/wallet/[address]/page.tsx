@@ -24,12 +24,15 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
   return { title: shortAddress(address), alternates: { canonical: walletPagePath(address) }, robots: { index: false } };
 }
 
+/** The longest the page waits for the wallet read before handing it to the browser instead. */
+const SERVER_READ_MS = 3_000;
+
 /**
  * `/wallet/<address>`: a wallet's profile. A wallet belongs to a profile, so an address a public
- * account names (and whose portfolio it shows) opens that account's profile, which carries the
- * same figures. Any other address gets the profile layout with its on-chain data. The one read
- * (`GET /api/social/wallets/{address}`) is made here and handed to the browser; if it fails, the
- * browser makes it.
+ * account names (and whose portfolio it shows) opens that account's profile, which shows the
+ * account's figures across all its wallets. Any other address gets the profile layout with its
+ * on-chain data. The read (`GET /api/social/wallets/{address}`) is made here and handed to the
+ * browser; if it fails or takes longer than `SERVER_READ_MS`, the browser makes it.
  */
 export default async function WalletPage({ params }: Readonly<{ params: Params }>) {
   const { address: raw } = await params;
@@ -37,7 +40,7 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   if (!address || !isSuiAddress(address)) notFound();
   if (address !== raw) redirect(walletPagePath(address));
   await connection();
-  const initial = await readWalletPageFromBackend(address).catch(() => null);
+  const initial = await readWalletPageFromBackend(address, AbortSignal.timeout(SERVER_READ_MS)).catch(() => null);
   if (initial?.callsign) redirect(profilePath(initial.callsign));
   return <WalletView address={address} initial={initial} nowMs={requestNow()} />;
 }
