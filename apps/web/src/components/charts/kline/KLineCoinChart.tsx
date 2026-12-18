@@ -25,6 +25,7 @@ import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
+import { levelHoverReach, nearestLevel } from "./hovered-level.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
@@ -124,6 +125,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const [view] = useState(() => ({
     hovered: signal<number | null>(null),
+    /** The crosshair's y on the price pane, for the level whose name shows; null when it goes. */
+    pointerY: signal<number | null>(null),
     away: signal<number | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
   }));
@@ -222,7 +225,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     const unbindTouch = bindChartTouch(created, element, {
       onInspect: () => inspect(),
-      onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
+      onCrosshair: (x, priceY) => {
+        view.hovered.set(x === undefined ? null : barAt(created, x));
+        view.pointerY.set(priceY ?? null);
+      },
       onPriceRange: (range) => {
         view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
         axis.current?.build();
@@ -437,11 +443,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // The key names change with each new high: the study reads them through a getter rather than being rebuilt.
   // A getter, because overrideIndicator deep-merges extendData and would keep the tail of a shorter list.
   const keyNamesRef = useRef(keyNames);
+  const hoveredRef = useRef<number | null>(null);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current, hovered: () => hoveredRef.current };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
   }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
@@ -451,6 +458,26 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // A new getter redraws the study, if there is one, with the names now in the ref.
     chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { keyNames: () => keyNamesRef.current } });
   }, [keyNames]);
+  // A level's name shows only while the pointer (or a long press) is on its line, like Pump: the lines stay, the words wait.
+  useEffect(() => {
+    const current = chart.current;
+    if (!current) return;
+    // A finger on a wide tablet still gets a finger's reach.
+    const coarse = mobile || window.matchMedia("(pointer: coarse)").matches;
+    const pixel = (value: number) => ([current.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0])?.y;
+    const refresh = () => {
+      const next = nearestLevel(view.pointerY.get(), levels ?? [], pixel, levelHoverReach(coarse));
+      if (hoveredRef.current === next) return;
+      hoveredRef.current = next;
+      // Redraw the study so the pointed-at level's name shows, or the last one's goes.
+      current.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { hovered: () => hoveredRef.current } });
+    };
+    refresh();
+    // A zoom or scroll moves the lines under a still pointer.
+    current.subscribeAction("onVisibleRangeChange", refresh);
+    const unsubscribe = view.pointerY.subscribe(refresh);
+    return () => { unsubscribe(); current.unsubscribeAction("onVisibleRangeChange", refresh); };
+  }, [chart, view, levels, mobile]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
