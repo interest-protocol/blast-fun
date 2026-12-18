@@ -1090,6 +1090,19 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
+### CheckVerdict
+
+[blocks/coin/CheckVerdict.tsx](blocks/coin/CheckVerdict.tsx) · examples [blocks/coin/CheckVerdict.example.tsx](blocks/coin/CheckVerdict.example.tsx) · `/dev/ui#blocks/coin/CheckVerdict`
+
+The Checks verdict as one word beside Buy, in the Checks card's own badge (`.verdict`), so the word and its colour mean the same in both places.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `check-verdict-clean` | Checks verdict beside Buy: clean | both |
+| `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
+| `check-verdict-risky` | Checks verdict beside Buy: risky | both |
+| `check-verdict-waiting` | No verdict yet: the slot keeps its size | both |
+
 ### CoinAge
 
 [blocks/coin/CoinAge.tsx](blocks/coin/CoinAge.tsx) · examples [blocks/coin/CoinAge.example.tsx](blocks/coin/CoinAge.example.tsx) · `/dev/ui#blocks/coin/CoinAge`
@@ -1236,6 +1249,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
+| `coin-terminal-verdict` | Docked trade bar with the Checks verdict beside Buy | both |
 | `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
