@@ -959,7 +959,7 @@
   .mobilePosition button > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .holderGrid .serviceBeside { display: none; }
   .holderGrid .entryLine {
-    gap: .375rem;
+    gap: .25rem;
     position: absolute;
     inset-inline-start: .25rem;
     inset-block-end: .5rem;
