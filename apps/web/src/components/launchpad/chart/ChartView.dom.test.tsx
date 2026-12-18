@@ -737,6 +737,9 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
   try {
     await render({ range: "1h", interval: "1m" });
     assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");
+    // The same intervals as a native menu, for a chart too narrow for the buttons (CSS shows one or the other).
+    const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle size"] option')].map(o => o.value + (o.disabled ? " off" : ""));
+    assert.deepEqual(menu(), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
     assert.deepEqual(intervals().map(b => b.textContent + (b.disabled ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
     assert.equal(live().getAttribute("aria-pressed"), "false");
     await act(async () => live().click());
@@ -745,6 +748,7 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
     await render({ range: "live", interval: "1s" });
     assert.equal(live().getAttribute("aria-pressed"), "true");
     assert.ok(intervals().every(b => !b.disabled), "every interval leaves Live");
+    assert.deepEqual(menu(), [" off", "1m", "5m", "15m", "1h", "4h", "1d", "1w"], "the menu names Live and offers every interval");
     assert.ok(container.querySelector('[aria-label="Candle interval"]')?.closest("[data-unset]"), "and none shows as picked");
     await act(async () => intervals()[1]!.click());
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "5m" }, true], "for all history at the picked interval, taken as given");
