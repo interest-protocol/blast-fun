@@ -23,7 +23,6 @@ import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, 
 import styles from "./SettingsView.module.css";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
@@ -74,7 +73,6 @@ export type SettingsViewProps = Readonly<{
   onPrivate(on: boolean): void;
   onPublicPortfolio(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
-  onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onLinkWallet(): void;
   onUnlinkWallet?(wallet: SocialAccountWallet): void;
   onLogOut(): void;
@@ -197,10 +195,9 @@ function noopSubscribe(): () => void {
   return () => {};
 }
 
-function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
+function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
   unavailable: boolean;
   wallet: SocialAccountWallet;
-  onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
   const app = useSyncExternalStore(noopSubscribe, () => walletApp(wallet), () => recordedWalletApp(wallet));
@@ -216,7 +213,6 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
         {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
-        <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
         {wallet.kind !== "embedded" && onUnlink ? (
           <Button aria-label={`Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
@@ -422,7 +418,6 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
         walletRows(props.wallets).map((wallet) => (
           <WalletRow
             key={wallet.address}
-            onCopy={props.onCopy}
             onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined}
             unavailable={wallet.kind === "external" && resolveExternal?.(wallet.address) === null}
             wallet={wallet}
