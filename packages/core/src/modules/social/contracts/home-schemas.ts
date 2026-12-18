@@ -554,6 +554,11 @@ export const homeTraderSchema = homeParticipantSchema.extend({
   performance_public: z.boolean().optional(),
   holdings_total: homeIntegerSchema.min(0).optional(),
   rank: homeIntegerSchema.min(1).nullable().optional(),
+  pnl_as_of_ms: feedItemDefinitions.millis
+    .describe(
+      "When `portfolio.pnl_usd` was computed: the leaderboard serves each account's last complete all-time figure, so an account whose figure cannot be computed right now keeps its last one. Absent on older responses.",
+    )
+    .optional(),
   holdings: z
     .array(
       z

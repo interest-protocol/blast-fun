@@ -2,20 +2,15 @@
 
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
-import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { normalizeStructTag } from "@mysten/sui/utils";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { setDevicePref, useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import type { TokenSource } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialExplorer, SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
-import { walletQuery } from "../queries";
-import { walletCoinViews } from "../coins/coin-model";
 import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
@@ -23,14 +18,6 @@ import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
 import { useSettingsSaver } from "./use-settings-saver";
-
-const zeroAtoms = 0n;
-
-function useWalletHoldCoins(client: QueryClient, source: TokenSource | undefined, hasAccountSettings: boolean) {
-  const wallet = useQuery({ ...walletQuery(source ?? (async () => null)), enabled: hasAccountSettings && !!source }, client);
-  if (wallet.data !== undefined) return walletCoinViews(wallet.data).filter((coin) => coin.atoms > zeroAtoms);
-  return wallet.isError || !source ? "error" : "pending";
-}
 
 /**
  * The settings page (FEATURE-MAP §7) with its data: the signed-in account
@@ -72,8 +59,6 @@ export function SettingsScreen() {
 
   const mode = settingsMode(viewer.signedIn, status, account !== null, current, settings);
 
-  const holdCoins = useWalletHoldCoins(client, viewer.getAccessToken, mode === "account");
-
   const logOut = () => {
     if (!viewer.signOut || loggingOut) return;
     setLoggingOut(true);
@@ -107,8 +92,6 @@ export function SettingsScreen() {
         setDevicePref("buyAlerts", on);
       }}
       onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
-      holdCoins={holdCoins}
-      onHoldCoin={(coinType) => saver.change({ patch: { commit_too_coin_type: coinType === null ? null : normalizeStructTag(coinType) } })}
       onExplorer={(next) => {
         if (mode === "account") saver.change({ patch: { explorer: next } });
         else setDevicePref("explorer", next);

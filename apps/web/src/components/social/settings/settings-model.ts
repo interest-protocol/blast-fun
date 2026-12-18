@@ -31,7 +31,6 @@ export const COPY = {
   celebrations: { title: "Celebrations" },
   buyAlerts: { title: "Show trader names" },
   // The Settings board's lines: sentence fragments, no closing period.
-  holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
   explorer: { title: "Explorer", sub: "Where transaction and wallet links open" },
   transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },
   theme: { title: "Theme" },
@@ -93,7 +92,6 @@ export function walletRows(wallets: readonly SocialAccountWallet[]): SocialAccou
 
 /** A change the page sends: any subset of the settings `PUT` accepts. */
 export type SettingsPatch = Readonly<{
-  commit_too_coin_type?: string | null;
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
   withdrawal_undo?: boolean;
@@ -110,7 +108,6 @@ export function mergePatches(first: SettingsPatch, second: SettingsPatch): Setti
 export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatch): SocialSettingsResponse {
   return {
     ...settings,
-    ...(patch.commit_too_coin_type === undefined ? {} : { commit_too_coin_type: patch.commit_too_coin_type }),
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),
     ...(patch.withdrawal_undo === undefined ? {} : { withdrawal_undo: patch.withdrawal_undo }),

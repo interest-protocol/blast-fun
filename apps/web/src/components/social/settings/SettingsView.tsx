@@ -23,7 +23,6 @@ import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, 
 import styles from "./SettingsView.module.css";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { coinTypeName } from "../coins/coin-model";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
 import { useExternalWalletApp } from "../use-external-wallet-app";
@@ -61,10 +60,6 @@ export type SettingsViewProps = Readonly<{
   buyAlerts: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;
-  /** The coins a hold may pay with: the wallet's held coins once read. */
-  holdCoins?: readonly Readonly<{ coinType: string; symbol: string }>[] | "pending" | "error";
-  /** Null is each sale's own coin. */
-  onHoldCoin?(coinType: string | null): void;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
@@ -147,25 +142,6 @@ function SwitchRow(props: Readonly<{ title: string; on: boolean | null; onChange
       <Text title={props.title} />
       {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} label={props.title} on={props.on} onChange={props.onChange} />}
     </div>
-  );
-}
-
-/** The hold's pay coin: each sale's own coin, or one this wallet holds (the stored one stays listed when it is no longer held). */
-function HoldCoinControl({ value, coins, onChange }: Readonly<{ value: string | null; coins: readonly Readonly<{ coinType: string; symbol: string }>[]; onChange(coinType: string | null): void }>) {
-  const listed = value === null || coins.some((coin) => coin.coinType === value) ? coins : [...coins, { coinType: value, symbol: coinTypeName(value) }];
-  return (
-    <SelectField
-      aria-label={COPY.holdCoin.label}
-      className={styles.explorer}
-      onChange={(event) => {
-        const next = event.currentTarget.value || null;
-        if (next !== value) onChange(next);
-      }}
-      value={value ?? ""}
-    >
-      <option value="">{COPY.holdCoin.sale}</option>
-      {listed.map((coin) => <option key={coin.coinType} value={coin.coinType}>{coin.symbol}</option>)}
-    </SelectField>
   );
 }
 
@@ -320,16 +296,6 @@ export function SettingsView(input: SettingsViewProps) {
 function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
   return (
     <Group busy={busy} id="settings-transactions" title="Transactions">
-      <div className={clsx(styles.row, styles.tall)}>
-        <Text title={COPY.holdCoin.title} />
-        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} /> : (
-          <AccountOnly props={props}>
-            {(settings) => props.holdCoins === "pending" ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
-              : props.holdCoins === "error" ? <span className={styles.unavailable}>Unavailable</span>
-              : <HoldCoinControl coins={props.holdCoins ?? []} onChange={(coinType) => props.onHoldCoin?.(coinType)} value={settings.commit_too_coin_type} />}
-          </AccountOnly>
-        )}
-      </div>
       <div className={clsx(styles.row, styles.tall)}>
         <Text sub={COPY.explorer.sub} title={COPY.explorer.title} />
         {busy ? (
