@@ -47,7 +47,8 @@ export function coinShareMetadata(coin: { coinType: string | null; name: string;
   const twitter = { title, description, site: "@blastdotfun" };
 
   return {
-    title,
+    // The tab names the ticker (`QSUI · Blast`); the coin page adds the live market cap.
+    title: coin.symbol,
     description,
     alternates: { canonical },
     openGraph: { type: "website", title, description, url: pageUrl, siteName: SITE_NAME, images: [image] },

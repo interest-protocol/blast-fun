@@ -35,6 +35,7 @@ import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coi
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useCoinTabTitle } from "#web/modules/launchpad-coin/tab-title.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
@@ -316,6 +317,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const last = useLastPrice(price);
   const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
+  useCoinTabTitle(units?.symbol, capUsd);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
