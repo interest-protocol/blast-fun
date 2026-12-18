@@ -210,7 +210,7 @@ test("no single coin covers it: the refusal says how much was needed and the mos
   assert.ok(!("failed" in read));
   const most = (1_000_000_000 - Number(SUI_FEE_RESERVE_ATOMS)) / 1e9 * 2.5;
   assert.ok(most < 4);
-  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "No single coin covers 10\u00a0USDC ($10.00). Most: $4.00 in DEEP. Nothing was sent." });
+  assert.deepEqual(await quickCurveExactOut(kit, buy, read, launch), { failed: "No single coin covers 10\u00a0USDC ($10.00). Most: $3.96 in DEEP. Nothing was sent." });
 });
 
 test("a pool buy short of SUI pays the router's USDC price for the Quick Buy amount", async () => {

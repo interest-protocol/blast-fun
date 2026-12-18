@@ -147,7 +147,7 @@ export async function quickBaseRoute(kit: TradeKit, buy: RowBuy, wallet: Wallet,
       message: `Not enough ${buy.pill.coin} or ${baseSymbol} for ${buy.amount} ${buy.pill.coin}. Review the buy with ${other.coin.symbol}.` };
   }
   if (base && cost !== null) return { kind: "failed", message: shortText(base, cost) };
-  return { kind: "failed", message: nothingCoversText(need, mostRoutable(wallet.coins, need.coinType)) };
+  return { kind: "failed", message: nothingCoversText(need, mostRoutable(wallet.coins, need.coinType, homeSlippage(buy.action.slippageBps))) };
 }
 
 /** A routed curve payment, as the curve trade takes it, and what the receipt says was paid. */
@@ -178,7 +178,7 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
   const need = quickNeed(buy, wallet, known ?? quickUsd(buy, wallet, routerSuiUsd(buy, wallet.want, await routerQuickCost(kit, buy, wallet.want))));
   const quoteType = normalizeStructTag(launch.quoteType);
   const candidates = routeCandidates(wallet.coins, need, slippage);
-  if (candidates.length === 0) return { failed: need.usd === null ? PRICE_UNKNOWN : nothingCoversText(need, mostRoutable(wallet.coins, need.coinType)) };
+  if (candidates.length === 0) return { failed: need.usd === null ? PRICE_UNKNOWN : nothingCoversText(need, mostRoutable(wallet.coins, need.coinType, slippage)) };
   let quotes = 0;
   let last = ROUTE_FAILED;
   /** This coin's balance refusal, with its figures, when the server refused the quote for balance. */
