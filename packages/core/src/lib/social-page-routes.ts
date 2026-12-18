@@ -18,4 +18,5 @@ export const SOCIAL_PAGE_PATHS = {
   launch: "/launch",
   bonding: "/bonding",
   coin: "/coin",
+  wallet: "/wallet",
 } as const;

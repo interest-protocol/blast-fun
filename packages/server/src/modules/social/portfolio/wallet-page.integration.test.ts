@@ -1,0 +1,197 @@
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { Pool } from "pg";
+
+import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
+import { seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
+import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
+import { socialWalletPageSchema, type SocialWalletPage } from "@blast/core/modules/social/contracts/wallet-page.ts";
+import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../../../../core/test/fixtures/modules/social/feed/feed-story.ts";
+import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
+import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
+import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
+import { hex } from "../../../../../core/test/kit.ts";
+
+/**
+ * `GET /api/social/wallets/{address}` over the feed story, on real tables: ownership read as the web
+ * role, figures as the replica role, through the `chain_read_v1` views the route reads.
+ */
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
+const ORIGIN = "https://blast.fun";
+const POOL = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 6, statementTimeoutMs: 5_000 };
+const NOW = Date.now();
+const W = FEED_STORY_WALLETS;
+const AGED_COIN = `${FEED_STORY_PRESALES.migratedLongAgo}::coin::AGED`;
+/** A wallet no account holds. */
+const STRANGER = hex("5a5a");
+/** A wallet no account holds that bought and later sold half. */
+const TRADER = hex("5b5b");
+/** A wallet no account holds and no Blast activity. */
+const QUIET = hex("5c5c");
+/** An address two accounts claim: it is named for neither, and held all the same. */
+const CONTESTED = hex("5d5d");
+const RECEIPTS = 100_000;
+
+/** The fullnode's view: every address holds 2.5 SUI and 10 USDC, and the stranger its AGED too. */
+const FULLNODE: CoinsFullnode = {
+  async listBalances({ owner }) {
+    const balances = [{ coinType: PORTFOLIO_COIN_TYPES.sui, balance: "2500000000" }, { coinType: PORTFOLIO_COIN_TYPES.usdc, balance: "10000000" }];
+    if (owner === STRANGER) balances.push({ coinType: AGED_COIN, balance: "1000000000000" });
+    return { balances, hasNextPage: false, cursor: null };
+  },
+  async getBalance({ coinType }) {
+    return { balance: { balance: coinType === PORTFOLIO_COIN_TYPES.sui ? "2500000000" : "10000000" } };
+  },
+};
+
+async function withRoute(run: (read: (address: string) => Promise<Response>, admin: Pool) => Promise<void>): Promise<void> {
+  const database = await freshTestDatabase();
+  const admin = createPool(database.url, { max: 4 });
+  await seedFeedStory(admin, { nowMs: NOW });
+  await seedChainRead(admin, {
+    // The stranger bought 1,000 AGED for $300 and holds them; they trade at $0.50.
+    activity: [{
+      checkpoint: 80_001, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 60_000, digest: "Wb1".padEnd(44, "1"),
+      kind: "trade_buy", product: "market", actor: STRANGER, tx_sender: STRANGER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "300000000", coin_amount: "1000000000000", quote_refund: null,
+      usd_value: "300", usd_price_as_of_ms: NOW - 60_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+    }, {
+      checkpoint: 80_002, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 50_000, digest: "Wb2".padEnd(44, "1"),
+      kind: "trade_buy", product: "market", actor: TRADER, tx_sender: TRADER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "300000000", coin_amount: "1000000000000", quote_refund: null,
+      usd_value: "300", usd_price_as_of_ms: NOW - 50_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+    }, {
+      // Half sold for $250: $150 of basis out, $100 realized.
+      checkpoint: 80_003, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 40_000, digest: "Wb3".padEnd(44, "1"),
+      kind: "trade_sell", product: "market", actor: TRADER, tx_sender: TRADER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "250000000", coin_amount: "500000000000", quote_refund: null,
+      usd_value: "250", usd_price_as_of_ms: NOW - 40_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+    }],
+    coin_balances: [
+      { coin_type: AGED_COIN, owner: STRANGER, balance: "1000000000000", updated_checkpoint: 80_001 },
+      { coin_type: AGED_COIN, owner: TRADER, balance: "500000000000", updated_checkpoint: 80_003 },
+    ],
+    prices: [
+      { coin_type: PORTFOLIO_COIN_TYPES.usdc, usd_price: "1", as_of_ms: NOW - 10_000, source: "pyth" },
+      { coin_type: AGED_COIN, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" },
+      { coin_type: PORTFOLIO_COIN_TYPES.sui, usd_price: "3", as_of_ms: NOW - 10_000, source: "pyth" },
+    ],
+  });
+  await seedTradeReceipts(admin, RECEIPTS);
+  await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now())", [CONTESTED, FEED_STORY_ACCOUNTS.kai]);
+  // A Mission Control member claims the same address.
+  await admin.query(
+    `INSERT INTO mission_control_profiles (profile_id, privy_did, x_subject, sui_address, provider_wallet_reference, callsign, disclosure_version, disclosure_accepted_at)
+     VALUES ('00000000-0000-4000-8000-00000000d0d0', 'did:privy:contested', 'x-contested', $1, 'ref-contested', 'contested', 'fixture-v1', now())`,
+    [hex("9d0d0")],
+  );
+  await admin.query(`INSERT INTO social_accounts (account_id, profile_id, onboarded_at) VALUES ('00000000-0000-4000-8000-00000000d0d1', '00000000-0000-4000-8000-00000000d0d0', now())`);
+  await admin.query(
+    `INSERT INTO mission_control_account_wallets (wallet_id, profile_id, wallet_kind, sui_address, provider_wallet_reference, is_primary, verified_at)
+     VALUES ('00000000-0000-4000-8000-00000000d0d2', '00000000-0000-4000-8000-00000000d0d0', 'slush', $1, 'ref-d0d0', true, now())`,
+    [CONTESTED],
+  );
+  await admin.query("INSERT INTO blast_infra_fixture.checkpoint_headers (checkpoint, timestamp_ms) VALUES ($1, $2)", [RECEIPTS, NOW - 2_000]);
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "wallet-page-web");
+  const replica = createRuntimePool(urlAs(database.url, "blast_replica"), POOL, "wallet-page-replica");
+  try {
+    const kit = createSocialRouteKit({
+      tradingVisible: () => true,
+      expectedOrigin: ORIGIN,
+      verifyAccessToken: async () => { throw new Error("The route is anonymous."); },
+      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: "wallet-page-pepper-0123456789abcdef" }),
+      accounts: new PostgresSocialAccounts(() => web),
+      primary: () => web,
+    });
+    const webDb = autocommitReader(web, "social", { prepare: true });
+    const replicaDb = autocommitReader(replica, "social", { prepare: true });
+    const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb, fullnode: () => FULLNODE });
+    await run((address) => route.GET(new Request(`${ORIGIN}/api/social/wallets/${address}`, { headers: { "x-forwarded-for": "203.0.113.9" } }), testClient("203.0.113.9")), admin);
+  } finally {
+    await Promise.all([admin.end(), web.end(), replica.end()]);
+    await database.drop();
+  }
+}
+
+async function page(response: Response): Promise<SocialWalletPage> {
+  const body: unknown = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  return socialWalletPageSchema.parse(body);
+}
+
+
+test("a wallet no account holds reads its PnL at the receipts' checkpoint, even while the market is ahead", { skip }, () =>
+  withRoute(async (read, admin) => {
+    const figures = (await page(await read(STRANGER))).pnl;
+    assert.ok(figures);
+    assert.deepEqual(figures.totals, { total_usd: "200.00", unrealized_usd: "200.00", realized_usd: "0.00" });
+    assert.deepEqual(figures.assets.map((asset) => asset.coin_type), [AGED_COIN]);
+
+    // The market moves on and the receipts trail it: the wallet did not change, so the figures hold.
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive = $1 WHERE pipeline = 'market'", [RECEIPTS + 50]);
+    assert.deepEqual((await page(await read(STRANGER))).pnl?.totals, figures.totals);
+
+    // The wallet changed after the receipts' checkpoint: no figure until they catch up.
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = $1 WHERE owner = $2", [RECEIPTS + 10, STRANGER]);
+    const syncing = (await page(await read(STRANGER))).pnl;
+    assert.notEqual(syncing?.wallet_sync.status, "ready");
+    assert.equal(syncing?.totals.total_usd, null);
+
+    // A balance row gone after the cut (sold to zero, then deleted) leaves the receipts' holding unmatched: no figure.
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = 80001 WHERE owner = $1", [STRANGER]);
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE owner = $1", [STRANGER]);
+    assert.equal((await page(await read(STRANGER))).pnl?.totals.total_usd, null);
+    await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1, $2, $3, 80001)", [AGED_COIN, STRANGER, "1000000000000"]);
+
+    // Receipts more than two minutes old are stale.
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = 80001 WHERE owner = $1", [STRANGER]);
+    await admin.query("UPDATE blast_infra_fixture.checkpoint_headers SET timestamp_ms = $1 WHERE checkpoint = $2", [NOW - 121_000, RECEIPTS]);
+    assert.equal((await page(await read(STRANGER))).pnl?.wallet_sync.status, "stale");
+  }));
+
+test("every address shows what it holds; only a public, sharing account's wallet names it", { skip }, () =>
+  withRoute(async (read, admin) => {
+    const stranger = await page(await read(STRANGER));
+    assert.deepEqual(stranger.coins?.map((coin) => [coin.symbol, coin.balance, coin.value_usd]), [
+      // By value: $500 of AGED, $10 of USDC, $7.50 of SUI.
+      ["AGED", "1000000000000", "500.00"], ["USDC", "10000000", "10.00"], ["SUI", "2500000000", "7.50"],
+    ]);
+    // Kai is public, sharing and shows its portfolio: named, with the same chain figures any wallet has.
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
+    const kai = await page(await read(W.kai));
+    assert.equal(kai.callsign, "kai");
+    assert.ok(kai.pnl.totals && kai.coins?.length);
+    // With its portfolio switched off, the account is not named beside its holdings.
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
+    const off = await page(await read(W.kai));
+    assert.equal(off.callsign, null);
+    assert.equal(off.coins?.length, 2);
+    // Ghost is private, Late public but not sharing, and two accounts claim the contested address:
+    // each reads exactly like an address no account holds, figures and all, naming nobody.
+    for (const address of [W.ghost, W.late, CONTESTED]) {
+      const response = await read(address);
+      const text = await response.clone().text();
+      const answer = await page(response);
+      assert.equal(answer.callsign, null);
+      assert.equal(answer.coins?.length, 2);
+      assert.doesNotMatch(text, /ghost|late_one|contested|kai/i);
+    }
+  }));
+
+test("a sale realizes its share of the basis, and a wallet with no Blast activity reads zero", { skip }, () =>
+  withRoute(async (read) => {
+    // 500 AGED left at $0.50 = $250 against $150 of basis; $250 from the sale against $150.
+    assert.deepEqual((await page(await read(TRADER))).pnl?.totals, { total_usd: "200.00", unrealized_usd: "100.00", realized_usd: "100.00" });
+    const quiet = (await page(await read(QUIET))).pnl;
+    assert.deepEqual(quiet?.totals, { total_usd: "0.00", unrealized_usd: "0.00", realized_usd: "0.00" });
+    assert.deepEqual(quiet?.assets, []);
+  }));
