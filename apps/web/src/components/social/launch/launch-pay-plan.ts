@@ -315,8 +315,9 @@ export function reviewedDrift(fresh: LaunchPayPlan, reviewed: LaunchPayPlan): La
   if (fresh.fee !== reviewed.fee || fresh.firstBuy !== reviewed.firstBuy || fresh.routes.length !== reviewed.routes.length) {
     return { refusal: `How this launch is paid changed since you reviewed it. ${REVIEW_AGAIN}`, action: "review" };
   }
+  const reviewedByLeg = new Map(reviewed.routes.map((route) => [route.leg, route]));
   for (const route of fresh.routes) {
-    const before = reviewed.routes.find((candidate) => candidate.leg === route.leg);
+    const before = reviewedByLeg.get(route.leg);
     if (!before || !sameCoinType(before.pay.coinType, route.pay.coinType)) {
       return { refusal: `How this launch is paid changed since you reviewed it. ${REVIEW_AGAIN}`, action: "review" };
     }

@@ -370,9 +370,7 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
   const { number, buyAmount, hasBuy } = paymentAmounts(costs);
   const quantum = selectedPostQuantum(state);
   const atSigning = Boolean(quantum || costs?.minimum);
-  const stage = state.stored?.payment_state;
-  const upfront = quantum && stage !== "legacy" && stage !== "refunded" && stage !== "refunding";
-  const paid = stage === "paid";
+  const paid = state.stored?.payment_state === "paid";
   return (
     <div>
       <dl className={styles.charges} aria-label="Launch payment">
@@ -388,17 +386,30 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
           <AvailableBalance payment={payment} />
         </PaymentRow>
       </dl>
-      {/* A payment the Blast wallet's own coin cannot cover, paid by a swap from another coin: both amounts, before Launch. */}
-      {payment.routed?.routes.length ? (
-        <dl className={styles.charges} aria-label="Paid with other coins" data-routed="">
-          {payment.routed.routes.map((route) => <PaymentRow key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentRow>)}
-        </dl>
-      ) : null}
-      {upfront && <p className={styles.gas}>{paid ? "Publishing paid. Resume without paying again." :
-        <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>}
+      <RoutedPayments payment={payment} />
+      <UpfrontFeeNote state={state} />
       {!atSigning && <p className={styles.gas}>{payment.routed?.routes.length ? "Unused gas and swap change stay in your wallet." : "Unused gas stays in your wallet."}</p>}
     </div>
   );
+}
+
+/** A payment the Blast wallet's own coin cannot cover, paid by a swap from another coin: both amounts, before Launch. */
+function RoutedPayments({ payment }: Readonly<{ payment: LaunchPayment }>) {
+  if (!payment.routed?.routes.length) return null;
+  return (
+    <dl className={styles.charges} aria-label="Paid with other coins" data-routed="">
+      {payment.routed.routes.map((route) => <PaymentRow key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentRow>)}
+    </dl>
+  );
+}
+
+/** The post-quantum path's fee, paid before publishing and refunded if publishing fails. */
+function UpfrontFeeNote({ state }: Readonly<{ state: LaunchState }>) {
+  const quantum = selectedPostQuantum(state);
+  const stage = state.stored?.payment_state;
+  if (!quantum || stage === "legacy" || stage === "refunded" || stage === "refunding") return null;
+  return <p className={styles.gas}>{stage === "paid" ? "Publishing paid. Resume without paying again." :
+    <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>;
 }
 
 function paymentMessage(state: LaunchState, payment: LaunchPayment) {
