@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { SIGNAL_CONCEPTS, TraderTag, type SignalName } from "./wallet-concepts.tsx";
-import { describeTag } from "./wallet-tags.ts";
+import { TraderTag } from "./wallet-concepts.tsx";
+import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";

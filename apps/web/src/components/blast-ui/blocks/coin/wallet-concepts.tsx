@@ -31,9 +31,6 @@ export function WalletConceptIcon({ concept, name }: Readonly<{ concept: WalletC
   </span>;
 }
 
-/** The chart's signal groups, each a concept. */
-export type SignalName = "Dev" | "Smart Money" | "Whale";
-export const SIGNAL_CONCEPTS: Readonly<Record<SignalName, WalletConcept>> = { Dev: "deployer", "Smart Money": "smart-money", Whale: "whale" };
 type Side = "buy" | "sell" | "both";
 
 /**

@@ -10,9 +10,9 @@ import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPop
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
-import { SIGNAL_CONCEPTS, TraderTag, type SignalName } from "./wallet-concepts.tsx";
+import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
-import { describeTag } from "./wallet-tags.ts";
+import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;

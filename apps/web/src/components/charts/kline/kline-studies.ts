@@ -24,7 +24,7 @@ function plainText(chart: Chart) {
 function chipText(chart: Chart) {
   const styles = chart.getStyles();
   return { ...plainText(chart), weight: 600, color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color,
-    paddingLeft: KEY_CHIP_PAD, paddingRight: KEY_CHIP_PAD, paddingTop: 2, paddingBottom: 2, borderRadius: 2 };
+    paddingLeft: KEY_CHIP_PAD, paddingRight: KEY_CHIP_PAD, paddingTop: 2, paddingBottom: 2, borderRadius: 0 };
 }
 
 /** Where a key level's chips go, counting the other levels pinned at each edge. */
@@ -164,7 +164,7 @@ export function registerStudies() {
       const styles = chart.getStyles();
       const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
       if (at === null) return [];
-      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 2 }, ignoreEvent: true }];
+      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
     },
   });
 }
