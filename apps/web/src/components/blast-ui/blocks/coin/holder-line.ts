@@ -11,6 +11,8 @@ export type HolderLine =
   | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string | null; tone: "up" | "down" | "flat" }>;
 
 const UNDER_A_CENT = "<$0.01";
+/** The entry and P&L of a position whose cost is $0.00. */
+export const NO_FIGURE = "—";
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
@@ -30,7 +32,7 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const cost = exact ?? basis;
   if (!basis || !cost) return { value: readableUsd(exactText(value)), basis: null };
   // Nothing paid, or under half a cent in a read without the exact cost: as on the profile, no gain to measure.
-  if (!cost.n) return { value: readableUsd(exactText(value)), basis: UNDER_A_CENT, entry: "—", pnl: "—", percent: null, tone: "flat" };
+  if (!cost.n) return { value: readableUsd(exactText(value)), basis: UNDER_A_CENT, entry: NO_FIGURE, pnl: NO_FIGURE, percent: null, tone: "flat" };
   const entry = divideExact(multiplyExact(cost, supply), balance);
   if (!entry) return null;
   return openPosition(value, basis, exact && gainOver(value, exact), entry);

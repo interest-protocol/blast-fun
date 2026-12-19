@@ -13,7 +13,7 @@ import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { formatHolding, holderLine, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import { formatHolding, holderLine, NO_FIGURE, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
@@ -70,6 +70,9 @@ function PositionSummary({ line, balance, pending, unknownCost }: Readonly<{ lin
   if (pending) return <CoinPosition line={line} balance={balance} label="Your position" pending><PendingLine /></CoinPosition>;
   if (line.basis === null) return <CoinPosition line={line} balance={balance} label="Your position" unknownCost={unknownCost}>
     <span className={styles.holderLine} data-holder-line="">You hold {line.value} · {unknownCost ?? "Cost unavailable"}</span>
+  </CoinPosition>;
+  if (line.entry === NO_FIGURE) return <CoinPosition line={line} balance={balance} label="Your position">
+    <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost {line.basis}</span>
   </CoinPosition>;
   return <CoinPosition line={line} balance={balance} label="Your position"><span className={styles.holderLine} data-holder-line="">
     <span className={styles.positionLabel}>Your position </span>

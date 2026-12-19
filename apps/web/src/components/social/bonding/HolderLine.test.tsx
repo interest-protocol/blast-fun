@@ -324,6 +324,14 @@ test("the line is the account's position: every wallet's tokens, and a transfer'
   await waitFor(() => partial.container.textContent === "You hold $10 · Cost unavailable", "no entry from a partial basis", 5_000);
 });
 
+test("a known cost of $0.00 is said as under a cent, with no dashes for an entry or gain", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("0.00");
+  const { container } = await mount(true, 10n);
+  await waitFor(() => container.textContent === "You hold $10 · Cost <$0.01", "the cost, known to be under a cent", 5_000);
+});
+
 test("the card's balance names how many wallets hold the coin when more than one does", () => {
   const units = { symbol: "JOEY", memeDecimals: 0 };
   assert.equal(formatHolding(6_030_000n, units, 1), "6.03M JOEY");
