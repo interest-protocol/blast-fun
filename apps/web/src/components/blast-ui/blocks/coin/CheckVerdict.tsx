@@ -18,6 +18,11 @@ export type CheckVerdictView = Readonly<{ state: RiskState; checks: readonly Coi
 /** The linked-wallets read: the Bundle row's answer and the map it opens. */
 export type CheckVerdictLinked = Readonly<{ read: LinksRead; units: LinkedUnits; open: boolean; onOpenChange: (open: boolean) => void }>;
 
+/** A check's own level in words, for a screen reader: the eye has the figure's colour. */
+const levelSaid = ({ state }: CoinRiskFact) => (state ? `, ${RISK_WORD[state].toLowerCase()}` : "");
+/** One check as it is spoken: "Bundle Yes, 5.7%, medium". */
+const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" · ", ", ")}${levelSaid(fact)}`;
+
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
  * (`.verdict`). A tap, hover or focus lists each check with its figure in that check's colour; Bundle
@@ -37,7 +42,7 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
   const word = RISK_WORD[verdict.state];
   const bundle = linked ? bundleFact(linked.read) : null;
   const facts = bundle ? [...verdict.checks, bundle] : verdict.checks;
-  const said = `${[`Risk ${word.toLowerCase()}`, ...facts.map(({ label, value }) => `${label} ${value.replace(" · ", ", ")}`)].join(". ")}.`;
+  const said = `${[`Risk ${word.toLowerCase()}`, ...facts.map(factSaid)].join(". ")}.`;
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
@@ -52,10 +57,10 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
           {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"}>
             <dt title={fact.note}>{fact.label}</dt>
             <dd>{fact === bundle
-              ? <BoardAction surface="plain" className={styles.riskMap} onClick={openMap} aria-label={`${fact.label} ${fact.value}. Open the map`}>
+              ? <BoardAction surface="plain" className={styles.riskMap} onClick={openMap} aria-label={`${factSaid(fact)}. Open the map`}>
                 {fact.value}<ChevronIcon aria-hidden="true" />
               </BoardAction>
-              : fact.value}</dd>
+              : <>{fact.value}<span className="sr-only">{levelSaid(fact)}</span></>}</dd>
           </div>)}
         </dl>
       </KitPopoverNote>

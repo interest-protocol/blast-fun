@@ -44,14 +44,30 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
 }
 
 /**
+ * The shares no read answers, from the coin's newest frame whatever its age. `statsAfterRead` withholds
+ * a frame once a read catches up with it, which is right for a share the read also has; these would
+ * vanish with nothing to take their place, and could lower the risk level with them. A trade or a
+ * holder change sends the next frame, so the last one stands until then.
+ */
+function frameOnlyShares(latest: LiveCoinStats | null): TraderHealth {
+  const { sniperBps = null, insiderBps = null, bundledBps = null } = latest?.health ?? {};
+  return {
+    ...(sniperBps !== null && { sniperBps }),
+    ...(insiderBps !== null && { insiderBps }),
+    ...(bundledBps !== null && { bundledBps }),
+  };
+}
+
+/**
  * What the Checks card is drawn from, whichever coin page holds it: Home's row for the coin (its
  * `trader_stats` and `top_holders`), the coin's live frame once it is newer than that row
- * (`statsAfterRead`), and the pool's liquidity in dollars. A bonding coin and a graduated sale read
+ * (`statsAfterRead`), its newest frame whatever its age (`frameOnlyShares`), and the pool's liquidity in dollars. A bonding coin and a graduated sale read
  * these differently, so each page builds its own source; the card is the same.
  */
 export type CheckSource = Readonly<{
   coin: HomeCoin;
   streamed: LiveCoinStats | null;
+  latest: LiveCoinStats | null;
   liquidityUsd: string | null;
 }>;
 
@@ -87,8 +103,8 @@ function noLargest(listed: number, counted: number): string {
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
-export function checkStatsOf({ coin, streamed, liquidityUsd }: CheckSource): CheckStats {
-  const read = frameHealth(streamed, traderHealthOf(undefined, "24h", undefined, false, coin));
+export function checkStatsOf({ coin, streamed, latest, liquidityUsd }: CheckSource): CheckStats {
+  const read = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;

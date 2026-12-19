@@ -101,10 +101,8 @@
 .riskHead[data-state="watch"] > :last-child, .riskRows > [data-state="watch"] dd { color: var(--warn); }
 .riskHead[data-state="risk"] > :last-child, .riskRows > [data-state="risk"] dd { color: var(--down); }
 /* Bundle opens the map from anywhere on its line, at a 44px touch height. */
-.riskMap { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.riskMap { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 0; padding: 0; border: 0; border-radius: var(--rd-xs); background: none; color: inherit; font: inherit; cursor: pointer; }
 .riskMap::after { content: ""; position: absolute; inset: -.75rem -.25rem; border-radius: var(--rd-s); }
-.riskMap:focus-visible { outline: none; }
-.riskMap:focus-visible::after { inset: -.25rem; outline: .125rem solid var(--focus-color); }
 .riskMap > svg { inline-size: .75rem; block-size: .75rem; color: var(--muted); }
 @media (hover: hover) { .riskMap:hover { text-decoration: underline; text-underline-offset: .125rem; } }
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */

@@ -1305,7 +1305,7 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    * two cannot be made to differ by a later change to either.
    */
   const { coin, stats, isLoading } = useHomeCoin(view.identity.coinType, live.stats);
-  return { source: coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1350,7 +1350,7 @@ function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinSt
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, liquidityUsd: liquidity }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, liquidityUsd: liquidity }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }

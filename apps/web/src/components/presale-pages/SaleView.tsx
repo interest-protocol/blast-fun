@@ -1486,8 +1486,8 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
  * verdict beside Buy and polls while its row is in view.
  */
 function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
-  const { coin, market, stats, query } = useSaleMarketReads(sale);
-  return { source: coin ? { coin, streamed: stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
+  const { coin, market, live, stats, query } = useSaleMarketReads(sale);
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
