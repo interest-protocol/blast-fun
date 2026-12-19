@@ -100,11 +100,17 @@ export function unlinkedLine(links: CoinLinks): string | null {
   if (links.mediumGroupsOmitted > 0) return null;
   const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
   const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
-  if ((links.clusters.length === 0 && links.mediumGroups.length === 0) || loose.length === 0) return null;
+  if (loose.length === 0 || links.balanceHistory === "none") return null;
   // From the balances, not the floored shares: 197 floors would lose up to 2%.
   const held = loose.reduce((sum, holder) => sum + holder.balance, 0n);
   const share = links.liveSupply > 0n ? (held * 10_000n) / links.liveSupply : 0n;
-  return `${countWords(loose.length, "top holder", "top holders")} with no ties ${loose.length === 1 ? "holds" : "hold"} ${bpsPercent(share)}`;
+  const verb = loose.length === 1 ? "holds" : "hold";
+  // With nothing linked the headline already says so: what the holders hold, and the largest of them.
+  if (links.clusters.length === 0 && links.mediumGroups.length === 0) {
+    const largest = loose.reduce((top, holder) => (holder.balance > top.balance ? holder : top));
+    return `${countWords(loose.length, "top holder", "top holders")} ${verb} ${bpsPercent(share)}${loose.length > 1 ? `, the largest ${bpsPercent(largest.shareBps)}` : ""}`;
+  }
+  return `${countWords(loose.length, "top holder", "top holders")} with no ties ${verb} ${bpsPercent(share)}`;
 }
 
 /** The engine is still reading the mapped holders' wallet history: links found so far are not the whole picture. */

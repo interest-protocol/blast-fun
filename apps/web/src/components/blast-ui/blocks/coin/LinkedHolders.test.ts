@@ -54,11 +54,16 @@ test("Bundle is Yes from the first band up; a smaller group is No, with its shar
   assert.equal(linkedDetail(links([cluster(0, 1n)])), "largest group <0.1%", "a group found is never 0%");
 });
 
-test("the not-linked line sums balances, not floored shares, and is silent with no group", () => {
+test("the not-linked line sums balances, not floored shares, and with no group names the largest holder", () => {
   // 199 loose holders of 1 atom each floor to 0 bps apiece; together they are 19 bps of supply.
   const one = links([cluster(0, 40_000n)]);
   assert.equal(unlinkedLine({ ...one, liveSupply: 100_000n, holders: one.holders.slice(0, 199) }), "199 top holders with no ties hold 0.19%");
-  assert.equal(unlinkedLine(links([])), null);
+  // With nothing linked: what the top holders hold together, and the largest one (X69: 46 holders, 12.2%, largest 1.42%).
+  const none = links([]);
+  const holders = none.holders.map((holder, index) => index === 3 ? { ...holder, balance: 14_200n, shareBps: 142n } : { ...holder, balance: 500n, shareBps: 5n });
+  assert.equal(unlinkedLine({ ...none, holders: holders.slice(0, 46) }), "46 top holders hold 3.67%, the largest 1.42%");
+  assert.equal(unlinkedLine({ ...none, holders: holders.slice(3, 4) }), "1 top holder holds 1.42%");
+  assert.equal(unlinkedLine({ ...none, holders: [] }), null);
 });
 
 test("weaker ties: never in the headline, sorted by share, keyed by what ties them, never summed", () => {

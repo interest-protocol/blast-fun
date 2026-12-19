@@ -782,3 +782,20 @@
   line-height: 1.25rem;
   color: var(--muted);
 }
+
+/* With nothing linked, a holder row: its rank, who, and any badge, on one line that truncates the name. */
+.holderName {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+
+.holderName .rowName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.holderName .rowName:not([data-name]) { font-variant-numeric: tabular-nums; }
