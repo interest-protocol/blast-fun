@@ -19,7 +19,7 @@ export type CreatorStep = Readonly<{ title: string; tone: CreatorStepTone; say: 
 export function creatorNextStep(detail: SocialPresaleDetail, now: number): CreatorStep | null {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
-  const venue = <DexIdentity iconOnly venue={sale.venue} />;
+  const venue = <DexIdentity venue={sale.venue} />;
   if (sale.phase === "pending") {
     const opens = opensAt(sale.start_ms);
     return { title: "Opens soon", tone: "upcoming", say: opens === null ? "Share it so backers are ready when it opens." : <>Opens <DateStamp at={opens} label="presale opening time" />. Share it so backers are ready.</>, share: true };

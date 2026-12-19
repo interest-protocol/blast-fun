@@ -15,7 +15,8 @@ export function PresaleCover({ cover, presaleId, className, eager = false }: Rea
 }>) {
   const [failed, setFailed] = useState<string | null>(null);
   const shown = cover && /^(https:|data:image\/)/.test(cover.url) && failed !== cover.url;
-  return <span aria-hidden="true" className={clsx(styles.cover, className)} data-cover-palette={coverPalette(presaleId)}>
+  // `data-cover-empty`: no picture to show, only the palette, so a page can give it less room.
+  return <span aria-hidden="true" className={clsx(styles.cover, className)} data-cover-palette={coverPalette(presaleId)} data-cover-empty={shown ? undefined : ""}>
     {shown ? (
       // eslint-disable-next-line @next/next/no-img-element -- creator uploads can use any public asset host
       <img alt="" decoding="async" fetchPriority={eager ? "high" : undefined} height={cover.height} loading={eager ? "eager" : "lazy"} onError={() => setFailed(cover.url)} ref={(image) => {

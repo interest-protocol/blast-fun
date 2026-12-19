@@ -336,7 +336,7 @@ function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) 
         <span className={cx("status funded")}>{bpsMultiple(sale.fill_bps)}</span>
       </div>
       <p className={cx("plain flush")}>
-        Claims open when trading starts on <DexIdentity iconOnly venue={sale.venue} />. Everyone gets {Math.round(fill * 100)}% of their amount in tokens and the rest back.
+        Claims open when trading starts on <DexIdentity venue={sale.venue} />. Everyone gets {Math.round(fill * 100)}% of their amount in tokens and the rest back.
       </p>
       {mine ? (
         <dl className={cx("terms")}>
