@@ -257,3 +257,7 @@ or quote changes. Local fixtures can prove result equality and removed
 work; they cannot establish hosted tail latency or capacity. Retain the existing
 physical gate failure and outstanding release evidence independently of any
 architecture score.
+
+To see how much database memory the heaviest reads need, run the
+[database memory scripts](../../scripts/database-memory/README.md) on a
+throwaway local database.
