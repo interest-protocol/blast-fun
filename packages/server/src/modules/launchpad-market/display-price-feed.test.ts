@@ -15,7 +15,7 @@ const longCoin = (index: number) => `0x${index.toString(16).padStart(64, "0")}::
 /** A price with every field at its limit, including the two blast-infra is about to add. */
 const longest = (index: number) => ({
   coin_type: longCoin(index), usd_price: "9".repeat(128), as_of_ms: now,
-  fresh_until_ms: now, quote_coin_type: longCoin(index),
+  quote_as_of_ms: now, fresh_until_ms: now, quote_coin_type: longCoin(index),
 });
 /** Canonical, as blast-infra writes every coin type. */
 const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
