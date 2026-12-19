@@ -26,10 +26,11 @@
 @media (hover: hover) and (pointer: fine) {
   .metric:not([aria-pressed="true"]):hover { background: var(--row-hover); }
 }
-.metric { transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.metric { transition: background-color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.label { transition: color var(--t2) var(--ease-std); }
 .metric:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
-  .metric { transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
+  .metric { transition: background-color var(--t2) var(--ease-std); }
   .metric:active { transform: none; }
 }
 /* More contrast: the selected cell also takes the hairline, which that mode firms up. */
