@@ -23,7 +23,7 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { checkLabel, checkNote, judgedChecks, soldText, type CheckStats } from "./coin-risk.ts";
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -418,12 +418,9 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
     <dl className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
-        {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
-            in a hover title and a hidden span, so the row read as an empty cell to anyone on a
-            phone, where there is no hover at all. A reason short and certain enough to be the
-            answer ("No dev wallet") is written instead. */}
-        <dd title={stat.none && !stat.note ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? stat.note ?? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
-        {key === "top10" && !stat.none && <dd className={styles.supplyCell}>
+        {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
+        <dd>{stat.sold ? soldText(stat) : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+        {key === "top10" && <dd className={styles.supplyCell}>
           <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}

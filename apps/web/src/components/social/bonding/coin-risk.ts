@@ -29,7 +29,16 @@ type CheckKey = (typeof CHECK_KEYS)[number];
  * Home's stats plus what only the coin page draws: the largest single holder's share, a check of its own, and the Top
  * 25 share, which sits under Top 10 and never moves the verdict: the board has no band for it.
  */
-export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat; top25?: CoinStat }>;
+export type CheckStats = CoinStats & Readonly<{
+  largest?: CoinStat;
+  top25?: CoinStat;
+  /**
+   * Top 10 or Dev has not been read yet (the coin's row came without its trader stats, as a refresh
+   * past the server's holder-health budget does). Either could be the High, so no level but High
+   * shows over the rest: a card that said Low on Largest alone turned High a moment later.
+   */
+  unread?: true;
+}>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
 export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };
@@ -64,6 +73,8 @@ export type CoinChecks = Readonly<{
   rows: readonly CheckRow[];
   /** The worst state among the checks with a figure; absent when none has one. */
   worst?: RiskState;
+  /** A check that decides the level is still unread (`CheckStats.unread`). */
+  unread?: true;
 }>;
 
 /**
@@ -72,15 +83,16 @@ export type CoinChecks = Readonly<{
  * has looked at is a lie told confidently.
  */
 export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | null {
+  // A check with no figure is not shown: no dash, no "No dev wallet", no "No holder data yet".
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
-    return stat ? [{ key, stat, state: bandOf(key, stat) }] : [];
+    return stat && !stat.none ? [{ key, stat, state: bandOf(key, stat) }] : [];
   });
   if (rows.length === 0) return null;
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle];
   const worst = (["risk", "watch", "ok"] as const).find((state) => states.includes(state));
-  return { rows, worst };
+  return { rows, worst, ...(stats.unread && { unread: true as const }) };
 }
 
 /** Bundle's band, or where its read stands (`linkedCheckState`). */
@@ -94,7 +106,7 @@ export type LinkedVerdictInput = RiskState | "loading" | "failed" | "none" | und
  */
 export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const worst = checks?.worst;
-  if (!worst || linked === "loading" || (linked === "failed" && worst !== "risk")) return null;
+  if (!worst || linked === "loading" || ((linked === "failed" || checks?.unread) && worst !== "risk")) return null;
   return worst;
 }
 
@@ -115,9 +127,14 @@ export function judgedChecks(stats: CheckStats, linked: LinkedVerdictInput) {
   return { checks, level: shownVerdict(checks, linked) };
 }
 
-/** A check's value as the card writes it: "Sold" for a dev who sold, nothing for an unmeasured one. */
+/** A sold dev's value: what it still holds beside "sold" ("34% · sold"), or "Sold" once it holds nothing. */
+export function soldText(stat: CoinStat): string {
+  return stat.held ? `${stat.held} · sold` : "Sold";
+}
+
+/** A check's value as the card writes it: what a dev who sold still holds, nothing for an unmeasured one. */
 function checkValue(stat: CoinStat): string | null {
-  if (stat.sold) return "Sold";
+  if (stat.sold) return soldText(stat);
   return stat.none ? null : stat.text;
 }
 

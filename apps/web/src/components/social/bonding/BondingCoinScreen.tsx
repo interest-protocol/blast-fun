@@ -1023,12 +1023,19 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
  * once they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
 function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
+  const poll = marketPoll(useLiveListening());
   const { data, isLoading, isError, isPlaceholderData, isStale } = useQuery({
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
     ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row"),
-    refetchInterval: marketPoll(useLiveListening()),
+    // A read that missed the server's holder-health budget comes without trader stats, and the Checks
+    // card has no level until they land: ask again at the unlistened pace, not the listening minute.
+    // Three tries at most, so a server short of budget is not asked four times as often for long.
+    refetchInterval: (query) => {
+      const statsMissing = query.state.data?.coins.some((coin) => coin.tradable && coin.trader_stats === undefined) === true;
+      return statsMissing && query.state.dataUpdateCount <= 3 ? pollInterval(15_000, query) : poll(query);
+    },
   }, useAppQueryClient());
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;

@@ -50,6 +50,8 @@ export type CoinStat = Readonly<{
   tone?: "up" | "down";
   /** The dev wallet has sold: the item reads "Dev sold" in red, without a share. */
   sold?: true;
+  /** With `sold`: what the dev still holds ("34%"), which the coin page's Checks write beside "sold". */
+  held?: string;
   /** A held holder share from before the live feed stopped: the item says "old" beside it. */
   old?: true;
   /**

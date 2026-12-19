@@ -96,20 +96,37 @@ test("the largest holder sits after Top 10 and counts toward the verdict on the 
   assert.equal(verdict(panel(CLEAN, largest(1_500))), "High risk");
 });
 
-// A sale's coin has no launcher. That is a fact about the coin, so the row says it in words, and a
-// fact is not a band: the verdict is drawn from the checks that measured something.
-test("a coin with no dev wallet says so in the Dev row and is judged on the rest", () => {
+// A check nobody could answer is not shown (Jose's risk rules): no "No dev wallet", no dash. The
+// level comes from the checks that measured something.
+test("a coin with no dev wallet draws no Dev row and is judged on the rest", () => {
   const doc = panel({ top10Bps: 100, noDev: true });
-  assert.equal(row(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
-  assert.equal(doc.querySelector('[data-check="dev"]')?.getAttribute("data-state"), "none");
+  assert.equal(row(doc, "Dev"), undefined);
   assert.equal(verdict(doc), "Low risk");
 });
 
-test("a check with no holder data draws a dash and its reason, and adds no band", () => {
+test("a check with no holder data draws no row and adds no band", () => {
   const doc = panel({ top10Missing: true, devBps: 10, devSold: false }, { text: "", value: 0, none: true, say: "No holder data for this coin yet" });
-  assert.equal(row(doc, "Top 10"), "Top 10\u2014No Top 10 share for this coin yet");
-  assert.equal(row(doc, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
+  assert.equal(row(doc, "Top 10"), undefined);
+  assert.equal(row(doc, "Largest holder"), undefined);
   assert.equal(verdict(doc), "Low risk");
+});
+
+// HEAR, 2026-12-19: the launcher bought 79.8%, sold 45% and still held 34.8%, and the row said only
+// "Sold". What the dev still holds stays beside it; the level is High either way.
+test("a dev who sold keeps its held share beside sold, and reads Sold once it holds nothing", () => {
+  const kept = panel({ top10Bps: 100, devBps: 3_478, devSold: true });
+  assert.equal(row(kept, "Dev"), "Dev34% · soldThe dev has sold and still holds 34%");
+  assert.equal(verdict(kept), "High risk");
+  assert.equal(row(panel({ top10Bps: 100, devBps: 0, devSold: true }), "Dev"), "DevSoldThe dev has sold");
+});
+
+// BCAT, 2026-12-19: a row that came without its trader stats drew "Low risk" on Largest alone, then
+// High once the dev's sale arrived. Until Top 10 and Dev are read only High may show.
+test("no level short of High while Top 10 or Dev is unread", () => {
+  const stats: CheckStats = { largest: largest(300), unread: true };
+  assert.equal(shownVerdict(coinChecks(stats), undefined), null);
+  assert.equal(shownVerdict(coinChecks({ ...stats, largest: largest(1_600) }), undefined), "risk");
+  assert.equal(shownVerdict(coinChecks({ largest: largest(300) }), undefined), "ok");
 });
 
 // The chip beside Buy and the card's badge are one decision (`shownVerdict`), so they never differ.

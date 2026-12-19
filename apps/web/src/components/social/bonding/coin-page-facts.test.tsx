@@ -259,16 +259,16 @@ test("the bands and their words, on the edges", () => {
   assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "High risk");
   // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
   assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "High risk");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "Dev0.1% · soldThe dev has sold and still holds 0.1%");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
 });
 
-// A check with no figure draws a dash, or its answer when the reason is the answer. On a sale's coin
-// the dev row has no wallet to measure, and the reason used to live only in a hover title, which a
-// phone never shows; "No dev wallet" is now written in the row.
-test("a check with no figure shows a dash or its short answer, not an empty cell", () => {
+// A check with no figure is not shown (Jose's risk rules): a sale's coin has no launcher to measure,
+// and a coin with no holder rows has no largest holder. Neither draws a row; the level stands on the rest.
+test("a check with no figure draws no row, and the level stands on the rest", () => {
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(checkRow(doc, "Dev"), undefined);
   assert.equal(verdictOf(doc), "Low risk");
   const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(empty, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
+  assert.equal(checkRow(empty, "Largest holder"), undefined);
 });

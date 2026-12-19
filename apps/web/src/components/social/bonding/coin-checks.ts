@@ -98,6 +98,14 @@ function noLargest(listed: number, counted: number): string {
   return listed > 0 && counted === 0 ? "Only service wallets among the largest holders" : "No holder data for this coin yet";
 }
 
+/** Top 10 or Dev has neither a figure nor a reason for none: the row came without its trader stats. */
+function unread(health: TraderHealth): boolean {
+  if (health.inSale) return false;
+  const top10 = health.top10Bps != null || health.top10Missing || health.top10OutsideCoverage;
+  const dev = health.devBps != null || health.devSold != null || health.noDev;
+  return !top10 || !dev;
+}
+
 /**
  * The card's figures through Home's own builders, so a share reads the same here as on the board:
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
@@ -111,5 +119,10 @@ export function checkStatsOf({ coin, streamed, latest, liquidityUsd }: CheckSour
   const usd = Number(liquidityUsd);
   const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true), top25: top25Stat(health) };
+  return {
+    ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }),
+    largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true),
+    top25: top25Stat(health),
+    ...(unread(health) && { unread: true as const }),
+  };
 }
