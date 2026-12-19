@@ -54,7 +54,8 @@ release PR.
    - Wallet page: the redirect read needs only the account's handle, not the whole page, and the
      redirect has no page test.
    - Loading placeholders have low contrast on dark cards.
-   - Snipers, insiders and bundlers in Checks (see item 3).
+   - Checks shows Snipers (#1130, #1133). Insiders and bundlers are left out of the panel on purpose;
+     add them only with a new board.
 
 **Not checked**
 
