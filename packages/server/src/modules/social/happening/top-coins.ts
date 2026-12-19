@@ -1,5 +1,6 @@
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { optionalSource } from "../optional-source.ts";
+import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -33,10 +34,12 @@ export const TOP_COINS_SQL = `SELECT market.* FROM (WITH shown_coins AS MATERIAL
   GROUP BY c.coin_key
 ), holders AS (
   SELECT c.coin_key, count(DISTINCT o.account_id)::int AS total
-  FROM chain_read_v1.coin_balances b
-  JOIN counted_coins c ON c.coin_type = b.coin_type
-  JOIN social_wallet_owners o ON o.address = b.owner
-  WHERE b.balance > 0
+  FROM counted_coins c
+  -- Keep LATERAL and OFFSET 0: each coin's balances are read by its key, so the time does not depend on how many other coins' balances infra stores.
+  -- Keep LEFT JOIN: an inner join lets Postgres read a coin's balances again for every linked wallet. The count skips wallets nobody linked.
+  CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
+  LEFT JOIN social_wallet_owners o ON o.address = cb.owner
+  WHERE cb.balance > 0
   GROUP BY c.coin_key
 )
 SELECT c.*,
@@ -62,8 +65,10 @@ export function rankTopCoins(coins: readonly HappeningCoin[]): TopCoins {
   };
 }
 
-export function readTopCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number): Promise<TopCoins | null> {
-  return optionalSource("top_coins", () => readRankedCoins(db, clockMs, nowMs, marketCheckpoint), null);
+/** Top coins as of `clockMs`, or the answer `held` still keeps; null when the read fails, which is never kept. */
+export function readTopCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number, held?: ReadCache<TopCoins>): Promise<TopCoins | null> {
+  const read = () => readRankedCoins(db, clockMs, nowMs, marketCheckpoint);
+  return optionalSource("top_coins", () => held ? held.read("top_coins", read) : read(), null);
 }
 
 async function readRankedCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number): Promise<TopCoins> {

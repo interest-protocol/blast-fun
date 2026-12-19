@@ -15,10 +15,12 @@ import {
   type HappeningTapeEvent,
   type HappeningTapeKind,
   type SocialHappeningResponse,
+  type TopCoins,
 } from "@blast/core/modules/social/contracts/happening.ts";
 import type { FeedItemActor, FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
+import { createReadCache, type ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { toUsd } from "@blast/core/modules/social/items/decimal.ts";
@@ -335,8 +337,8 @@ async function readPresentAsOf(db: ReadableDatabase): Promise<NonNullable<Awaite
   return asOf;
 }
 
-/** The whole `GET /api/social/happening` body. */
-export async function readHappening(db: ReadableDatabase, request: HappeningRequest): Promise<SocialHappeningResponse> {
+/** The whole `GET /api/social/happening` body. `heldTopCoins` keeps Top coins between reads; without it they are read every time. */
+export async function readHappening(db: ReadableDatabase, request: HappeningRequest, heldTopCoins?: ReadCache<TopCoins>): Promise<SocialHappeningResponse> {
   const { config, nowMs, recentPresales } = request;
   const step = readSteps("happening");
   const [bounds, asOf] = await settledAll([step("bounds", () => readBounds(db)), step("as_of", () => readPresentAsOf(db))]);
@@ -400,7 +402,7 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
     settledAll([
       step("last_hour", () => db.read<{ wallets: number; usd: string; unpriced: number }>(LAST_HOUR_SQL, [clockMs, bounds.presaleCheckpoint])),
       step("tape", () => db.read<TapeRow>(TAPE_SQL, [clockMs, kinds, bounds.presaleCheckpoint, bounds.marketCheckpoint, HAPPENING_TAPE_MAX])),
-      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint)),
+      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint, heldTopCoins)),
       recentPresales === "2" ? step("active_curves", () => readActiveCurves(db, nowMs, Math.min(nowMs, bounds.marketMs), bounds.marketCheckpoint, kinds)) : null,
     ]),
     step("presales", presales),
@@ -417,19 +419,24 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
   };
 }
 
+/** How long a process reuses its Top coins, its costliest read, counted from the read's start. */
+const TOP_COINS_TTL_MS = 10_000;
+
 /**
  * Share overlapping public reads within one route's service-owned source context.
  * A producer owns its database and clock until all work settles; no completed
- * answer is retained, and each caller receives an independent response object.
+ * answer is retained but Top coins, for `TOP_COINS_TTL_MS`, and each caller
+ * receives an independent response object.
  */
 export function createHappeningReader(database: () => ReadableDatabase, now = Date.now) {
   const share = createPublicPresaleReader(Date.now, "happening");
+  const heldTopCoins = createReadCache<TopCoins>(TOP_COINS_TTL_MS, 1);
   return async (request: Omit<HappeningRequest, "nowMs">): Promise<SocialHappeningResponse> => {
     const config = { ...request.config };
     const hiddenKinds = [...new Set(request.hiddenKinds)].sort();
     const { recentPresales } = request;
     const key = JSON.stringify([config.fastest_window_ms, hiddenKinds, recentPresales]);
-    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, nowMs: now() }), 0);
+    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, nowMs: now() }, heldTopCoins), 0);
     return structuredClone(response);
   };
 }
