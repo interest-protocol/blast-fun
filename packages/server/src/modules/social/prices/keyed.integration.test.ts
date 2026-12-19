@@ -87,4 +87,14 @@ test("the display prices hold one row per coin type, so a keyed LIMIT 1 drops no
     `SELECT count(*)::int AS n, count(DISTINCT coin_type)::int AS unique_types FROM ${displayPricesIn("$1::text[]")} dp`,
     [[CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, "coin-1"]]);
   assert.deepEqual(counts, { n: 3, unique_types: 3 });
+
+  const priced = async () => (await client.query(
+    `SELECT dp.coin_type, dp.usd_price::text AS usd, dp.source FROM ${displayPricesIn("$1::text[]")} dp ORDER BY dp.usd_price, dp.source`,
+    [[CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, "coin-1"]])).rows;
+  const coin = { coin_type: "coin-1", usd: "2", source: "pool" };
+  const sui = { coin_type: CREATE_SUI_QUOTE_TYPE, usd: "3.5", source: "pyth" };
+  assert.deepEqual(await priced(), [coin, sui, { coin_type: CREATE_TEST_SUI_QUOTE_TYPE, usd: "3.5", source: "test_sui_proxy" }], "test SUI takes SUI's price, never its own row's");
+
+  await client.query("UPDATE blast_infra_fixture.prices SET as_of_ms = as_of_ms - 600000");
+  assert.deepEqual(await priced(), [coin, sui], "an old price still shows for every coin but test SUI");
 });

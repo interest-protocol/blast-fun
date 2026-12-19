@@ -26,6 +26,8 @@ test("every display price read is keyed and fenced to one row", () => {
   assert.match(probe, /^LATERAL \(/);
   assert.match(probe, /WHERE display_price\.coin_type = CASE WHEN p\.sale_token = '[^']+' THEN '[^']+' ELSE p\.sale_token END\s/);
   assert.match(probe, / AND \(p\.lifecycle = 'migrated'\) LIMIT 1\)$/);
+  // Only test SUI needs a fresh price here: every other coin keeps its last one, however old.
+  assert.match(probe, / AND \(p\.sale_token <> '[^']+' OR \(display_price\.usd_price > 0\s+AND display_price\.as_of_ms BETWEEN /);
 });
 
 test("a display price names the price view once: each mention takes about 15 MB to plan", () => {
