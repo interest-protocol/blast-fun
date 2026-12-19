@@ -43,6 +43,9 @@ test("a small position's percent comes from the cost before its rounding to cent
   // Until the read carries that cost: no percent, rather than a wrong one.
   const cents = holderLine({ ...small, basis_usd_exact: undefined }, SUPPLY, "17.517");
   assert.deepEqual([cents?.pnl, cents?.percent, cents?.tone], ["+$0.01", null, "up"]);
+  // A move inside the cents' rounding proves no direction either: flat, and still no percent.
+  const still = holderLine({ ...small, basis_usd_exact: undefined }, SUPPLY, "17.2");
+  assert.deepEqual([still?.pnl, still?.percent, still?.tone], ["$0", null, "flat"]);
   // A cost under half a cent is still a cost.
   const tiny = holderLine({ ...small, basis_usd: "0.00", basis_usd_exact: "0.0012" }, SUPPLY, "0.24");
   assert.deepEqual([tiny?.basis, tiny?.pnl, tiny?.percent], ["<$0.01", "+<$0.01", "+100.0%"]);
