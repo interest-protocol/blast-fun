@@ -546,7 +546,6 @@
   inline-size: .75rem;
   block-size: .75rem;
   color: var(--muted);
-  transform: rotate(-90deg);
 }
 
 @media (prefers-reduced-motion: reduce) {

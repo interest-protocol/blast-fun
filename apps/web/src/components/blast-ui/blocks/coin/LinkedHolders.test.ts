@@ -24,7 +24,7 @@ const links = (clusters: HolderCluster[]): CoinLinks => ({
 test("the verdict leads with the largest group, not the sum of unrelated groups", () => {
   const three = links([cluster(0, 40_000n), cluster(1, 183_400n), cluster(2, 120_000n)]);
   assert.equal(largestCluster(three)?.id, 1);
-  assert.equal(linkedFigure(three), "18.34%");
+  assert.equal(linkedFigure(three), "Yes · 18%");
   assert.equal(linkedDetail(three), "largest of 3 groups");
   assert.equal(linkedHeadline(three), "Possibly one owner holds 18.34% of supply; 3 groups hold 34.34% in all");
   assert.equal(linkedState(three), "risk");
@@ -36,9 +36,10 @@ test("bands: under 5% clean, under 15% watch; three small groups summing past 15
   assert.equal(linkedState(links([cluster(0, 150_000n)])), "risk");
 });
 
-test("no group says what was searched, never that nobody is linked", () => {
+test("no group says No, beside what was searched", () => {
   const none = links([]);
-  assert.equal(linkedFigure(none), "None found");
+  assert.equal(linkedFigure(none), "No");
+  assert.equal(linkedFigure(links([cluster(0, 1n)])), "Yes · <0.1%", "a group found is never 0%");
   assert.equal(linkedDetail(none), "top 200 holders");
   assert.equal(linkedHeadline(none), "No links found among the top 200 holders");
   assert.equal(linkedState(none), "ok");
@@ -95,14 +96,15 @@ test("history: counted while it reads, quiet when fresh, dated when old; no verd
   assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found yet among the top 80 holders");
   assert.equal(linkedHeadline(reading), "No strong links found yet among the top 80 holders");
   assert.equal(linkedDetail(reading), "reading history");
+  assert.equal(linkedFigure(reading), "None yet", "No waits until the history is read");
   assert.equal(historyLine(evidenceFixture()), null, "a five-hour-old crawl says nothing");
   const old = evidenceFixture();
   assert.equal(historyLine({ ...old, history: { ...old.history!, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallet history from 2d ago");
   const none = presaleNoHistoryFixture();
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");
-  assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), undefined);
-  assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "failed", "a coin never checked gets no clean verdict");
+  assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), "none", "an answer with nothing to band, so nobody waits on it");
+  assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "failed", "a coin never checked gets no level");
 });
 
 test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {

@@ -1498,9 +1498,10 @@ function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: st
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
 }
 
-function SaleCheckVerdict({ sale }: Readonly<{ sale: Sale }>) {
+function SaleCheckVerdict({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
   const { source, loading } = useSaleCheckSource(sale);
-  return <CheckVerdict verdict={useCheckVerdict(source, loading, sale.sale_token, null)} />;
+  const { verdict, ...linked } = useCheckVerdict(source, loading, sale.sale_token, null, creator);
+  return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
 }
 
 function TradingSale(props: TradingProps) {
@@ -1534,7 +1535,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} />}
+      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>

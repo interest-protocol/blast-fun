@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import type { CheckVerdictLinked, CheckVerdictView } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 
 import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
-import { dockVerdict, dockVerdictState, judgedChecks, type DockVerdict } from "./coin-risk.ts";
+import { dockVerdict, dockVerdictState, judgedChecks, riskFacts } from "./coin-risk.ts";
 
 /**
  * The Checks card's possibly-linked-wallets read, the ref for its row and its map's open state: the
@@ -20,11 +21,11 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
 }
 
 /**
- * The Checks verdict beside Buy, from the card's figures. On a phone the card sits far below the
+ * The risk level beside Buy and the checks behind it, from the card's figures. On a phone the card sits far below the
  * docked bar, so the bar starts the linked-wallets read itself: once, sharing the card's cache entry,
- * and without polling (the card polls while it is on screen). Until that answer is in it shows only
- * Risky (`dockVerdict`) and otherwise "pending", a skeleton holding the chip's room so Buy and Sell do
- * not move when the word lands. That holds from first paint: the read starts with the coin, not with
+ * and without polling (the card polls while it is on screen, and the map while it is open). Until that answer is in it shows only
+ * High (`dockVerdict`) and otherwise "pending", a skeleton holding the chip's room so Buy and Sell do
+ * not move when the level lands. That holds from first paint: the read starts with the coin, not with
  * the card's figures, so the room is held while either is on its way. Null once there is nothing to
  * say (no figures once the read has answered): only then do Buy and Sell take the row.
  */
@@ -33,9 +34,13 @@ export function useCheckVerdict(
   sourceLoading: boolean,
   coinType: string,
   expected: ExpectedDeployment | null,
-): DockVerdict | "pending" | null {
-  const linked = linkedCheckState(useCoinLinks(coinType, expected, Boolean(coinType), null, false, false));
-  if (!coinType) return null;
-  const verdict = source ? dockVerdict(judgedChecks(checkStatsOf(source), linked).checks, linked) : null;
-  return dockVerdictState(verdict, source ? "ready" : sourceLoading ? "loading" : "missing", linked);
+  dev: string | null,
+): Readonly<{ verdict: CheckVerdictView | "pending" | null }> & Omit<CheckVerdictLinked, "units"> {
+  const [open, onOpenChange] = useState(false);
+  const read = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
+  const linked = linkedCheckState(read);
+  const checks = source ? judgedChecks(checkStatsOf(source), linked).checks : null;
+  const level = dockVerdictState(dockVerdict(checks, linked), source ? "ready" : sourceLoading ? "loading" : "missing", linked);
+  const verdict = level === null || level === "pending" ? level : { state: level, checks: riskFacts(checks) };
+  return { verdict: coinType ? verdict : null, read, open, onOpenChange };
 }

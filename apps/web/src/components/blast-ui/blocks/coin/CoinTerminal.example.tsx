@@ -5,7 +5,7 @@ import { PageHeader } from "../../PageHeader.tsx";
 import { CoinProjectLinks } from "./CoinMetadataRow.tsx";
 import { ExampleSheet } from "./CoinTerminal.example.client.tsx";
 import { ChartCard, CoinTerminal, CoinTradePlacement } from "./CoinTerminal.tsx";
-import { CheckVerdict } from "./CheckVerdict.tsx";
+import { CheckVerdictFrame } from "./CheckVerdict.example.client.tsx";
 import { HeaderFacts } from "./HeaderFacts.tsx";
 import styles from "./bonding-coin.module.css";
 
@@ -66,14 +66,14 @@ const examples: KitExample[] = [
       </div>
       <CoinTradePlacement sheet={ExampleSheet} execution="Trade QSUI" symbol="QSUI" />
     </div> },
-  { id: "coin-terminal-verdict", title: "Docked trade bar with the Checks verdict beside Buy", frame: "both", render: () =>
+  { id: "coin-terminal-verdict", title: "Docked trade bar with the risk level beside Buy", frame: "both", render: () =>
     <div className={styles.layout}>
       <div className={styles.market}>
         <CoinTerminal identity="Nogas" metadata="Graduated sale" price="$51.7K" chart="Market cap"
           overview="24h volume $289" activity="688 holders" foot={null} returns={{}} />
       </div>
       <CoinTradePlacement sheet={ExampleSheet} execution="Trade NOGAS" symbol="NOGAS"
-        verdict={<CheckVerdict verdict={{ state: "watch", word: "Mixed", spoken: "Mixed on top 10, largest holder and possibly linked wallets" }} />} />
+        verdict={<CheckVerdictFrame level="medium" />} />
     </div> },
   { id: "coin-terminal-compact-header", title: "Coin page header: one band, figures beside the name (desktop); stacked when narrow", frame: "both",
     render: () => <CompactHeader coin="bonding" /> },

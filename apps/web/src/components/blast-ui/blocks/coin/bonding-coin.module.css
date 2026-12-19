@@ -77,19 +77,36 @@
 .checkRows dd { margin: 0; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .checkRows > div[data-state="watch"] dd { color: var(--warn); }
 .checkRows > div[data-state="risk"] dd { color: var(--down); }
-/* The verdict beside Buy: the card's badge at the dock's height, the word over the check that made
-   it so, in a fixed column before Buy and Sell so a changing cause never moves them. */
+/* The risk level beside Buy: the card's badge at the dock's height, "Risk" over the level, in a fixed
+   column before Buy and Sell so a changing level never moves them. */
 .dockVerdict {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
   min-block-size: 2.75rem; padding-inline: .5rem; border: 0; line-height: 1rem;
   font-family: inherit; font-size: .8125rem; cursor: pointer;
 }
-.dockCause { font-size: .75rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.dockLabel { font-size: .75rem; font-weight: 500; color: var(--muted); }
 .dockVerdict[data-check-verdict="pending"] { cursor: default; padding-inline: 0; }
 .dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-m); }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 .tradeDock > .dockVerdict { width: 100%; }
+/* What the chip opens: the level, then one line per check with its figure in that check's colour. */
+.riskHead, .riskRows > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.riskHead { font-weight: 650; }
+.riskRows { display: grid; gap: .5rem; margin: .5rem 0 0; }
+.riskRows > div { position: relative; }
+.riskRows dt { color: var(--muted); }
+.riskRows dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.riskHead[data-state="ok"] > :last-child, .riskRows > [data-state="ok"] dd { color: var(--up); }
+.riskHead[data-state="watch"] > :last-child, .riskRows > [data-state="watch"] dd { color: var(--warn); }
+.riskHead[data-state="risk"] > :last-child, .riskRows > [data-state="risk"] dd { color: var(--down); }
+/* Bundle opens the map from anywhere on its line, at a 44px touch height. */
+.riskMap { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.riskMap::after { content: ""; position: absolute; inset: -.75rem -.25rem; border-radius: var(--rd-s); }
+.riskMap:focus-visible { outline: none; }
+.riskMap:focus-visible::after { inset: -.25rem; outline: .125rem solid var(--focus-color); }
+.riskMap > svg { inline-size: .75rem; block-size: .75rem; color: var(--muted); }
+@media (hover: hover) { .riskMap:hover { text-decoration: underline; text-underline-offset: .125rem; } }
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
