@@ -43,29 +43,6 @@ SELECT c.coin_type, c.presale_id, c.name, c.symbol, c.icon_url, c.verified_team,
 FROM priced c) market`;
 assertChainReadThroughViews(TOP_COINS_MARKET_SQL);
 
-/** What both forms of the counts read: the coins to count, the addresses that hold no position, and the publicly named wallets. $2 now. */
-const COUNT_SOURCES_SQL = `${PRICED_COINS_SQL}, counted_coins AS MATERIALIZED (
-  -- Keep the grouping keys narrow even when canonical coin types are long.
-  SELECT coin_type, usd_price, coin_atoms, row_number() OVER () AS coin_key
-  FROM (SELECT coin_type, min(price_usd::numeric) AS usd_price, min(10::numeric ^ sale_decimals) AS coin_atoms
-    FROM priced WHERE presale_id IS NOT NULL GROUP BY coin_type) distinct_coins
-), supply_addresses AS MATERIALIZED (
-  SELECT held.address FROM (
-    SELECT p.presale_id AS address FROM priced p
-    UNION ALL SELECT p.pool_id FROM priced p
-    UNION ALL SELECT launch.pool_id FROM counted_coins c JOIN chain_read_v1.pools launch ON launch.coin_type = c.coin_type AND launch.venue = 'blast_curve'
-  ) held WHERE held.address IS NOT NULL
-), named AS MATERIALIZED (
-  SELECT n.address, n.account_id FROM (${namedWalletsSql()}) n
-  JOIN social_account_identities i ON i.account_id = n.account_id
-  WHERE n.named_from_ms <= $2::bigint AND i.callsign IS NOT NULL
-)`;
-
-/** A group of trades' net dollars, and how many of its sells have neither dollars nor coins. `a` is the activity row, `coin` a `counted_coins` row. */
-const tradeSumsSql = (coin: string) => `coalesce(sum(${tradeUsdSql("a")}) FILTER (WHERE a.kind = 'trade_buy' AND NOT ${tinyTradeSql("a")}), 0)
-      - coalesce(sum(${sellUsdSql("a", coin)}) FILTER (WHERE a.kind = 'trade_sell'), 0) AS net_usd,
-    count(*) FILTER (WHERE a.kind = 'trade_sell' AND ${sellUsdSql("a", coin)} IS NULL) AS unproven_sells`;
-
 /**
  * Every count is of identities anyone can recompute from public data
  * (`identitySql`): the account that publicly names a wallet now, its wallets
@@ -85,13 +62,32 @@ const tradeSumsSql = (coin: string) => `coalesce(sum(${tradeUsdSql("a")}) FILTER
  *   unknown too leaves the net unproven, so its seller is no buyer.
  *
  * A wallet nobody names is one balance row per coin, so one too small is dropped
- * before the rows are grouped. Trades are summed by wallet, then joined to the
- * holders found first, so a buyer is always one of them. Numbered keys keep the
- * groups narrow, and the "C" collation compares identities byte by byte.
+ * before the rows are grouped. Trades are joined to the holders found first, so
+ * a buyer is always one of them. Numbered keys keep the groups narrow, and the
+ * "C" collation compares identities byte by byte.
+ *
+ * Limit: past the database's 8 s statement timeout the read fails. The last
+ * counts then serve until they are `TOP_COIN_COUNTS_MAX_AGE_MS` old, after which
+ * Top coins is unavailable. The next step is counts prepared by blast-infra.
  *
  * SUI has no counts and no row. $1 the chain clock, $2 now, $3 the market checkpoint.
  */
-const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${COUNT_SOURCES_SQL}, holding AS MATERIALIZED (
+const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED_COINS_SQL}, counted_coins AS MATERIALIZED (
+  -- Keep the grouping keys narrow even when canonical coin types are long.
+  SELECT coin_type, usd_price, coin_atoms, row_number() OVER () AS coin_key
+  FROM (SELECT coin_type, min(price_usd::numeric) AS usd_price, min(10::numeric ^ sale_decimals) AS coin_atoms
+    FROM priced WHERE presale_id IS NOT NULL GROUP BY coin_type) distinct_coins
+), supply_addresses AS MATERIALIZED (
+  SELECT held.address FROM (
+    SELECT p.presale_id AS address FROM priced p
+    UNION ALL SELECT p.pool_id FROM priced p
+    UNION ALL SELECT launch.pool_id FROM counted_coins c JOIN chain_read_v1.pools launch ON launch.coin_type = c.coin_type AND launch.venue = 'blast_curve'
+  ) held WHERE held.address IS NOT NULL
+), named AS MATERIALIZED (
+  SELECT n.address, n.account_id FROM (${namedWalletsSql()}) n
+  JOIN social_account_identities i ON i.account_id = n.account_id
+  WHERE n.named_from_ms <= $2::bigint AND i.callsign IS NOT NULL
+), holding AS MATERIALIZED (
   SELECT h.coin_key, h.who, row_number() OVER () AS holder_key
   FROM (SELECT c.coin_key, (${identitySql("n.account_id", "cb.owner")}) COLLATE "C" AS who
     FROM counted_coins c
@@ -101,21 +97,18 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${COUNT_
       AND (n.account_id IS NOT NULL OR cb.balance * c.usd_price >= ${TOP_COIN_MIN_USD} * c.coin_atoms)
     GROUP BY c.coin_key, who
     HAVING sum(cb.balance) * min(c.usd_price) >= ${TOP_COIN_MIN_USD} * min(c.coin_atoms)) h
-), traded AS (
-  SELECT c.coin_key, a.actor,
-    ${tradeSumsSql("c")}
-  FROM chain_read_v1.activity a
-  JOIN counted_coins c ON c.coin_type = a.coin_type
-  WHERE a.kind IN ('trade_buy', 'trade_sell') AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
-    AND a.checkpoint <= $3::bigint AND ${countedWalletSql("a.actor", services)}
-  GROUP BY c.coin_key, a.actor
 ), buying AS MATERIALIZED (
   SELECT h.coin_key
-  FROM traded t
-  LEFT JOIN named n ON n.address = t.actor
-  JOIN holding h ON h.coin_key = t.coin_key AND h.who = (${identitySql("n.account_id", "t.actor")}) COLLATE "C"
+  FROM chain_read_v1.activity a
+  JOIN counted_coins c ON c.coin_type = a.coin_type
+  LEFT JOIN named n ON n.address = a.actor
+  JOIN holding h ON h.coin_key = c.coin_key AND h.who = (${identitySql("n.account_id", "a.actor")}) COLLATE "C"
+  WHERE a.kind IN ('trade_buy', 'trade_sell') AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
+    AND a.checkpoint <= $3::bigint AND ${countedWalletSql("a.actor", services)}
   GROUP BY h.coin_key, h.holder_key
-  HAVING sum(t.net_usd) >= ${TOP_COIN_MIN_USD} AND sum(t.unproven_sells) = 0
+  HAVING coalesce(sum(${tradeUsdSql("a")}) FILTER (WHERE a.kind = 'trade_buy' AND NOT ${tinyTradeSql("a")}), 0)
+      - coalesce(sum(${sellUsdSql("a", "c")}) FILTER (WHERE a.kind = 'trade_sell'), 0) >= ${TOP_COIN_MIN_USD}
+    AND count(*) FILTER (WHERE a.kind = 'trade_sell' AND ${sellUsdSql("a", "c")} IS NULL) = 0
 ), holder_counts AS (
   SELECT h.coin_key, count(*)::int AS total FROM holding h GROUP BY h.coin_key
 ), buyer_counts AS (
@@ -129,45 +122,6 @@ export const TOP_COIN_COUNTS_SQL = topCoinCountsSql(false);
 export const TOP_COIN_COUNTS_SERVICES_SQL = topCoinCountsSql(true);
 assertChainReadThroughViews(TOP_COIN_COUNTS_SQL);
 assertChainReadThroughViews(TOP_COIN_COUNTS_SERVICES_SQL);
-
-/**
- * The same counts read one coin at a time, so each coin's balances and trades
- * are grouped on their own and fit in memory. No response reads this form yet:
- * it is here to be timed against the one above.
- */
-const topCoinCountsByCoinSql = (services: boolean) => `SELECT counted.* FROM (${COUNT_SOURCES_SQL}
-SELECT k.coin_type, coalesce(x.buyers, 0) AS buyers_24h, coalesce(x.holders, 0) AS holders
-FROM counted_coins k
-LEFT JOIN LATERAL (
-  SELECT count(*)::int AS holders,
-    (count(*) FILTER (WHERE t.net_usd >= ${TOP_COIN_MIN_USD} AND t.unproven_sells = 0))::int AS buyers
-  FROM (
-    SELECT (${identitySql("n.account_id", "cb.owner")}) COLLATE "C" AS who
-    FROM chain_read_v1.coin_balances cb
-    LEFT JOIN named n ON n.address = cb.owner
-    WHERE cb.coin_type = k.coin_type AND cb.balance > 0 AND ${countedWalletSql("cb.owner", services)}
-      AND (n.account_id IS NOT NULL OR cb.balance * k.usd_price >= ${TOP_COIN_MIN_USD} * k.coin_atoms)
-    GROUP BY 1
-    HAVING sum(cb.balance) * k.usd_price >= ${TOP_COIN_MIN_USD} * k.coin_atoms
-  ) h
-  LEFT JOIN (
-    SELECT (${identitySql("n.account_id", "w.actor")}) COLLATE "C" AS who, sum(w.net_usd) AS net_usd, sum(w.unproven_sells) AS unproven_sells
-    FROM (
-      SELECT a.actor, ${tradeSumsSql("k")}
-      FROM chain_read_v1.activity a
-      WHERE a.coin_type = k.coin_type AND a.kind IN ('trade_buy', 'trade_sell')
-        AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
-        AND a.checkpoint <= $3::bigint AND ${countedWalletSql("a.actor", services)}
-      GROUP BY a.actor
-    ) w
-    LEFT JOIN named n ON n.address = w.actor
-    GROUP BY 1
-  ) t ON t.who = h.who
-) x ON true) counted`;
-export const TOP_COIN_COUNTS_BY_COIN_SQL = topCoinCountsByCoinSql(false);
-export const TOP_COIN_COUNTS_BY_COIN_SERVICES_SQL = topCoinCountsByCoinSql(true);
-assertChainReadThroughViews(TOP_COIN_COUNTS_BY_COIN_SQL);
-assertChainReadThroughViews(TOP_COIN_COUNTS_BY_COIN_SERVICES_SQL);
 
 /** Trending's score, from the two published counts alone. A coin without counts, as SUI, goes last. */
 function trendingScore({ buyers_24h: buyers, holders }: HappeningCoin): number {

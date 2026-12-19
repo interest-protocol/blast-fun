@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import type { QueryResult, QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
-  TOP_COIN_COUNTS_MAX_AGE_MS, TOP_COIN_COUNTS_RETRY_MS, TOP_COIN_COUNTS_TTL_MS, createTopCoinCounts, type TopCoinCounts, type TopCoinCountsOptions,
+  TOP_COIN_COUNTS_MAX_AGE_MS, TOP_COIN_COUNTS_MISSING_LOG_MS, TOP_COIN_COUNTS_RETRY_MS, TOP_COIN_COUNTS_TTL_MS, createTopCoinCounts, type TopCoinCounts, type TopCoinCountsOptions,
 } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 
@@ -25,6 +25,21 @@ function fixture(options: TopCoinCountsOptions) {
     return next.promise;
   });
   return { clock, reads, read };
+}
+
+/** The metrics recorded during the test, each without its level and time. */
+function recorded(t: TestContext) {
+  const previous = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => {
+    if (previous === undefined) delete process.env.MISSION_CONTROL_METRICS;
+    else process.env.MISSION_CONTROL_METRICS = previous;
+  });
+  const lines: Record<string, unknown>[] = [];
+  t.mock.method(console, "info", (line: string) => {
+    lines.push(JSON.parse(line, (key, value: unknown) => key === "level" || key === "at" ? undefined : value));
+  });
+  return (metric: string) => lines.filter((line) => line.metric === metric);
 }
 
 test("simultaneous requests share one count read, reused until it expires", async () => {
@@ -73,19 +88,13 @@ test("past the budget the last counts stand in until they are ten minutes old", 
 });
 
 test("the budget runs from the read's start, so a request that joins a late read neither waits again nor counts as late", async (t) => {
-  const previous = process.env.MISSION_CONTROL_METRICS;
-  process.env.MISSION_CONTROL_METRICS = "on";
-  t.after(() => {
-    if (previous === undefined) delete process.env.MISSION_CONTROL_METRICS;
-    else process.env.MISSION_CONTROL_METRICS = previous;
-  });
-  const lines = t.mock.method(console, "info", () => {});
+  const lines = recorded(t);
   const { clock, reads, read } = fixture(PATIENT);
   const first = read();
   await tick();
   clock.ms += PATIENT.budgetMs;
   assert.equal(await Promise.race([read(), delay(5_000, "waited", { ref: false })]), null);
-  assert.equal(lines.mock.callCount(), 0);
+  assert.deepEqual(lines("social.source"), []);
   reads[0]!.resolve(counts(1));
   assert.equal((await first)?.get("coin")?.holders, 1);
 });
@@ -127,6 +136,62 @@ test("a read that fails past its budget, or never settles, also waits a minute",
     reads[1]!.resolve(counts(1));
     assert.equal((await next)?.get("coin")?.holders, 1);
   }
+});
+
+test("a read that fails after its budget is recorded as failed, not only as late", async (t) => {
+  const lines = recorded(t);
+  const { clock, reads, read } = fixture(SHORT);
+  assert.equal(await read(), null);
+  assert.deepEqual(lines("social.top_coin_counts"), [], "nothing until the read ends");
+  clock.ms += 8_000;
+  reads[0]!.reject(new Error("query failed", { cause: Object.assign(new Error("canceling statement"), { code: "57014" }) }));
+  await tick();
+  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "failed", error: "57014", durationMs: 8_000 }]);
+  assert.deepEqual(lines("social.source"), [{ metric: "social.source", source: "top_coin_counts", outcome: "late" }]);
+});
+
+test("a read that never settles is recorded once, even if it lands later", async (t) => {
+  const lines = recorded(t);
+  const { reads, read } = fixture({ ...SHORT, stuckMs: 20 });
+  assert.equal(await read(), null);
+  await delay(50);
+  reads[0]!.resolve(counts(1));
+  await tick();
+  assert.deepEqual(lines("social.top_coin_counts").map(({ outcome, error }) => [outcome, error]), [["failed", "never_settled"]]);
+});
+
+test("a slow read that lands is recorded once, with how long it took and how many coins it counted", async (t) => {
+  const lines = recorded(t);
+  const { clock, reads, read } = fixture(SHORT);
+  assert.equal(await read(), null);
+  assert.equal(await read(), null);
+  clock.ms += 3_000;
+  reads[0]!.resolve(counts(1));
+  await tick();
+  assert.equal((await read())?.size, 1);
+  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "ok", durationMs: 3_000, coins: 1 }]);
+});
+
+test("responses without counts are recorded at most once a minute, and say whether any were ever read", async (t) => {
+  const lines = recorded(t);
+  const { clock, reads, read } = fixture(SHORT);
+  const missing = () => lines("social.top_coin_counts.missing").map(({ reason }) => reason);
+  assert.deepEqual(await Promise.all([read(), read(), read()]), [null, null, null]);
+  clock.ms += TOP_COIN_COUNTS_MISSING_LOG_MS - 1;
+  assert.equal(await read(), null);
+  assert.deepEqual(missing(), ["none_yet"]);
+  clock.ms += 1;
+  assert.equal(await read(), null);
+  assert.deepEqual(missing(), ["none_yet", "none_yet"]);
+  reads[0]!.resolve(counts(1));
+  await tick();
+  const readAtMs = clock.ms - TOP_COIN_COUNTS_MISSING_LOG_MS;
+  clock.ms = readAtMs + TOP_COIN_COUNTS_MAX_AGE_MS - 1;
+  assert.equal((await read())?.size, 1);
+  assert.equal(missing().length, 2, "older counts that still serve are not missing");
+  clock.ms += 1;
+  assert.deepEqual(await Promise.all([read(), read()]), [null, null]);
+  assert.deepEqual(missing(), ["none_yet", "none_yet", "too_old"]);
 });
 
 test("prices follow every response while both counts and the order stay one read's", async () => {
