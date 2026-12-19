@@ -32,12 +32,15 @@ release PR.
 
 - API half #1111 is merged into `main` as `2d13dd067`. It is **not deployed**: the live backend was
   at `0e2edec3b` when this was written, which is older. It has no deploy date.
-- Web half #1114 (into `dev`) is open. Its own "Checkpoint 2026-12-19" section has the remaining
-  steps, commands and expected results. Follow that and don't repeat the work here.
+- Web half #1114 is merged into `dev` as `bb88bc37a` and live on dev.blast.fun since 19 December
+  (dev `5e769662d`). Checked there, read-only, at 390 px and 1280 px: the card keeps its height
+  while the cost loads (87 px on a phone, 141 px on desktop) and never says "Cost unavailable"; X69
+  shows cost "<$0.01" with "—" for entry and P&L; JOEY reads +11.3% on its coin page and +9.0% on
+  the profile, as expected until #1111 is live. #1114's own checkpoint has the remaining steps.
 
 **Left, in order**
 
-1. Finish #1114, then get #1111 into a backend deploy, then remove #1114's temporary fallback.
+1. Get #1111 into a backend deploy, check X69 and JOEY again, then remove #1114's temporary fallback.
 2. Presale cost when a later buy went through an aggregator: the commit now counts, but the cost
    stays incomplete until blast-infra prices that buy in USD. No blast-infra PR for this was found.
    Check there before starting one.
@@ -55,7 +58,6 @@ release PR.
 
 **Not checked**
 
-- The new position card in #1114 has not been seen in a browser.
 - The Overlays menu (#1049) in the light theme, and any of Release 1 at a true 390 px. The narrowest
   real browser checks were at 500 and 606 px.
 - Whether the Release 1 reads add noticeable database load in production. Measure this before adding
@@ -81,8 +83,9 @@ release PR.
 
 - Browser checks on dev.blast.fun are read-only: never sign, buy, sell, claim or launch. Test
   anything that needs a signature with mocks, a dry run or a test network.
-- Deploy dev.blast.fun only from a fresh, normal clone of `dev`, never from a git worktree. #1114
-  lists the commands. Check first that nobody else is deploying.
+- Deploy dev.blast.fun from GitHub source (`ref: dev`, custom environment `dev`), never with the
+  Vercel CLI from a git worktree: that build's private reads fail with 403. Check first that nobody
+  else is deploying.
 - `AGENTS.md` sets the review, testing and merge rules.
 
 ## Summary
