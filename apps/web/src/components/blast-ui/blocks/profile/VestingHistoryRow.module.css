@@ -11,7 +11,7 @@
   .event.event { flex-wrap: wrap; row-gap: .5rem; margin-inline-end: -0.75rem; }
   .event.event > :is(.person, .date) { order: 1; display: flex; align-items: baseline; gap: .5rem; }
   .event.event > .person { flex: 1 0 calc(100% - 7.5rem); }
-  .event.event > .date { flex: 0 0 auto; padding-inline-end: 1.75rem; }
+  .event.event > .date { flex: 0 0 auto; padding-inline-end: 1.5rem; }
   .dateLabel { display: none; }
   .item > .transaction { position: absolute; inset-block-end: .25rem; inset-inline-end: 0; }
 }

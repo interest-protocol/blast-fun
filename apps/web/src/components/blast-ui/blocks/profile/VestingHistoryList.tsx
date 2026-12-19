@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { formatVestingAmount, vestingPath, type VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
@@ -63,6 +63,22 @@ function Transaction({ digest, label }: Readonly<{ digest: string; label: string
     aria-label={`View ${label} transaction on ${EXPLORER_NAMES[explorer]}`}><ExternalIcon /></IconButtonLink>;
 }
 
+type Labeled = Readonly<{ label: string; value: ReactNode }>;
+
+/** One row's columns. The loaded and the waiting row both draw them, so nothing moves when events land. */
+function EventColumns({ coin, badge, person, date, paid, figure }: Readonly<{
+  coin: ReactNode; badge: ReactNode; person: Labeled; date: ReactNode; paid: Labeled | null; figure: Labeled;
+}>) {
+  return <>
+    <div><span className={headStyles.head}><span className={recordStyles.asset}>{coin}</span>{badge}</span></div>
+    <span className={styles.person}>{person.label}{person.value}</span>
+    <span className={styles.date}><span className={styles.dateLabel}>Date</span>{date}</span>
+    <span className={recordStyles.total}>{paid?.label}{paid?.value}</span>
+    <span>{figure.label}{figure.value}</span>
+    <ScheduleIcon name="open" />
+  </>;
+}
+
 function HistoryItem({ event, wallet, nowMs, hidden, name, observe }: Readonly<{
   event: VestingHistoryEvent; wallet: string; nowMs: number; hidden: boolean;
 }> & Pick<VestingHistoryView, "name" | "observe">) {
@@ -71,45 +87,40 @@ function HistoryItem({ event, wallet, nowMs, hidden, name, observe }: Readonly<{
   const decimals = historyDecimals(event);
   const at = BigInt(event.timestamp_ms);
   const date = releaseDate(at, BigInt(nowMs));
-  const amount = (atoms: string) => hidden ? <b>{HIDDEN_AMOUNT}</b> :
-    <b title={`${formatVestingAmount(atoms, decimals)} ${symbol}`}>{compactVestingAmount(atoms, decimals)}</b>;
+  const labeled = ({ label, atoms }: HistoryEntry["figure"]) => ({ label, value: hidden ? <b>{HIDDEN_AMOUNT}</b> :
+    <b title={`${formatVestingAmount(atoms, decimals)} ${symbol}`}>{compactVestingAmount(atoms, decimals)}</b> });
   return <li ref={observe} data-stat={observe ? event.event_id : undefined} className={styles.item}>
     <IntentLink className={rowClass} href={vestingPath(event.schedule_id)}>
-      <div><span className={headStyles.head}>
-        <span className={recordStyles.asset}>
-          <CoinMark showInitial coin={{ key: event.coin_type, symbol, iconUrl: event.coin_icon_url }} size={28} />
-          {symbol}
-        </span>
-        <EventBadge word={word} />
-      </span></div>
-      <span className={styles.person}>{person.label}<b title={person.address}>
-        {person.address === wallet ? "You" : name?.(event, person.address) ?? shortAddress(person.address, 4, 3)}
-      </b></span>
-      <span className={styles.date}><span className={styles.dateLabel}>Date</span><b><time dateTime={new Date(Number(at)).toISOString()} title={vestingDate(at)}>{date}</time></b></span>
-      <span className={recordStyles.total}>{paid ? <>{paid.label}{amount(paid.atoms)}</> : null}</span>
-      <span>{figure.label}{amount(figure.atoms)}</span>
-      <ScheduleIcon name="open" />
+      <EventColumns
+        coin={<><CoinMark showInitial coin={{ key: event.coin_type, symbol, iconUrl: event.coin_icon_url }} size={28} />{symbol}</>}
+        badge={<EventBadge word={word} />}
+        person={{ label: person.label, value: <b title={person.address}>
+          {person.address === wallet ? "You" : name?.(event, person.address) ?? shortAddress(person.address, 4, 3)}
+        </b> }}
+        date={<b><time dateTime={new Date(Number(at)).toISOString()} title={vestingDate(at)}>{date}</time></b>}
+        paid={paid && labeled(paid)}
+        figure={labeled(figure)} />
     </IntentLink>
     <Transaction digest={event.digest} label={`${symbol} ${word.toLowerCase()} ${date}`} />
   </li>;
 }
 
-/** History before its first read: the loaded row's grid, so rows land without moving anything. */
+const waiting = (text: string) => <b><SkeletonText>{text}</SkeletonText></b>;
+
+/** History before its first read. */
 function VestingHistorySkeleton() {
   return <SkeletonRegion className={recordStyles.record} label="Reading vesting history" listPending>
     <section aria-hidden="true">
       <h2>Activity</h2>
       {Array.from({ length: 4 }, (_, row) => <div className={styles.item} key={row}>
         <div className={rowClass}>
-          <div><span className={headStyles.head}>
-            <span className={recordStyles.asset}><SkeletonBox className={recordStyles.markSkeleton} round /><SkeletonText>COIN</SkeletonText></span>
-            <span className={badgeStyles.badge}><SkeletonText>Claimed</SkeletonText></span>
-          </span></div>
-          <span className={styles.person}>Beneficiary<b><SkeletonText>You</SkeletonText></b></span>
-          <span className={styles.date}><span className={styles.dateLabel}>Date</span><b><SkeletonText>15 Sep</SkeletonText></b></span>
-          <span className={recordStyles.total}>Paid<b><SkeletonText>8.2M</SkeletonText></b></span>
-          <span>Claimed<b><SkeletonText>1.5M</SkeletonText></b></span>
-          <ScheduleIcon name="open" />
+          <EventColumns
+            coin={<><SkeletonBox className={recordStyles.markSkeleton} round /><SkeletonText>COIN</SkeletonText></>}
+            badge={<span className={badgeStyles.badge}><SkeletonText>Claimed</SkeletonText></span>}
+            person={{ label: "Beneficiary", value: waiting("You") }}
+            date={waiting("15 Sep")}
+            paid={{ label: "Paid", value: waiting("8.2M") }}
+            figure={{ label: "Claimed", value: waiting("1.5M") }} />
         </div>
         <span className={styles.transaction} />
       </div>)}
