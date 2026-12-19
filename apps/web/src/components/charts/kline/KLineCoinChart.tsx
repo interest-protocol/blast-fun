@@ -24,7 +24,7 @@ import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
-import { BLAST_LEVELS } from "./level-study.ts";
+import { BLAST_LEVELS, keyLevelsBeyond } from "./level-study.ts";
 import { levelHoverReach, nearestLevel } from "./hovered-level.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
@@ -576,9 +576,10 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     if (!current) return;
     current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
     if (anchor === undefined) return;
-    for (const { value, text } of levelLines) {
-      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: text, points: [{ timestamp: anchor, value }] });
-    }
+    const values = levelLines.map(line => line.value);
+    levelLines.forEach(({ value, text }, index) => {
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, beyond: keyLevelsBeyond(values, index), levels: values }, points: [{ timestamp: anchor, value }] });
+    });
   }, [chart, levelLines, anchor, theme]);
   return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
 }

@@ -1,4 +1,4 @@
-import { keyLevelName, registerLevelStudy } from "./level-study.ts";
+import { keyLevelName, keyLevelsPinned, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -7,8 +7,11 @@ import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from ".
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_KEY_LEVEL = "blastKeyLevel";
-/** A reference line's words: its name over the plot and its value on the price axis, in the axis's own format. */
-export type KeyLevelText = Readonly<{ label: string; value: string }>;
+/**
+ * A key level's words: its name over the plot and its value on the price axis, in the axis's own format; how many
+ * other key levels lie further out above and below it; and every key level's value, to count the names pinned at each edge.
+ */
+export type KeyLevelText = Readonly<{ label: string; value: string; beyond?: Readonly<{ above: number; below: number }>; levels?: readonly number[] }>;
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: keep enough precision for the last-price mark to agree with nearby ticks. */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
@@ -109,13 +112,14 @@ export function registerStudies() {
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
     needDefaultYAxisFigure: false,
-    createPointFigures: ({ chart, overlay, coordinates, bounding }) => {
+    createPointFigures: ({ chart, overlay, coordinates, bounding, yAxis }) => {
       const y = coordinates[0]?.y;
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
       const { color } = chart.getStyles().yAxis.tickText;
       const inside = y >= 0 && y <= bounding.height;
-      const name = { type: "text", attrs: { x: 4, ...keyLevelName(y, bounding.height, text), align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
+      const pinned = yAxis && text.levels ? keyLevelsPinned(text.levels.map(value => yAxis.convertToPixel(value)), bounding.height) : undefined;
+      const name = { type: "text", attrs: { x: 4, ...keyLevelName(y, bounding.height, text, text.beyond, pinned), align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
       if (!inside) return [name];
       return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];
     },

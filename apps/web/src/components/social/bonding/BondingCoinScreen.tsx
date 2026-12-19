@@ -19,7 +19,7 @@ import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
-import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
+import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
@@ -159,8 +159,16 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
   const memeDecimals = economics ? Number(economics.inputs.memeDecimals) : identity.memeDecimals;
   const quoteDecimals = economics?.inputs.quoteDecimals != null ? Number(economics.inputs.quoteDecimals) : identity.quoteDecimals;
   const amount = (value: bigint, decimals = quoteDecimals) => <span className={styles.amount}>{decimals === null ? NO_VALUE : <>{formatAmountShort(value, decimals)}{quoteMark}</>}</span>;
+  // The curve's "left of" line is read at a glance: from 10,000 up it rounds down exactly to a short form (1.88M, never
+  // 1.89M) and the full amount stays one hover away. Below that the whole figure ("1,500 SUI") is already short.
+  const bondAmount = (value: bigint) => {
+    const exact = exactAtoms(value, quoteDecimals);
+    return exact && atLeastPow10(exact, 4) && quoteDecimals !== null
+      ? <span className={styles.amount} title={atomsGrouped(value, quoteDecimals)}>{shortFloorExact(exact)}{quoteMark}</span>
+      : amount(value);
+  };
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
-  return { identity, curve, coin, fresh, quoteMark, amount, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
+  return { identity, curve, coin, fresh, quoteMark, amount, bondAmount, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
 type View = ReturnType<typeof coinView>;
@@ -468,7 +476,7 @@ function bondPercent(progress: number) {
 }
 
 function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string | null }>) {
-  const { inputs, amount, progress } = view;
+  const { inputs, bondAmount, progress } = view;
   const projected = useBondPreview(inputs?.quoteReserve, inputs?.graduationTarget);
   if (view.lifecycle === "migration_ready") return <div className={styles.migrationState}><strong>Graduation target reached</strong><span>Migration pending</span></div>;
   if (inputs?.quoteReserve == null || inputs.graduationTarget === null) return null;
@@ -477,7 +485,7 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
   const filling = left > NOTHING_LEFT;
   return <div className={styles.bond}>
     <BondSummary percent={percent} tradeId={tradeId} estimate={projected !== null && progress !== null && projected > progress ? projected : null}
-      remaining={filling ? amount(left) : null} target={amount(inputs.graduationTarget)} />
+      remaining={filling ? bondAmount(left) : null} target={bondAmount(inputs.graduationTarget)} />
     {progress === null ? null : <BondBar percent={progress} projected={projected} />}
   </div>;
 }

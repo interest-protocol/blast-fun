@@ -502,7 +502,8 @@ test("QSUI bonding progress labels both amounts in ONE", () => {
     curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType, economics: { ...economics, inputs } } } },
   });
   doc.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
-  assert.ok(doc.body.textContent!.includes("15,311,481.29ONE leftof 20,000,000ONE"));
+  // From 10,000 up the line reads short, rounded down: never more left than there is.
+  assert.match(doc.body.textContent!, /15\.31MONE leftof 20MONE/);
   assert.doesNotMatch(doc.body.textContent!, /SUIPUMP/);
 });
 
