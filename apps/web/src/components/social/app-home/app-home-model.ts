@@ -310,7 +310,7 @@ export type LiveFigures = Readonly<{
 
 export type LiveInputs = Readonly<{
   /** A newer display price (graduated coins, `useHomePrices`). */
-  price?: DisplayPrice;
+  price?: DisplayPrice | null;
   /** The bonding views' live page metrics for this launch (`useLiveDiscovery`). */
   metric?: DiscoveryMetrics;
   /** The bonding views' live progress for this launch. */
@@ -340,8 +340,8 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
 
 type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
 
-function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
-  if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
+function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
+  if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
   // Only the price fields are read; the row's wider activity window does not matter here.
   const priced = coinAtPrice(row as unknown as HomeCoin, price);
   // The price moves the cap with it: a newer price must never stand beside the read's older cap.
@@ -465,6 +465,9 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   figures = withStat(row, figures, live.stat);
   const change = windowChange(row, figures, live);
   if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
+  if (live.price === null && row.lifecycle === "migrated") {
+    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null };
+  }
   return { ...figures, ...change };
 }
 

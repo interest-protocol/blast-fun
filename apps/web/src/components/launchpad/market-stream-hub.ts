@@ -1,8 +1,9 @@
+import { StreamPrices } from "./stream-prices.ts";
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { homeRankSnapshotSchema, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { applyHomeLaneFrame, EMPTY_HOME_LANE, homeLaneFrameSchema, type HomeLaneState, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceClockSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -162,7 +163,7 @@ export type CoinTapeCoverage = Readonly<{ fromCheckpoint: number; throughCheckpo
 type CoinTape = CoinTapeCoverage & Readonly<{ swaps: readonly MarketCoinSwap[] }>;
 type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }>;
 type Connection = {
-  pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Map<string, DisplayPriceFrame>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
+  pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: StreamPrices; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: Pick<HomeRankSnapshot, "kind" | "revision">; rankSnapshot?: HomeRankSnapshot;
   homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; homeLaneHolderBaselineSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
   homeLaneRecentVolumeSupported?: boolean;
@@ -402,7 +403,7 @@ function withinReplay(pool: Pool, cursor: string): boolean {
 function topicStates(connection: Connection, request: MarketStreamRequest, prices: ReadonlySet<string>): MarketStreamState[] {
   const states: MarketStreamState[] = [];
   if (request.presale) states.push(presaleTopicState(connection, request.presale));
-  if ([...prices].some((coin) => !connection.heldPriceCoins.has(coin) || !connection.readyPrices.has(coin) || !connection.priceValues.has(coin))) states.push("recovering");
+  if ([...prices].some((coin) => !connection.heldPriceCoins.has(coin) || !connection.readyPrices.has(coin) || !connection.priceValues.replay(coin)?.prices.length)) states.push("recovering");
   if (request.discovery) states.push(discoveryState(connection));
   if (request.swapCoin) states.push(coinTapeState(connection, request.swapCoin));
   if (request.homeRank) states.push(!connection.homeRankSupported ? "unavailable" : connection.rankSnapshot ? "live" : "recovering");
@@ -770,7 +771,7 @@ export class MarketStreamHub {
     const refused = this.socket === "refused" && this.cancelReconnect !== null;
     this.drop();
     this.connection = {
-      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, readyPrices: new Set(), priceValues: new Map(), presale: wanted.presale,
+      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, readyPrices: new Set(), priceValues: new StreamPrices(), presale: wanted.presale,
       discovery: wanted.discovery, discoveryPages: new Map(), homeRank: wanted.homeRank, homeLanes: wanted.homeLanes, laneStates: new Map(), tradeCues: wanted.tradeCues, swapCoin: wanted.swapCoin,
       presaleFence: null, presaleSeen: 0, expected: wanted.expected, source: null, hello: false, upstream: "ok", unavailableLast: false,
       held: NO_TOPICS, heldPriceCoins: new Set(), sent: null, settable: false, leaving: new Map(), leavingPresale: null, presaleAwaiting: false,
@@ -919,10 +920,8 @@ export class MarketStreamHub {
     if (!held.homeRank) connection.rankSnapshot = undefined;
     // A lane the socket stops holding is sent whole again when it is next added.
     for (const lane of connection.laneStates.keys()) if (!held.homeLanes?.includes(lane)) connection.laneStates.delete(lane);
-    for (const coin of connection.priceValues.keys()) if (!connection.heldPriceCoins.has(coin)) {
-      connection.priceValues.delete(coin);
-      connection.readyPrices.delete(coin);
-    }
+    for (const coin of connection.readyPrices) if (!connection.heldPriceCoins.has(coin)) connection.readyPrices.delete(coin);
+    this.sendPrices(connection, connection.priceValues.release(connection.heldPriceCoins));
     if (!held.discovery) connection.discoveryPages.clear();
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
@@ -998,12 +997,27 @@ export class MarketStreamHub {
     subscriber.pending = false;
   }
 
+  private sendPrices(connection: Connection, frame: DisplayPriceFrame | undefined): void {
+    if (!frame) return;
+    const { prices, removed, ...stamp } = frame;
+    for (const subscriber of [...this.subscribers]) {
+      const { listener } = subscriber.request;
+      if (subscriber.pending || !subscriber.priceCoins.size || !listener.prices || !this.active.has(subscriber) ||
+        !fitsExpected(subscriber.request, connection.expected) || this.connection !== connection) continue;
+      const rows = prices.filter(price => subscriber.priceCoins.has(price.coin_type));
+      const missing = removed?.filter(coin => subscriber.priceCoins.has(coin));
+      if (rows.length || missing?.length) safely(() => listener.prices!({
+        ...stamp, prices: rows, ...(missing?.length && { removed: missing }),
+      }));
+    }
+  }
+
   private replayPrices(subscriber: Subscriber, connection: Connection): void {
     const { prices } = subscriber.request.listener;
     if (!prices) return;
     for (const coin of subscriber.priceCoins) {
       if (!this.active.has(subscriber) || this.connection !== connection) return;
-      const frame = connection.priceValues.get(coin);
+      const frame = connection.priceValues.replay(coin);
       if (frame) safely(() => prices(frame));
     }
   }
@@ -1236,6 +1250,7 @@ export class MarketStreamHub {
     this.cancelStable?.();
     this.cancelStable = null;
     if (!connection) return;
+    this.sendPrices(connection, connection.priceValues.release());
     connection.source?.close(deadline);
     connection.source = null;
     connection.hello = false;
@@ -1245,7 +1260,7 @@ export class MarketStreamHub {
     connection.held = NO_TOPICS;
     connection.heldPriceCoins = new Set();
     connection.readyPrices.clear();
-    connection.priceValues.clear();
+    connection.priceValues = new StreamPrices();
     connection.sent = null;
     connection.settable = false;
     connection.wideSets = false;
@@ -1337,11 +1352,19 @@ export class MarketStreamHub {
       if (!current()) return;
       connection.unavailableLast = false;
       expectHeartbeat();
+      if (!data) return;
+      const heartbeat = readObject(data);
+      const clock = displayPriceClockSchema.safeParse(heartbeat?.prices);
+      if (clock.success) {
+        const change = connection.priceValues.advance(clock.data);
+        this.sendPrices(connection, change);
+        if (change && current()) this.publish();
+      }
       const held = connection.held.homeLanes;
-      if (!held?.length || !data) return;
+      if (!held?.length) return;
       // The relay sends each complete batch before the heartbeat. A missing last
       // part or final delta has no later delta to expose the gap on a quiet lane.
-      const sequences = readObject(data)?.lane_seq;
+      const sequences = heartbeat?.lane_seq;
       if (!sequences || typeof sequences !== "object") return; // Older gateway.
       for (const lane of held) {
         const seq = (sequences as Record<string, unknown>)[lane];
@@ -1425,19 +1448,12 @@ export class MarketStreamHub {
       } catch {
         return;
       }
-      const admitted = frame.prices.filter((price) => connection.heldPriceCoins.has(price.coin_type));
-      const progressed = admitted.some((price) => !connection.readyPrices.has(price.coin_type) || !connection.priceValues.has(price.coin_type));
-      for (const price of admitted) {
-        connection.readyPrices.add(price.coin_type);
-        connection.priceValues.set(price.coin_type, { checkpoint: frame.checkpoint, prices: [price] });
-      }
-      for (const subscriber of [...this.subscribers]) {
-        const { listener } = subscriber.request;
-        if (subscriber.pending || !subscriber.priceCoins.size || !listener.prices || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
-        const prices = admitted.filter((price) => subscriber.priceCoins.has(price.coin_type));
-        if (prices.length) safely(() => listener.prices!({ ...frame, prices }));
-      }
-      if (progressed && current()) this.publish();
+      const progressed = frame.prices.some(({ coin_type }) => !connection.readyPrices.has(coin_type) || !connection.priceValues.replay(coin_type)?.prices.length);
+      const change = connection.priceValues.receive(frame, connection.heldPriceCoins);
+      if (!change) return;
+      for (const price of frame.prices) if (connection.heldPriceCoins.has(price.coin_type)) connection.readyPrices.add(price.coin_type);
+      this.sendPrices(connection, change);
+      if ((progressed || change.removed) && current()) this.publish();
     });
     source.addEventListener("stats", (event) => {
       if (!current() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;

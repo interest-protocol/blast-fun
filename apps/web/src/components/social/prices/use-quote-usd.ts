@@ -18,7 +18,7 @@ import { priceQuery } from "./price-client.ts";
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
  * freshness limit, and whether the stream is live.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; removed?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -32,7 +32,7 @@ const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -42,15 +42,21 @@ function freshFor(asOfMs: number): number {
   return Math.min(PORTFOLIO_PRICE_MAX_AGE_MS, asOfMs + PORTFOLIO_PRICE_MAX_AGE_MS - Date.now());
 }
 
-/** Takes the coin's price from a frame; it ages out unless a newer one comes, and stays as the last streamed stand-in. */
-function takePrice(entry: Entry, coin: string, { prices }: DisplayPriceFrame): void {
+/** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
+function takePrice(entry: Entry, coin: string, { prices, removed }: DisplayPriceFrame): void {
+  if (removed?.includes(coin)) {
+    if (entry.expiry) clearTimeout(entry.expiry);
+    entry.expiry = null;
+    publish(entry, { live: entry.rate.live, usd: null, fresh: false, removed: true });
+    return;
+  }
   const price = prices.find((each) => each.coin_type === coin);
   if (!price || !(Number(price.usd_price) > 0)) return;
-  const left = freshFor(price.as_of_ms);
-  if (left <= 0) return;
+  const left = price.fresh_until_ms === undefined ? freshFor(price.as_of_ms) : null;
+  if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = setTimeout(() => publish(entry, { ...entry.rate, fresh: false }), left);
-  publish(entry, { ...entry.rate, usd: price.usd_price, fresh: true });
+  entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false }), left);
+  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true });
 }
 
 function open(coin: string): Entry {
@@ -108,6 +114,7 @@ function freshRead(price: string | null | undefined, isStale: boolean): string |
  */
 function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, read: string | null): string | null {
   if (atPar) return "1";
+  if (streamed.removed) return null;
   return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
 }
 
@@ -141,7 +148,8 @@ export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean }>;
  * Current FX. Display values use USDC at par by default. `live` (a coin page, whose numbers move with
  * its stream) follows the quote coin's `prices` entry on the tab's stream instead: SUI, and USDC from
  * Pyth, so a pool price times the rate moves on each tick. Only Create's quote coins stream, one
- * subscription each per tab. The 60 s read runs whenever the stream has no fresh rate; while it has no
+ * subscription each per tab. A confirmed removal clears every stand-in until a price returns. Otherwise the read
+ * runs whenever the stream has no fresh rate; while it has no
  * price either, the last streamed rate stands in, and USDC falls back to par only when neither exists.
  */
 export function useQuoteUsd(quoteType: string | null, options: Readonly<{ live?: boolean }> = {}): string | null {
@@ -158,7 +166,7 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   const par = type === CREATE_QUOTE_TYPE;
   const atPar = par && !live;
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
-  const read = useFallbackRead(type, !atPar && !currentRate(streamed));
+  const read = useFallbackRead(type, !atPar && !streamed.removed && !currentRate(streamed));
   const rate = chooseRate(atPar, live && par, streamed, read.price);
   // A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
   // mount's read, even though no read has answered since mount.

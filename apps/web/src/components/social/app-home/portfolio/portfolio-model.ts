@@ -25,8 +25,8 @@ import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
-/** Live USD prices by normalized coin type. */
-export type LivePrices = ReadonlyMap<string, number>;
+/** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
+export type LivePrices = ReadonlyMap<string, number | null>;
 
 /** `atoms` / 10^`decimals` as a number: a display estimate, never an amount to sign. */
 export function atomsNumber(atoms: string, decimals: number): number {
@@ -57,8 +57,8 @@ export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (typ
 }
 
 /** A held coin's worth at a live price; null without decimals or a price. */
-function liveValue(coin: PortfolioCoin, price: number | undefined): number | null {
-  if (price === undefined || typeof coin.decimals !== "number") return null;
+function liveValue(coin: PortfolioCoin, price: number | null | undefined): number | null {
+  if (price == null || typeof coin.decimals !== "number") return null;
   return atomsNumber(coin.balance, coin.decimals) * price;
 }
 
@@ -66,7 +66,8 @@ function liveValue(coin: PortfolioCoin, price: number | undefined): number | nul
  * A held coin at its live price: value, and (when the cost is known in full) the gain against it.
  * Without a live price the coin keeps the read's figures.
  */
-export function liveCoin(coin: PortfolioCoin, price: number | undefined): PortfolioCoin {
+export function liveCoin(coin: PortfolioCoin, price: number | null | undefined): PortfolioCoin {
+  if (price === null) return { ...coin, value_usd: null, value_usd_exact: null, pnl_usd: null, pnl_multiple: null };
   const value = liveValue(coin, price);
   if (value === null) return coin;
   // Converting both factors to doubles and multiplying can move an unchanged mark a few ulps.
@@ -106,8 +107,19 @@ function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined
 export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
   const full = liveValuation(portfolio, holdings);
-  const suiPrice = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
   const source = full ?? portfolio;
+  const sui = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
+  const { wallet } = state.summary;
+  const missingSui = sui === null && Number(source.balances?.sui.atoms ?? wallet?.sui.units) > 0;
+  const missingCoin = source.coins?.some(coin => coin.value_usd != null && prices.get(key(coin.coin_type) ?? "") === null);
+  if (missingSui || missingCoin) {
+    // The total and today's move include the missing mark. Preserve native wallet amounts.
+    return { status: "ready", summary: {
+      total_usd: null, today: null, unpriced_assets: true,
+      wallet: missingSui && wallet ? { ...wallet, sui: { ...wallet.sui, usd: null } } : wallet,
+    } };
+  }
+  const suiPrice = sui ?? undefined;
   const marked = priceMissing(source, prices, key, suiPrice);
   const summary = full || marked !== source ? shellPortfolioSummary(marked, new Map()) : state.summary;
   const moved = movedSinceRead(marked, prices, key, suiPrice);

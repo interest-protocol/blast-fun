@@ -1830,6 +1830,56 @@ test("a late price listener gets the held value before it is told the stream is 
   assert.deepEqual(socket.sets(), [], "the late listener does not spend another subscription");
 });
 
+test("price removals evict replay and a quiet price expires after its inclusive checkpoint deadline", async () => {
+  const s = setup();
+  const subscribe = () => {
+    const receipts: string[] = [];
+    s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: {
+      state: (state) => { if (state === "live") receipts.push(state); },
+      prices: ({ prices, removed }) => receipts.push(removed?.includes(SUI) ? "gone" : prices[0]!.usd_price),
+    } });
+    return receipts;
+  };
+  const first = subscribe();
+  const socket = s.source();
+  socket.hello();
+  const price = { coin_type: SUI, as_of_ms: NOW - 1, usd_price: "2", fresh_until_ms: NOW + 100 };
+  socket.emit("prices", { checkpoint: 10, checkpoint_ms: NOW, prices: [price] });
+  socket.emit("prices", { checkpoint: 11, checkpoint_ms: NOW, prices: [], removed: [SUI] });
+  socket.emit("prices", { checkpoint: 10, checkpoint_ms: NOW, prices: [price] });
+  socket.emit("price_status", { ready: [SUI] });
+  assert.deepEqual(first, ["2", "live", "gone"]);
+  const late = subscribe();
+  await settle();
+  assert.deepEqual(late, ["gone"]);
+  socket.emit("prices", { checkpoint: 12, checkpoint_ms: NOW, prices: [price] });
+  socket.emit("heartbeat", { prices: { checkpoint: 13, checkpoint_ms: NOW + 100, sent_ms: NOW + 200 } });
+  assert.deepEqual(late, ["gone", "2", "live"]);
+  socket.emit("heartbeat", { prices: { checkpoint: 14, checkpoint_ms: NOW + 101, sent_ms: NOW + 200 } });
+  assert.deepEqual(late, ["gone", "2", "live", "gone"]);
+});
+
+test("a stalled price clock clears and restores a valid quote without a new tick", () => {
+  const s = setup();
+  const receipts: string[] = [];
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: {
+    state: () => {},
+    prices: ({ prices }) => receipts.push(prices[0]?.usd_price ?? "gone"),
+  } });
+  const socket = s.source();
+  socket.hello();
+  const price = { coin_type: SUI, as_of_ms: NOW, usd_price: "2", fresh_until_ms: NOW + 120_000 };
+  socket.emit("prices", { checkpoint: 10, checkpoint_ms: NOW, prices: [price] });
+  const beat = (lag: number) => socket.emit("heartbeat", { prices: { checkpoint: 10, checkpoint_ms: NOW, sent_ms: NOW + lag } });
+  beat(30_000);
+  assert.deepEqual(receipts, ["2"]);
+  beat(30_001);
+  beat(34_001);
+  assert.deepEqual(receipts, ["2", "gone"]);
+  socket.emit("heartbeat", { prices: { checkpoint: 11, checkpoint_ms: NOW + 35_000, sent_ms: NOW + 36_000 } });
+  assert.deepEqual(receipts, ["2", "gone", "2"]);
+});
+
 test("shared tape does not accept a listener that pins another deployment", () => {
   const s = setup();
   assert.throws(() => s.hub.subscribe({ pools: [], swapCoin: SUI, expected, listener: watcher([]).listener }),
@@ -2169,6 +2219,32 @@ test("a wide grid joins all 50 rows over one socket after the relay advertises s
   assert.equal(tab.state(pools[49]!), "over_budget");
   assert.equal(s.source(), legacy);
   tab.stop();
+});
+
+test("evicting a held price clears it for the older listener until the topic is reacquired", async () => {
+  const s = setup();
+  const receipts: string[] = [];
+  const coin = "0x" + "b".repeat(64) + "::coin::HELD";
+  s.hub.subscribe({ pools: [], priceCoins: [coin], expected: null, listener: {
+    state() {}, prices: ({ prices }) => receipts.push(prices[0]?.usd_price ?? "gone"),
+  } });
+  const socket = s.source();
+  socket.hello();
+  const price = { coin_type: coin, as_of_ms: NOW, usd_price: "2", fresh_until_ms: NOW + 100 };
+  socket.emit("prices", { checkpoint: 10, checkpoint_ms: NOW, prices: [price] });
+  const priceCoins = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, i) => "0x" + "c".repeat(64) + "::coin::C" + i);
+  const page = s.hub.subscribe({ pools: [], priceCoins, expected: null, listener: {
+    state() {}, prices: () => receipts.push("unrelated"),
+  } });
+  await settle();
+  socket.answer();
+  assert.deepEqual(receipts, ["2", "gone"]);
+  page.stop();
+  await settle();
+  socket.answer();
+  assert.deepEqual(receipts, ["2", "gone"]);
+  socket.emit("prices", { checkpoint: 11, checkpoint_ms: NOW + 10, prices: [price] });
+  assert.deepEqual(receipts, ["2", "gone", "2"]);
 });
 
 test("a background ticker takes only spare slots after visible prices", async () => {
