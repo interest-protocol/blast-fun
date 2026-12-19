@@ -99,16 +99,21 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
     HAVING sum(cb.balance) * min(c.usd_price) >= ${TOP_COIN_MIN_USD} * min(c.coin_atoms)) h
 ), buying AS MATERIALIZED (
   SELECT h.coin_key
-  FROM chain_read_v1.activity a
-  JOIN counted_coins c ON c.coin_type = a.coin_type
-  LEFT JOIN named n ON n.address = a.actor
-  JOIN holding h ON h.coin_key = c.coin_key AND h.who = (${identitySql("n.account_id", "a.actor")}) COLLATE "C"
-  WHERE a.kind IN ('trade_buy', 'trade_sell') AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
-    AND a.checkpoint <= $3::bigint AND ${countedWalletSql("a.actor", services)}
+  FROM (
+    -- Keep this subquery and its OFFSET 0: without it Postgres may join every trade to every holder of its coin, and only then compare who they are.
+    SELECT c.coin_key, (${identitySql("n.account_id", "a.actor")}) COLLATE "C" AS who, a.kind,
+      CASE WHEN a.kind = 'trade_sell' THEN ${sellUsdSql("a", "c")} WHEN NOT ${tinyTradeSql("a")} THEN ${tradeUsdSql("a")} END AS usd
+    FROM chain_read_v1.activity a
+    JOIN counted_coins c ON c.coin_type = a.coin_type
+    LEFT JOIN named n ON n.address = a.actor
+    WHERE a.kind IN ('trade_buy', 'trade_sell') AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
+      AND a.checkpoint <= $3::bigint AND ${countedWalletSql("a.actor", services)}
+    OFFSET 0
+  ) t
+  JOIN holding h ON h.coin_key = t.coin_key AND h.who = t.who
   GROUP BY h.coin_key, h.holder_key
-  HAVING coalesce(sum(${tradeUsdSql("a")}) FILTER (WHERE a.kind = 'trade_buy' AND NOT ${tinyTradeSql("a")}), 0)
-      - coalesce(sum(${sellUsdSql("a", "c")}) FILTER (WHERE a.kind = 'trade_sell'), 0) >= ${TOP_COIN_MIN_USD}
-    AND count(*) FILTER (WHERE a.kind = 'trade_sell' AND ${sellUsdSql("a", "c")} IS NULL) = 0
+  HAVING coalesce(sum(t.usd) FILTER (WHERE t.kind = 'trade_buy'), 0) - coalesce(sum(t.usd) FILTER (WHERE t.kind = 'trade_sell'), 0) >= ${TOP_COIN_MIN_USD}
+    AND count(*) FILTER (WHERE t.kind = 'trade_sell' AND t.usd IS NULL) = 0
 ), holder_counts AS (
   SELECT h.coin_key, count(*)::int AS total FROM holding h GROUP BY h.coin_key
 ), buyer_counts AS (

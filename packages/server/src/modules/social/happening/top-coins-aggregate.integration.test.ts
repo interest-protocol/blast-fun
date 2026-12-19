@@ -13,6 +13,16 @@ import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNod
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
+/** The most rows any join of the window's trades with the holders gives, those its filter drops included. */
+function mostJoined(plan: PlanNode): number {
+  const joins = planNodes(plan).filter((node) => {
+    const below = planNodes(node).slice(1);
+    return /Join|Nested Loop/.test(node["Node Type"]) && below.some((child) => child["CTE Name"] === "holding") && below.some((child) => child["Relation Name"] === "activity");
+  });
+  assert.ok(joins.length > 0, "the plan joins the trades to the holders");
+  return Math.max(...joins.map((node) => (node["Actual Rows"] + (node["Rows Removed by Join Filter"] ?? 0)) * node["Actual Loops"]));
+}
+
 test("set-based Top coins preserves per-coin counts, boundaries and price eligibility as the replica role", {
   skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set",
   timeout: 120_000,
@@ -61,6 +71,35 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
       assert.ok(activity.length > 0 && activity.every((node) => node["Node Type"] !== "Seq Scan"), `${name}: trades are read through an activity index`);
       const largest = Math.max(...nodes.map((node) => node["Actual Rows"] * node["Actual Loops"] + (node["Rows Removed by Join Filter"] ?? 0) * node["Actual Loops"]));
       assert.ok(largest <= read_once.rows, `${name}: no step handles more rows than the balances and the window's trades together, got ${largest}`);
+    }
+  } finally {
+    await Promise.all([admin.end(), replica.end()]);
+    await database.drop();
+  }
+});
+
+test("Top coins matches each trade to its own holder, never to every holder of its coin", {
+  skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set",
+  timeout: 60_000,
+}, async () => {
+  const database = await freshTestDatabase();
+  const admin = createPool(database.url, { max: 1 });
+  const replica = createRuntimePool(urlAs(database.url, "blast_replica"), {
+    max: 1, connectionTimeoutMs: 5000, idleInTransactionMs: 5000, idleTimeoutMs: 1000, lockTimeoutMs: 2000, statementTimeoutMs: 30_000,
+  }, "top-coins-join-test");
+  const joined = async (sql: string) =>
+    mostJoined((await replica.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, [CLOCK, NOW, MARKET_CHECKPOINT])).rows[0]["QUERY PLAN"][0].Plan);
+  try {
+    // Small tables, which ANALYZE reads whole, so the planner's figures are the same in every run.
+    await seedTopCoins(admin, { accounts: 200, linkedPerCoin: 50, unlinkedPerCoin: 50, otherTrades: 1_000, otherBalances: 1_000 });
+    const { rows: [window] } = await admin.query("SELECT count(*)::int AS trades FROM blast_infra_fixture.activity WHERE timestamp_ms > $1::bigint - 86400000", [CLOCK]);
+    for (const sql of [TOP_COIN_COUNTS_SQL, TOP_COIN_COUNTS_SERVICES_SQL]) {
+      const pairs = await joined(sql);
+      assert.ok(pairs <= window.trades, `one holder a trade at most, got ${pairs} pairs of ${window.trades} trades`);
+      // The same query with the subquery open to the planner pairs about 50 times as many: this size does show the difference.
+      const open = sql.replace("OFFSET 0\n", "\n");
+      assert.notEqual(open, sql);
+      assert.ok(await joined(open) > 10 * window.trades, "without OFFSET 0 the trades are joined by coin alone");
     }
   } finally {
     await Promise.all([admin.end(), replica.end()]);
