@@ -28,7 +28,7 @@ const events: VestingHistoryEvent[] = [
     coin_type: "0x" + "d".repeat(64) + "::manifest::MANIFEST", coin_symbol: "MANIFEST", total: "12500000000000000", amount: null, released: null },
   { ...base, event_id: "5:1:0", kind: "created", timestamp_ms: at(60), digest: tx("5"), schedule_id: id("d"), presale_id: id("e"), creator: me, total: "52000000000000", amount: null, released: null },
   { ...base, event_id: "4:1:0", kind: "canceled", timestamp_ms: at(90), digest: tx("4"), schedule_id: id("f"), amount: "1200000000000", refunded: "8800000000000", released: "1200000000000" },
-  { ...base, event_id: "3:1:0", kind: "closed", timestamp_ms: at(400), digest: tx("3"), schedule_id: id("9"), amount: null, released: "10000000000000" },
+  { ...base, event_id: "3:1:0", kind: "closed", timestamp_ms: at(365), digest: tx("3"), schedule_id: id("9"), amount: null, released: "10000000000000" },
 ];
 const noop = () => {};
 const name = (_: VestingHistoryEvent, address: string) => address === mira ? "mira.sui" : address === fox ? "@lunar_fox_9487" : undefined;

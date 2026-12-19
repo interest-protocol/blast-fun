@@ -4,13 +4,14 @@
 /* The date and figures take fixed columns, so every row lines up with or without a figure. */
 .event.event > span { flex: 0 0 5rem; }
 .event.event > .person { flex: 0 1 9rem; text-align: start; }
-.event.event > .date { text-align: start; }
+/* Room for the longest date, `15 Sept ’25`, on one line. */
+.event.event > .date { flex-basis: 5.75rem; text-align: start; white-space: nowrap; }
 .item > .transaction.transaction { flex: 0 0 2.75rem; margin-inline-end: -0.75rem; }
 /* Where the columns run out of room, who and when take the line under the coin, and the transaction ends that line. */
 @container vestings (max-width: 40rem) {
   .event.event { flex-wrap: wrap; row-gap: .5rem; margin-inline-end: -0.75rem; }
   .event.event > :is(.person, .date) { order: 1; display: flex; align-items: baseline; gap: .5rem; }
-  .event.event > .person { flex: 1 0 calc(100% - 7.5rem); }
+  .event.event > .person { flex: 1 0 calc(100% - 8.2rem); }
   /* Clears the open chevron (1rem) and its gap (.75rem), so the date ends on the figures' edge. */
   .event.event > .date { flex: 0 0 auto; padding-inline-end: 1rem; margin-inline-end: .75rem; }
   .dateLabel { display: none; }
