@@ -7,6 +7,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useHistoryNames } from "./use-vesting-names.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 /** The signer's vesting events, newest first, a page at a time, as the History list reads them. */
@@ -29,8 +30,12 @@ export function useVestingHistory(wallet: string): VestingHistoryView {
     getNextPageParam: (last) => last.next,
     staleTime: 30_000,
   }, useAppQueryClient());
+  const events = history.data?.pages.flatMap((page) => page.events) ?? null;
+  const { name, observe } = useHistoryNames(events ?? [], wallet);
   return {
-    events: history.data?.pages.flatMap((page) => page.events) ?? null,
+    events,
+    name,
+    observe,
     failed: !history.data && history.isError,
     retry: () => void history.refetch(),
     more: history.hasNextPage ? {

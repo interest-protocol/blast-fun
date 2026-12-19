@@ -2756,7 +2756,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 
 [blocks/profile/VestingHistoryList.tsx](blocks/profile/VestingHistoryList.tsx) · examples [blocks/profile/VestingHistoryList.example.tsx](blocks/profile/VestingHistoryList.example.tsx) · `/dev/ui#blocks/profile/VestingHistoryList`
 
-Vesting History: every claim and every schedule created, canceled or closed, newest first, each with its coin, figures, date and transaction.
+Vesting History: every claim and every schedule created, canceled or closed, newest first, in the Schedules list's rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2871,6 +2871,16 @@ A review row: the short identifier shows its full value on hover and copies it i
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-review-identifier` | Recipient wallet | both |
+
+### ScheduleBadge
+
+[blocks/vesting/ScheduleBadge.tsx](blocks/vesting/ScheduleBadge.tsx) · examples [blocks/vesting/ScheduleBadge.example.tsx](blocks/vesting/ScheduleBadge.example.tsx) · `/dev/ui#blocks/vesting/ScheduleBadge`
+
+The vesting pages' badge: a schedule's state, or what happened to it, as one icon and its word.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-schedule-badge` | History events: started, claimed, canceled, closed | both |
 
 ### ScheduleField
 
