@@ -37,6 +37,17 @@ export function rangeInterval(range: ChartRange): ChartInterval {
  * `MIN_RANGE_BUCKETS` and at most one page of candles (1H/1d would be one bar);
  * all history takes any history interval.
  */
+/**
+ * Why a range cannot show an interval, in a few words for its greyed choice ("needs a longer range"): too few of its
+ * candles fit the range, or too many. Null when the range shows it, and for Live's own one-second candles.
+ */
+export function intervalOffReason(range: ChartRange, interval: ChartInterval): string | null {
+  if (range === "live" || interval === "1s" || rangeIntervals(range).includes(interval)) return null;
+  const span = RANGE_MS[range];
+  if (span === null) return null;
+  return span / candleIntervalMs(interval) < MIN_RANGE_BUCKETS ? "needs a longer range" : "needs a shorter range";
+}
+
 export function rangeIntervals(range: ChartRange): readonly ChartInterval[] {
   if (range === "live") return ["1s"];
   const span = RANGE_MS[range];

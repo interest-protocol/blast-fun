@@ -516,7 +516,8 @@
   }
   @container (width < 46.5rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
-    .compactTools[data-range-tools] .intervalSelect { display: inline-flex; }
+    /* A fixed width: the open list names why an interval is off, and the closed menu must not grow with it. */
+    .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 5.5rem; }
   }
 }
 .intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }

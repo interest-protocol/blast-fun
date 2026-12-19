@@ -60,7 +60,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
@@ -1109,7 +1109,12 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   const offered = rangeIntervals(controls.range);
   const shown = new Set<string>(offered);
   const live = controls.range === "live";
-  const items = (every ? CHART_INTERVALS : offered).map(value => ({ value, label: value, disabled: every && !live && !shown.has(value) }));
+  // A greyed interval says why on hover: the range is too short (or too long) for its candles.
+  const items = (every ? CHART_INTERVALS : offered).map(value => {
+    const off = every && !live && !shown.has(value);
+    const reason = off ? intervalOffReason(controls.range, value) : null;
+    return { value, label: value, disabled: off, title: reason ? `${value} ${reason}` : undefined };
+  });
   // In Live no interval is chosen, so no segment shows as picked.
   return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
     <Seg aria-label="Candle interval" size={every ? "sm" : "lg"} tight items={items} value={controls.interval}
@@ -1130,7 +1135,12 @@ function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartCont
       if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);
     }}>
     {live && <option value="" disabled>Live</option>}
-    {CHART_INTERVALS.map(choice => <option key={choice} value={choice} disabled={!live && !shown.has(choice)}>{choice}</option>)}
+    {CHART_INTERVALS.map(choice => {
+      const off = !live && !shown.has(choice);
+      // The menu names the reason beside a greyed interval, since a tap shows no hover text.
+      const reason = off ? intervalOffReason(controls.range, choice) : null;
+      return <option key={choice} value={choice} disabled={off}>{reason ? `${choice} · ${reason}` : choice}</option>;
+    })}
   </SelectField>;
 }
 
