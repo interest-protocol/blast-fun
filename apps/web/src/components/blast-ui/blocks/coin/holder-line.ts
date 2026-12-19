@@ -1,11 +1,11 @@
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, subtractExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
-import { compactFigure, gainOverCost, readableUsd } from "#web/lib/market-format.ts";
+import { compactFigure, gainOver, readableUsd } from "#web/lib/market-format.ts";
 
 /** A holder's coin in the active wallet's PnL: the basis of the coins its history accounts for (null when unknown), the same before rounding to cents, and those coins, in atoms. */
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance"> & Readonly<{ basis_usd_exact?: string }>;
 
-/** "Entry cap $12K · +$340 · +600.0%": the entry price scaled to today’s supply, and the P&L at today's. `percent` is null when nothing was paid. */
+/** "Entry cap $12K · +$340 · +600.0%": the entry price scaled to today’s supply, and the P&L at today's. `percent` is null until the read carries the exact cost. */
 export type HolderLine =
   | Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }>
   | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string | null; tone: "up" | "down" | "flat" }>;
@@ -28,30 +28,31 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const value = divideExact(multiplyExact(cap, balance), supply);
   if (!value) return null;
   const basis = exactDecimal(held.basis_usd);
-  const cost = exactDecimal(held.basis_usd_exact) ?? basis;
+  const exact = exactDecimal(held.basis_usd_exact);
+  const cost = exact ?? basis;
   if (!basis || !cost) return { value: readableUsd(exactText(value)), basis: null };
   // Nothing paid, or under half a cent in a read without the exact cost: as on the profile, no gain to measure.
   if (!cost.n) return { value: readableUsd(exactText(value)), basis: UNDER_A_CENT, entry: NO_FIGURE, pnl: NO_FIGURE, percent: null, tone: "flat" };
   const entry = divideExact(multiplyExact(cost, supply), balance);
   if (!entry) return null;
   // A cost under half a cent reads $0.00: measure from what was paid, or the whole value would pass for gain.
-  return openPosition(value, basis.n ? basis : cost, gainOverCost(value, held), entry);
+  return openPosition(value, basis.n ? basis : cost, exact && gainOver(value, exact), entry);
 }
 
 /** The dollars are measured from the cost as shown, so the figures add up; the direction and percent from the exact one. */
-function openPosition(value: Exact, basis: Exact, over: ReturnType<typeof gainOverCost>, entry: Exact): HolderLine | null {
+function openPosition(value: Exact, basis: Exact, over: ReturnType<typeof gainOver>, entry: Exact): HolderLine | null {
   const gain = subtractExact(value, basis);
   const move = gain ?? subtractExact(basis, value);
   if (!move) return null;
   const subcent = unitsAt(move, 2, "half-up") === 0n;
-  const tone = over?.dir ?? "flat";
+  const tone = over?.dir ?? (subcent ? "flat" : gain ? "up" : "down");
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
   return {
     value: readableUsd(exactText(value)),
     basis: readableUsd(exactText(basis)),
     entry: readableUsd(exactText(entry)),
     pnl: tone === "flat" ? "$0" : `${sign}${subcent ? UNDER_A_CENT : readableUsd(exactText(move))}`,
-    percent: over?.pct ?? "0.0%",
+    percent: over?.pct ?? null,
     tone,
   };
 }

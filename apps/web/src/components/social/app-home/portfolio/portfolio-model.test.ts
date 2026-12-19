@@ -49,7 +49,7 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   const coin = liveCoin(COIN, 1.1);
   assert.equal(coin.value_usd, "1100.00");
   assert.equal(coin.pnl_usd, "300.00");
-  assert.deepEqual(coinGain(coin), { amount: "$300.00", dir: "up", pct: "+37.5%" }, "without the exact cost, from the cents");
+  assert.deepEqual(coinGain(coin), { amount: "$300.00", dir: "up" }, "no percent without the exact cost");
   assert.equal(coinGain(liveCoin({ ...COIN, basis_usd_exact: "800" }, 1.1))?.pct, "+37.5%");
   const live = liveSummary(READY, PORTFOLIO, prices, key);
   assert.equal(live.status, "ready");
@@ -71,7 +71,7 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   assert.deepEqual(partialLive.summary.today, live.summary.today);
 });
 
-test("a live mark within the cents of a cost without its exact figure proves neither a percent nor a flat result", () => {
+test("a live mark without the exact cost proves neither a percent nor a flat result", () => {
   const holding = { ...COIN, balance: "1000000", basis_usd: "100.00" };
   assert.equal(coinGain(liveCoin(holding, 99.999)), null);
   assert.equal(coinGain(liveCoin(holding, 100.001)), null);
@@ -94,11 +94,6 @@ test("the profile reads a small position's percent as the coin page does, before
   const page = holderLine({ basis_usd: "0.17", basis_usd_exact: "0.17357", tracked_balance: "1" }, "1", "0.17518");
   assert.equal(page?.percent, read.pct);
   assert.deepEqual(coinGain(liveCoin(joey, 0.17)), { amount: "<$0.01", dir: "down", pct: "−2.0%" });
-  // Without the exact cost, both screens measure from the cents.
-  const cents = { ...joey, basis_usd_exact: undefined };
-  assert.equal(coinGain(liveCoin(cents, 0.17518))?.pct, "+3.0%");
-  assert.equal(holderLine({ basis_usd: "0.17", tracked_balance: "1" }, "1", "0.17518")?.percent, "+3.0%");
-  assert.equal(coinGain(cents)?.pct, "+0.9%", "an unmoved row keeps the server's multiple");
   // Under half a cent is still a cost. Nothing paid has no gain to measure.
   assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0.0012" }, 0.0024))?.pct, "+100.0%");
   assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, 0.2)), null);

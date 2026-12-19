@@ -110,17 +110,3 @@ export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "dow
   const tenths = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), 1));
   return gain ? { dir: "up", pct: `+${tenths}%` } : { dir: "down", pct: `−${tenths}%` };
 }
-
-/**
- * `gainOver` for a position, from its cost before rounding to cents.
- *
- * Temporary, until production's backend sends that cost (#1111): a read without it is measured from the cents. A move
- * under half a cent is inside their rounding, so it proves nothing. To remove: keep the first two lines.
- */
-export function gainOverCost(value: Exact, cost: Readonly<{ basis_usd: string | null; basis_usd_exact?: string }>): ReturnType<typeof gainOver> {
-  const exact = exactDecimal(cost.basis_usd_exact);
-  if (exact) return gainOver(value, exact);
-  const cents = exactDecimal(cost.basis_usd);
-  const move = cents && (subtractExact(value, cents) ?? subtractExact(cents, value));
-  return cents && move && unitsAt(move, 2, "half-up") !== 0n ? gainOver(value, cents) : null;
-}
