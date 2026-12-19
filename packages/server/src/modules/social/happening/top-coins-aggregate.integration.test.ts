@@ -81,7 +81,7 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
 test("Top coins matches each trade to its own holder, never to every holder of its coin", {
   skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set",
   timeout: 60_000,
-}, async () => {
+}, async (t) => {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 1 });
   const replica = createRuntimePool(urlAs(database.url, "blast_replica"), {
@@ -96,10 +96,10 @@ test("Top coins matches each trade to its own holder, never to every holder of i
     for (const sql of [TOP_COIN_COUNTS_SQL, TOP_COIN_COUNTS_SERVICES_SQL]) {
       const pairs = await joined(sql);
       assert.ok(pairs <= window.trades, `one holder a trade at most, got ${pairs} pairs of ${window.trades} trades`);
-      // The same query with the subquery open to the planner pairs about 50 times as many: this size does show the difference.
+      // Reported, not required, as it is the planner's choice: the same query with the subquery open to it, about 50 times as many pairs when written.
       const open = sql.replace("OFFSET 0\n", "\n");
       assert.notEqual(open, sql);
-      assert.ok(await joined(open) > 10 * window.trades, "without OFFSET 0 the trades are joined by coin alone");
+      t.diagnostic(`${pairs} pairs of ${window.trades} trades; ${await joined(open)} without OFFSET 0`);
     }
   } finally {
     await Promise.all([admin.end(), replica.end()]);
