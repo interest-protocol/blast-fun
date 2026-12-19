@@ -14,6 +14,7 @@ const examples: KitExample[] = [
   { id: "linked-holders-capped-ties", title: "No groups, every weaker tie left out", frame: "both", render: () => <LinkedHolders links={{ ...evidenceFixture({ groups: [] }), mediumGroups: [], mediumGroupsOmitted: 340 }} units={LINKED_UNITS} updatedAt={READ_AT} /> },
   { id: "linked-holders-weaker-only", title: "Only weaker ties, history still reading", frame: "both", render: () => <LinkedHolders links={evidenceFixture({ groups: [], pending: 40 })} units={LINKED_UNITS} updatedAt={READ_AT} /> },
   { id: "linked-holders-presale-none", title: "Presale with no holder history", frame: "both", render: () => <LinkedHolders links={presaleNoHistoryFixture()} units={LINKED_UNITS} updatedAt={READ_AT} /> },
+  { id: "linked-holders-none-few", title: "No linked wallets, five holders", frame: "both", render: () => <LinkedHolders links={linksFixture([], 5)} units={LINKED_UNITS} updatedAt={READ_AT} names={LINKED_NAMES} dev={LINKED_DEV} /> },
   { id: "linked-holders-none", title: "No linked wallets, nine specks not drawn", frame: "both", render: () => <LinkedHolders links={linksFixture([], 31, 9)} units={LINKED_UNITS} updatedAt={READ_AT} names={LINKED_NAMES} dev={LINKED_DEV} /> },
 ];
 

@@ -803,3 +803,9 @@
 /* Fixed-width rank and badges, so every name starts on one line from #1 to #200. */
 .holderName .rank { flex: none; min-inline-size: 2.75rem; text-align: center; }
 .holderName .badge { flex: none; }
+
+/* The map's square while the read is pending, the same box the map draws into. */
+.mapSkeleton { display: block; inline-size: 100%; aspect-ratio: 1; border-radius: 0; }
+
+/* Above the shell's button reset, so Show more starts where the rows' text does. */
+.rows .more { padding: 0 .75rem; }

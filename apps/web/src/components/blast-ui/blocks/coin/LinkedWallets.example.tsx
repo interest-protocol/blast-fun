@@ -9,6 +9,7 @@ const examples: KitExample[] = [
   { id: "linked-check-row-uncovered", title: "Checks row for a coin the engine does not cover", frame: "both", render: () => <LinkedCheckFrame read="uncovered" /> },
   { id: "linked-wallets-overlay", title: "The map behind a button", frame: "both", render: () => <LinkedOverlayFrame /> },
   { id: "holders-map-switch", title: "Holders tab on Map", frame: "both", render: () => <HoldersMapFrame /> },
+  { id: "holders-map-loading", title: "Holders tab on Map while reading", frame: "both", render: () => <HoldersMapFrame read="loading" /> },
   { id: "holders-map-uncovered", title: "Holders tab on Map for a coin the engine does not cover", frame: "both", render: () => <HoldersMapFrame read="uncovered" /> },
 ];
 

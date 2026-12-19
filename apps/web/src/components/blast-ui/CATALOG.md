@@ -1465,6 +1465,7 @@ The whole view: headline, map and groups.
 | `linked-holders-capped-ties` | No groups, every weaker tie left out | both |
 | `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
 | `linked-holders-presale-none` | Presale with no holder history | both |
+| `linked-holders-none-few` | No linked wallets, five holders | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
 
 ### LinkedWallets
@@ -1480,6 +1481,7 @@ The whole view: headline, map and groups.
 | `linked-check-row-uncovered` | Checks row for a coin the engine does not cover | both |
 | `linked-wallets-overlay` | The map behind a button | both |
 | `holders-map-switch` | Holders tab on Map | both |
+| `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
 ### OrderTicket

@@ -9,7 +9,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
@@ -27,7 +27,17 @@ function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUni
   if (read.failed) {
     return <EmptyState role="alert" title="Possibly linked wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
   }
-  return <SkeletonRegion label="Loading linked wallets"><SkeletonText>Possibly linked wallets hold 0.0% of supply</SkeletonText></SkeletonRegion>;
+  // The answer's own frame, headline, map well and rows, so nothing moves when the read lands.
+  return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} aria-hidden="true">
+    <div className={styles.head}>
+      <p className={styles.headline}><SkeletonText>No links found among the top 200 holders</SkeletonText></p>
+      <p className={styles.subline}><SkeletonText>200 top holders hold 00.00%, the largest 0.00%</SkeletonText></p>
+    </div>
+    <div className={styles.mapColumn}><div className={styles.well}><SkeletonBox className={styles.mapSkeleton} /></div></div>
+    <SkeletonRows count={5} className={styles.side} rowClassName={styles.tieRow}>
+      <SkeletonText>#1 0x0000…0000</SkeletonText><SkeletonText>0.00%</SkeletonText>
+    </SkeletonRows>
+  </div></SkeletonRegion>;
 }
 
 /** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitSheetTrigger`) or by the screen through `open`. */
