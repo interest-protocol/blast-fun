@@ -31,7 +31,7 @@
 .metric:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   .metric { transition: background-color var(--t2) var(--ease-std); }
-  .metric:active { transform: none; }
+  .metric:active { transform: none; opacity: .7; }
 }
 /* More contrast: the selected cell also takes the hairline, which that mode firms up. */
 @media (prefers-contrast: more) {
