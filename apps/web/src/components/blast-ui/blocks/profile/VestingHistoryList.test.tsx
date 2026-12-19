@@ -9,7 +9,7 @@ import { now, row, rows } from "../vesting/example-data.ts";
 const render = (shape: Parameters<typeof VestingHistoryExample>[0]["shape"]) => renderToStaticMarkup(<VestingHistoryExample shape={shape} />);
 const items = (html: string) => html.split("<li class").slice(1).map((item) => item.split("</li>")[0]!);
 /** The parts of one row in order, to compare a waiting row with a loaded one. */
-const shape = (html: string) => [...html.matchAll(/class="(schedule event|head|asset|badge|person|date|total|k-ib lg muted transaction|transaction)"/g)].map((match) => match[1]!.replace("k-ib lg muted ", ""));
+const shape = (html: string) => [...html.matchAll(/class="(?:[^"]* )?(schedule event|head|asset|badge|person|date|total|transaction)"/g)].map((match) => match[1]);
 
 test("History rows are built from the Schedules row's parts", () => {
   const list = render("events");
@@ -39,7 +39,7 @@ test("the row opens its schedule and the transaction is a separate link outside 
 test("people read as You, their public name, then the short address; figures are compact with the exact amount on hover", () => {
   const [claim, other, , received] = items(render("events")) as [string, string, string, string];
   assert.match(claim, /Beneficiary<b title="0x1+">You</);
-  assert.match(claim, /Claimed<b title="1250 PILOT">1\.2K</);
+  assert.match(claim, /Claimed<b title="1,250 PILOT">1\.2K</);
   assert.match(other, />@lunar_fox_9487</);
   assert.match(received, /From<b title="0x4+">0x44…444</);
   assert.match(received, />12\.5M</);

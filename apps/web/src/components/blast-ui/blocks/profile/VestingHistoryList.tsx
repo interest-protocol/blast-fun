@@ -2,10 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { formatVestingAmount, vestingPath, type VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
+import { vestingPath, type VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
-import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
 import { historyDecimals, historyEntry, historySymbol, type HistoryEntry } from "#web/lib/vesting/history-copy.ts";
 import { vestingDate } from "#web/lib/vesting/schedule-display.ts";
@@ -88,7 +88,7 @@ function HistoryItem({ event, wallet, nowMs, hidden, name, observe }: Readonly<{
   const at = BigInt(event.timestamp_ms);
   const date = releaseDate(at, BigInt(nowMs));
   const labeled = ({ label, atoms }: HistoryEntry["figure"]) => ({ label, value: hidden ? <b>{HIDDEN_AMOUNT}</b> :
-    <b title={`${formatVestingAmount(atoms, decimals)} ${symbol}`}>{compactVestingAmount(atoms, decimals)}</b> });
+    <b title={`${exactAmount(atoms, decimals)} ${symbol}`}>{compactVestingAmount(atoms, decimals)}</b> });
   return <li ref={observe} data-stat={observe ? event.event_id : undefined} className={styles.item}>
     <IntentLink className={rowClass} href={vestingPath(event.schedule_id)}>
       <EventColumns
