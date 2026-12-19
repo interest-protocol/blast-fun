@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { hintOf } from "@blast/core/modules/live/hint-frames.ts";
 import { presaleMarketFrameSchema } from "@blast/core/modules/live/presale-market-frames.ts";
 import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
@@ -351,6 +352,13 @@ function priceMissing(frame: Frame): boolean | undefined {
   }
   if (frame.type === "trade") return object(frame.trade).price === null;
   return undefined;
+}
+
+function snapshotDevHealth(pool: string, frame: Frame): PoolDevHealth | undefined {
+  if (frame.type !== "snapshot" || !frame.dev_health) return undefined;
+  const health = poolDevHealth(frame.dev_health, frame.checkpoint as number);
+  const summary = frame.summary as Frame | null;
+  return health && summary?.pool_key === pool && summary.coin === health.coin ? health : undefined;
 }
 
 type FencePoint = Readonly<{ checkpoint: unknown; cursor: string; provenance: unknown; devHealth?: PoolDevHealth }>;
@@ -1429,7 +1437,8 @@ export class MarketStreamRelay {
     const cursor = validateEnvelope(frame, this.#expected);
     this.#marketProgress();
     if (frame.type === "coin_stats") return this.#stats(topic, frame);
-    if (topic.resuming && !this.#endResume(pool, topic, frame, cursor)) return;
+    const devHealth = snapshotDevHealth(pool, frame);
+    if (topic.resuming && !this.#endResume(pool, topic, frame, cursor, devHealth)) return;
     // The reader snapshots every pool it streams: a frame before the snapshot is in it.
     if (frame.type !== "snapshot" && !topic.fence) return;
     if (topic.cursor && compareEventCursors(cursor, topic.cursor) < 0)
@@ -1441,11 +1450,11 @@ export class MarketStreamRelay {
       compareEventCursors(cursor, topic.cursor) === 0
     )
       return;
-    this.#deliver(pool, topic, frame, cursor);
+    this.#deliver(pool, topic, frame, cursor, devHealth);
   }
 
   /** True when a resuming pool's frame should be delivered: only a snapshot after a change while away. */
-  #endResume(pool: string, topic: Topic, frame: Frame, cursor: string): boolean {
+  #endResume(pool: string, topic: Topic, frame: Frame, cursor: string, devHealth?: PoolDevHealth): boolean {
     if (frame.type !== "snapshot") {
       // Replayed frames lack their state; the browser gets them through the snapshot's new fence.
       if (!topic.cursor || compareEventCursors(cursor, topic.cursor) > 0) {
@@ -1457,7 +1466,8 @@ export class MarketStreamRelay {
     const changed = topic.resumeChanged;
     clearTimeout(topic.deadline);
     Object.assign(topic, { deadline: undefined, resuming: false, resumeChanged: false });
-    if (changed === true) return true;
+    // A rollout or a holder update can change the totals without advancing the pool cursor.
+    if (changed === true || !isDeepStrictEqual(topic.fence?.dev_health, devHealth)) return true;
     // Nothing happened while upstream was away. Only browsers waiting to resume need their fence.
     for (const client of topic.clients) if (client.resume.has(pool)) this.#catchUp(client, pool, topic);
     if (topic.stats?.unsent) for (const client of topic.clients) this.#send(client, topic.stats.bytes);
@@ -1488,12 +1498,11 @@ export class MarketStreamRelay {
     }
   }
 
-  #deliver(pool: string, topic: Topic, frame: Frame, cursor: string): void {
+  #deliver(pool: string, topic: Topic, frame: Frame, cursor: string, devHealth?: PoolDevHealth): void {
     topic.priceMissing = priceMissing(frame) ?? topic.priceMissing;
     const at = { checkpoint: frame.checkpoint, cursor, provenance: frame.provenance };
     if (frame.type === "snapshot") {
       // Only a snapshot vouches for these totals. A later market event replaces the fence without them.
-      const devHealth = poolDevHealth(frame.dev_health, frame.checkpoint as number);
       this.#fence(pool, topic, { ...at, devHealth }, frame.trades);
     } else {
       topic.cursor = cursor;

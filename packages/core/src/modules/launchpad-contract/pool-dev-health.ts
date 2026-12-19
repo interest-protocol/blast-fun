@@ -19,5 +19,6 @@ export function poolDevHealth(input: unknown, asOf: number): PoolDevHealth | und
   if (input == null) return undefined;
   const parsed = snapshot.safeParse(input);
   if (!parsed.success || parsed.data.checkpoint > asOf) return undefined;
+  if (!parsed.data.dev_sold && /[1-9]/.test(parsed.data.dev_sold_meme_bps)) return undefined;
   return parsed.data;
 }
