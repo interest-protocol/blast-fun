@@ -55,3 +55,13 @@ test("a known cost of $0.00 is shown as under a cent, never as unknown, and no g
   assert.deepEqual(holderLine({ ...tiny, basis_usd_exact: "0" }, SUPPLY, "0.24"), known, "nothing paid");
   assert.equal(holderLine({ ...tiny, basis_usd_exact: "0" }, SUPPLY, "84000")?.pnl, "—", "a free coin worth something");
 });
+
+test("X69: a cost of $0.0042 rounded to $0.00 still has its cost, entry, gain and percent", () => {
+  // 510.86 X69 worth $0.0124, up 2.9377 times on what was paid.
+  const x69 = { basis_usd: "0.00", basis_usd_exact: "0.004221", tracked_balance: "510857925753" };
+  const supply = 10n ** 18n;
+  assert.deepEqual(holderLine(x69, supply, "24273"), { value: "$0.0124", basis: "<$0.01", entry: "$8.3K", pnl: "+$0.01", percent: "+193.7%", tone: "up" });
+  // Until the read carries the exact cost, the cost is still known to be under a cent.
+  assert.deepEqual(holderLine({ ...x69, basis_usd_exact: undefined }, supply, "24273"),
+    { value: "$0.0124", basis: "<$0.01", entry: "—", pnl: "—", percent: null, tone: "flat" });
+});
