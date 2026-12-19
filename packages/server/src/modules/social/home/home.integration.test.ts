@@ -2219,6 +2219,19 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(coin.price_usd, "0.1");
     // A curve coin has no sale terms: its FDV is the price times its total supply ($0.10 × 13,000 whole coins), above the dust line.
     assert.equal(coin.fdv_usd, "1300.00");
+    // A graduated coin stays on Home down to a $500 market cap (`HOME_GRADUATED_DUST_USD`), not the $1,000
+    // line: at $650 NATIVE is listed and counted, at $494 it is dust.
+    const atPrice = async (usd: string) => {
+      await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = $2 WHERE coin_type = $1", [native, usd]);
+      return ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    };
+    const small = await atPrice("0.05");
+    assert.equal(small.coins.some((listed) => listed.coin_type === native), true, "a $650 graduate stays");
+    assert.equal(small.total, page.total);
+    const under = await atPrice("0.038");
+    assert.equal(under.coins.some((listed) => listed.coin_type === native), false, "a $494 graduate is dust");
+    assert.equal(under.total, page.total - 1);
+    await atPrice("0.1");
     // The curve coin's card: its launch page, age, holders and top 10 against live supply.
     assert.deepEqual([coin.launch_id, coin.launched_ms, coin.holders], [launch, now - 3 * DAY, 7]);
     assert.deepEqual(coin.top_holders.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : "wallet", holder.share_bps]), [["wallet", 2500], ["jules", 500]]);
