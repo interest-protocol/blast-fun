@@ -108,7 +108,8 @@ const commit = (actor: string, presaleId: string, dollars: number | null, at: nu
 type Fixture = Readonly<{
   admin: Pool;
   now: number;
-  happening(options?: Readonly<{ trades?: boolean; recent?: boolean | "legacy"; headers?: Record<string, string> }>): Promise<Response>;
+  /** `restarted` asks a new process, which keeps no Top coins yet. */
+  happening(options?: Readonly<{ trades?: boolean; restarted?: boolean; recent?: boolean | "legacy"; headers?: Record<string, string> }>): Promise<Response>;
   viewerState(callsign: string, body: unknown): Promise<Response>;
 }>;
 
@@ -202,13 +203,14 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, hidden: (no
     });
     const common = { database: () => replica, config: reader.getSocialConfig, now: () => now };
     const hidden = createSocialHappeningRoute({ ...common, kit: kitWith(() => false) });
-    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true), topCoinCounts: createTopCoinCounts({ budgetMs: 10_000 }) });
+    const showing = () => createSocialHappeningRoute({ ...common, kit: kitWith(() => true), topCoinCounts: createTopCoinCounts({ budgetMs: 10_000 }) });
+    const all = showing();
     const viewerState = createSocialViewerStateRoute({ kit: kitWith(() => isTradingVisible()) });
     await run({
       admin,
       now,
       happening: (options = {}) =>
-        (options.trades ? all : hidden).GET(new Request(`${ORIGIN}${options.recent === "legacy" ? `${SOCIAL_HAPPENING_PATH}?recent_presales=1` : options.recent ? SOCIAL_HAPPENING_DISCOVER_PATH : SOCIAL_HAPPENING_PATH}`, { headers: { "x-forwarded-for": "203.0.113.7", ...options.headers } }), testClient("203.0.113.7")),
+        (!options.trades ? hidden : options.restarted ? showing() : all).GET(new Request(`${ORIGIN}${options.recent === "legacy" ? `${SOCIAL_HAPPENING_PATH}?recent_presales=1` : options.recent ? SOCIAL_HAPPENING_DISCOVER_PATH : SOCIAL_HAPPENING_PATH}`, { headers: { "x-forwarded-for": "203.0.113.7", ...options.headers } }), testClient("203.0.113.7")),
       viewerState: (callsign, body) =>
         viewerState.POST(new Request(`${ORIGIN}/api/social/viewer-state`, {
           method: "POST",
@@ -586,7 +588,7 @@ test("Top coins uses fresh market data and followed buyers obey privacy and trad
       assert.deepEqual(disabled.buyers?.[P.tradingNew], { count: 0, accounts: [] });
       assert.equal((await viewerState("ben_priv", { buyers_of: Array(51).fill(P.tradingNew) })).status, 400);
       await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms = $1 WHERE coin_type = $2", [now - 121000, coin]);
-      assert.deepEqual((await happeningOf(await happening({ trades: true }))).top_coins, { trending: [], gainers: [] });
+      assert.deepEqual((await happeningOf(await happening({ trades: true, restarted: true }))).top_coins, { trending: [], gainers: [] });
     } finally {
       if (before === undefined) delete process.env.BLAST_TRADING_ENABLED;
       else process.env.BLAST_TRADING_ENABLED = before;

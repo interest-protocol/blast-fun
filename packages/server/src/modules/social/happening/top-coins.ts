@@ -11,6 +11,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/tr
 import { TOP_COIN_MIN_USD, TRENDING_HOLDERS_OFFSET, TRENDING_MIN_BUYERS, type HappeningCoin, type TopCoins } from "@blast/core/modules/social/contracts/happening.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { positionWalletSql } from "@blast/server/modules/social/home/trader-stats.ts";
+import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 
 /** `wallet` may hold a position: not a counted coin's sale, launch or pool, nor any address Home's holders read leaves out. */
@@ -32,7 +33,7 @@ const PRICED_COINS_SQL = `WITH shown_coins AS MATERIALIZED (
   WHERE pr.usd_price > 0 AND pr.as_of_ms >= $2::bigint - ${PORTFOLIO_PRICE_MAX_AGE_MS} AND pr.as_of_ms <= $2::bigint
 )`;
 
-/** Each coin with its price and the one a day earlier: cheap reads by key, made for every response. $1 the chain clock, $2 now. */
+/** Each coin with its price and the one a day earlier: cheap reads by key, kept for `TOP_COINS_MARKET_TTL_MS`. $1 the chain clock, $2 now. */
 export const TOP_COINS_MARKET_SQL = `SELECT market.* FROM (${PRICED_COINS_SQL}
 SELECT c.coin_type, c.presale_id, c.name, c.symbol, c.icon_url, c.verified_team, c.price_usd,
   (SELECT trim_scale(ph.usd_price)::text FROM chain_read_v1.price_history ph
@@ -150,14 +151,20 @@ export function rankTopCoins(coins: readonly HappeningCoin[]): TopCoins {
 /** When and as of what the counts are read; `walletServices`: this reader may read the service wallets list. */
 export type TopCoinsAsOf = Readonly<{ clockMs: number; nowMs: number; marketCheckpoint: number; walletServices: boolean }>;
 
+/** The coins and their prices one process keeps between responses. */
+export type TopCoinsMarketHold = ReadCache<readonly MarketRow[]>;
+/** Ours: how long one read's prices are reused, counted from the read's start. */
+export const TOP_COINS_MARKET_TTL_MS = 10_000;
+
 /**
- * Top coins now: prices and moves as of this response, the counts and so the Trending order from one read that
- * `counts` holds. A coin priced since that read has no counts yet and ranks after the counted ones. Null when there
- * are no recent counts, or the prices could not be read.
+ * Top coins now: prices and moves as of this response or of the read `held` keeps, the counts and so the Trending
+ * order from one read that `counts` holds. A coin priced since that read has no counts yet and ranks after the counted
+ * ones. Null when there are no recent counts, or the prices could not be read; a failed read is never kept.
  */
-export async function readTopCoins(db: ReadableDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold): Promise<TopCoins | null> {
+export async function readTopCoins(db: ReadableDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
+  const readMarket = async () => (await db.read<MarketRow>(TOP_COINS_MARKET_SQL, [asOf.clockMs, asOf.nowMs])).rows;
   const [market, counted] = await Promise.all([
-    optionalSource("top_coins", async () => (await db.read<MarketRow>(TOP_COINS_MARKET_SQL, [asOf.clockMs, asOf.nowMs])).rows, null),
+    optionalSource("top_coins", () => held ? held.read("market", readMarket) : readMarket(), null),
     counts.read(() => readTopCoinCounts(db, asOf)),
   ]);
   if (!market || !counted) return null;
