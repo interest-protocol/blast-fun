@@ -55,7 +55,7 @@ test("Checks reports the buyer share independently of the ranking", () => {
   assert.match(share({ ...buyers, wallets: 0, new_to_blast: 0 }), /No buyers today/);
   // A check that did not load is not shown: once the read answers without a figure, no row.
   assert.equal(renderToStaticMarkup(<BuyerMetric data={null} settled />), "");
-  assert.match(renderToStaticMarkup(<BuyerMetric data={null} />), /New to Blast/, "while it reads, the row holds its place");
+  assert.match(renderToStaticMarkup(<BuyerMetric data={null} />), /New to Blast.*Loading/, "while it reads, the row holds its place");
   assert.match(paint({ public_traders: [] }).body.textContent, /No ranked traders yet/);
   assert.ok(paint({ buyers_today: null }).querySelector("li"));
 });
