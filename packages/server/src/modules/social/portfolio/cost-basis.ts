@@ -2,6 +2,7 @@ import { atomsOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, D
   type CostBasisBook, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
 export { usdOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, type CoinLedgerState, type CostBasisBook,
   type CostBasisKind, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
+import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { NO_COST_BASIS, type CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -231,11 +232,13 @@ export type CoinHolding = Readonly<{ balance: string; decimals: number; price: P
  * screen) and `pnl_multiple` `value / basis`; both are null when the basis
  * is zero or unknown, or the coin has no price fresher than 120 s.
  *
+ * `includeExactBasis` adds the complete basis before its rounding to cents.
+ *
  * `key` names the position: the coin (its type, or its launch's asset id on
  * the PnL ledger) or the presale it came from, which the book resolves to the
  * coin it delivered.
  */
-export function coinBasisFigures(book: CostBasisBook | null, key: string, holding: CoinHolding | null, nowMs: number): CostBasisFigures {
+export function coinBasisFigures(book: CostBasisBook | null, key: string, holding: CoinHolding | null, nowMs: number, includeExactBasis = false): CostBasisFigures {
   if (book === null || book.truncated) return UNKNOWN_BASIS;
   const held = atomsOf(holding?.balance ?? "0");
   if (held === null) return UNKNOWN_BASIS;
@@ -251,14 +254,15 @@ export function coinBasisFigures(book: CostBasisBook | null, key: string, holdin
   }
   if (unknown) return basis === 0n ? UNKNOWN_BASIS : { ...UNKNOWN_BASIS, basis_usd: cents(basis) };
   const basisUsd = cents(basis);
+  const known = { basis_usd: basisUsd, ...(includeExactBasis ? { basis_usd_exact: exactText({ n: basis, scale: 18 }) } : {}), basis_complete: true };
   const price = holding?.price ?? undefined;
   if (basis === 0n || held === 0n || !holding || !isFreshPrice(price, nowMs)) {
-    return { basis_usd: basisUsd, basis_complete: true, pnl_usd: null, pnl_multiple: null };
+    return { ...known, pnl_usd: null, pnl_multiple: null };
   }
   const value = atomsToUsd(held.toString(), holding.decimals, price.usd_price);
   const multiple = multipleOf(held, holding.decimals, price.usd_price, basis);
-  if (value === null || multiple === null) return { basis_usd: basisUsd, basis_complete: true, pnl_usd: null, pnl_multiple: null };
-  return { basis_usd: basisUsd, basis_complete: true, pnl_usd: centsDifference(value, basisUsd), pnl_multiple: multiple };
+  if (value === null || multiple === null) return { ...known, pnl_usd: null, pnl_multiple: null };
+  return { ...known, pnl_usd: centsDifference(value, basisUsd), pnl_multiple: multiple };
 }
 
 /** What a holder sold of a coin and the dollars it got; both null when any part is unknown, `"0"` and `"0.00"` when it never sold. */
@@ -324,7 +328,7 @@ export function costBasisFiguresOf(
   ledger: CostBasisLedger | null,
   holdings: readonly CostBasisHolding[] | null,
   nowMs: number,
-  includeUnavailableReason = false,
+  { includeUnavailableReason = false, includeExactBasis = false }: Readonly<{ includeUnavailableReason?: boolean; includeExactBasis?: boolean }> = {},
 ): (key: string) => CostBasisFigures {
   if (ledger === null || ledger.truncated || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
@@ -354,7 +358,7 @@ export function costBasisFiguresOf(
     if (ledger.heldAssets && tracked !== undefined && tracked > BigInt(holding?.balance ?? "0")) return UNKNOWN_BASIS;
     if (unavailable) return unavailable;
     let answer = figures.get(key);
-    if (!answer) figures.set(key, (answer = coinBasisFigures(book, asset, holding, nowMs)));
+    if (!answer) figures.set(key, (answer = coinBasisFigures(book, asset, holding, nowMs, includeExactBasis)));
     return answer;
   };
 }
