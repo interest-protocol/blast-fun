@@ -231,8 +231,7 @@ test("an unavailable restored payment stays selected with its amount until the u
   await act(async () => direct.click());
   await act(async () => motion.finishAll());
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "", "an explicit token change requires an amount in the new units");
-  const preset = [...container.querySelectorAll("button")].find(button => button.textContent === "25")!;
-  await act(async () => preset.click());
+  await typeAmount(container, "25");
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "25");
   assert.doesNotMatch(container.textContent!, /Payment coin unavailable|enter an amount/);
   assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, false);

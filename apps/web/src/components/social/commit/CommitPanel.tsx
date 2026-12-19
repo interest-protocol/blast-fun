@@ -17,7 +17,7 @@ import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
-import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPresets, commitPrimary, commitRefusal, commitTerms, conversionLine, presetAmount, sanitizeAmount, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
+import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 import { validateWhy, WHY_MAX_CODE_POINTS, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 
 import { useSignInDraft } from "../sign-in-draft";
@@ -29,7 +29,7 @@ import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { canTrade } from "../coins/swap-model";
-import { sellPresetAmount, SELL_PRESETS } from "../trade/trade-ticket.ts";
+import { sellPresetAtoms, SELL_PRESETS } from "../trade/trade-ticket.ts";
 import { atomsText, atomsValue } from "@blast/core/web/format.ts";
 import { impactText, isOffered } from "../trades/trade-quote-view";
 import { useCommitSwap } from "./use-commit-swap";
@@ -415,32 +415,27 @@ function SwapTerms({ payment, walletFee, quoteCoin }: Readonly<{ payment: Return
   return swapTerms(payment.quote, quoteCoin, walletFee).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
 }
 
+/**
+ * 25% / 50% / 75% / Max of the pay coin's spendable balance, as every trade ticket does. Paying in the sale's own coin,
+ * Max stops at what this wallet may still commit, so it never fills a cap refusal.
+ */
 function AmountPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
-  const coin = heldCoin ? { ...heldCoin, atoms: maxWithdrawAtoms(heldCoin, walletFee === "sponsored" ? "sponsored" : "wallet") } : null;
-  if (routed && coin) {
-    return SELL_PRESETS.map(([preset, label]) => (
-      <ButtonBase className={styles.preset} disabled={busy || (preset === "max" && !signedIn)} key={preset} onClick={() => onPick(preset === "max" ? atomsText(coin.atoms, coin.decimals) : sellPresetAmount(preset, coin).typed)}>{label}</ButtonBase>
-    ));
-  }
-  return commitPresets(input).map((preset) => {
-    const isMax = preset.value === "Max";
-    const maxCoin = isMax ? coin : null;
-    const pressed = maxCoin ? maxCoin.atoms > 0n && parseAtoms(input.typed, maxCoin.decimals) === maxCoin.atoms : preset.pressed;
-    const amount = maxCoin ? atomsText(maxCoin.atoms, maxCoin.decimals) : String(presetAmount(preset.value, input));
+  const spendable = heldCoin ? maxWithdrawAtoms(heldCoin, walletFee === "sponsored" ? "sponsored" : "wallet") : null;
+  const room = routed || !heldCoin ? null : walletRoom(input.sale, input.viewer, input.nowMs);
+  const capped = spendable !== null && heldCoin && room !== null ? minAtoms(spendable, toAtoms(room, heldCoin.decimals)) : spendable;
+  const typedAtoms = heldCoin ? parseAtoms(input.typed, heldCoin.decimals) : null;
+  return SELL_PRESETS.map(([preset, label]) => {
+    const coin = heldCoin && spendable !== null ? { atoms: preset === "max" ? capped ?? spendable : spendable, decimals: heldCoin.decimals } : null;
+    const atoms = coin ? sellPresetAtoms(preset, coin) : null;
+    // Plain digits, as typed: the box shows what a person would type, never "1,500".
+    const typed = coin && atoms !== null ? atomsText(atoms, coin.decimals) : "";
     return (
-      <ButtonBase
-        aria-label={preset.ariaLabel ?? undefined}
-        aria-pressed={pressed}
-        className={styles.preset}
-        disabled={busy || (isMax && !signedIn)}
-        key={preset.value}
-        onClick={() => onPick(amount)}
-      >
-        {preset.label}
-      </ButtonBase>
+      <ButtonBase aria-pressed={atoms !== null && atoms > 0n && typedAtoms === atoms} className={styles.preset} disabled={busy || !coin || !signedIn || atoms === 0n} key={preset} onClick={() => onPick(typed)}>{label}</ButtonBase>
     );
   });
 }
+
+const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
 
 function CommitWhy({ why, whyError, whyId, hintId, length, busy, setWhy }: Readonly<{ why: string; whyError: string | null; whyId: string; hintId: string; length: number; busy: boolean; setWhy: (value: string) => void }>) {
   return (

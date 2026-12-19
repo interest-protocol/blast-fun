@@ -108,10 +108,6 @@ export function coinMoney(value: number, coin: CommitPayCoin, digits?: number): 
  */
 export const QUICK_COMMIT_MAX_IMPACT_BPS = 300;
 
-/** The ladder in each pay coin (R3: `SUI_PRESETS = [10, 25, 100]`, USDC unchanged). */
-export const COMMIT_PRESETS_USDC = [50, 100, 500] as const;
-export const COMMIT_PRESETS_SUI = [10, 25, 100] as const;
-
 /** Digits and one dot, bounded by the payment coin’s decimals. */
 export function sanitizeAmount(raw: string, decimals = 2): string {
   return raw
@@ -120,8 +116,7 @@ export function sanitizeAmount(raw: string, decimals = 2): string {
     .replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*`), "$1");
 }
 
-/** The two decimals a coin amount is rounded down to, for a Max that is always payable. */
-const floor2 = (value: number) => Math.floor(value * 100) / 100;
+/** A coin amount rounded up to two decimals. */
 const ceil2 = (value: number) => Math.ceil(value * 100) / 100;
 
 export type CommitAmounts = Readonly<{
@@ -169,36 +164,6 @@ export function payBalance(input: Pick<CommitInput, "viewer" | "payWith">): Read
   if (viewer.quoteCoin === payWith) return { coin: viewer.quoteBalance ?? 0, usd: (viewer.quoteBalance ?? 0) * (viewer.quoteUsd ?? 0) };
   if (payWith === "SUI") return { coin: viewer.sui, usd: viewer.suiUsd === null ? 0 : viewer.sui * viewer.suiUsd };
   return payWith === "USDC" ? { coin: viewer.usdc, usd: viewer.usdc } : { coin: 0, usd: 0 };
-}
-
-export type CommitPreset = Readonly<{
-  /** The preset's own value (`data-v`): a number, or "Max". */
-  value: string;
-  label: string;
-  /** Set only when it differs from the label, as the reference's apple pass left it. */
-  ariaLabel: string | null;
-  pressed: boolean;
-}>;
-
-/** The ladder, with the one that matches what is typed pressed. */
-export function commitPresets(input: Pick<CommitInput, "sale" | "viewer" | "payWith" | "typed">): readonly CommitPreset[] {
-  const sui = input.payWith !== "USDC";
-  const typed = commitAmounts(input).typed;
-  const top = floor2(payBalance(input).coin);
-  const rungs = (sui ? COMMIT_PRESETS_SUI : COMMIT_PRESETS_USDC).map((rung) => ({
-    value: String(rung),
-    label: sui ? String(rung) : coinMoney(rung, "USDC", 0),
-    ariaLabel: sui ? `${rung} ${input.payWith}` : null,
-    pressed: typed === rung,
-  }));
-  return [...rungs, { value: "Max", label: "Max", ariaLabel: null, pressed: typed !== 0 && typed === top }];
-}
-
-/** What a preset puts in the box, in the pay coin. */
-export function presetAmount(value: string, input: Pick<CommitInput, "viewer" | "payWith">): number {
-  if (value !== "Max") return Number(value);
-  const balance = payBalance(input);
-  return input.payWith === "SUI" ? floor2(balance.coin) : Math.floor(balance.coin);
 }
 
 export type CommitTerms = Readonly<{

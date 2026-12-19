@@ -11,7 +11,6 @@ import {
   coinAmount,
   coinMoney,
   commitAmounts,
-  commitPresets,
   commitPrimary,
   commitRefusal,
   commitRefusalText,
@@ -21,7 +20,6 @@ import {
   conversionLine,
   minimumLabel,
   payBalance,
-  presetAmount,
   sanitizeAmount,
   saleIsOpen,
   shareLine,
@@ -85,15 +83,6 @@ test("T-028: the default panel is the gate's, down to the button's words", () =>
   assert.deepEqual(commitAmounts(input), { typed: 50, usd: 50, pay: 50, quote: 50 });
   assert.equal(conversionLine(input), "Paid in USDC");
   assert.equal(balanceLine(input), "Balance $860.00");
-  assert.deepEqual(
-    commitPresets(input).map((preset) => [preset.label, preset.value, preset.ariaLabel, preset.pressed]),
-    [
-      ["$50", "50", null, true],
-      ["$100", "100", null, false],
-      ["$500", "500", null, false],
-      ["Max", "Max", null, false],
-    ],
-  );
   const terms = commitTerms(MERIDIAN, 50);
   assert.equal(terms.tokens, 90_000);
   assert.equal(allocationLine(terms), "Under target · you get 100%");
@@ -102,21 +91,12 @@ test("T-028: the default panel is the gate's, down to the button's words", () =>
   assert.equal(commitRefusal(input), null);
 });
 
-test("T-028: paying in SUI takes SUI as the input unit, with the R3 ladder, foot line and button", () => {
+test("T-028: paying in SUI takes SUI as the input unit, with the foot line and button", () => {
   // The gate prefills the same commitment re-expressed: 50 / 3.42 = 14.62 SUI.
   const input = panel({ payWith: "SUI", typed: "14.62" });
   assert.equal(commitAmounts(input).usd, 50.0);
   assert.equal(conversionLine(input), "≈ $50.00, swapped to USDC for you");
   assert.equal(balanceLine(input), "Balance 412.38 SUI");
-  assert.deepEqual(
-    commitPresets(input).map((preset) => [preset.label, preset.ariaLabel]),
-    [
-      ["10", "10 SUI"],
-      ["25", "25 SUI"],
-      ["100", "100 SUI"],
-      ["Max", null],
-    ],
-  );
   // The SUI pay path is blocked for a USDC sale (no swap route), so the label
   // is the amount and the button is off, with the reason above it.
   assert.deepEqual(commitPrimary({ ...input, blockers: ["swap_unavailable"] }), {
@@ -273,19 +253,9 @@ test("T-024/T-028: the blocker list is one list, and it is the same on both side
   assert.equal(mainnetIdentity({ status: "unavailable", reason: "missing" }), null);
 });
 
-test("T-028: Max never offers more than the wallet holds, and the presets press on what is typed", () => {
-  assert.equal(presetAmount("Max", panel()), 860);
-  assert.equal(presetAmount("Max", panel({ payWith: "SUI" })), 412.38);
-  assert.equal(presetAmount("100", panel()), 100);
+test("T-028: the pay balance is the wallet's, in the pay coin and in dollars", () => {
   assert.equal(payBalance(panel()).coin, 860);
   assert.equal(payBalance(panel({ payWith: "SUI" })).usd, 412.38 * SUI_USD);
-  const maxed = commitPresets(panel({ typed: "860" }));
-  assert.deepEqual(maxed.map((preset) => preset.pressed), [false, false, false, true]);
-  // An empty box presses nothing, including Max on a wallet holding nothing.
-  assert.deepEqual(
-    commitPresets(panel({ typed: "", viewer: { ...KAI, usdc: 0 } })).map((preset) => preset.pressed),
-    [false, false, false, false],
-  );
 });
 
 test("T-028: the amount box takes digits and one dot with at most two decimals", () => {
@@ -375,12 +345,8 @@ const DRIFTWOOD: CommitSale = Object.freeze({
   presalePrice: 0.000_222_222_222,
 });
 
-test("R3-41-AC-1/2/3/4: a SUI-quoted sale takes SUI: presets 10 · 25 · 100 · Max named in SUI, `Minimum is 25 SUI`, `Blast 125 SUI`, `Paid in SUI`", () => {
+test("R3-41-AC-1/2/3/4: a SUI-quoted sale takes SUI: `Minimum is 25 SUI`, `Blast 125 SUI`, `Paid in SUI`", () => {
   const sui = (typed: string, viewer: CommitViewer = KAI) => panel({ sale: DRIFTWOOD, payWith: "SUI", typed, viewer });
-  assert.deepEqual(
-    commitPresets(sui("25")).map((preset) => [preset.label, preset.value, preset.ariaLabel, preset.pressed]),
-    [["10", "10", "10 SUI", false], ["25", "25", "25 SUI", true], ["100", "100", "100 SUI", false], ["Max", "Max", null, false]],
-  );
   assert.deepEqual(commitPrimary(sui("10")), { label: "Minimum is 25 SUI", disabled: true, action: "none" });
   assert.deepEqual(commitPrimary(sui("125")), { label: "Blast 125 SUI", disabled: false, action: "commit" });
   assert.deepEqual(commitPrimary(sui("125.5")), { label: "Blast 125.5 SUI", disabled: false, action: "commit" });
