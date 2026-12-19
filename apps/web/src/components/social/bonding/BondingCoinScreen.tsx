@@ -1341,11 +1341,12 @@ function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
 
 /**
  * The share sheet's risk check: the Checks panel's figures and level with the header's holders and
- * Tokenomics' burn. Bundle comes from the read the panel or the chip already made; this starts none.
+ * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
+ * card shared before the panel is on screen still counts Bundle.
  */
 function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked } = useHomeCoin(view.identity.coinType, streamed);
-  const links = useCoinLinks(view.identity.coinType ?? "", expected, false);
+  const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({

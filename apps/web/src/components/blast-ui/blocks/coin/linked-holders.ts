@@ -63,10 +63,16 @@ export function linkedFigure(links: CoinLinks): string {
 
 /**
  * The Bundle check as a short fact, in its band's colour. A read that failed or does not cover the coin
- * is "Unavailable", never "No"; with no answer yet, or no history to judge, there is no fact.
+ * is "Unavailable", never "No"; with no answer yet, or no history to judge, there is no fact. "None
+ * yet" takes no colour, because the good one would say more than is known.
  */
 export function bundleFact(read: LinksRead): CoinRiskFact | null {
-  if (read.links) return read.links.balanceHistory === "none" ? null : { label: "Bundle", value: linkedFigure(read.links), state: linkedState(read.links) };
+  const { links } = read;
+  if (links) {
+    if (links.balanceHistory === "none") return null;
+    const open = links.clusters.length === 0 && reading(links);
+    return { label: "Bundle", value: linkedFigure(links), ...(!open && { state: linkedState(links) }) };
+  }
   return read.failed || read.uncovered ? { label: "Bundle", value: "Unavailable" } : null;
 }
 

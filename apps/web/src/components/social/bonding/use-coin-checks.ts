@@ -11,8 +11,8 @@ import { dockVerdict, dockVerdictState, judgedChecks, riskFacts } from "./coin-r
 
 /**
  * The Checks card's possibly-linked-wallets read, the ref for its row and its map's open state: the
- * read starts once that row is in view, so a visitor who never scrolls to it costs no request, and
- * wallet names are looked up only once the map is open.
+ * read polls only while that row is in view, and wallet names are
+ * looked up only once the map is open.
  */
 export function useCheckLinks(coinType: string, expected: ExpectedDeployment | null, dev: string | null = null) {
   const [rowRef, visible] = useInView<HTMLDivElement>();

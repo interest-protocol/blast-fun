@@ -167,7 +167,7 @@ test("Bundle answers Yes with its share, No, or Unavailable when the read failed
   for (const read of [LINKED_READS.failed, LINKED_READS.uncovered]) assert.deepEqual(bundleFact(read), { label: "Bundle", value: "Unavailable" });
   assert.equal(bundleFact(LINKED_READS.loading), null);
   assert.equal(bundleFact({ ...LINKED_READS.none, links: presaleNoHistoryFixture() }), null, "no history is nothing to judge");
-  assert.equal(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending: 40 }) })?.value, "None yet", "wallet history is still being read");
+  assert.deepEqual(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending: 40 }) }), { label: "Bundle", value: "None yet" }, "wallet history is still being read, so no colour");
 });
 
 // Top 10 that leaves out service wallets says so in its label, and the label explains which; without
