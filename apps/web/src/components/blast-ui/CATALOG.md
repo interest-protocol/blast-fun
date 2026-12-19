@@ -1194,6 +1194,8 @@ Reserve the market and execution columns without a quote, account or action.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-opening` | Opening coin | both |
+| `coin-trade-opening` | Opening the trade ticket | both |
+| `coin-checks-opening` | Checks on their way | both |
 
 ### CoinMetadataRow
 
@@ -1285,6 +1287,7 @@ The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten l
 | `coin-risk-card` | Risk check: clean | both |
 | `coin-risk-card-mixed` | Risk check: mixed, other quote coin | both |
 | `coin-risk-card-risky` | Risk check: risky, dev sold, few facts | both |
+| `coin-risk-card-services` | Risk check: Top 10 leaves out service wallets | both |
 | `coin-risk-card-no-top10` | Risk check: Top 10 not measured | both |
 | `coin-share-open-risk` | Share button with the risk check | both |
 
@@ -1441,6 +1444,7 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-holders-signals` | Tagged and untagged positions | both |
 | `coin-holders` | Accounted position | both |
 | `coin-holders-vested` | Locked recipient | both |
+| `coin-holders-services` | Service wallets tagged among positions | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
@@ -1455,6 +1459,9 @@ The whole view: headline, map and groups.
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
+| `linked-holders-capped` | A capped answer: links and weaker ties left out | both |
+| `linked-holders-capped-all` | Every link and weaker tie left out | both |
+| `linked-holders-capped-ties` | No groups, every weaker tie left out | both |
 | `linked-holders-weaker-only` | Only weaker ties, history still reading | both |
 | `linked-holders-presale-none` | Presale with no holder history | both |
 | `linked-holders-none` | No linked wallets, nine specks not drawn | both |
@@ -1469,8 +1476,10 @@ The whole view: headline, map and groups.
 | `linked-check-row-none` | Checks row with none found | both |
 | `linked-check-row-loading` | Checks row while reading | both |
 | `linked-check-row-failed` | Checks row after a failed read | both |
+| `linked-check-row-uncovered` | Checks row for a coin the engine does not cover | both |
 | `linked-wallets-overlay` | The map behind a button | both |
 | `holders-map-switch` | Holders tab on Map | both |
+| `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
 ### OrderTicket
 
@@ -1556,6 +1565,17 @@ A curve coin's sell burn beside its ticker: a neutral tag with an outline flame 
 | `sell-burn-tag` | Sell burn with its total | both |
 | `sell-burn-tag-fraction` | Fractional rate, supply not read yet | both |
 
+### ServiceTag
+
+[blocks/coin/ServiceTag.tsx](blocks/coin/ServiceTag.tsx) · examples [blocks/coin/ServiceTag.example.tsx](blocks/coin/ServiceTag.example.tsx) · `/dev/ui#blocks/coin/ServiceTag`
+
+The holder rows' service-wallet pill.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `service-tag` | Every service kind: its word, or a generic service’s own name | both |
+| `service-tag-long-name` | A long service name, cut on screen and whole on hover | both |
+
 ### SupplyBar
 
 [blocks/coin/SupplyBar.tsx](blocks/coin/SupplyBar.tsx) · examples [blocks/coin/SupplyBar.example.tsx](blocks/coin/SupplyBar.example.tsx) · `/dev/ui#blocks/coin/SupplyBar`
@@ -1568,6 +1588,7 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-mixed` | Top 10 bar: mixed (31%) | both |
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
+| `supply-bar-wider` | Top 10 bar with Top 25 past it (15%, 28%) | both |
 
 ### ThesisActions
 
@@ -1665,8 +1686,8 @@ A presale vault's fee rewards.
 | `coin-wallet-concepts-named` | Smart Money with its name, where a layout has room | both |
 | `coin-signals-dev` | Dev buy, sell and both | both |
 | `coin-signals-smart` | Smart Money buy, sell and both | both |
-| `coin-signals-top` | Top trader buy, sell and both (retiring into Smart Money) | both |
 | `coin-signals-large` | Whale buy, sell and both | both |
+| `coin-signals-top` | Smart Money buys and sells on a Whale candle | both |
 | `coin-signals-groups` | A candle with several groups | both |
 
 ### AccountIdentity

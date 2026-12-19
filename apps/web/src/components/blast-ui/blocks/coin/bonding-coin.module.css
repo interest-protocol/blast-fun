@@ -108,13 +108,17 @@
   /* Lists bleed .5rem into the gutter for row hovers; the scrollport bleeds with them so it never scrolls sideways. */
   margin-inline: -.5rem;
   padding-inline: .5rem;
-  max-block-size: min(30rem, 65dvh);
+  --activity-block: min(30rem, 65svh);
+  max-block-size: var(--activity-block);
   overflow-y: auto;
   overflow-anchor: none;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;
   scroll-padding-block-end: 3rem;
 }
+/* A coin's tabs share one height, so a tab that is loading, short or empty never moves what sits below it. */
+.card[data-coin-surface] > .activityPanel { min-block-size: var(--activity-block); }
+.card[data-coin-surface] > .activityPanel > [data-empty-state]:only-child { box-sizing: border-box; min-block-size: var(--activity-block); }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
   .activityPanel[data-activity-panel="posts"]:has(article) {
@@ -132,7 +136,7 @@
 .page[data-coin-page] .activityPanel:has([data-holders-map]) { max-block-size: none; overflow: visible; }
 .activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
-  .activityPanel { max-block-size: min(50dvh, 30rem); }
+  .activityPanel { --activity-block: min(50svh, 30rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel 140ms ease-out; }
@@ -543,6 +547,8 @@
 .marketStats { padding: .5rem 1rem; }
 .marketStats .stats { gap: .75rem; }
 .marketStats .stats > div { background: transparent; padding: 0; }
+/* A label that wraps grows upward, so every value in the row keeps one line. */
+.marketStats:not(.progressCard) .stats > div { align-content: end; }
 .marketStats .stats dd { font-size: .9375rem; margin-top: .25rem; font-variant-numeric: tabular-nums; }
 @media (760px < width < 80rem) {
   /* Keep the dock and market aligned. A stacked ticket should not let the
@@ -828,6 +834,7 @@
 }
 .balance { min-inline-size: 0; margin-inline-start: auto; text-align: end; }
 .balance > span:first-child, .extraDetails, .mobilePosition, .entryLine { display: none; }
+.serviceBeside { display: inline-flex; flex: none; }
 .holderDetails .explorer { flex: none; color: var(--ink-2); }
 .holderGrid .holderDetails .explorer::before { content: none; }
 .holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
@@ -954,7 +961,9 @@
   .mobilePosition strong { font-weight: 600; }
   .mobilePosition button > span > span { color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
   .mobilePosition button > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .holderGrid .serviceBeside { display: none; }
   .holderGrid .entryLine {
+    gap: .25rem;
     position: absolute;
     inset-inline-start: .25rem;
     inset-block-end: .5rem;
@@ -969,6 +978,9 @@
     color: var(--ink-2);
     line-height: 1.25rem;
   }
+  /* The share is never cut: a long service name gives way to it. */
+  .holderGrid .entryLine > :global(.k-tag) { flex: 0 1 auto; min-inline-size: 0; }
+  .entryShare { flex: none; }
   .mobilePosition button [data-dir="up"] { color: var(--up); }
   .mobilePosition button [data-dir="down"] { color: var(--down); }
   .holderGrid .extraDetails { display: none; }
@@ -1122,6 +1134,8 @@
       inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
     }
   }
+  /* Follow arrives after the creator's account is read. Its button is taller than the row, so it overlaps the row's edges. */
+  .page[data-coin-page] .terminalHeader .headerMetadata .coinActions > :global([data-feel-follow]) { margin-block: -.25rem; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: 0; }
   /* Gaps are margins on the figures, so the full-width lines under them add nothing to the column. */
   .page[data-coin-page] .headerPrice .marketPrice {
@@ -1129,6 +1143,10 @@
   }
   .page[data-coin-page] .headerPrice .marketPrice > :is(.capPrice, .headerFacts) { margin-inline-start: 1rem; }
   .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
+  /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */
+  .page[data-coin-page] .headerPrice .marketPrice .quote { min-inline-size: 4.5rem; }
+  .page[data-coin-page] .headerPrice .marketPrice .capPrice { min-inline-size: 4rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="ATH"] { min-inline-size: 3rem; }
   /* Label over value; a 24h move, where a page passes one, sits beside the value. */
   .page[data-coin-page] .headerPrice .quote {
     display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
@@ -1157,6 +1175,10 @@
   .page[data-coin-page] .headerPrice .marketPrice > :is(:global([data-chart-last-trade="headline"]), .holderLine) {
     flex-basis: 100%; justify-content: flex-end; font-size: .75rem; line-height: 1rem;
     contain: inline-size; /* the figures, not these lines, size the column */
+  }
+  /* One line from the first paint, so the chart under it stays put when the trade and the wider figures arrive. */
+  .page[data-coin-page] .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) {
+    flex-wrap: nowrap; min-block-size: 1.125rem; white-space: nowrap;
   }
   /* Too narrow for the figures beside the name (six of them on a graduated coin): they take their own line under it. */
   @container (width < 52rem) {
@@ -1207,6 +1229,8 @@
     gap: .25rem .5rem;
     padding: .5rem .5rem .25rem;
   }
+  /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
+  .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }
@@ -1281,7 +1305,7 @@
     box-shadow: none;
   }
   .page[data-coin-page] .activityPanel {
-    max-block-size: min(30rem, 61dvh);
+    --activity-block: min(30rem, 61svh);
     margin-block-start: .25rem;
   }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
@@ -1320,6 +1344,7 @@
 }
 .page[data-coin-page] .checkRows > div {
   display: grid;
+  align-content: end;
   gap: .25rem;
   background: var(--raised);
   padding: .5rem .75rem;
@@ -1342,6 +1367,16 @@
 }
 .page[data-coin-page] .checkRows > [data-check="top10"] dd { font-size: 1.25rem; font-weight: 650; }
 .page[data-coin-page] .checkRows > [data-check="top10"] > .supplyCell { grid-column: 1 / -1; line-height: 0; }
+.page[data-coin-page] .checkRows .top25 {
+  display: flex;
+  justify-content: space-between;
+  margin: .5rem 0 0;
+  color: var(--ink-2);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.page[data-coin-page] .checkRows .top25 > :first-child { color: var(--muted); font-weight: 400; }
 /* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
 .page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
   grid-column: auto;

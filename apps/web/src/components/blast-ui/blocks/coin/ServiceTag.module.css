@@ -1,0 +1,2 @@
+/* A service's own name can run to 64 characters: the pill stops at a short name's width and ends in an ellipsis. */
+.word { display: block; min-inline-size: 0; max-inline-size: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

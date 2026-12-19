@@ -5,7 +5,7 @@ import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
-import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
+import { launchDraftAbandonRequestSchema, launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
 
@@ -62,6 +62,17 @@ test("draft requests opt into both creator-fee recipients and catalog quote coin
     assert.equal(params.get("creator_fee_recipient"), "1", url);
     assert.equal(params.get("catalog_quotes"), "1", url);
   }
+});
+
+test("an abandon names the draft version this page saw, and a draft never saved names none", async () => {
+  const bodies: unknown[] = [];
+  const seen = { getAccessToken: async () => "token", fetch: async (_url: RequestInfo | URL, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return Response.json({ abandoned: true }); } };
+  const stamp = "1765000000.123456";
+  await abandonLaunchDraft(seen, id, stamp, 7);
+  await abandonLaunchDraft(seen, id, stamp, 0);
+  await abandonLaunchDraft(seen, id);
+  assert.deepEqual(bodies, [{ abandon: true, creation_stamp: stamp, version: 7 }, { abandon: true, creation_stamp: stamp }, { abandon: true }]);
+  for (const body of bodies) assert.ok(launchDraftAbandonRequestSchema.safeParse(body).success, JSON.stringify(body));
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
@@ -332,4 +343,50 @@ test("a fresh payment followed by two service failures pauses after a single del
     sign: async bytes => { signs++; return { bytes: toBase64(bytes), signature: "test" }; },
   }), { code: "service_unavailable" });
   assert.deepEqual({ signs, sends, requests }, { signs: 1, sends: 1, requests: 3 });
+});
+
+test("draft and list reads ask for launch recovery, and older answers without it still parse", async () => {
+  const urls: string[] = [];
+  const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
+  const list = await fetchLaunchDrafts(seen({ drafts: [] }));
+  const read = await fetchLaunchDraft(seen(draft), id);
+  await saveLaunchDraft(seen(draft), id, 1, draft.draft, {});
+  await requestLaunchStep(seen({}), id, 1, address, "create_launch", null, "wallet");
+  for (const url of urls) assert.equal(new URL(url, "https://blast.test").searchParams.get("launch_recovery"), "1", url);
+  // A backend that ignores the flag answers exactly as before.
+  assert.equal(list.status, "ok");
+  assert.equal(read.status, "ok");
+  if (list.status === "ok") assert.equal(list.body.recovered, undefined);
+  if (read.status === "ok") assert.equal(read.body.recovery, undefined);
+});
+
+test("recovery figures parse, and a recovery this client can't read never stops the draft or the list", async () => {
+  const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const recovery = {
+    unresolved: 1,
+    recovered: { kind: "launch", digest, coin_type: `${address}::pip::PIP`, launch_id: address, first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed", recovered_at_ms: 5 },
+    refund: { fee_mist: "5000000000", recipient: address, payment_digest: digest, refund_digest: digest, refunded_at_ms: 6 },
+  };
+  const recoveryOf = async (value: unknown) => {
+    const read = await fetchLaunchDraft(api({ ...draft, recovery: value }), id);
+    assert.equal(read.status, "ok", "the draft always loads");
+    return read.status === "ok" ? read.body.recovery : null;
+  };
+  assert.deepEqual(await recoveryOf(recovery), recovery);
+  // A reason added later is still a reason.
+  assert.equal((await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, reason: "expired_wallet_fee" } }))?.recovered?.reason, "expired_wallet_fee");
+  // A part it can't read drops that part only; a recovery it can't read drops the recovery.
+  assert.deepEqual(await recoveryOf({ ...recovery, refund: { ...recovery.refund, fee_mist: "0" } }), { unresolved: 1, recovered: recovery.recovered, refund: undefined });
+  assert.deepEqual(await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, extra: true } }), { unresolved: 1, recovered: undefined, refund: recovery.refund });
+  for (const bad of [{ ...recovery, unresolved: 17 }, { ...recovery, extra: true }, "recovery"]) assert.equal(await recoveryOf(bad), undefined);
+
+  const item = { draft_id: id, symbol: "PIP", kind: "coin", coin_type: `${address}::pip::PIP`, launch_id: null, digest, adopted: true, at_ms: 7 };
+  const recoveredOf = async (value: unknown) => {
+    const list = await fetchLaunchDrafts(api({ drafts: [], recovered: value }));
+    assert.equal(list.status, "ok", "the list always loads");
+    return list.status === "ok" ? list.body.recovered : null;
+  };
+  assert.deepEqual(await recoveredOf([item]), [item]);
+  assert.equal(await recoveredOf(Array(6).fill(item)), undefined);
+  assert.equal(await recoveredOf([{ ...item, kind: "pool" }]), undefined);
 });

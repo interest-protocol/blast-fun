@@ -576,6 +576,9 @@
   text-align: center;
 }
 
+/* Under a list it starts where the list's own lines do. */
+.rows .dust { text-align: start; }
+
 /* With no groups and nothing open, the side's one message sits level with the map. */
 .side[data-empty] {
   align-self: stretch;

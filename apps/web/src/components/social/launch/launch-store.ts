@@ -1,4 +1,5 @@
 import type { LaunchFundingError } from "./launch-funding.ts";
+import type { LaunchPayPlan, LaunchPayRoute } from "./launch-pay-plan.ts";
 import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { afterPanelsOpen } from "./launch-reveal";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
@@ -7,7 +8,7 @@ import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
-import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind, LaunchRecovered, LaunchRecoveredDraft, LaunchRefund } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchMaxAmount, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
@@ -98,6 +99,20 @@ export type LaunchState = Readonly<{
   /** The account's publishing wallet and who pays its network fees. */
   selfAddress: string | null;
   networkFees: "blast" | "wallet" | null;
+  /**
+   * Who signs for the publishing wallet: `privy` is the account's Blast wallet, the only one that
+   * may pay the launch from another coin; `wallet` (a wallet session) and null keep paying directly.
+   */
+  walletSigner?: "privy" | "wallet" | null;
+  /**
+   * The plan a press swapped with, and what it was pressed for: a resumed launch is held to it
+   * until "Review again", an unlock, or another draft or wallet clears it (`reviewedRouteOf`).
+   */
+  pressedRoute?: PressedRoute;
+  /** The reviewed payment of a Blast wallet short of the fee's SUI or the first buy's coin (`launch-pay-plan.ts`). */
+  payRoute?: LaunchPayRoute;
+  /** The paused launch stopped on figures that moved: its primary action goes back to review them. */
+  reviewAgain?: boolean;
   step: LaunchStep;
   /** Fields visited for amount defaults, and whether the creator requested validation. */
   touched: ReadonlySet<string>;
@@ -118,7 +133,11 @@ export type LaunchState = Readonly<{
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
   /** The completed coin shown above a new, independent draft until the sheet closes. */
-  completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null }>;
+  completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null; recovered?: LaunchRecovered }>;
+  /** The draft list's recent recoveries (`recovered`, behind `launch_recovery`): kept for a blank editor, replaced by the next list read, never dismissed. */
+  recoveredDrafts: readonly LaunchRecoveredDraft[];
+  /** Refund digests whose notice the creator dismissed in this tab (also kept in local storage). */
+  dismissedRefunds: readonly string[];
   receiptError?: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
   receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
@@ -204,6 +223,8 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     publishCancelled: false,
     deposit: null,
     publishedLaunchId: null,
+    recoveredDrafts: [],
+    dismissedRefunds: [],
     advancedOpen: false,
     recipientOpen: false,
     returnToRecipient: false,
@@ -240,6 +261,18 @@ export function admittedLaunchDraft(draft: LaunchDraft, rules: LaunchRules): Lau
   return { ...draft, quote_type: quote, ...compatibleLaunchPool(draft, rules, quote) };
 }
 
+/** What a press's swap plan was made for: the draft, the wallet, and the amounts it pays. */
+export type PressedFor = Readonly<{ draftId: string; selfAddress: string; quoteType: string; creationFee: string; buy: string }>;
+export type PressedRoute = Readonly<{ plan: LaunchPayPlan; for: PressedFor }>;
+
+/**
+ * What an unlocked draft drops: the paused sheet, and the press's figures with their "Review again"
+ * (they were for the locked draft; whatever is edited now is reviewed afresh).
+ */
+export const DRAFT_UNLOCKED = Object.freeze({
+  sheetOpen: false, publishError: null, publishStep: null, deposit: null, pressedRoute: undefined, reviewAgain: false,
+} satisfies Partial<LaunchState>);
+
 const SERVER_STATE: LaunchState = { ...initialLaunchState({ rules: null, publish: { available: false, reasons: ["launch_config"] } }), phase: "loading" };
 let state: LaunchState = SERVER_STATE;
 const listeners = new Set<() => void>();
@@ -253,6 +286,11 @@ export const launchStore = Object.freeze({
     state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
     if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
       state = { ...state, receipt: undefined, receiptError: null };
+    }
+    // A press's figures belong to its draft and wallet. Not keyed on `draftEpoch`: a failed press's
+    // read-back bumps it, and that resume must stay held to its press.
+    if (previous.selfAddress !== state.selfAddress || previous.draftId !== state.draftId) {
+      state = { ...state, pressedRoute: undefined, reviewAgain: false };
     }
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
@@ -488,6 +526,75 @@ const POOL_PATHS: readonly string[] = ["venue", "pool_fee"];
 export function launchWaitingOnPool(state: LaunchState): boolean {
   return state.publishing && state.publishedLaunchId === null
     && issuesOf(state).some((issue) => POOL_PATHS.includes(issue.path));
+}
+
+/**
+ * The launch an earlier approval created for this draft, when it is the one
+ * the draft is published as. Its figures are what executed; the draft's own
+ * first buy may say otherwise until the server restores it.
+ */
+export function launchRecoveredLaunch(state: Pick<LaunchState, "stored" | "publishedLaunchId">): LaunchRecovered | null {
+  const recovered = state.stored?.recovery?.recovered;
+  return recovered?.kind === "launch" && recovered.launch_id !== null && recovered.launch_id === state.publishedLaunchId ? recovered : null;
+}
+
+const DISMISSED_REFUNDS_KEY = "blast:launch:dismissed-refunds:v1";
+
+function storedRefundDismissals(): readonly string[] {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(DISMISSED_REFUNDS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((digest): digest is string => typeof digest === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A refunded publishing fee the server already unwound, so the draft is
+ * editable again: shown until dismissed, and never on a draft that is
+ * launching or launched since. An older server's `payment_state: "refunded"`
+ * keeps its own words on the card.
+ */
+export function launchRefundNotice(state: Pick<LaunchState, "stored" | "publishing" | "publishedLaunchId" | "dismissedRefunds">): LaunchRefund | null {
+  const refund = state.stored?.recovery?.refund;
+  if (!refund || state.publishing || state.publishedLaunchId !== null) return null;
+  const payment = state.stored?.payment_state;
+  if (payment === "refunding" || payment === "refunded") return null;
+  if (state.dismissedRefunds.includes(refund.refund_digest) || storedRefundDismissals().includes(refund.refund_digest)) return null;
+  return refund;
+}
+
+export function dismissLaunchRefund(digest: string): void {
+  if (!state.dismissedRefunds.includes(digest)) launchStore.set({ dismissedRefunds: [...state.dismissedRefunds, digest] });
+  try {
+    const kept = storedRefundDismissals().filter((saved) => saved !== digest).slice(-15);
+    window.localStorage.setItem(DISMISSED_REFUNDS_KEY, JSON.stringify([...kept, digest]));
+  } catch {
+    // Dismissed for this tab; storage only carries it across reloads.
+  }
+}
+
+/** A coin or launch an earlier approval published, for the page to name. */
+export type LaunchRecoveryNotice = Readonly<{
+  draftId: string; symbol: string; kind: LaunchRecoveredDraft["kind"]; coinType: string; launchId: string | null; digest: string; adopted: boolean;
+}>;
+
+/**
+ * What the page says about recoveries: this draft's coin, when it was
+ * published after a reset and put back, then the account's other recent ones.
+ * A recovery that was not attached (`adopted: false`) is support's to settle,
+ * so it is named with its transaction. None of these can be dismissed.
+ */
+export function launchRecoveryNotices(state: Pick<LaunchState, "stored" | "draftId" | "draft" | "publishedLaunchId" | "recoveredDrafts">): readonly LaunchRecoveryNotice[] {
+  const own = state.stored?.recovery?.recovered;
+  const current = state.draftId !== null && state.stored?.draft_id === state.draftId && state.publishedLaunchId === null
+    && own?.kind === "coin" && own.reason === "abandoned"
+    ? [{ draftId: state.draftId, symbol: state.draft.symbol, kind: own.kind, coinType: own.coin_type, launchId: own.launch_id, digest: own.digest, adopted: true }]
+    : [];
+  const others = state.recoveredDrafts
+    .filter((item) => !(item.adopted && item.draft_id === state.draftId) && !current.some((notice) => notice.digest === item.digest))
+    .map((item) => ({ draftId: item.draft_id, symbol: item.symbol, kind: item.kind, coinType: item.coin_type, launchId: item.launch_id, digest: item.digest, adopted: item.adopted }));
+  return [...current, ...others];
 }
 
 /**

@@ -30,6 +30,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(rail|aside|page-max|rail-open|home-measure|home-gutter-(left|right)|header-gutter(-end)?)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|tabs-min|search-min)$/, "layout"],
+  // The height every coin tab shares, a share of the screen.
+  [/^--activity-block$/, "layout"],
   [/^--card-heading-height$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
   [/^--(h|s|k-s|ic|btn|blast-control-height|control-height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],

@@ -3,9 +3,10 @@ import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, SERVICE_LABELS, serviceStatus,
-  sortedMedium, unlinkedLine,
+  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
+  sortedMedium, unlinkedLine, unlinkedStatus,
 } from "./linked-holders.ts";
+import { SERVICE_LABELS } from "./service-wallets.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
 
 const SUPPLY = 1_000_000n;
@@ -16,7 +17,7 @@ const cluster = (id: number, balance: bigint): HolderCluster => ({
 const links = (clusters: HolderCluster[]): CoinLinks => ({
   coin: "0x9::c::C", liveSupply: SUPPLY, holders: Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: null })),
   clusters, links: [], checkpoint: 1, timestampMs: 1,
-  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, coins: new Map(), history: null, balanceHistory: null,
+  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null,
   linkedShareBps: (clusters.reduce((sum, row) => sum + row.balance, 0n) * 10_000n) / SUPPLY,
 });
 
@@ -70,6 +71,24 @@ test("no ties leaves out services and weaker-tie members", () => {
   assert.match(unlinkedLine(full)!, new RegExp(`^${loose} top holders with no ties hold`));
 });
 
+test("a capped answer never claims a wallet has no ties", () => {
+  const whole = evidenceFixture();
+  assert.notEqual(unlinkedLine(whole), null);
+  assert.equal(unlinkedLine({ ...whole, mediumGroupsOmitted: 3 }), null);
+  assert.equal(linkedHeadline({ ...links([]), mediumGroupsOmitted: 3 }), "No strong links found among the top 200 holders");
+  assert.equal(unlinkedStatus(links([])), "Not linked to another top-200 holder");
+  assert.equal(unlinkedStatus({ ...links([]), mediumGroupsOmitted: 3 }), "No strong link to another top-200 holder");
+  assert.equal(unlinkedStatus(presaleNoHistoryFixture()), "No transfer history to read");
+});
+
+test("a capped answer's lists never read as whole, even with nothing listed", () => {
+  assert.deepEqual([hasTies(links([])), hasTies({ ...links([]), mediumGroupsOmitted: 1 }), hasTies(evidenceFixture())], [false, true, true]);
+  assert.deepEqual([countLabel("Evidence", 5, 0), countLabel("Evidence", 5, 12), countLabel("Evidence", 0, 12)], ["Evidence · 5", "Evidence · 5+", "Evidence"]);
+  assert.equal(evidenceNote(5, 0), null);
+  assert.equal(evidenceNote(0, 12), "The links for this group are not shown.");
+  assert.equal(evidenceNote(5, 12), "Some of this group’s links may not be shown.");
+});
+
 test("history: counted while it reads, quiet when fresh, dated when old; no verdict over a presale with no history", () => {
   const reading = evidenceFixture({ groups: [], pending: 40 });
   assert.equal(historyLine(reading), "Wallet history: 147 of 187 read");
@@ -83,6 +102,7 @@ test("history: counted while it reads, quiet when fresh, dated when old; no verd
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");
   assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), undefined);
+  assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "failed", "a coin never checked gets no clean verdict");
 });
 
 test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {

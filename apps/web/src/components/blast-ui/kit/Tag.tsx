@@ -42,10 +42,11 @@ function MarkFace({ label, className, href, children, ...trigger }: Readonly<{ l
 
 /**
  * The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pink for
- * something happening now. An icon placed first sits at 13 px.
+ * something happening now. An icon placed first sits at 13 px. `title` is a pointer's hover words;
+ * say the same in the tag's own text (visible or `vh`) so touch and screen readers get it too.
  */
-export function Tag({ variant = "default", children }: Readonly<{ variant?: "default" | "live"; children: ReactNode }>) {
-  return <span className={variant === "live" ? "k-tag live" : "k-tag"}>{children}</span>;
+export function Tag({ variant = "default", title, children }: Readonly<{ variant?: "default" | "live"; title?: string; children: ReactNode }>) {
+  return <span className={variant === "live" ? "k-tag live" : "k-tag"} title={title}>{children}</span>;
 }
 
 /**

@@ -21,11 +21,12 @@ export function usePublishConfirmationToast() {
 
   return useCallback(() => {
     const sameViewer = captureViewer();
-    return (step: keyof typeof titles, digest: string) => {
+    /** `detail`: both amounts of each swap the step made (`Fee: 4.10 USDC → 2 SUI`). */
+    return (step: keyof typeof titles, digest: string, detail?: string) => {
       if (!sameViewer() || seen.current.has(digest)) return;
       seen.current.add(digest);
       try {
-        toast(titles[step], { href: explorerTransactionUrl(explorer, digest) ?? undefined, id: `publish:${digest}` });
+        toast(titles[step], { href: explorerTransactionUrl(explorer, digest) ?? undefined, id: `publish:${digest}`, ...(detail ? { sub: detail } : {}) });
       } catch {
         // Feedback cannot interrupt publishing after the step has confirmed.
       }

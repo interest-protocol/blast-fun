@@ -7,7 +7,7 @@ import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fi
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
-  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null, ...health } } as LiveCoinStats);
+  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, ...health } } as LiveCoinStats);
 
 test("no frame and an empty health block both lay nothing over the read", () => {
   assert.deepEqual(frameHealth(null), {});
@@ -23,6 +23,17 @@ test("a null share is left out, so it cannot overwrite a figure the read answere
 
 // Zero is a figure. A coin whose snipers hold nothing is a fact worth drawing, and it must survive
 // a merge written with `&&` on a number.
+test("Top 25 comes from the frame, else the read, and never reads below its own Top 10", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 3_893, top25_bps: 5_210, dev: null, net_usd: null, net_as_of_ms: null } });
+  const top25 = (streamed: LiveCoinStats | null, from = coin) => checkStatsOf({ coin: from, streamed, liquidityUsd: null }).top25;
+  assert.equal(top25(null)?.text, "52%");
+  assert.equal(top25(stats({ top10Bps: 3_900, top25Bps: 5_400 }))?.text, "54%");
+  assert.equal(top25(stats({ top10Bps: 5_500 }))?.none, true, "a newer Top 10 above the read's Top 25 is two moments");
+  assert.equal(top25(null, saleCoin()), undefined, "a server that does not send it draws no line");
+  assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top25_bps: null } })?.none, true, "a read without a figure keeps the line");
+  assert.equal(top25(null, { ...coin, trader_stats: { ...coin.trader_stats!, top10_excludes_services: true } })?.say, "Top 25 holders own 52%, service wallets left out");
+});
+
 test("a share of zero is a share, and is carried", () => {
   assert.deepEqual(frameHealth(stats({ sniperBps: 0 })), { sniperBps: 0 });
 });
@@ -82,4 +93,35 @@ test("the largest holder's share floors like every share, and its zero is a read
 test("pool liquidity is drawn only when the read has a number for it", () => {
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: "11000.00" }).liq?.text, "$11K");
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).liq, undefined);
+});
+
+// A burn address or Blast's own wallet holds the coin but is no trader's position: Largest skips it,
+// as the Top 10 figure does, so a burn wallet never reads as the coin's largest holder.
+test("the largest holder skips service wallets only under Top 10's rule, and says so", () => {
+  const holder = fixtureMarket(1).top_holders.holders[0]!;
+  const burn = { ...holder, share_bps: 4_000, service: { kind: "service", name: "Burn address" } };
+  const trader = { ...holder, actor: { type: "address" as const, address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" }, share_bps: 900 };
+  const skipped = largestStat({ holders: [burn, trader], share_bps: 4_900 }, true);
+  assert.equal(skipped.text, "9%");
+  assert.equal(skipped.excludesServices, true);
+  assert.equal(skipped.say, "The largest holder outside service wallets owns 9%");
+  const only = largestStat({ holders: [burn], share_bps: 4_000 }, true);
+  assert.equal(only.none, true);
+  assert.equal(only.say, "Only service wallets among the largest holders");
+  // Tags alone (no `top10_excludes_services`): Top 10 still counts services, so Largest does too.
+  const tagged = largestStat({ holders: [burn, trader], share_bps: 4_900 });
+  assert.equal(tagged.text, "40%");
+  assert.equal(tagged.excludesServices, undefined);
+  assert.equal(tagged.say, "The largest holder owns 40%");
+});
+
+test("the Checks card's Top 10 states the rule when the read leaves service wallets out, also under a live frame", () => {
+  const ruled = saleCoin({ trader_stats: { top10_bps: 3_893, dev: null, net_usd: null, net_as_of_ms: null, top10_excludes_services: true } });
+  assert.equal(checkStatsOf({ coin: ruled, streamed: null, liquidityUsd: null }).top10?.excludesServices, true);
+  assert.equal(checkStatsOf({ coin: ruled, streamed: null, liquidityUsd: null }).largest?.excludesServices, true, "Largest follows the same rule");
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).largest?.excludesServices, undefined);
+  const live = checkStatsOf({ coin: ruled, streamed: stats({ top10Bps: 2_100 }), liquidityUsd: null }).top10;
+  assert.equal(live?.text, "21%");
+  assert.equal(live?.excludesServices, true);
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, liquidityUsd: null }).top10?.excludesServices, undefined);
 });

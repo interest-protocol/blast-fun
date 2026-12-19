@@ -49,6 +49,9 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
  * Written `$PIP`, which `TickerText` sets in the shared class at the render
  * site, so a long ticker wraps inside itself rather than past the card.
  */
+/** Where a coin already on chain finishes its launch: a refused reset and a coin recovered after one say the same. */
+export const COIN_STAYS_ADVICE = "Finish its launch from Review.";
+
 export const coinName = (state: Pick<LaunchState, "draft">) => (state.draft.symbol ? `$${state.draft.symbol}` : "Your coin");
 
 /**

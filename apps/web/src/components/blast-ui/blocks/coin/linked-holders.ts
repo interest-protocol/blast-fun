@@ -1,6 +1,8 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation, ServiceKind } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
+
+import { SERVICE_LABELS } from "./service-wallets.ts";
 
 /**
  * The verdict on a coin's possibly linked holders, in words and bands. The largest group's share
@@ -14,6 +16,8 @@ export type LinkedState = "ok" | "watch" | "risk";
 /** The links read as a screen hands it to the blocks: the answer, or where it stands. */
 export type LinksRead = Readonly<{
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
+  /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
+  uncovered?: boolean;
   /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
   names?: ReadonlyMap<string, string>;
   /** The coin's creator, tagged DEV on the map; null when unknown. */
@@ -40,7 +44,8 @@ export function linkedState(links: CoinLinks): LinkedState {
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | undefined {
   // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
   if (read.links) return read.links.balanceHistory === "none" ? undefined : linkedState(read.links);
-  if (read.failed) return "failed";
+  // Not covered is not checked either, so the verdict waits for it the same way.
+  if (read.failed || read.uncovered) return "failed";
   return read.pending ? "loading" : undefined;
 }
 
@@ -63,7 +68,7 @@ export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
-    const kind = links.mediumGroups.length > 0 ? "strong " : "";
+    const kind = hasTies(links) ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
@@ -72,9 +77,11 @@ export function linkedHeadline(links: CoinLinks): string {
 
 /**
  * The top holders with no tie at all, and what they hold together: "64 top holders with no ties hold 47.3%".
- * Services and wallets in a weaker tie are left out: neither is "no ties".
+ * Services and wallets in a weaker tie are left out: neither is "no ties". Silent when the answer left ties out:
+ * a wallet with none listed may have one.
  */
 export function unlinkedLine(links: CoinLinks): string | null {
+  if (links.mediumGroupsOmitted > 0) return null;
   const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
   const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
   if ((links.clusters.length === 0 && links.mediumGroups.length === 0) || loose.length === 0) return null;
@@ -104,10 +111,6 @@ export function historyLine(links: CoinLinks): string | null {
   const hours = Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
   return hours < 36 ? null : `Wallet history from ${Math.floor(hours / 24)}d ago`;
 }
-
-export const SERVICE_LABELS: Readonly<Record<ServiceKind, string>> = {
-  exchange: "Exchange", router: "Router", bridge: "Bridge", gas_station: "Gas station", payout: "Payout", blast: "Blast", service: "Service",
-};
 
 /** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
 export function serviceStatus(holder: LinkedHolder): string | null {
@@ -155,6 +158,29 @@ export function sortedMedium(links: CoinLinks): MediumGroup[] {
     });
   }
   return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+}
+
+/** Weaker ties exist, listed or left out of the answer. */
+export function hasTies(links: CoinLinks): boolean {
+  return links.mediumGroups.length + links.mediumGroupsOmitted > 0;
+}
+
+/** A list's label with its count: "Evidence · 5", "Evidence · 5+" when the answer left some out, "Evidence" when it left out all. */
+export function countLabel(name: string, listed: number, omitted: number): string {
+  if (omitted === 0) return `${name} · ${listed}`;
+  return listed === 0 ? name : `${name} · ${listed}+`;
+}
+
+/** Under a group's evidence when the answer left links out; its count is the whole answer's, so none is given here. */
+export function evidenceNote(listed: number, omitted: number): string | null {
+  if (omitted === 0) return null;
+  return listed === 0 ? "The links for this group are not shown." : "Some of this group’s links may not be shown.";
+}
+
+/** A wallet with no tie listed. The answer's clusters are always whole, so "no strong link" holds even when ties were left out. */
+export function unlinkedStatus(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return "No transfer history to read";
+  return `${links.mediumGroupsOmitted > 0 ? "No strong link" : "Not linked"} to another top-${links.holders.length} holder`;
 }
 
 /** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */

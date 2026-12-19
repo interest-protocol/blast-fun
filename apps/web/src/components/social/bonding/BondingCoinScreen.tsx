@@ -122,6 +122,7 @@ import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
@@ -378,7 +379,7 @@ function CoinHeaderFacts({ view, stats, streamed, graduated, units, price, trade
   const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null)
     .filter((fact) => HEADER_FACT_LABELS.has(fact.label))
     .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
-  const ath = useAthFigure(coinType, units, price);
+  const ath = useAthFigure(coinType, units, price, view.curve !== null);
   return <HeaderFacts tradeId={tradeId} facts={[...facts, { label: "ATH", value: ath }]} />;
 }
 
@@ -387,12 +388,13 @@ function CoinHeaderFacts({ view, stats, streamed, graduated, units, price, trade
  * circulation now, so it compares directly with the cap beside it. A live price above it raises the shared high, which
  * the chart's ATH line reads too, so the two never disagree.
  */
-function useAthFigure(coinType: string | null, units: PriceUnits | null, price: string | null | undefined): ReactNode | null {
+function useAthFigure(coinType: string | null, units: PriceUnits | null, price: string | null | undefined, charted: boolean): ReactNode | null | undefined {
   const lifetime = useSharedAllTimeHigh(coinType);
   useRaiseAllTimeHigh(coinType, price);
   const capRate = useMarketCapRate();
-  // Left out, not held with a dash, until the chart's read answers: a page whose chart never reads it has no ATH.
-  // It is the line's last fact, so its arrival moves nothing.
+  // The chart of a coin with a curve always reads it, so its place is held until then: the figures sit at the header's
+  // end, and a late one would push them all aside. Any other page may never read it, so it has no ATH.
+  if (lifetime === undefined && charted) return undefined;
   if (lifetime == null || !units || capRate == null) return null;
   return <CoinCapFigure cap={poolPrices(units.memeDecimals, units.quoteDecimals, capRate).price(lifetime)} tradeId={null} />;
 }
@@ -431,8 +433,8 @@ function ProgressFacts({ view, tradeId, stats, streamed, displayedFdv, inHeader 
   const facts = withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader).filter((fact) => fact.value !== null);
   if (facts.length === 0 && !venue) return null;
   return <dl className={styles.stats}>
-    {facts.map(({ label, value, timing }) => (
-      <Fact key={label} label={label} timing={timing}>
+    {facts.map(({ label, value, timing, note }) => (
+      <Fact key={label} label={label} note={note} timing={timing}>
         {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
     ))}
@@ -1165,6 +1167,8 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
      * a request parameter; `top10_bps` is ten wallets by definition, pools and the sale excluded.
      */
     topShareBps: stats?.health.top10Bps ?? coin?.trader_stats?.top10_bps ?? null,
+    /** The read's Top 10 leaves out service wallets; the frame's figure follows the same rule. */
+    topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
     /**
      * The curve's own share of the live supply, which only the frame answers. Every share here is
      * measured against a supply the curve is part of, so on a coin still filling, `topShareBps`
@@ -1213,7 +1217,7 @@ function marketFacts(
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
-  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
+  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps, topExcludesServices: market.topExcludesServices,
     fdv, waiting, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
 }
 
@@ -1307,10 +1311,11 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const { source } = useBondingCheckSource(view, page, poolKey, expected);
+  const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
   const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
-  if (!coinType || !source) return null;
+  if (!coinType) return null;
+  if (!source) return loading ? <ChecksLoading /> : null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType}
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }

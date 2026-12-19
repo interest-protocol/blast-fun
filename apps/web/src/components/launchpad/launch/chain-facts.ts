@@ -16,6 +16,8 @@ export async function findCurrencyRegistration(
   const objectId = deriveObjectID(COIN_REGISTRY_ID, `0x2::coin_registry::CurrencyKey<${meme}>`, new Uint8Array([0]));
   const { objects } = await client.core.getObjects({ objectIds: [objectId] });
   const object = objects[0];
+  // Only a registry entry that isn't there means unregistered; any other failed read is unknown, not "no".
+  if (object instanceof Error && !("reason" in object && object.reason === "notFound")) throw object;
   if (!object || object instanceof Error || object.owner.$kind !== "Shared") return null;
   const tag = parseStructTag(object.type);
   const parameter = tag.typeParams[0];

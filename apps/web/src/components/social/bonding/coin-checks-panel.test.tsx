@@ -46,6 +46,19 @@ test("a share of zero is drawn, not left blank", () => {
   assert.equal(row(panel({ ...CLEAN, top10Bps: 0 }), "Top 10"), "Top 100%Top 10 holders own less than 0.01%");
 });
 
+// Jose asked for both at a glance. Top 25 has no band on the board, so however high it runs it only informs.
+test("Top 25 sits under Top 10, keeps its line without a figure, and never moves the verdict", () => {
+  const drawn = (top25: CoinStat) => {
+    const stats: CheckStats = { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health: CLEAN, liquidity: LIQUIDITY }), top25 };
+    return new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
+  };
+  const doc = drawn({ text: "62%", value: 6_200, say: "Top 25 holders own 62%" });
+  assert.equal(doc.querySelector('[data-check="top10"] [data-top25]')?.textContent, "Top 2562%Top 25 holders own 62%");
+  assert.equal(verdict(doc), "Clean");
+  const waiting = drawn({ text: "", value: 0, none: true, say: "No Top 25 share for this coin yet" });
+  assert.equal(waiting.querySelector("[data-top25]")?.textContent, "Top 25—No Top 25 share for this coin yet");
+});
+
 // The board's bands: clean under 3%, mixed under 8%, risky at or above. Each case sits on an edge,
 // so a band that moves by one basis point changes a word here.
 test("the sniper bands, on their edges", () => {
@@ -141,4 +154,16 @@ test("a Mixed or Risky chip names the check that made it so; Clean names none", 
   assert.equal(dockVerdict(coinChecks({ top10: { text: "10%", value: 1_000, say: "" } }), "ok")?.cause, null);
   const chip = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={{ state: "risk", word: "Risky", spoken: "Risky on top 10", cause: "Top 10" }} />)).window.document;
   assert.equal(chip.querySelector("[data-check-verdict]")?.textContent, "RiskyTop 10");
+});
+
+// Top 10 that leaves out service wallets says so in its label, and the label explains which; without
+// the read's flag the row reads exactly as before.
+test("Top 10's label states that service wallets are left out only when the read says so", () => {
+  const ruled = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true });
+  assert.equal(row(ruled, "Top 10 excl. service wallets"), "Top 10 excl. service wallets22%Top 10 holders own 22%, service wallets left out");
+  assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange, bridge, gas station/);
+  const outside = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true }, { ...largest(900), excludesServices: true });
+  assert.equal(outside.querySelector('[data-check="largest"] dt')?.textContent, "Largest excl. service wallets");
+  assert.equal(panel(CLEAN, largest(900)).querySelector('[data-check="largest"] dt')?.textContent, "Largest holder");
+  assert.equal(row(panel({ ...CLEAN, top10Bps: 2_200 }), "Top 10"), "Top 1022%Top 10 holders own 22%");
 });

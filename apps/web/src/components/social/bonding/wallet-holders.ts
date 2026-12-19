@@ -113,6 +113,8 @@ export function walletPositions(pages: readonly HolderFacts[], market: HomeHolde
       share_bps: total && balance <= total ? Number(balance * BigInt(10000) / total) : null,
       value_usd: price && quantity ? exactText(multiplyExact(price, quantity)) : null,
       basis_usd: null, basis_complete: false, average_entry_usd: null, pnl_usd: null, pnl_multiple: null, why: null,
+      // A service listing is about the wallet, not its balance: it holds while the two reads disagree.
+      ...(match?.service && { service: match.service }),
     });
   }
   return [...rows.values()];
