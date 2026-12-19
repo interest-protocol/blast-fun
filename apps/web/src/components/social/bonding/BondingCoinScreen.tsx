@@ -14,7 +14,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
+import { checkStatsOf, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -106,7 +106,8 @@ import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { marketPoll, moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { answeredAt, moveChipPoll, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -877,7 +878,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const risk = useCoinRisk(share, view, stats, live.stats, graduated, expected);
+  const risk = useCoinRisk(share, page, view, stats, live.stats, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -1023,18 +1024,21 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
  * once they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
 function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
-  const { data, isLoading, isError, isPlaceholderData, isStale } = useQuery({
+  const listening = useLiveListening();
+  const openedAt = useCoinOpenedAt();
+  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isError, isPlaceholderData, isStale } = useQuery({
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
     ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row"),
-    refetchInterval: marketPoll(useLiveListening()),
+    refetchInterval: traderStatsPoll(listening, openedAt),
   }, useAppQueryClient());
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
-  return { coin, stats, isLoading, pending, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
+  return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -1304,8 +1308,22 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats, isLoading } = useHomeCoin(view.identity.coinType, live.stats);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
+  const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
+  const dev = useCheckDev(page, view);
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null, loading: isLoading };
+}
+
+/**
+ * The dev the Checks card leaves out of Largest holder: the launcher's wallet, and its account's
+ * callsign, from the byline's own cached profile read, so a dev holding through an account is
+ * left out too. No launcher (a sale's coin), no dev.
+ */
+function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
+  const launcher = launchWallet(page);
+  const createdAtMs = view.curve?.launch.createdAtMs;
+  const callsign = useLaunchAuthor(launcher ?? null, createdAtMs);
+  // Without a launch time the profile read never runs: the dev is matched by wallet alone, never waited on.
+  return launcher ? { address: launcher, callsign: createdAtMs == null ? null : callsign } : undefined;
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1344,13 +1362,14 @@ function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
  * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
  * card shared before the panel is on screen still counts Bundle.
  */
-function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
-  const { coin, stats: checked } = useHomeCoin(view.identity.coinType, streamed);
+function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
+  const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
+  const dev = useCheckDev(page, view);
   const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, liquidityUsd: liquidity }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }
@@ -1433,6 +1452,41 @@ function LegacyOverview({ homeMarket, major, venue }: Readonly<{ homeMarket: Ret
   </>;
 }
 
+/**
+ * The Checks card's source on an older graduated coin: Home's row for it (its trader stats and top
+ * holders, the same read the overview already makes) and the pool's frame. No launcher is known on
+ * this page, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
+ */
+function useLegacyCheckSource(coinType: string, streamed: LiveCoinStats | null): { source: CheckSource | null; loading: boolean } {
+  const { coin, stats, isLoading, statsRetry } = useHomeCoin(coinType, streamed);
+  return { source: coin ? { coin, streamed: stats, latest: streamed, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: isLoading };
+}
+
+type LegacyCheckProps = Readonly<{ coinType: string; streamed: LiveCoinStats | null; units: LinkedUnits }>;
+
+function LegacyChecks({ coinType, streamed, units }: LegacyCheckProps) {
+  const { source, loading } = useLegacyCheckSource(coinType, streamed);
+  const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, null);
+  if (!source) return loading ? <ChecksLoading /> : null;
+  return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType} linked={{ read, rowRef, open, onOpenChange, units }} />;
+}
+
+function LegacyCheckVerdict({ coinType, streamed, units }: LegacyCheckProps) {
+  const { source, loading } = useLegacyCheckSource(coinType, streamed);
+  const { verdict, ...linked } = useCheckVerdict(source, loading, coinType, null, null);
+  return <CheckVerdict verdict={verdict} linked={{ ...linked, units }} />;
+}
+
+/** A phone has no side panel: an older graduated coin's Checks sit above its activity tabs, as a curve coin's do. */
+function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ show: boolean }>) {
+  return usePhoneLayout() && show ? <LegacyChecks {...props} /> : null;
+}
+
+/** The trade panel's Checks and the level beside Buy, on an older graduated coin only; a major (SUI, USDC) gets none. */
+function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps) {
+  return graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {};
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
@@ -1452,7 +1506,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
-  return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
+  const checkProps = { coinType, streamed: live.stats, units: { symbol, decimals } };
+  return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />
     <CoinPositionProvider>
@@ -1471,18 +1526,22 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
                 overview={<LegacyOverview homeMarket={homeMarket} major={major} venue={venue} />}
-                activity={<CoinTradingActivity key={coinType} {...activity}
-                  trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />}
+                activity={<>
+                  <LegacyPhoneChecks show={graduated} {...checkProps} />
+                  <CoinTradingActivity key={coinType} {...activity}
+                    trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />
+                </>}
               />
             </ChartMarketCapSupply>
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
+      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
+        {...legacyCheckSlots(graduated, checkProps)} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
-  </div>;
+  </div></CoinOpenedAtProvider>;
 }
 
 function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
@@ -1560,7 +1619,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
-  return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
+  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
@@ -1590,7 +1649,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     </CoinPositionProvider>
     </WalletTradesProvider>
     </BondPreview>
-  </div>;
+  </div></CoinOpenedAtProvider>;
 }
 
 /** Scoped to the launch, including the portal that hosts the ticket. The bar checks the preview against the live reserve before the ticket can show it. */

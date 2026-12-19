@@ -58,11 +58,8 @@ export type CoinStat = Readonly<{
    * hover title (design system, "Missing optional metrics"). `text` is empty; a sort skips it.
    */
   none?: true;
-  /**
-   * What a labelled row writes in place of the dash when `none` has a short, certain answer: a
-   * sale's coin has "No dev wallet", which is a fact about the coin, not a figure still missing.
-   */
-  note?: string;
+  /** A fact with no band of its own (the Checks card's "Has sold" with no share to place). */
+  unbanded?: true;
   /**
    * A measured share that floors to zero. The card's fixed stat cells draw it as "0%", since an
    * empty cell there reads as broken; a list of lines leaves it out, because a zero line adds

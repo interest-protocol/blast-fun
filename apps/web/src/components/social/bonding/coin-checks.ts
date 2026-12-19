@@ -1,5 +1,5 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { shareText, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinStatsOf, top25Stat, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -66,10 +66,63 @@ function frameOnlyShares(latest: LiveCoinStats | null): TraderHealth {
  */
 export type CheckSource = Readonly<{
   coin: HomeCoin;
+  /**
+   * The wallet that called launch, and its account's callsign once known. Largest holder leaves the
+   * dev out (Jose, 2026-12-19): the dev has its own row, so the same wallet never counts twice.
+   */
+  dev?: CheckDev;
+  /**
+   * The coin read came without trader stats and the page is still asking again (`statsRetrying`).
+   * Only then does a missing Top 10 or Dev hold the level back; once the re-reads are spent the
+   * card stands on the checks it has, as it does for any check that did not load.
+   */
+  statsRetry?: boolean;
   streamed: LiveCoinStats | null;
   latest: LiveCoinStats | null;
   liquidityUsd: string | null;
 }>;
+
+/** `callsign` is undefined while the dev's profile read is on its way, and null when it has none. */
+export type CheckDev = Readonly<{ address: string | null; callsign?: string | null }>;
+
+/** Whether a holder row is the dev: its wallet, or the account that wallet belongs to. */
+function isDev(holder: HomeCoin["top_holders"]["holders"][number], dev: CheckDev | undefined): boolean {
+  if (!dev) return false;
+  const { actor } = holder;
+  if (actor.type === "address") return dev.address !== null && actor.address === dev.address;
+  return dev.callsign != null && actor.callsign === dev.callsign;
+}
+
+/**
+ * A holder's share as the Checks card writes it: one decimal, floored, so Largest holder and Dev
+ * state the figure that set their band ("11.0%", not "11%" for a holder past the 10% line). Top 10
+ * keeps Home's figure, which the facts row beside it shows too. Under 0.1% reads "<0.1%".
+ */
+export function checkShareText(bps: number): string {
+  if (bps === 0) return "0%";
+  if (bps < 10) return "<0.1%";
+  return `${(Math.floor(bps / 10) / 10).toFixed(1)}%`;
+}
+
+/**
+ * The dev's row: what the dev holds first, then whether it sold ("Holds 34.8% · sold",
+ * "Holds 5.1% · hasn't sold"), Jose's format of 2026-12-19. The band is the holding's; a sale
+ * gets its own band only once the indexer gives what the dev bought ("sold 56% of buy"), and never
+ * a guess before then. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
+ */
+function devCheck(health: TraderHealth): CoinStat | undefined {
+  if (health.noDev) return undefined;
+  // A sale with no share to place (the supply is unknown) is still a fact; it has no band to set.
+  if (health.devBps == null) return health.devSold === true ? { text: "Has sold", value: 0, sold: true, unbanded: true, say: "The dev has sold" } : undefined;
+  const held = checkShareText(health.devBps);
+  const sold = health.devSold == null ? null : health.devSold ? "sold" : "hasn\u2019t sold";
+  return {
+    text: sold ? `Holds ${held} \u00b7 ${sold}` : `Holds ${held}`,
+    value: health.devBps,
+    ...(health.devSold === true && { sold: true as const }),
+    say: `The dev holds ${held}${sold === null ? "" : health.devSold ? " and has sold" : " and has never sold"}`,
+  };
+}
 
 /**
  * The largest holder's share, from the row's `top_holders` (ranked by balance, so the first is the
@@ -82,20 +135,39 @@ export type CheckSource = Readonly<{
  * a router) is skipped, and the figure says so (`excludesServices`, its label through `checkLabel`).
  * Without it, tagged holders still count, as they do in Top 10.
  */
-export function largestStat(holders: HomeCoin["top_holders"], excludesServices = false): CoinStat {
-  const ranked = excludesServices ? holders.holders.filter((holder) => !holder.service) : holders.holders;
+export function largestStat(holders: HomeCoin["top_holders"], excludesServices = false, dev?: CheckDev): CoinStat {
+  const ranked = holders.holders.filter((holder) => !(excludesServices && holder.service) && !isDev(holder, dev));
   const share = ranked[0]?.share_bps;
-  if (share == null) return { text: "", value: 0, none: true, say: noLargest(holders.holders.length, ranked.length) };
+  if (share == null) return { text: "", value: 0, none: true, say: noLargest(holders.holders.length, ranked.length, dev !== undefined) };
   const rule = excludesServices ? { excludesServices: true as const } : {};
-  const who = excludesServices ? "The largest holder outside service wallets" : "The largest holder";
+  const who = `${excludesServices ? "The largest holder outside service wallets" : "The largest holder"}${dev ? " other than the dev" : ""}`;
   if (share === 0) return { text: "0%", value: 0, zero: true, say: `${who} owns less than 0.01%`, ...rule };
-  const text = shareText(share) ?? "";
+  // Just past the 10% line, one decimal would read "10.0%" on a High: two decimals show the crossing.
+  const text = share > 1_000 && share < 1_010 ? `${(share / 100).toFixed(2)}%` : checkShareText(share);
   return { text, value: share, say: `${who} owns ${text}`, ...rule };
 }
 
 /** Why Largest has no figure: no holder data, or only service wallets among the largest. */
-function noLargest(listed: number, counted: number): string {
-  return listed > 0 && counted === 0 ? "Only service wallets among the largest holders" : "No holder data for this coin yet";
+function noLargest(listed: number, counted: number, withDev: boolean): string {
+  if (listed === 0 || counted > 0) return "No holder data for this coin yet";
+  return withDev ? "Only the dev and service wallets among the largest holders" : "Only service wallets among the largest holders";
+}
+
+/**
+ * The dev's account is not known yet and an account leads the holders: it may be the dev's, so
+ * Largest could still drop to the next holder. The level waits for the profile read, as it does
+ * for Top 10 and Dev, rather than show High on the dev's own share and then turn Medium.
+ */
+function devAccountPending(holders: HomeCoin["top_holders"], dev: CheckDev | undefined): boolean {
+  return dev !== undefined && dev.callsign === undefined && holders.holders.find((holder) => !holder.service)?.actor.type === "account";
+}
+
+/** Top 10 or Dev has neither a figure nor a reason for none: the row came without its trader stats. */
+function unread(health: TraderHealth): boolean {
+  if (health.inSale) return false;
+  const top10 = health.top10Bps != null || health.top10Missing || health.top10OutsideCoverage;
+  const dev = health.devBps != null || health.devSold != null || health.noDev;
+  return !top10 || !dev;
 }
 
 /**
@@ -103,7 +175,7 @@ function noLargest(listed: number, counted: number): string {
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
-export function checkStatsOf({ coin, streamed, latest, liquidityUsd }: CheckSource): CheckStats {
+export function checkStatsOf({ coin, streamed, latest, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
   const read = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
@@ -111,5 +183,12 @@ export function checkStatsOf({ coin, streamed, latest, liquidityUsd }: CheckSour
   const usd = Number(liquidityUsd);
   const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return { ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity }), largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true), top25: top25Stat(health) };
+  const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity });
+  return {
+    ...stats,
+    dev: devCheck(health),
+    largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),
+    top25: top25Stat(health),
+    ...(((statsRetry && unread(health)) || devAccountPending(coin.top_holders, dev)) && { unread: true as const }),
+  };
 }

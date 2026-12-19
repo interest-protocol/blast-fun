@@ -62,10 +62,10 @@ test("a graduated sale's row draws Top 10, the largest holder, and no dev wallet
   const top = coin.top_holders.holders[0]!;
   const stats = checkStatsOf({ coin: { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...top, share_bps: 1_488 }, ...coin.top_holders.holders.slice(1)] } }, streamed: null, latest: null, liquidityUsd: null });
   assert.equal(stats.top10?.text, "38%");
-  assert.equal(stats.largest?.text, "14%");
-  assert.equal(stats.largest?.say, "The largest holder owns 14%");
-  assert.equal(stats.dev?.none, true);
-  assert.equal(stats.dev?.note, "No dev wallet");
+  assert.equal(stats.largest?.text, "14.8%");
+  assert.equal(stats.largest?.say, "The largest holder owns 14.8%");
+  // No launcher, no Dev row: never "No dev wallet".
+  assert.equal(stats.dev, undefined);
 });
 
 // "No holder data" is a missing figure. The holder health read answers 0 for a Blast coin no wallet
@@ -116,17 +116,17 @@ test("the largest holder skips service wallets only under Top 10's rule, and say
   const burn = { ...holder, share_bps: 4_000, service: { kind: "service", name: "Burn address" } };
   const trader = { ...holder, actor: { type: "address" as const, address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" }, share_bps: 900 };
   const skipped = largestStat({ holders: [burn, trader], share_bps: 4_900 }, true);
-  assert.equal(skipped.text, "9%");
+  assert.equal(skipped.text, "9.0%");
   assert.equal(skipped.excludesServices, true);
-  assert.equal(skipped.say, "The largest holder outside service wallets owns 9%");
+  assert.equal(skipped.say, "The largest holder outside service wallets owns 9.0%");
   const only = largestStat({ holders: [burn], share_bps: 4_000 }, true);
   assert.equal(only.none, true);
   assert.equal(only.say, "Only service wallets among the largest holders");
   // Tags alone (no `top10_excludes_services`): Top 10 still counts services, so Largest does too.
   const tagged = largestStat({ holders: [burn, trader], share_bps: 4_900 });
-  assert.equal(tagged.text, "40%");
+  assert.equal(tagged.text, "40.0%");
   assert.equal(tagged.excludesServices, undefined);
-  assert.equal(tagged.say, "The largest holder owns 40%");
+  assert.equal(tagged.say, "The largest holder owns 40.0%");
 });
 
 test("the Checks card's Top 10 states the rule when the read leaves service wallets out, also under a live frame", () => {
@@ -138,4 +138,81 @@ test("the Checks card's Top 10 states the rule when the read leaves service wall
   assert.equal(live?.text, "21%");
   assert.equal(live?.excludesServices, true);
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd: null }).top10?.excludesServices, undefined);
+});
+
+// Jose, 2026-12-19: Largest holder leaves the dev out; the dev has its own row.
+test("the largest holder leaves out the dev, by wallet or by the dev's account", () => {
+  const coin = saleCoin();
+  const [first, second] = coin.top_holders.holders;
+  const byWallet = { address: first!.actor.type === "address" ? first!.actor.address : `0x${"d".repeat(64)}`, callsign: null };
+  const holders = { ...coin.top_holders, holders: [{ ...first!, actor: { type: "address" as const, address: byWallet.address, short: "0xdddd…dddd" }, share_bps: 3_480 }, { ...second!, share_bps: 1_100 }] };
+  assert.equal(largestStat(holders).text, "34.8%");
+  const left = largestStat(holders, false, byWallet);
+  assert.equal(left.text, "11.0%");
+  assert.equal(left.say, "The largest holder other than the dev owns 11.0%");
+  const account = { type: "account" as const, callsign: "devname", display_name: null, avatar_url: null, x_handle: null, path: "/@devname", verified: false };
+  const viaAccount = { ...holders, holders: [{ ...holders.holders[0]!, actor: account }, holders.holders[1]!] };
+  assert.equal(largestStat(viaAccount, false, { address: byWallet.address, callsign: "devname" }).text, "11.0%");
+  assert.equal(largestStat(viaAccount, false, { address: byWallet.address, callsign: null }).text, "34.8%", "an account whose callsign is not known yet still counts");
+});
+
+// BCAT, 2026-12-19: a row without trader stats drew Low on Largest alone. While the page re-reads
+// it, the card holds its level; once the re-reads are spent it stands on the checks it has.
+test("a row without trader stats holds the level only while the page re-reads it", () => {
+  const coin: HomeCoin = { ...saleCoin(), trader_stats: undefined };
+  assert.equal(checkStatsOf({ coin, streamed: null, latest: null, liquidityUsd: null, statsRetry: true }).unread, true);
+  assert.equal(checkStatsOf({ coin, streamed: null, latest: null, liquidityUsd: null, statsRetry: false }).unread, undefined);
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd: null, statsRetry: true }).unread, undefined, "a row with its stats is read");
+  const framed = checkStatsOf({ coin, streamed: stats({ top10Bps: 1_200, devBps: 40, devSold: false }), latest: null, liquidityUsd: null, statsRetry: true });
+  assert.equal(framed.unread, undefined, "a live frame that answered Top 10 and Dev fills the gap");
+});
+
+test("a coin read re-reads fast only while it lacks trader stats, for the page's first minute", async () => {
+  const { statsRetrying, traderStatsPoll, STATS_RETRY_MS } = await import("#web/components/presale-pages/sale-market-poll.ts");
+  const opened = 1_000_000;
+  const bare = { coins: [{ tradable: true }] };
+  const read = { coins: [{ tradable: true, trader_stats: {} }] };
+  assert.equal(statsRetrying(bare, opened + 1_000, opened), true);
+  assert.equal(statsRetrying(bare, opened - 5_000, opened), true, "a cached answer from before the page opened counts as this page's first");
+  assert.equal(statsRetrying(bare, opened + STATS_RETRY_MS, opened), false, "after a minute the card stands on what it has");
+  assert.equal(statsRetrying(read, opened + 1_000, opened), false);
+  assert.equal(statsRetrying({ coins: [{ tradable: false }] }, opened + 1_000, opened), false, "a coin not trading has no stats to wait for");
+  const query = (data: typeof bare, at: number) => ({ state: { status: "success", data, dataUpdatedAt: at, errorUpdatedAt: 0, dataUpdateCount: 5, errorUpdateCount: 0 } });
+  const within = (ms: number, base: number) => ms >= base && ms <= base * 1.2;
+  assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + 1_000)), 15_000));
+  assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + STATS_RETRY_MS)), 60_000));
+  assert.ok(within(traderStatsPoll(true, opened)(query(read, opened + 1_000)), 60_000));
+});
+
+test("a holder just past 10% shows two decimals, so a High never reads 10.0%", () => {
+  const holder = fixtureMarket(1).top_holders.holders[0]!;
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_000 }], share_bps: 1_000 }).text, "10.0%");
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_003 }], share_bps: 1_003 }).text, "10.03%");
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_010 }], share_bps: 1_010 }).text, "10.1%");
+});
+
+test("the level waits while an account leads the holders and the dev's account is not known yet", () => {
+  const coin = saleCoin();
+  const account = { type: "account" as const, callsign: "someone", display_name: null, avatar_url: null, x_handle: null, path: "/@someone", verified: false };
+  const led = { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...coin.top_holders.holders[0]!, actor: account }] } };
+  const address = `0x${"d".repeat(64)}`;
+  assert.equal(checkStatsOf({ coin: led, streamed: null, latest: null, liquidityUsd: null, dev: { address } }).unread, true);
+  assert.equal(checkStatsOf({ coin: led, streamed: null, latest: null, liquidityUsd: null, dev: { address, callsign: null } }).unread, undefined);
+  const wallet = { type: "address" as const, address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" };
+  const walletLed = { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...coin.top_holders.holders[0]!, actor: wallet }] } };
+  assert.equal(checkStatsOf({ coin: walletLed, streamed: null, latest: null, liquidityUsd: null, dev: { address } }).unread, undefined, "a wallet at the top is matched without the profile");
+});
+
+test("a dev who sold with no share to place still says so, with no band", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: null, sold: true }, net_usd: null, net_as_of_ms: null } });
+  const dev = checkStatsOf({ coin, streamed: null, latest: null, liquidityUsd: null }).dev;
+  assert.equal(dev?.text, "Has sold");
+  assert.equal(dev?.unbanded, true);
+});
+
+test("a failed re-read past the first minute ends the wait too", async () => {
+  const { answeredAt, statsRetrying } = await import("#web/components/presale-pages/sale-market-poll.ts");
+  const opened = 1_000_000;
+  const at = answeredAt({ dataUpdatedAt: opened + 1_000, errorUpdatedAt: opened + 61_000 });
+  assert.equal(statsRetrying({ coins: [{ tradable: true }] }, at, opened), false);
 });

@@ -91,6 +91,7 @@ import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState,
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
+import { CoinOpenedAtProvider } from "./coin-opened-at.tsx";
 import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
@@ -1486,8 +1487,8 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
  * verdict beside Buy and polls while its row is in view.
  */
 function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
-  const { coin, market, live, stats, query } = useSaleMarketReads(sale);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
+  const { coin, market, live, stats, query, statsRetry } = useSaleMarketReads(sale);
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null, statsRetry } : null, loading: query.isLoading };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
@@ -1655,8 +1656,8 @@ export function SaleView({
     window.addEventListener(SHOW_FOLLOWING_EVENT, show);
     return () => window.removeEventListener(SHOW_FOLLOWING_EVENT, show);
   }, []);
-  if (trading) return <TradingSale key={sale.presale_id} detail={detail} claims={tradingClaims} position={position}
-    nowMs={now} viewerEntry={viewerEntry} />;
+  if (trading) return <CoinOpenedAtProvider key={sale.presale_id}><TradingSale detail={detail} claims={tradingClaims} position={position}
+    nowMs={now} viewerEntry={viewerEntry} /></CoinOpenedAtProvider>;
   const seeAll = () => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT));
   const hasBackers = detail.backers.top.length > 0;
   const record = (<>

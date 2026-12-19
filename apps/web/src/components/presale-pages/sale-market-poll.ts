@@ -26,3 +26,31 @@ export function moveChipPoll() {
   return (query: Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ status: string }> }>) =>
     pollInterval(query.state.status === "error" ? 15_000 : 120_000, query);
 }
+
+type CoinsAnswer = Readonly<{ coins: readonly Readonly<{ tradable: boolean; trader_stats?: unknown }>[] }>;
+type CoinsQuery = Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ status: string; data?: CoinsAnswer }> }>;
+
+/** How long after a page opens a coin read without trader stats is asked again at the fast pace. */
+export const STATS_RETRY_MS = 60_000;
+
+/**
+ * Whether a coin read came without its trader stats and is still worth asking again. A read that
+ * missed the server's holder-health budget carries no Top 10 or Dev, and the Checks card shows no
+ * level but High until they land. Re-reads run for the page's first minute only, timed from when
+ * the page opened (`openedAt`), not from the shared cache entry, so a page reopened later gets its
+ * own minute; after it the card stands on the checks it has.
+ */
+export function statsRetrying(data: CoinsAnswer | undefined, answeredAt: number, openedAt: number): boolean {
+  return data?.coins.some((coin) => coin.tradable && coin.trader_stats === undefined) === true && answeredAt - openedAt < STATS_RETRY_MS;
+}
+
+/** When the read last answered, a failure included: an outage past the first minute ends the wait too. */
+export function answeredAt(state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number }>): number {
+  return Math.max(state.dataUpdatedAt, state.errorUpdatedAt);
+}
+
+/** `marketPoll`, at the fast pace while the read lacks trader stats (`statsRetrying`): at most about four extra reads. */
+export function traderStatsPoll(listening: boolean, openedAt: number) {
+  const poll = marketPoll(listening);
+  return (query: CoinsQuery) => statsRetrying(query.state.data, answeredAt(query.state), openedAt) ? pollInterval(15_000, query) : poll(query);
+}

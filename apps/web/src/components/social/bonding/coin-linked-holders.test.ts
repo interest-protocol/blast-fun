@@ -29,12 +29,11 @@ test("every other refusal, outage or broken answer stays a failure with Retry", 
   await assert.rejects(read(200, { provenance: {} }), /Linked holders unavailable/);
 });
 
-test("the Checks row offers Retry only after a real failure", () => {
-  const row = (state: { failed: boolean; uncovered: boolean }) => renderToStaticMarkup(createElement(LinkedCheckRow, {
-    read: { links: null, updatedAt: null, pending: false, retry: () => undefined, ...state }, units: { symbol: "NOGAS", decimals: 9 },
+test("the Checks row is not drawn for a coin the read does not cover, a failed read or a coin nobody holds", () => {
+  const row = (read: { failed: boolean; uncovered: boolean; links?: unknown }) => renderToStaticMarkup(createElement(LinkedCheckRow, {
+    read: { links: null, updatedAt: null, pending: false, retry: () => undefined, ...read } as never, units: { symbol: "NOGAS", decimals: 9 },
   }));
-  const uncovered = row({ failed: false, uncovered: true });
-  assert.match(uncovered, /Not available for this coin yet/);
-  assert.doesNotMatch(uncovered, /<button|Retry/);
-  assert.match(row({ failed: true, uncovered: false }), /<button[^>]*>.*Retry/);
+  assert.equal(row({ failed: false, uncovered: true }), "");
+  assert.equal(row({ failed: true, uncovered: false }), "");
+  assert.match(row({ failed: false, uncovered: false }), /Bundle/, "a read on its way keeps its row");
 });

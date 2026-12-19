@@ -12,7 +12,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
-import { linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import { bundleAnswered, linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
 
 /**
@@ -70,14 +70,13 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>; open?: boolean; onOpenChange?: (open: boolean) => void;
 }>) {
   const links = read.links;
+  // A check with no answer is not shown: a coin the read does not cover, a read that failed, and a
+  // coin with no holders to link draw no row rather than "Not available" or "Retry".
+  if (read.uncovered || (!links && read.failed) || (links && !bundleAnswered(links))) return null;
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links
       ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
-      : read.uncovered
-        ? <span className={styles.checkDetail}>Not available for this coin yet</span>
-      : read.failed
-        ? <BoardAction surface="plain" className={styles.trigger} onClick={read.retry}>Retry</BoardAction>
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
   </div>;
 }

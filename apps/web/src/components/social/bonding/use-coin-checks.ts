@@ -14,7 +14,7 @@ import { dockVerdict, dockVerdictState, judgedChecks, riskFacts } from "./coin-r
  * read polls only while that row is in view, and wallet names are looked up only once the map is open.
  */
 export function useCheckLinks(coinType: string, expected: ExpectedDeployment | null, dev: string | null = null) {
-  const [rowRef, visible] = useInView<HTMLDivElement>();
+  const [rowRef, visible] = useInView<HTMLElement>();
   const [open, onOpenChange] = useState(false);
   return { rowRef, open, onOpenChange, read: useCoinLinks(coinType, expected, visible, dev, open) };
 }
@@ -39,7 +39,9 @@ export function useCheckVerdict(
   const read = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
   const linked = linkedCheckState(read);
   const checks = source ? judgedChecks(checkStatsOf(source), linked).checks : null;
-  const level = dockVerdictState(dockVerdict(checks, linked), source ? "ready" : sourceLoading ? "loading" : "missing", linked);
+  // A card still waiting on Top 10 and Dev holds the chip's room, so Buy and Sell do not move when they land.
+  const figures = checks?.unread || (!source && sourceLoading) ? "loading" : source ? "ready" : "missing";
+  const level = dockVerdictState(dockVerdict(checks, linked), figures, linked);
   const verdict = level === null || level === "pending" ? level : { state: level, checks: riskFacts(checks) };
   return { verdict: coinType ? verdict : null, read, open, onOpenChange };
 }

@@ -1868,3 +1868,7 @@
 /* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+
+/* The level's reason ("High risk · dev holds 34.8%") and a two-part figure break only between parts. */
+.verdictWhy { font-weight: 500; }
+.checkPart { white-space: nowrap; }

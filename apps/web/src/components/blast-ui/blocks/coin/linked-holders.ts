@@ -45,10 +45,12 @@ export function linkedState(links: CoinLinks): LinkedState {
  * to band, so nobody waits on it.
  */
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
-  // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
-  if (read.links) return read.links.balanceHistory === "none" ? "none" : linkedState(read.links);
-  // Not covered is not checked either, so the verdict waits for it the same way.
-  if (read.failed || read.uncovered) return "failed";
+  // No holder history or no holders: nothing to band, so no row and the verdict ignores it.
+  if (read.links) return bundleAnswered(read.links) ? linkedState(read.links) : "none";
+  // A coin the read does not cover never gets this check: the level stands on the rest. A failed
+  // read might still answer, so the level waits for it unless another check is already High.
+  if (read.uncovered) return "none";
+  if (read.failed) return "failed";
   return read.pending ? "loading" : undefined;
 }
 
@@ -60,12 +62,20 @@ export function linkedFigure(links: CoinLinks): string {
 }
 
 /**
+ * Whether the Bundle check has anything to judge: holder history, and at least one holder. A coin
+ * nobody holds has no wallets to link, so "No" would be an answer to a question nobody asked.
+ */
+export function bundleAnswered(links: CoinLinks): boolean {
+  return links.balanceHistory !== "none" && links.holders.length > 0;
+}
+
+/**
  * The Bundle check as a short fact, in its band's colour. Without an answer there is no fact, never a
  * "No": the read is on its way, failed, does not cover the coin or has no history to judge.
  */
 export function bundleFact(read: LinksRead): CoinRiskFact | null {
   const { links } = read;
-  if (!links || links.balanceHistory === "none") return null;
+  if (!links || !bundleAnswered(links)) return null;
   return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
 }
 
@@ -73,7 +83,10 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 export function linkedDetail(links: CoinLinks): string {
   if (links.balanceHistory === "none") return "no history";
   const top = largestCluster(links);
-  if (!top) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  if (!top) {
+    if (reading(links)) return "reading history";
+    return links.holders.length === 1 ? "the only holder" : `top ${links.holders.length} holders`;
+  }
   // A group holding under a basis point still exists, so it never reads 0%.
   if (linkedState(links) === "ok") return `largest group ${shareText(Math.max(1, Number(top.shareBps)))}`;
   return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;

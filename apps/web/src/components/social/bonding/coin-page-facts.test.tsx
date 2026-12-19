@@ -98,7 +98,8 @@ function cell(doc: Document, label: string): string | undefined {
 }
 
 function verdictOf(doc: Document): string | null {
-  return doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent ?? null;
+  // The level alone: the reason after it ("High risk · dev holds 43.0%") has tests of its own.
+  return doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent?.split(" · ")[0] ?? null;
 }
 
 function checkRow(doc: Document, label: string): string | undefined {
@@ -151,7 +152,7 @@ test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
   assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
-  assert.equal(checkRow(doc, "Dev"), "Dev43%The dev holds 43%");
+  assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% · hasn\u2019t soldThe dev holds 43.2% and has never sold");
 });
 
 /*
@@ -257,18 +258,22 @@ test("the bands and their words, on the edges", () => {
   assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Medium risk");
   assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Medium risk", "1,199bps of dev is the last watched reading");
   assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "High risk");
-  // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
-  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "High risk");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
+  // Jose, 2026-12-19: holding first, then selling. A sale has no band of its own until the indexer
+  // gives what the dev bought, so a dev holding 0.1% who sold is judged on the 0.1%.
+  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Low risk");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0.1% · soldThe dev holds 0.1% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% · soldThe dev holds 0% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% · hasn\u2019t soldThe dev holds 5.1% and has never sold");
+  const held = paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 3_480, sold: true }, net_usd: null } });
+  assert.equal(held.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent, "High risk · dev holds 34.8%");
 });
 
-// A check with no figure draws a dash, or its answer when the reason is the answer. On a sale's coin
-// the dev row has no wallet to measure, and the reason used to live only in a hover title, which a
-// phone never shows; "No dev wallet" is now written in the row.
-test("a check with no figure shows a dash or its short answer, not an empty cell", () => {
+// A check with no figure is not shown (Jose's risk rules): a sale's coin has no launcher to measure,
+// and a coin with no holder rows has no largest holder. Neither draws a row; the level stands on the rest.
+test("a check with no figure draws no row, and the level stands on the rest", () => {
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(checkRow(doc, "Dev"), undefined);
   assert.equal(verdictOf(doc), "Low risk");
   const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(empty, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
+  assert.equal(checkRow(empty, "Largest holder"), undefined);
 });
