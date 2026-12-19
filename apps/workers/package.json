@@ -19,6 +19,7 @@
   "dependencies": {
     "zod": "4.6.7",
     "@blast/core": "*",
+    "@defuse-protocol/one-click-sdk-typescript": "0.1.26",
     "@mysten/sui": "^3.0.1",
     "@vercel/blob": "^2.8.1",
     "drizzle-orm": "^0.45.4",

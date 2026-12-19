@@ -4,6 +4,7 @@ import { COIN_NAME_READ_PATH } from "../../social/contracts/coin-names.ts";
 
 export const COIN_PAGE_PATH = "/api/launchpad/coin-page/:coinType" satisfies RoutePath;
 export const COIN_PAGE_RESOLVE_PRESALE = "resolvePresale";
+export const ROBINHOOD_PATH = "/api/launchpad/robinhood/:launchId" satisfies RoutePath;
 export const LAUNCH_DETAILS_PATH = "/api/launchpad/launch-details/:launchId" satisfies RoutePath;
 
 export const COIN_PAGE_PRIVATE_ROUTES: readonly PrivateRouteContract[] =
@@ -16,6 +17,12 @@ export const COIN_PAGE_PRIVATE_ROUTES: readonly PrivateRouteContract[] =
       ssrRead: true,
       ssrOnly: true,
     },
+    ...["GET", "HEAD"].map((method): PrivateRouteContract => ({
+      id: "launchpad.robinhood.read",
+      method,
+      path: ROBINHOOD_PATH,
+      maxBodyBytes: 0,
+    })),
     ...["GET", "HEAD"].map((method): PrivateRouteContract => ({
       id: "launchpad.launch-details.read",
       method,

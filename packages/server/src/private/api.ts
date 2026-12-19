@@ -11,6 +11,7 @@ import { submitFeedback } from "../modules/feedback/routes.ts";
 import { FRONTEND_SECURITY_HANDLERS } from "./frontend-security.ts";
 import { IDENTITY_HANDLERS } from "./identity.ts";
 import { LAUNCH_ASSET_HANDLERS } from "./launch-assets.ts";
+import { ROBINHOOD_HANDLERS } from "./robinhood.ts";
 import { LAUNCH_DETAILS_HANDLERS } from "./launch-details.ts";
 import { LAUNCHPAD_IDENTITY_HANDLERS } from "./launchpad-identity.ts";
 import { LAUNCHPAD_TELEMETRY_HANDLERS } from "./launchpad-telemetry.ts";
@@ -49,6 +50,7 @@ export const PRIVATE_HANDLER_FAMILIES: readonly PrivateHandlers[] = [
   IDENTITY_HANDLERS,
   LAUNCH_ASSET_HANDLERS,
   LAUNCH_DETAILS_HANDLERS,
+  ROBINHOOD_HANDLERS,
   LAUNCHPAD_IDENTITY_HANDLERS,
   LAUNCHPAD_TELEMETRY_HANDLERS,
   NON_SOCIAL_HANDLERS,
