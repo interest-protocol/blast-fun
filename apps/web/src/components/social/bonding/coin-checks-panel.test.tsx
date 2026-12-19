@@ -153,11 +153,12 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   assert.deepEqual(checks, [
     { label: "Top 10", value: "24%", state: "ok" }, { label: "Largest holder", value: "18%", state: "risk" }, { label: "Dev", value: "Sold", state: "risk" },
   ], "checks with no figure are left out, and so is Liq, which has no band");
+  assert.deepEqual(riskFacts(coinChecks({ snipers: { text: "0%", value: 0, say: "Snipers hold 0%" } })), [{ label: "Snipers", value: "0%", state: "ok" }], "a measured zero is an answer, so it is listed");
   const button = chip({ state: "risk", checks }, LINKED_READS.none);
   assert.deepEqual([...button!.children].map((line) => line.textContent), ["Risk", "High"]);
   assert.equal(button?.getAttribute("data-state"), "risk");
-  assert.equal(button?.getAttribute("aria-label"), "Risk high. Top 10 24%. Largest holder 18%. Dev Sold. Bundle No.");
-  assert.match(chip({ state: "watch", checks: [] }, LINKED_READS.small)?.getAttribute("aria-label") ?? "", /^Risk medium\. Bundle Yes, 5\.7%\.$/);
+  assert.equal(button?.getAttribute("aria-label"), "Risk high. Top 10 24%, low. Largest holder 18%, high. Dev Sold, high. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
+  assert.match(chip({ state: "watch", checks: [] }, LINKED_READS.small)?.getAttribute("aria-label") ?? "", /^Risk medium\. Bundle Yes, 5\.7%, medium\.$/);
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
 
