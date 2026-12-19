@@ -18,7 +18,9 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
@@ -746,9 +748,12 @@ function legKeys(legs: readonly LinkLeg[]): readonly { leg: LinkLeg; key: string
   });
 }
 
-/** The tag on a wallet that got the coin from a sniper; the hover says what earned it. */
+/** The tag on a wallet that got the coin from a sniper; a press or hover says what earned it. */
 function FromSniper() {
-  return <span className={styles.badge} title={FROM_SNIPER.detail}>{FROM_SNIPER.name}</span>;
+  return <KitPopover>
+    <KitPopoverTrigger render={<TagButton />} openOnHover>{FROM_SNIPER.name}</KitPopoverTrigger>
+    <KitPopoverNote>{FROM_SNIPER.detail}</KitPopoverNote>
+  </KitPopover>;
 }
 
 /** One wallet in a weaker tie: its name, a From sniper tag and its share. */
