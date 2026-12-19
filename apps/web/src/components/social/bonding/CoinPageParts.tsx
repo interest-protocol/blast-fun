@@ -4,6 +4,7 @@ import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
+import { useInView } from "./coin-linked-holders.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -408,6 +409,9 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
    */
   linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
 }>) {
+  // New to Blast polls while the rows are in view, not only its own row: it draws no row once its
+  // read answers without a figure, and a row that is gone would never come back into view.
+  const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
   const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
   const reason = levelReason(checks, level, linked && bundleFact(linked.read));
@@ -418,7 +422,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
       <h2 id="coin-checks">Checks</h2>
       {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
-    <dl className={styles.checkRows}>
+    <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
         {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
@@ -429,7 +433,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
         </dd>}
       </div>)}
       {linked && <LinkedCheckRow read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
-      {coinType && <BuyerCheck coinType={coinType} />}
+      {coinType && <BuyerCheck coinType={coinType} visible={rowsVisible} />}
     </dl>
   </section>;
 }

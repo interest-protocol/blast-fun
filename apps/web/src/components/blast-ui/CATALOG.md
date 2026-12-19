@@ -1664,7 +1664,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-traders-exit` | Full exit | both |
 | `coin-traders-hidden` | Hidden amounts | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
-| `coin-buyers-missing` | Unavailable buyer share | both |
+| `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers` | New to Blast | both |
 
 ### TraderSignals

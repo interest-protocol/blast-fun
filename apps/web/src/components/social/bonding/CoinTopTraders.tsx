@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext } from "react";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -12,9 +12,9 @@ import { withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { coinPanel } from "./coin-panel.tsx";
 
-function useCoinInsights(coinType: string, enabled = true) {
+/** `poll`: re-read every minute; off, the read still answers once (a check is ready before it is scrolled to). */
+function useCoinInsights(coinType: string, poll = true) {
   return useQuery({
-    enabled,
     queryKey: [...queryKeys.home.all, "coin-traders", coinType, "all"],
     queryFn: async ({ signal }) => {
       const page = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
@@ -24,24 +24,19 @@ function useCoinInsights(coinType: string, enabled = true) {
     staleTime: 30_000,
     gcTime: 0,
     retry: false,
-    refetchInterval: (query) => enabled ? pollInterval(60_000, query) : false,
+    refetchInterval: (query) => poll ? pollInterval(60_000, query) : false,
   }, useAppQueryClient());
 }
 
-// Checks shares the ranking read only while the row is in view.
-export const BuyerCheck = coinPanel(BuyerMetric, function useBuyerMetric(coinType) {
-  const row = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!row.current) return;
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
-    observer.observe(row.current);
-    return () => observer.disconnect();
-  }, []);
+/**
+ * Checks' New to Blast row. It reads once with the coin, so on a phone the answer is in before the
+ * card is scrolled to and a row without a figure is gone before it is seen; it polls only while the
+ * card's rows (`visible`) are in view, which stays true when the row itself is not drawn.
+ */
+export function BuyerCheck({ coinType, visible }: Readonly<{ coinType: string; visible: boolean }>) {
   const read = useCoinInsights(coinType, visible);
-  return { row, data: read.isSuccess ? read.data : null };
-});
+  return <BuyerMetric data={read.isSuccess ? read.data : null} settled={read.isFetched} />;
+}
 
 /** A ranking the server declined (too many trades, or out of time) is stated, never shown as an empty board. */
 function traderMessage(read: ReturnType<typeof useCoinInsights>) {
