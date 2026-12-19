@@ -29,19 +29,20 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
-import { liveLineOf, readLivePositions } from "./live.ts";
-import { checkEligibility, readListedCoin, readListedCoinRow, type ListedCoin } from "./stamp.ts";
+import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
+import { readSharedWallets } from "./shared-wallets.ts";
+import { PRIVATE_STAMP, checkEligibility, readListedCoin, readListedCoinRow, walletsDigest, type ListedCoin } from "./stamp.ts";
 import { insertThesis, readThesisRows, type ThesisRow } from "./store.ts";
 
 export type SocialCoinThesesDependencies = Readonly<{
   kit: SocialRouteKit;
   /** The read replica (`socialFeedDatabase`): the list and the eligibility read. */
   database: () => ReadableDatabase;
-  /** The primary (`socialPortfolioDatabase`): a post repeats the gate and the stamp here. */
+  /** The primary (`socialPortfolioDatabase`): a post repeats the gate and the stamp here, and every route reads the shared wallets here. */
   primary: () => ReadableDatabase;
   /** The caller's linked wallets for the gate, on the primary (`socialAccounts`). */
   wallets: Readonly<{ wallets(accountId: string): Promise<readonly SocialAccountWallet[]> }>;
-  /** The listed authors' linked wallets for the live lines, on the replica. */
+  /** The listed authors' linked wallets, on the replica. */
   authorWallets: Readonly<{
     walletsForAccounts(accountIds: readonly string[]): Promise<ReadonlyMap<string, readonly SocialAccountWallet[]>>;
   }>;
@@ -59,11 +60,14 @@ export type SocialCoinThesesDependencies = Readonly<{
 
 const cursorSchema = z.string().regex(COIN_THESES_CURSOR_PATTERN);
 
-/** The thesis as the list and the post answer it. `earlier_count` only in the one-row-per-author list. */
-function thesisOf(row: ThesisRow, live: CoinThesis["live"]): CoinThesis | null {
-  const author = actorOf({ account_id: row.account_id, wallet: "" }, new Map([[row.account_id, row]]));
-  if (author.type !== "account") return null;
-  const stamp: CoinThesisStamp = {
+/**
+ * The stored position while its author shares exactly the wallets it was stamped from, else the private stamp: no
+ * position stored, no wallet shared now, or another set.
+ */
+function stampOf(row: ThesisRow, shared: readonly string[]): CoinThesisStamp {
+  if (row.balance_atoms === null || shared.length === 0 || walletsDigest(shared) !== row.wallets_digest) return PRIVATE_STAMP;
+  return {
+    position: "shared",
     eligibility: row.eligibility,
     as_of_checkpoint: Number(row.as_of_checkpoint),
     as_of_ms: Number(row.as_of_ms),
@@ -77,6 +81,21 @@ function thesisOf(row: ThesisRow, live: CoinThesis["live"]): CoinThesis | null {
     sold_usd: row.sold_usd,
     realized_usd: row.realized_usd,
   };
+}
+
+/**
+ * A stamp's live line; a private one has none. A stored stamp is shown only for the set it names, so it never
+ * reads `wallets_changed`.
+ */
+const liveOf = (stamp: CoinThesisStamp, digest: string | null, now: LivePosition): CoinThesis["live"] =>
+  stamp.position === "shared" ? liveLineOf({ balance_atoms: stamp.balance_atoms, wallets_digest: digest }, now) : null;
+
+type ThesisText = IdentityRow & Pick<ThesisRow, "thesis_id" | "text" | "created_ms" | "earlier_count">;
+
+/** The thesis as the list and the post answer it. `earlier_count` only in the one-row-per-author list. */
+function thesisOf(row: ThesisText, stamp: CoinThesisStamp, live: CoinThesis["live"]): CoinThesis | null {
+  const author = actorOf({ account_id: row.account_id, wallet: "" }, new Map([[row.account_id, row]]));
+  if (author.type !== "account") return null;
   return {
     thesis_id: row.thesis_id,
     author: author as FeedItemAccountActor,
@@ -94,11 +113,13 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * The theses routes (contract in `contracts/coin-theses.ts`).
  *
  * `LIST`: no authentication, bucket `social_read`, `public-fresh`, on the replica. On a miss: the coin, then the page
- * and the watermark, the authors' wallets and one grouped live statement; an unlisted coin is the coin's read alone. Cached per coin, author and cursor for 10 s
+ * and the watermark, the authors' wallets, which of them are shared (on the primary) and one grouped live
+ * statement; an unlisted coin is the coin's read alone. Cached per coin, author and cursor for 10 s
  * in the process and at the edge, never stale.
  *
  * `ELIGIBILITY`: account required, bucket `social_read`, `private`, on the replica: the coin, the wallets, the
- * position and at most one traded probe (`checkEligibility`).
+ * position and at most one traded probe, then the shared wallets and, when they are only some, their own position
+ * and probe (`checkEligibility`).
  *
  * `CREATE`: account required, bucket `social_why`, on the primary. The body, the why text rules, the blocked
  * terms, the gate and the stamp, then one transaction: the author's and the coin's locks and the capped insert.
@@ -113,6 +134,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     return checkEligibility(db, {
       callsign: account.callsign || null,
       wallets: async () => addressesOf(await wallets.wallets(account.account_id)),
+      sharedOf: async (linked) => (await readSharedWallets(primary(), new Map([[account.account_id, linked]]))).get(account.account_id)!,
       coin,
       hiddenKinds: ctx.hiddenKinds,
       rowsPerWallet: dependencies.rowsPerWallet,
@@ -132,8 +154,13 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     const page = rows.slice(0, COIN_THESES_PAGE_SIZE);
     const authors = [...new Set(page.map((row) => row.account_id))];
     const walletsOf = authors.length === 0 ? new Map() : await authorWallets.walletsForAccounts(authors);
-    const positions = await readLivePositions(db, new Map(authors.map((id) => [id, addressesOf(walletsOf.get(id) ?? [])])), coin.coin_type);
-    const theses = page.flatMap((row) => thesisOf(row, liveLineOf(row, positions.get(row.account_id) ?? null)) ?? []);
+    const sharedOf = await readSharedWallets(primary(), new Map(authors.map((id) => [id, addressesOf(walletsOf.get(id) ?? [])])));
+    const positions = await readLivePositions(db, sharedOf, coin.coin_type);
+    const theses = page.flatMap((row) => {
+      const stamp = stampOf(row, sharedOf.get(row.account_id) ?? []);
+      const digest = row.balance_atoms === null ? null : row.wallets_digest;
+      return thesisOf(row, stamp, liveOf(stamp, digest, positions.get(row.account_id) ?? null)) ?? [];
+    });
     const last = page.at(-1);
     return {
       coin_type: coin.coin_type,
@@ -155,7 +182,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     const coin = await listedCoin(db, coinType);
     const gate = await eligibility(db, ctx, coin);
     if (gate.reason === "syncing") throw new SocialRouteError("position_syncing");
-    if (!gate.stamp || !gate.digest) throw new SocialRouteError("not_eligible", { extra: { reason: gate.reason } });
+    if (!gate.stamp) throw new SocialRouteError("not_eligible", { extra: { reason: gate.reason } });
     const { stamp, digest } = gate;
     const account = ctx.account!;
     const thesisId = createId();
@@ -165,12 +192,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     );
     if ("refused" in stored) throw new SocialRouteError(stored.refused);
     const identity: IdentityRow = { account_id: account.account_id, callsign: account.callsign, display_name: account.display_name, avatar_url: account.avatar_url, x_handle: account.x_handle, verified: account.verified };
-    const row: ThesisRow = {
-      ...identity, thesis_id: thesisId, text: checked.text, created_ms: String(stored.created_ms), wallets_digest: digest,
-      ...stamp, as_of_checkpoint: String(stamp.as_of_checkpoint), as_of_ms: String(stamp.as_of_ms),
-    };
+    const row: ThesisText = { ...identity, thesis_id: thesisId, text: checked.text, created_ms: String(stored.created_ms) };
     // Posted from the wallets it names, at the balance it names.
-    return ctx.json(thesisOf(row, liveLineOf(row, { balance: stamp.balance_atoms, digest })), 201);
+    const now: LivePosition = stamp.position === "shared" && digest !== null ? { balance: stamp.balance_atoms, digest } : null;
+    return ctx.json(thesisOf(row, stamp, liveOf(stamp, digest, now)), 201);
   }
 
   return Object.freeze({

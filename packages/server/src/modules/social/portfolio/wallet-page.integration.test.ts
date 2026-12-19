@@ -187,6 +187,22 @@ test("every address shows what it holds; only a public, sharing account's wallet
     }
   }));
 
+test("a wallet is named only with a callsign and from the time it is linked", { skip }, () =>
+  withRoute(async (read, admin) => {
+    const callsign = async () => (await page(await read(W.kai))).callsign;
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
+    const { rows } = await admin.query<{ verified_at: Date }>("SELECT verified_at FROM social_account_wallets WHERE address = $1", [W.kai]);
+    assert.equal(await callsign(), "kai");
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() + interval '1 day' WHERE address = $1", [W.kai]);
+    assert.equal(await callsign(), null);
+    await admin.query("UPDATE social_account_wallets SET verified_at = $2 WHERE address = $1", [W.kai, rows[0]!.verified_at]);
+    assert.equal(await callsign(), "kai");
+    // The schema gives every account a callsign; the read does not rely on it.
+    await admin.query("ALTER TABLE social_accounts DROP CONSTRAINT social_accounts_profile_or_callsign");
+    await admin.query("UPDATE social_accounts SET callsign = NULL WHERE account_id = $1", [FEED_STORY_ACCOUNTS.kai]);
+    assert.equal(await callsign(), null);
+  }));
+
 test("a sale realizes its share of the basis, and a wallet with no Blast activity reads zero", { skip }, () =>
   withRoute(async (read) => {
     // 500 AGED left at $0.50 = $250 against $150 of basis; $250 from the sale against $150.
