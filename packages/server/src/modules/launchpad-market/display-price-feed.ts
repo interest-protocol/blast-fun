@@ -103,6 +103,7 @@ type Subscriber = {
   status: (ready: readonly string[]) => void;
   missing: string;
   last: Map<string, DisplayPrice | null>;
+  retry: Set<string>;
 };
 /** One subscriber's handle: `update` changes its coins in place, so kept coins are not sent again. */
 export type DisplayPriceSubscription = Readonly<{
@@ -113,10 +114,7 @@ export type DisplayPriceSubscription = Readonly<{
 const READ_INTERVAL_MS = 1_000;
 const RETRY_INTERVAL_MS = 10_000;
 
-function priceChanged(previous: DisplayPrice, price: DisplayPrice, progressed: boolean): boolean {
-  // A return from a peg to Pyth can move as_of backwards even with the same quote coin.
-  // Only a later committed snapshot with the new deadline can override legacy ordering.
-  if (price.as_of_ms < previous.as_of_ms) return progressed && price.fresh_until_ms !== undefined;
+function priceChanged(previous: DisplayPrice, price: DisplayPrice): boolean {
   return price.as_of_ms !== previous.as_of_ms || price.usd_price !== previous.usd_price ||
     price.fresh_until_ms !== previous.fresh_until_ms || price.quote_as_of_ms !== previous.quote_as_of_ms ||
     price.quote_coin_type !== previous.quote_coin_type;
@@ -153,7 +151,7 @@ export class DisplayPriceFeed {
 
   subscribe(coins: readonly string[], send: Subscriber["send"], status: Subscriber["status"]): DisplayPriceSubscription | undefined {
     if (!coins.length || !this.admits(coins)) return;
-    const subscriber: Subscriber = { coins, send, status, missing: "", last: new Map() };
+    const subscriber: Subscriber = { coins, send, status, missing: "", last: new Map(), retry: new Set() };
     this.#subscribers.add(subscriber);
     this.#schedule();
     return {
@@ -169,7 +167,10 @@ export class DisplayPriceFeed {
       // The caller checked `admits` for the added coins; a dropped coin is sent again if it returns.
       update: (next) => {
         subscriber.coins = next;
-        for (const coin of subscriber.last.keys()) if (!next.includes(coin)) subscriber.last.delete(coin);
+        for (const coin of subscriber.last.keys()) if (!next.includes(coin)) {
+          subscriber.last.delete(coin);
+          subscriber.retry.delete(coin);
+        }
       },
     };
   }
@@ -182,11 +183,55 @@ export class DisplayPriceFeed {
     }, Math.max(0, this.#nextReadAt - performance.now()));
   }
 
-  #coverage(subscriber: Subscriber, prices: ReadonlyMap<string, DisplayPrice>): void {
-    const missing = subscriber.coins.filter((coin) => !prices.has(coin)).join(",");
+  #coverage(subscriber: Subscriber, ready: (coin: string) => boolean): void {
+    const missing = subscriber.coins.filter((coin) => !ready(coin)).join(",");
     if (missing === subscriber.missing) return;
     subscriber.missing = missing;
-    subscriber.status(subscriber.coins.filter((coin) => prices.has(coin)));
+    subscriber.status(subscriber.coins.filter(ready));
+  }
+
+  #send(
+    subscriber: Subscriber,
+    frame: DisplayPriceFrame,
+    requested: ReadonlySet<string>,
+    current: ReadonlyMap<string, DisplayPrice>,
+    progressed: boolean,
+  ): void {
+    const { coins, send, last, retry } = subscriber;
+    const removed: string[] = [];
+    const changed = coins.flatMap((coin) => {
+      // A subscription can change during the read. An unrequested coin is not a removal.
+      if (!requested.has(coin)) return [];
+      const price = current.get(coin);
+      const previous = last.get(coin);
+      if (!price) {
+        if (previous !== null) removed.push(coin);
+        retry.delete(coin);
+        last.set(coin, null);
+        return [];
+      }
+      // A peg can yield to an older Pyth mark only at a later checkpoint with a deadline.
+      if (previous && price.as_of_ms < previous.as_of_ms && (!progressed || price.fresh_until_ms === undefined)) return [];
+      const resend = retry.delete(coin);
+      if (!resend && previous && !priceChanged(previous, price)) return [];
+      last.set(coin, price);
+      return [price];
+    });
+    if (coins.every((coin) => requested.has(coin))) {
+      this.#coverage(subscriber, (coin) => !!last.get(coin) && !retry.has(coin));
+    }
+    // At most 20 coin types of 320 ASCII characters, separate from the price chunk budget.
+    if (removed.length) send({ ...frame, prices: [], removed });
+    for (const prices of priceEvents(changed)) send({ ...frame, prices });
+  }
+
+  #markUnavailable(): void {
+    for (const subscriber of this.#subscribers) {
+      // The tab may expire any row during an outage. Resend each on recovery
+      // without losing the source-time ordering of its last accepted observation.
+      for (const [coin, price] of subscriber.last) if (price) subscriber.retry.add(coin);
+      this.#coverage(subscriber, () => false);
+    }
   }
 
   async #sample(): Promise<void> {
@@ -205,35 +250,12 @@ export class DisplayPriceFeed {
       this.#checkpointMs = frame.checkpoint_ms;
       const current = new Map(frame.prices.map((price) => [price.coin_type, price]));
       for (const subscriber of this.#subscribers) {
-        const { coins, send, last } = subscriber;
-        // A subscription can change during the read. An unrequested coin is not a removal.
-        if (coins.every((coin) => requested.has(coin))) this.#coverage(subscriber, current);
-        const removed: string[] = [];
-        const changed = coins.flatMap((coin) => {
-          if (!requested.has(coin)) return [];
-          const price = current.get(coin);
-          const previous = last.get(coin);
-          if (!price) {
-            if (previous !== null) removed.push(coin);
-            last.set(coin, null);
-            return [];
-          }
-          if (previous && !priceChanged(previous, price, progressed)) return [];
-          last.set(coin, price);
-          return [price];
-        });
-        // At most 20 coin types of 320 ASCII characters, separate from the price chunk budget.
-        if (removed.length) send({ ...frame, prices: [], removed });
-        for (const prices of priceEvents(changed)) send({ ...frame, prices });
+        this.#send(subscriber, frame, requested, current, progressed);
       }
     } catch {
       if (!read.signal.aborted) {
         delay = RETRY_INTERVAL_MS;
-        for (const subscriber of this.#subscribers) {
-          this.#coverage(subscriber, new Map());
-          // The tab may have expired every row while the clock stood still.
-          subscriber.last.clear();
-        }
+        this.#markUnavailable();
       }
     } finally {
       this.#read = undefined;

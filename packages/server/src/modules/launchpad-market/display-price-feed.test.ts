@@ -171,6 +171,43 @@ test("checkpoint order covers a peg renewal, Pyth recovery with an older mark, r
   ]);
 });
 
+test("retry keeps source ordering until each coin can be sent again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = { coin_type: longCoin(1), usd_price: "1", as_of_ms: now };
+  const b = { ...a, coin_type: longCoin(2) };
+  const older = { ...a, as_of_ms: now - 1 };
+  const fallback = { ...older, fresh_until_ms: now + 120_000 };
+  const reads = [
+    { checkpoint: 10, prices: [a, b] },
+    undefined,
+    { checkpoint: 10, prices: [fallback, b] },
+    { checkpoint: 11, prices: [older, b] },
+    { checkpoint: 12, prices: [a, b] },
+    undefined,
+    { checkpoint: 13, prices: [fallback, b] },
+  ];
+  const feed = new DisplayPriceFeed(async () => {
+    const next = reads.shift();
+    if (!next) throw new Error("offline");
+    return next;
+  });
+  const frames: DisplayPriceFrame[] = [];
+  const ready: (readonly string[])[] = [];
+  const subscription = feed.subscribe([a.coin_type, b.coin_type], (frame) => frames.push(frame), (coins) => ready.push(coins))!;
+  t.after(() => subscription.stop());
+  for (let remaining = reads.length; remaining; remaining--) {
+    t.mock.timers.tick(60_000);
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(frames, [
+    { checkpoint: 10, prices: [a, b] },
+    { checkpoint: 10, prices: [b] },
+    { checkpoint: 12, prices: [a] },
+    { checkpoint: 13, prices: [fallback, b] },
+  ]);
+  assert.deepEqual(ready, [[], [b.coin_type], [a.coin_type, b.coin_type], [], [a.coin_type, b.coin_type]]);
+});
+
 test("adding a coin during a read waits for a complete answer before removing it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const coins = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, index) => longCoin(index));
