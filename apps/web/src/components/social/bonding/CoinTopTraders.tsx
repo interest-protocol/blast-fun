@@ -40,7 +40,7 @@ export const BuyerCheck = coinPanel(BuyerMetric, function useBuyerMetric(coinTyp
     return () => observer.disconnect();
   }, []);
   const read = useCoinInsights(coinType, visible);
-  return { row, data: read.isSuccess ? read.data : null };
+  return { row, data: read.isSuccess ? read.data : null, settled: read.isFetched };
 });
 
 /** A ranking the server declined (too many trades, or out of time) is stated, never shown as an empty board. */

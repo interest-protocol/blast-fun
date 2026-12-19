@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { BuyerShare, TraderResults } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
+import { BuyerMetric, BuyerShare, TraderResults } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
 const through_ms = Date.UTC(2026, 11, 13, 12);
@@ -53,6 +53,9 @@ test("Checks reports the buyer share independently of the ranking", () => {
   assert.match(share({ ...buyers, new_to_blast: 0 }), />0%/);
   assert.match(share(null), /Unavailable/);
   assert.match(share({ ...buyers, wallets: 0, new_to_blast: 0 }), /No buyers today/);
+  // A check that did not load is not shown: once the read answers without a figure, no row.
+  assert.equal(renderToStaticMarkup(<BuyerMetric data={null} settled />), "");
+  assert.match(renderToStaticMarkup(<BuyerMetric data={null} />), /New to Blast/, "while it reads, the row holds its place");
   assert.match(paint({ public_traders: [] }).body.textContent, /No ranked traders yet/);
   assert.ok(paint({ buyers_today: null }).querySelector("li"));
 });

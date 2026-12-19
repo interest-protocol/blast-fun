@@ -170,14 +170,18 @@ test("a row without trader stats holds the level only while the page re-reads it
 test("a coin read re-reads fast only while it lacks trader stats, for the page's first minute", async () => {
   const { statsRetrying, traderStatsPoll, STATS_RETRY_MS } = await import("#web/components/presale-pages/sale-market-poll.ts");
   const opened = 1_000_000;
-  const bare = { coins: [{ tradable: true }] };
-  const read = { coins: [{ tradable: true, trader_stats: {} }] };
+  type Answer = { coins: { tradable: boolean; trader_stats?: unknown }[] };
+  const bare: Answer = { coins: [{ tradable: true }] };
+  const read: Answer = { coins: [{ tradable: true, trader_stats: {} }] };
+  const bonding: Answer = { coins: [{ tradable: false }] };
   assert.equal(statsRetrying(bare, opened + 1_000, opened), true);
   assert.equal(statsRetrying(bare, opened - 5_000, opened), true, "a cached answer from before the page opened counts as this page's first");
   assert.equal(statsRetrying(bare, opened + STATS_RETRY_MS, opened), false, "after a minute the card stands on what it has");
   assert.equal(statsRetrying(read, opened + 1_000, opened), false);
-  assert.equal(statsRetrying({ coins: [{ tradable: false }] }, opened + 1_000, opened), false, "a coin not trading has no stats to wait for");
-  const query = (data: typeof bare, at: number) => ({ state: { status: "success", data, dataUpdatedAt: at, errorUpdatedAt: 0, dataUpdateCount: 5, errorUpdateCount: 0 } });
+  // dev.blast.fun, 2026-12-19: HEAR and MRKT drew "Low risk" on Largest alone. `tradable` is false
+  // on every bonding coin, so a test on it skipped the re-read for exactly the coins that need it.
+  assert.equal(statsRetrying(bonding, opened + 1_000, opened), true, "a bonding coin waits too");
+  const query = (data: Answer, at: number) => ({ state: { status: "success", data, dataUpdatedAt: at, errorUpdatedAt: 0, dataUpdateCount: 5, errorUpdateCount: 0 } });
   const within = (ms: number, base: number) => ms >= base && ms <= base * 1.2;
   assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + 1_000)), 15_000));
   assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + STATS_RETRY_MS)), 60_000));
@@ -214,5 +218,5 @@ test("a failed re-read past the first minute ends the wait too", async () => {
   const { answeredAt, statsRetrying } = await import("#web/components/presale-pages/sale-market-poll.ts");
   const opened = 1_000_000;
   const at = answeredAt({ dataUpdatedAt: opened + 1_000, errorUpdatedAt: opened + 61_000 });
-  assert.equal(statsRetrying({ coins: [{ tradable: true }] }, at, opened), false);
+  assert.equal(statsRetrying({ coins: [{}] }, at, opened), false);
 });

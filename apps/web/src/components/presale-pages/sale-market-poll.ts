@@ -27,7 +27,7 @@ export function moveChipPoll() {
     pollInterval(query.state.status === "error" ? 15_000 : 120_000, query);
 }
 
-type CoinsAnswer = Readonly<{ coins: readonly Readonly<{ tradable: boolean; trader_stats?: unknown }>[] }>;
+type CoinsAnswer = Readonly<{ coins: readonly Readonly<{ trader_stats?: unknown }>[] }>;
 type CoinsQuery = Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ status: string; data?: CoinsAnswer }> }>;
 
 /** How long after a page opens a coin read without trader stats is asked again at the fast pace. */
@@ -41,7 +41,9 @@ export const STATS_RETRY_MS = 60_000;
  * own minute; after it the card stands on the checks it has.
  */
 export function statsRetrying(data: CoinsAnswer | undefined, answeredAt: number, openedAt: number): boolean {
-  return data?.coins.some((coin) => coin.tradable && coin.trader_stats === undefined) === true && answeredAt - openedAt < STATS_RETRY_MS;
+  // Every coin, not only `tradable` ones: that flag marks a graduated pool coin, and a bonding coin
+  // (the usual case) is not one. A row that never carries stats costs at most the minute's re-reads.
+  return data?.coins.some((coin) => coin.trader_stats === undefined) === true && answeredAt - openedAt < STATS_RETRY_MS;
 }
 
 /** When the read last answered, a failure included: an outage past the first minute ends the wait too. */
