@@ -776,21 +776,21 @@
   :global(html [data-blast-ui]) .phone-only { display: none; }
 }
 
-:global([data-blast-ui]) .presale-panel.sale-card { padding: .75rem 0 0; gap: 1.5rem; }
-:global([data-blast-ui]) .presale-panel .card { background: transparent; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) { padding: .75rem 0 0; gap: 1.5rem; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .card { background: transparent; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 /*
  * A graduated coin's remaining tabs (Team vesting, Terms, the buyer's own) read as a curve coin's do
  * (bonding-coin.module.css `.facts`, `.splitTitle`, `.launchHistory`): label and value rows with no rule
  * between them, and each later section opened by one hairline under its heading. Space groups the rows;
  * the hairline marks where one subject ends (Grouping and dividers).
  */
-:global([data-blast-ui]) .presale-panel.sale-card { padding: 1rem 0 0; gap: 0; }
-:global([data-blast-ui]) .presale-panel .card { gap: 1rem; }
-:global([data-blast-ui]) .presale-panel .card + .card { border-top: 1px solid var(--hair); padding-top: 1rem; margin-top: 1.5rem; }
-:global([data-blast-ui]) .presale-panel .sec-title :is(h2, h3) { font-size: 1rem; line-height: 1.5rem; font-weight: 650; color: var(--ink); }
-:global([data-blast-ui]) .presale-panel .sec-title > span { font-size: .875rem; color: var(--ink-2); }
-:global([data-blast-ui]) .presale-panel .kv { display: grid; gap: .75rem; margin: 0; }
-:global([data-blast-ui]) .presale-panel .kv > div { padding: 0; box-shadow: none; gap: .25rem .75rem; font-size: .9375rem; line-height: 1.5rem; }
-:global([data-blast-ui]) .presale-panel .kv dt { color: var(--ink-2); }
-:global([data-blast-ui]) .presale-panel .kv dd { font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .presale-panel .plain { font-size: .9375rem; line-height: 1.5rem; max-width: 62ch; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) { padding: 1rem 0 0; gap: 0; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .card { gap: 1rem; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .card + .card { border-top: 1px solid var(--hair); padding-top: 1rem; margin-top: 1.5rem; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .sec-title :is(h2, h3) { font-size: 1rem; line-height: 1.5rem; font-weight: 650; color: var(--ink); }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .sec-title > span { font-size: .875rem; color: var(--ink-2); }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .kv { display: grid; gap: .75rem; margin: 0; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .kv > div { padding: 0; box-shadow: none; gap: .25rem .75rem; font-size: .9375rem; line-height: 1.5rem; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .kv dt { color: var(--ink-2); }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .kv dd { font-variant-numeric: tabular-nums; }
+:global([data-blast-ui]) .presale-panel:where(.sale-card) .plain { font-size: .9375rem; line-height: 1.5rem; max-width: 62ch; }

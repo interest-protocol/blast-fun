@@ -973,7 +973,7 @@ function RulesCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
     <section aria-labelledby={`rules-${sale.presale_id.slice(-6)}`} className={cx("card sale-card")}>
       <div className={cx("sec-title")}><h2 id={`rules-${sale.presale_id.slice(-6)}`}>Rules</h2></div>
       <dl className={cx("kv")}>
-        {terms?.eligibility.kind === "allowlisted" ? <Row label="Allowlist">{terms.eligibility.wallets.toLocaleString("en-US")} wallets, {perWallet}</Row>
+        {terms?.eligibility.kind === "allowlisted" ? <Row label="Allowlist">{terms.eligibility.wallets.toLocaleString("en-US")} {terms.eligibility.wallets === 1 ? "wallet" : "wallets"}, {perWallet}</Row>
           : sale.allowlisted ? <Row label="Allowlist">Any amount, {perWallet}</Row>
             : perWallet === NO_VALUE ? null : <Row label="Per wallet">{perWallet}</Row>}
         <FundingRuleRows detail={detail} />
