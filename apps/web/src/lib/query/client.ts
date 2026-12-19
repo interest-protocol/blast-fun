@@ -109,7 +109,7 @@ export const FAILED_RECHECK_MS = 15_000;
  * session's token rotates under it). A definite answer (`404`, a bad
  * request) and any other error stay put.
  */
-function healsByItself(error: unknown): boolean {
+export function healsByItself(error: unknown): boolean {
   if (!(error instanceof PublicError)) return false;
   if (error.code === "request_cancelled") return false;
   const status = error.httpStatus;

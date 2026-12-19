@@ -38,7 +38,7 @@ export type ThesisOpen = Readonly<{
  * thesis is the kit's card. Text is text: line breaks kept, never markup or links.
  */
 export function ThesisPost({
-  avatar, author, verified, time, tags, end,
+  avatar, author, verified, time, tags, end, stamp,
   action, body, press, extra, position, well,
   lead, actions, buy, rockets, aside, after,
   focusable, fresh, rowId, coin,
@@ -51,6 +51,8 @@ export function ThesisPost({
   tags?: ReactNode;
   /** The header's right side (Follow, the menu). */
   end?: ReactNode;
+  /** The position the thesis was posted from (`PositionStamp`), on the header's right edge; the time drops under the name. */
+  stamp?: ReactNode;
   action?: ThesisAction | null;
   /** The author's words; optional, as a trade can stand without them. */
   body?: string | null;
@@ -83,11 +85,11 @@ export function ThesisPost({
 }>) {
   const heading = useId();
   return (
-    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x")}
+    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow)}
       data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>
-        <ThesisHead author={author} end={end} heading={heading} tags={tags} time={time} verified={verified} />
+        <ThesisHead author={author} end={end} heading={heading} stamp={stamp} tags={tags} time={time} verified={verified} />
         <ThesisWords action={action} body={body} press={press} />
         {extra}
         {well || position ? <div className={styles.wellSlot}>{well ?? (position ? <PositionWell position={position} /> : null)}</div> : null}
@@ -99,11 +101,11 @@ export function ThesisPost({
 }
 
 /** Who and when: the name, the check, the time; then the tags and the header's right side. */
-function ThesisHead({ author, verified, time, tags, end, heading }: Readonly<{
-  author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; heading: string;
+function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Readonly<{
+  author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; stamp?: ReactNode; heading: string;
 }>) {
   return (
-    <div className={styles.top}>
+    <div className={clsx(styles.top, stamp && styles.stamped)}>
       <h3 className={styles.who} id={heading}>
         <span className={styles.name}>{author}</span>
         {verified ? <VerifiedMark size="s" tip /> : null}
@@ -111,6 +113,7 @@ function ThesisHead({ author, verified, time, tags, end, heading }: Readonly<{
       </h3>
       {tags}
       {end ? <span className={styles.end}>{end}</span> : null}
+      {stamp}
     </div>
   );
 }

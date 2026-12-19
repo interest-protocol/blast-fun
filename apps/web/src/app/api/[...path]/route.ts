@@ -6,12 +6,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 40;
 
 const handle = createPrivateApiCatchAll([
+  ["/api/social/me/home/theses/eligibility", ["GET", "HEAD"]],
   ["/api/social/me/wallets/session", ["POST"]],
   ["/api/social/me/wallets/challenge", ["POST"]],
   ["/api/social/me/referrals/invitees", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/history", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/position", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/coins", ["GET", "HEAD"]],
+  ["/api/social/me/home/theses", ["POST"]],
   ["/api/social/me/home/trades", ["GET", "HEAD"]],
   ["/api/social/me/home/following", ["POST"]],
   ["/api/social/me/presales/created", ["GET", "HEAD"]],
@@ -47,6 +49,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/pnl", ["GET", "HEAD"]],
   ["/api/social/me/history", ["GET", "HEAD"]],
   ["/api/social/me/portfolio", ["GET", "HEAD"]],
+  ["/api/social/home/theses", ["GET", "HEAD"]],
   ["/api/social/home/trades", ["GET", "HEAD"]],
   ["/api/social/home/holders", ["GET", "HEAD"]],
   ["/api/social/home/market", ["GET", "HEAD"]],

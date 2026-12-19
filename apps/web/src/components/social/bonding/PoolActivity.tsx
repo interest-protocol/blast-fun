@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -21,12 +21,18 @@ import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { ListedThesisPost } from "./ListedThesisPost.tsx";
+import { ListedTheses, useListedTheses, usePrivateReads } from "./ListedTheses.tsx";
+import { holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
+import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
+import styles from "./ListedTheses.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import type { CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 
 type IndexedActivityProps = Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
@@ -55,27 +61,93 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
     vestings: <CoinVesting coinType={coinType} source={{ symbol }} />,
     top: typeof source === "string" ? <RankedTraders coinKey={source} /> : <IndexedPoolTraders {...source} />,
-    posts: <HolderTheses coinType={coinType} />,
+    posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} />,
   };
 }
 
-function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
-  const read = useQuery({
+/** How long the holder theses, already here, wait for the theses read before they show without it. */
+const THESES_WAIT_MS = 2_000;
+
+/**
+ * A listed coin's theses: the box, each author's thesis with its stamp, then the theses holders wrote on their trades.
+ * When the theses read fails (a 404 included) or is slow, the tab is the holder theses alone, and stays that way for
+ * the visit: a late answer never pushes down what someone is reading. The next visit has it.
+ */
+function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
+  const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
+  const [slow, setSlow] = useState(false);
+  const [holdersOnly, setHoldersOnly] = useState(false);
+  const read = useListedTheses(coinType);
+  const known = usePrivateReads(coinType);
+  const holders = useHolderTheses(coinType);
+  const waiting = !read.data;
+  // A recheck clears the read's own error and count, so an answer since this visit began counts too.
+  const failed = read.isError || read.failureCount > 0 || read.isFetchedAfterMount;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), THESES_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  // With no holder thesis to read there is nothing to push down, so a late answer still takes the panel.
+  const reading = !!holders.data && holderPosts(holders.data.holders).length > 0;
+  const yields = waiting && (failed || (slow && reading));
+  if (yields && reading && !holdersOnly) setHoldersOnly(true);
+  if (holdersOnly || yields) return <HolderThesesView coinType={coinType} read={holders} />;
+  if (!read.data) return <PendingPanel label="Loading theses" />;
+  const served = read.data.pages.flatMap((page) => page.theses);
+  // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
+  const pending = unserved(posted, served);
+  if (pending.length < posted.length) setPosted(pending);
+  // Any read that has a post is newer than the answer to posting it.
+  const own = withPrivate(pending, null, known);
+  const rows = withPosted(served, own);
+  return <>
+    <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => setPosted((current) => [thesis, ...current])} />
+    {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={own} read={read} /> : null}
+    <HolderThesesView coinType={coinType} read={holders} after={rows.length > 0} empty="No theses yet" />
+  </>;
+}
+
+function useHolderTheses(coinType: string) {
+  return useQuery({
     queryKey: [...queryKeys.home.all, "holder-theses", coinType],
     queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
     staleTime: 30_000,
   }, useAppQueryClient());
-  if (read.isPending) return <PendingPanel label="Loading theses" />;
-  if (!read.data || read.data.coin_type !== coinType) return <EmptyState title="Theses unavailable"
-    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
-  const posts = read.data.holders.filter(holder => holder.why && holder.why_entry_id)
-    .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
-  if (!posts.length) return <EmptyState title={read.data.next_rank ? "No theses from top holders" : "No holder theses yet"} />;
-  return <HolderThesisList holders={read.data.holders} posts={posts} nowMs={read.data.as_of.timestamp_ms + read.data.as_of.lag_ms} />;
 }
 
-/** Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. */
-function HolderThesisList({ holders, posts, nowMs }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number }>) {
+/** The holders who wrote a thesis on a trade. */
+const holderPosts = (holders: readonly HomeHolderPosition[]) => holders.filter(holder => holder.why && holder.why_entry_id);
+
+function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
+  return <HolderThesesView coinType={coinType} read={useHolderTheses(coinType)} />;
+}
+
+function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
+  coinType: string;
+  read: ReturnType<typeof useHolderTheses>;
+  /** Under a list that already has rows: only its own rows show, never a second loading, empty or failed panel. */
+  after?: boolean;
+  empty?: string;
+}>) {
+  if (read.isPending) return after ? null : <PendingPanel label="Loading theses" />;
+  if (!read.data || read.data.coin_type !== coinType) return after ? null : <EmptyState title="Theses unavailable"
+    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+  const posts = holderPosts(read.data.holders)
+    .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
+  if (!posts.length) return after ? null : <EmptyState title={empty ?? (read.data.next_rank ? "No theses from top holders" : "No holder theses yet")} />;
+  const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
+  return after ? <div className={styles.after}><HolderThesisList {...list} stamped /></div> : <HolderThesisList {...list} />;
+}
+
+/** A holder's row shows today's holding, where the rows above show the one a thesis was posted from. */
+const HOLDS_NOW = { text: "Holds now" };
+
+/**
+ * Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. Under the stamped
+ * theses (`stamped`) the holding takes their columns, its rank and profit behind the tap.
+ */
+function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
   const rows = holderRows(posts, null);
   return <ThesisList label="Holder theses">{posts.map((holder, index) => {
     const row = rows[index]!;
@@ -88,7 +160,11 @@ function HolderThesisList({ holders, posts, nowMs }: Readonly<{ holders: readonl
         author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
         time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
         body={holder.why ?? ""}
-        position={{ title: rank > 0 ? `Holder #${rank}` : "Holder", sub: row.share ? `${row.share} of supply` : undefined, stats }}
+        position={stamped ? null : { title: rank > 0 ? `Holder #${rank}` : "Holder", sub: row.share ? `${row.share} of supply` : undefined, stats }}
+        stamp={stamped ? <PositionStamp label="Position now" figures={holderFigures(holder)} live={HOLDS_NOW} facts={[
+          { label: "Holder", value: `#${rank}` },
+          ...(row.profit ? [{ label: "Profit", value: row.profit.text }] : []),
+        ]} /> : undefined}
         rockets={holder.why_rockets ?? null}
       />
     </li>;

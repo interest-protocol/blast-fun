@@ -194,6 +194,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_smart_positions: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_smart_trades: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT", "blast_web:SELECT"],
   social_smart_progress: ["blast_replica:SELECT", "blast_web:SELECT"],
+  // 0217: a thesis's text and stamp are written once; the web role may change only its moderation columns (column grants, below).
+  social_coin_theses: ["blast_replica:SELECT", "blast_web:INSERT,SELECT"],
   social_worker_state: ["blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_wallet_owners: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
   social_feed_entries: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
@@ -437,6 +439,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         // 0165: the admin website's verified mark, never the audited flag.
         ...["presale_id", "verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:INSERT`),
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
+        // 0217: a thesis's moderation, never its text or stamp.
+        ...["state", "removed_at", "removed_by", "removal_reason"].map((column) => `blast_web:social_coin_theses:${column}:UPDATE`),
       ].sort(),
       "social column-level privileges are limited to the named fields",
     );

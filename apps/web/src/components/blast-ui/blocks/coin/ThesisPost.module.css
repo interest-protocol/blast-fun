@@ -60,6 +60,32 @@
   margin-inline-start: auto;
 }
 
+/*
+ * With a stamp the header is two 20px lines, the avatar's height: the name over the time, the size
+ * over what became of it. The name gives way, so the stamp's columns never move.
+ */
+.stamped {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+/* The kit's phone row leaves its foot to the action line; a stamped row ends on its words. */
+[data-blast-ui] .stampedRow.stampedRow { padding-block-end: 0.75rem; }
+
+.stamped > .who {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 1fr;
+  row-gap: 0;
+}
+
+.stamped > .who > .time {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 0.8125rem;
+}
+
 .tag {
   display: inline-flex;
   align-items: center;
@@ -151,6 +177,8 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
+  /* No well on a stamped row, so its last line starts with the words. */
+  .stampedRow .tail { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
