@@ -9,7 +9,7 @@ import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-
 import { TOP_COIN_COUNTS_SERVICES_SQL, TOP_COIN_COUNTS_SQL, readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNodes, readPerCoin, readSetBased, seedTopCoins, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
+import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNodes, readPerCoin, readSetBased, registerCoins, seedTopCoins, serveBalancesInThreeParts, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
@@ -100,6 +100,47 @@ test("Top coins matches each trade to its own holder, never to every holder of i
       const open = sql.replace("OFFSET 0\n", "\n");
       assert.notEqual(open, sql);
       t.diagnostic(`${pairs} pairs of ${window.trades} trades; ${await joined(open)} without OFFSET 0`);
+    }
+  } finally {
+    await Promise.all([admin.end(), replica.end()]);
+    await database.drop();
+  }
+});
+
+test("Top coins reads only the counted coins' balances, whichever of blast-infra's tables serves them", {
+  skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set",
+  timeout: 60_000,
+}, async () => {
+  const database = await freshTestDatabase();
+  const admin = createPool(database.url, { max: 1 });
+  const replica = createRuntimePool(urlAs(database.url, "blast_replica"), {
+    max: 1, connectionTimeoutMs: 5000, idleInTransactionMs: 5000, idleTimeoutMs: 30_000, lockTimeoutMs: 2000, statementTimeoutMs: 30_000,
+  }, "top-coins-balances-test");
+  try {
+    await seedTopCoins(admin, { accounts: 200, linkedPerCoin: 50, unlinkedPerCoin: 50, otherTrades: 1_000, otherBalances: 20_000 });
+    const expected = await readPerCoin(replica);
+    const counted = expected.filter((row) => row.holders !== null).map((row) => row.coin_type);
+    await serveBalancesInThreeParts(admin);
+    for (const servedFrom of ["balances", "sale_coin_balances"] as const) {
+      await registerCoins(admin, servedFrom);
+      const { rows: [own] } = await admin.query(`SELECT (SELECT count(*)::int FROM infra.balances WHERE coin_type = ANY($1::text[])) AS balances,
+        (SELECT count(*)::int FROM infra.sale_coin_balances WHERE coin_type = ANY($1::text[])) AS sale_coin_balances`, [counted]);
+      for (const sql of [TOP_COIN_COUNTS_SQL, TOP_COIN_COUNTS_SERVICES_SQL]) {
+        assert.deepEqual(await readSetBased(replica, sql), expected, `the same counts from ${servedFrom}`);
+        // Without the choice to read a small table whole, what is left to read is what the query asks for.
+        await replica.query("SET enable_seqscan = off");
+        const plan: PlanNode = (await replica.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, [CLOCK, NOW, MARKET_CHECKPOINT])).rows[0]["QUERY PLAN"][0].Plan;
+        await replica.query("RESET enable_seqscan");
+        for (const table of ["balances", "sale_coin_balances"] as const) {
+          const scans = planNodes(plan).filter((node) => node["Relation Name"] === table);
+          assert.ok(scans.length > 0, `the plan knows ${table}`);
+          // The query reads a coin at a time: one scan a counted coin, or none where the view leaves the table out.
+          assert.ok(scans.every((scan) => [0, counted.length].includes(scan["Actual Loops"])), `${table} is read once a counted coin, from ${servedFrom}`);
+          const read = scans.reduce((rows, scan) => rows + (scan["Actual Rows"] + (scan["Rows Removed by Filter"] ?? 0)) * scan["Actual Loops"], 0);
+          assert.ok(read <= own[table] + 1, `${table}: ${read} rows read, of which ${own[table]} are the counted coins'`);
+          if (table === servedFrom) assert.ok(read > 0, `the balances come from ${servedFrom}`);
+        }
+      }
     }
   } finally {
     await Promise.all([admin.end(), replica.end()]);

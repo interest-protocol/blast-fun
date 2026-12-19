@@ -68,7 +68,11 @@ assertChainReadThroughViews(TOP_COINS_MARKET_SQL);
  *
  * Limit: past the database's 8 s statement timeout the read fails. The last
  * counts then serve until they are `TOP_COIN_COUNTS_MAX_AGE_MS` old, after which
- * Top coins is unavailable. The next step is counts prepared by blast-infra.
+ * Top coins is unavailable. Measured on 19 December 2026 at about 10 times that
+ * day's size (90 coins, 75,000 holders, 65,000 trades in 24 hours): 1.5 to 2.5 s
+ * with up to 20 million other balances stored. The size it fails at is not
+ * measured. A read of half the timeout or more is logged as slow
+ * (`TOP_COIN_COUNTS_SLOW_MS`). The next step is counts prepared by blast-infra.
  *
  * SUI has no counts and no row. $1 the chain clock, $2 now, $3 the market checkpoint.
  */
@@ -91,7 +95,8 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
   SELECT h.coin_key, h.who, row_number() OVER () AS holder_key
   FROM (SELECT c.coin_key, (${identitySql("n.account_id", "cb.owner")}) COLLATE "C" AS who
     FROM counted_coins c
-    JOIN chain_read_v1.coin_balances cb ON cb.coin_type = c.coin_type
+    -- Keep LATERAL and OFFSET 0: each coin's balances are read by its key, so the time does not depend on how many other coins' balances infra stores.
+    CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
     LEFT JOIN named n ON n.address = cb.owner
     WHERE cb.balance > 0 AND ${countedWalletSql("cb.owner", services)}
       AND (n.account_id IS NOT NULL OR cb.balance * c.usd_price >= ${TOP_COIN_MIN_USD} * c.coin_atoms)

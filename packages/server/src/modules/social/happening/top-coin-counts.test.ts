@@ -5,7 +5,7 @@ import type { QueryResult, QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
-  TOP_COIN_COUNTS_MAX_AGE_MS, TOP_COIN_COUNTS_MISSING_LOG_MS, TOP_COIN_COUNTS_RETRY_MS, TOP_COIN_COUNTS_TTL_MS, createTopCoinCounts, type TopCoinCounts, type TopCoinCountsOptions,
+  TOP_COIN_COUNTS_MAX_AGE_MS, TOP_COIN_COUNTS_MISSING_LOG_MS, TOP_COIN_COUNTS_RETRY_MS, TOP_COIN_COUNTS_SLOW_MS, TOP_COIN_COUNTS_TTL_MS, createTopCoinCounts, type TopCoinCounts, type TopCoinCountsOptions,
 } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 
@@ -146,7 +146,7 @@ test("a read that fails after its budget is recorded as failed, not only as late
   clock.ms += 8_000;
   reads[0]!.reject(new Error("query failed", { cause: Object.assign(new Error("canceling statement"), { code: "57014" }) }));
   await tick();
-  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "failed", error: "57014", durationMs: 8_000 }]);
+  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "failed", error: "57014", durationMs: 8_000, slow: true }]);
   assert.deepEqual(lines("social.source"), [{ metric: "social.source", source: "top_coin_counts", outcome: "late" }]);
 });
 
@@ -169,7 +169,22 @@ test("a slow read that lands is recorded once, with how long it took and how man
   reads[0]!.resolve(counts(1));
   await tick();
   assert.equal((await read())?.size, 1);
-  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "ok", durationMs: 3_000, coins: 1 }]);
+  assert.deepEqual(lines("social.top_coin_counts"), [{ metric: "social.top_coin_counts", outcome: "ok", durationMs: 3_000, slow: false, coins: 1 }]);
+});
+
+test("a read of half the statement timeout or more is recorded as slow, landed or failed", async (t) => {
+  const lines = recorded(t);
+  for (const lands of [true, false]) for (const durationMs of [TOP_COIN_COUNTS_SLOW_MS - 1, TOP_COIN_COUNTS_SLOW_MS]) {
+    const { clock, reads, read } = fixture(PATIENT);
+    const reading = read();
+    await tick();
+    clock.ms += durationMs;
+    if (lands) reads[0]!.resolve(counts(1));
+    else reads[0]!.reject(new Error("57014"));
+    await reading;
+  }
+  assert.deepEqual(lines("social.top_coin_counts").map(({ outcome, durationMs, slow }) => [outcome, durationMs, slow]),
+    [["ok", 3_999, false], ["ok", 4_000, true], ["failed", 3_999, false], ["failed", 4_000, true]]);
 });
 
 test("responses without counts are recorded at most once a minute, and say whether any were ever read", async (t) => {

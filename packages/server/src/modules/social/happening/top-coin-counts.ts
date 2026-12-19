@@ -18,6 +18,8 @@ export const TOP_COIN_COUNTS_RETRY_MS = 60_000;
 export const TOP_COIN_COUNTS_BUDGET_MS = 400;
 /** Ours: when a read that never settled counts as failed. Well past the database's statement timeout, which ends a live one. */
 export const TOP_COIN_COUNTS_STUCK_MS = 30_000;
+/** Ours: a read this long is recorded as slow: half the database's 8 s statement timeout, so there is time to act before reads fail. */
+export const TOP_COIN_COUNTS_SLOW_MS = 4_000;
 /** Ours: how often one process records that its responses have no counts. */
 export const TOP_COIN_COUNTS_MISSING_LOG_MS = 60_000;
 
@@ -53,17 +55,18 @@ export function createTopCoinCounts({ budgetMs = TOP_COIN_COUNTS_BUDGET_MS, stuc
     }
     return null;
   };
+  const took = (durationMs: number) => ({ durationMs, slow: durationMs >= TOP_COIN_COUNTS_SLOW_MS });
   const run = async (load: () => Promise<TopCoinCounts>): Promise<TopCoinCounts> => {
     const readAtMs = now();
     runningMs = readAtMs;
     try {
       const counts = await settledWithin(stuckMs, load);
       held = { counts, readAtMs };
-      observeMetric("social.top_coin_counts", { outcome: "ok", durationMs: now() - readAtMs, coins: counts.size });
+      observeMetric("social.top_coin_counts", { outcome: "ok", ...took(now() - readAtMs), coins: counts.size });
       return counts;
     } catch (error) {
       failedMs = now();
-      observeMetric("social.top_coin_counts", { outcome: "failed", error: errorLabel(databaseErrorCause(error)), durationMs: failedMs - readAtMs });
+      observeMetric("social.top_coin_counts", { outcome: "failed", error: errorLabel(databaseErrorCause(error)), ...took(failedMs - readAtMs) });
       throw error;
     } finally {
       runningMs = undefined;

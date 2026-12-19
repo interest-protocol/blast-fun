@@ -127,9 +127,59 @@ export async function seedTopCoins(admin: Pool, scale: TopCoinsScale = SMALL_SCA
   await admin.query("ANALYZE");
 }
 
+/**
+ * Serves the seeded balances as blast-infra does: `chain_read_v1.coin_balances` is a union of three tables, and a sale's
+ * coin comes from `balances` once it is registered inside the holder coverage, else from `sale_coin_balances`. Both tables
+ * hold every seeded balance in either case. Only the columns and keys the view reads.
+ */
+export async function serveBalancesInThreeParts(admin: Pool): Promise<void> {
+  const covered = (type: string) => `SELECT 1 FROM infra.coins c JOIN infra.holder_coverage h ON c.created_checkpoint >= h.first_checkpoint WHERE c.coin_type = ${type}`;
+  await admin.query(`CREATE SCHEMA infra;
+    CREATE TABLE infra.coins (coin_type TEXT PRIMARY KEY, created_checkpoint BIGINT NOT NULL);
+    CREATE TABLE infra.holder_coverage (first_checkpoint BIGINT NOT NULL);
+    CREATE TABLE infra.sale_coins (coin_type TEXT PRIMARY KEY);
+    CREATE TABLE infra.balances (coin_type TEXT, owner TEXT, balance NUMERIC NOT NULL, updated_checkpoint BIGINT NOT NULL, PRIMARY KEY (coin_type, owner));
+    CREATE TABLE infra.sale_coin_balances (LIKE infra.balances INCLUDING ALL);
+    CREATE TABLE infra.tracked_coin_holders (coin_type TEXT PRIMARY KEY);
+    CREATE TABLE infra.tracked_coin_balances (LIKE infra.balances INCLUDING ALL);
+    CREATE INDEX tracked_coin_balances_rank ON infra.tracked_coin_balances (coin_type, balance DESC, owner);
+    INSERT INTO infra.holder_coverage VALUES (1000);
+    INSERT INTO infra.balances SELECT coin_type, owner, balance, updated_checkpoint FROM blast_infra_fixture.coin_balances;
+    INSERT INTO infra.sale_coin_balances SELECT * FROM infra.balances WHERE balance > 0;
+    INSERT INTO infra.sale_coins SELECT DISTINCT coin_type FROM infra.balances;
+    INSERT INTO infra.tracked_coin_holders VALUES ('tracked');
+    INSERT INTO infra.tracked_coin_balances SELECT 'tracked', 'owner-' || i, i, 1 FROM generate_series(1, 2000) i;
+    CREATE OR REPLACE VIEW chain_read_v1.coin_balances AS
+    SELECT s.coin_type, s.owner, s.balance, s.updated_checkpoint
+    FROM infra.sale_coin_balances s
+    WHERE NOT EXISTS (${covered("s.coin_type")})
+    UNION ALL
+    SELECT b.coin_type, b.owner, b.balance, b.updated_checkpoint
+    FROM infra.balances b
+    JOIN infra.coins c ON c.coin_type = b.coin_type
+    JOIN infra.holder_coverage h ON c.created_checkpoint >= h.first_checkpoint
+    WHERE b.balance > 0
+    UNION ALL
+    SELECT th.coin_type, t.owner, t.balance, t.updated_checkpoint
+    FROM infra.tracked_coin_holders th
+    CROSS JOIN LATERAL (SELECT t.owner, t.balance, t.updated_checkpoint FROM infra.tracked_coin_balances t
+      WHERE t.coin_type = th.coin_type ORDER BY t.balance DESC, t.owner LIMIT 1000) t
+    WHERE NOT EXISTS (${covered("th.coin_type")}) AND NOT EXISTS (SELECT 1 FROM infra.sale_coins s WHERE s.coin_type = th.coin_type);
+    GRANT USAGE ON SCHEMA infra TO blast_indexer;
+    GRANT SELECT ON ALL TABLES IN SCHEMA infra TO blast_indexer`);
+}
+
+/** Registers every seeded coin inside the holder coverage (its balances come from `balances`) or before it (from `sale_coin_balances`). */
+export async function registerCoins(admin: Pool, servedFrom: "balances" | "sale_coin_balances"): Promise<void> {
+  await admin.query("TRUNCATE infra.coins");
+  await admin.query("INSERT INTO infra.coins SELECT coin_type, $1::bigint FROM infra.sale_coins", [servedFrom === "balances" ? 1000 : 1]);
+  await admin.query("ANALYZE");
+}
+
 export type PlanNode = Readonly<{
   "Node Type": string; "Relation Name"?: string; "Index Name"?: string; "CTE Name"?: string; "Subplan Name"?: string;
-  "Actual Rows": number; "Actual Loops": number; "Rows Removed by Join Filter"?: number; Plans?: readonly PlanNode[];
+  "Actual Rows": number; "Actual Loops": number; "Rows Removed by Join Filter"?: number; "Rows Removed by Filter"?: number;
+  Plans?: readonly PlanNode[];
 }>;
 
 /** Every node of an `EXPLAIN (FORMAT JSON)` plan, the root first. */
