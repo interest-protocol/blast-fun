@@ -3,6 +3,7 @@ import {
   displayPriceSchema,
   displayPriceSnapshotSchema,
   type DisplayPrice,
+  type DisplayPriceClock,
   type DisplayPriceFrame,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import {
@@ -25,6 +26,32 @@ import { readBoundedText } from "../../lib/web-security/request-body.ts";
  */
 export function limitedPriceCoins(coins: Iterable<string>): string[] {
   return [...coins].filter((coin) => !CREATE_QUOTE_TYPES.has(coin));
+}
+
+/**
+ * The cap on one price answer. The longest one is 128 prices with every field at its limit, plus the provenance
+ * block; `display-price-feed.test.ts` builds it and checks that it fits.
+ */
+export const DISPLAY_PRICE_MAX_BYTES = 128 * 1024;
+/** What one `prices` event may spend on its rows: the stream's chunk limit less the event's own framing. */
+const PRICE_EVENT_ROW_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes - 256;
+
+/** Splits prices into events within the chunk limit. Rows are ASCII, so a row's JSON length is its byte size. */
+export function priceEvents(prices: readonly DisplayPrice[]): DisplayPrice[][] {
+  const events: DisplayPrice[][] = [];
+  let size = Infinity;
+  for (const price of prices) {
+    const bytes = JSON.stringify(price).length + 1;
+    const current = events.at(-1);
+    if (current && size + bytes <= PRICE_EVENT_ROW_BYTES && current.length < MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) {
+      current.push(price);
+      size += bytes;
+    } else {
+      events.push([price]);
+      size = bytes;
+    }
+  }
+  return events;
 }
 
 export type DisplayPriceReader = (
@@ -50,7 +77,7 @@ export function committedDisplayPrices(expected: ExpectedDeployment): DisplayPri
       await response.body?.cancel();
       throw new Error("The display price read failed.");
     }
-    const text = await readBoundedText(response, 72 * 1024, { signal });
+    const text = await readBoundedText(response, DISPLAY_PRICE_MAX_BYTES, { signal });
     const snapshot = displayPriceSnapshotSchema.parse(JSON.parse(text ?? ""));
     const provenance = parseInfraProvenance(snapshot.provenance);
     if (deploymentMismatch(provenance, expected) || provenance.checkpoint === null) {
@@ -58,6 +85,7 @@ export function committedDisplayPrices(expected: ExpectedDeployment): DisplayPri
     }
     return {
       checkpoint: provenance.checkpoint,
+      checkpoint_ms: provenance.timestampMs ?? undefined,
       prices: snapshot.prices.flatMap((item) => {
         const price = displayPriceSchema.safeParse(item);
         return price.success && price.data.as_of_ms <= provenance.observedAt ? [price.data] : [];
@@ -90,9 +118,16 @@ export class DisplayPriceFeed {
   #read?: AbortController;
   #nextReadAt = 0;
   #checkpoint = -1;
+  #checkpointMs?: number;
 
   constructor(snapshot: DisplayPriceReader) {
     this.#snapshot = snapshot;
+  }
+
+  /** The newest read's checkpoint and its time, for the heartbeat. It stops moving when our data or the read does. */
+  clock(): DisplayPriceClock | undefined {
+    if (this.#checkpointMs === undefined) return;
+    return { checkpoint: this.#checkpoint, checkpoint_ms: this.#checkpointMs, sent_ms: Date.now() };
   }
 
   #coins() {
@@ -117,6 +152,7 @@ export class DisplayPriceFeed {
         this.#timer = undefined;
         this.#read?.abort();
         this.#checkpoint = -1;
+        this.#checkpointMs = undefined;
       },
       // The caller checked `admits` for the added coins; a dropped coin is sent again if it returns.
       update: (next) => {
@@ -152,6 +188,7 @@ export class DisplayPriceFeed {
       ]));
       if (read.signal.aborted || frame.checkpoint < this.#checkpoint) return;
       this.#checkpoint = frame.checkpoint;
+      this.#checkpointMs = frame.checkpoint_ms;
       const current = new Map(frame.prices.map((price) => [price.coin_type, price]));
       for (const subscriber of this.#subscribers) {
         const { coins, send, last } = subscriber;
@@ -161,11 +198,13 @@ export class DisplayPriceFeed {
           const previous = last.get(coin);
           if (!price || (previous &&
             (price.as_of_ms < previous.as_of_ms ||
-              (price.as_of_ms === previous.as_of_ms && price.usd_price === previous.usd_price)))) return [];
+              (price.as_of_ms === previous.as_of_ms && price.usd_price === previous.usd_price &&
+                price.quote_as_of_ms === previous.quote_as_of_ms &&
+                price.quote_coin_type === previous.quote_coin_type)))) return [];
           last.set(coin, price);
           return [price];
         });
-        if (changed.length) send({ checkpoint: frame.checkpoint, prices: changed });
+        for (const prices of priceEvents(changed)) send({ ...frame, prices });
       }
     } catch {
       if (!read.signal.aborted) {

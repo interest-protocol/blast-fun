@@ -110,13 +110,29 @@ export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,
   usd_price: z.string().max(128).regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
   as_of_ms: z.number().int().positive(),
+  /** The time of the oldest price this one was converted through; equals `as_of_ms` for a coin priced directly. */
+  quote_as_of_ms: z.number().int().positive().optional(),
+  /** The coin whose price is that oldest link; the coin itself when it is priced directly. */
+  quote_coin_type: displayPriceCoinSchema.optional(),
 });
 export type DisplayPrice = Readonly<z.infer<typeof displayPriceSchema>>;
 export const displayPriceFrameSchema = z.object({
   checkpoint: z.number().int().nonnegative(),
+  /** When the prices' checkpoint was committed on chain. An older relay omits it. */
+  checkpoint_ms: timestampMs.optional(),
   prices: z.array(displayPriceSchema).max(MARKET_STREAM_BUDGET.maxPriceCoinsPerClient),
 });
 export type DisplayPriceFrame = Readonly<z.infer<typeof displayPriceFrameSchema>>;
+/**
+ * A heartbeat's `prices`: the newest price read's checkpoint and its time, sent while prices are quiet too.
+ * `sent_ms` is the relay's own clock, so a wrong browser clock cannot make our data look late.
+ */
+export const displayPriceClockSchema = z.object({
+  checkpoint: z.number().int().nonnegative(),
+  checkpoint_ms: timestampMs,
+  sent_ms: timestampMs,
+});
+export type DisplayPriceClock = Readonly<z.infer<typeof displayPriceClockSchema>>;
 const decimal = z.string().max(80).regex(/^-?\d+(\.\d+)?$/).nullable();
 const count = z.number().int().nonnegative().nullable();
 /** A share in basis points of the live supply: the reader sends a decimal string ("1873"), floored, 0..10000. */
