@@ -67,8 +67,8 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
 const STATE_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2 };
 
 /** Jose, 2026-12-19: a dev that sold under 30% of its buy is fine, 30–50% is Medium, over 50% High. */
-function sellBand(percent: number): RiskState {
-  if (percent > 50) return "risk";
+function sellBand(percent: NonNullable<CoinStat["sellPercent"]>): RiskState {
+  if (percent === ">50" || percent > 50) return "risk";
   return percent >= 30 ? "watch" : "ok";
 }
 

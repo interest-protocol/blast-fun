@@ -109,9 +109,6 @@ export function checkShareText(bps: number): string {
  * totals to whole basis points of the supply, so each is up to 1 bps low; at 50 bps bought that moves
  * the percent by at most about 2 points, and below it a 1.9/1.0 split arrives as 1/1 and reads 100%.
  * A smaller buy keeps the plain "sold" / "hasn't sold".
- *
- * The percent is floored, so 50.9% reads and bands as 50% (Medium): the band always matches the
- * figure the row writes.
  */
 const DEV_BOUGHT_MIN_BPS = 50n;
 
@@ -126,42 +123,46 @@ function devTradesOf(latest: LiveCoinStats | null, devBps: number | null | undef
   const health = latest?.health;
   if (!health || health.devBoughtBps === null || health.devSoldBps === null) return {};
   if (health.devBps === null || health.devBps !== devBps) return {};
-  // Bought 0 stays: whether the dev bought at all is what "didn't buy" says, not a percent.
-  const bought = BigInt(health.devBoughtBps);
-  if (bought !== 0n && bought < DEV_BOUGHT_MIN_BPS) return {};
+  // A floored zero can include a buy under one basis point. Only the sale flag is exact.
+  if (BigInt(health.devBoughtBps) < DEV_BOUGHT_MIN_BPS) return {};
   return { devBoughtBps: health.devBoughtBps, devSoldBps: health.devSoldBps };
 }
 
 /**
  * How much of what the dev bought it has sold, in whole percent as the row writes it: at least 1
  * when it sold any, 100 only when it sold all it bought (or more: coins it got another way), so the
- * figure never says none or all when it is not. Null when the dev bought nothing.
+ * figure never says none or all when it is not. Null when the buy is unmeasurable.
  */
-export function devSoldPercent(boughtBps: string, soldBps: string): number | null {
+export function devSoldPercent(boughtBps: string, soldBps: string): NonNullable<CoinStat["sellPercent"]> | null {
   const bought = BigInt(boughtBps);
   const sold = BigInt(soldBps);
   if (bought === 0n) return null;
   if (sold === 0n) return 0;
   if (sold >= bought) return 100;
-  return Math.min(99, Math.max(1, Number((sold * 100n) / bought)));
+  const whole = (sold * 100n) / bought;
+  // A sale just above half is High. Keep that distinction even below floating-point precision.
+  if (whole === 50n && sold * 2n > bought) return ">50";
+  return Math.max(1, Number(whole));
 }
 
 /** What the dev did with its buy, as the row's second part. */
-function devSelling(health: TraderHealth): Readonly<{ text: string; say: string; percent?: number; sold: boolean }> | null {
+function devSelling(health: TraderHealth): Readonly<{ text: string; say: string; percent?: NonNullable<CoinStat["sellPercent"]>; sold: boolean }> | null {
   const percent = health.devBoughtBps != null && health.devSoldBps != null ? devSoldPercent(health.devBoughtBps, health.devSoldBps) : undefined;
-  if (percent) return { text: `sold ${percent}% of buy`, say: ` and has sold ${percent}% of what it bought`, percent, sold: true };
+  if (percent) {
+    const spoken = percent === ">50" ? "more than 50" : percent;
+    return { text: `sold ${percent}% of buy`, say: ` and has sold ${spoken}% of what it bought`, percent, sold: true };
+  }
   // `devSold` is exact and only ever turns true; the totals are floored. A dev that sold too little to
   // reach 1 bps reads "sold", never "hasn't sold" or "didn't buy".
   if (health.devSold === true) return { text: "sold", say: " and has sold", sold: true };
   if (percent === 0) return { text: "hasn\u2019t sold", say: " and has never sold", percent, sold: false };
-  if (percent === null) return { text: "didn\u2019t buy", say: " and never bought", sold: false };
   if (health.devSold == null) return null;
-  return health.devSold ? { text: "sold", say: " and has sold", sold: true } : { text: "hasn\u2019t sold", say: " and has never sold", sold: false };
+  return { text: "hasn\u2019t sold", say: " and has never sold", sold: false };
 }
 
 /**
  * The dev's row: what the dev holds first, then what it did with its buy ("Holds 34.8% · sold 56%
- * of buy", "Holds 0% · sold 100% of buy", "Holds 5.1% · hasn't sold", "Holds 2% · didn't buy"),
+ * of buy", "Holds 0% · sold 100% of buy", "Holds 5.1% · hasn't sold"),
  * Jose's format of 2026-12-19. The selling part has its own band (`sellPercent`); the row's level is
  * the worse of the two. Before the live frame gives what the dev bought, it reads "sold" with no
  * band, never a guess. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
