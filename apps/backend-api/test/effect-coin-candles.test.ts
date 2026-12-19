@@ -10,6 +10,7 @@ import type { Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import {
   createAdmittedMarketRead,
   createMarketRoutes,
+  LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
   type MarketUpstream,
   SETTLED_CANDLES_CACHE_CONTROL,
@@ -249,8 +250,20 @@ const MARKET_READS = [
     MARKET_CACHE_CONTROL,
   ],
   [
+    `coins/${encodeURIComponent(COIN)}/links`,
+    `coins/${COIN}/links`,
+    "launchpad_market_links",
+    LINKS_CACHE_CONTROL,
+  ],
+  [
     `launches/${CURVE.id}/activity?view=classified&trade_fees=true&wallet_labels=true&limit=00001`,
     `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true&trade_fees=true`,
+    "launchpad_market_activity",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
+    `launches/${CURVE.id}/activity?view=classified&label_reasons=true&wallet_labels=true`,
+    `launches/${CURVE.id}/activity?view=classified&limit=25&wallet_labels=true&label_reasons=true`,
     "launchpad_market_activity",
     MARKET_CACHE_CONTROL,
   ],

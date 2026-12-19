@@ -8,6 +8,7 @@ import { atomsValue, qty, shortAddress } from "@blast/core/web/format.ts";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { ExternalIcon } from "../../Icons.tsx";
 import { Tile } from "../../kit/Tile.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import { useDevicePrefs } from "../../device-prefs.ts";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
 import styles from "./HistoryRow.module.css";
@@ -87,4 +88,29 @@ export function HistoryRow({ event, nowMs, icon }: Readonly<{ event: HistoryEven
     </span>
     <Explorer digest={event.digest} />
   </li>;
+}
+
+/**
+ * History before its first read: rows drawn with the real row's grid, type and height, so the
+ * first real row lands exactly where the first skeleton row was and nothing below it moves.
+ */
+export function HistorySkeleton({ label = "Reading history", count = 8 }: Readonly<{ label?: string; count?: number }>) {
+  return (
+    <SkeletonRegion className={styles.list} label={label} listPending>
+      {Array.from({ length: count }, (_, row) => (
+        <div aria-hidden="true" className={styles.row} key={row}>
+          <SkeletonBox className={styles.tileSkeleton} />
+          <span className={styles.what}>
+            <span className={styles.title}><b><SkeletonText>COIN</SkeletonText></b><span className={styles.side}><SkeletonText>Buy</SkeletonText></span></span>
+            <small><SkeletonText>2 days ago</SkeletonText></small>
+          </span>
+          <span className={styles.amount}>
+            <b><SkeletonText>$48.72</SkeletonText></b>
+            <small><SkeletonText>5.72M COIN</SkeletonText></small>
+          </span>
+          <span className={styles.explorer} />
+        </div>
+      ))}
+    </SkeletonRegion>
+  );
 }

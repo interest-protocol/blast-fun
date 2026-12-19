@@ -5,6 +5,7 @@
  * that floors to zero (`zero`). A card's fixed stat cells are the exception: they draw a measured
  * zero as "0%", because an empty cell in a labelled grid reads as broken rather than as nothing.
  */
+import { FROM_SNIPER } from "../coin/wallet-tags.ts";
 
 /** The stats, in display order. */
 export const STAT_KEYS = ["tx", "net", "top10", "dev", "snipers", "insiders", "bundled", "liq", "fees", "pros"] as const;
@@ -18,11 +19,25 @@ export const STAT_WORD: Readonly<Record<StatKey, string>> = {
   dev: "Dev",
   snipers: "Snipers",
   insiders: "Insiders",
-  bundled: "Bundled",
+  bundled: FROM_SNIPER.name,
   liq: "Liq",
   fees: "Fees",
   pros: "Pros",
 };
+
+/**
+ * Top 10 when it leaves out the wallets blast-infra lists as services (`top10_excludes_services`).
+ * A label with room states the rule and its explanation names them; a compact cell (Home's card, the
+ * List, the dock's cause) keeps "Top 10" and carries the rule in its spoken words and hover title.
+ */
+export const TOP10_SERVICES_WORD = "Top 10 excl. service wallets";
+export const TOP10_NOTE = "Share of supply held by the ten largest holders";
+export const TOP10_SERVICES_NOTE = "Ten largest holders’ share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
+
+/** A stat's label where the row has room for the rule: Top 10 names what it leaves out. */
+export function statLabel(key: StatKey, stat: Pick<CoinStat, "excludesServices"> | undefined): string {
+  return key === "top10" && stat?.excludesServices ? TOP10_SERVICES_WORD : STAT_WORD[key];
+}
 
 export type CoinStat = Readonly<{
   /** As shown: "4.1K", "+$18K", "22%", "<0.1%". */
@@ -44,11 +59,18 @@ export type CoinStat = Readonly<{
    */
   none?: true;
   /**
+   * What a labelled row writes in place of the dash when `none` has a short, certain answer: a
+   * sale's coin has "No dev wallet", which is a fact about the coin, not a figure still missing.
+   */
+  note?: string;
+  /**
    * A measured share that floors to zero. The card's fixed stat cells draw it as "0%", since an
    * empty cell there reads as broken; a list of lines leaves it out, because a zero line adds
    * nothing (trader-arcade BULL-1). A sort still compares it: it ranks under every real share.
    */
   zero?: true;
+  /** Top 10 only: the share leaves out service wallets (Blast's own, burn, routers, exchanges), so its label says so (`statLabel`). */
+  excludesServices?: true;
 }>;
 
 export type CoinStats = Readonly<Partial<Record<StatKey, CoinStat>>>;
@@ -80,7 +102,7 @@ export type CoinCreator = Readonly<{
  * share, which is not a quantity this can mean. Zero used to return null with them, so a coin with
  * no snipers drew no Snipers row at all -- and a blank reads as "we do not know", which is a
  * different and worse claim than "none". Zero snipers is good news a trader wants to see, and the
- * board bands it clean. This is the same figure on Home's Insiders and Bundled rows, which answer
+ * board bands it clean. This is the same figure on Home's Insiders and From sniper rows, which answer
  * it the same way for the same reason: one figure should not mean two things in two places.
  *
  * A floored zero is a different question and is not this function's. The holders read floors a

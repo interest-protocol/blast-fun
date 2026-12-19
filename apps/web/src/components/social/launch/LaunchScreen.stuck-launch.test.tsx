@@ -31,7 +31,8 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame, LaunchProgressNotice, LaunchWayOut } = await import("./LaunchScreen");
 const { LaunchSheet } = await import("./LaunchReview");
 const { publishingNote } = await import("./launch-review-model");
-const { adoptLaunchDraft, useFreshLaunchReset } = await import("./use-launch-draft");
+const { adoptLaunchDraft, resetToFreshLaunchDraft, showCompletedLaunch, useFreshLaunchReset, useLaunchLoad, useLaunchSave, useRecoveredLaunchOpen } = await import("./use-launch-draft");
+const { LaunchRecoveryNotices } = await import("./LaunchRecoveryNotice");
 const { canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, launchCannotProceed, launchStore, launchWaitingOnPool, initialLaunchState, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -269,4 +270,259 @@ test("taking the way out opens a blank coin, keeps the stuck one, and asks the s
   assert.equal(back.publishing, true, "still launching: the coin on chain is untouched");
   assert.equal(back.step, "review");
   assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the stuck launch, not the blank one");
+});
+
+const COIN_TYPE = `0x${"ab".repeat(32)}::testport::TESTPORT`;
+const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+
+test("a coin published after its reset comes back as a notice that finishes its launch, and cannot be dismissed", async (t) => {
+  const stuck = stuckOnItsPool();
+  const row: LaunchDraftResponse = { ...stuck.stored!, recovery: { unresolved: 0, recovered: {
+    kind: "coin", digest: DIGEST, coin_type: COIN_TYPE, launch_id: null, reason: "abandoned", recovered_at_ms: 9,
+  } } };
+  const reads: string[] = [];
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (input: RequestInfo | URL) => { reads.push(String(input)); return Response.json(row); },
+  });
+  // The creator reset, and is on the blank coin the reset opened; the list read named the coin that landed since.
+  const blank: LaunchState = {
+    ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }),
+    phase: "ready", accountId: "account-a", draftId: "00000000-0000-4000-8000-000000000502",
+    recoveredDrafts: [{ draft_id: DRAFT_ID, symbol: "TESTPORT", kind: "coin", coin_type: COIN_TYPE, launch_id: null, digest: DIGEST, adopted: true, at_ms: 9 }],
+  };
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => launchStore.reset(blank));
+  function Notices() {
+    const live = useLaunchState();
+    const open = useRecoveredLaunchOpen(api as never, async () => assert.fail("a clean editor has nothing to save"));
+    return <LaunchRecoveryNotices onFinish={open} state={live} />;
+  }
+  await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
+
+  assert.equal(container.textContent?.replace(/Finish launch$/, ""), "$TESTPORT was published after you reset. Finish its launch from Review.");
+  const buttons = () => [...container.querySelectorAll("button")].map((button) => button.textContent);
+  assert.deepEqual(buttons(), ["Finish launch"], "the way back, and no way to dismiss it");
+
+  await act(async () => { container.querySelector("button")!.dispatchEvent(testEvent("click", { detail: 1 })); });
+  await waitFor(() => launchStore.get().draftId === DRAFT_ID, "the recovered draft opens");
+  assert.equal(reads.length, 1);
+  assert.equal(new URL(reads[0]!, "https://blast.test").searchParams.get("launch_recovery"), "1");
+  const back = launchStore.get();
+  assert.equal(back.step, "review", "on Review, where Launch finishes it");
+  assert.equal(back.publishing, true);
+  // Open, it says the same thing once, from its own draft's recovery.
+  assert.equal(container.querySelectorAll("button").length, 1);
+  assert.match(container.textContent ?? "", /^\$TESTPORT was published after you reset\./);
+});
+
+test("a coin from an earlier approval that was not attached is support's, named with its transaction", () => {
+  const blank: LaunchState = {
+    ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }),
+    phase: "ready", accountId: "account-a", draftId: "00000000-0000-4000-8000-000000000502",
+    recoveredDrafts: [{ draft_id: DRAFT_ID, symbol: "TESTPORT", kind: "coin", coin_type: COIN_TYPE, launch_id: null, digest: DIGEST, adopted: false, at_ms: 9 }],
+  };
+  const html = renderToStaticMarkup(<LaunchRecoveryNotices onFinish={() => assert.fail("nothing to finish")} state={blank} />);
+  const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(words, /A coin from an earlier approval was published: 0xabab…abab::TESTPORT\. Contact support\./);
+  assert.match(words, /Transaction 4vJ9JU…kLKi/, "its transaction, to copy for support");
+  assert.doesNotMatch(words, /Finish launch|Dismiss/);
+});
+
+test("the published screen says the launch came from an earlier approval, with both first buys from the recovery", () => {
+  const stuck = stuckOnItsPool();
+  const launchId = `0x${"d1".repeat(32)}`;
+  const recovered = { kind: "launch" as const, digest: DIGEST, coin_type: COIN_TYPE, launch_id: launchId,
+    first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed" as const, recovered_at_ms: 9 };
+  const done = (change: Partial<LaunchState>) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...stuck, sheetOpen: true, ...change }} />)
+    .replace(/<[^>]+>/g, " ").replace(/[ \t\n\r]+/g, " ");
+  // The draft still holds the later 1 SUI (a server that has not restored it): the line reads the recovery, not the draft.
+  const completed = { publishedLaunchId: launchId, logoUrl: null, draft: { ...stuck.draft, first_buy: 1, quote_type: CREATE_SUI_QUOTE_TYPE }, recovered };
+  assert.match(done({ completedLaunch: completed, publishedLaunchId: launchId }),
+    /\$TESTPORT launched from an earlier approval\. First buy 2\u00a0SUI; your later change to 1\u00a0SUI did not apply\./);
+  // Restored (the draft now says 2 SUI), the sentence is the same.
+  assert.match(done({ completedLaunch: { ...completed, draft: { ...completed.draft, first_buy: 2 } }, publishedLaunchId: launchId }),
+    /First buy 2\u00a0SUI; your later change to 1\u00a0SUI did not apply\./);
+  // No later change: one figure.
+  const same = { ...recovered, first_buy: { executed: 2, requested: 2 } };
+  assert.match(done({ completedLaunch: { ...completed, recovered: same }, publishedLaunchId: launchId }), /earlier approval\. First buy 2\u00a0SUI\. /);
+  // A launch of its own says nothing about earlier approvals.
+  assert.doesNotMatch(done({ completedLaunch: { ...completed, recovered: undefined }, publishedLaunchId: launchId }), /earlier approval/);
+});
+
+const BLANK_ID = "00000000-0000-4000-8000-000000000502";
+const CONTEXT = { rules: RULES, publish: { available: true, reasons: [] } };
+const listed = (change: Partial<LaunchState["recoveredDrafts"][number]> = {}) => ({
+  draft_id: DRAFT_ID, symbol: "TESTPORT", kind: "coin" as const, coin_type: COIN_TYPE, launch_id: null, digest: DIGEST, adopted: true, at_ms: 9, ...change,
+});
+const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[ \t\n\r]+/g, " ");
+
+test("a launch from an earlier approval is named on the list: opened when attached, support's when not", () => {
+  const launchId = `0x${"d1".repeat(32)}`;
+  const blank: LaunchState = {
+    ...initialLaunchState(CONTEXT), phase: "ready", accountId: "account-a", draftId: BLANK_ID,
+    recoveredDrafts: [listed({ kind: "launch", launch_id: launchId }), listed({ kind: "launch", launch_id: launchId, adopted: false, digest: "8vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj", symbol: "" })],
+  };
+  const html = renderToStaticMarkup(<LaunchRecoveryNotices onFinish={() => assert.fail("a launch is opened, not finished")} state={blank} />);
+  assert.match(words(html), /\$TESTPORT launched from an earlier approval\. Open coin page/);
+  assert.match(html, new RegExp(`href="/coin/${launchId}"`));
+  assert.match(words(html), /A launch from an earlier approval was created: 0xabab…abab::TESTPORT\. Contact support\. Transaction 8vJ9JU…kLKj/);
+  assert.doesNotMatch(words(html), /Finish launch|Dismiss|published: 0xabab/);
+});
+
+test("the draft list's recoveries are kept, on a fresh editor too, and a failed list read changes nothing", async (t) => {
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  for (const [fresh, list] of [[false, "ok"], [true, "ok"], [true, "down"]] as const) {
+    dom.window.history.replaceState(fresh ? { blastLaunchDraftOwner: "account-a" } : null, "", fresh ? `/launch?new_draft=${BLANK_ID}` : "/launch");
+    const reads: string[] = [];
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (url: RequestInfo | URL) => {
+        const path = new URL(String(url), "https://blast.test").pathname;
+        reads.push(path);
+        if (path.endsWith(BLANK_ID)) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+        if (list === "down") return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+        return Response.json({ drafts: [], recovered: [listed()] });
+      },
+    });
+    const host = dom.document.createElement("div");
+    dom.document.body.append(host);
+    const root = createRoot(host);
+    function Loader() {
+      const state = useLaunchState();
+      useLaunchLoad({ context: CONTEXT, signedIn: true, sessionPending: false, ready: true, accountId: "account-a", api });
+      return <output>{state.phase}</output>;
+    }
+    await act(async () => root.render(<Loader />));
+    await waitFor(() => launchStore.get().phase === "ready" && reads.length === (fresh ? 2 : 1), "the editor opens and the list is read");
+    if (list === "ok") await waitFor(() => launchStore.get().recoveredDrafts.length > 0, "the list's recoveries are stored");
+    assert.deepEqual(launchStore.get().recoveredDrafts.map((item) => item.digest), list === "ok" ? [DIGEST] : [], `fresh: ${fresh}, list: ${list}`);
+    assert.equal(launchStore.get().phase, "ready", "a list read that fails never stops a fresh editor");
+    if (fresh) assert.equal(launchStore.get().draftId, BLANK_ID);
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("finishing a recovered coin saves the creator's typing first, once per press, and never over a running launch", async (t) => {
+  const stuck = stuckOnItsPool();
+  const reads: string[] = [];
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (input: RequestInfo | URL) => { reads.push(String(input)); return Response.json(stuck.stored); },
+  });
+  const order: string[] = [];
+  const typed: LaunchState = {
+    ...initialLaunchState(CONTEXT), phase: "ready", accountId: "account-a", draftId: BLANK_ID, dirty: true, version: 1,
+    draft: { ...initialLaunchState(CONTEXT).draft, name: "My new typing" }, recoveredDrafts: [listed()], reviewAgain: true,
+  };
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => launchStore.reset(typed));
+  sonner.dismiss();
+  function Notices() {
+    const live = useLaunchState();
+    const open = useRecoveredLaunchOpen(api as never, async () => {
+      order.push(`save ${launchStore.get().draft.name}`);
+      launchStore.set({ dirty: false });
+    });
+    return <LaunchRecoveryNotices onFinish={open} state={live} />;
+  }
+  await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
+  const press = () => act(async () => { container.querySelector("button")!.dispatchEvent(testEvent("click", { detail: 1 })); });
+
+  // A running launch keeps its editor: nothing is saved, read or replaced.
+  await act(async () => launchStore.set({ sheetOpen: true }));
+  await press();
+  assert.deepEqual([order, reads], [[], []]);
+  assert.match((await shownToast(t))!.text, /Close the launch sheet, then open your coin\./);
+  await act(async () => launchStore.set({ sheetOpen: false }));
+
+  await press();
+  await press();
+  await waitFor(() => launchStore.get().draftId === DRAFT_ID, "the recovered coin opens");
+  assert.deepEqual(order, ["save My new typing"], "the typing is saved before the editor is replaced");
+  assert.equal(reads.length, 1, "a second press while opening asks for nothing more");
+  assert.equal(launchStore.get().step, "review");
+  assert.equal(launchStore.get().reviewAgain, false, "the blank editor's review prompt stays behind");
+  assert.equal(launchStore.get().pressedRoute, undefined);
+});
+
+test("a blank editor keeps the page's recoveries and dismissals; a finished launch drops its own", async () => {
+  const other = listed({ draft_id: "00000000-0000-4000-8000-000000000777", digest: "8vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj", adopted: false });
+  const stuck = stuckOnItsPool({ recoveredDrafts: [listed(), other], dismissedRefunds: ["refund-digest"] });
+  await act(async () => { assert.ok(resetToFreshLaunchDraft()); });
+  assert.notEqual(launchStore.get().draftId, stuck.draftId);
+  assert.deepEqual(launchStore.get().recoveredDrafts, [listed(), other], "Start another coin keeps what the list said");
+  assert.deepEqual(launchStore.get().dismissedRefunds, ["refund-digest"]);
+
+  stuckOnItsPool({ recoveredDrafts: [listed(), other], dismissedRefunds: ["refund-digest"], publishedLaunchId: `0x${"d1".repeat(32)}`, dirty: false });
+  await act(async () => showCompletedLaunch(launchStore.get()));
+  assert.ok(launchStore.get().completedLaunch, "the finished launch shows above a blank editor");
+  assert.deepEqual(launchStore.get().recoveredDrafts, [other], "and stops asking to be finished");
+  assert.deepEqual(launchStore.get().dismissedRefunds, ["refund-digest"]);
+});
+
+test("a never-saved blank editor is saved for real before a recovered coin opens, and typing during the read keeps it", async (t) => {
+  const stuck = stuckOnItsPool();
+  const writes: Array<{ version: number; name: string }> = [];
+  let typeDuringRead = true;
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") {
+        const sent = JSON.parse(String(init.body)) as { version: number; draft: LaunchState["draft"] };
+        writes.push({ version: sent.version, name: sent.draft.name });
+        return Response.json({
+          draft_id: BLANK_ID, version: sent.version + 1, created_at_ms: 1, updated_at_ms: 2, draft: sent.draft,
+          logo_url: null, cover: null, publishing: false, published_launch_id: null, issues: [], rules: RULES,
+        });
+      }
+      if (typeDuringRead) launchStore.edit((draft) => ({ ...draft, name: "Typed while reading" }));
+      return Response.json(stuck.stored);
+    },
+  });
+  const blank: LaunchState = {
+    ...initialLaunchState(CONTEXT), phase: "ready", accountId: "account-a", draftId: BLANK_ID, dirty: true, version: 0,
+    draft: { ...initialLaunchState(CONTEXT).draft, name: "Never saved" }, recoveredDrafts: [listed()],
+  };
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => launchStore.reset(blank));
+  sonner.dismiss();
+  function Notices() {
+    const live = useLaunchState();
+    // The real save, without its typing debounce: only the press writes.
+    const save = useLaunchSave(api as never, { ...live, dirty: false });
+    const open = useRecoveredLaunchOpen(api as never, save);
+    return <LaunchRecoveryNotices onFinish={open} state={live} />;
+  }
+  await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
+  const press = () => act(async () => { container.querySelector("button")!.dispatchEvent(testEvent("click", { detail: 1 })); });
+
+  await press();
+  await waitFor(() => sonner.getToasts().length > 0, "the press answers");
+  assert.match((await shownToast(t))!.text, /Your edits are still saving\./);
+  assert.deepEqual(writes, [{ version: 0, name: "Never saved" }], "the version-0 draft was written, not refused as an Undo");
+  assert.equal(launchStore.get().draftId, BLANK_ID, "typing during the read keeps this editor");
+  assert.equal(launchStore.get().draft.name, "Typed while reading");
+  sonner.dismiss();
+
+  typeDuringRead = false;
+  await press();
+  await waitFor(() => launchStore.get().draftId === DRAFT_ID, "the recovered coin opens once the typing is saved");
+  assert.deepEqual(writes.at(-1), { version: 1, name: "Typed while reading" });
+  assert.equal(launchStore.get().step, "review");
 });

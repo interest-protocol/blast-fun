@@ -5,7 +5,9 @@ import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch,
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
-type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "large-trades" | "smart-money" | "top-traders" | "trader-marks" | "average-levels";
+type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "large-trades" | "smart-money" | "trader-marks" | "average-levels"
+  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "key-entry" | "indicators";
+export type ShownPreference = Extract<Preference, "own-trades" | "key-ath" | "key-graduation" | "key-entry">;
 
 function snapshot(name: Preference): string {
   try {
@@ -95,8 +97,10 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
   const overrides = useRef(new Map<ChartControls["range"], ChartControls["interval"]>());
-  function resolve(choice: ChartControls, remember: boolean): ChartControls {
+  function resolve(choice: ChartControls, remember: boolean, exact = false): ChartControls {
     let next = choice;
+    // An interval the viewer picked on its own button is taken as given, even when it also changes the range (Live to all history).
+    if (exact) return fitControls(choice);
     if (!live && choice.range === "all" && controls.range !== "all" && remember) {
       return { ...choice, interval: overrides.current.get("all") ?? choice.interval };
     }
@@ -111,11 +115,11 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     }
     return next;
   }
-  function commit(choice: ChartControls, remember = true, displayed = controls): ChartControls {
+  function commit(choice: ChartControls, remember = true, displayed = controls, exact = false): ChartControls {
     // Launch should return to this coin's visible overview, which can be coarser than
     // the underlying read. Keep that fit local to the visit, out of shared preferences.
     if (remember && displayed.range === "all" && choice.range !== "all") overrides.current.set("all", displayed.interval);
-    const next = resolve(choice, remember);
+    const next = resolve(choice, remember, remember && exact);
     if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
     if (remember && compact && next.range !== "live") saveChartControls(displayed, next, live);
     setControls(next);

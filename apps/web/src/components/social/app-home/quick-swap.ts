@@ -22,15 +22,20 @@ export type QuickSwapOutcome =
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
-export async function quickBuySwap(kit: TradeKit | null, buy: RowBuy, canSubmit: () => boolean, walletAddress?: string): Promise<QuickSwapOutcome> {
-  const request = swapQuoteRequest(buy);
-  if (!request) return { kind: "failed", message: NOT_SENT };
+/**
+ * A ⚡ on a pool coin: the Quick Buy amount in the Quick Buy coin, or, when that coin is short,
+ * `payWith` — the other base coin and the atoms the router prices the Quick Buy amount at.
+ */
+export async function quickBuySwap(kit: TradeKit | null, buy: RowBuy, canSubmit: () => boolean, walletAddress?: string, payWith?: Readonly<{ coinType: string; symbol: string; decimals: number; atoms: bigint }>): Promise<QuickSwapOutcome> {
+  const quick = swapQuoteRequest(buy);
+  if (!quick) return { kind: "failed", message: NOT_SENT };
   const { coin } = buy.action;
+  const request = payWith ? { ...quick, in_coin: payWith.coinType, side: tradeSide(payWith.coinType, quick.out_coin), amount_in: payWith.atoms.toString() } : quick;
   return quickSwap(kit, request, {
     canSubmit,
     walletAddress,
     coins: {
-      in: { symbol: buy.pill.coin, decimals: buy.pay === "sui" ? 9 : 6 },
+      in: payWith ? { symbol: payWith.symbol, decimals: payWith.decimals } : { symbol: buy.pill.coin, decimals: buy.pay === "sui" ? 9 : 6 },
       out: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url },
     },
   });
@@ -56,8 +61,9 @@ export function quickSellSwap(kit: TradeKit | null, job: SellJob): Promise<Quick
 }
 
 /** Price the conversion into a curve's funding coin with the same wallet currency as the pill. */
-export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launch: Curve["launch"]): Promise<Pick<CurveTradeInput, "payment" | "minimumOut">> {
-  const input = swapQuoteRequest(buy);
+export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launch: Curve["launch"], payWith?: Readonly<{ coinType: string; symbol: string; decimals: number; atoms: bigint }>): Promise<Pick<CurveTradeInput, "payment" | "minimumOut">> {
+  const quick = swapQuoteRequest(buy);
+  const input = quick && payWith ? { ...quick, in_coin: payWith.coinType, amount_in: payWith.atoms.toString() } : quick;
   if (!kit?.signedIn || !input) throw new Error(NOT_SENT);
   const out_coin = normalizeStructTag(launch.quoteType);
   const tolerance = homeSlippage(buy.action.slippageBps);
@@ -65,7 +71,7 @@ export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launc
   const request = { ...input, out_coin, side: tradeSide(input.in_coin, out_coin), slippage_bps: Math.max(1, Math.floor(tolerance / 2)) };
   const answer = await kit.quote(request);
   if (answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance") {
-    throw new Error(`Not enough ${buy.pill.coin}. Nothing was sent.`);
+    throw new Error(`Not enough ${payWith?.symbol ?? buy.pill.coin}. Nothing was sent.`);
   }
   if (answer.status !== "ok" || !usableOffer(answer.quote, request)) throw new Error(NOT_SENT);
   const { quote_id, min_out, amount_out, expires_at_ms } = answer.quote;
@@ -75,7 +81,7 @@ export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launc
   if (minimum <= 0n || previewBuy(launch, BigInt(min_out)).memeOutNet < minimum) throw new Error(NOT_SENT);
   return {
     minimumOut: minimum,
-    payment: { coinType: input.in_coin, symbol: buy.pill.coin, decimals: buy.pay === "sui" ? 9 : 6,
+    payment: { coinType: input.in_coin, symbol: payWith?.symbol ?? buy.pill.coin, decimals: payWith?.decimals ?? (buy.pay === "sui" ? 9 : 6),
       quoteId: quote_id, quoteAmount: min_out, expiresAtMs: expires_at_ms },
   };
 }

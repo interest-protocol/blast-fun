@@ -191,6 +191,15 @@ export function buySigns(route: HomeBuyRoute): boolean {
   return route !== "join";
 }
 
+/**
+ * Whether the pill reads as affordable. A presale join opens the sale's own sheet, which pays from
+ * whichever coin covers it, so the ⚡ coin's balance never blocks it; a trade spends that coin, so
+ * the pill is short only when its balance is known and below the amount.
+ */
+export function quickBuyEnough(route: HomeBuyRoute, held: string | undefined, want: bigint | null): boolean {
+  return route === "join" || held === undefined || want === null || BigInt(held) >= want;
+}
+
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
 export type RowBuy = Readonly<{ route: HomeBuyRoute; curveQuoteType?: string; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
@@ -208,21 +217,31 @@ export function rowSell(buy: RowBuy | null): boolean {
 }
 
 /**
- * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when the wallet's balance is known and short.
+ * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when a trade's coin is known and short (`quickBuyEnough`).
  */
 export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, trading: boolean, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const home = coin as unknown as HomeCoin;
   const route = trading ? homeBuyRoute(home, nowMs) : null;
   if (route === null) return null;
   const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
-  const want = payAtoms(spend.amount, spend.pay);
   const held = balances?.[spend.pay];
-  const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
     ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
+    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], ...quickPayFacts(route, spend, held), held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
+}
+
+/**
+ * Whether the Quick Buy coin covers one buy, and whether a buy it does not cover may still go:
+ * a curve or pool buy pays from another wallet coin when the Quick Buy coin is short (Jose: "route
+ * from any coin to the coin that you need"). `enough` stays the Quick Buy coin's own balance fact
+ * (it is optimistic while the balance is unread); the tap reads the wallet again before it routes.
+ */
+export function quickPayFacts(route: HomeBuyRoute, spend: Readonly<{ amount: string; pay: QuickPay }>, held: string | undefined): Readonly<{ enough: boolean; routes?: true }> {
+  const want = payAtoms(spend.amount, spend.pay);
+  const enough = quickBuyEnough(route, held, want);
+  return !enough && want !== null && want > 0n && (route === "curve" || route === "swap") ? { enough, routes: true } : { enough };
 }
 
 /**

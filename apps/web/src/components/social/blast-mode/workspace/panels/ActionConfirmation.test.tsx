@@ -14,12 +14,21 @@ import {
   FIXTURE_USDC,
   fixtureCoinType,
   fixtureTradeQuote,
-  fixtureWallet,
+  fixtureWallet as fixtureWalletWithSui,
 } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { SUI_FEE_RESERVE_ATOMS } from "#web/components/social/coins/coin-model.ts";
+
+
+/**
+ * The fixture wallet with SUI at its gas reserve: Blast mode's pay coin then defaults to USDC, the
+ * routing order's next coin (SUI → USDC → largest balance), which these panel tests pay with.
+ */
+const fixtureWallet = (...[fee, atoms = {}]: Parameters<typeof fixtureWalletWithSui>) => fixtureWalletWithSui(fee, { sui: SUI_FEE_RESERVE_ATOMS, ...atoms });
 
 const coinAccessToken = async () => "fixture-token";
 
-async function mountCoin(side: "buy" | "sell" = "buy", listHoldings = true) {
+/** `wallet`: the listing's wallet (default: SUI at its reserve); `typed`: Buy's starting amount; `listing`: held until it resolves. */
+async function mountCoin(side: "buy" | "sell" = "buy", listHoldings = true, options: Readonly<{ wallet?: ReturnType<typeof fixtureWalletWithSui>; typed?: string; listing?: Promise<void> }> = {}) {
   const dom = new JSDOM('<div data-blast-ui><div id="mount"></div></div>', {
     url: "https://blast.test",
     pretendToBeVisual: true,
@@ -66,7 +75,7 @@ async function mountCoin(side: "buy" | "sell" = "buy", listHoldings = true) {
       trade: {
         ...p.coin.trade,
         side,
-        buy: { typed: "100", mode: "typed" },
+        buy: { typed: options.typed ?? "100", mode: "typed" },
         sell: { typed: "1", mode: "typed" },
       },
     },
@@ -74,12 +83,11 @@ async function mountCoin(side: "buy" | "sell" = "buy", listHoldings = true) {
   let preference: ActionPreference = { status: "ready", enabled: true };
   let actor = "account:A";
   let visible = true;
-  let wallet = {...fixtureWallet(),as_of_ms:Date.now()};
+  let wallet = {...(options.wallet ?? fixtureWallet()),as_of_ms:Date.now()};
   let sends = 0;
   let quoteMode = "ok";
   const requests: Parameters<typeof fixtureTradeQuote>[0][] = [];
-  const balances = fixtureWallet().coins!;
-  let readBalance = async (coinType: string): Promise<string> => balances.find((entry) => entry.coin_type === coinType)?.atoms ?? "0";
+  let readBalance = async (coinType: string): Promise<string> => wallet.coins?.find((entry) => entry.coin_type === coinType)?.atoms ?? "0";
   const exactReads: string[] = [];
   let listingReads = 0;
   const fetchFallback = globalThis.fetch;
@@ -98,7 +106,7 @@ async function mountCoin(side: "buy" | "sell" = "buy", listHoldings = true) {
   const kit: NonNullable<CoinPanelProps["actions"]["trade"]> = {
     signedIn: true,
     signIn() {},
-    wallet: async () => { listingReads += 1; return listHoldings ? wallet : null; },
+    wallet: async () => { listingReads += 1; await options.listing; return listHoldings ? wallet : null; },
     quote: async (request) => {
       requests.push(request);
       if (quoteMode === "missing") return { status: "error" };
@@ -745,5 +753,58 @@ test("counter picker changes the actual pair, invalidates an open review and pre
   } finally {
     await subject.close();
     globalThis.fetch=previousFetch;
+  }
+});
+
+const payWith = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Pay with"]')?.getAttribute("aria-label");
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+
+test("Buy pays with SUI by default when the wallet holds SUI above its gas reserve", async () => {
+  const subject = await mountCoin("buy", true, { wallet: fixtureWalletWithSui(), typed: "" });
+  try {
+    assert.equal(payWith(), "Pay with SUI");
+    assert.ok(subject.exactReads.includes(FIXTURE_SUI), "the exact balance read is SUI's");
+    assert.ok(!subject.exactReads.includes(FIXTURE_USDC), "USDC was never the pay coin");
+    await act(async () => subject.store.patchPanel("A", { coin: { ...subject.store.getSnapshot().panels.A!.coin, trade: { ...subject.store.getSnapshot().panels.A!.coin.trade, buy: { typed: "10", mode: "typed" } } } }));
+    await settle();
+    assert.equal(subject.requests.at(-1)?.in_coin, FIXTURE_SUI);
+    assert.equal(submit().disabled, false);
+  } finally {
+    await subject.close();
+  }
+});
+
+test("an amount typed before the wallet lands keeps USDC, and Buy waits for the wallet", async () => {
+  let release = () => {};
+  const listing = new Promise<void>((resolve) => { release = resolve; });
+  const subject = await mountCoin("buy", true, { wallet: fixtureWalletWithSui(), typed: "100", listing });
+  try {
+    assert.equal(submit().disabled, true, "the pay coin is not settled yet");
+    await act(async () => release());
+    await settle();
+    assert.equal(payWith(), "Pay with USDC", "SUI would rank first, but $100 was typed in the meantime");
+    assert.equal(subject.requests.at(-1)?.in_coin, FIXTURE_USDC);
+    assert.equal(submit().disabled, false);
+  } finally {
+    await subject.close();
+  }
+});
+
+test("a later wallet read that ranks another coin first never changes the settled pay coin", async () => {
+  const subject = await mountCoin("buy", true, { wallet: fixtureWalletWithSui(), typed: "" });
+  try {
+    assert.equal(payWith(), "Pay with SUI");
+    const reads = subject.listingReads();
+    // SUI drops to its reserve: a fresh decision would pick USDC.
+    subject.setWallet({ ...fixtureWalletWithSui("sponsored", { sui: SUI_FEE_RESERVE_ATOMS }), as_of_ms: Date.now() });
+    subject.setVisible(false);
+    await subject.render();
+    subject.setVisible(true);
+    await subject.render();
+    await settle();
+    assert.ok(subject.listingReads() > reads, "the wallet was read again");
+    assert.equal(payWith(), "Pay with SUI");
+  } finally {
+    await subject.close();
   }
 });

@@ -294,6 +294,13 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
     // AC-1 and AC-5: the member's Mission Control identity, and each wallet with its kind and earliest link.
     // A client that asks for the sign-in field gets it.
     const member = await meBody(await route.GET(get(bearer(MEMBER_DID), true), testClient()));
+    // Every account is public and shares from its creation (0211).
+    const born = (await admin.query<{ sharing_ms: string; same: boolean }>(
+      "SELECT floor(extract(epoch FROM sharing_since) * 1000)::bigint::text AS sharing_ms, sharing_since = created_at AS same FROM social_accounts WHERE account_id = $1",
+      [memberAccountId],
+    )).rows[0]!;
+    assert.equal(born.same, true);
+    assert.equal(member.account?.sharing_since_ms, Number(born.sharing_ms));
     assert.deepEqual(member, {
       account: {
         account_id: memberAccountId,
@@ -306,7 +313,7 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
         verified: true,
         onboarding: { shown: false, completed: false },
         privacy: "public",
-        sharing_since_ms: null,
+        sharing_since_ms: Number(born.sharing_ms),
         wallets: [
           { address: W.memberEmbedded, kind: "embedded", linked_at_ms: ms("2026-01-01T00:00:00Z") },
           { address: W.memberExternal, kind: "external", linked_at_ms: ms("2026-01-04T00:00:00Z") },

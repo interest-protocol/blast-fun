@@ -1,7 +1,7 @@
 "use client";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
@@ -13,7 +13,7 @@ import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, FoldList, ReviewFold, SignaturesFold } from "./fields";
 
 function RecipientAddress({ address }: Readonly<{ address: string }>) {
-  return <InspectValue label="recipient address" value={address}>{address.slice(0, 8)}…{address.slice(-6)}</InspectValue>;
+  return <CopyValue label="recipient address" value={address}>{address.slice(0, 8)}…{address.slice(-6)}</CopyValue>;
 }
 
 /** The coin over its cover (3:1), or on its own when no cover is added. */

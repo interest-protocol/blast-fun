@@ -23,9 +23,9 @@ export function SampleDialog({ children }: Readonly<{ children: ReactNode }>) {
   return <PnlCardDialog value={props => <Preview {...props} />}>{children}</PnlCardDialog>;
 }
 
-export function ExampleButton({ coin }: Readonly<{ coin?: boolean }>) {
+export function ExampleButton({ coin, note }: Readonly<{ coin?: boolean; note?: string }>) {
   const asset = coin ? pnl.assets[1] : undefined;
   return <SampleDialog><PnlCardButton coin={coin} snapshot={() => ({
-    callsign: "kai", asset, figures: asset ?? pnl.totals, period: "Since launch",
+    callsign: "kai", asset, figures: asset ?? pnl.totals, period: "Since launch", note,
   })} /></SampleDialog>;
 }

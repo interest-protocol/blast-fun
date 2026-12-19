@@ -161,6 +161,11 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </LineIcon>
 );
+export const MinusIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 12h14" />
+  </LineIcon>
+);
 /** "More" (Rail board): three filled dots. */
 export const DotsIcon = (p: IconProps) => (
   <svg aria-hidden="true" className={p.className} fill="currentColor" viewBox="0 0 24 24">
@@ -219,6 +224,20 @@ export const ExternalIcon = (p: IconProps) => (
     <path d="M7 17 17 7M9 7h8v8" />
   </LineIcon>
 );
+/** "Report thesis": a flag. */
+export const FlagIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </LineIcon>
+);
+
+/** "Delete this thesis": a bin. */
+export const TrashIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+  </LineIcon>
+);
 /** "Copy" (Sale and Blast mode boards): two stacked sheets. */
 /** "Disconnect" (the Wallets menu): an arrow leaving a door. */
 export const DisconnectIcon = (p: IconProps) => (
@@ -231,10 +250,6 @@ export const CopyIcon = (p: IconProps) => (
     <rect height="12" rx="3" width="12" x="8" y="8" />
     <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
   </LineIcon>
-);
-/** Coin page creator panel. */
-export const CreatorIcon = (p: IconProps) => (
-  <LineIcon {...p}><path d="M4 8l4 4 4-6 4 6 4-4-2 10H6z" /></LineIcon>
 );
 export const CollectIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M12 4v11m-5-5 5 5 5-5M4 20h16" /></LineIcon>
@@ -283,6 +298,12 @@ export const GlobeIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="12" cy="12" r="9" />
     <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z" />
+  </LineIcon>
+);
+/** A link (two chain links): copying a page's address, as opposed to a wallet's or a coin's. */
+export const LinkIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </LineIcon>
 );
 /** A lane's filters (Home board): two sliders. */

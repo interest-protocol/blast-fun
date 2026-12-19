@@ -11,9 +11,16 @@ import type { Bar } from "./kline-model.ts";
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
 /** One trade by a wallet or public profile. `id` is the activity row's position, unique per event. */
-export type PersonTrade = TraderIdentity & Readonly<{ anonymous?: true; id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[] }>;
+export type PersonTrade = TraderIdentity & Readonly<{
+  anonymous?: true; id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[];
+  /** The fill in atoms of the quote coin and of the coin, when the source carries them: the card prints the quote amount and the cap at the trade. */
+  quote?: bigint | null; meme?: bigint | null;
+}>;
 
-/** One trader on one bar. `bought`/`sold` are USD, null when a trade's size is unknown. */
+/**
+ * One trader's trades in one direction, on one bar or a short run of bars (`MERGE_BARS`), drawn as one marker on the
+ * bar the run started. `bought`/`sold` are USD, null when a trade's size is unknown; only one of them is set.
+ */
 export type Person = TraderIdentity & Readonly<{
   bar: number;
   /** Net side, the ring's colour: a wallet that bought at least as much as it sold is a buyer. */
@@ -27,8 +34,9 @@ export type Person = TraderIdentity & Readonly<{
   sells: number;
   labels: readonly WalletLabel[];
   own: boolean;
+  firstMs: number;
   lastMs: number;
-  /** Every trade the wallet made on the bar, newest first. */
+  /** Every trade merged into this marker, newest first. */
   trades: readonly PersonTrade[];
 }>;
 
@@ -41,7 +49,8 @@ export function personTrades(rows: readonly ActivityRow[], deployer: string | nu
     if (row.volumeUsd !== undefined) usd = servedUsd(row.volumeUsd, quote);
     else if (row.actor !== deployer && quote !== undefined && quoteDecimals !== null && quoteUsd !== null) usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
     const side = row.kind === "curve_buy" || row.kind === "venue_buy" ? "buy" : "sell";
-    return [{ id: row.position, address: row.actor, timestampMs: row.timestampMs, side, usd: usd !== null && Number.isFinite(usd) ? usd : null, labels: tradeWalletLabels(row, deployer) }];
+    return [{ id: row.position, address: row.actor, timestampMs: row.timestampMs, side, usd: usd !== null && Number.isFinite(usd) ? usd : null, labels: tradeWalletLabels(row, deployer),
+      quote: quote ?? null, meme: row.amounts.meme ?? null }];
   });
 }
 
@@ -69,7 +78,7 @@ export function includeCreatorTrades(activity: PersonTrade[], history: readonly 
       ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
       : { address: actor.address, anonymous: true as const };
     merged.set(id, { ...identity, id, timestampMs: trade.timestamp_ms, side: trade.side, labels: live?.labels ?? ["deployer"],
-      usd: trade.usd === null ? null : servedUsd(trade.usd, trade.quote_atoms) });
+      usd: trade.usd === null ? null : servedUsd(trade.usd, trade.quote_atoms), quote: BigInt(trade.quote_atoms), meme: BigInt(trade.coin_atoms) });
   }
   return [...merged.values()];
 }
@@ -100,53 +109,65 @@ function barIndex(bars: readonly Bar[], timestampMs: number): number | null {
   return found < 0 ? null : found;
 }
 
-/** A wallet that both bought and sold on a bar: sizes decide when both are known, otherwise the count of trades does. */
-function netSide({ bought, sold, buys, sells }: Readonly<{ bought: number | null; sold: number | null; buys: number; sells: number }>): Person["side"] {
-  if (!buys || !sells) return buys ? "buy" : "sell";
-  const boughtMore = bought !== null && sold !== null ? bought >= sold : buys >= sells;
-  return boughtMore ? "buy" : "sell";
-}
-
 const addUsd = (total: number | null, usd: number | null) => total === null || usd === null ? null : total + usd;
 
 export function traderKey(trader: TraderIdentity) {
   return trader.address ?? trader.profile.callsign;
 }
 
-/** One person per trader per bar. Coin-wide trades land only on the bar for their own time bucket. */
+/** A wallet's trades in the same direction this many bars apart or closer share one marker, so repeat buys read as one. */
+export const MERGE_BARS = 3;
+
+/**
+ * One marker per trader and direction for each run of nearby bars: a wallet's buys within `MERGE_BARS` of the bar its
+ * run started on join that marker, with a count and a total; its sells form their own. Coin-wide trades land only on
+ * the bar for their own time bucket.
+ */
 export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval): Person[] {
-  type Held = { identity: TraderIdentity; index: number; bought: number | null; sold: number | null; buys: number; sells: number; labels: Set<WalletLabel>; lastMs: number; trades: PersonTrade[] };
-  const held = new Map<string, Held>();
-  for (const trade of trades) {
+  type Held = { identity: TraderIdentity; index: number; side: Person["side"]; total: number | null; count: number; labels: Set<WalletLabel>; firstMs: number; lastMs: number; trades: PersonTrade[] };
+  const held: Held[] = [];
+  const open = new Map<string, Held>();
+  for (const trade of [...trades].sort((a, b) => a.timestampMs - b.timestampMs)) {
     const index = barIndex(bars, trade.timestampMs);
     if (index === null || (interval && bars[index]!.timestamp !== candleBucketStart(interval, trade.timestampMs))) continue;
     // One launcher per launch, even when only some events have public profiles.
-    const key = `${index}:${trade.labels.includes("deployer") ? "@launcher" : traderKey(trade)}`;
-    const person: Held = held.get(key) ?? {
-      identity: trade.address === null ? { address: null, profile: trade.profile } : { address: trade.address },
-      index, bought: 0, sold: 0, buys: 0, sells: 0, labels: new Set(), lastMs: trade.timestampMs, trades: [],
-    };
+    const key = `${trade.labels.includes("deployer") ? "@launcher" : traderKey(trade)}:${trade.side}`;
+    let person = open.get(key);
+    if (!person || index - person.index >= MERGE_BARS) {
+      person = {
+        identity: trade.address === null ? { address: null, profile: trade.profile } : { address: trade.address },
+        index, side: trade.side, total: 0, count: 0, labels: new Set(), firstMs: trade.timestampMs, lastMs: trade.timestampMs, trades: [],
+      };
+      open.set(key, person);
+      held.push(person);
+    }
     // A named event cannot reveal its account for a trade before naming.
     if (trade.address !== null) person.identity = { address: trade.address };
-    if (trade.side === "buy") { person.buys++; person.bought = addUsd(person.bought, trade.usd); } else { person.sells++; person.sold = addUsd(person.sold, trade.usd); }
+    person.count++;
+    person.total = addUsd(person.total, trade.usd);
     person.trades.push(trade);
     for (const label of trade.labels) person.labels.add(label);
     person.lastMs = Math.max(person.lastMs, trade.timestampMs);
-    held.set(key, person);
   }
-  const people = [...held.values()].map((person): Person => {
+  const people = held.map((person): Person => {
     const bar = bars[person.index]!;
-    const side = netSide(person);
+    const buy = person.side === "buy";
     return {
-      ...person.identity, bar: bar.timestamp, side, high: bar.high, low: bar.low,
-      bought: person.buys ? person.bought : null, sold: person.sells ? person.sold : null, buys: person.buys, sells: person.sells,
+      ...person.identity, bar: bar.timestamp, side: person.side, high: bar.high, low: bar.low,
+      bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
       own: person.identity.address === null ? person.identity.profile.callsign === callsign : own.has(person.identity.address.toLowerCase()),
+      firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
     };
   });
   return people.sort((a, b) => priority(b) - priority(a) || b.lastMs - a.lastMs);
+}
+
+/** A marker's key: one per trader, direction and run start. */
+export function personKey(person: Pick<Person, "bar" | "side"> & TraderIdentity) {
+  return `${person.bar}:${traderKey(person)}:${person.side}`;
 }
 
 function priority(person: Person): number {
@@ -155,6 +176,32 @@ function priority(person: Person): number {
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
 export type BarSpan = Readonly<{ x: number; top: number; bottom: number }>;
+
+/** A dev pin's size in px (its 1.25rem circle) and the room it keeps from its candle and the plot's floor. */
+export const DEV_PIN = 20;
+const PIN_GAP = 2;
+
+/**
+ * A dev pin's top in px at column `x`: on the plot's floor under its candles, lifted over candles that reach the
+ * floor, or null when no room is left above them. Every candle the 20px pin spans counts, its neighbours' too, so a
+ * pin never covers a candle.
+ */
+export function devPinTop(spans: readonly BarSpan[], x: number, height: number, topInset = 0, halfBar = 0): number | null {
+  const under = spans.filter(span => Math.abs(span.x - x) < DEV_PIN / 2 + halfBar + PIN_GAP);
+  const floor = height - DEV_PIN - 4;
+  if (under.every(span => span.bottom + PIN_GAP <= floor)) return floor;
+  const lifted = Math.min(...under.map(span => span.top)) - PIN_GAP - DEV_PIN;
+  return lifted >= topInset ? lifted : null;
+}
+/** The chart's legend over the floor's left, in the price pane's px: how far right it reaches and where its top is. */
+export type LegendBox = Readonly<{ right: number; top: number }>;
+/**
+ * The floor a dev pin at column `x` stands on, as the height `devPinTop` takes: just over the legend where the pin
+ * would touch it, else the pane's own. A legend below the price pane (its own volume pane) is no obstacle.
+ */
+export function pinFloor(legend: LegendBox | null, x: number, height: number): number {
+  return legend && legend.top < height && x < legend.right + DEV_PIN / 2 ? legend.top + 2 : height;
+}
 type Placed = Readonly<{ person: Person; point: BarSpan }>;
 export type Bubble =
   | Readonly<{ kind: "person"; key: string; person: Person; x: number; y: number }>
@@ -162,8 +209,8 @@ export type Bubble =
 
 /** Bubbles one column holds before the rest fold into "+N". */
 export const STACK_LIMIT = 3;
-/** Empty space between a bubble's edge and the price it floats over, in bubbles: one bubble height. */
-const GAP = 1;
+/** Empty space between a bubble's edge and the candle it belongs to, in bubbles: a quarter, so a marker sits right beside its candle. */
+export const GAP = .25;
 /** Px of the ring drawn around each bubble. */
 export const RING = 2;
 /** Empty px between two bubbles' rings, side by side or stacked. */
@@ -204,9 +251,11 @@ export type DrawnPrice = Readonly<{
  * while it stays over its own traders and otherwise joins that column, and a column
  * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
  * viewer’s own first, then tagged wallets, then the newest, and folds the
- * rest into one "+N". Every column floats one bubble height (`GAP`) over the highest
- * price drawn under it, its own bars' and any of `drawn.spans` within reach, and stacks up from there; a column with no room above goes the
- * same gap under the lowest price instead. Nothing goes above `drawn.topInset` px.
+ * rest into one "+N". Buys and sells take separate columns: a sell column floats `GAP`
+ * bubbles over the highest price drawn under it, its own bars' and any of `drawn.spans`
+ * within reach, and stacks up; a buy column sits the same gap under the lowest price and
+ * stacks down. Either takes the other side when the plot leaves no room. Nothing goes
+ * above `drawn.topInset` px.
  */
 export function layoutBubbles(people: readonly Person[], place: (person: Person) => BarSpan | null, width: number, height: number, size: number, drawn: DrawnPrice = {}): Bubble[] {
   if (width <= 0 || height <= 0 || size <= 0) return [];
@@ -224,7 +273,11 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   const right = width - moreWidth(kept.length, size) + size / 2 - 4;
   if (right < left) return [];
   const anchored = kept.map(entry => ({ ...entry, point: { ...entry.point, x: clamp(entry.point.x, left, right) } }));
-  return placeColumns(columnsOf(anchored, bubblePitch(size)), size, (column, least) => stackColumn(column, height, size, least, drawn));
+  // Buys sit under their candle and sells over it, so each side lays out its own columns.
+  return (["sell", "buy"] as const).flatMap((side) => placeColumns(
+    columnsOf(anchored.filter((entry) => entry.person.side === side), bubblePitch(size)), size,
+    (column, least) => stackColumn(column, height, size, least, drawn, side),
+  ));
 }
 
 /** People in columns at least one pitch apart: a new one starts once a person sits a pitch past the last one's start. */
@@ -289,7 +342,7 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice, side: Person["side"] = "sell"): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -326,10 +379,12 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // Sample the column again after zooming rather than create a hidden tap target.
   if (start === null) return [];
   let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
-  if (above - stack >= top) at = (slot) => above - slot * step;
-  else if (below + stack <= bottom) at = (slot) => below + slot * step;
-  const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: `${person.bar}:${traderKey(person)}`, person, x, y: at(slot) }));
-  if (folded.length) bubbles.push({ kind: "more", key: `more:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
+  const fitsAbove = above - stack >= top, fitsBelow = below + stack <= bottom;
+  // A buy sits under its candle and a sell over it; the other side only when the plot leaves no room.
+  if (fitsBelow && (side === "buy" || !fitsAbove)) at = (slot) => below + slot * step;
+  else if (fitsAbove) at = (slot) => above - slot * step;
+  const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: personKey(person), person, x, y: at(slot) }));
+  if (folded.length) bubbles.push({ kind: "more", key: `more:${side}:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
   return bubbles;
 }
 

@@ -5,7 +5,8 @@ import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments"
 
 import { createActionController, type SignerSource } from "../transaction/controller.ts";
 import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
-import { curveTradeToast, describeCompletedTrade, readCompletedTrade } from "./completed-trade.ts";
+import { routedPaidText } from "#web/components/social/coins/pay-route.ts";
+import { curveTradeToast, describeCompletedTrade, readCompletedTrade, routedPaymentOf, withRoutedPayment } from "./completed-trade.ts";
 import { curveTradeAdapter } from "./curve-adapter.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 
@@ -53,4 +54,19 @@ test("a completed curve trade's toast says what filled and links the transaction
     { title: "Bought 47,566 FROG for 2.5 SUI", options: { href: "https://suiscan.xyz/mainnet/tx/D1", link: "View transaction" } },
   );
   assert.deepEqual(curveTradeToast("unavailable", curve, null), { title: "Trade confirmed", options: {} });
+});
+
+test("a Buy paid from another coin says both sides of the payment; a direct Buy keeps its wording", () => {
+  const curve = { symbol: "FROG", decimals: 6, quote: { decimals: 6, symbol: "USDC" } };
+  const bought = { kind: "Bought", quoteIn: 50_000_000n, quoteRefund: 0n, memeOutNet: 47_566_000_000n } as const;
+  const payment = { coinType: "0x2::sui::SUI", symbol: "SUI", decimals: 9, quoteId: "q", quoteAmount: "50120000", expiresAtMs: 1 };
+  const routed = withRoutedPayment(bought, { amount: "25", payment });
+  assert.deepEqual(routedPaymentOf({ amount: "25", payment }), { atoms: 25_000_000_000n, decimals: 9, symbol: "SUI", landedAtoms: 50_120_000n });
+  const paid = routedPaidText({ atoms: 25_000_000_000n, decimals: 9, symbol: "SUI" }, { atoms: 50_120_000n, decimals: 6, symbol: "USDC" });
+  assert.equal(curveTradeToast(routed, curve, null).title, `Bought 47,566 FROG · Paid ${paid}`);
+  assert.match(paid, /^25(\.0+)?\u00a0SUI → 50\.12\u00a0USDC$/);
+  assert.equal(curveTradeToast(withRoutedPayment(bought, { amount: "25" }), curve, null).title, "Bought 47,566 FROG for 50 USDC");
+  assert.equal(curveTradeToast(withRoutedPayment(bought, undefined), curve, null).title, "Bought 47,566 FROG for 50 USDC");
+  const sold = { kind: "Sold", memeIn: 1_000_000n, quoteOutNet: 2_000_000n } as const;
+  assert.equal(withRoutedPayment(sold, { amount: "25", payment }), sold, "a sale is never routed");
 });

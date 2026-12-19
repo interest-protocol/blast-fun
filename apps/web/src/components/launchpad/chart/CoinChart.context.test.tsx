@@ -54,10 +54,10 @@ function MarkerReturns() {
 }
 
 async function openTraderCard(container: HTMLElement, crowded: boolean) {
-  const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Traders, all venues"]');
+  const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Overlays, all venues"]');
   assert.ok(trigger);
   await act(async () => trigger.click());
-  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Wallet bubbles"]'), "trader bubbles");
+  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Traders per candle"]'), "trader bubbles");
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");
@@ -154,6 +154,10 @@ for (const { title, scenario } of cases) {
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+      // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
+      if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
+      // So is the chart's Whale and Smart Money trade tape.
+      if (url.pathname.endsWith("/trades")) return Response.json({ provenance, trades: [] });
       assert.ok(url.pathname.endsWith("/candles"), url.pathname);
       const interval = url.searchParams.get("interval");
       if (scenario === "expiredSeed" && refreshing) {
@@ -274,6 +278,10 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+      // The chart's lifetime-high read (daily candles) is its own request; these tests count history reads.
+      if (url.searchParams.get("interval") === "1d") return Response.json({ provenance, candles: [], interval: "1d", migration: null });
+      // So is the chart's Whale and Smart Money trade tape.
+      if (url.pathname.endsWith("/trades")) return Response.json({ provenance, trades: [] });
       const venue = url.pathname.includes("/cetus/");
       pools.push(venue ? "venue" : "curve");
       if (stage === "retry" && !venue && pools.length === 2) return new Response(null, { status: 503 });
@@ -309,3 +317,45 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
     assert.doesNotMatch(container.textContent!, /Last candle/);
   });
 }
+
+test("reaching for an interval reads it once, and the press plots that read", async t => {
+  t.mock.method(Date, "now", () => now);
+  const width = 1414;
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => width);
+  window.history.replaceState(null, "", "/coin/test?range=all&interval=15m");
+  const controls = { range: "all", interval: "15m" } as const;
+  const asked: string[] = [];
+  const fetcher = sameOriginFetch(testMarketRoutes("https://infra.test", { apiKey: null, fetch: async input => {
+    const url = new URL(String(input), window.location.origin);
+    const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
+    if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+    const interval = url.searchParams.get("interval")!;
+    asked.push(interval);
+    const candles = Array.from({ length: 24 }, (_, i) => ({ ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start: now - (24 - i) * hour }));
+    return Response.json({ provenance, candles: interval === "1d" ? [] : candles, interval, migration: null });
+  } }));
+  t.mock.method(globalThis, "fetch", fetcher);
+  const seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+    <ChartPeopleTrades value={[]}>
+      <CoinChart compact initialSnapshot={{ ...seed, densityChecked: true }} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
+    </ChartPeopleTrades>
+  </AppRouterContext>));
+  await waitFor(() => container.querySelector("[data-kline-plot]"), "opening chart", 2_000);
+  const reads = (interval: string) => asked.filter(one => one === interval).length;
+  assert.equal(reads("1h") + reads("5m"), 0, "nothing is read before the trader reaches for it");
+  const button = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')].find(one => one.textContent === "1h");
+  assert.ok(button);
+  await act(async () => button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
+  await waitFor(() => reads("1h") === 1, "the read starts before the press", 1_000);
+  await act(async () => {
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    button.click();
+  });
+  await waitFor(() => container.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent === "1h"
+    && !container.querySelector("[data-interval-pending]"), "the 1h candles", 2_000);
+  assert.equal(reads("1h"), 1, "the press asks nothing more");
+});

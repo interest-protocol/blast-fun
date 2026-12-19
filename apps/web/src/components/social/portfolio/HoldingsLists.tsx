@@ -139,7 +139,7 @@ export function VestingsList({
   compact = false,
 }: Readonly<{ vestings: readonly MeVesting[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
   const list = useHoldingSearch(vestings, vesting => `${vesting.presale.name} ${vesting.presale.symbol} ${vesting.symbol ?? ""} ${vesting.schedule_id}`, compact ? "claimable-vestings" : "presale-vestings");
-  if (vestings.length === 0) return <EmptyState icon={<PieIcon />} title="Nothing vesting">Your token unlock schedules will appear here.</EmptyState>;
+  if (vestings.length === 0) return <EmptyState icon={<PieIcon />} title="Nothing vesting" />;
   return (
     <div className={join(styles.pfList, classes.list)}>
       {list.search}

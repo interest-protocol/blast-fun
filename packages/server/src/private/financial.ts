@@ -1,11 +1,13 @@
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import {
+  myVestingHistoryRoute,
   myVestingsRoute,
   vestingAttemptRoute,
 } from "../modules/vesting/routes.ts";
 import { socialBridgeWithdrawRoutes } from "../modules/social/bridge-withdraw/runtime.ts";
 import { mayanBridgeOutRoutes } from "../modules/social/mayan-bridge-out/route.ts";
 import { promotionRoutes } from "../modules/social/promotions/route.ts";
+import { coinNameRoutes } from "../modules/social/coin-names/route.ts";
 import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
 import type { PrivateHandler, PrivateHandlers } from "./handler.ts";
 
@@ -28,6 +30,7 @@ function devBridge(handler: (request: Request, client: ClientAddress) => Promise
 
 export const FINANCIAL_HANDLERS = {
   "social.vesting.mine": headAsGet(myVestingsRoute),
+  "social.vesting.history": headAsGet(myVestingHistoryRoute),
   "social.vesting.attempt.read": headAsGet(vestingAttemptRoute),
   "social.vesting.attempt.prepare": headAsGet(vestingAttemptRoute),
   "social.bridge.out.recent": devBridge((request, client) => mayanBridgeOutRoutes().recent(request, client)),
@@ -45,4 +48,7 @@ export const FINANCIAL_HANDLERS = {
   "social.promotions.mine": headAsGet((request, client) => promotionRoutes().mine(request, client)),
   "social.promotions.buy": headAsGet((request, client) => promotionRoutes().buy(request, client)),
   "social.promotions.settle": headAsGet((request, client) => promotionRoutes().settle(request, client)),
+  "social.coin-names.mine": headAsGet((request, client) => coinNameRoutes().mine(request, client)),
+  "social.coin-names.buy": headAsGet((request, client) => coinNameRoutes().buy(request, client)),
+  "social.coin-names.settle": headAsGet((request, client) => coinNameRoutes().settle(request, client)),
 } satisfies PrivateHandlers;

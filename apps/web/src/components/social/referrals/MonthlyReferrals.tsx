@@ -11,6 +11,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./MonthlyReferrals.module.css";
 
 const monthFormatter = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
@@ -24,9 +25,21 @@ function payoutAmount(atoms: string, decimals: number) {
   return { rounded, text: groupDigits(fixedExact({ n: rounded ? cents + 1n : cents, scale: 2 }, 2)) };
 }
 
-export function MonthlyReferrals({ months }: Readonly<{ months: readonly ReferralReceipt[] }>) {
+/** `months` is null before the first read: the month cards in skeleton, at their real height. */
+export function MonthlyReferrals({ months }: Readonly<{ months: readonly ReferralReceipt[] | null }>) {
   const { explorer } = useDevicePrefs();
-  if (!months.length) return <EmptyState framed icon={<WalletIcon />} title="No referral payments yet">Your referral payments will be grouped by month.</EmptyState>;
+  if (months === null) {
+    return (
+      <SkeletonRegion className={styles.months} label="Loading referral payments">
+        {[0, 1, 2].map((row) => (
+          <div aria-hidden="true" className={clsx("card", styles.month, styles.summarySkeleton)} key={row}>
+            <SkeletonText>December paid</SkeletonText>
+          </div>
+        ))}
+      </SkeletonRegion>
+    );
+  }
+  if (!months.length) return <EmptyState framed icon={<WalletIcon />} title="No referral payments yet" />;
 
   return (
     <ul className={styles.months} role="list" aria-label="Monthly referral payments">

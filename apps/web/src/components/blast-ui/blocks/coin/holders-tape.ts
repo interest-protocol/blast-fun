@@ -1,4 +1,5 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
@@ -7,7 +8,9 @@ import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
+import type { HolderService } from "./service-wallets.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
 export function compactBalance(amount: string) {
   const value = exactDecimal(amount.replaceAll(",", ""));
@@ -36,24 +39,29 @@ export type HolderRow = Readonly<{
   /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
   profit: Profit | null;
+  /** Set when blast-infra lists the wallet as a service (Blast's own, a burn address, a router): the row is tagged. */
+  service: HolderService | null;
 }>;
 
 export type Profit = Readonly<{ text: string; direction: "up" | "down" | "flat" }>;
 
 export type HolderTag = "smart-money" | "whale" | "sniper";
+/** When the wallet last earned a tag (0 for a standing one such as Smart Money) and the engine's reasons then. */
+export type HolderTagSeen = Readonly<{ at: number; reasons?: LabelReasons }>;
 
-/** Positive evidence only. A trade label describes that trade, never today's wallet balance. */
-export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels" | "timestampMs">[] = []) {
-  const tags = new Map<string, Map<HolderTag, number>>();
-  function add(address: string, tag: HolderTag, at = 0) {
-    const group = tags.get(address) ?? new Map<HolderTag, number>();
-    group.set(tag, Math.max(group.get(tag) ?? 0, at));
+/** Positive evidence only. A trade label describes that trade, never today's wallet balance. The latest trade explains it. */
+export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels" | "labelReasons" | "timestampMs">[] = []) {
+  const tags = new Map<string, Map<HolderTag, HolderTagSeen>>();
+  function add(address: string, tag: HolderTag, at = 0, reasons?: LabelReasons) {
+    const group = tags.get(address) ?? new Map<HolderTag, HolderTagSeen>();
+    const seen = group.get(tag);
+    if (!seen || at > seen.at || (at === seen.at && reasons && !seen.reasons)) group.set(tag, reasons ? { at, reasons } : { at });
     tags.set(address, group);
   }
   for (const score of scores) if (score.smart === true && score.wallet) add(score.wallet, "smart-money");
-  for (const { actor, labels, timestampMs } of trades) {
-    if (actor && labels?.includes("whale")) add(actor, "whale", timestampMs);
-    if (actor && labels?.includes("sniper")) add(actor, "sniper", timestampMs);
+  for (const { actor, labels, labelReasons, timestampMs } of trades) {
+    if (actor && labels?.includes("whale")) add(actor, "whale", timestampMs, labelReasons);
+    if (actor && labels?.includes("sniper")) add(actor, "sniper", timestampMs, labelReasons);
   }
   return tags;
 }
@@ -146,6 +154,20 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
   };
 }
 
+/**
+ * The viewer's own wallets read as the viewer's name. The holders read names an account only when it shares its
+ * portfolio, so an owner who does not would otherwise find their own position under a bare address. Only the
+ * signed-in account's own list decides this, in this browser; nothing here names anyone else's wallet. Its
+ * addresses are canonical, as the read's are, so they compare raw.
+ */
+export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<SocialMeAccount, "callsign" | "display_name" | "wallets"> | null | undefined): ReadonlyMap<string, string> {
+  if (!account?.wallets.length) return names;
+  const own = account.display_name ?? `@${account.callsign}`;
+  const named = new Map(names);
+  for (const { address } of account.wallets) named.set(address, own);
+  return named;
+}
+
 /** A positive holding below one basis point floors to zero in the snapshot. */
 export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_bps">): string | null {
   if (bps === null) return null;
@@ -170,10 +192,12 @@ export function holderRows(holders: readonly HomeHolderPosition[], supply: Marke
     ...holderWho(holder, names, stale),
     rank: index + 1,
     share: holderShare(holder),
-    concentrated: (holder.share_bps ?? 0) >= 1000,
+    // A service wallet (a burn address, Blast's own) is no concentration risk: it is tagged, not warned about.
+    concentrated: !holder.service && (holder.share_bps ?? 0) >= 1000,
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
     averageEntry: entryCap(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
+    service: holder.service ?? null,
   }));
 }
 

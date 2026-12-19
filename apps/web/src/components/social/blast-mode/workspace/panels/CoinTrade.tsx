@@ -10,7 +10,7 @@ import { exactAtoms, exactText, groupedExact, type Exact } from "@blast/core/web
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchWalletBalance } from "#web/components/social/coins/coins-client.ts";
@@ -31,6 +31,7 @@ import type {
 import {
   amountInAtoms,
   closeRequests,
+  counterSpendable,
   fieldValue,
   isEmptyDraft,
   overBalance,
@@ -40,6 +41,7 @@ import {
   tradeRequest,
   type TradeFacts,
 } from "./trade-model";
+import { reserveShortText } from "#web/components/social/coins/pay-route.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import type { CoinPanelProps } from "./CoinPanel";
@@ -241,9 +243,14 @@ function useTradeWallet({
   const address = !identity.isError ? identity.data?.address : null;
   // The listing only provides pricing and picker metadata, independently of the payment read.
   const readHoldings = useCallback(() => kit?.wallet() ?? Promise.resolve(null), [kit]);
-  const holdings = useCoinWalletRead(active, actions.actor_key, readHoldings).value;
+  const holdingsRead = useCoinWalletRead(active, actions.actor_key, readHoldings);
+  const holdings = holdingsRead.value;
   const side = setup.trade.side;
-  const counter = useCoinCounter(side, holdings, asset.coin_type);
+  const counter = useCoinCounter(side, holdings, asset.coin_type, {
+    read: holdingsRead.status !== "pending",
+    editing: !isEmptyDraft({ side: "buy", ...setup.trade.buy }),
+    identity: actions.actor_key,
+  });
   const paymentCoin = normalizeStructTag(side === "buy" ? counter.facts.coinType : asset.coin_type);
   const balance = useWalletCoinBalance(address, paymentCoin, active, identity.isPending && !!getAccessToken);
   return {
@@ -257,7 +264,8 @@ function useTradeWallet({
     supportedNetwork,
     authenticated,
     getAccessToken,
-    status: balance.status === "ready" ? "ready" : balance.status === "loading" ? "pending" : "error",
+    // Until Buy's default pay coin is settled, its balance is not the one that pays.
+    status: counter.pending ? "pending" : balance.status === "ready" ? "ready" : balance.status === "loading" ? "pending" : "error",
     reread: () => {
       if (address) void refreshWalletCoinBalance(queries, address, paymentCoin);
       if (!address || balance.status === "unavailable") void identity.refetch();
@@ -871,9 +879,9 @@ function exactTradeValue(
   const figure = short ? compactFigure(atoms, places) : null;
   if (short && (figure === null || `${figure} ${symbol}` === text)) return text;
   return (
-    <InspectValue value={text} label={label}>
+    <CopyValue value={text} label={label}>
       {figure === null ? text : `${figure} ${symbol}`}
-    </InspectValue>
+    </CopyValue>
   );
 }
 function CoinFeeConsent({
@@ -940,7 +948,8 @@ function CoinSubmit({
 
 /** The signed-in wallet's spendable balance for this side; a pending read is a skeleton, never "unavailable". */
 function CoinAvailableBalance({side,facts,value,mark,loading}:Readonly<{side:"buy"|"sell";facts:TradeFacts;value:ExactTradeValue;mark:ReactNode;loading:boolean}>) {
-  const amount=side === "buy" ? facts.counter ? facts.counter.balance : facts.usdc : facts.held;
+  // A buy's Available is what may pay: SUI keeps its gas reserve.
+  const amount=side === "buy" ? facts.counter ? counterSpendable(facts.counter) : facts.usdc : facts.held;
   const decimals=side === "buy" ? facts.counter?.decimals ?? facts.usdcDecimals : facts.decimals;
   const symbol=side === "buy" ? facts.counter?.symbol ?? "USDC" : facts.symbol;
   const known=decimals !== null && amount !== null;
@@ -976,8 +985,16 @@ function tradeDraftStatus({ draft, facts, symbol, side, decimals, walletRead }: 
   if (decimals === null) return { text: "Trading waits for verified asset details." };
   if (draft.mode === "typed" && draft.typed.trim() !== "" && (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(draft.typed.trim().replaceAll(",", "")) || !/[1-9]/.test(draft.typed))) return { text: "Enter an amount greater than zero." };
   if (tokenDust(draft, facts)) return { text: `This amount is below the smallest ${symbol} unit.` };
-  if (overBalance(draft, facts)) return { text: `Not enough ${side === "sell" ? symbol : facts.counter?.symbol ?? "USDC"}.`, fund: side === "buy" };
+  if (overBalance(draft, facts)) return { text: overBalanceText(facts, side, symbol), fund: side === "buy" };
   return null;
+}
+
+/** Not enough of the paid coin; SUI says what may pay and what stays for gas. */
+function overBalanceText(facts: TradeFacts, side: "buy" | "sell", symbol: string): string {
+  const counter = side === "buy" ? facts.counter : undefined;
+  const spendable = counter ? counterSpendable(counter) : null;
+  if (counter && counter.balance !== null && spendable !== null && spendable < counter.balance) return reserveShortText(counter, counter.balance, spendable);
+  return `Not enough ${side === "sell" ? symbol : counter?.symbol ?? "USDC"}.`;
 }
 
 function tradePriceStatus({ draft, facts }: TradeState): TradeStatus {

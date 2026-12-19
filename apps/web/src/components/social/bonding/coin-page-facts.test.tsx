@@ -91,9 +91,10 @@ function chips(doc: Document): readonly string[] {
   return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
 }
 
+/** A fact in the desktop header's line (Liquidity, 24h volume, Holders) or the row under the chart. */
 function cell(doc: Document, label: string): string | undefined {
-  const row = doc.querySelector('[aria-label="Market overview"]');
-  return [...(row?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
+  return [...doc.querySelectorAll('[data-header-facts] dt, [aria-label="Market overview"] dt')]
+    .find((one) => one.textContent === label)?.parentElement?.textContent;
 }
 
 function verdictOf(doc: Document): string | null {
@@ -111,15 +112,16 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   const shown = chips(doc);
   assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
   assert.ok(shown[2]?.startsWith("1D"));
-  assert.equal(shown.slice(3).join(" "), "1W+8.10% Launch0.00%");
+  // 1M has no return figure yet: its tile is the range shortcut alone.
+  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M Launch0.00%");
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
 test("missing returns keep their chart shortcuts available", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": null });
   assert.deepEqual(chips(doc).slice(0, 2), ["1h+1.20%", "6h—"]);
-  assert.equal(chips(paint())[4], "Launch—");
-  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 5);
+  assert.equal(chips(paint())[5], "Launch—");
+  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 6);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
@@ -145,7 +147,7 @@ test("Buyers counts the wallets that bought, not the ones that sold", () => {
 });
 
 // Breakage 3: Top drawn from the dev's share. Both are basis points through one formatter.
-test("Top 10 is the ten largest wallets' share, not the dev's", () => {
+test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
   assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
@@ -173,13 +175,12 @@ test("a coin still on its curve draws the progress block, not the market row", (
   assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
 });
 
-// The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
-test("the row reads the board's five and FDV, each figure against its own label", () => {
+// The facts, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
+// On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
+test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(
-    doc.querySelector('[aria-label="Market overview"]')?.textContent,
-    "Liquidity$11K24h volume$1KBuyers3Holders212Top 1012%FDV$53.9K",
-  );
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212ATH\u2014No figure", "ATH holds its place until the chart's read answers");
+  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
 });
 
 // Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its
@@ -248,31 +249,26 @@ test("the bands and their words, on the edges", () => {
   const clean = { bps: 400, sold: false };
   const stats = (top10Bps: number, dev: { bps: number; sold: boolean }) =>
     paint({ trader_stats: { top10_bps: top10Bps, dev, net_usd: null } });
-  assert.equal(verdictOf(stats(2_499, clean)), "Clean", "2,499bps of top-ten is the last clean reading");
-  assert.equal(verdictOf(stats(2_500, clean)), "Mixed", "a basis point past it is watched");
-  assert.equal(verdictOf(stats(3_999, clean)), "Mixed", "3,999bps is the last watched reading");
-  assert.equal(verdictOf(stats(4_000, clean)), "Risky", "past it, risky");
-  assert.equal(verdictOf(stats(1_000, { bps: 499, sold: false })), "Clean", "499bps of dev is clean");
-  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Mixed");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Mixed", "1,199bps of dev is the last watched reading");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "Risky");
+  assert.equal(verdictOf(stats(2_499, clean)), "Low risk", "2,499bps of top-ten is the last clean reading");
+  assert.equal(verdictOf(stats(2_500, clean)), "Medium risk", "a basis point past it is watched");
+  assert.equal(verdictOf(stats(3_999, clean)), "Medium risk", "3,999bps is the last watched reading");
+  assert.equal(verdictOf(stats(4_000, clean)), "High risk", "past it, risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 499, sold: false })), "Low risk", "499bps of dev is clean");
+  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Medium risk");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Medium risk", "1,199bps of dev is the last watched reading");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "High risk");
   // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
-  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "High risk");
   assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
 });
 
-// The verdict names the checks it is drawn from, so a trader is never left asking which ones.
-test("the verdict is spoken with the checks it covers, not their number", () => {
-  const spoken = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label");
-  assert.equal(spoken(paint()), "Risky on top 10 and dev");
-  assert.doesNotMatch(spoken(paint()) ?? "", /\d+ checks?/);
-});
-
-// A check with no figure draws a dash. On a sale's coin the dev row has nothing to say, and the
-// reason used to live only in a hover title, which a phone never shows.
-test("a check with no figure shows a dash, not an empty cell", () => {
+// A check with no figure draws a dash, or its answer when the reason is the answer. On a sale's coin
+// the dev row has no wallet to measure, and the reason used to live only in a hover title, which a
+// phone never shows; "No dev wallet" is now written in the row.
+test("a check with no figure shows a dash or its short answer, not an empty cell", () => {
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
-  assert.equal(checkRow(doc, "Dev"), "Dev\u2014No dev wallet: this coin was not launched on a Blast curve");
-  assert.equal(verdictOf(doc), "Clean");
-  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10");
+  assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(verdictOf(doc), "Low risk");
+  const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
+  assert.equal(checkRow(empty, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
 });

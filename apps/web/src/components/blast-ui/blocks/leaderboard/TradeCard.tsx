@@ -18,22 +18,145 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Helmet } from "./art";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { money, type Player } from "./scores";
+import {
+  SCORE_LABEL,
+  compactPnl,
+  isAccount,
+  money,
+  type AccountPlayer,
+  type Owner,
+  type Player,
+} from "./scores";
 
-export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
-  const iconClip = useId(),
-    shade = useId(),
-    flash = useId();
-  const logo = useCardLogo(t.icon);
-  const ref = useRef<SVGSVGElement>(null);
+/** The card's rank line (none for an unranked account) and the helmet it wears (a generic one then). */
+function cardRank(rank: number): { label: string | null; helmet: number } {
+  if (rank > 0) return { label: "RANK #" + rank.toString().padStart(2, "0"), helmet: rank };
+  return { label: null, helmet: 4 };
+}
+
+/** A sale as a shareable card, named by its wallet or by its account. */
+export function TradeCard({ p, t }: { p: Owner; t: SmartMoneyFill }) {
+  // Separate components, so an account's card never mounts a SuiNS lookup.
+  return isAccount(p) ? <AccountCard p={p} t={t} /> : <WalletCard p={p} t={t} />;
+}
+
+function WalletCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
   const owner = useTradeOwner(p, t);
   const { label, sublabel, resolving, shorten } = useCardIdentity(
     p.wallet,
     p.callsign,
   );
+  const txUrl = useExplorerUrl("tx", t.digest);
+  return (
+    <CardFace
+      t={t}
+      rank={p.rank}
+      label={label}
+      sublabel={sublabel}
+      fit={shorten}
+      bold={!!p.callsign}
+      owner={owner}
+      exportKey={[owner, p.wallet, t.position].join("/")}
+      resolving={resolving}
+      shareUrl={txUrl}
+    />
+  );
+}
+
+// Named by its callsign alone: no address and no SuiNS name, ever.
+function AccountCard({ p, t }: { p: AccountPlayer; t: SmartMoneyFill }) {
+  const owner = useTradeOwner(p, t);
+  return (
+    <CardFace
+      t={t}
+      rank={p.rank}
+      label={"@" + p.callsign}
+      sublabel={
+        p.pnlUsd == null ? null : SCORE_LABEL + " " + compactPnl(p.pnlUsd)
+      }
+      fit={whole}
+      bold
+      owner={owner}
+      exportKey={[owner, "@" + p.callsign, t.position].join("/")}
+      resolving={false}
+      shareUrl={"https://www.blast.fun/@" + encodeURIComponent(p.callsign)}
+    />
+  );
+}
+
+// A callsign and the board figure always fit the card's line.
+const whole = (text: string) => text;
+
+/** Who made the trade, at the card's foot. */
+function CardOwner({
+  label,
+  sublabel,
+  fit,
+  bold,
+}: {
+  label: string;
+  sublabel: string | null;
+  fit: (text: string) => string;
+  bold: boolean;
+}) {
+  return (
+    <>
+      <text
+        x="20"
+        y={sublabel ? 240 : 258}
+        fontFamily="monospace"
+        fontWeight={bold ? "bold" : undefined}
+        fontSize={label.length > 19 ? 12 : 14}
+      >
+        {fit(label)}
+      </text>
+      {sublabel && (
+        <text
+          x="20"
+          y="260"
+          fontFamily="monospace"
+          fontSize="12"
+          fill={podiumPaint.muted}
+        >
+          {fit(sublabel)}
+        </text>
+      )}
+    </>
+  );
+}
+
+function CardFace({
+  t,
+  rank,
+  label,
+  sublabel,
+  fit,
+  bold,
+  owner,
+  exportKey,
+  resolving,
+  shareUrl,
+}: {
+  t: SmartMoneyFill;
+  rank: number;
+  label: string;
+  sublabel: string | null;
+  fit: (text: string) => string;
+  bold: boolean;
+  owner: string | null;
+  exportKey: string;
+  resolving: boolean;
+  shareUrl: string | null;
+}) {
+  const iconClip = useId(),
+    shade = useId(),
+    flash = useId();
+  const logo = useCardLogo(t.icon);
+  const ref = useRef<SVGSVGElement>(null);
   const gain = Number(t.profitUsd) > 0;
   const paint = gain ? c.blastPink : brandPaint.phantom;
   const result = money(t.profitUsd);
+  const ranked = cardRank(rank);
   return (
     <div className={styles.tradeCard}>
       <svg
@@ -99,7 +222,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             fontFamily="monospace"
             fontSize="13"
           >
-            WALLET RANK #{p.rank.toString().padStart(2, "0")}
+            {ranked.label}
           </text>
           <svg
             x="228"
@@ -108,7 +231,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
             height="134"
             transform="rotate(-6 307 130)"
           >
-            <Helmet rank={p.rank} />
+            <Helmet rank={ranked.helmet} />
           </svg>
           {logo && (
             <image
@@ -152,26 +275,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
           <text x="20" y="200" fill={podiumPaint.muted} fontSize="14">
             Cost {money(t.costUsd, false)} → Sold {money(t.usd, false)}
           </text>
-          <text
-            x="20"
-            y={sublabel ? 240 : 258}
-            fontFamily="monospace"
-            fontWeight={p.callsign ? "bold" : undefined}
-            fontSize={label.length > 19 ? 12 : 14}
-          >
-            {shorten(label)}
-          </text>
-          {sublabel && (
-            <text
-              x="20"
-              y="260"
-              fontFamily="monospace"
-              fontSize="12"
-              fill={podiumPaint.muted}
-            >
-              {shorten(sublabel)}
-            </text>
-          )}
+          <CardOwner {...{ label, sublabel, fit, bold }} />
           <text
             x="380"
             y="258"
@@ -185,10 +289,11 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
       </svg>
       {owner && (
         <ExportActions
-          key={[owner, p.wallet, t.position].join("/")}
+          key={exportKey}
           art={ref}
           t={t}
           resolving={resolving}
+          shareUrl={shareUrl}
         />
       )}
     </div>
@@ -263,16 +368,18 @@ function ExportActions({
   art,
   t,
   resolving,
+  shareUrl,
 }: {
   art: React.RefObject<SVGSVGElement | null>;
   t: SmartMoneyFill;
   resolving: boolean;
+  /** The wallet's transaction, or the account's profile, which shows no address. */
+  shareUrl: string | null;
 }) {
   const canShare = useHydrated() && supportsImageShare();
   const [failed, fail] = useState(false);
   const result = money(t.profitUsd);
   const gain = Number(t.profitUsd) > 0;
-  const txUrl = useExplorerUrl("tx", t.digest);
   const grant = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     const permission = new AbortController();
@@ -334,7 +441,7 @@ function ExportActions({
                     Number(t.returnPct).toFixed(2) +
                     "%)"
                   : ""),
-              url: txUrl ?? "https://www.blast.fun/",
+              url: shareUrl ?? "https://www.blast.fun/",
             });
             window.open(
               "https://x.com/intent/post?" + params,

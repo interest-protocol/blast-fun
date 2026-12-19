@@ -1,0 +1,128 @@
+# Coin names
+
+Anyone can pay 50 USDC to give a coin a short link, `blast.fun/coin/<name>`,
+for one year. Any coin can buy one at any stage: a presale still raising, a
+curve coin, a graduated coin. The coin's normal address keeps working.
+
+**Blast can revoke any name at any time, for any reason or none, without
+notice, and a revoked name is not refunded** (Jose, 2026-12-18). The docs site says so in a warning at the top of
+the page, and the sheet's Rules say it too. Abuse (sniping, impersonation,
+promotion we don't want) is handled by revoking, not by limiting who can buy. The public rules are
+on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
+
+## Rules
+
+- First paid wins. A coin can have one name and a name can point to one coin.
+  The name is held for the buyer while they sign (two minutes, extended to the
+  payment's own window).
+- Lowercase letters and digits, 1 to 20 characters, never starting with `0x`.
+  The name starts with the coin's ticker (its letters and digits), and anything
+  after that is up to the buyer: `x69`, `x69army`.
+- Major coins, brands and Blast's own words are reserved
+  (`isReservedCoinName`), and so is any coin whose ticker is one of them.
+  Official-sounding words (`official`, `support`, `admin`, `blast`…) are
+  refused anywhere in a name, and a short ticker cannot spell a reserved name
+  (`isReservedCoinNameLead`).
+- Names are for coins launched on Blast: presales (keyed by presale id) and
+  curve coins (keyed by coin type, as Home keys them). A third-party coin Blast
+  only tracks a pool of cannot have one.
+  Slurs, profanity, founder names and sexual terms are blocked
+  (`isCleanCoinName`). Both checks run in the sheet as the buyer types and
+  again on the server (`coinNameIssue`).
+- An operator can revoke any live name (`POST /api/admin/coin-names`,
+  `action: "revoke"`) with a short note. The owner can see the note on their
+  order; no reason is owed. The name stops working within about a minute
+  and is free to buy again. A revoked name is not refunded (Jose, 2026-12-18);
+  no route refunds money.
+- An operator can grant a name without payment (`action: "assign"`: name, coin,
+  owner wallet, days and a note). The grant skips the price and the ticker rule
+  but not one-name-per-coin and one-coin-per-name. The row is `paid` with a zero
+  price, no digest and `assigned_by` set to the note. The admin website's
+  **Coin names** page (admin-acl) has both actions.
+
+## How the money works
+
+This is the promoted-coins flow ([promoted coins](promoted-coins.md#how-the-money-works))
+paid in USDC:
+
+1. `POST /api/social/me/coin-names` with the coin key and the name. The server
+   checks the name and the coin, writes a `held` order under an advisory lock,
+   and builds the payment itself: exactly the price in USDC from the buyer's
+   Blast wallet to `BLAST_COIN_NAME_TREASURY`. The order's id is the gas pool's
+   reservation id (intent `coin_name`, withdrawal policy).
+2. The browser signs exactly those bytes and executes them through the
+   sponsor's execute route. Blast pays the network fee.
+3. `POST /api/social/me/coin-names/:order_id/settle`. Only a payment the chain
+   confirms turns the hold into a paid year. A payment that lands after its hold
+   lapsed still gets the name, unless someone else bought it in the meantime:
+   settle then answers `paid_name_taken` ("You paid, but someone took the name
+   first. We'll refund you.") and the order shows as owed on the operator list.
+   After refunding by hand, the operator marks it refunded (`action:
+   "refunded"`, with a note): the order is closed, so neither the sweep nor the
+   buyer can turn it into a name later, and it leaves the owed list.
+4. The buyer does not have to stay on the page. Every claim, settle and grant
+   first settles any order whose payment the gas pool recorded as executed and
+   successful, so a closed tab never lets someone else take a name that was
+   paid for while its name is still free.
+
+Before a new purchase the server looks at the buyer's lapsed orders from the
+last day: a paid one whose name is still free becomes that name instead of a
+second charge, and one still confirming answers `payment_pending`. The button
+signs only when the order's price equals the price the buyer was shown.
+
+Holds cost nothing, so they are bounded: two open per buyer, three walked-away
+per buyer in ten minutes, and three walked-away per buyer on one coin in an
+hour (`coin_busy`, that buyer only), so one account cannot keep re-holding a
+rival coin's name. Many accounts each holding USDC could still take turns;
+that is left to revoking and blocking the wallets. A hold the
+server gave up because the payment could not be built (too little USDC) does
+not count.
+
+## Reads and latency
+
+`GET /api/launchpad/coin-names/:key` takes a name or a coin key. It returns the
+live name and today's offer. The backend caches it for 10 seconds through the
+shared public read cache, and the edge shares it like any public social read.
+
+- A coin page opened by its normal key makes no server-side name read. With
+  `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per
+  page view to show the name or the Get a name button.
+- A `/coin/<name>` link costs one cached read while the page renders (shared by
+  the metadata and the page). With the flag off, a non-key path is a plain 404.
+- The availability check runs 400 ms after the buyer stops typing.
+- After paying, the buyer sees their name at once. Everyone else, and a
+  removed name, catch up within about a minute (10 s backend cache plus the
+  edge's share window).
+
+Added origin load per visible tab: at most one name read every 30 seconds
+while the page is open (React Query `staleTime`), absorbed by the edge cache.
+Unmeasured.
+
+## Configuration and rollout
+
+| Variable | Meaning |
+| --- | --- |
+| `BLAST_COIN_NAMES_READ=1` | Migration 0220 is on this service's database. Off by default. |
+| `BLAST_COIN_NAME_TREASURY` | The Sui address that receives USDC: Blast's treasury multisig, `0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2` ([addresses](https://docs.blast.fun/developers/addresses/)). Full 0x + 64 hex, checked at start. Names are closed while it is unset. |
+| `BLAST_COIN_NAME_PRICE_USDC` | Whole USDC, default 50. |
+| `BLAST_COIN_NAME_DAYS` | Default 365. |
+| `BLAST_COIN_NAMES_PAUSED=1` | Stops selling. Names already paid for keep running. |
+| `NEXT_PUBLIC_BLAST_COIN_NAMES=1` (web) | Shows the name slot on coin pages from the first paint. Set it once the backend reads names. |
+
+Turn things on in this order: run the migration, then set
+`BLAST_COIN_NAMES_READ=1`, then set the treasury, then set
+`NEXT_PUBLIC_BLAST_COIN_NAMES=1` on the web app. Nothing is sold while the
+read switch is off.
+
+### Before the next dev-to-main release
+
+Production recorded the Mayan bridge-out change as main's
+`0174_mayan_bridge_out`; dev carries the same change as
+`0175_mayan_bridge_out`, which production has never recorded. Once names
+(or promoted spots) are sold, running dev's 0175 on production fails: its
+reservation constraints end at `bridge_out` and Postgres checks them against
+the `coin_name` and `promote` rows. The release must reconcile the two before
+it migrates production, for example by recording 0175 in production's
+`mission_control_schema_migrations` with dev's checksum, with the owner's
+sign-off. `0221_sponsor_intents_restate` (dev) restores the full intent list
+after 0175 wherever 0175 does run.

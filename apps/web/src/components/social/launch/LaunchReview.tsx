@@ -16,7 +16,7 @@ import { AddressQrCode } from "../coins/AddressQrCode";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
-import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
+import { LAUNCH_PUBLISH_STEPS, type LaunchRecovered } from "@blast/core/web/contracts/launch.ts";
 import { launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
@@ -30,10 +30,11 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
-import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, issuesOf, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, issuesOf, launchRecoveredLaunch, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
+import { recoveredLaunchText } from "./launch-recovery-text";
 
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
@@ -212,7 +213,7 @@ const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise 
 function sheetNote(done: boolean, running: boolean, opening: boolean, draft: LaunchState["draft"]): string | null {
   if (done) {
     const recipient = creatorRecipientLabel(draft);
-    return recipient ? `${recipient} can claim creator fees.` : "Your share of fees collects in Portfolio → Rewards.";
+    return recipient ? `${recipient} can claim creator fees.` : "Claim your share of fees on the Claims page.";
   }
   if (opening) return "Opening your wallet…";
   return running ? "Follow your wallet’s prompts. Each step waits for confirmation." : "Your progress is saved.";
@@ -282,6 +283,7 @@ function launchSheetClass(state: LaunchState) {
 export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ state: LaunchState; onLaunch: () => void; onReset?: () => void }>) {
   const state = editor.completedLaunch ? { ...editor, ...editor.completedLaunch } : editor;
   const done = state.publishedLaunchId !== null;
+  const recovered = done ? editor.completedLaunch?.recovered ?? launchRecoveredLaunch(editor) : null;
   const closed = useCallback(() => {
     const current = launchStore.get();
     if (!current.sheetOpen && current.completedLaunch) launchStore.set({ completedLaunch: undefined });
@@ -297,15 +299,23 @@ export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ sta
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
+  const reviewAgain = Boolean(state.reviewAgain && state.publishError);
+  // Back to the card for new figures: the press's plan is let go, and the card quotes again.
+  const reviewFigures = () => {
+    if (running) return;
+    launchStore.set({ sheetOpen: false, reviewAgain: false, pressedRoute: undefined, payRoute: undefined });
+  };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
     <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onClosed={closed} onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
-      <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
+      <LaunchSheetBody celebration={celebration} current={current} done={done} recovered={recovered} state={state} titleRef={titleRef} />
       <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
-        onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
+        // Figures that moved go back to the card, which quotes them again, before the same step resumes.
+        reviewAgain={reviewAgain}
+        onLaunch={sheetAction(state, reviewAgain, close, reviewFigures, onLaunch)}
         // Not widened to "cannot proceed": inside an open sheet
         // `canStartAnotherLaunchDraft` already requires a failure
         // (`!sheetOpen || publishError !== null`), so the two conditions pick
@@ -349,10 +359,11 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast sends the launch ticket to your wallet after publishing." : note };
 }
 
-function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
+function LaunchSheetBody({ celebration, current, done, recovered, state, titleRef }: Readonly<{
   celebration: "scene" | "flight" | null;
   current: number;
   done: boolean;
+  recovered: LaunchRecovered | null;
   state: LaunchState;
   titleRef: (node: HTMLHeadingElement | null) => void;
 }>) {
@@ -374,20 +385,35 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{sheetTitle(done, state.draft.symbol)}</h2>
     </div>
+    {recovered ? <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p> : null}
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
-  recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
+/** What the paused sheet's button does: close for a save conflict, back to new figures, or resume. */
+function sheetAction(state: LaunchState, reviewAgain: boolean, close: () => void, reviewFigures: () => void, onLaunch: () => void): (() => void) | undefined {
+  if (state.saveConflict) return close;
+  if (reviewAgain) return reviewFigures;
+  return state.selfAddress ? onLaunch : undefined;
+}
+
+/** The paused sheet's action: back to the draft, back to new figures, a gas recheck, or resume. */
+function resumeLabel(returnToDraft: boolean, reviewAgain: boolean, recheck: boolean): string {
+  if (returnToDraft) return "Back to draft";
+  if (reviewAgain) return "Review again";
+  return recheck ? "Recheck gas budget" : "Resume launching";
+}
+
+function LaunchSheetFooter({ done, error, recheck, reviewAgain = false, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
+  recheck: boolean; reviewAgain?: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
   onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
 }>) {
   return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <KitButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="xl" variant="primary"><ViewCoinLabel /></KitButtonLink>
-      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
+      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{resumeLabel(returnToDraft, reviewAgain, recheck)}</KitButton> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
       <KitButton className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="default">{resetLabel}</KitButton>

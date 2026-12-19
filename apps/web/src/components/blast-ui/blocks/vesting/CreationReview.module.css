@@ -36,20 +36,12 @@
 .amountSymbol { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .muted { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
 .identifiers { display: grid; }
-.identifier { position: relative; min-width: 0; }
-.identifierDisclosure .disclosureTrigger { width: calc(100% - max(44px, 2.75rem)); }
-.identifierDisclosure [data-ui-label] { flex-wrap: wrap; row-gap: 0; }
-.identifierLabel { color: var(--muted); flex: 1 0 auto; }
-.identifierDisclosure .disclosureTrigger code { font-family: var(--mono, monospace); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.fullIdentifier { display: block; padding: 0.25rem 0 0.75rem; font-size: 0.75rem; line-height: 1.25rem; overflow-wrap: anywhere; user-select: text; }
-.copyControl { position: absolute; right: 0; top: 0; }
-.copy { display: grid; place-items: center; width: max(44px, 2.75rem); height: max(44px, 2.75rem); color: var(--muted); border-radius: var(--rd-m); transition: transform var(--t1) var(--ease); }
-.copy:active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) {
-  .copy:hover { background: var(--hair); }
-}
-.copyError { display: block; font-size: 0.75rem; line-height: 1.25rem; color: var(--down); }
-.copyError:not(:empty) { padding-bottom: 0.75rem; }
+.identifier { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; min-height: max(44px, 2.75rem); font-size: 0.8125rem; }
+.identifierLabel { color: var(--muted); flex-shrink: 0; }
+.identifier [data-copy-value] { min-width: 0; }
+.identifier code { font-family: var(--mono, monospace); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A coin type's struct name tells coins apart, so it wraps instead of losing its tail on a phone. */
+.identifier[data-coin-type] code { white-space: normal; overflow-wrap: anywhere; }
 .section { display: grid; gap: 1rem; padding: 1rem; background: var(--raised); border-radius: var(--rd-l); }
 .sectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; font-size: 0.75rem; color: var(--muted); }
 .sectionHeading h3 { margin: 0; color: var(--ink); font-size: 0.875rem; font-weight: 650; }
@@ -85,10 +77,4 @@
   .scheduleRow { flex-direction: column; gap: 0.125rem; }
   .scheduleRow dd { text-align: left; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .copy { transition: none; }
-  .copy:active { transform: none; opacity: .7; }
-}
-:global(html[data-blast-input="keyboard"]) .copy,
 :global(html[data-blast-input="keyboard"]) .disclosureTrigger { transition: none; }
-:global(html[data-blast-input="keyboard"]) .copy:active { transform: none; }

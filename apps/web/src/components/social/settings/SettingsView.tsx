@@ -14,7 +14,6 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
-import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { AnimationControl, ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
@@ -22,10 +21,8 @@ import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import styles from "./SettingsView.module.css";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { coinTypeName } from "../coins/coin-model";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
 import { useExternalWalletApp } from "../use-external-wallet-app";
@@ -33,8 +30,8 @@ import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
- * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme, naming people on the tape), Notifications (eight switches, celebrations), Transactions, Privacy with its
- * footnote, Wallets and Account. Presentational:
+ * Settings (FEATURE-MAP §7) as the Settings board draws it: Wallets, Appearance (theme, naming people on the tape), Notifications, Transactions
+ * and Account. Presentational:
  * the screen (`SettingsScreen`) owns the data and the saves, and the
  * development fixture renders the same view with the design's sample account.
  *
@@ -63,19 +60,11 @@ export type SettingsViewProps = Readonly<{
   buyAlerts: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;
-  /** The coins a hold may pay with: the wallet's held coins once read. */
-  holdCoins?: readonly Readonly<{ coinType: string; symbol: string }>[] | "pending" | "error";
-  /** Null is each sale's own coin. */
-  onHoldCoin?(coinType: string | null): void;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onTransactionDelay(on: boolean): void;
-  onBlastConfirmation(on: boolean): void;
-  onPrivate(on: boolean): void;
-  onPublicPortfolio(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
-  onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onLinkWallet(): void;
   onUnlinkWallet?(wallet: SocialAccountWallet): void;
   onLogOut(): void;
@@ -85,7 +74,7 @@ export type SettingsViewProps = Readonly<{
   loggingOut?: boolean;
 }>;
 
-function Group({ id, title, children, note, busy }: Readonly<{ id: string; title: string; children: ReactNode; note?: string; busy?: boolean }>) {
+function Group({ id, title, children, busy }: Readonly<{ id: string; title: string; children: ReactNode; busy?: boolean }>) {
   const phone = usePhoneLayout();
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -104,7 +93,6 @@ function Group({ id, title, children, note, busy }: Readonly<{ id: string; title
       <div className={clsx("card", styles.box)} data-surface="">
         {children}
       </div>
-      {note ? <p className={styles.note}>{note}</p> : null}
     </>
   );
   return (
@@ -147,32 +135,13 @@ function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: Re
   );
 }
 
-/** A switch row: 60px under Appearance and Notifications, 68px (`tall`) where a line sits under the title. */
-function SwitchRow(props: Readonly<{ title: string; sub?: string; on: boolean | null; onChange(on: boolean): void; busy: boolean; disabled?: boolean; tall?: boolean }>) {
+/** A switch row, 60px, under Appearance and Notifications. */
+function SwitchRow(props: Readonly<{ title: string; on: boolean | null; onChange(on: boolean): void; busy: boolean }>) {
   return (
-    <div aria-busy={props.busy || undefined} className={clsx(styles.row, props.tall && styles.tall)}>
-      <Text sub={props.sub} title={props.title} />
-      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} disabled={props.disabled} label={props.title} on={props.on} onChange={props.onChange} />}
+    <div aria-busy={props.busy || undefined} className={styles.row}>
+      <Text title={props.title} />
+      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} label={props.title} on={props.on} onChange={props.onChange} />}
     </div>
-  );
-}
-
-/** The hold's pay coin: each sale's own coin, or one this wallet holds (the stored one stays listed when it is no longer held). */
-function HoldCoinControl({ value, coins, onChange }: Readonly<{ value: string | null; coins: readonly Readonly<{ coinType: string; symbol: string }>[]; onChange(coinType: string | null): void }>) {
-  const listed = value === null || coins.some((coin) => coin.coinType === value) ? coins : [...coins, { coinType: value, symbol: coinTypeName(value) }];
-  return (
-    <SelectField
-      aria-label={COPY.holdCoin.label}
-      className={styles.explorer}
-      onChange={(event) => {
-        const next = event.currentTarget.value || null;
-        if (next !== value) onChange(next);
-      }}
-      value={value ?? ""}
-    >
-      <option value="">{COPY.holdCoin.sale}</option>
-      {listed.map((coin) => <option key={coin.coinType} value={coin.coinType}>{coin.symbol}</option>)}
-    </SelectField>
   );
 }
 
@@ -198,10 +167,9 @@ function noopSubscribe(): () => void {
   return () => {};
 }
 
-function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
+function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
   unavailable: boolean;
   wallet: SocialAccountWallet;
-  onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
   const app = useSyncExternalStore(noopSubscribe, () => walletApp(wallet), () => recordedWalletApp(wallet));
@@ -213,11 +181,10 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
       </span>
       <span className={styles.text}>
         <b>{name}</b>
-        <InspectValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</InspectValue>
+        <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
         {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
-        <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
         {wallet.kind !== "embedded" && onUnlink ? (
           <Button aria-label={`Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
@@ -225,33 +192,6 @@ function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
         ) : null}
       </div>
     </div>
-  );
-}
-
-function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
-  const settings = props.settings;
-  const disabled = !props.callsign && props.mode !== "visitor";
-  return (
-    <Group id="settings-privacy" note={COPY.privacyNote} title="Privacy">
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.public_portfolio ?? false}
-        onChange={props.onPublicPortfolio}
-        sub={props.mode === "error" ? "Your portfolio visibility could not load." : settings?.public_portfolio ? COPY.publicPortfolio.on : COPY.publicPortfolio.off}
-        tall
-        title={COPY.publicPortfolio.title}
-      />
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.privacy === "private"}
-        onChange={props.onPrivate}
-        sub={props.mode === "error" ? "Your privacy preference could not load." : settings?.privacy === "private" ? COPY.private.on : COPY.private.off}
-        tall
-        title={COPY.private.title}
-      />
-    </Group>
   );
 }
 
@@ -277,15 +217,14 @@ export function SettingsView(input: SettingsViewProps) {
   if (visitor) props = {
     ...props,
     onNotification: props.onSignIn,
-    onPrivate: props.onSignIn,
-    onPublicPortfolio: props.onSignIn,
     onLinkWallet: props.onSignIn,
   };
 
   return (
-    // `data-surface`: the right column's card lines up with the top of this column, as the board draws it;
-    // `data-shell-aside="settings"`: the board's 336px "Your wallet" column.
-    <div className={styles.set} data-shell-aside="settings" data-surface="">
+    // Wallets first (connect and disconnect), then how Blast looks and talks, then log out last (Jose, 2026-12-18).
+    <div className={styles.set} data-surface="">
+      <WalletSettings props={props} busy={accountBusy} />
+
       <Group id="settings-appearance" title="Appearance">
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
@@ -326,10 +265,6 @@ export function SettingsView(input: SettingsViewProps) {
 
       <TransactionSettings props={props} busy={busy} />
 
-      <PrivacySettings busy={busy} props={props} />
-
-      <WalletSettings props={props} busy={accountBusy} />
-
       {mode === "error" ? (
         <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Nothing was changed. Check your connection, then try again.")}
@@ -354,7 +289,6 @@ export function SettingsView(input: SettingsViewProps) {
           </ButtonBase>
         )}
       </Group>
-      <ServiceStatus navigation />
     </div>
   );
 }
@@ -362,16 +296,6 @@ export function SettingsView(input: SettingsViewProps) {
 function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
   return (
     <Group busy={busy} id="settings-transactions" title="Transactions">
-      <div className={clsx(styles.row, styles.tall)}>
-        <Text title={COPY.holdCoin.title} />
-        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} /> : (
-          <AccountOnly props={props}>
-            {(settings) => props.holdCoins === "pending" ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
-              : props.holdCoins === "error" ? <span className={styles.unavailable}>Unavailable</span>
-              : <HoldCoinControl coins={props.holdCoins ?? []} onChange={(coinType) => props.onHoldCoin?.(coinType)} value={settings.commit_too_coin_type} />}
-          </AccountOnly>
-        )}
-      </div>
       <div className={clsx(styles.row, styles.tall)}>
         <Text sub={COPY.explorer.sub} title={COPY.explorer.title} />
         {busy ? (
@@ -385,14 +309,6 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
         {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
           <AccountOnly props={props}>
             {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
-          </AccountOnly>
-        )}
-      </div>
-      <div className={clsx(styles.row, styles.tall)}>
-        <Text sub={COPY.confirmTrades.sub} title={COPY.confirmTrades.title} />
-        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
-          <AccountOnly props={props}>
-            {(settings) => <Switch label={COPY.confirmTrades.title} on={settings.blast_mode_confirm_actions} onChange={props.onBlastConfirmation} busy={false} />}
           </AccountOnly>
         )}
       </div>
@@ -425,7 +341,6 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
         walletRows(props.wallets).map((wallet) => (
           <WalletRow
             key={wallet.address}
-            onCopy={props.onCopy}
             onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined}
             unavailable={wallet.kind === "external" && resolveExternal?.(wallet.address) === null}
             wallet={wallet}

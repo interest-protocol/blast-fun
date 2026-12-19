@@ -16,11 +16,12 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
+import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { ChecksPanel, CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
@@ -89,7 +90,10 @@ import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
-import { SaleMarket } from "./SaleMarket";
+import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
+import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
+import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -223,7 +227,13 @@ function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>)
   return <span className={cx("sale-meta")}>
     <SaleCreator creator={detail.creator} />
     <CoinTypeTag coinType={detail.presale.sale_token} />
+    {coinNameSlot(saleNameCoin(detail.presale))}
   </span>;
+}
+
+/** A presale's name is keyed by its presale id, the key its page reads, from the first day of the raise. */
+function saleNameCoin(sale: SocialPresaleDetail["presale"]) {
+  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url };
 }
 
 /** The "…" menu also holds the watchlist action on a compact phone header. */
@@ -364,6 +374,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
     <span className={coinStyles.addresses}>
       <SaleCreator creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
+      {coinNameSlot(saleNameCoin(sale))}
     </span>
     <CoinProjectLinks links={links}>
       {editable ? <>
@@ -776,7 +787,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }
 
 function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet">Be the first to share your take on this presale.</EmptyState>;
+  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet" />;
   return (
     <div className={cx("theses")}>
       {detail.theses.map((thesis) => (
@@ -834,7 +845,7 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
 function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
   const agoNow = useAgoClock(now);
   const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty}>New updates for this presale will appear here.</EmptyState>;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty} />;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>
@@ -1304,7 +1315,7 @@ type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
 
 /** A share in the legend, its amount one tap away. */
 function shareValue(bps: number, amount: string, what: string) {
-  return <InspectValue value={amount} label={what}>{bpsShare(bps)}</InspectValue>;
+  return <CopyValue value={amount} label={what}>{bpsShare(bps)}</CopyValue>;
 }
 
 /** A recipient as the ring names it, with a visible copy action: the team by role, anyone else by wallet, as a curve coin's ring does. */
@@ -1358,9 +1369,9 @@ function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail
     {launch.at != null && <CoinAge at={launch.at} now={now} />}
     <dl className={coinStyles.facts}>
       <Fact label="Total supply">
-        <InspectValue value={supplyCaption(exact, terms.burnable)} label="full token amount">
+        <CopyValue value={supplyCaption(exact, terms.burnable)} label="token amount">
           <span className={coinStyles.supplyAmount}>{tokens(supply.total)}</span>
-        </InspectValue>
+        </CopyValue>
       </Fact>
       <Fact label="Sold in the presale">{tokens(supply.participants.amount)}</Fact>
     </dl>
@@ -1468,6 +1479,31 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
   return <IndexedPoolTrades trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />;
 }
 
+/**
+ * The Checks card's source on a graduated sale: the reads the sale's market already makes (Home's
+ * row with its trader stats, the pool market, the pool's frame), so the card's figures add no
+ * request. Its New-to-Blast row reads only while in view; the linked-wallets read starts once for the
+ * verdict beside Buy and polls while its row is in view.
+ */
+function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
+  const { coin, market, live, stats, query } = useSaleMarketReads(sale);
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null } : null, loading: query.isLoading };
+}
+
+function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
+  const { source } = useSaleCheckSource(sale);
+  const { rowRef, read, open, onOpenChange } = useCheckLinks(sale.sale_token, null, creator);
+  if (!source) return null;
+  return <ChecksPanel stats={checkStatsOf(source)} coinType={sale.sale_token}
+    linked={{ read, rowRef, open, onOpenChange, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
+}
+
+function SaleCheckVerdict({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
+  const { source, loading } = useSaleCheckSource(sale);
+  const { verdict, ...linked } = useCheckVerdict(source, loading, sale.sale_token, null, creator);
+  return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: ticker, decimals: sale.sale_decimals ?? null } }} />;
+}
+
 function TradingSale(props: TradingProps) {
   const { detail } = props;
   const sale = detail.presale;
@@ -1490,12 +1526,18 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
-            activity={() => <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
-              posts={<CoinPosts detail={detail} nowMs={nowMs} />} />} />
+            activity={() => <>
+              {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
+              {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+              <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
+                posts={<CoinPosts detail={detail} nowMs={nowMs} />} />
+            </>} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} checks={<SaleRewards coinType={sale.sale_token} source={sale} />} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
+      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
+        execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
         <PresaleDetails {...props} metadata={details.metadata} />

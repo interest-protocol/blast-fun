@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { shareText, TOP10_SERVICES_NOTE, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { MarketFact } from "./CoinPageParts.tsx";
 
 /**
@@ -38,10 +38,13 @@ export function windowPressure(activity: HomeCoin["activity"] | null) {
   };
 }
 
-/** Keep the same columns across launch types. The first three are visible on phones. */
-export function coinMarketFacts({ liquidity, volume, buyers, holders, top, fdv, waiting, timing, fdvTiming, holdersFirst }: Readonly<{
+/**
+ * Keep the same columns across launch types. The first three are visible on phones. `topExcludesServices`
+ * (the read's `top10_excludes_services`) makes Top 10's label state that service wallets are left out.
+ */
+export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topExcludesServices = false, fdv, waiting, timing, fdvTiming, holdersFirst }: Readonly<{
   liquidity: ReactNode; volume: ReactNode; buyers?: number | null; holders?: number | null;
-  top?: number | null; fdv: ReactNode; waiting?: ReactNode; holdersFirst: boolean;
+  top?: number | null; topExcludesServices?: boolean; fdv: ReactNode; waiting?: ReactNode; holdersFirst: boolean;
   timing?: MarketFact["timing"]; fdvTiming?: MarketFact["timing"];
 }>): readonly MarketFact[] {
   const buyerCount = { label: "Buyers", value: buyers?.toLocaleString("en-US") ?? waiting };
@@ -50,7 +53,9 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, fdv, 
     { label: "Liquidity", value: liquidity },
     { label: "24h volume", value: volume, timing },
     ...(holdersFirst ? [holderCount, buyerCount] : [buyerCount, holderCount]),
-    { label: "Top 10", value: shareText(top) ?? waiting },
+    topExcludesServices
+      ? { label: TOP10_SERVICES_WORD, value: shareText(top) ?? waiting, note: TOP10_SERVICES_NOTE }
+      : { label: "Top 10", value: shareText(top) ?? waiting },
     { label: "FDV", value: fdv, timing: fdvTiming },
   ];
 }

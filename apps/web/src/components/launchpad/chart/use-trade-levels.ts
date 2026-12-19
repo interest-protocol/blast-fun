@@ -5,9 +5,8 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
-import { canPriceLevels, LEVEL_WINDOW, withLevelHistory, tradeLevels } from "#web/components/charts/kline/trade-levels.ts";
-import { useTraderGroups, useTraderSwitch } from "./use-trader-groups.ts";
-import type { TraderMarket } from "./trader-groups.ts";
+import { canPriceLevels, LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
+import { useTraderSwitch } from "./use-trader-groups.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "../use-market-poll.ts";
@@ -23,58 +22,53 @@ async function levelHistory(pool: string, expected: ExpectedDeployment | null, s
   return { trades: read.data.value.trades, checkpoint: read.provenance.checkpoint };
 }
 
-function initialDisplay(saved: string | null, savedAverages: string | null, legacySmart: string | null, legacyTop: string | null) {
-  const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
+function initialDisplay(saved: string | null, savedAverages: string | null, legacySmart: string | null) {
+  const migrated = savedAverages === "" && [saved, legacySmart].includes("on");
   // Older charts could save selected filters with both outputs off. Recover their markers.
-  const selected = saved === "on" || [legacySmart, legacyTop].some(choice => !choice || choice === "on");
+  const selected = saved === "on" || !legacySmart || legacySmart === "on";
   const restore = selected && !migrated && savedAverages !== "on";
-  return { migrated, restore };
+  return { restore };
 }
 
-export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket & Readonly<{
-  coin?: string | null;
+/** Whale and Smart Money levels and markers, both from the indexer's labels on the pool's latest 100 swaps. */
+export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Readonly<{
   pool: string | null;
   expected: ExpectedDeployment | null;
 }>) {
-  const { quoteUsd, quoteDecimals, memeDecimals, marketCap, quoteType } = market;
+  const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
   const saved = useChartPreference("large-trades");
   const [focus, setFocus] = useState<string | null>(null);
   const savedAverages = useChartPreference("average-levels");
   const [show, setShow] = useState<boolean>();
   // Older switches displayed lines automatically. Keep that choice until the first display edit.
   const legacySmart = useChartPreference("smart-money");
-  const legacyTop = useChartPreference("top-traders");
-  const { migrated, restore } = initialDisplay(saved, savedAverages, legacySmart, legacyTop);
-  const groups = useTraderGroups(pool && coin ? coin : null, market, restore);
+  const { restore } = initialDisplay(saved, savedAverages, legacySmart);
+  const smart = useTraderSwitch("smart-money");
+  const marks = useTraderSwitch("trader-marks", restore);
+  const whale = useTraderSwitch("large-trades");
   const averages = {
-    on: show ?? (savedAverages === "on" || migrated || (!groups && saved === "on")),
+    // Averages lead the display: on until the viewer turns them off.
+    on: show ?? savedAverages !== "off",
     toggle(value: boolean) {
-      if (value && restore && groups?.marks.on) saveChartPreference("trader-marks", "on");
+      if (value && restore && marks.on) saveChartPreference("trader-marks", "on");
       setShow(value);
       saveChartPreference("average-levels", value ? "on" : "off");
     },
   };
-  const large = useTraderSwitch("large-trades");
-  const { on } = large;
-  const showMarks = groups?.marks.on;
-  const { history, live, pending } = useLevelHistory(on ? pool : null, expected);
-  const result = useMemo(() => {
-    if (!on || !pool || !history) return null;
-    return tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks });
-  }, [on, showMarks, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
+  const showMarks = marks.on;
+  const { history, live, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
+  const shown = { Whale: whale.on, "Smart Money": smart.on };
+  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks }) : null;
+  const result = tape && { sample: tape.sample, levels: tape.levels.filter(level => level.group && shown[level.group]) };
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {
-      if (restore && groups?.marks.on) saveChartPreference("trader-marks", "on");
+      if (restore && marks.on) saveChartPreference("trader-marks", "on");
       if (!savedAverages && show === undefined) averages.toggle(averages.on);
       action(enabled);
     };
   }
-  const priced = canPriceLevels(market);
-  const settings = groups && { ...groups, priced: priced && !!quoteType,
-    smart: { ...groups.smart, toggle: rememberDisplay(groups.smart.toggle) },
-    top: { ...groups.top, toggle: rememberDisplay(groups.top.toggle) },
-  };
-  return pool ? { ...large, toggle: rememberDisplay(large.toggle), result: priced ? result : null, pending, groups: settings, averages, focus, setFocus } : null;
+  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle) }, marks };
+  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages, focus, setFocus } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

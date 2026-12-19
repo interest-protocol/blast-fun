@@ -121,14 +121,14 @@ function TradersContent() {
           }}
         >
           <label htmlFor={`${id}-search`} className={rowStyles.visuallyHidden}>
-            Name, handle or wallet
+            Name or handle
           </label>
           <FieldGroup size="sm" className={rowStyles.search}>
             <SearchIcon />
             <TextField size="sm"
               id={`${id}-search`}
               type="search"
-              placeholder="Name, @handle or wallet"
+              placeholder="Name or @handle"
               maxLength={WALLET_SEARCH_MAX_LENGTH}
               autoComplete="off"
               spellCheck={false}
@@ -214,7 +214,7 @@ function TradersResult({
       {read.isError && (
         <RefreshFailed onRetry={() => void refetch()} title="Traders could not refresh" />
       )}
-      {data.as_of.lag_ms > 60_000 && <DelayedNote />}
+      {data.as_of.lag_ms > 60_000 && <DelayedNote lagMs={data.as_of.lag_ms} />}
       <div className={styles.note}>
         {pending ? <LoadingIndicator label="Searching traders" /> : <p role="status">
           {read.isPlaceholderData
@@ -233,7 +233,7 @@ function TradersResult({
         <TraderRows traders={data.traders.filter(hasPublicPnl)} />
         {!read.isPlaceholderData && data.traders.length === 0 && (
           <NothingHere title={data.search ? "No matching traders" : "No traders with public PnL yet"}>
-            {data.search ? "Try another name, handle or wallet." : null}
+            {data.search ? "Try another name or handle." : null}
           </NothingHere>
         )}
       </div>

@@ -32,11 +32,11 @@ const card = (item: FeedItem, viewer?: string) => at(<PostCard item={item} nowMs
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
 
-/** The dots: base-ui's menu trigger (OA-28 M2b) rendered as the shared IconButton, closed in the server's HTML, with no inline style. */
-function assertMoreButton(html: string, label?: string): void {
-  const button = html.match(/<button [^>]*aria-label="More"[^>]*>/)?.[0] ?? "";
-  for (const attribute of ['type="button"', 'aria-haspopup="menu"', 'aria-expanded="false"', 'data-ui-button=""', 'data-ui-icon=""', 'title="More"']) assert.ok(button.includes(attribute), `${label ?? ""} ${attribute} in ${button}`);
-  assert.ok(!button.includes("style="), label);
+/** No More menu (Jose, 2026-12-18): the thesis's own actions are icons on its last line, beside the rocket. */
+function assertActionIcons(html: string, labels: readonly string[], label?: string): void {
+  assert.doesNotMatch(html, /aria-label="More"/, label);
+  const names = [...html.matchAll(/aria-label="((?:On-chain: open this transaction in the explorer|Share: copy the link to this thesis|Report thesis[^"]*|Delete this thesis))"/g)].map((match) => match[1]);
+  assert.deepEqual(names, labels, label);
 }
 
 /** A footer call to action: the neutral shared Button once its dialog is mounted, a `.btn-line` link before. */
@@ -63,8 +63,8 @@ test("§3.1 a named commit is a thesis: avatar link, name with the check, 6m lin
   assert.match(html, ctaLink("Blast", "\\/presale\\/0x(ab)+"));
   const withDialog = at(<FeedOverlaysProvider value={{ openCommit: () => undefined }}><PostCard item={feedItem()} nowMs={FIXTURE_NOW} /></FeedOverlaysProvider>);
   assert.match(withDialog, ctaButton("Blast"));
-  // The More menu button (OA-28 M2b: base-ui's trigger, closed).
-  assertMoreButton(html);
+  // Its own actions: the on-chain proof link, share, report (a visitor's goes through sign-in).
+  assertActionIcons(html, ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"]);
 });
 
 test("§3.1: user text is plain text: a display name and a why with markup and a domain are never markup or links", () => {
@@ -167,7 +167,7 @@ test("unknown kinds render nothing; the permalink page shows the one card with a
   assert.match(page, /<header class="phead" data-page-head=""><div><h1>Thesis<\/h1>/);
   assert.equal(page.match(/<article /g)?.length, 1);
   const failed = at(<PostPage postId="fixture" loaded={null} />);
-  assert.match(failed, /<div class="empty card" role="alert"><p class="title">This thesis couldn’t load<\/p>/);
+  assert.match(failed, /<div class="empty card"[^>]* role="alert"><p class="title">This thesis couldn’t load<\/p>/);
 });
 
 test("T-021: the author's own item without words offers Add thesis (collapsed to the one button); nobody else sees it", () => {
@@ -180,18 +180,20 @@ test("T-021: the author's own item without words offers Add thesis (collapsed to
   assert.doesNotMatch(card(feedItem(), "mirachen"), /Add thesis/);
 });
 
-test("§3.7 and T-022: the More menu stays closed on the first paint, so neither destructive item is in the server's markup", () => {
-  for (const [viewer, label] of [["kaimoreno", "a reader"], ["mirachen", "the author"], [undefined, "a visitor"]] as const) {
-    const html = card(feedItem(), viewer);
-    // The dots button announces the menu; the menu itself only exists once it opens (it portals out of the card).
-    assertMoreButton(html, label);
-    assert.doesNotMatch(html, /Report thesis|Delete this thesis|role="menu"/, label);
+test("§3.7 and T-022: each viewer sees the thesis's own actions as icons: a reader reports, the author deletes, a visitor signs in to report", () => {
+  const expected = {
+    kaimoreno: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis"],
+    mirachen: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Delete this thesis"],
+    visitor: ["On-chain: open this transaction in the explorer", "Share: copy the link to this thesis", "Report thesis. Sign in first"],
+  } as const;
+  for (const viewer of ["kaimoreno", "mirachen", undefined] as const) {
+    assertActionIcons(card(feedItem(), viewer), expected[viewer ?? "visitor"], viewer ?? "a visitor");
   }
 });
 
-test("OA-24: who came through the thesis sits on its last line at every width, and nobody through it draws nothing", () => {
+test("OA-24: who came through the thesis, then its on-chain proof, sit on its last line at every width, and nobody through it draws nothing", () => {
   const html = card(feedItem());
-  assert.match(html, /<div class="tail"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><div class="footer">/s);
+  assert.match(html, /<div class="tail"><span class="evidence"><span class="thru" title="Through this thesis">.*<\/svg><b class="num">6<\/b> blasted too<span class="thruAmt"> · <span class="num">\$3\.2K<\/span><\/span><\/span><a class="proof" aria-label="On-chain: open this transaction in the explorer"[^>]*>On-chain<svg.*?<\/a><\/span><div class="footer">/s);
   assert.doesNotMatch(card(feedItem({ through: { people: 0, volume_usd: "0.00" } })), /class="thru"|blasted too/);
 });
 

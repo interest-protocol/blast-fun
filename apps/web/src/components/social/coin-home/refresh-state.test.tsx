@@ -32,8 +32,7 @@ test("an empty Following result retains its indexing-delay warning", () => {
   try {
     const html = renderToStaticMarkup(withQueryClient(client, <SocialViewerProvider signedIn callsign="nova"><FollowingList props={props} onDiscover={noop} /></SocialViewerProvider>));
     assert.match(html, /No activity in the last 24 hours/);
-    assert.match(html, /Activity is delayed/);
-    assert.match(html, /2 min behind/);
+    assert.match(html, /Live data is 2 min behind\.<\/strong> Prices, rankings and recent trades may be out of date\./);
   } finally { client.clear(); }
 });
 

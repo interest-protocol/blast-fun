@@ -19,6 +19,7 @@ function fixture(count: number, publicCount = count) {
   let detailReads = 0;
   let detailAccounts: readonly string[] = [];
   const walletAccounts: string[] = [];
+  const candidateReads: (readonly unknown[])[] = [];
   const query = async (sql: string, values: readonly unknown[] = []): Promise<QueryResultRow[]> => {
     if (sql.includes("FROM chain_read_v1.blast_pnl_period")) {
       boundaries++;
@@ -35,11 +36,14 @@ function fixture(count: number, publicCount = count) {
     }
     if (sql.includes("WHERE asset_id = ANY")) return [{ coin_type: "0x1::c::C", presale_id: "c", symbol: "C", decimals: 0, icon_url: null }];
     if (sql.includes("FROM chain_read_v1.watermark")) return [{ market_checkpoint: "1", market_timestamp_ms: "1000", presale_checkpoint: "1", presale_timestamp_ms: "1000", observed_ms: "1000" }];
-    if (sql.includes("FROM social_accounts a JOIN social_account_identities i")) return ids.slice(0, publicCount).map((id) => ({ account_id: id }));
+    if (sql.includes("trader_candidates")) {
+      candidateReads.push(values);
+      return ids.slice(0, Math.min(publicCount, values[3] as number)).map((id) => ({ account_id: id }));
+    }
     if (sql.includes("AS coins_total")) return ids.map((id) => ({ sale: "", who: `a:${id}`, account_id: id, wallet: id, events_total: "1", latest_ms: "1000", latest_kind: "trade_buy", coins_total: 1 }));
     if (sql.includes("FROM social_account_identities")) return ids.map((id) => ({ account_id: id, callsign: callsign(id), display_name: null, avatar_url: null, x_handle: null, verified: false }));
     if (sql.includes("FROM social_follows")) return [];
-    if (sql.includes("a.portfolio_public")) return ids.slice(0, publicCount).map((id) => ({ account_id: id }));
+    if (sql.includes("a.portfolio_public")) return ids.slice(0, publicCount).filter((id) => (values[0] as string[]).includes(id)).map((id) => ({ account_id: id }));
     if (sql.includes("WHERE w.who = ANY")) {
       detailReads++;
       const whos = values.find((value): value is string[] => Array.isArray(value) && value.some((who) => ids.includes(String(who).slice(2)))) ?? [];
@@ -73,7 +77,7 @@ function fixture(count: number, publicCount = count) {
     walletAccounts.push(id);
     return [{ address: id, kind: "embedded" as const, linked_at_ms: 0 }];
   } };
-  return { ids, db, wallets, setPublic: (count: number) => { publicCount = count; }, metrics: () => ({ peak, boundaries, custody, ledgerReads, holdingsReads, detailReads, detailAccounts, walletAccounts }) };
+  return { ids, db, wallets, candidateReads, setPublic: (count: number) => { publicCount = count; }, metrics: () => ({ peak, boundaries, custody, ledgerReads, holdingsReads, detailReads, detailAccounts, walletAccounts }) };
 }
 
 test("100 public candidates holding a coin keep the same top ten while bounding portfolio reads and fetching only their details", async () => {
@@ -140,19 +144,34 @@ test("concurrent Home requests share accounting, but opt-out is checked again be
 });
 
 
-test("global ranking includes inactive accounts beyond 100; every page/search retains global ranks", async () => {
+test("candidates are the window's most recently active named accounts, 100 by default, so pricing stays bounded as every account turns public (0211)", async () => {
+  const f = fixture(150);
+  const context = { nowMs: 1000, hiddenKinds: [], terms: null, portfolios: { db: f.db, wallets: f.wallets } };
+  const page = await readHomeTraders(f.db, "24h", context, { search: "", page: 1, limit: 10 });
+  assert.equal(page.global_total, 100, "only the capped candidates are ranked");
+  const [values] = f.candidateReads;
+  // The watermark fixture's clock is 1000 ms: the window ends there and starts a day before it.
+  assert.deepEqual(values, [1000 - 86_400_000, 1000, ["trade_buy", "trade_sell", "presale_commit", "presale_claim"], 100]);
+  assert.equal(f.metrics().walletAccounts.length, 100, "wallets, holdings and ledgers are read for the capped candidates only");
+  assert.equal(f.metrics().ledgerReads, 25, "one ledger statement per four candidates");
+  await readHomeTraders(f.db, "1h", { ...context, candidates: 30 });
+  assert.deepEqual(f.candidateReads[1], [1000 - 3_600_000, 1000, ["trade_buy", "trade_sell", "presale_commit", "presale_claim"], 30],
+    "`BLAST_HOME_TRADER_CANDIDATES` sets the cap, and the window bounds the activity");
+});
+
+test("ranking among candidates beyond the default cap; every page/search retains ranks", async () => {
   const f = fixture(125);
   const values = new Map(f.ids.map((id, index) => [id, { public: true, pnl_usd: `${index}.00`, value_usd: "0.00", holdings: [] }]));
   const base = f.db.read.bind(f.db);
   const db: ReadableDatabase = { async read(sql, args) {
     if (sql.includes("AS coins_total")) return { rows: [], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
-    if (sql.includes("FROM social_wallet_owners")) return { rows: (args?.[1] === "wallet" ? [{ account_id: f.ids[111] }] : []) as never, rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+    if (sql.includes("FROM social_wallet_owners WHERE")) return { rows: (args?.[1] === "wallet" ? [{ account_id: f.ids[111] }] : []) as never, rowCount: 1, command: "SELECT", oid: 0, fields: [] };
     return base(sql, args);
   } };
-  const context = { nowMs: 1000, hiddenKinds: [], terms: null, portfolios: { db, wallets: f.wallets, cache: { read: async () => values, clear() {} } } };
+  const context = { nowMs: 1000, hiddenKinds: [], terms: null, candidates: 125, portfolios: { db, wallets: f.wallets, cache: { read: async () => values, clear() {} } } };
   const top = await readHomeTraders(db, "1h", context);
   assert.deepEqual([top.global_total, top.total, top.traders[0]?.actor.type === "account" && top.traders[0].actor.callsign, top.traders[0]?.rank], [124, 124, "trader124", 1], "trader000 ($0, no coin held) is left out");
-  assert.equal(top.traders[0]?.events_total, 0, "recent activity is not required");
+  assert.equal(top.traders[0]?.events_total, 0, "a candidate's details come from the page's own activity read");
   const second = await readHomeTraders(db, "24h", context, { search: "", page: 2, limit: 20 });
   assert.deepEqual(second.traders.map((row) => row.rank), Array.from({ length: 20 }, (_, i) => i + 21));
   const named = await readHomeTraders(db, "24h", context, { search: "@TRADER110", page: 1, limit: 5 });

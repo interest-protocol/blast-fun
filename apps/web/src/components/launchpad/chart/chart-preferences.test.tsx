@@ -94,6 +94,21 @@ test("a saved interval can adapt to this coin but a link or a new manual choice 
   assert.equal(linked.hooks.controls.chosen, true);
 });
 
+test("an interval picked on its button leaves Live at that interval; a range tile from Live restores the range's own", async (t) => {
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.setItem("blast.coin-chart.controls", "range=all&interval.all=4h");
+  t.after(() => dom.window.localStorage.removeItem("blast.coin-chart.controls"));
+  const live = harness(t);
+  await live.render({ range: "live", interval: "1s" });
+  await act(async () => { live.hooks.controls.commit({ range: "all", interval: "5m" }, true, undefined, true); });
+  assert.deepEqual(live.hooks.controls.controls, { range: "all", interval: "5m" }, "the picked interval, not All's saved 4h");
+
+  const tile = harness(t);
+  await tile.render({ range: "live", interval: "1s" });
+  await act(async () => { tile.hooks.controls.commit({ range: "all", interval: "15m" }); });
+  assert.deepEqual(tile.hooks.controls.controls, { range: "all", interval: "4h" }, "a range pick still restores All's saved interval");
+});
+
 test("Launch restores the visible overview after zooming without saving it for other coins", async (t) => {
   dom.window.history.replaceState(null, "", "/coin/x");
   dom.window.localStorage.removeItem("blast.coin-chart.controls");

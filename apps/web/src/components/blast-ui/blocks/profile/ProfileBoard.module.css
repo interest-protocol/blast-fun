@@ -153,6 +153,7 @@
 /* ---------- the sections ---------- */
 .tabs { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0; }
 .tabs > * { min-width: 0; }
+.sectionTitle { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; color: var(--ink); }
 
 /* A position: mark, what it is, what it is worth, and Sell. */
 .row { display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; padding: 0 0.75rem; border-radius: var(--rd-l); }
@@ -168,6 +169,16 @@
 .explain { min-width: 2.75rem; min-height: 2.75rem; display: flex; align-items: flex-start; justify-content: flex-end; padding-block-start: .125rem; text-align: right; cursor: help; color: inherit; text-decoration: underline dotted; text-underline-offset: 0.1875rem; }
 .none { color: var(--muted); font-weight: 500; }
 .rowAct { flex: 0 0 4rem; display: flex; justify-content: flex-end; align-items: center; }
+/*
+ * A row with a coin address puts the short address on a quiet third line under the name, in the
+ * name's own column, so it starts at the ticker. The mark, the figures and Sell centre on the whole
+ * stack, all three lines, not on the first two. Its 44px touch area grows out of flow (`CopyName`),
+ * so the row grows by that one text line.
+ */
+.row[data-typed] { padding-block: 0.5rem; }
+.rowStack { flex: 1 1 min(4rem, 32%); min-width: 0; display: flex; flex-direction: column; }
+.rowStack > .rowMain { flex: none; min-height: 2.5rem; }
+.rowType { display: flex; min-width: 0; white-space: nowrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
 .listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
@@ -200,7 +211,8 @@
 .rowOpen::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-l); }
 .rowOpen:focus-visible { outline: none; }
 .rowOpen:focus-visible::after { outline: 0.125rem solid var(--focus-color); outline-offset: -0.125rem; }
-.row[data-opens] .rowAct { position: relative; z-index: 1; }
+/* Sell and the address copy press on their own; the rest of the address line still opens the row. */
+.row[data-opens] :is(.rowAct, .rowType > button) { position: relative; z-index: 1; }
 .row[data-opens]:active { background: var(--track); }
 
 /* Column labels: the rows' own geometry, so the right edge of the label is the right edge of the figures. */

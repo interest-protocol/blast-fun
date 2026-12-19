@@ -1,0 +1,183 @@
+import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { CoinRiskFact, CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
+import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+
+/** Exclusive upper bounds in basis points, from the Coin checks board. */
+const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", readonly [number, number]>> = {
+  top10: [2_500, 4_000],
+  // One holder is the smallest possible group, so it takes the possibly-linked row's bands:
+  // low under 5%, medium under 15%, high at or above.
+  largest: [Number(LINKED_BANDS[0]), Number(LINKED_BANDS[1])],
+  dev: [500, 1_200],
+  // The board's own bands for snipers (note n1): low under 3%, medium under 8%, high at or above.
+  // Tighter than the creator's because a sniper has already shown what it does with the coin.
+  snipers: [300, 800],
+};
+
+/**
+ * The checks the board names, in its order, less the ones no read answers.
+ *
+ * Only measured risk checks contribute to the verdict. The New to Blast
+ * buyer share is descriptive and has its own coverage and UTC boundary.
+ * Mint authority stays with supply in Tokenomics.
+ */
+const CHECK_KEYS = ["top10", "largest", "dev", "snipers", "liq"] as const;
+type CheckKey = (typeof CHECK_KEYS)[number];
+
+/**
+ * Home's stats plus what only the coin page draws: the largest single holder's share, a check of its own, and the Top
+ * 25 share, which sits under Top 10 and never moves the verdict: the board has no band for it.
+ */
+export type CheckStats = CoinStats & Readonly<{ largest?: CoinStat; top25?: CoinStat }>;
+
+/** Each check's label: Home's word, and the one the coin page adds. */
+export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };
+
+/** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
+export const LARGEST_SERVICES_WORD = "Largest excl. service wallets";
+export const LARGEST_SERVICES_NOTE = "Largest holder’s share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
+
+/** A check's label in a row with room: Top 10 and Largest state what they leave out. */
+export function checkLabel(key: CheckKey, stat: CoinStat): string {
+  if (key !== "largest") return statLabel(key, stat);
+  return stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD.largest;
+}
+
+/** What a check's label opens when it leaves service wallets out; nothing otherwise. */
+export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+  if (!stat.excludesServices) return undefined;
+  return key === "largest" ? LARGEST_SERVICES_NOTE : TOP10_SERVICES_NOTE;
+}
+
+function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
+  if (stat.none) return undefined;
+  if (key === "dev" && stat.sold) return "risk";
+  const band = key === "liq" ? undefined : CHECK_BANDS[key];
+  if (!band) return undefined;
+  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
+}
+
+export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
+
+export type CoinChecks = Readonly<{
+  rows: readonly CheckRow[];
+  /** The worst state among the checks with a figure; absent when none has one. */
+  worst?: RiskState;
+}>;
+
+/**
+ * The checks and one level for all of them. The level is the worst state among the checks that
+ * have a figure: with nothing measured there is no level at all, because "Low" over a coin nobody
+ * has looked at is a lie told confidently.
+ */
+export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | null {
+  const rows = CHECK_KEYS.flatMap((key) => {
+    const stat = stats[key];
+    return stat ? [{ key, stat, state: bandOf(key, stat) }] : [];
+  });
+  if (rows.length === 0) return null;
+  // Bundle is read outside the stats and counts once it has a band.
+  const states = [...rows.map((row) => row.state), bundle];
+  const worst = (["risk", "watch", "ok"] as const).find((state) => states.includes(state));
+  return { rows, worst };
+}
+
+/** Bundle's band, or where its read stands (`linkedCheckState`). */
+export type LinkedVerdictInput = RiskState | "loading" | "failed" | "none" | undefined;
+
+/**
+ * The level a screen may show, or null. An unread check could still be the risk, so no level over
+ * it: while the linked read is in flight there is none, and a failed read shows one only when
+ * another check is already High. The Checks card, the chip beside Buy and the share card all ask
+ * this, so they never disagree.
+ */
+export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
+  const worst = checks?.worst;
+  if (!worst || linked === "loading" || (linked === "failed" && worst !== "risk")) return null;
+  return worst;
+}
+
+/**
+ * The level beside Buy. While the linked-wallets read has not answered, the bar says only High,
+ * the one level an unread check cannot overturn, and otherwise waits, rather than show Low and turn
+ * High a moment later.
+ */
+export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
+  const waiting = linked === undefined || linked === "loading";
+  const level = shownVerdict(checks, waiting ? undefined : linked);
+  return waiting && level !== "risk" ? null : level;
+}
+
+/** The checks with Bundle counted once it has a band, and the level a screen may show. */
+export function judgedChecks(stats: CheckStats, linked: LinkedVerdictInput) {
+  const checks = coinChecks(stats, linked === "ok" || linked === "watch" || linked === "risk" ? linked : undefined);
+  return { checks, level: shownVerdict(checks, linked) };
+}
+
+/** A check's value as the card writes it: "Sold" for a dev who sold, nothing for an unmeasured one. */
+function checkValue(stat: CoinStat): string | null {
+  if (stat.sold) return "Sold";
+  return stat.none ? null : stat.text;
+}
+
+/** The checks that have a band, as short facts in the card's order; Liq has none, so it is not one. */
+export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
+  return (checks?.rows ?? []).flatMap(({ key, stat, state }) => {
+    const value = checkValue(stat);
+    const note = checkNote(key, stat);
+    return state && value ? [{ label: CHECK_WORD[key], value, state, ...(note && { note }) }] : [];
+  });
+}
+
+/**
+ * The risk card's facts, from the figures the page already shows: the level and its checks, then
+ * holders, market cap, liquidity and burned supply. A figure the page does not have is left off, and
+ * there is no card until the page itself has a level to show.
+ */
+export function coinRiskModel(input: Readonly<{
+  share: CoinShareModel;
+  checks: CoinChecks | null;
+  level: RiskState | null;
+  bundle: CoinRiskFact | null;
+  holders: number | null;
+  liquidity: string | null;
+  burned: string | null;
+}>): CoinRiskModel | null {
+  const { share, checks, level } = input;
+  if (!checks || !level) return null;
+  const top10 = checks.rows.find((row) => row.key === "top10");
+  const facts = [
+    input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
+    share.cap ? { label: "Market cap", value: share.cap } : null,
+    input.liquidity ? { label: "Liquidity", value: input.liquidity } : null,
+    input.burned ? { label: "Burned", value: input.burned } : null,
+  ].filter((fact) => fact !== null);
+  return {
+    coinType: share.coinType,
+    iconUrl: share.iconUrl,
+    symbol: share.symbol,
+    name: share.name,
+    quote: share.quote,
+    url: share.url,
+    curveIncluded: share.stage === "bonding" || share.stage === "graduating",
+    state: level,
+    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
+    checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10), ...(input.bundle ? [input.bundle] : [])],
+    facts,
+  };
+}
+
+/**
+ * What the dock's verdict column shows. While the coin's figures or the linked-wallets read are on
+ * their way it is "pending" (a skeleton holding the room); it collapses to null only when both have
+ * settled with nothing to say, so Buy and Sell move at most once, and on most coins never.
+ */
+export function dockVerdictState(
+  level: RiskState | null,
+  figures: "loading" | "missing" | "ready",
+  linked: LinkedVerdictInput,
+): RiskState | "pending" | null {
+  if (level) return level;
+  return figures === "loading" || linked === undefined || linked === "loading" ? "pending" : null;
+}

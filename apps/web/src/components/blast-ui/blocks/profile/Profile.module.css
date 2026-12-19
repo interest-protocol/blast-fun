@@ -42,10 +42,6 @@
 .pnlReplayStage { position: fixed; top: 0; left: -200vw; width: 22.5rem; pointer-events: none; }
 
 /* ---------- private ---------- */
-[data-profile-board] section.privateNote { margin-top: 0.75rem; padding: 2rem 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); }
-.privateNote .ico { width: 3.5rem; height: 3.5rem; border-radius: 62.4375rem; background: var(--chip); display: grid; place-items: center; color: var(--ink-2); }
-.privateNote .ico svg { width: 1.375rem; height: 1.375rem; }
-.privateNote b { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
 
 /* ---------- holdings (Coins, Vestings, Presales) ---------- */
 .pfList { padding: 0 0.5rem; }
@@ -163,6 +159,11 @@ a.prow:active { background: var(--hair); }
 .chev { transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 
 .skeleton { background: var(--track); border-radius: var(--rd-l); animation: profile-pulse 1.4s var(--ease-std) infinite; }
+/* The small Claim's box: its 2rem height (44px on touch) and the width of "Claim" in it. */
+/* Compound selectors: they outrank the shared skeleton box's radius whichever sheet loads first. */
+.posTop > .markSkeleton { flex: none; width: 2rem; height: 2rem; border-radius: var(--rd-l); }
+.posRow > .claimSkeleton { flex: none; width: 3.5rem; height: 2rem; border-radius: var(--rd-m); }
+@media (pointer: coarse) { .posRow > .claimSkeleton { height: 44px; } }
 @keyframes profile-pulse { 50% { opacity: .55; } }
 
 /* ---------- edit sheet (OA-14; OA-44: the gate's `openEditProfile`, blast-trading-home-oa43.html) ---------- */

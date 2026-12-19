@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function checkModalFocus(page, id) {
-  if (id === 'blocks-home-phone-phoneprofilemenu--story-phone-profile-menu') {
+  if (id === 'phone-profile-menu') {
     const menu = page.getByRole('menu', { name: 'Profile menu' });
     await menu.waitFor();
     const trigger = page.locator('[data-header-profile]');
@@ -31,7 +31,7 @@ export async function checkModalFocus(page, id) {
     assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'auto');
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
   }
-  if (id === 'components-sheet--story-sheet-stack') {
+  if (id === 'sheet-stack') {
     await page.getByLabel('Filter activity').click();
     await page.getByLabel('Filter by price').click();
     const dialogs = page.locator('[data-sheet-scrim]');
@@ -46,7 +46,7 @@ export async function checkModalFocus(page, id) {
     await dialogs.waitFor({ state: 'detached' });
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
   }
-  if (id !== 'blocks-home-desktop-desktopheader--story-desktop-home-frame') return;
+  if (id !== 'desktop-home-frame') return;
   const trigger = page.locator('[data-header-balance="ready"]');
   await trigger.click();
   await page.locator('#pf-sheet').waitFor();

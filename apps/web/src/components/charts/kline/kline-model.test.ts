@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { compressedCloses, barReader, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -220,8 +220,8 @@ test("a held bar is faint only when nothing traded in it", () => {
 });
 
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
-  assert.deepEqual(barFit(612, 2), { space: 44, offset: 262 }, "two weekly candles");
-  assert.deepEqual(barFit(612, 1), { space: 44, offset: 284 });
+  assert.deepEqual(barFit(612, 2), { space: 64, offset: 242 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 64, offset: 274 });
   assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
   assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
 });
@@ -244,7 +244,7 @@ test("a four-hour overview retains the first trade when all bars fit on a split 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
   assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
   assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
-  assert.deepEqual(barFit(280, 2), { space: 44, offset: 96 });
+  assert.deepEqual(barFit(280, 2), { space: 64, offset: 76 });
 });
 
 
@@ -293,17 +293,3 @@ test("graduation keeps the time axis legible on a phone", () => {
   assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });
 
-test("an early spike exposes recent closes without stretching dust, short series or inactive buckets", () => {
-  const bars = Array.from({ length: 24 }, (_, i) => ({
-    timestamp: T0 + i * MINUTE, open: 100 - i, close: 100 - i, high: 100 - i, low: 100 - i, volume: 1,
-  }));
-  assert.equal(compressedCloses(bars), null);
-  bars[0]!.high = 1600;
-  const recent = compressedCloses(bars)!;
-  assert.deepEqual(recent.points.map(point => point[1]), bars.slice(-12).map(bar => bar.close));
-  assert.equal(recent.change, (77 - 88) / 88);
-  assert.equal(compressedCloses(bars.slice(0, 23)), null);
-  assert.equal(compressedCloses(bars.map(bar => ({ ...bar, close: 100 + bar.close / 100 }))), null);
-  bars[23]!.volume = 0;
-  assert.equal(compressedCloses(bars), null);
-});

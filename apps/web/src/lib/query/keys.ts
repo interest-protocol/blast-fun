@@ -74,6 +74,11 @@ export const queryKeys = {
     read: (callsign: string, path: string) => [ROOT, "public", "profiles", callsign, "read", path] as const,
   },
 
+  /** Wallet pages (`/wallet/{address}`): the page's read and its sales, by address. */
+  wallets: {
+    read: (address: string, path: "page" | "sales") => [ROOT, "public", "wallets", address, path] as const,
+  },
+
   /** `GET /api/social/search?q=`: by the normalised term. */
   search: (term: string) => [ROOT, "public", "search", term] as const,
 
@@ -205,6 +210,17 @@ export const queryKeys = {
     pnl: (wallet?: string) => wallet === undefined
       ? [ROOT, "me", "portfolio", "pnl"] as const
       : [ROOT, "me", "portfolio", "pnl", wallet] as const,
+    /**
+     * `GET /api/social/me/home/trades?coin=`: the account's own trades of one coin before this visit, for the chart's
+     * marks. Not under `portfolio()`: the tape draws the trades made while the page is open, so a trade or a refresh
+     * need not read these again.
+     */
+    ownChartTrades: (scope: string, coinType: string) => [ROOT, "me", "chart-trades", scope, coinType] as const,
+    /**
+     * `GET /api/social/me/portfolio/position?coin=`: the coin page's position, under the portfolio prefix a completed trade
+     * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
+     */
+    portfolioPosition: (wallet: string, coinType: string) => [ROOT, "me", "portfolio", "position", wallet, coinType] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
     creatorEarnings: () => [ROOT, "me", "creator-earnings"] as const,
     /** `GET /api/social/me/creator-commitment` (LP-16): the account's creator commitment; it never changes. */

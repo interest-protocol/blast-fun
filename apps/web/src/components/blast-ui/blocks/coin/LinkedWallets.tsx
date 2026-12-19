@@ -1,0 +1,101 @@
+"use client";
+
+import { useState, type ReactNode, type Ref, type RefObject } from "react";
+import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { LinkedHolders } from "./LinkedHolders.tsx";
+import { linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import styles from "./LinkedHolders.module.css";
+
+/**
+ * Where a coin page shows its possibly linked wallets: a Checks row that opens the map, the map
+ * behind any trigger (a dialog on desktop, a sheet on phones), and the Holders tab's List/Map
+ * switch. Each takes the screen's links read (`LinksRead`); none fetches.
+ */
+
+function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
+  if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
+  if (read.uncovered) return <EmptyState title="Possibly linked wallets aren’t available for this coin yet" />;
+  if (read.failed) {
+    return <EmptyState role="alert" title="Possibly linked wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
+  }
+  return <SkeletonRegion label="Loading linked wallets"><SkeletonText>Possibly linked wallets hold 0.0% of supply</SkeletonText></SkeletonRegion>;
+}
+
+/** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitSheetTrigger`) or by the screen through `open`. */
+export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenChange, finalFocus }: Readonly<{
+  read: LinksRead; units: LinkedUnits; trigger?: ReactNode;
+  /** Optional control, so a screen can read only while it is open. */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
+  /** Where focus goes on close when there is no `trigger` to return to. */
+  finalFocus?: RefObject<HTMLElement | null>;
+}>) {
+  const phone = usePhoneLayout();
+  const [own, setOwn] = useState(false);
+  const body = <LinksBody read={read} units={units} />;
+  return <KitSheet open={held ?? own} onOpenChange={onOpenChange ?? setOwn}>
+    {trigger}
+    {phone
+      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
+      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
+  </KitSheet>;
+}
+
+/** The Checks row's value: the figure in its band colour, what it is, and a chevron to the map. */
+function CheckValue({ links }: Readonly<{ links: CoinLinks }>) {
+  return <>
+    <span className={styles.checkFigure}>{linkedFigure(links)}</span>
+    {/* What it is and the chevron move under the figure together when the tile is narrow. */}
+    <span className={styles.checkMore}>
+      <span className={styles.checkDetail}>{linkedDetail(links)}</span>
+      <ChevronIcon className={styles.checkChevron} aria-hidden="true" />
+    </span>
+  </>;
+}
+
+/**
+ * The Checks card's Bundle row: whether a group of possibly linked wallets was found and its share, a
+ * press away from the map, which says what the evidence is. `rowRef` lets the screen read
+ * once it is in view; `open` lets it look wallet names up only once the map is open.
+ */
+export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Readonly<{
+  read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>; open?: boolean; onOpenChange?: (open: boolean) => void;
+}>) {
+  const links = read.links;
+  return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
+    <dt>Bundle</dt>
+    <dd>{links
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      : read.uncovered
+        ? <span className={styles.checkDetail}>Not available for this coin yet</span>
+      : read.failed
+        ? <BoardAction surface="plain" className={styles.trigger} onClick={read.retry}>Retry</BoardAction>
+        : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
+  </div>;
+}
+
+export type HoldersView = "list" | "map";
+const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }] as const;
+
+/**
+ * The Holders tab with a List/Map switch. The list stays mounted under the map, so its open rows
+ * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
+ * headline never scrolls away inside the card; the list's scroll position starts over after a look.
+ */
+export function HoldersMapSwitch({ view, onView, read, units, children }: Readonly<{
+  view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
+}>) {
+  return <>
+    <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map=""><LinksBody read={read} units={units} /></div> : null}
+    <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
+  </>;
+}

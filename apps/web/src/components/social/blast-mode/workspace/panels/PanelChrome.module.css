@@ -162,14 +162,13 @@ button.selector { cursor:pointer; }
 .header[data-stable="true"] .compactIdentity { display:grid; grid-template-columns:2.125rem minmax(0,1fr) auto; gap:0.625rem; height:auto; }
 .header[data-stable="true"] .identityMeta { height:auto; min-height:1.5rem; gap:0.5rem; flex-wrap:wrap; }
 .header[data-stable="true"] .contract { display:inline-flex; align-items:center; gap:0.125rem; color:var(--muted); font-variant-numeric:tabular-nums; }
-.header[data-stable="true"] .contract .copy { display:inline-flex; justify-content:center; align-items:center; width:1.5rem; height:1.5rem; min-height:1.5rem; padding:0.25rem; border-radius:var(--r-inner); color:var(--muted); }
 .socials { display:flex; align-items:center; gap:0.125rem; }
 .socials a { display:inline-flex; align-items:center; justify-content:center; width:1.75rem; height:1.75rem; color:var(--muted); border-radius:var(--r-inner); }
 .socials svg { width:0.875rem; height:0.875rem; }
-.copy:focus-visible,.socials a:focus-visible { outline:0.125rem solid var(--workspace-focus); outline-offset:0.125rem; }
-@media (hover:hover) and (pointer:fine) { .contract .copy:hover,.socials a:hover { background:var(--workspace-inset); color:var(--ink); } }
+.socials a:focus-visible { outline:0.125rem solid var(--workspace-focus); outline-offset:0.125rem; }
+@media (hover:hover) and (pointer:fine) { .socials a:hover { background:var(--workspace-inset); color:var(--ink); } }
 @media (pointer:coarse) {
-  .header[data-stable="true"] .contract .copy,.socials a { min-width:44px; min-height:44px; }
+  .socials a { min-width:44px; min-height:44px; }
   .header[data-stable="true"] .identityMeta { gap:4px 8px; }
 }
 

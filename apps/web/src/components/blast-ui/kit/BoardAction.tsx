@@ -33,6 +33,8 @@ const surfaces = {
   firstBuy: styles.firstBuyButton,
   /** A profile position row: the name presses, and its hit area covers the row. */
   positionRow: styles.positionRow,
+  /** No look of its own: the block's layout class gives it one (a list row, a back link, a figure that opens a sheet). */
+  plain: styles.plain,
 } as const;
 
 export function BoardAction({ surface, className, ...props }: Omit<ComponentPropsWithRef<"button">, "style"> & {

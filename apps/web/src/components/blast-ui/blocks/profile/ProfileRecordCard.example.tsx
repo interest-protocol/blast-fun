@@ -8,9 +8,11 @@ import type { KitExample } from "../../kit/catalog/example.ts";
 const examples: KitExample[] = [
   { id: "profile-pnl-ranges", title: "Wallet periods and claim", frame: "both", height: 620, render: () => <ExampleRecord /> },
   { id: "profile-pnl-unpriced-coin", title: "A coin without a dollar value", frame: "both", height: 620, render: () => <ExampleRecord unpriced /> },
+  { id: "profile-pnl-skips-card", title: "A total that skips a coin keeps its PnL card", frame: "both", height: 620, render: () => <ExampleRecord unpriced lifetime /> },
   { id: "profile-pnl-without-period", title: "Lifetime result only", frame: "both", height: 620, render: () => <ExampleRecord missingPeriod /> },
   { id: "profile-pnl-owner-loading", title: "Your record while it loads", frame: "both", height: 620, render: () => <ExampleRecord loading /> },
   { id: "profile-pnl-public", title: "Public record", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} pnl={{ status: "ready", value: pnl }} /> },
+  { id: "profile-pnl-wallet", title: "One wallet’s record, on its page", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} wallet pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-hidden", title: "Hidden amounts", frame: "both", render: () => <ProfileRecordCard {...visitor} hidden pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-pending", title: "Reading the record", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "loading" }} /> },
   { id: "profile-claim-only", title: "Known claim without trading results", frame: "both", render: () => <ProfileRecordCard {...visitor} own claimable="32.00" pnl={{ status: "none" }} /> },

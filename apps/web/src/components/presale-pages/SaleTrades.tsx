@@ -20,7 +20,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeInspector, useTradeVisibility, type TradeRowState } from "#web/components/launchpad/activity/CompactTradeList.tsx";
+import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeVisibility, type TradeRowState } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import { WalletAddress } from "#web/components/launchpad/activity/WalletAddress.tsx";
 import { createRecentTradeTape } from "#web/components/launchpad/activity/trade-tape.ts";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor } from "#web/components/launchpad/activity/small-trades.ts";
@@ -349,7 +349,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const switching = isPlaceholderData || isPending;
   const failure = { retry, error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
-  if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES}>New trades will appear here.</EmptyState>;
+  if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES} />;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
     failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>
@@ -372,20 +372,19 @@ const SaleTradeRow = memo(function SaleTradeRow({ row: { actor, event }, sale, e
   sale: SocialPresaleDetail["presale"];
   explorer: SocialExplorer;
 }>) {
-  const onInspect = useTradeInspector();
   const quote = event.quote;
   const payment = quote?.quote_symbol && quote.quote_decimals !== null
-    ? <ActivityAmount amount={BigInt(quote.atoms)} decimals={quote.quote_decimals} symbol={quote.quote_symbol} coinType={quote.quote_type} compact iconOnly onInspect={onInspect} />
+    ? <ActivityAmount amount={BigInt(quote.atoms)} decimals={quote.quote_decimals} symbol={quote.quote_symbol} coinType={quote.quote_type} compact iconOnly />
     : quote?.usd != null ? usd(n(quote.usd), 2) : null;
 
   return <CompactTradeRow
     {...state}
     side={event.kind === "trade_buy" ? "buy" : "sell"}
-    trader={actor.type === "address" ? <WalletAddress address={actor.address} label="trader address" onInspect={onInspect}>{actor.short}</WalletAddress> : actorName(actor)}
+    trader={actor.type === "address" ? <WalletAddress address={actor.address} label="trader address">{actor.short}</WalletAddress> : actorName(actor)}
     profile={actor.type === "account" ? { callsign: actor.callsign, avatarUrl: actor.avatar_url } : null}
     wallet={actor.type === "address" ? actor.address : null}
     timestampMs={event.occurred_at_ms}
-    tokens={<ActivityAmount amount={event.tokens == null ? undefined : BigInt(event.tokens)} decimals={sale.sale_decimals ?? null} symbol={sale.symbol} coinType={sale.sale_token} iconUrl={sale.icon_url} compact iconOnly onInspect={onInspect} />}
+    tokens={<ActivityAmount amount={event.tokens == null ? undefined : BigInt(event.tokens)} decimals={sale.sale_decimals ?? null} symbol={sale.symbol} coinType={sale.sale_token} iconUrl={sale.icon_url} compact iconOnly />}
     quote={payment}
     digest={event.digest}
     explorer={explorer}

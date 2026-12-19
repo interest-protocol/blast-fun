@@ -49,7 +49,7 @@ test("reader requests the shared authenticated full portfolio, matches canonical
     fetches++;
     const url = new URL(String(path), "https://blast.fun");
     assert.equal(url.pathname, "/api/social/me/portfolio");
-    assert.deepEqual([...url.searchParams], [["basis_reason", "1"]]);
+    assert.deepEqual([...url.searchParams], [["basis_reason", "1"], ["basis_exact", "1"]]);
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer owner-token");
     return failed ? new Response("unavailable", { status: 503 }) : Response.json({ balances: null, positions: [], commitments: null, coins: [{ ...coin, coin_type: "0x4::other::TEST", pnl_usd: "99999999.00" }, coin], vesting: null, totals: null, trend: null, prices_as_of_ms: null, unavailable: [], wallet_sync: { status: sync, checkpoint: null, as_of_ms: null } });
   });
@@ -77,7 +77,7 @@ test("PnL clears on account changes, protects hidden amounts and supports pendin
   try {
     await render(); await shows(/\+\$260/);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
-    assert.doesNotMatch(document.body.textContent!, /260|26%/); assert.equal(document.querySelector('[aria-label*="Inspect full current unrealized"]'), null);
+    assert.doesNotMatch(document.body.textContent!, /260|26%/); assert.equal(document.querySelector('[aria-label*="Copy full current unrealized"]'), null);
     await act(async () => { document.querySelector('[data-blast-ui]')!.setAttribute("data-amounts", "shown"); notifyShellPrefs(); });
     state = "pending"; await render("B"); assert.ok(loading()); assert.doesNotMatch(document.body.textContent!, /260/);
     state = "error"; await render("C"); await waitFor(() => document.querySelector('[aria-label="Retry current PnL"]'), "PnL offers a retry");

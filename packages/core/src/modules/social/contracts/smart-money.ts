@@ -33,8 +33,15 @@ export type SmartMoneyFill = {
   returnPct: string | null;
   smart: boolean;
 };
+/**
+ * Which wallets count as Smart Money. Absent means the original rule: net realized profit above
+ * zero across Blast. `cutoff` keeps only the top that many wallets on `basis`, and only those in profit.
+ */
+export type SmartMoneyRule = { basis: "realized" | "net"; cutoff: number | null };
+
 export type SmartMoneyPage = {
   levels?: TraderLevels;
+  smartRule?: SmartMoneyRule;
   asOfMs: number;
   /** Absolute upper bound on browser reuse, from the original public wallet read. */
   reuseUntilMs?: number;
@@ -61,6 +68,7 @@ export type TraderGroup = {
 
 export type TraderLevels = {
   coin: string;
+  rule?: SmartMoneyRule;
   profitable: number;
   smart: TraderGroup;
   top: TraderGroup;

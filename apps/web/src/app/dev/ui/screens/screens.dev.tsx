@@ -1,0 +1,101 @@
+import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
+
+import * as Chart from "./Chart.dev.tsx";
+import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
+import { FoundationsHome } from "./Foundations.dev.tsx";
+import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
+import * as Launch from "./Launch.dev.tsx";
+import * as Markets from "./Markets.dev.tsx";
+import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
+import * as Presale from "./Presale.dev.tsx";
+import styles from "./screens.module.css";
+
+/**
+ * Feature screens built from app components outside `blast-ui`, for states the live site
+ * rarely shows. They render at `/dev/ui/frame/<id>` like the Blast UI catalog, are listed on
+ * `/dev/ui`, and `scripts/check-catalog-render.mjs` mounts each one in Chromium.
+ */
+function screen(component: string, file: string, examples: readonly KitExample[]): CatalogExample[] {
+  return examples.map((example) => ({ ...example, source: { component, path: `src/app/dev/ui/screens/${file}`, layer: "screen" } }));
+}
+
+export const screenExamples: readonly CatalogExample[] = [
+  ...screen("Foundations", "Foundations.dev.tsx", [
+    { id: "foundations-home", title: "Home theme and type", frame: "desktop", height: 900, render: () => <FoundationsHome /> },
+  ]),
+  ...screen("Markets", "Markets.dev.tsx", [
+    { id: "markets-home", title: "Home lanes", frame: "desktop", height: 900, render: () => <Markets.MarketsHome /> },
+    { id: "markets-home-snapshot", title: "Home snapshot, 14 Dec 2026", frame: "desktop", height: 900, render: () => <Markets.MarketsHomeSnapshot /> },
+    { id: "markets-graduated-rows", title: "Graduated rows with links", frame: "desktop", render: () => <Markets.MarketsGraduatedRows /> },
+    { id: "markets-untraded-row", title: "Untraded row", frame: "desktop", render: () => <Markets.MarketsUntradedRow /> },
+    { id: "markets-home-phone", title: "Home on a phone", frame: "phone", height: 844, render: () => <Markets.MarketsHomePhone /> },
+    { id: "markets-coin", title: "Coin header", frame: "desktop", render: () => <Markets.MarketsCoin /> },
+    { id: "markets-coin-price-refreshing", title: "Coin price refreshing", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="refreshing" /> },
+    { id: "markets-coin-price-delayed", title: "Coin price delayed", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="delayed" /> },
+    { id: "markets-coin-price-ready", title: "Coin price ready", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="ready" /> },
+    { id: "markets-thesis-composer", title: "Thesis composer", frame: "desktop", render: () => <Markets.MarketsThesisComposer /> },
+    { id: "markets-thesis-composer-pending", title: "Thesis composer waiting for the wallet", frame: "desktop", render: () => <Markets.MarketsThesisComposer pending /> },
+    { id: "markets-creator-rewards", title: "Creator rewards, graduated", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated /> },
+    { id: "markets-creator-rewards-bonding", title: "Creator rewards, bonding", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated={false} /> },
+  ]),
+  ...screen("CoinActivityTabs", "CoinActivityTabs.dev.tsx", [
+    { id: "coin-activity-trades", title: "Coin activity, trades", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" /></div> },
+    { id: "coin-activity-holders", title: "Coin activity, holders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="holders" /></div> },
+    { id: "coin-activity-top", title: "Coin activity, top traders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="top" /></div> },
+    { id: "coin-activity-posts", title: "Coin activity, posts", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="posts" /></div> },
+  ]),
+  ...screen("HolderServices", "HolderServices.dev.tsx", [
+    { id: "holder-services-coin", title: "Coin facts, Checks and Holders: service wallets tagged, Top 10 leaves them out", frame: "both", height: 900, render: () => <CoinHolderServices excluded services /> },
+    { id: "holder-services-coin-tags-only", title: "Coin facts, Checks and Holders: service wallets tagged, Top 10 still counts them", frame: "both", height: 900, render: () => <CoinHolderServices excluded={false} services /> },
+    { id: "holder-services-coin-none", title: "Coin facts, Checks and Holders: no service data (today)", frame: "both", height: 900, render: () => <CoinHolderServices excluded={false} services={false} /> },
+    { id: "holder-services-sale", title: "Sale holders: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderServices services /> },
+    { id: "holder-services-sale-table", title: "Sale holders table: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderTableServices services /> },
+    { id: "holder-services-sale-none", title: "Sale holders: no service data (today)", frame: "both", height: 900, render: () => <SaleHolderServices services={false} /> },
+  ]),
+  ...screen("Chart", "Chart.dev.tsx", [
+    { id: "chart-opening-history", title: "Chart opening history", frame: "phone", render: () => <Chart.OpeningHistory /> },
+    { id: "chart-quiet-history", title: "Chart with sparse trades", frame: "phone", render: () => <Chart.QuietHistory /> },
+    { id: "chart-launch-spike", title: "Chart after a launch spike", frame: "phone", render: () => <Chart.LaunchSpike /> },
+    { id: "chart-coin-controls", title: "Chart toolbar while loading", frame: "phone", render: () => <Chart.CoinControls /> },
+  ]),
+  ...screen("Launch", "Launch.dev.tsx", [
+    { id: "launch-identity-empty", title: "Launch, empty", frame: "desktop", height: 900, render: () => <Launch.Empty /> },
+    { id: "launch-identity-missing-fields", title: "Launch, missing fields", frame: "desktop", height: 900, render: () => <Launch.MissingFields /> },
+    { id: "launch-identity-uploading", title: "Launch, logo uploading", frame: "desktop", height: 900, render: () => <Launch.Uploading /> },
+    { id: "launch-identity-uploaded", title: "Launch, logo uploaded", frame: "desktop", height: 900, render: () => <Launch.Uploaded /> },
+    { id: "launch-identity-upload-failed", title: "Launch, logo upload failed", frame: "desktop", height: 900, render: () => <Launch.UploadFailed /> },
+    { id: "launch-pool-suggestion", title: "Launch, pool-priced pair suggestion", frame: "desktop", height: 900, render: () => <Launch.PoolSuggestion /> },
+    { id: "launch-pool-minimum", title: "Launch, pool pair at its minimum", frame: "desktop", height: 900, render: () => <Launch.PoolMinimum /> },
+    { id: "launch-oracle-suggestion", title: "Launch, oracle-priced pair suggestion", frame: "desktop", height: 900, render: () => <Launch.OracleSuggestion /> },
+    { id: "launch-stable-suggestion", title: "Launch, stablecoin pair suggestion", frame: "desktop", height: 900, render: () => <Launch.StableSuggestion /> },
+    { id: "launch-pair-grid", title: "Launch, pair picker open", frame: "desktop", height: 900, render: () => <Launch.PairGrid /> },
+    { id: "launch-upfront-fee", title: "Launch, upfront fee", frame: "desktop", height: 900, render: () => <Launch.UpfrontFee /> },
+    { id: "launch-waiting-for-payment", title: "Launch, waiting for payment", frame: "desktop", height: 900, render: () => <Launch.WaitingForPayment /> },
+    { id: "launch-publishing-paid", title: "Launch, publishing after payment", frame: "desktop", height: 900, render: () => <Launch.PublishingPaid /> },
+    { id: "launch-refund-pending", title: "Launch, refund pending", frame: "desktop", height: 900, render: () => <Launch.RefundPending /> },
+    { id: "launch-fee-refunded", title: "Launch, fee refunded", frame: "desktop", height: 900, render: () => <Launch.FeeRefunded /> },
+    { id: "launch-legacy-fee", title: "Launch, legacy fee", frame: "desktop", height: 900, render: () => <Launch.LegacyFee /> },
+    { id: "launch-coin-live", title: "Launch, coin live", frame: "desktop", height: 900, render: () => <Launch.CoinLive /> },
+    { id: "launch-home-loops", title: "Launch logo playing in three Home rows", frame: "desktop", render: () => <Launch.HomeLoops /> },
+  ]),
+  ...screen("Presale", "Presale.dev.tsx", [
+    { id: "presale-raise-catalog", title: "Presale raise, every quote coin", frame: "desktop", height: 900, render: () => <Presale.Catalog /> },
+    { id: "presale-raise-short-list", title: "Presale raise, six quote coins", frame: "desktop", height: 900, render: () => <Presale.ShortList /> },
+  ]),
+  ...screen("Notifications", "Notifications.dev.tsx", [
+    { id: "notifications-new-this-visit", title: "Notifications, new this visit", frame: "phone", height: 844, render: () => <NotificationsScreen state="new-this-visit" /> },
+    { id: "notifications-history", title: "Notifications, history", frame: "phone", height: 844, render: () => <NotificationsScreen state="history" /> },
+    { id: "notifications-older-only", title: "Notifications, older only", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-only" /> },
+    { id: "notifications-older-with-reminder", title: "Notifications, older with reminder", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-with-reminder" /> },
+    { id: "notifications-unread", title: "Notifications, unread with a long name", frame: "phone", height: 844, render: () => <NotificationsScreen state="unread" /> },
+    { id: "notifications-coin-actions", title: "Notifications, what a followed dev does with their coin", frame: "phone", height: 844, render: () => <NotificationsScreen state="coin-actions" /> },
+    { id: "notifications-loading", title: "Notifications, loading", frame: "phone", render: () => <NotificationsScreen state="loading" /> },
+    { id: "notifications-loading-older", title: "Notifications, loading older", frame: "phone", height: 844, render: () => <NotificationsScreen state="loading-older" /> },
+    { id: "notifications-creator-only", title: "Notifications, creator reminder only", frame: "phone", render: () => <NotificationsScreen state="creator-only" /> },
+    { id: "notifications-unlocks", title: "Notifications, unlocks", frame: "phone", render: () => <NotificationsScreen state="unlocks" /> },
+    { id: "notifications-empty", title: "Notifications, empty", frame: "phone", render: () => <NotificationsScreen state="empty" /> },
+    { id: "notifications-visitor", title: "Notifications, visitor", frame: "phone", render: () => <NotificationsScreen state="visitor" /> },
+    { id: "notifications-setup", title: "Notifications, no account", frame: "phone", render: () => <NotificationsScreen state="setup" /> },
+    { id: "notifications-retry", title: "Notifications, failed with retry", frame: "phone", render: () => <NotificationsRetry /> },
+  ]),
+];

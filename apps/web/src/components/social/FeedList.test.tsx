@@ -21,13 +21,13 @@ function list(page: Parameters<typeof feedPage>[0] | null): string {
   return at(<FeedList endpoint={ENDPOINT} initial={page === null ? null : feedPage(page)} nowMs={FIXTURE_NOW} heading="Feed" />);
 }
 
-test("T-007-AC-4 (AC-042): with 61 s of lag the list says Activity is delayed and keeps its posts", () => {
+test("T-007-AC-4 (AC-042): with 61 s of lag the list says the live data is behind and keeps its posts", () => {
   const delayed = list({ as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW - 61_000, lag_ms: 61_000 } });
-  assert.match(delayed, /role="status"[^>]*><strong>Activity is delayed\.<\/strong>/);
+  assert.match(delayed, /role="status"[^>]*><strong>Live data is 1 min behind\.<\/strong> Prices, rankings and recent trades may be out of date\./);
   assert.equal(delayed.match(/<article /g)?.length, 2);
   const boundary = list({ as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW - 60_000, lag_ms: 60_000 } });
-  assert.doesNotMatch(boundary, /Activity is delayed/);
-  assert.doesNotMatch(list({}), /Activity is delayed/);
+  assert.doesNotMatch(boundary, /Live data is/);
+  assert.doesNotMatch(list({}), /Live data is/);
 });
 
 test("T-007-AC-6 (AC-064): one unlabelled public list of post cards with paging and no sign-up wall", () => {
@@ -46,7 +46,7 @@ test("T-007-AC-6 (AC-064): one unlabelled public list of post cards with paging 
 test("T-007: an empty feed offers the next action; a failed server read leaves the first page to the browser", () => {
   const empty = list({ items: [], next_cursor: null });
   // The shared empty state, framed on its own card, with the next action.
-  assert.match(empty, /<div class="empty card">/);
+  assert.match(empty, /<div class="empty card"[^>]*>/);
   assert.match(empty, /<p class="title">No theses yet<\/p>/);
   assert.match(empty, /href="\/presale"/);
   assert.doesNotMatch(empty, /<ol/);
@@ -60,7 +60,8 @@ test("T-007: an empty feed offers the next action; a failed server read leaves t
 
 test("UI-02: a visitor's feed has no follow buttons and its rockets link to sign-in; a signed-in viewer's are buttons", () => {
   const visitor = list({});
-  assert.equal(visitor.match(/data-gated="sign-in"/g)?.length, 2);
+  // Each thesis's rocket, and Report on the one with a why, go through sign-in.
+  assert.equal(visitor.match(/data-gated="sign-in"/g)?.length, 3);
   assert.match(visitor, /<a[^>]*aria-label="Rocket, 41\. Sign in to react"[^>]*href="\/sign-in\?next=%2F"/);
   assert.doesNotMatch(visitor, />Follow</);
   const member = at(

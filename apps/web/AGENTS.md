@@ -14,14 +14,47 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 for hierarchy, real-time feedback and Blast’s voice. Check what changed, why it
 matters and what the trader can do on both phone and desktop.
 
-## Storybook is required for every visual change
+## Every page meets the same standard
 
-Use the shared Blast implementation in both the app and Storybook. Search the
-catalog first. Every component, variant and user-visible state needs an example
-in the same change. Reuse an existing block for repeated patterns. No local
-copies or story-only implementations. Exercise both themes and phone and desktop
-layouts. Include a before/after comparison, the relevant Design Audit principle
-IDs and remaining unverified behavior. See [the review rules](../../docs/design-system/STORYBOOK.md).
+A new or reworked page keeps its own layout and flow but must feel like
+Create vesting (`/vesting/new`), the reference to measure against, not a
+template to copy:
+
+- **Hierarchy.** Decide what the trader reads first, second and third. The
+  first is large and bold in the display face; the rest steps down in size,
+  weight and contrast. Order comes from type and space, not extra words.
+- **Hit.** One confident primary action in Blast pink, always in view. Show
+  the real thing: coin marks, amounts with units, live progress.
+- **Finish.** Matte cards on the background like Home. No borders or nested
+  boxes unless they mark a real boundary. Shared kit components and tokens only.
+- **Colour has one meaning.** Pink is the primary action, amber needs the
+  trader (with a tap to the fix), red failed, green done or up.
+- **Nothing moves unless the trader moved it.** A card keeps its height before,
+  during and after an action: reserve space for status lines, progress, errors
+  and badges. A disclosure opens below its trigger with the shared motion and
+  never moves the control just tapped. Run the `fix-layout-shift` skill.
+- **Aligned, tappable rows.** Comparable rows line up with or without data,
+  badges or errors; figures are tabular and end on one edge. A whole row is
+  the tap target, never only its icon. Controls are sized to their content.
+- **No friction.** After success the form resets itself and the result stays
+  until the next one starts. Locked content can still be searched, scrolled
+  and copied. A blocked action says why and leads to the fix.
+- **Less text.** No subtitle that explains the obvious, no label that repeats
+  a placeholder. Secondary facts go behind a tap.
+
+Before the PR, show desktop and 390px phone with realistic data, empty and
+full, beside Create vesting, and confirm alignment and that nothing shifts.
+
+## Check visual changes in the dev catalog
+
+There is no Storybook. The live site is the reference for how a screen looks;
+`/dev/ui` (in `next dev` and on dev.blast.fun) shows the shared components in
+the states the live site rarely shows. Search the catalog first and reuse an
+existing block for repeated patterns. Only a new shared `blast-ui` component
+needs an example (`Name.example.tsx`); feature components and new variants of
+an existing one need none. Exercise both themes and phone and desktop layouts.
+Include a before/after comparison, the relevant Design Audit principle IDs and
+remaining unverified behavior. See [the review rules](../../docs/design-system/UI-CATALOG.md).
 
 ## Generated files: never edit these by hand
 

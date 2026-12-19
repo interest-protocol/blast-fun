@@ -4,6 +4,7 @@ import test from "node:test";
 import { coinGain } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import {
@@ -48,7 +49,8 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   const coin = liveCoin(COIN, 1.1);
   assert.equal(coin.value_usd, "1100.00");
   assert.equal(coin.pnl_usd, "300.00");
-  assert.equal(coin.pnl_multiple, "1.3750");
+  assert.deepEqual(coinGain(coin), { amount: "$300.00", dir: "up", pct: "+37.5%" }, "without the exact cost, from the cents");
+  assert.equal(coinGain(liveCoin({ ...COIN, basis_usd_exact: "800" }, 1.1))?.pct, "+37.5%");
   const live = liveSummary(READY, PORTFOLIO, prices, key);
   assert.equal(live.status, "ready");
   if (live.status !== "ready") return;
@@ -69,20 +71,37 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   assert.deepEqual(partialLive.summary.today, live.summary.today);
 });
 
-test("a live mark on either side of a rounded cost cannot prove a flat result", () => {
+test("a live mark within the cents of a cost without its exact figure proves neither a percent nor a flat result", () => {
   const holding = { ...COIN, balance: "1000000", basis_usd: "100.00" };
   assert.equal(coinGain(liveCoin(holding, 99.999)), null);
   assert.equal(coinGain(liveCoin(holding, 100.001)), null);
   const flat = { ...holding, value_usd: "100.00", value_usd_exact: "100", pnl_usd: "0.00", pnl_multiple: "1.0000" };
-  assert.deepEqual(coinGain(liveCoin(flat, 100)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
+  assert.deepEqual(coinGain(liveCoin(flat, 100)), { amount: "$0.00", dir: "flat", pct: "0.0%" }, "an unmoved row keeps the server's multiple");
   const small = { ...flat, basis_usd: "1.00", value_usd: "1.00", value_usd_exact: "1.002", pnl_multiple: "0.9980" };
   assert.deepEqual(coinGain(liveCoin(small, 1.002)), { amount: "<$0.01", dir: "down", pct: "−0.2%" });
   assert.equal(coinGain(liveCoin(small, 1.001)), null);
   assert.equal(coinGain(liveCoin(small, 1.004)), null);
-  assert.equal(coinGain(liveCoin({ ...small, basis_usd: "0.00" }, 1.005)), null);
   const fraction = { ...small, balance: "100000", basis_usd: "0.02", value_usd: "0.02", value_usd_exact: "0.02" };
   assert.equal(liveCoin(fraction, 0.2), fraction);
-  assert.equal(coinGain(liveCoin(fraction, 0.20001)), null);
+});
+
+test("the profile reads a small position's percent as the coin page does, before and after a live price", () => {
+  // JOEY: $0.17357 paid, worth $0.17517. The cents' $0.17 would read +3%.
+  const joey = { ...COIN, balance: "1000000", basis_usd: "0.17", basis_usd_exact: "0.17357", value_usd: "0.18", value_usd_exact: "0.17517", pnl_usd: "0.01", pnl_multiple: "1.0092" };
+  const read = { amount: "$0.01", dir: "up", pct: "+0.9%" };
+  assert.deepEqual(coinGain(joey), read);
+  assert.deepEqual(coinGain(liveCoin(joey, 0.17518)), read);
+  const page = holderLine({ basis_usd: "0.17", basis_usd_exact: "0.17357", tracked_balance: "1" }, "1", "0.17518");
+  assert.equal(page?.percent, read.pct);
+  assert.deepEqual(coinGain(liveCoin(joey, 0.17)), { amount: "<$0.01", dir: "down", pct: "−2.0%" });
+  // Without the exact cost, both screens measure from the cents.
+  const cents = { ...joey, basis_usd_exact: undefined };
+  assert.equal(coinGain(liveCoin(cents, 0.17518))?.pct, "+3.0%");
+  assert.equal(holderLine({ basis_usd: "0.17", tracked_balance: "1" }, "1", "0.17518")?.percent, "+3.0%");
+  assert.equal(coinGain(cents)?.pct, "+0.9%", "an unmoved row keeps the server's multiple");
+  // Under half a cent is still a cost. Nothing paid has no gain to measure.
+  assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0.0012" }, 0.0024))?.pct, "+100.0%");
+  assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, 0.2)), null);
 });
 
 test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
@@ -147,7 +166,7 @@ test("a holding's ⚡ spends like a board row's: the selected amount and currenc
   const quick = { amount: "2", pay: "sui" as const, slippageBps: 100, amounts: { sui: "2", usdc: "10" } };
   const swap = heldBuy(COIN, { route: "swap" }, quick, { sui: "1000000000", usdc: "0" });
   assert.equal(swap?.route, "swap");
-  assert.deepEqual(swap?.pill, { amount: "2", coin: "SUI", enough: false, signs: true });
+  assert.deepEqual(swap?.pill, { amount: "2", coin: "SUI", enough: false, routes: true, signs: true });
   const curve = heldBuy(COIN, { route: "curve", launchId: "0x1" }, quick, null);
   assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true, signs: true });
   assert.equal(curve?.action.coin.launch_id, "0x1");

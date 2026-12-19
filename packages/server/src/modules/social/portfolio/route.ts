@@ -11,6 +11,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import {
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
+  PORTFOLIO_BASIS_EXACT_PARAM,
   PORTFOLIO_BASIS_REASON_PARAM,
   PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_ROUTE,
@@ -29,6 +30,9 @@ import { pricedBalances, readPortfolioPositions, readPortfolioPrices, readPortfo
 import { portfolioHistoryRange, readPortfolioHistory, readPortfolioTrend } from "@blast/server/modules/social/portfolio/trend.ts";
 import { SOCIAL_PORTFOLIO_HISTORY_ROUTE } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { readStep, readSteps } from "@blast/server/modules/social/read-steps.ts";
+import { SOCIAL_PORTFOLIO_POSITION_ROUTE } from "@blast/core/modules/social/contracts/portfolio-position.ts";
+import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
+import { readPortfolioPosition } from "./position.ts";
 
 export type SocialPortfolioRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -69,6 +73,7 @@ export async function assemblePortfolio(
     trendPublicSinceMs?: number | null;
     view?: "full" | "summary";
     includeBasisReason?: boolean;
+    includeExactBasis?: boolean;
     includeRollingMove?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     utilityVestings?: () => Promise<readonly PublicVesting[]>;
@@ -105,7 +110,7 @@ export async function assemblePortfolio(
   const asOf = [priced?.pricesAsOfMs ?? null, coinsAsOf, valued.pricesAsOfMs].filter((value): value is number => value !== null);
   // Every coin with decimals, not only a presale's: a bonding curve's coin has a basis too (R3-32).
   const basisHoldings = holdings?.flatMap((coin) => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals, price: coin.priceUnavailable ? null : coin.price }]) ?? null;
-  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, input.includeBasisReason);
+  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, { includeUnavailableReason: input.includeBasisReason, includeExactBasis: input.includeExactBasis });
   const coins = holdings?.map((coin) => ({
     coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,
@@ -171,6 +176,16 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
       },
     ),
+    POSITION: kit.route(
+      { name: SOCIAL_PORTFOLIO_POSITION_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
+      async (context) => {
+        if (!context.account) throw new TypeError("The kit loads the account of a required-account route.");
+        const params = new URL(context.request.url).searchParams;
+        const coin = parseMarketCoin(params);
+        const addresses = await addressesOf(context.account.account_id, params);
+        return context.json(await readPortfolioPosition(database(), addresses, coin, now(), params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1"));
+      },
+    ),
     ACTIVITY: kit.route(
       { name: "GET /api/social/me/history", auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (context) => {
@@ -205,6 +220,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           utilityVestings: walletVestings ? () => walletVestings(context.caller!) : undefined,
           view,
           includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",
+          includeExactBasis: params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1",
           includeRollingMove: params.get(PORTFOLIO_ROLLING_MOVE_PARAM) === "1",
         });
         return context.json(body);

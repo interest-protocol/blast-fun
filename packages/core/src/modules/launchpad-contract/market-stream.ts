@@ -153,6 +153,8 @@ const coinStatsHealthSchema = z.object({
   // Each newer field drops alone when it does not parse, so it can never cost the block its older fields.
   insider_bps: bpsShare.nullable().optional().catch(undefined), bundled_bps: bpsShare.nullable().optional().catch(undefined),
   fees_quote: decimal.optional().catch(undefined),
+  /** blast-infra#379: the 25 largest holders' share, the same addresses left out as top10. It came later, so it drops alone when it does not parse, never the block's older fields. */
+  top25_bps: bpsShare.nullable().optional().catch(undefined),
   reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
 }).partial().nullable();
 /**

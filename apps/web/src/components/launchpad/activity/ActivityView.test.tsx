@@ -139,7 +139,7 @@ test("a row shows its address, time, exact and display amounts, and an explorer 
   const html = render();
   const buy = rowText(html, "325990000:3:0:0");
   assert.match(buy, /Buy 24 Sept ’26/);
-  assert.match(html, new RegExp(`Inspect full address: 0x${"33".repeat(32)}`));
+  assert.match(html, new RegExp(`Copy full address: 0x${"33".repeat(32)}`));
   assert.match(html, /aria-label="Link to event: 24 Sept ’26, 2026-09-24 00:59:59(?:\.\d{3})? UTC"/);
   assert.doesNotMatch(buy, /325990000:3:0:0|Checkpoint/);
   assert.equal(cells(html, "325990000:3:0:0").Amounts, "In 0.3 SUI Out 117,000 FROGGY");
@@ -172,7 +172,7 @@ test("a row shows its address, time, exact and display amounts, and an explorer 
   const missingUnits = render({ units: { ...UNITS, memeDecimals: null, quoteDecimals: null } });
   assert.equal(cells(missingUnits, "325990000:3:0:0").Amounts, "In — Out —");
   assert.match(text(missingUnits), /Net SUI flow —/);
-  assert.doesNotMatch(missingUnits, /117000000000|300000000\b|21500000000|Inspect full FROGGY amount/);
+  assert.doesNotMatch(missingUnits, /117000000000|300000000\b|21500000000|Copy full FROGGY amount/);
 });
 
 test("a linked coin trade stays marked without exposing intervening reward claims", () => {
@@ -329,7 +329,7 @@ test("rounded amounts keep their exact value available to inspect", () => {
   // Below 1, four significant digits: 393700787401 atoms at 15 decimals is 0.000393700787401.
   const html = render({ units: { ...UNITS, memeDecimals: 15 } });
   assert.equal(cells(html, "325874009:1:3:0").Amounts, "In 1 SUI Out 0.0003937 FROGGY");
-  assert.match(html, /Inspect full FROGGY amount: 0.000393700787401 FROGGY/);
+  assert.match(html, /Copy full FROGGY amount: 0.000393700787401 FROGGY/);
 });
 
 test("while a cut list loads or is Unavailable its note says where it is read from, never what it shows", () => {
@@ -572,7 +572,7 @@ test("recent buys and sells show both amounts in their own units", () => {
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows } } });
   assert.match(text(html), /9\.51M FROGGY Paid 100 SUI/);
   assert.match(text(html), /2\.5 FROGGY Received 0\.37 SUI/);
-  assert.match(html, /Inspect full FROGGY amount: 9,510,000 FROGGY/);
+  assert.match(html, /Copy full FROGGY amount: 9,510,000 FROGGY/);
 });
 
 test("the trade tape and full history expose the exact fees in their own asset", () => {
@@ -583,8 +583,8 @@ test("the trade tape and full history expose the exact fees in their own asset",
 
   for (const compact of [false, true]) {
     const html = render({ compact, activity: makeActivity(annotated) });
-    assert.match(html, /Inspect full SUI amount: [\d,.]+ SUI\. Trade fee · 0\.003 SUI/);
-    assert.match(html, /Inspect full FROGGY amount: [\d,.]+ FROGGY\. Trade fee · 0 FROGGY/);
+    assert.match(html, /Copy full SUI amount: [\d,.]+ SUI\. Trade fee · 0\.003 SUI/);
+    assert.match(html, /Copy full FROGGY amount: [\d,.]+ FROGGY\. Trade fee · 0 FROGGY/);
     assert.doesNotMatch(render({ compact, activity: makeActivity(trade) }), /Trade fee/);
   }
 });
@@ -764,13 +764,26 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
     assert.match(html, /Dev\. This wallet launched the coin\./);
-    assert.match(html, /Whale\. This trade met/);
-    assert.match(html, /Sniper\. This wallet bought/);
+    assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
+    assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     const unknown = render({ compact, activity: history });
     assert.doesNotMatch(unknown, /Dev\.|data-wallet-label="deployer"/);
     assert.match(unknown, /data-wallet-label="whale".*data-wallet-label="sniper"/);
   }
+});
+
+test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff it met", () => {
+  const state = activity("migrated");
+  const row = state.view!.rows.find((item) => item.kind === "venue_sell")!;
+  const tagged = {
+    ...row,
+    labels: ["whale"] as const,
+    labelReasons: { whale: [{ rule: "trade_usd" as const, value: "12400.5", cutoff: "10000" }] },
+  };
+  const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows: [tagged] } } });
+  assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);
+  assert.doesNotMatch(html, /large-trade size/);
 });
 
 test("trade columns use exact USDC fills and keep events separate", () => {

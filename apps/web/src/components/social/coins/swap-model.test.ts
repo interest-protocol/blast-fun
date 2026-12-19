@@ -460,6 +460,16 @@ test("Home's ⚡ on a swap opens Buy paying SUI or USDC with its amount and slip
   assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "sell", coin, amount: "1", pay: "sui", slippageBps: 100 })), { side: "sell", coin });
 });
 
+test("a ⚡ only another wallet coin can pay opens Buy on that coin with its estimate", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "kstl" };
+  const deep = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
+  const opened = tradeOpening(encodeTradeAction({ side: "buy", coin, amount: "52.5", payKey: deep, slippageBps: 200 }))!;
+  assert.deepEqual(opened.screen, { kind: "trade", key: deep, out: "kstl", focus: "kstl", amount: "52.5", slippageBps: 200 });
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin, payKey: "" }))!.payKey, undefined);
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin, payKey: 7 }))!.payKey, undefined);
+  assert.equal(decodeTradeAction(JSON.stringify({ side: "sell", coin, payKey: deep }))!.payKey, undefined);
+});
+
 test("the SUI page's Buy opens USDC to SUI with SUI in focus, so it reads Buy SUI", () => {
   const coin = { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: "3.1", presale_id: null };
   const screen = tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen;
@@ -567,6 +577,15 @@ test("Home's ⚡ carries its amount into a curve Buy; a bad amount or a Sell car
   assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin }))), { launchId: "0xlaunch", coin });
   for (const amount of ["-1", "1e3", "1.1234567891", "abc"]) assert.equal(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount }))?.amount, undefined, amount);
   assert.equal(decodeTradeAction(encodeTradeAction({ side: "sell", coin, amount: "1" }))?.amount, undefined);
+});
+
+test("Home's ⚡ carries the wallet coin it pays with into a curve Buy, with the amount in that coin", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: "0xlaunch" };
+  const deep = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
+  assert.deepEqual(
+    curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount: "52.5", payKey: deep, slippageBps: 200 }))),
+    { launchId: "0xlaunch", coin, amount: "52.5", slippageBps: 200, payKey: deep },
+  );
 });
 
 test("Coin floors the minimum, uses quoted costs and drops stale or unavailable routes", () => {

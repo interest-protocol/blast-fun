@@ -136,6 +136,10 @@ export const homeHolderSchema = z.strictObject({
   ]),
   balance: z.string().regex(/^[0-9]+$/),
   share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
+  service: z.strictObject({
+    kind: z.string().regex(/^[a-z0-9_]{1,64}$/),
+    name: z.string().min(1).max(64),
+  }).optional().describe("Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out."),
 });
 
 const homeDexVolumeAmountSchema = z.strictObject({
@@ -180,7 +184,9 @@ const homeDexSwapsSchema = z.strictObject({
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
-    .describe("The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."),
+    .describe("The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale and 0x0 are left out, and so are the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) once it publishes that list. Null when the coin's holders are not tracked or its supply is unknown."),
+  top25_bps: homeIntegerSchema.min(0).max(10_000).nullable().optional()
+    .describe("The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply)."),
   dev: z.xor([z.null(), z.strictObject({
     bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
     sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
@@ -189,6 +195,8 @@ export const homeTraderStatsSchema = z.strictObject({
     .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
   net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
     .describe("When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."),
+  top10_excludes_services: z.literal(true).optional()
+    .describe("Present (true) once top10_bps leaves out the wallets blast-infra lists as services; absent while they still count."),
 });
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 
@@ -407,6 +415,10 @@ export const homePositionHolderSchema = z.strictObject({
   ]),
   balance: z.string().regex(/^(0|[1-9][0-9]*)$/),
   share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
+  service: z.strictObject({
+    kind: z.string().regex(/^[a-z0-9_]{1,64}$/),
+    name: z.string().min(1).max(64),
+  }).optional().describe("Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out."),
   value_usd: z.xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)]),
   holder_wallet: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
   average_buy_usd: z.xor([
@@ -554,6 +566,11 @@ export const homeTraderSchema = homeParticipantSchema.extend({
   performance_public: z.boolean().optional(),
   holdings_total: homeIntegerSchema.min(0).optional(),
   rank: homeIntegerSchema.min(1).nullable().optional(),
+  pnl_as_of_ms: feedItemDefinitions.millis
+    .describe(
+      "When `portfolio.pnl_usd` was computed: the leaderboard serves each account's last complete all-time figure, so an account whose figure cannot be computed right now keeps its last one. Absent on older responses.",
+    )
+    .optional(),
   holdings: z
     .array(
       z
@@ -866,7 +883,8 @@ export const coinInsightsSchema = z.strictObject({
     new_to_blast: homeIntegerSchema.min(0),
   }).nullable(),
   public_traders: z.array(z.strictObject({
-    actor: feedItemDefinitions.accountActor,
+    // An address only with `all_traders=1`: a reader from before it parses an account and refuses the page.
+    actor: z.xor([feedItemDefinitions.accountActor, feedItemDefinitions.addressActor]),
     bought_usd: coinDollars,
     sold_usd: coinDollars,
     holding_usd: coinDollars,
@@ -890,7 +908,7 @@ export const homeHoldersPageSchema = z
     as_of: socialAsOfSchema,
   })
   .describe(
-    "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); a named account's figures only when it shares its portfolio.",
+    "Redesign gap 3 (contracts/coin-market.ts HomeHoldersPage): the coin's largest holders with each one's cost basis by the portfolio's rule (R3-32); every holder's figures, a holder named only when its account shares its portfolio.",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-holders-page.schema.json",

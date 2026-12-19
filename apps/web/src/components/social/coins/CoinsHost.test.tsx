@@ -13,7 +13,6 @@ const { createRoot } = await import("react-dom/client");
 const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
-const { SettingsWalletCard } = await import("../settings/WalletCard.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { TrendingCoinStripView } = await import("../happening/TrendingCoinStrip.tsx");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
@@ -32,9 +31,9 @@ const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff20
 
 const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::GRAD", name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
-function EntryPoints({ inline = false, showWalletCard = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated"; showWalletCard?: boolean }>) {
+function EntryPoints({ inline = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated" }>) {
   const run = useShellActions();
-  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} /><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
@@ -69,7 +68,6 @@ async function mount(t: TestContext, {
   const motion = recordAnimations();
   const originalFetch = globalThis.fetch;
   let walletReads = 0;
-  const showWalletCard = walletCardCoins !== undefined;
   const answerWallet = walletResponse(walletCardCoins, () => inputAtoms);
   globalThis.fetch = async (input, init) => {
     const path = String(input);
@@ -94,7 +92,7 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} showWalletCard={showWalletCard} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -214,9 +212,9 @@ test("Fund opens the Sui address and polls only while the address is visible", a
   assert.equal(h.walletReads(), returnReads + 1);
 });
 
-test("Fund and the settings wallet both fill Max with the selected coin's exact precision", async (t) => {
+test("Fund fills Max with the selected coin's exact precision", async (t) => {
   const walletCardCoins = FIXTURE_COINS.slice(0, 2).map((coin) => ({ ...coin, atoms: coin.atoms + 1n }));
-  const { click, motion } = await mount(t, { walletCardCoins });
+  const { click } = await mount(t, { walletCardCoins });
   const dialogButton = '[role="dialog"] button';
   const amount = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!;
   const pick = async (name: string) => {
@@ -226,13 +224,6 @@ test("Fund and the settings wallet both fill Max with the selected coin's exact 
 
   await click("Header Fund");
   await click("Withdraw", dialogButton);
-  await pick("USDC");
-  await click("Max", dialogButton);
-  assert.equal(amount().value, "860.000001");
-  await click("Close", dialogButton);
-  await act(async () => motion.finishAll());
-
-  await click("Withdraw", "#sideWallet button");
   await pick("USDC");
   await click("Max", dialogButton);
   assert.equal(amount().value, "860.000001");

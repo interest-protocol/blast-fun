@@ -120,6 +120,8 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_mayan_bridge_out_ip",
   "social_promotion_ip",
   "social_promotion_settle_ip",
+  "social_coin_name_ip",
+  "social_coin_name_settle_ip",
   "social_read_search",
   "social_read_presales",
   "social_read_prices",
@@ -142,6 +144,7 @@ export type SocialRateBucket = (typeof SOCIAL_RATE_BUCKETS)[number];
 export const LAUNCHPAD_MARKET_RATE_BUCKETS = [
   "launchpad_market_coin",
   "launchpad_market_holders",
+  "launchpad_market_links",
   "launchpad_market_activity",
   "launchpad_market_pool",
   "launchpad_market_candles",
@@ -586,6 +589,10 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // confirms. Sharing the buying bucket would let a run of failed buys starve
   // the one call a paying buyer must get through.
   social_promotion_settle_ip: socialPolicy("social_promotion_settle_ip", "ip", 120, 600),
+  // Coin names (`contracts/coin-names.ts`): the same shape as promotions. A
+  // buyer tries a few names and settles one; settling gets the roomier bucket.
+  social_coin_name_ip: socialPolicy("social_coin_name_ip", "ip", 30, 600),
+  social_coin_name_settle_ip: socialPolicy("social_coin_name_settle_ip", "ip", 120, 600),
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the
   // quote route's per-IP `social_read`. Each one asks Cetus's aggregator and
@@ -654,6 +661,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
 const LAUNCHPAD_MARKET_RATE_POLICIES: Readonly<Record<LaunchpadMarketRateBucket, RatePolicy>> = Object.freeze({
   launchpad_market_coin: launchpadMarketPolicy("launchpad_market_coin", 240, 60),
   launchpad_market_holders: launchpadMarketPolicy("launchpad_market_holders", 240, 60),
+  // Linked holders: read on opening a coin and once a minute while Checks or the map is in view.
+  launchpad_market_links: launchpadMarketPolicy("launchpad_market_links", 240, 60),
   launchpad_market_activity: launchpadMarketPolicy("launchpad_market_activity", 240, 60),
   // A hint reads the curve once per tab (Activity's flow and the page's figures share it) and, after migration, the venue pool.
   launchpad_market_pool: launchpadMarketPolicy("launchpad_market_pool", 480, 60),

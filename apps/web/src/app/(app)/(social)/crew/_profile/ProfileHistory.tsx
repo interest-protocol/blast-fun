@@ -2,7 +2,7 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { HistoryRow } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
+import { HistoryRow, HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
@@ -84,7 +84,10 @@ function HistoryExport() {
   const { status } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
-  return signedIn && status === "ready" && !hidden ? <ExportHistory /> : null;
+  if (!signedIn || hidden) return null;
+  // While the account reads, the button holds its place (disabled) so the title row never changes when it lands.
+  if (status === "loading") return <KitButton disabled className={toolbar.action} size="sm" variant="line">Export CSV</KitButton>;
+  return status === "ready" ? <ExportHistory /> : null;
 }
 
 function HistoryBody({ nowMs, address }: Readonly<{ nowMs: number; address?: string }>) {
@@ -93,7 +96,7 @@ function HistoryBody({ nowMs, address }: Readonly<{ nowMs: number; address?: str
   const { signedIn } = useSocialViewer();
   const scope = linkedWalletScope(account?.wallets);
   if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
-  if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
+  if (signedIn && status === "loading") return <HistorySkeleton label="Reading wallets" />;
   if (signedIn && status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
   if (!signedIn || status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
   return <WalletHistory nowMs={nowMs} key={scope} scope={scope} address={address} />;
@@ -116,17 +119,14 @@ function WalletHistory({ scope, nowMs, address }: Readonly<{ scope: string; nowM
       ? <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}>Retry</KitButton> : null}
   </ProfileListEnd> : null;
   if (!history.data && failure) return failure;
-  if (!history.data) return <ProfileListNote>Reading history…</ProfileListNote>;
+  if (!history.data) return <HistorySkeleton />;
   const events = history.data.pages.flatMap((page) => page.events);
-  if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet">Your trades, presales and rewards appear here.</EmptyState>;
+  if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet" />;
   return <>
     <ul className={styles.historyList}>{events.map((event) => <HistoryRow nowMs={now} key={event.id} event={event} icon={icons.get(event.coin_type)} />)}</ul>
     {failure}
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
     </ProfileListEnd> : null}
-    <ProfileListNote>All linked wallets.
-      {history.data.pages[0]?.transfers_through ? " Some transfers may be missing; coverage varies by coin." : " Transfer history unavailable."}
-    </ProfileListNote>
   </>;
 }

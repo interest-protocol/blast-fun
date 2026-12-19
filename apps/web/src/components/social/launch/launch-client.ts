@@ -7,6 +7,7 @@ import {
   LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   LAUNCH_RECIPIENT_CAPABILITY,
+  LAUNCH_RECOVERY_CAPABILITY,
   launchPostQuantumDeliverySchema,
   SOCIAL_LAUNCH_DRAFTS_PATH,
   launchDraftAbandonedSchema,
@@ -22,6 +23,7 @@ import {
   type LaunchDraftResponse,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
+  type LaunchPublishQuoteField,
   type LaunchPostQuantumTerms,
   type LaunchPublishStepKind,
   type LaunchShowImages,
@@ -40,8 +42,11 @@ import { call, type CreateApiOptions, type CreateApiResult } from "../create/cre
 export type LaunchApiOptions = CreateApiOptions;
 export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
-/** This client renders a creator-fee recipient, so the server shows and saves drafts that have one. */
-const draftCapabilities = { [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_CATALOG_QUOTES_CAPABILITY]: "1" };
+/**
+ * This client renders a creator-fee recipient, so the server shows and saves drafts that have one.
+ * It also reads `recovery` and `recovered`, and records a `draft_published` that names its launch.
+ */
+const draftCapabilities = { [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_CATALOG_QUOTES_CAPABILITY]: "1", [LAUNCH_RECOVERY_CAPABILITY]: "1" };
 const draftPath = (path: string) => `${path}?${new URLSearchParams(draftCapabilities)}`;
 
 function generationPath(path: string, version?: number): string {
@@ -54,9 +59,9 @@ export function fetchLaunchDrafts(options: LaunchApiOptions): Promise<LaunchApiR
   return call(options, draftPath(SOCIAL_LAUNCH_DRAFTS_PATH), { method: "GET" }, launchDraftListSchema);
 }
 
-export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string) {
+export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string, version?: number) {
   return call(options, draftPath(socialLaunchDraftPath(draftId)), {
-    method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}) },
+    method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}), ...(version ? { version } : {}) },
   }, launchDraftAbandonedSchema);
 }
 
@@ -93,7 +98,11 @@ export function removeLaunchCover(options: LaunchApiOptions, draftId: string, ve
   return call(options, generationPath(socialLaunchDraftCoverPath(draftId), version), { method: "DELETE" }, launchDraftResponseSchema);
 }
 
-/** One step of the publish plan, after the preceding transaction confirmed. */
+/**
+ * One step of the publish plan, after the preceding transaction confirmed. `quotes` are the sealed
+ * trade quote ids that pay the fee or first buy from another coin (`publish_coin` weighs the wallet
+ * in them; `create_launch` swaps them); only those two steps take them.
+ */
 export function requestLaunchStep(
   options: LaunchApiOptions,
   draftId: string,
@@ -102,8 +111,10 @@ export function requestLaunchStep(
   step: LaunchPublishStepKind,
   coin: LaunchPublishCoin | null,
   fee: "sponsored" | "wallet",
+  quotes: Partial<Record<LaunchPublishQuoteField, string>> = {},
 ): Promise<LaunchApiResult<LaunchPublishPlan>> {
-  return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}) } }, launchPublishResponseSchema);
+  if (step === "register_currency" && Object.keys(quotes).length > 0) throw new RangeError("register_currency takes no quotes");
+  return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}), ...quotes } }, launchPublishResponseSchema);
 }
 
 const workerResponse = z.union([

@@ -1,11 +1,20 @@
-import { firstTrades, visibleTrades } from "./trade-cache";
+import { accountPage, firstTrades, visibleTrades } from "./trade-cache";
 import {
   SMART_MONEY_PATH,
   type SmartMoneyPage,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type { Player } from "./scores";
+import {
+  HOME_DEFAULT_WINDOW,
+  socialHomeTradersPath,
+  type HomeTradersPage,
+} from "@blast/core/modules/social/contracts/home.ts";
+import { isAccount, type Owner } from "./scores";
 
 export const interval = 15 * 60_000;
+/** The account board's refresh while it is visible. */
+export const boardInterval = 60_000;
+export const BOARD_LIMIT = 50;
+export type BoardQuery = Readonly<{ search: string; page: number }>;
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal });
   if (!res.ok) throw Error("Read failed");
@@ -14,16 +23,71 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
 export async function leaderboard(signal: AbortSignal) {
   return read<SmartMoneyPage>(SMART_MONEY_PATH + "?leaderboard=1", signal);
 }
+/** The all-time account ranking. The window only scopes each row's coin details. */
+export async function traders(query: BoardQuery, signal: AbortSignal) {
+  return read<HomeTradersPage>(
+    socialHomeTradersPath(HOME_DEFAULT_WINDOW, {
+      search: query.search,
+      page: query.page,
+      limit: BOARD_LIMIT,
+    }),
+    signal,
+  );
+}
+
+// One account's scores and first page of wins, shared by the warm-up on press
+// and the open drill-down. A consumer that aborts only stops waiting for it.
+// Ten seconds, as a wallet's first page, so a withdrawn portfolio drops soon.
+const ACCOUNT_REUSE_MS = 10_000;
+const accounts = new Map<
+  string,
+  { until: number; value: Promise<SmartMoneyPage> }
+>();
+export function accountScores(
+  callsign: string,
+  signal: AbortSignal,
+): Promise<SmartMoneyPage> {
+  const cached = accounts.get(callsign);
+  let value = cached && cached.until > Date.now() ? cached.value : undefined;
+  if (!value) {
+    if (!cached && accounts.size >= 50)
+      accounts.delete(accounts.keys().next().value!);
+    const pending = read<SmartMoneyPage>(
+      SMART_MONEY_PATH + "?" + new URLSearchParams({ callsign }),
+      AbortSignal.timeout(10_000),
+    )
+      .then((page) => accountPage(callsign, page))
+      .catch((error: unknown) => {
+        if (accounts.get(callsign)?.value === pending)
+          accounts.delete(callsign);
+        throw error;
+      });
+    value = pending;
+    // Re-set at the end, so eviction takes the oldest entry, not this fresh one.
+    accounts.delete(callsign);
+    accounts.set(callsign, { until: Date.now() + ACCOUNT_REUSE_MS, value });
+  }
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    value
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+  });
+}
 export async function details(
-  p: Player,
+  p: Owner,
   filter: "wins" | "losses",
   signal: AbortSignal,
   before?: string,
 ) {
-  const args = new URLSearchParams({
-    wallet: p.wallet,
-    outcome: filter === "wins" ? "win" : "loss",
-  });
+  const outcome = filter === "wins" ? "win" : "loss";
+  const args = new URLSearchParams(
+    isAccount(p)
+      ? { callsign: p.callsign, outcome }
+      : { wallet: p.wallet, outcome },
+  );
   if (before) args.set("before", before);
   const load = (request: AbortSignal) =>
     read<SmartMoneyPage>(SMART_MONEY_PATH + "?" + args, request);
@@ -31,11 +95,10 @@ export async function details(
     ? visibleTrades(p, await load(signal))
     : firstTrades(p, filter, load);
 }
-export function warmWins(p: Player) {
-  if (p.wins && !document.hidden)
-    void details(p, "wins", AbortSignal.timeout(10_000)).catch(() => {});
-}
-export async function publicX(p: Player, signal: AbortSignal) {
+export async function publicX(
+  p: { callsign: string | null },
+  signal: AbortSignal,
+) {
   if (!p.callsign) return;
   const user = await read<{
     callsign: string;

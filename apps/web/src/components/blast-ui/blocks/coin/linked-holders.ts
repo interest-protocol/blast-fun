@@ -1,0 +1,218 @@
+import { bpsPercent } from "@blast/core/lib/bps.ts";
+import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
+import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
+
+import { shareText } from "../home/coin-stats.ts";
+import type { CoinRiskFact } from "./coin-risk-card.ts";
+import { SERVICE_LABELS } from "./service-wallets.ts";
+
+/**
+ * The verdict on a coin's possibly linked holders, in words and bands. The largest group's share
+ * leads: one owner holding 18% is the risk, not three unrelated groups summed.
+ */
+
+/** Bands on the largest group's share of supply, in basis points: low under 5%, medium under 15%, high at or above. */
+export const LINKED_BANDS = [500n, 1_500n] as const;
+export type LinkedState = "ok" | "watch" | "risk";
+
+/** The links read as a screen hands it to the blocks: the answer, or where it stands. */
+export type LinksRead = Readonly<{
+  links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
+  /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
+  uncovered?: boolean;
+  /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
+  names?: ReadonlyMap<string, string>;
+  /** The coin's creator, tagged DEV on the map; null when unknown. */
+  dev?: string | null;
+}>;
+
+export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null }>;
+
+/** The group holding the most, or null with none. */
+export function largestCluster(links: CoinLinks): HolderCluster | null {
+  return links.clusters.reduce<HolderCluster | null>((top, cluster) => (top === null || cluster.balance > top.balance ? cluster : top), null);
+}
+
+export function linkedState(links: CoinLinks): LinkedState {
+  const share = largestCluster(links)?.shareBps ?? 0n;
+  return share < LINKED_BANDS[0] ? "ok" : share < LINKED_BANDS[1] ? "watch" : "risk";
+}
+
+/**
+ * The Checks row's band, or why it has none: the panel's verdict waits while the read is in flight
+ * ("loading"). Before the row has come into view there is no read and no band; the verdict sits in
+ * the same card, so by the time anyone sees it the read has started. "none" is an answer with nothing
+ * to band, so nobody waits on it.
+ */
+export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
+  // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
+  if (read.links) return read.links.balanceHistory === "none" ? "none" : linkedState(read.links);
+  // Not covered is not checked either, so the verdict waits for it the same way.
+  if (read.failed || read.uncovered) return "failed";
+  return read.pending ? "loading" : undefined;
+}
+
+/** The Bundle check's answer: "Yes" with the largest group's share once that reaches the first band, else "No". The map lists smaller groups. */
+export function linkedFigure(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return NO_VALUE;
+  const top = largestCluster(links);
+  return top && linkedState(links) !== "ok" ? `Yes · ${shareText(Number(top.shareBps))}` : "No";
+}
+
+/**
+ * The Bundle check as a short fact, in its band's colour. Without an answer there is no fact, never a
+ * "No": the read is on its way, failed, does not cover the coin or has no history to judge.
+ */
+export function bundleFact(read: LinksRead): CoinRiskFact | null {
+  const { links } = read;
+  if (!links || links.balanceHistory === "none") return null;
+  return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
+}
+
+/** Under the figure: what it is ("largest of 3 groups"), the largest group when it is too small for a "Yes", or the coverage when there is none. */
+export function linkedDetail(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return "no history";
+  const top = largestCluster(links);
+  if (!top) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  // A group holding under a basis point still exists, so it never reads 0%.
+  if (linkedState(links) === "ok") return `largest group ${shareText(Math.max(1, Number(top.shareBps)))}`;
+  return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
+}
+
+/** The whole verdict in words, for names and the map's label. */
+export function linkedHeadline(links: CoinLinks): string {
+  const top = largestCluster(links);
+  if (!top) {
+    if (links.balanceHistory === "none") return "No holder history for this presale";
+    const kind = hasTies(links) ? "strong " : "";
+    return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
+  }
+  const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : "";
+  return `Possibly one owner holds ${bpsPercent(top.shareBps)} of supply${all}`;
+}
+
+/**
+ * The top holders with no tie at all, and what they hold together: "64 top holders with no ties hold 47.3%".
+ * Services and wallets in a weaker tie are left out: neither is "no ties". Silent when the answer left ties out:
+ * a wallet with none listed may have one.
+ */
+export function unlinkedLine(links: CoinLinks): string | null {
+  if (links.mediumGroupsOmitted > 0) return null;
+  const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
+  const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
+  if ((links.clusters.length === 0 && links.mediumGroups.length === 0) || loose.length === 0) return null;
+  // From the balances, not the floored shares: 197 floors would lose up to 2%.
+  const held = loose.reduce((sum, holder) => sum + holder.balance, 0n);
+  const share = links.liveSupply > 0n ? (held * 10_000n) / links.liveSupply : 0n;
+  return `${countWords(loose.length, "top holder", "top holders")} with no ties ${loose.length === 1 ? "holds" : "hold"} ${bpsPercent(share)}`;
+}
+
+/** The engine is still reading the mapped holders' wallet history: links found so far are not the whole picture. */
+export function reading(links: CoinLinks): boolean {
+  return links.history !== null && links.history.watched > 0 && links.history.pending > 0;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * How far the wallet history behind the evidence goes, only when it matters: "Wallet history: 140 of 187 read"
+ * while the crawl runs, "Wallet history from 2d ago" once its oldest read is over a day and a half old
+ * (it refreshes about daily). Measured from the answer's own time, so the server and browser agree.
+ */
+export function historyLine(links: CoinLinks): string | null {
+  const { history } = links;
+  if (history === null || history.watched === 0) return null;
+  if (history.pending > 0) return `Wallet history: ${history.complete + history.partial} of ${history.watched} read`;
+  if (history.asOfMs === null) return null;
+  const hours = Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
+  return hours < 36 ? null : `Wallet history from ${Math.floor(hours / 24)}d ago`;
+}
+
+/** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
+export function serviceStatus(holder: LinkedHolder): string | null {
+  return holder.service ? `${SERVICE_LABELS[holder.service.kind]} wallet, left out of groups` : null;
+}
+
+/** A weaker tie's row label. */
+export const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
+  same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
+  one_way_transfer: "One-way send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+};
+
+/** A weaker tie held across refreshes (ids are per answer): its relation, wallet and members. */
+export function mediumKey(group: MediumGroup): string {
+  return [group.relation, group.via ?? "", ...[...group.members].sort()].join("|");
+}
+
+const PROOF_SHOWN = 10;
+
+/**
+ * Weaker ties as shown, the largest first. The engine sends a busy wallet as one group per neighbour;
+ * they read as one tie around that wallet (the union of its neighbours, their legs as examples).
+ * Shares overlap across ties, so they are never summed.
+ */
+export function sortedMedium(links: CoinLinks): MediumGroup[] {
+  const balances = new Map(links.holders.map((holder) => [holder.address, holder.balance]));
+  const hubs = new Map<string, MediumGroup>();
+  const rest: MediumGroup[] = [];
+  for (const group of links.mediumGroups) {
+    if (group.relation !== "busy_holder" || group.via === null) {
+      rest.push(group);
+      continue;
+    }
+    const seen = hubs.get(group.via);
+    if (!seen) {
+      hubs.set(group.via, group);
+      continue;
+    }
+    const members = [...new Set([...seen.members, ...group.members])];
+    const balance = members.reduce((sum, member) => sum + (balances.get(member) ?? 0n), 0n);
+    hubs.set(group.via, {
+      ...seen, id: Math.min(seen.id, group.id), members, balance,
+      shareBps: links.liveSupply > 0n ? (balance * 10_000n) / links.liveSupply : 0n,
+      proofs: [...seen.proofs, ...group.proofs].slice(0, PROOF_SHOWN),
+    });
+  }
+  return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+}
+
+/** Weaker ties exist, listed or left out of the answer. */
+export function hasTies(links: CoinLinks): boolean {
+  return links.mediumGroups.length + links.mediumGroupsOmitted > 0;
+}
+
+/** A list's label with its count: "Evidence · 5", "Evidence · 5+" when the answer left some out, "Evidence" when it left out all. */
+export function countLabel(name: string, listed: number, omitted: number): string {
+  if (omitted === 0) return `${name} · ${listed}`;
+  return listed === 0 ? name : `${name} · ${listed}+`;
+}
+
+/** Under a group's evidence when the answer left links out; its count is the whole answer's, so none is given here. */
+export function evidenceNote(listed: number, omitted: number): string | null {
+  if (omitted === 0) return null;
+  return listed === 0 ? "The links for this group are not shown." : "Some of this group’s links may not be shown.";
+}
+
+/** A wallet with no tie listed. The answer's clusters are always whole, so "no strong link" holds even when ties were left out. */
+export function unlinkedStatus(links: CoinLinks): string {
+  if (links.balanceHistory === "none") return "No transfer history to read";
+  return `${links.mediumGroupsOmitted > 0 ? "No strong link" : "Not linked"} to another top-${links.holders.length} holder`;
+}
+
+/** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */
+export function possibleLine(links: CoinLinks): string | null {
+  if (links.possibleShareBps === null || links.possibleShareBps <= links.linkedShareBps) return null;
+  const wallets = links.possibleWallets === null ? "" : ` across ${countWords(links.possibleWallets, "wallet", "wallets")}`;
+  return `With weaker ties: up to ${bpsPercent(links.possibleShareBps)}${wallets}`;
+}
+
+/** Sold share of what was bought, for the aligned column; past 100% (coins that arrived by transfer, then sold) it reads "100%+". */
+export function soldText(bps: bigint | null): string {
+  if (bps === null) return "\u2014";
+  return bps > 10_000n ? "100%+" : bpsPercent(bps);
+}
+
+/** The detail's Sold fact: past 100% it says so in words. */
+export function soldFact(bps: bigint | null): string {
+  return bps !== null && bps > 10_000n ? "More than bought" : soldText(bps);
+}

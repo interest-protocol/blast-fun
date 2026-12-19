@@ -1183,10 +1183,10 @@ test("acknowledging an older send leaves the newer wallet record held", async ()
     const newer = `arbitrum:${BEFORE_EXPIRY + 1}`;
     window.localStorage.setItem(EVM_RECORD, newer);
     await act(async () => form.button().click());
-    await waitFor(() => form.client.isMutating() === 0, "the acknowledgement settles");
+    // Wait on what the card draws, not the mutation count: the count reaches 0 before React commits.
+    await waitFor(() => form.client.isMutating() === 0 && /Arbitrum/.test(form.text()), "the card draws the newer send");
     assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
     assert.equal(form.button().textContent, "I checked, start over");
-    assert.match(form.text(), /Arbitrum/);
   } finally {
     await form.unmount();
   }

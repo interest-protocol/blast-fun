@@ -38,6 +38,11 @@ export async function withSendLock<T>(key: string, work: () => Promise<T>, waitS
   });
 }
 
+/** Tell every card to read the records again: a press found one the card had not drawn yet. */
+export function announceSendRecords() {
+  window.dispatchEvent(new Event(CHANGE));
+}
+
 export function saveSendRecord(key: string, value: string) {
   if (!writeBrowserStorage("local", key, value)) throw sendRecordUnavailable();
   window.dispatchEvent(new Event(CHANGE));

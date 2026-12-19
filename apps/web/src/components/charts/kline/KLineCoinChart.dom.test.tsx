@@ -112,8 +112,8 @@ for (const width of [390, 1414]) {
     await act(async () => root.render(<KLineCoinChart sources={[{ ...source, page: { ...source.page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={candles[0]!.bucketStart + 60_000} />));
     const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
     await waitFor(() => chart.getDataList().length === 3, "three real bars");
-    const summary = container.querySelector("[data-history-range]")?.textContent;
-    assert.match(summary ?? "", /Low 1.*High 2.*Last 1\.5/, "the plotted range includes the earlier high, not just the flat close");
+    const bars = chart.getDataList();
+    assert.deepEqual([Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), bars.at(-1)!.close], [1, 2, 1.5], "the plotted range includes the earlier high, not just the flat close");
     assert.deepEqual(chart.getDataList().map(bar => bar.timestamp), candles.map(candle => candle.bucketStart));
     assert.deepEqual(chart.getDataList().map(bar => bar.volume), [1, 1, 1]);
     const last = chart.getDataList()[2]!;
@@ -139,7 +139,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const { promise: pending } = Promise.withResolvers<void>();
   function Pending(): never { throw pending; }
   const sources = history();
-  const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart" }] as const;
+  const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart Money" }] as const;
   const show = (loading: boolean, marketCap = false) => act(async () => root.render(
     <Suspense fallback="Loading">
       <ChartLevels value={levels}>
@@ -195,17 +195,42 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   dom.document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const show = (group: "Smart Money" | "Top Traders") => act(async () => root.render(
+  const show = (group: "Smart Money" | "Whale") => act(async () => root.render(
     <TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "buy", fills: [
       { group: "Smart Money", side: "buy", timestampMs: 120001 }, { group, side: "sell", timestampMs: 120002 },
     ] }]} />,
   ));
-  await show("Top Traders");
+  await show("Whale");
   const button = container.querySelector('[aria-label^="Smart Money · Buy"]');
-  assert.match(button?.getAttribute("aria-label") ?? "", /^Smart Money · Buy · .+, Top Traders · Sell$/);
+  assert.match(button?.getAttribute("aria-label") ?? "", /^Smart Money · Buy · .+, Whale · Sell$/);
   const sell = () => container.querySelector('[data-signal="Smart Money"] [stroke="var(--coin-chart-down)"]');
   assert.equal(sell(), null);
-  assert.ok(container.querySelector('circle[data-signal="Top Traders"]'));
+  assert.ok(container.querySelector('circle[data-signal="Whale"]'));
   await show("Smart Money");
   assert.ok(sell());
+});
+
+test("the legend stands on the foot it is given, short of the price axis, and Show all clears the size filter", async t => {
+  const { ChartLegend } = await import("#web/components/blast-ui/blocks/coin/ChartLegend.tsx");
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let cleared = 0;
+  const hidden = { text: "141 trades under $10 hidden", count: 141 };
+  const show = (notes: typeof hidden | null) => act(async () => root.render(
+    <ChartLegend signals={[]} hidden={notes} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
+  ));
+  await show(hidden);
+  const legend = container.querySelector<HTMLElement>("[data-chart-legend]")!;
+  assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
+  assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
+  assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
+  const button = container.querySelector<HTMLButtonElement>("[data-chart-legend] button")!;
+  assert.match(button.textContent ?? "", /Show all/);
+  assert.match(button.textContent ?? "", /Show 141 hidden/, "the narrow form carries the count in its button");
+  await act(async () => button.click());
+  assert.equal(cleared, 1);
+  await show(null);
+  assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");
 });

@@ -11,7 +11,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon, ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { NavPending } from "#web/components/blast-ui/NavigationLink.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -67,18 +67,36 @@ function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   return <li tabIndex={-1}><div className={styles.person}>{identity}</div></li>;
 }
 
+/** People rows before the first read: the real row's avatar, two lines and height. */
+function InviteeRowsSkeleton() {
+  return (
+    <SkeletonRegion className={styles.list} label="Loading people you invited">
+      {[0, 1, 2].map((row) => (
+        <div aria-hidden="true" className={styles.person} key={row}>
+          <SkeletonBox className={styles.avatarSkeleton} round />
+          <span className={styles.identity}>
+            <span className={styles.name}><SkeletonText>Blast member</SkeletonText></span>
+            <span><SkeletonText>Joined 12 Dec</SkeletonText></span>
+          </span>
+        </div>
+      ))}
+    </SkeletonRegion>
+  );
+}
+
 /** The section and its title; empty, it is the same framed empty state as Payments beside it, so the two boxes match. */
 function InviteesSection({ empty, children }: Readonly<{ empty: boolean; children: ReactNode }>) {
   return (
     <section aria-labelledby="invitees-title" data-invitees-empty={empty ? "" : undefined}>
       <h2 className={styles.heading} id="invitees-title">People you invited</h2>
-      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : children}
+      {empty ? <EmptyState framed icon={<PeopleIcon />} title="No invites yet" /> : children}
     </section>
   );
 }
 
+/** `callsign` is null while the session is still answering: the section in skeleton, no read yet. */
 export function InviteesList({ callsign, getAccessToken }: Readonly<{
-  callsign: string;
+  callsign: string | null;
   getAccessToken: () => Promise<string | null>;
 }>) {
   const [requestedMore, setRequestedMore] = useState(false);
@@ -86,7 +104,8 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
   const focusTrigger = useRef<HTMLButtonElement>(null);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const list = useInfiniteQuery({
-    queryKey: queryKeys.me.invitees(callsign),
+    queryKey: queryKeys.me.invitees(callsign ?? ""),
+    enabled: callsign !== null,
     staleTime: VIEWER_STALE_MS,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) => unwrapApiResult(await callSocialApi(
@@ -126,7 +145,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
   return (
     <InviteesSection empty={people.length === 0 && list.isSuccess}>
       <div className={clsx("card", styles.people)}>
-        {list.isPending ? <PendingPanel label="Loading people you invited" /> : null}
+        {list.isPending ? <InviteeRowsSkeleton /> : null}
         {people.length > 0 ? (
           <ul aria-label="People you invited" className={styles.list} ref={rows} role="list">
             {people.map((person) => <InviteeRow key={person.id} person={person} />)}

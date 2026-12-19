@@ -12,7 +12,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { ProfilePresale, ProfilePresaleStatus, SocialProfileCalls } from "@blast/core/web/contracts/profile-page.ts";
 import clsx from "clsx";
-import { SkeletonText as Text } from "../../Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText as Text } from "../../Skeleton.tsx";
 import styles from "./Profile.module.css";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
@@ -133,5 +133,35 @@ function CallsSkeleton({ created = false }: Readonly<{ created?: boolean }>) {
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * Claimable presale rows before the holdings read: the real row's grid, mark, two lines and a
+ * small Claim-sized block (2rem, 44px on touch, as the real small Claim), so
+ * the first row lands where its skeleton was.
+ */
+export function ClaimRowsSkeleton({ label = "Loading your holdings", count = 2, compact = true, classes = {} }: Readonly<{ label?: string; count?: number; compact?: boolean; classes?: Readonly<{ list?: string; row?: string }> }>) {
+  return (
+    <SkeletonRegion className={clsx(styles.pfList, classes.list)} label={label}>
+      {Array.from({ length: count }, (_, row) => (
+        <div aria-hidden="true" className={clsx(styles.posRow, classes.row)} data-compact={compact || undefined} key={row}>
+          <span className={styles.posTop}>
+            <SkeletonBox className={styles.markSkeleton} />
+            <span className={styles.t}>
+              <b><Text>Presale name</Text></b>
+              <span><Text>12,500 COIN unlocked</Text></span>
+            </span>
+          </span>
+          <SkeletonBox className={styles.claimSkeleton} />
+          {/* A wide row carries the sale's stepper under it: the stepper's own box, its labels hidden. */}
+          {compact ? null : (
+            <ol className={styles.stepper}>
+              {["Live", "Closed", "Claim"].map((step) => <li key={step}><span className={styles.stL}>{step}</span></li>)}
+            </ol>
+          )}
+        </div>
+      ))}
+    </SkeletonRegion>
   );
 }

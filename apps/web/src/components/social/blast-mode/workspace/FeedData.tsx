@@ -18,7 +18,7 @@ import {
   SheetClose,
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import {
   SOCIAL_FEED_DELAYED_LAG_MS,
@@ -169,7 +169,7 @@ function FeedResult({
         />
       </div>
       {read.data.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && (
-        <DelayedNote />
+        <DelayedNote lagMs={read.data.as_of.lag_ms} />
       )}
       {read.isError && (
         <RefreshFailed onRetry={() => void read.refetch()} title="Theses could not refresh" />
@@ -186,7 +186,7 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New theses from the community appear here.</NothingHere>
+        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>} />
       )}
       <div className={styles.footer}>
         <Pager
@@ -312,7 +312,7 @@ function FeedAsset({
   const canonical = coin ? canonicalCoinType(coin.coin_type) : null;
   return (
     <span className={styles.asset}>
-      <InspectValue label="presale identifier" value={item.presale.presale_id}>
+      <CopyValue label="presale identifier" value={item.presale.presale_id}>
         <span className={styles.coin}>
           <CoinMark
             coin={{ key: item.presale.presale_id, symbol: item.presale.symbol, iconUrl: item.presale.icon_url || null, round: true }}
@@ -321,7 +321,7 @@ function FeedAsset({
           {item.presale.symbol}
           {item.presale.verified_team ? <CoinVerifiedMark size="sm" /> : null}
         </span>
-      </InspectValue>
+      </CopyValue>
       {coin && (
         <PanelAddButton
           open={assetOnScreen(snapshot, canonical)}

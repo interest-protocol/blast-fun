@@ -27,6 +27,8 @@ export type TraderHealth = Readonly<{
   devBps?: number | null;
   devSold?: boolean | null;
   top10Bps?: number | null;
+  /** The 25 largest wallets' share, by Top 10's rule. Only the coin page asks for it. */
+  top25Bps?: number | null;
   sniperBps?: number | null;
   insiderBps?: number | null;
   bundledBps?: number | null;
@@ -46,6 +48,11 @@ export type TraderHealth = Readonly<{
   top10Missing?: true;
   /** The indexer policy explicitly excludes this coin from holder tracking. */
   top10OutsideCoverage?: true;
+  /**
+   * The server's Top 10 leaves out the wallets blast-infra lists as services (`top10_excludes_services`). It is the
+   * server's policy, not a figure, so a live frame's share keeps it: blast-infra ships the same exclusion first.
+   */
+  top10ExcludesServices?: true;
   /** The read has no net for this window and the frame carries no flow at all: a lapsed frame's quiet window is not this. */
   netUntracked?: true;
   /** A 1m or 5m net that a slice leaving the window made wrong: unknown until the next count. */
@@ -123,10 +130,15 @@ function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"])
 }
 
 /** Prefer a measured share. When it is absent, give the reason only when the policy supports it. */
-function top10Share(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
+function top10Share(stat: LiveStat | undefined, row: ReadTraderStats | undefined, excludesServices: boolean): TraderHealth {
+  const share = top10Figure(stat, row);
+  return excludesServices ? { ...share, top10ExcludesServices: true } : share;
+}
+
+function top10Figure(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   if (stat?.top10Bps !== undefined) return { top10Bps: stat.top10Bps };
   const read = row?.trader_stats;
-  if (read && read.top10_bps !== null) return { top10Bps: read.top10_bps, fromRead: { top10: true } };
+  if (read && read.top10_bps !== null) return { top10Bps: read.top10_bps, ...(read.top25_bps !== undefined && { top25Bps: read.top25_bps }), fromRead: { top10: true } };
   if (outsideTop10Coverage(row)) return { top10OutsideCoverage: true };
   return read ? { top10Missing: true } : {};
 }
@@ -161,7 +173,8 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  const top10 = top10Share(stat, row);
+  // The rule is read from the held row even once its figures lapse: it is the server's policy, not a figure.
+  const top10 = top10Share(stat, row, held?.trader_stats?.top10_excludes_services === true);
   if (!stat) return read ? merged(devShare(undefined, read), top10, readNetOf(row, window, readNet)) : top10;
   return merged(devShare(stat, read), top10, netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
@@ -233,7 +246,7 @@ function share(bps: number | null | undefined, say: (text: string) => string): C
 function devStat(health: TraderHealth): CoinStat | undefined {
   // A sold dev is the riskiest dev: it sorts past any share the dev could still hold.
   if (health.devSold === true) return { text: "Dev sold", value: 10_001, sold: true, say: "The dev has sold" };
-  if (health.noDev) return none("No dev wallet: this coin was not launched on a Blast curve");
+  if (health.noDev) return { ...none("No dev wallet: this coin was not launched on a Blast curve"), note: "No dev wallet" };
   // A floored zero is a measured share, not a gap: the coin page shows it as 0% and so does Home's card.
   if (health.devBps === 0) return { text: "0%", value: 0, zero: true, say: "The dev holds less than 0.01%" };
   return share(health.devBps, (text) => `The dev holds ${text}`);
@@ -243,8 +256,24 @@ function top10Stat(health: TraderHealth): CoinStat | undefined {
   if (health.top10OutsideCoverage) return none("Top 10 shows for coins launched on Blast");
   if (health.top10Missing) return none("No Top 10 share for this coin yet");
   // Shares are floored basis points: 0 is under 0.01%, not proof of none. It is still a reading, so the card shows it.
-  if (health.top10Bps === 0) return { text: "0%", value: 0, zero: true, say: "Top 10 holders own less than 0.01%" };
-  return share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
+  const stat = health.top10Bps === 0
+    ? { text: "0%", value: 0, zero: true as const, say: "Top 10 holders own less than 0.01%" }
+    : share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
+  return stat && health.top10ExcludesServices ? { ...stat, say: `${stat.say}, service wallets left out`, excludesServices: true } : stat;
+}
+
+/**
+ * The 25 largest wallets' share, drawn under Top 10's. Top 10 and Top 25 can come from different reads, so a Top 25
+ * below its own Top 10 is two moments, not a figure: it waits for the next one. Undefined when no read carries the
+ * field at all (a server older than it), so no line is drawn for a figure that cannot come.
+ */
+export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderHealth): CoinStat | undefined {
+  if (top25Bps === undefined) return undefined;
+  const stat = top25Bps != null && top10Bps != null && top25Bps < top10Bps ? undefined
+    : top25Bps === 0 ? { text: "0%", value: 0, zero: true as const, say: "Top 25 holders own less than 0.01%" }
+    : share(top25Bps, (text) => `Top 25 holders own ${text}`);
+  if (!stat) return none("No Top 25 share for this coin yet");
+  return top10ExcludesServices ? { ...stat, say: `${stat.say}, service wallets left out` } : stat;
 }
 
 /** Pool liquidity when the coin has a pool, else the launch curve's from the feed. */
@@ -263,7 +292,7 @@ function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth,
   return {
     snipers: held(share(health.sniperBps, (text) => `Snipers hold ${text}`), old),
     insiders: held(share(health.insiderBps, (text) => `Insiders hold ${text}`), old),
-    bundled: held(share(health.bundledBps, (text) => `Bundled wallets hold ${text}`), old),
+    bundled: held(share(health.bundledBps, (text) => `Wallets that got it from a sniper hold ${text}`), old),
     liq: liquidityStat(liquidity, health),
     fees: held(fees !== null && health.feesUsd != null && health.feesUsd > 0 ? { text: fees, value: health.feesUsd, say: `${fees} in trading fees` } : undefined, old),
     pros: pros != null && pros > 0 ? { text: countText(pros), value: pros, say: `${plural(pros, "top trader holds", "top traders hold")} it` } : undefined,

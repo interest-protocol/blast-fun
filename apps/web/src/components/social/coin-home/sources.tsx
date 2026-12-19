@@ -16,6 +16,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
+import { DELAY_DETAIL, delayLead } from "../feed-format.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
 import { AccountUnavailable } from "../AccountUnavailable";
@@ -237,12 +238,12 @@ function ListError({ loaded, onRetry, error, retrying }: Readonly<{ loaded: bool
   );
 }
 
-/** "Activity is delayed" (spec AC-042): the read's chain lag over a minute, said over the data it has. */
+/** The delay notice (spec AC-042): the read's chain lag over a minute, said over the data it has. */
 function FreshnessNote({ asOf }: Readonly<{ asOf: AsOf | null | undefined }>) {
   if (!asOf || asOf.lag_ms <= SOCIAL_FEED_DELAYED_LAG_MS) return null;
   return (
     <p className={styles.delayed} role="status">
-      <strong>Activity is delayed.</strong> The chain is being indexed {Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing for a moment, and everything shown stays accurate.
+      <strong>{delayLead(asOf.lag_ms)}</strong> {DELAY_DETAIL}
     </p>
   );
 }
@@ -501,7 +502,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
     return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState></div>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins" /></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);

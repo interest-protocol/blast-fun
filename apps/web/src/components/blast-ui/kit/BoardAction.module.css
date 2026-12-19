@@ -57,3 +57,14 @@
 
 /* A profile position row's opener: no face of its own, the row's text inside it. */
 [data-blast-ui] .positionRow { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+
+/* A bare button: no fill, edge or padding. No specificity, so the block's own class always wins. */
+:where(.plain) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}

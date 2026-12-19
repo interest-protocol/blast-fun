@@ -15,8 +15,9 @@ import {
  * A launch creator's fee claim (LP-12): what a launch's `CurveFeeCap` can claim — the bonding
  * curve's creator fees (`claim_launch_fees`, the launchpad's `claim_creator_fees`), and once the
  * launch migrated, its vault's creator LP fees (`claim_launch_lp_fees`, the migrators'
- * `claim_creator_fees`). The cap is the entitlement: whoever holds it claims, and the fees pay
- * the cap's holder.
+ * `claim_creator_fees`), or both at once (`claim_launch_all_fees`, one transaction for a migrated
+ * launch, holding each ledger that has fees unclaimed). The cap is the entitlement: whoever holds
+ * it claims, and the fees pay the cap's holder.
  *
  * `PUT /api/social/me/launch-claims/{request_id}`: signed in with an account, bucket
  * `social_claim`, primary, `private, no-store`. The client picks `request_id` (a UUID v4) per
@@ -40,7 +41,8 @@ import {
  *
  * Refusals besides the kit's: `400 invalid_parameter` (the id), `400 invalid_request` (the
  * body), `404 not_found`, `409 blast_wallet_missing`, `409 nothing_to_claim` (the Blast wallet
- * holds no cap of that launch, it has no migration vault for `claim_launch_lp_fees`, or the
+ * holds no cap of that launch, it has no migration vault for `claim_launch_lp_fees` or
+ * `claim_launch_all_fees`, or the
  * chain shows nothing unclaimed), `409 claim_conflict`, `409 claim_unavailable` (no released launchpad
  * deployment), `429 rate_limited` (the sponsor's budgets), `503 service_unavailable`.
  */
@@ -51,15 +53,20 @@ export function launchClaimPath(requestId: string): string {
   return `/api/social/me/launch-claims/${encodeURIComponent(requestId)}`;
 }
 
-/** The curve's creator fees, and the migration vault's creator LP fees. */
+/**
+ * The curve's creator fees, the migration vault's creator LP fees, and both in one transaction
+ * (`claim_launch_all_fees`, a migrated launch: the server includes each ledger with something
+ * unclaimed, and the attempt's key records which).
+ */
 export const LAUNCH_CLAIM_KINDS = [
   "claim_launch_fees",
   "claim_launch_lp_fees",
+  "claim_launch_all_fees",
 ] as const;
 export type LaunchClaimKind = (typeof LAUNCH_CLAIM_KINDS)[number];
 
 export function isLaunchClaimKind(value: unknown): value is LaunchClaimKind {
-  return value === "claim_launch_fees" || value === "claim_launch_lp_fees";
+  return (LAUNCH_CLAIM_KINDS as readonly unknown[]).includes(value);
 }
 
 export const launchClaimRequestSchema = z

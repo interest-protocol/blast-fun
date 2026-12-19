@@ -395,11 +395,11 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   [data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.625rem; right: 1.25rem; }
   .swapDialog .tpChip { min-height: 2.5rem; height: 2.5rem; }
 }
-/* On touch: the amount keeps its size at rest as well as in focus (the shared 16px touch input rule would shrink it until tapped), and quick amounts sit 8px apart. The trade rail's balance chip (an InspectValue) answers a 44px target that grows mostly upward, inside the box's 16px padding, and only 6px down; its box keeps a 14px row gap, so the target stays 8px clear of the control above the box and of the coin picker below it. */
+/* On touch: the amount keeps its size at rest as well as in focus (the shared 16px touch input rule would shrink it until tapped), and quick amounts sit 8px apart. The trade rail's balance chip (an CopyValue) answers a 44px target that grows mostly upward, inside the box's 16px padding, and only 6px down; its box keeps a 14px row gap, so the target stays 8px clear of the control above the box and of the coin picker below it. */
 @media (pointer: coarse) {
   [data-blast-ui] .amtRow.amtRow input { font-size: max(1rem, var(--amount-font-size, 2.125rem)); }
   .swapDialog .amt[data-ui-field-variant="amount"] { row-gap: max(14px, 0.875rem); }
-  .swapDialog .amtTop [data-inspect-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
+  .swapDialog .amtTop [data-copy-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
   .swapDialog .presets { gap: max(8px, 0.5rem); }
   .swapDialog .preset, .swapDialog .tpChip { min-height: 44px; }
   .swapFlip::after { content: ""; position: absolute; inset: -4px; }

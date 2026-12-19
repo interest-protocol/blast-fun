@@ -15,19 +15,18 @@ import { useSocialViewer } from "../SignInGate";
 // The bot gate needs cookies; visitor reads explicitly request the public projection.
 const noToken = async () => null;
 
-function useConnectionAccess(callsign: string, isPrivate: boolean) {
+function useConnectionAccess() {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const own = viewer.signedIn && viewer.callsign === callsign;
   return {
-    enabled: hydrated && !viewer.sessionPending && (!viewer.signedIn || viewer.callsign !== null) && (!isPrivate || own),
+    enabled: hydrated && !viewer.sessionPending && (!viewer.signedIn || viewer.callsign !== null),
     scope: viewer.signedIn ? viewer.callsign ?? "signed-in" : "visitor",
     getAccessToken: viewer.signedIn ? viewer.getAccessToken ?? noToken : noToken,
   };
 }
 
-export function useConnectionCounts(callsign: string, isPrivate: boolean) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign, isPrivate);
+export function useConnectionCounts(callsign: string) {
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   return useQuery({
     queryKey: queryKeys.me.connections.counts(callsign, scope), enabled, staleTime: VIEWER_STALE_MS,
     queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi({ getAccessToken, signal }, socialConnectionsPath(callsign), { method: "GET", headers: { "x-blast-public-view": scope === "visitor" ? "1" : "0" } }, socialConnectionCountsSchema)),
@@ -47,8 +46,8 @@ function connectionOptions(callsign: string, scope: string, getAccessToken: Retu
   });
 }
 
-export function useConnections(callsign: string, isPrivate: boolean, tab: ConnectionTab, q: string) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign, isPrivate);
+export function useConnections(callsign: string, tab: ConnectionTab, q: string) {
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   const client = useAppQueryClient();
   useEffect(() => {
     if (!enabled) return;
@@ -58,8 +57,8 @@ export function useConnections(callsign: string, isPrivate: boolean, tab: Connec
   return useInfiniteQuery({ ...connectionOptions(callsign, scope, getAccessToken, tab, q), enabled, staleTime: 0, refetchOnMount: "always" }, client);
 }
 
-export function usePrefetchConnections(callsign: string, isPrivate: boolean) {
-  const { enabled, scope, getAccessToken } = useConnectionAccess(callsign, isPrivate);
+export function usePrefetchConnections(callsign: string) {
+  const { enabled, scope, getAccessToken } = useConnectionAccess();
   const client = useAppQueryClient();
   return (tab: ConnectionTab) => {
     if (enabled) void client.prefetchInfiniteQuery({ ...connectionOptions(callsign, scope, getAccessToken, tab, ""), pages: 1 });

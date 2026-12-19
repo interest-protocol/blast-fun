@@ -3,7 +3,7 @@ import { ExampleBoard } from "./Leaderboard.example.client.tsx";
 const examples: KitExample[] = [
   {
     id: "leaderboard-podium",
-    title: "PnL leaderboard",
+    title: "PnL leaderboard, all time",
     frame: "both",
     render: () => <ExampleBoard state="podium" />,
   },
@@ -15,7 +15,7 @@ const examples: KitExample[] = [
   },
   {
     id: "leaderboard-empty",
-    title: "No ranked wallets",
+    title: "No ranked accounts",
     frame: "both",
     render: () => <ExampleBoard state="empty" />,
   },

@@ -2,6 +2,7 @@ import { socialHomeRoutes } from "../modules/social/home/runtime.ts";
 import { socialPortfolioRoute } from "../modules/social/portfolio/runtime.ts";
 import { socialPublicPortfolioRoute } from "../modules/social/portfolio/public-runtime.ts";
 import { socialPnlRoutes } from "../modules/social/portfolio/pnl-runtime.ts";
+import { socialWalletPageRoute } from "../modules/social/portfolio/wallet-page-runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_HOME_HANDLERS = {
@@ -21,10 +22,12 @@ export const SOCIAL_HOME_HANDLERS = {
   "social.home.my_trades": (request, { client }) => socialHomeRoutes().MY_TRADES(request, client),
   "social.portfolio": (request, { client }) => socialPortfolioRoute().GET(request, client),
   "social.portfolio.coins": (request, { client }) => socialPortfolioRoute().COINS(request, client),
+  "social.portfolio.position": (request, { client }) => socialPortfolioRoute().POSITION(request, client),
   "social.account.history": (request, { client }) => socialPortfolioRoute().ACTIVITY(request, client),
   "social.portfolio.history": (request, { client }) => socialPortfolioRoute().HISTORY(request, client),
   "social.pnl": (request, { client }) => socialPnlRoutes().GET(request, client),
   "social.portfolio.public": (request, { client }) => socialPublicPortfolioRoute().GET(request, client),
   "social.portfolio.public.history": (request, { client }) => socialPublicPortfolioRoute().HISTORY(request, client),
   "social.pnl.public": (request, { client }) => socialPnlRoutes().PUBLIC(request, client),
+  "social.wallet.page": (request, { client }) => socialWalletPageRoute().GET(request, client),
 } satisfies PrivateHandlers;

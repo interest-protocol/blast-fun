@@ -64,20 +64,19 @@ function AssetRow({ asset, owner }: Readonly<{ asset: Asset; owner?: string }>) 
   </li>;
 }
 
-function AssetList({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
+function AssetList({ assets, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"] }>) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const rows = assets.filter(asset => filter === "all" || positionStatus(asset).toLowerCase() === filter);
-  const cards = complete ? owner : undefined;
   return <>
     <div className={styles.bar}>
       <Seg className={toolbar.control} aria-label="PnL positions" items={FILTERS} fit value={filter} onValueChange={setFilter} />
       <span>Since launch</span>
     </div>
-    <div aria-hidden="true" className={styles.head} data-cards={cards ? "" : undefined}>
+    <div aria-hidden="true" className={styles.head} data-cards={owner ? "" : undefined}>
       <span>Coin</span><span>Realized</span><span>Unrealized</span><span>PnL</span><span />
     </div>
-    {rows.length ? <ul className={styles.list} data-cards={cards ? "" : undefined}>
-      {rows.map(asset => <AssetRow key={asset.coin_type} asset={asset} owner={cards} />)}
+    {rows.length ? <ul className={styles.list} data-cards={owner ? "" : undefined}>
+      {rows.map(asset => <AssetRow key={asset.coin_type} asset={asset} owner={owner} />)}
     </ul> : <p className={styles.none}>{NO_VALUE} No {filter === "all" ? "" : filter + " "}positions.</p>}
   </>;
 }
@@ -86,7 +85,7 @@ function AssetList({ assets, complete, owner }: Readonly<{ owner?: string; asset
  * "PnL by coin": a button that opens every coin's realized, unrealized and total PnL in one
  * sheet, so the long list never pushes the profile down.
  */
-export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
+export function AssetResults({ assets, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"] }>) {
   const [open, setOpen] = useState(false);
   const phone = usePhoneLayout();
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
@@ -96,7 +95,7 @@ export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: str
     {open ? <KitSheet open onOpenChange={next => { if (!next) setOpen(false); }}>
       <Popup className={styles.popup} {...(phone ? {} : { wide: true })}>
         <Heading title="PnL by coin" />
-        <AssetList assets={assets} complete={complete} owner={owner} />
+        <AssetList assets={assets} owner={owner} />
       </Popup>
     </KitSheet> : null}
   </>;

@@ -13,6 +13,7 @@ export const END_REACHED_MARGIN_PX = 240;
 /**
  * The rows after a list, as the reader reaches its end, in place of a button they have to find and
  * press (Jose, 2026-12-04: infinite scrolling instead of "Show more", phones first).
+ * One deliberate exception: an open coin's holder-rewards rounds use a "Show more" button (owner request, 2026-12-18).
  *
  * Returns the ref to put on the element that marks the end of the list, which has to sit under the
  * last row and have a height of its own: an observer cannot watch a box with no area.

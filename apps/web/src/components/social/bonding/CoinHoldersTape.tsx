@@ -18,9 +18,11 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
 import { leaderboard } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
-import { holderTags, holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useDevHolding, useWalletHolders, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
@@ -177,6 +179,9 @@ async function classifiedTrades(source: WalletSource, firstRead: boolean) {
   return { rows, asOfMs: page.provenance.timestampMs };
 }
 
+/** The leaderboard read's rule on a server that does not stamp one (`smart-money.ts`: net > 0, top 50 by net). */
+const LEADERBOARD_READ_BEFORE_RULE: SmartMoneyRule = { basis: "net", cutoff: 50 };
+
 function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
   const client = useAppQueryClient();
   const scores = useQuery({
@@ -184,7 +189,8 @@ function useHolderTags(source: WalletSource | null | undefined, visible: boolean
     enabled: visible,
     queryFn: async ({ signal }) => {
       const page = await leaderboard(signal);
-      return { asOfMs: page.asOfMs, wallets: page.wallets.filter(row => row.smart && row.wallet) };
+      // A server from before `smartRule` serves this read's own rule: its top 50 by net, in profit.
+      return { asOfMs: page.asOfMs, smartRule: page.smartRule ?? LEADERBOARD_READ_BEFORE_RULE, wallets: page.wallets.filter(row => row.smart && row.wallet) };
     },
     retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
   }, client);
@@ -198,7 +204,8 @@ function useHolderTags(source: WalletSource | null | undefined, visible: boolean
   const freshTrades = useWalletReadFresh(trades.data?.asOfMs);
   const wallets = freshScores && !scores.isError ? scores.data?.wallets : undefined;
   const rows = freshTrades && !trades.isError ? trades.data?.rows : undefined;
-  return useMemo(() => holderTags(wallets, rows), [wallets, rows]);
+  const tags = useMemo(() => holderTags(wallets, rows), [wallets, rows]);
+  return { tags, smartRule: wallets ? scores.data?.smartRule : undefined };
 }
 
 function usePositions(
@@ -226,17 +233,19 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const native = snapshot.data?.pages;
   const holders = usePositions(legacy, showWallets, ranking, snapshot);
   const supply = useContext(ChartMarketCapSupply);
-  const suiNames = useHolderNames(holders, visible, ranking.isError);
+  // The page's shared account only: never a second `me` read of this panel's own.
+  const account = useContext(SocialAccountContext)?.account;
+  const suiNames = withOwnNames(useHolderNames(holders, visible, ranking.isError), account);
   const mode = legacy ? {
     accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
     accountCount: ranking.accountCount,
   } : undefined;
   const inView = !!visible?.size;
   const theses = useHolderTheses(source?.launchId, inView);
-  const tags = useHolderTags(source, inView);
+  const { tags, smartRule } = useHolderTags(source, inView);
   const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
   const dev = useDevHolding(source, coinType, inView, snapshot, launcher);
-  const common = { symbol: options?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
+  const common = { symbol: options?.symbol, dev, tags, smartRule, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

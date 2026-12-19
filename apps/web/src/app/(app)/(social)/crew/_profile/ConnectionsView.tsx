@@ -37,7 +37,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   const [selection, setSelection] = useState({ route: tab, selected: tab });
   if (selection.route !== tab) setSelection({ route: tab, selected: tab });
   const activeTab = selection.route === tab ? selection.selected : tab;
-  const prefetch = usePrefetchConnections(profile.callsign, profile.private);
+  const prefetch = usePrefetchConnections(profile.callsign);
   const [listVisit, setListVisit] = useState(0);
   const [search, setSearch] = useState("");
   const [q, setQuery] = useState("");
@@ -46,9 +46,9 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
     setQuery(saved.trim());
   }, { restoreOnMount: true });
   useEffect(() => scheduleDelay(() => setQuery(search.trim()), 200), [search]);
-  const query = useConnections(profile.callsign, profile.private, activeTab, q);
-  const counts = useConnectionCounts(profile.callsign, profile.private);
-  const hidden = (profile.private && !own) || [query.error, counts.error].some((error) => error instanceof PublicError && error.code === "not_found");
+  const query = useConnections(profile.callsign, activeTab, q);
+  const counts = useConnectionCounts(profile.callsign);
+  const hidden = [query.error, counts.error].some((error) => error instanceof PublicError && error.code === "not_found");
   const label = activeTab === "followers" ? "Followers" : "Following";
   return <>
     <BackBar href={`/@${profile.callsign}`} label={`@${profile.callsign}`} pageHead={false} />
@@ -58,7 +58,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
         setSelection({ route: tab, selected }); setListVisit((visit) => visit + 1); setSearch(""); setQuery("");
       }} />
       {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
-      {hidden ? <EmptyState icon={<PeopleIcon />} title="These connections are private">Only the account owner can view this list.</EmptyState> : <>
+      {hidden ? <EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState> : <>
         <FieldBox size="md" className={clsx(styles.search, toolbar.control)}>
           <SearchIcon />
           <FieldBoxInput aria-label={`Search ${activeTab}`} type="search" placeholder={`Search ${activeTab}`} maxLength={80} value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -120,11 +120,11 @@ function ConnectionEmpty({ tab, searching, clear, own }: Readonly<{ tab: Connect
       await navigator.clipboard.writeText(new URL(profilePath(callsign), window.location.origin).href);
       return true;
     }}>Copy profile link</CopyButton>}>
-    {own ? "Share your profile so friends can find you." : "This trader’s followers will appear here."}
+    {own ? "Share your profile so friends can find you." : null}
   </EmptyState>;
   return <EmptyState icon={<PeopleIcon />} title="Not following anyone yet"
     action={own && <KitButton onClick={() => run("openSearch", "people")}>Find traders</KitButton>}>
-    {own ? "Follow a trader to see what they buy." : "Accounts this trader follows will appear here."}
+    {own ? "Follow a trader to see what they buy." : null}
   </EmptyState>;
 }
 
@@ -134,7 +134,7 @@ function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }:
     <IntentLink className={styles.person} href={`/@${account.callsign}`}>
       <Avatar seed={account.callsign} url={account.avatar_url} size={40} />
       <span className={styles.identity}><b><span>{personName(account)}</span>{account.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</b><span>@{account.callsign}</span>
-        <small className={styles.relationship}>{account.private ? "Private account" : followsYou && !hideFollowsYou ? "Follows you" : ""}</small>
+        <small className={styles.relationship}>{followsYou && !hideFollowsYou ? "Follows you" : ""}</small>
       </span>
     </IntentLink>
     {own ? <span className={styles.you}>You</span> : <div className={styles.rowAction}><ProfileFollow callsign={account.callsign} undo={removed} followingHint={followingHint} />{removed ? <span className={styles.removed}>No longer following</span> : null}</div>}

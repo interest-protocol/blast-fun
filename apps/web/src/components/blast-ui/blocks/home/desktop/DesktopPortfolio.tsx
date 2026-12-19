@@ -64,8 +64,8 @@ export type DesktopPortfolioCoin = Readonly<{
   cost?: string | null;
   /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
-  /** Your gain on it: the amount and the percent ("+54.3%"); null when unknown. */
-  gain: (DesktopMove & Readonly<{ pct: string }>) | null;
+  /** Your gain on it: the amount and the percent ("+54.3%"), left out without the exact cost; null when unknown. */
+  gain: (DesktopMove & Readonly<{ pct?: string }>) | null;
   /**
    * With no gain, what the cell shows instead. `note` says in one line why there is none, as the
    * cell's tooltip and in the row's spoken name. A coin you can trade shows a dash by default; cash
@@ -415,9 +415,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
 function CoinList({ coins, firstHeld, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins in this wallet">
-    Your first buy lands here.
-  </EmptyState></li>;
+  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins in this wallet" /></li>;
   else body = coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={onSwap} portfolio={portfolio} />);
   return (
     <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={clsx("pf-list", styles.list, coins === null ? "k-sk-list" : "")}>
@@ -454,7 +452,7 @@ function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
   const holding = `${coin.name}, ${amount}worth ${coin.value}`;
-  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount} (${gain.pct}).`;
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
@@ -504,7 +502,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
   }
   return (
     <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>
-      <b>{SIGN[gain.dir]}{gain.amount}</b><span>{gain.pct}</span>
+      <b>{SIGN[gain.dir]}{gain.amount}</b>{gain.pct && <span>{gain.pct}</span>}
     </span>
   );
 }

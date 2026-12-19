@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
@@ -9,6 +10,8 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 
 import { ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { position } from "#web/components/social/profile/use-marked-holdings.ts";
+import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
@@ -103,12 +106,6 @@ test("an owner's server HTML uses the profile skeleton until hydration resolves 
   assert.doesNotMatch(owner, /data-gated="sign-in"/);
 });
 
-test("a private account shows its identity and the private note: no record and no sections", () => {
-  const html = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...KAI, private: true }} />);
-  assert.match(text(html), /This account is privateTheir actions don&#x27;t appear on Blast\./);
-  assert.doesNotMatch(text(html), /PnL|Positions|Theses/);
-});
-
 const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
 
 test("a marked holding keeps its value and cost explanation without inventing a gain", () => {
@@ -120,6 +117,42 @@ test("a marked holding keeps its value and cost explanation without inventing a 
   const hidden = at(<ProfilePositionRow coin={{ ...coin, value: "••••", gainMissing: { text: "••••" } }} />);
   assert.match(text(hidden), /••••/);
   assert.doesNotMatch(hidden, /52\.80|gain unavailable/);
+});
+
+test("a holding row tells real coins apart: Blast's check after the ticker and the short address that copies the full type", () => {
+  const coin = { key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null };
+  const KITE = `0x${"4b".repeat(32)}::kite::KITE`;
+  const verified = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" verified onOpen={() => {}} action="Sell" />);
+  assert.match(verified, /aria-label="Known deployer"/);
+  assert.match(verified, /data-typed=""/);
+  // The copy control sits outside the row's own button and Sell, so a tap copies without opening the position.
+  const copy = new JSDOM(verified).window.document.querySelector('button[aria-label$="Copy full coin address"]')!;
+  assert.equal(copy.getAttribute("aria-label"), "0x4b4b…4b4b. Copy full coin address");
+  assert.equal(copy.textContent, "0x4b4b…4b4b");
+  assert.equal(copy.getAttribute("title"), KITE);
+  assert.equal(copy.parentElement!.closest("button"), null);
+  // The address stacks under the name in one column, so the mark, the figures and Sell are the row's own children
+  // and centre on all three lines, not on the first two (Jose, 2026-12-18: they sat about 9px high).
+  const row = copy.closest('[data-slot="profile-position"]')!;
+  const stack = copy.parentElement!.parentElement!;
+  assert.equal(stack.parentElement, row);
+  assert.ok(stack.querySelector('button[aria-haspopup="dialog"]'), "the name and the address share one column");
+  assert.equal(row.children.length, 4, "mark, name with address, figures, Sell");
+  const plain = at(<ProfilePositionRow coin={coin} coinType={KITE} holding="20 KITE" />);
+  assert.doesNotMatch(plain, /Known deployer/);
+  assert.match(plain, /aria-label="0x4b4b…4b4b\. Copy full coin address"/);
+  // A core coin reads by name, as in the Swap picker.
+  const sui = at(<ProfilePositionRow coin={{ ...coin, key: "sui", symbol: "SUI" }} coinType="0x2::sui::SUI" holding="12.5 SUI" />);
+  assert.doesNotMatch(sui, /Copy full coin address|data-typed/);
+});
+
+test("a holding carries Home's verified rule: Blast's team check, or one of Blast's own V1 coins", () => {
+  const held = (coin_type: string, verified_team?: true) => position({ coin_type, symbol: "X", balance: "1", value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, ...(verified_team ? { verified_team } : {}) } as PortfolioCoin, false);
+  const KITE = `0x${"4b".repeat(32)}::kite::KITE`;
+  assert.equal(held(KITE).verified, false);
+  assert.equal(held(KITE, true).verified, true);
+  assert.equal(held(KITE).coinType, KITE);
+  assert.equal(held("0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST").verified, true);
 });
 
 test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {
@@ -136,6 +169,10 @@ test("a missing scoped record leaves positions and verified claims available unt
   const ready = screen({ status: "ready", value: PROFILE_PNL }, null);
   assert.match(ready, /Trading PnL period/);
   assert.match(ready, /PnL card/);
+  // A sync in progress keeps the known total on the headline, so it keeps the card beside it too.
+  const syncing = screen({ status: "ready", value: { ...PROFILE_PNL, wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }, null);
+  assert.match(text(syncing), /−\$170\.00/);
+  assert.match(syncing, />PnL card</);
 });
 
 test("the selected interval is independent of the lifetime result", () => {
@@ -157,15 +194,19 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   const pnl = { ...PROFILE_PNL, totals: { realized_usd: null, unrealized_usd: null, total_usd: null }, assets: [...PROFILE_PNL.assets, unvalued] };
   const screen = (period: NonNullable<ProfileScreenData["period"]>) => at(<ProfileScreen data={{ ...OWN, pnl: { status: "ready", value: pnl }, period }}
     nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
-  const all = text(screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} }));
+  const allHtml = screen({ range: "all", result: { status: "none" }, setRange: () => {}, retry: () => {} });
+  const all = text(allHtml);
   assert.match(all, /≈\u00a0−\$170\.00Realized −\$130\.00 · Unrealized −\$40\.00Skips QSUI/);
+  // Owner rule: a shown total always has its card, which carries the same figure and names what it skips.
+  assert.match(allHtml, />PnL card</);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = text(screen({ range: "1w", result: { status: "ready", value: week }, setRange: () => {}, retry: () => {} }));
   assert.match(empty, /PnL · 7 days.*No 7-day total: Blast can’t value every trade in this range\./);
-  assert.doesNotMatch(empty, /Skips|≈|170\.00/);
+  assert.doesNotMatch(empty, /Skips|≈|170\.00|PnL card/, "no total, no card");
   const estimate = { total_usd: "4.20", realized_usd: "5.00", unrealized_change_usd: "-0.80", excluded: ["QSUI"] };
   const approx = text(screen({ range: "1w", result: { status: "ready", value: { ...week, estimate } }, setRange: () => {}, retry: () => {} }));
   assert.match(approx, /PnL · 7 days.*≈\u00a0\+\$4\.20Realized \+\$5\.00 · Change in unrealized −\$0\.80Skips QSUI/);
+  assert.match(approx, /PnL card/);
   assert.doesNotMatch(approx, /No 7-day total/);
 });
 
@@ -218,9 +259,8 @@ test("the record headline carries the PnL with its scope, and the claim row only
   assert.doesNotMatch(text(nothing), /Presale claims/);
 });
 
-test("a visitor sees no record unless the account made its portfolio public", () => {
-  const closed = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
-  assert.doesNotMatch(text(closed), /PnL/);
-  const open = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(text(open), /PnL · All time/);
+test("every profile is public: a visitor sees the record on any account", () => {
+  const html = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
+  assert.match(text(html), /PnL · All time/);
+  assert.doesNotMatch(text(html), /This account is private/);
 });

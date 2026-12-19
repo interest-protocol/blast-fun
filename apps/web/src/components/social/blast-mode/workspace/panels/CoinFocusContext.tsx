@@ -16,7 +16,7 @@ import { ClearFollowingOnlyContext, FollowingOnlyContext } from "./panel-context
 import { compactFigure } from "#web/lib/market-format.ts";
 import { walletBalance, walletCoin, terminalUsd } from "./coin-facts";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ActorAvatar } from "../ActorCell";
@@ -35,6 +35,7 @@ import { useCoinRead, useCoinWalletRead } from "./use-coin-read";
 import type { CoinPanelProps } from "./CoinPanel";
 import type { CoinRecord } from "./coin-reads";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
+import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import styles from "./FocusPanel.module.css";
 import holderStyles from "./CoinHolders.module.css";
 
@@ -254,6 +255,7 @@ function HolderRow({ holder, decimals, symbol }: Readonly<{ holder: HomeHolderPo
     <td className={styles.holderWho}>
       <ActorAvatar identity={identity} size={26} />
       <b title={identity.kind === "account" ? hoverExcerpt(identity.name) : undefined}>{identity.kind === "account" ? identity.name : identity.short}</b>
+      <ServiceTag service={holder.service} />
       {tag && <span className={styles.relation}>{tag}</span>}
     </td>
     <td className={styles.holderPosition}>
@@ -271,7 +273,7 @@ function HolderBalance({ balance, decimals, symbol }: Readonly<{ balance: string
   if (amount === null) return null;
   const exact = exactAtoms(balance, decimals);
   const unit = symbol ? ` ${symbol}` : "";
-  return <InspectValue label="holder balance" value={`${exact ? groupedExact(exact, decimals) : balance}${unit}`}>{`${amount}${unit}`}</InspectValue>;
+  return <CopyValue label="holder balance" value={`${exact ? groupedExact(exact, decimals) : balance}${unit}`}>{`${amount}${unit}`}</CopyValue>;
 }
 
 function direction(value: number | null) {
@@ -354,14 +356,14 @@ function PositionStatus({ position, signIn }: Readonly<{ position: Position; sig
 function PositionBalance({ amount, compact, hidden }: Readonly<{ amount: string | null; compact: string | null; hidden: boolean }>) {
   if (amount === null) return "Unavailable";
   if (hidden) return "••••";
-  return <InspectValue value={amount} label="exact asset balance">{compact ?? amount}</InspectValue>;
+  return <CopyValue value={amount} label="exact asset balance">{compact ?? amount}</CopyValue>;
 }
 
 
 function PositionValue({ value, atoms, hidden }: Readonly<{ value: string | null | undefined; atoms: string | null | undefined; hidden: boolean }>) {
   if (hidden) return "••••";
   if (value == null) return null;
-  return <InspectValue value={servedText(value, atoms, `$${value}`)} label="holding value in USD">{servedText(value, atoms, terminalUsd(value))}</InspectValue>;
+  return <CopyValue value={servedText(value, atoms, `$${value}`)} label="holding value in USD">{servedText(value, atoms, terminalUsd(value))}</CopyValue>;
 }
 
 function ContextFilters({ tab, filterable, store, followingOnly, setFollowingOnly, withThesis, setWithThesis }: Readonly<{ tab: ContextTab; filterable: boolean; store: ReturnType<typeof useViewerStateStore>; followingOnly: boolean; setFollowingOnly: (value: boolean) => void; withThesis: boolean; setWithThesis: (value: boolean) => void }>) {

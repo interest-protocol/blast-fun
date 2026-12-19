@@ -80,6 +80,26 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   bridge_balance_failed: "Your balance could not load. Try again.",
   bridge_wallet_wrong_chain: "Your wallet is on another network. Switch it and try again.",
   withdraw_build_failed: "The withdrawal could not be prepared. Try again.",
+  // Coin names (`contracts/coin-names.ts`): the buying route's refusals and the sheet's own states.
+  coin_name_pending: "Your name payment is still confirming. Press Pay again to check; you won’t pay twice.",
+  coin_name_settle_unavailable: "Your name payment couldn’t be confirmed yet. Press Pay again to check; you won’t pay twice.",
+  coin_name_not_paid: "The name payment didn’t go through. Try again.",
+  coin_name_wallet_missing: "Your Blast wallet is getting ready. Try again.",
+  coin_name_name_taken: "Someone else has this name.",
+  coin_name_coin_named: "This coin already has a name.",
+  coin_name_too_many_holds: "Too many unfinished tries. Wait 10 minutes.",
+  coin_name_unknown_coin: "This coin can’t have a name yet.",
+  coin_name_closed: "Names aren’t on sale right now.",
+  coin_name_cannot_pay: "Not enough USDC in your Blast wallet.",
+  coin_name_invalid: "Use lowercase letters and numbers, up to 20.",
+  coin_name_not_ticker: "The name has to start with the coin’s ticker.",
+  coin_name_reserved: "That name is reserved.",
+  coin_name_blocked: "That name isn’t allowed.",
+  coin_name_coin_busy: "Too many unpaid tries on this coin. Try again in an hour.",
+  coin_name_payment_pending: "Your last name payment is still confirming. Try again in a minute; you won’t pay twice.",
+  coin_name_paid_name_taken: "You paid, but someone took the name first. We’ll refund you.",
+  coin_name_price_changed: "The price of a name changed. Check it and press Pay again.",
+  coin_name_earlier_paid: "Your earlier name payment went through. Press Pay to buy this one.",
   execution_failed: "The transaction failed on Sui. Its changes were reverted; network fees may have been spent.",
   price_moved: "The price moved beyond your quote. Refresh the quote and retry.",
   no_pool: "No market found.",
@@ -114,18 +134,24 @@ export function responseDiagnostic(response: Response): Readonly<{ httpStatus: n
   return { httpStatus: response.status, ...(requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(requestId) ? { requestId } : {}), ...(Number.isSafeInteger(retry) && retry > 0 ? { retryAfterSeconds: retry } : {}) };
 }
 
-/** Published refusal reasons safe to show beside their code: a budget's, and a sponsor dry run's. */
-const PUBLIC_REASONS: ReadonlySet<string> = new Set(["daily_limit", "open_reservations", "gas_cap_exceeded", "external_abort"]);
+/** Published refusal reasons safe to show beside their code: a budget's, a sponsor dry run's, and a launch paid from another coin's. */
+const PUBLIC_REASONS: ReadonlySet<string> = new Set([
+  "daily_limit", "open_reservations", "gas_cap_exceeded", "external_abort",
+  "blast_wallet_only", "one_quote_for_sui", "nothing_to_pay", "quote_invalid", "quote_not_yours", "quote_expired",
+  "quote_fee_changed", "quote_coin", "quote_short", "plan_already_built", "wallet_fee_needs_digest", "not_owned",
+]);
+/** A dry run's Move abort, `module::function::code`: identifiers and a number only. */
+const MOVE_ABORT_REASON = /^\w{1,64}::\w{1,64}::\d{1,20}$/;
 
 /** Only fixed application copy belongs in message; server/wallet text never does. */
 export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic = {}): string {
   const code = safeErrorCode(diagnostic.code, diagnostic.httpStatus && diagnostic.httpStatus >= 500 ? "service_unavailable" : "request_failed");
   const reference = diagnostic.requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(diagnostic.requestId) ? ` Reference: ${diagnostic.requestId}.` : "";
-  const reason = typeof diagnostic.reason === "string" && PUBLIC_REASONS.has(diagnostic.reason) ? `/${diagnostic.reason}` : "";
+  const reason = typeof diagnostic.reason === "string" && (PUBLIC_REASONS.has(diagnostic.reason) || MOVE_ABORT_REASON.test(diagnostic.reason)) ? `/${diagnostic.reason}` : "";
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
-const DIAGNOSTIC = / Code: [\w/-]+\.(?: Reference: [\w-]+\.)?/g;
+const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
 export function withoutDiagnostic(message: string): string {

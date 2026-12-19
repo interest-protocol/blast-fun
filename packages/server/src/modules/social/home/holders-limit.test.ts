@@ -58,11 +58,11 @@ test("the holder query keeps account grouping and deterministic balance order wh
   await readTopHolders(db, [fact], 123);
   await readTopHolders(db, [fact], 123, 100);
   await readTopHolders(db, [fact, { ...fact, coin_type: "other", presale_id: null, pool_id: null }], 123);
-  await readTopHolders(db, [fact], 123, 51, 50);
+  await readTopHolders(db, [fact], 123, 51, 50, true);
   assert.deepEqual(calls, [
-    [["coin"], ["sale", "pool"], 123, 10, 1000, 0],
-    [["coin"], ["sale", "pool"], 123, 100, 1000, 0],
-    [["coin", "other"], ["sale", "pool"], 123, 10, 60, 0],
-    [["coin"], ["sale", "pool"], 123, 51, 1000, 50],
+    [["coin"], ["sale", "pool"], 123, 10, 1000, 0, false],
+    [["coin"], ["sale", "pool"], 123, 100, 1000, 0, false],
+    [["coin", "other"], ["sale", "pool"], 123, 10, 60, 0, false],
+    [["coin"], ["sale", "pool"], 123, 51, 1000, 50, true],
   ]);
 });

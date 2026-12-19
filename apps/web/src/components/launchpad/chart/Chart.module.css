@@ -318,9 +318,10 @@
 /* "All venues" sits under "Traders", so the row stays short enough for a 320 px phone. */
 .tradersLabel { display: grid; justify-items: end; line-height: 1.2; }
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
-/* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
-.intervalPicker { display: none; }
-@container (width >= 40rem) {
+/* One-tap intervals once the chart is wider than about 800 px, where all seven of the All range's fit
+   beside the unit, currency, full screen and Overlays; the range button then names only the range. */
+.intervalPicker, .intervalSelect { display: none; }
+@container (width >= 50rem) {
   .intervalPicker { display: inline-flex; }
   .compactTools .filterInterval { display: none; }
 }
@@ -345,6 +346,10 @@
   container-type: inline-size;
   row-gap: .5rem;
 }
+/* A coin page on a wider screen: the thin toolbar, the plot and the return tiles sit 4 px apart, so the candles keep the room. */
+@media (min-width: 761px) {
+  :global([data-coin-page]) .chart[data-compact-chart]:has([data-range-tools]) { row-gap: .25rem; }
+}
 /*
  * From 1024 px, the price pane takes the window's spare height, up to 14rem more (a 640 px plot with
  * the default studies), so the candles fill a tall window and still fit a short one. The chart's
@@ -352,6 +357,22 @@
  */
 @media (min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none) {
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
+  /* On a coin page the plot ends at the window's foot: 260 to 640 px tall, so a 547 px window still shows price, volume and time. */
+  .chart[data-compact-chart][style*="--coin-plot-top"] { --kline-grow: calc(clamp(260px, 100svh - var(--coin-plot-top, 0px) - .5rem, 640px) - 26rem); }
+}
+/*
+ * The server's page has not measured where the plot starts, so a coin page estimates it from its header (one line, or
+ * two under 52rem) and the plot opens at its own height. The measurement replaces this before the page can be used; the
+ * full-screen dialog sizes itself.
+ */
+@media (min-width: 80rem) and (pointer: fine), (min-width: 80rem) and (pointer: none) {
+  :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) {
+    --coin-plot-top: 11rem;
+    --kline-grow: calc(clamp(260px, 100svh - var(--coin-plot-top) - .5rem, 640px) - 26rem);
+  }
+  @container (width < 52rem) {
+    :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) { --coin-plot-top: 15.25rem; }
+  }
 }
 /*
  * Use the available phone height after the header, coin identity, controls,
@@ -363,7 +384,7 @@
  */
 @media (max-width: 760px), (pointer: coarse) {
   .chart[data-compact-chart] {
-    --coin-chart-chrome: 23rem;
+    --coin-chart-chrome: 20.75rem;
     /* Leave a gap above the dock. A very short screen can still scroll to the controls. */
     --coin-chart-dock-grow: calc(clamp(var(--coin-plot-min, 220px), 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
@@ -371,17 +392,31 @@
 }
 @media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 23.5rem) - .5rem, 428px) - 428px);
   }
 }
 @media (max-width: 760px) {
+  /* The room the coin page's header, toolbar, return tiles and Trade dock take, until the dock replaces the server's
+     trade column and is measured. A page with no trading has neither. */
+  :global([data-coin-page]:has(#coin-trade):not([data-sale-page])) .chart[data-compact-chart] {
+    --coin-chart-dock-chrome: calc(18rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
+  }
+  /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
+     phone row's 36 px in its place, blank like the loading row. */
+  :global([data-coin-page]) .compactHead:has([data-range-tools]:not([data-phone-tools])) {
+    block-size: 2.25rem;
+    min-block-size: 0;
+    padding-inline: .5rem;
+    overflow: hidden;
+    visibility: hidden;
+  }
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
   .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 220px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     /* The chart is the hero: the plot runs down to the return tiles just above Trade, and the
        market figures (24h volume, Buyers, Holders) are one scroll below. */
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
-    --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
+    --coin-chart-dock-chrome: calc(22.25rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
 }
 
@@ -410,36 +445,52 @@
   .tradersToggle { gap: .25rem; }
 }
 
-.filterUnit { grid-column: 1 / -1; }
-.compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
+/* The phone coin row holds 36 px faces (their taps reach 44 px), so it is held at that height before data shows them. */
+.compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; min-block-size: 2.25rem; }
 .compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .5rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
-.compactTools[data-phone-tools] .phoneTraders { inline-size: 44px; }
-.compactTools[data-phone-tools] .phoneTraders {
+/* The phone row's controls are 36 px faces, so the chart keeps the height; the kit grows each tap to 44 px on a coarse
+   pointer (kit.css `.k-btn::after`, `.k-ib::after`; the currency mark's select reaches past its face). */
+:global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders, .expand, .timeframe) {
+  --control-height: 2.25rem;
+  min-block-size: 2.25rem;
+  block-size: 2.25rem;
+}
+/* The kit's labelled buttons take 44 px on touch (Controls.module.css, `!important`); this row's two keep the 36 px face
+   and grow the tap past it instead, 4 px above and below, as the kit's `.hit` and `.k-ib::after` do. */
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders, .timeframe)[data-ui-disclosure] {
+    position: relative;
+    min-height: 2.25rem !important;
+  }
+  :global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders, .timeframe)[data-ui-disclosure]::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+.compactTools[data-phone-tools] .phoneTraders:not([data-ui-disclosure]) {
   --control-pad-start: 0;
   --control-pad-end: 0;
-  min-inline-size: 44px;
-  min-block-size: 44px;
 }
+/* The Overlays menu keeps its word on a phone; the time control gives way first. */
+.compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { padding-inline: .5rem; flex: none; }
 .compactHead .compactTools .phoneTraders:focus-visible { box-shadow: inset 0 0 0 .125rem var(--ink); outline-offset: -3px; }
 
 /* Pair the range control with the quote at wide widths. Keep the host at the
    full plot width so candle density is based on the actual drawing area. */
 @media (min-width: 761px) {
-  @container (width >= 46rem) {
-    :global([data-coin-page]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
-  }
-  :global([data-coin-page]) .compactHead:has([data-range-tools]) {
-    justify-content: flex-end;
-    min-block-size: 3.5rem;
-  }
+  /* The controls sit on their own line right above the plot, under the header band. */
+  :global([data-coin-page]) .compactHead:has([data-range-tools]) { justify-content: flex-start; }
+  :global([data-coin-page]) .compactTools[data-range-tools] .intervalPicker { flex: none; }
+  /* If the controls ever outgrow the line, the row wraps rather than clip its start. */
   :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
     gap: .5rem;
     align-items: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
@@ -447,6 +498,34 @@
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
 
+/*
+ * A coin page on desktop: one thin row of 36 px controls: Live, the seven intervals, the unit, the currency, full
+ * screen and Overlays (Pump.fun keeps its chart toolbar about this tall). The range is the return tiles under the plot.
+ * A narrow window scrolls the row sideways rather than wrap it, so it keeps one height loading and loaded.
+ */
+@media (min-width: 761px) {
+  .compactTools[data-range-tools] .intervalPicker[data-every] { display: inline-flex; }
+  :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
+  .compactTools[data-range-tools] .intervalSelect { display: none; }
+  /*
+   * Every control stays in sight, never scrolled off the row's end. Under about 810 px of chart, Overlays shows its icon
+   * only (its name stays for screen readers); under about 740 px, the seven intervals fold into one menu.
+   */
+  @container (width < 51rem) {
+    .compactTools[data-range-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  @container (width < 46.5rem) {
+    .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
+    .compactTools[data-range-tools] .intervalSelect { display: inline-flex; }
+  }
+}
+.intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
+  .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
+  /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
+  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: 0; }
+  .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
+}
 .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] {
   --control-height: 2.5rem;
   padding-inline: .75rem;
@@ -454,11 +533,25 @@
 @media (pointer: coarse) {
   .compactTools[data-range-tools] :is(.expand, .phoneTraders) { min-inline-size: 44px; min-block-size: 44px; }
 }
-.compactTools[data-phone-tools] .phoneTraders,
-.compactTools[data-phone-tools] .expand { inline-size: 44px; min-block-size: 44px; }
+:global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders:not([data-ui-disclosure]), .expand) { inline-size: 2.25rem; min-inline-size: 2.25rem; }
 
 @container (width < 21rem) {
   .compactHead .compactTools[data-phone-tools] { gap: .25rem; }
+}
+/* The phone row holds the time, currency, full screen and Overlays without scrolling, since a scrolled-off Overlays is
+   a hidden one. With 36 px faces and the currency as a mark (time about 61, currency 60, full screen 36), Overlays
+   keeps its icon, word and chevron at 390, drops the icon at 375 and keeps the word alone at 320 (measured on the
+   stub, 16 px root). The icon-only step stays for a larger root. In rem, because the controls scale with the root. */
+@container (width < 22.5rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: none; }
+}
+@container (width < 20.25rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-chevron] { display: none; }
+}
+@container (width < 18.75rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: grid; }
+  .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: none; }
 }
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
@@ -468,14 +561,15 @@
 .fullChart .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 12rem; }
 .fullChart .compactHead { padding-inline: .5rem; }
 
+/* One line, sized to its words ("5m", "Live · 1m"): the chevron says it opens the range and interval sheet. */
 .compactTools[data-phone-tools] .timeframe[data-ui-disclosure] {
-  min-block-size: 44px;
-  padding-inline: .5rem;
-  min-inline-size: 0;
-  flex-shrink: 1;
+  padding-inline: .625rem .5rem;
+  flex: none;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.timeframe [data-ui-label] { display: flex; flex-wrap: wrap; gap: 0 .375rem; align-items: baseline; }
+.compactTools[data-phone-tools] .timeframe [data-ui-leading] { display: none; }
+.timeframe [data-ui-label] { display: flex; flex-wrap: nowrap; gap: 0 .375rem; align-items: baseline; white-space: nowrap; }
 /* Let the settings scroll between the sheet header and the full-size Done action. */
 .chartSettings {
   display: grid;
@@ -504,11 +598,11 @@
 
 .interval { display: inline-flex; gap: .375rem; align-items: center; }
 .interval svg, .timeframe svg:first-child { inline-size: 1rem; block-size: 1rem; }
-.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]),
+.compactTools[data-phone-tools] [data-currency-mark],
 .compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
-.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]) + .expand { margin-inline-start: 0; }
-.fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 11rem; }
-.fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 16rem; }
+.compactTools[data-phone-tools] [data-currency-mark] + .expand { margin-inline-start: 0; }
+.fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 9.25rem; }
+.fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 14.25rem; }
 
 /* Range changes can resolve before the default skeleton delay. No timer holds the new plot. */
 .plotSkeleton {

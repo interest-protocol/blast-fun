@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -16,18 +16,27 @@ const trade = (address: string, minute: number, side: "buy" | "sell", usd: numbe
   ({ id: String(nextTradeId++), address, timestampMs: T0 + minute * MINUTE + 1_000, side, usd, labels });
 const bars = [bar(0), bar(1, 3, 5), bar(2)];
 
-test("one person per wallet per bar, with what it bought and sold there", () => {
+test("one marker per wallet and direction, merging its trades within a few bars", () => {
   const people = barPeople([trade(A, 1, "buy", 30), trade(A, 1, "sell", 10, ["whale"]), trade(A, 2, "sell", 5), trade(B, 1, "sell", 7)], bars, new Set());
-  const onBar = (address: string, minute: number) => people.find((person) => person.address === address && person.bar === T0 + minute * MINUTE);
+  const find = (address: string, side: "buy" | "sell") => people.find((person) => person.address === address && person.side === side)!;
   assert.equal(people.length, 3);
+  const bought = find(A, "buy"), sold = find(A, "sell");
   assert.deepEqual(
-    { side: onBar(A, 1)!.side, high: onBar(A, 1)!.high, low: onBar(A, 1)!.low, bought: onBar(A, 1)!.bought, sold: onBar(A, 1)!.sold, labels: onBar(A, 1)!.labels },
-    { side: "buy", high: 5, low: 3, bought: 30, sold: 10, labels: ["whale"] },
+    { bar: bought.bar, high: bought.high, low: bought.low, bought: bought.bought, sold: bought.sold, buys: bought.buys, labels: bought.labels },
+    { bar: T0 + MINUTE, high: 5, low: 3, bought: 30, sold: null, buys: 1, labels: [] },
   );
-  assert.deepEqual({ side: onBar(B, 1)!.side, bought: onBar(B, 1)!.bought }, { side: "sell", bought: null });
-  // Each of the wallet's trades on the bar, newest first, for the card's list.
-  assert.deepEqual(onBar(A, 1)!.trades.map(({ side, usd }) => [side, usd]), [["buy", 30], ["sell", 10]]);
-  assert.equal(onBar(A, 2)!.side, "sell");
+  // The sell on the next bar joins the run that started on bar 1, anchored there.
+  assert.deepEqual(
+    { bar: sold.bar, bought: sold.bought, sold: sold.sold, sells: sold.sells, labels: sold.labels },
+    { bar: T0 + MINUTE, bought: null, sold: 15, sells: 2, labels: ["whale"] },
+  );
+  // Each trade in the run, newest first, for the card's list.
+  assert.deepEqual(sold.trades.map(({ side, usd }) => [side, usd]), [["sell", 5], ["sell", 10]]);
+  assert.deepEqual({ side: find(B, "sell").side, bought: find(B, "sell").bought }, { side: "sell", bought: null });
+  // A trade MERGE_BARS bars after the run starts opens a new marker.
+  const long = Array.from({ length: MERGE_BARS + 2 }, (_, minute) => bar(minute));
+  assert.equal(barPeople([trade(A, 0, "buy"), trade(A, MERGE_BARS - 1, "buy")], long, new Set()).length, 1);
+  assert.equal(barPeople([trade(A, 0, "buy"), trade(A, MERGE_BARS, "buy")], long, new Set()).length, 2);
   // Before the first bar there is nowhere to put a trade; an unknown size is unknown, not zero.
   assert.equal(barPeople([trade(A, -1, "buy")], bars, new Set()).length, 0);
   assert.equal(barPeople([trade(A, 0, "buy", 4), trade(A, 0, "buy", null)], bars, new Set())[0]!.bought, null);
@@ -52,54 +61,61 @@ test("the viewer's own wallets are marked whatever the address case", () => {
 const px = (price: number) => (40 - price) * 10;
 const place = (person: Person) => ({ x: (person.bar - T0) / MINUTE * 10, top: px(person.high), bottom: px(person.low) });
 const person = (address: string, minute: number, extra: Partial<Extract<Person, { address: string }>> = {}): Person =>
-  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
+  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, firstMs: T0 + minute * MINUTE, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
 const SIZE = 24;
 /** Empty px between a bubble (ring included) and the price at y `price` under it, or over it for `under`. */
 const gapOver = (y: number, price: number) => price - (y + SIZE / 2 + RING);
 const gapUnder = (y: number, price: number) => (y - SIZE / 2 - RING) - price;
+const CLEAR = SIZE * GAP;
+const sell = { side: "sell", buys: 0, sells: 1, bought: null, sold: 1 } as const;
 
-test("zoomed in, every person floats one bubble height over their own bar's high, buyers and sellers alike", () => {
-  const bubbles = layoutBubbles([person(A, 0), person(B, 30), person(C, 60, { side: "sell" })], place, 1_000, 400, SIZE);
+test("zoomed in, a sell floats a quarter bubble over its bar's high and a buy the same gap under its low", () => {
+  const bubbles = layoutBubbles([person(A, 0), person(B, 30), person(C, 60, sell)], place, 1_000, 400, SIZE);
   assert.equal(bubbles.length, 3);
   assert.ok(bubbles.every((bubble) => bubble.kind === "person"));
-  // The high is at y 200: a full bubble height of empty space under each bubble, and no more than a pixel past it.
-  assert.ok(bubbles.every((bubble) => gapOver(bubble.y, px(20)) >= SIZE && gapOver(bubble.y, px(20)) < SIZE + 1), bubbles.map((bubble) => bubble.y).join());
+  const y = (address: string) => bubbles.find((bubble) => bubble.kind === "person" && bubble.person.address === address)!.y;
+  // The high is at y 200 and the low at y 300: the gap, and no more than a pixel past it.
+  for (const address of [A, B]) assert.ok(gapUnder(y(address), px(10)) >= CLEAR && gapUnder(y(address), px(10)) < CLEAR + 1, String(y(address)));
+  assert.ok(gapOver(y(C), px(20)) >= CLEAR && gapOver(y(C), px(20)) < CLEAR + 1, String(y(C)));
 });
 
 test("a bubble keeps its gap over a taller neighbouring bar under it, so the price stays readable", () => {
   // The next bar, 10 px to the right, reaches price 30 (y 100): the bubble rises over it too.
-  const [bubble] = layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE, { spans: [{ x: 10, top: px(30), bottom: px(25) }, { x: 200, top: 0, bottom: 10 }] });
-  assert.ok(gapOver(bubble!.y, px(30)) >= SIZE, String(bubble!.y));
+  const [bubble] = layoutBubbles([person(A, 0, sell)], place, 1_000, 400, SIZE, { spans: [{ x: 10, top: px(30), bottom: px(25) }, { x: 200, top: 0, bottom: 10 }] });
+  assert.ok(gapOver(bubble!.y, px(30)) >= CLEAR, String(bubble!.y));
+  // A buy sinks under a lower neighbour the same way.
+  const [buy] = layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE, { spans: [{ x: 10, top: px(15), bottom: px(5) }] });
+  assert.ok(gapUnder(buy!.y, px(5)) >= CLEAR, String(buy!.y));
   // A bar far away changes nothing.
   assert.equal(layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE, { spans: [{ x: 200, top: 0, bottom: 10 }] })[0]!.y, layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE)[0]!.y);
 });
 
 test("a bar at the top of the plot puts its stack the same gap under the low instead", () => {
-  const top = [person(A, 0, { high: 39.5, low: 30 }), person(B, 0, { high: 39.5, low: 30 })];
+  const top = [person(A, 0, { ...sell, high: 39.5, low: 30 }), person(B, 0, { ...sell, high: 39.5, low: 30 })];
   const ys = layoutBubbles(top, place, 1_000, 400, SIZE).map((bubble) => bubble.y);
-  assert.ok(ys.every((y) => gapUnder(y, px(30)) >= SIZE), ys.join());
+  assert.ok(ys.every((y) => gapUnder(y, px(30)) >= CLEAR), ys.join());
   assert.equal(new Set(ys).size, 2);
 });
 
 test("the chart keeps room for one bubble and its gap over the highest price, under the legends", () => {
   // A bar whose high sits the headroom below the legends' inset gets its bubble above it, not under.
   const inset = 20, high = 40 - (inset + bubbleHeadroom(SIZE)) / 10;
-  const [bubble] = layoutBubbles([person(A, 0, { high, low: high - 1 })], place, 1_000, 400, SIZE, { topInset: inset });
-  assert.ok(bubble!.y - SIZE / 2 >= inset && gapOver(bubble!.y, px(high)) >= SIZE, String(bubble!.y));
+  const [bubble] = layoutBubbles([person(A, 0, { ...sell, high, low: high - 1 })], place, 1_000, 400, SIZE, { topInset: inset });
+  assert.ok(bubble!.y - SIZE / 2 >= inset && gapOver(bubble!.y, px(high)) >= CLEAR, String(bubble!.y));
 });
 
 test("a stack with room for only one bubble over the price folds into +N instead of covering it", () => {
   // Three traders on a bar whose high leaves one slot under the legends and none under its low.
   const inset = 20, high = 40 - (inset + bubbleHeadroom(SIZE)) / 10;
-  const crowd = [person(A, 0, { high, low: 0.5 }), person(B, 0, { high, low: 0.5 }), person(C, 0, { high, low: 0.5 })];
+  const crowd = [person(A, 0, { ...sell, high, low: 0.5 }), person(B, 0, { ...sell, high, low: 0.5 }), person(C, 0, { ...sell, high, low: 0.5 })];
   const bubbles = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: inset });
   assert.deepEqual(bubbles.map((bubble) => bubble.kind === "more" && bubble.people.length), [3]);
-  assert.ok(gapOver(bubbles[0]!.y, px(high)) >= SIZE, String(bubbles[0]!.y));
+  assert.ok(gapOver(bubbles[0]!.y, px(high)) >= CLEAR, String(bubbles[0]!.y));
   // Two slots: one person and a +2. The viewer's own bubble still shows.
   const two = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: inset - bubblePitch(SIZE) });
   assert.deepEqual(two.map((bubble) => bubble.kind), ["person", "more"]);
-  assert.ok(two.every((bubble) => gapOver(bubble.y, px(high)) >= SIZE), two.map((bubble) => bubble.y).join());
-  const mine = layoutBubbles([...crowd.slice(1), person(ME, 0, { high, low: 0.5, own: true })], place, 1_000, 400, SIZE, { topInset: inset });
+  assert.ok(two.every((bubble) => gapOver(bubble.y, px(high)) >= CLEAR), two.map((bubble) => bubble.y).join());
+  const mine = layoutBubbles([...crowd.slice(1), person(ME, 0, { ...sell, high, low: 0.5, own: true })], place, 1_000, 400, SIZE, { topInset: inset });
   assert.ok(mine.some((bubble) => bubble.kind === "person" && bubble.person.own));
 });
 
@@ -117,10 +133,11 @@ test("zoomed out, a crowded column shows its first people and folds the rest int
   assert.equal(layoutBubbles(crowd.slice(0, STACK_LIMIT), place, 1_000, 400, SIZE).filter((bubble) => bubble.kind === "more").length, 0);
 });
 
-test("a buyer and a seller on one busy bar share a column, both clear above the bar's high", () => {
-  const ys = layoutBubbles([person(A, 0), person(B, 0, { side: "sell", buys: 0, sells: 2, bought: null, sold: 5 })], place, 1_000, 400, SIZE).map((bubble) => bubble.y);
-  assert.equal(new Set(ys).size, 2);
-  assert.ok(ys.every((y) => gapOver(y, px(20)) >= SIZE), ys.join());
+test("a buyer and a seller on one busy bar split: the buy under the low, the sell over the high", () => {
+  const [buy, sold] = ["buy", "sell"].map((side) => layoutBubbles([person(A, 0), person(B, 0, { ...sell, sells: 2, sold: 5 })], place, 1_000, 400, SIZE)
+    .find((bubble) => bubble.kind === "person" && bubble.person.side === side)!.y);
+  assert.ok(gapUnder(buy!, px(10)) >= CLEAR, String(buy));
+  assert.ok(gapOver(sold!, px(20)) >= CLEAR, String(sold));
 });
 
 test("a +N keeps its identity while the chart scrolls, so its open card stays open", () => {
@@ -133,10 +150,10 @@ test("a +N keeps its identity while the chart scrolls, so its open card stays op
 test("a wide candle next to a column counts as under it when the chart is zoomed in", () => {
   // The neighbour sits 30 px away: out of reach of a 24 px bubble on thin candles, under it once candles are 40 px wide.
   const tall = [{ x: 130, top: px(30), bottom: px(25) }];
-  const thin = layoutBubbles([person(A, 10)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 2 })[0]!;
-  const wide = layoutBubbles([person(A, 10)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 20 })[0]!;
+  const thin = layoutBubbles([person(A, 10, sell)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 2 })[0]!;
+  const wide = layoutBubbles([person(A, 10, sell)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 20 })[0]!;
   assert.ok(thin.y > px(30), String(thin.y));
-  assert.ok(gapOver(wide.y, px(30)) >= SIZE, String(wide.y));
+  assert.ok(gapOver(wide.y, px(30)) >= CLEAR, String(wide.y));
 });
 
 test("the viewer's own trades always show, even in a full column", () => {
@@ -283,7 +300,7 @@ test("trades in skipped intervals never attach to an earlier candle", () => {
 test("a profile linked mid-candle cannot take credit for earlier trades", () => {
   const pilot = { callsign: "pilot", avatarUrl: null };
   const seen = rememberProfiles(new Map(), [{ [`${A}:${T0 + 5000}`]: pilot }]);
-  const earlier = trade(A, 0, "buy", 5, ["deployer"]);
+  const earlier = trade(A, 0, "sell", 5, ["deployer"]);
   const later = { ...trade(A, 0, "sell", 3, ["deployer"]), timestampMs: T0 + 9000 };
   const bubble = (trades: PersonTrade[]) => barPeople(trades, bars, new Set())[0]!;
   assert.equal(bubbleProfile(bubble([later, earlier]), seen, null), null);
@@ -328,4 +345,44 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
+});
+
+test("a dev pin under the chart's legend lifts over it; one clear of it, or a legend in its own pane, leaves it be", () => {
+  const height = 300, floor = height - DEV_PIN - 4;
+  const legend = { right: 120, top: 268 };
+  const pin = (x: number, box: typeof legend | null = legend) => devPinTop([{ x, top: 200, bottom: 240 }], x, pinFloor(box, x, height));
+  assert.equal(pin(60), legend.top - 2 - DEV_PIN, "stands just over the legend, below its candle");
+  assert.ok(pin(60)! >= 240, "still clear of the candle");
+  assert.ok(pin(100 + DEV_PIN)! < floor, "half a pin past the legend's edge still stands over it");
+  assert.equal(pin(140), floor, "clear of the legend: on the floor");
+  assert.equal(pin(60, null), floor, "no legend: on the floor");
+  assert.ok(devPinTop([{ x: 60, top: 200, bottom: 250 }], 60, pinFloor(legend, 60, height))! + DEV_PIN <= 200, "a candle reaching down to the legend lifts the pin over the candle");
+  assert.equal(pin(60, { right: 120, top: height + 4 }), floor, "a legend below the price pane is no obstacle");
+});
+
+test("a dev pin sits on the floor under its candles, lifts over candles that reach the floor, or stays off", () => {
+  const height = 300, floor = height - DEV_PIN - 4;
+  const at = (top: number, bottom: number, x = 50) => ({ x, top, bottom });
+  assert.equal(devPinTop([at(40, 120)], 50, height), floor, "clear of the candle: on the floor");
+  const lifted = devPinTop([at(180, 290)], 50, height, 24)!;
+  assert.ok(lifted + DEV_PIN < 180, "lifted wholly above the candle's high");
+  assert.ok(lifted >= 24, "below the top inset");
+  assert.equal(devPinTop([at(30, 290)], 50, height, 24), null, "a candle spanning the plot leaves no room: no pin");
+  // A neighbour the 20px pin overlaps counts too, a candle farther away does not.
+  assert.ok(devPinTop([at(40, 120), at(150, 290, 58)], 50, height)! + DEV_PIN < 150, "lifted over a tall neighbour");
+  assert.equal(devPinTop([at(40, 120), at(150, 290, 80)], 50, height), floor, "a candle clear of the pin leaves it on the floor");
+  // The pin never covers a candle it spans, wherever the candles fall.
+  let seed = 3;
+  const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+  for (let round = 0; round < 500; round++) {
+    const spans = Array.from({ length: 5 }, (_, i) => {
+      const top = random() * height;
+      return at(top, top + random() * (height - top), 30 + i * (4 + random() * 12));
+    });
+    const y = devPinTop(spans, 54, height, 10, 2);
+    if (y === null) continue;
+    for (const span of spans.filter(span => Math.abs(span.x - 54) < DEV_PIN / 2 + 2 + 2)) {
+      assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
+    }
+  }
 });

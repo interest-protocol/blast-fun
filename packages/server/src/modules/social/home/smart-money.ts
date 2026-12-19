@@ -85,6 +85,13 @@ function candidateSql({ mode, outcome }: Query, cards: boolean, limit: number) {
     ),`;
 }
 
+/**
+ * One wallet's own page shows its chain record whoever holds it (Jose, 2026-12-18: what is on chain
+ * is shown; only the link to an account is private). A wallet SHARED does not cover reads as
+ * nobody's: no callsign, no avatar. Every other mode still leaves those wallets out.
+ */
+const ANONYMOUS: Identity = Object.freeze({ actor: "", callsign: null, avatarUrl: null });
+
 // The replica can prefilter for pagination, but the primary makes the final decision.
 const SHARED = `(a.portfolio_public AND n.named_from_ms <= h.first_ms)
   OR (NOT EXISTS (SELECT 1 FROM social_account_wallets w WHERE w.address=h.actor)
@@ -163,7 +170,7 @@ function statement(query: Query) {
     scores AS MATERIALIZED (
       SELECT h.* FROM totals h LEFT JOIN named n ON n.address=h.actor
       LEFT JOIN social_accounts a ON a.account_id=n.account_id
-      WHERE ${SHARED}
+      WHERE ${mode === "wallet" ? "TRUE" : SHARED}
     )
     ${
       mode === "leaderboard"
@@ -223,7 +230,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
   }
   function visible<T extends { wallet: string; firstMs: string }>({ wallet, firstMs, ...rest }: T) {
     void firstMs; // Only the primary needs this sharing boundary.
-    const identity = identities.get(wallet);
+    const identity = identities.get(wallet) ?? (query.mode === "wallet" ? ANONYMOUS : undefined);
     if (!identity) return [];
     return [{ ...rest, wallet: query.mode === "profile" ? null : wallet, callsign: identity.callsign, avatarUrl: identity.avatarUrl }];
   }

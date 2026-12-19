@@ -120,6 +120,7 @@ function PresalesContent() {
   const rows = controls.rows ?? 10;
   const { read, coins, followed } = usePresalesRows(window);
   const refetch = read.refetch;
+  const lagMs = Math.max(read.data?.happening.as_of.lag_ms ?? 0, read.data?.coins?.as_of.lag_ms ?? 0);
   const pages = Math.max(1, Math.ceil(coins.length / rows));
   const page = Math.min(controls.page ?? 1, pages);
   useReportDiscoveryCoins("Presales", coins.slice((page - 1) * rows, page * rows));
@@ -167,12 +168,9 @@ function PresalesContent() {
           {read.isError && (
             <RefreshFailed onRetry={() => void refetch()} title="Presales could not refresh" />
           )}
-          {Math.max(
-            read.data.happening.as_of.lag_ms,
-            read.data.coins?.as_of.lag_ms ?? 0,
-          ) > 60_000 && <DelayedNote />}
+          {lagMs > 60_000 && <DelayedNote lagMs={lagMs} />}
           {coins.length === 0 ? (
-            <NothingHere title="No open presales">New presales show here when they open.</NothingHere>
+            <NothingHere title="No open presales" />
           ) : (
             <>
               <CoinsRows

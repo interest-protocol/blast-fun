@@ -174,12 +174,25 @@ export function WalletIcon({ className }: IconProps) {
   );
 }
 
+/** The padlock, also the Vested concept's glyph (blocks/coin/wallet-concepts.tsx): drawn once, here. */
+export const LOCK_SHAPE = <><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10M12 14.5v2" /></>;
+
 /** Closed padlock for vesting and private profiles. */
 export function LockIcon({ className }: IconProps) {
   return (
     <svg {...line} className={className} height="20" width="20" strokeWidth="1.8">
-      <rect x="4" y="10" width="16" height="11" rx="2.5" />
-      <path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10M12 14.5v2" />
+      {LOCK_SHAPE}
+    </svg>
+  );
+}
+
+/** A parachute carrying a crate: the Airdrop tool. */
+export function AirdropIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} height="20" width="20" strokeWidth="1.8">
+      <path d="M3 11a9 8 0 0 1 18 0c-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0Z" />
+      <path d="m3 11 7 7.5M21 11l-7 7.5M12 11v7.5" />
+      <rect x="9.5" y="18.5" width="5" height="3.5" rx="1" />
     </svg>
   );
 }

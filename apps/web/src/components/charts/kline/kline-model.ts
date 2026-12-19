@@ -216,7 +216,7 @@ export function foldTrades(history: readonly Bar[], interval: CandleInterval, tr
  * 1 px separator. A phone has no volume pane (`pane: 0`): volume is faint bars on the price pane's
  * floor (`FLOOR_VOLUME_SHARE`), so the price pane takes the whole plot over the time axis.
  */
-export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
+export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, floor: { price: 391, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
 const TIME_AXIS = 25;
 /** The share of a phone's price pane, from its floor, that the volume bars may reach. */
 export const FLOOR_VOLUME_SHARE = .15;
@@ -228,8 +228,8 @@ export function floorBarHeight(volume: number | undefined, tallest: number, band
 }
 
 /** The plot's height in px: price pane, volume pane with its separator (none on a phone), time axis. */
-export function plotHeightFor(phone: boolean): number {
-  const layout = phone ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
+export function plotHeightFor(floorVolume: boolean, phone = floorVolume): number {
+  const layout = floorVolume ? (phone ? PANE_LAYOUT.phone : PANE_LAYOUT.floor) : PANE_LAYOUT.desktop;
   return layout.price + (layout.pane ? layout.pane + 1 : 0) + TIME_AXIS;
 }
 
@@ -292,22 +292,6 @@ export function graduationLabelX(x: number, width: number, ticks: readonly { coo
     && clearances.every(({ coord, gap }) => Math.abs(at - coord) >= gap)) ?? null;
 }
 
-/** When an earlier spike leaves the latest dozen closes in less than a tenth of
- * the plot, show that move separately. Never magnify a nearly flat price. */
-export function compressedCloses(bars: readonly Bar[]) {
-  if (bars.length < 24) return null;
-  const recent = bars.slice(-12);
-  if (recent.some(bar => bar.volume <= 0 || bar.close <= 0)) return null;
-  const closes = recent.map(bar => bar.close);
-  const high = Math.max(...closes), low = Math.min(...closes);
-  const span = high - low;
-  if (span < (high + low) / 2 * MIN_AXIS_SHARE) return null;
-  const range = Math.max(...bars.map(bar => bar.high)) - Math.min(...bars.map(bar => bar.low));
-  if (span * 10 >= range) return null;
-  const first = closes[0]!;
-  return { points: closes.map((close, index) => [index, close] as const), change: (closes.at(-1)! - first) / first };
-}
-
 /** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
 export const MIN_AXIS_SHARE = .02;
 
@@ -326,8 +310,8 @@ export function steadyAxisRange<T extends AxisSpan>(range: T): T {
   return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
 }
 
-/** Bars may widen to this px when few: a candle a thumb can find. */
-const FEW_BARS_SPACE = 44;
+/** Bars may widen to this px when few, so a coin only hours old still spreads across the plot. */
+const FEW_BARS_SPACE = 64;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest

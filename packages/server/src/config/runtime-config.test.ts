@@ -136,6 +136,7 @@ test("a set but invalid value stops boot, naming the variable and never the valu
     ["PRESALE_DEFAULT_EXPLORER", { PRESALE_DEFAULT_EXPLORER: "leak-explorer" }],
     ["PRESALE_DEFAULT_THEME", { PRESALE_DEFAULT_THEME: "leak-theme" }],
     ["PRESALE_SPONSOR_ADDRESS", { PRESALE_SPONSOR_ADDRESS: "leak-address" }],
+    ["SPONSOR_MAX_GAS_MIST", { PRESALE_SPONSOR_ADDRESS: SPONSOR, SPONSOR_MAX_GAS_MIST: "leak-gas" }],
     ["PRESALE_SPONSOR_MAX_GAS_MIST", { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "leak-gas" }],
     ["PRESALE_SPONSOR_SWAP_TARGETS", { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_SWAP_TARGETS: "leak-targets" }],
     ["PRESALE_SPONSOR_DAILY_CAP", { PRESALE_SPONSOR_DAILY_CAP: "leak-cap" }],
@@ -176,5 +177,13 @@ test("quota and public read namespaces hash exactly as their functions do", () =
   assert.ok(config.publicReadNamespaces, "a released deployment with a replica caches public reads");
   for (const scope of PUBLIC_READ_SCOPES) {
     assert.equal(config.publicReadNamespaces[scope], publicReadNamespace(scope, identity, environment));
+  }
+});
+
+test("Home traders price at most a bounded number of candidates per window", () => {
+  assert.equal(parseRuntimeConfig(base).homeTraderCandidates, 100);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: "250" }).homeTraderCandidates, 250);
+  for (const value of ["0", "1001", "x"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADER_CANDIDATES: value }), /BLAST_HOME_TRADER_CANDIDATES/);
   }
 });

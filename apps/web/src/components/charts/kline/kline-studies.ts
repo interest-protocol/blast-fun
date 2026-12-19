@@ -1,4 +1,4 @@
-import { registerLevelStudy } from "./level-study.ts";
+import { keyLevelName, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -6,6 +6,9 @@ import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from ".
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
+export const BLAST_KEY_LEVEL = "blastKeyLevel";
+/** A reference line's words: its name over the plot and its value on the price axis, in the axis's own format. */
+export type KeyLevelText = Readonly<{ label: string; value: string }>;
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: keep enough precision for the last-price mark to agree with nearby ticks. */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
@@ -97,6 +100,36 @@ export function registerStudies() {
     },
   });
 
+  // A reference price (ATH, graduation, your entry): a quiet dashed line, its name at the plot's left edge and its
+  // value on the price axis. Overlays never widen the price scale, so a level outside the view is named at the edge
+  // it lies beyond, with an arrow, instead of squeezing the candles to fit it.
+  registerOverlay<KeyLevelText>({
+    name: BLAST_KEY_LEVEL,
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ chart, overlay, coordinates, bounding }) => {
+      const y = coordinates[0]?.y;
+      const text = overlay.extendData;
+      if (y === undefined || !text) return [];
+      const { color } = chart.getStyles().yAxis.tickText;
+      const inside = y >= 0 && y <= bounding.height;
+      const name = { type: "text", attrs: { x: 4, ...keyLevelName(y, bounding.height, text), align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
+      if (!inside) return [name];
+      return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];
+    },
+    createYAxisFigures: ({ chart, overlay, coordinates, bounding, yAxis }) => {
+      const y = coordinates[0]?.y;
+      const text = overlay.extendData;
+      if (y === undefined || !text || y < 0 || y > bounding.height) return [];
+      const styles = chart.getStyles();
+      const fromZero = yAxis?.isFromZero() ?? false;
+      return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y, text: text.value, align: fromZero ? "left" : "right", baseline: "middle" },
+        styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 3, paddingRight: 3, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
+    },
+  });
+
   registerOverlay({
     name: BLAST_GRADUATION,
     totalStep: 2,
@@ -127,6 +160,7 @@ const compactCap = new Intl.NumberFormat("en-US", { notation: "compact", maximum
 export function marketCapLabel(value: number) {
   return value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value);
 }
+
 
 let priceAxesRegistered = false;
 

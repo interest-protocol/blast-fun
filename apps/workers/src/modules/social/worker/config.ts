@@ -34,6 +34,11 @@ export type SocialWorkerConfig = Readonly<{
   /** `SOCIAL_NOTIFICATION_RETENTION_DAYS`: notifications older than this are deleted (90 by default, 7 to 730). */
   retentionDays: number;
   /**
+   * `SOCIAL_NOTIFY_TRANSFERS`: 1 runs the transfer and airdrop notifications (0 by default). Turn it on once
+   * blast-infra indexes `pnl_receipt_movements` by checkpoint; without that index each pass scans every movement.
+   */
+  notifyTransfers: boolean;
+  /**
    * `SOCIAL_PORTFOLIO_SNAPSHOT_BATCH`: accounts the daily portfolio snapshot values per pass (100 by default, 10 to
    * 1,000). Each costs two fullnode reads per wallet, so a pass's fullnode calls stay in the low hundreds.
    */
@@ -62,6 +67,7 @@ export function socialWorkerConfigFromEnvironment(
     leaseTtlMs: wholeNumberSetting(environment, "SOCIAL_WORKER_LEASE_TTL_MS", 30_000, 5_000, 50_000),
     batchSize: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_BATCH", 500, 10, 5_000),
     retentionDays: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_RETENTION_DAYS", 90, 7, 730),
+    notifyTransfers: wholeNumberSetting(environment, "SOCIAL_NOTIFY_TRANSFERS", 0, 0, 1) === 1,
     portfolioSnapshotBatch: wholeNumberSetting(environment, "SOCIAL_PORTFOLIO_SNAPSHOT_BATCH", 100, 10, 1_000),
     portfolioSnapshotRetentionDays: wholeNumberSetting(
       environment,

@@ -71,9 +71,7 @@ test("a V1 coin opens its shared chart on market cap while circulating supply lo
   const unit = () => document.querySelector('[aria-label="Chart unit"]');
   // 750 circulating coins at $2 each. Total supply would yield $2,000.
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
-  const filters = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]');
-  assert.ok(filters);
-  await act(async () => filters.click());
+  // The unit sits on the desktop chart toolbar, one click away.
   await waitFor(unit, "chart unit picker", 2000);
   assert.equal(unit()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent, "MCap");
   assert.match(container.querySelector("[data-kline-plot]")?.getAttribute("aria-label") ?? "", /market cap in USD/);
@@ -314,8 +312,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(document.querySelector('[role="dialog"]'), null);
   await act(async () => summary.click());
   assert.equal(summary.getAttribute("aria-expanded"), "true");
-  assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
-  assert.ok(row?.querySelector('[aria-label="Inspect full SUI amount: 2.5 SUI"]'));
+  assert.ok(row?.querySelector('[aria-label="Copy full ONE amount: 1.234567 ONE"]'));
+  assert.ok(row?.querySelector('[aria-label="Copy full SUI amount: 2.5 SUI"]'));
   // The trader's face opens the wallet on the explorer; the trade opens its transaction.
   assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);

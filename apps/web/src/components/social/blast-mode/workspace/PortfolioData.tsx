@@ -43,7 +43,7 @@ export function PortfolioIdentity({ onTrade }: Readonly<{ onTrade?: PortfolioTra
   if (accountState.sessionStatus === "signed_out" || accountState.status === "signed_out")
     return <EmptyState action={<SignInLink variant="secondary" />} compact title="Sign in to see your portfolio" />;
   if (!accountState.account)
-    return <EmptyState action={<SignInLink variant="secondary" />} compact title="Finish setting up your account">Then your portfolio shows here.</EmptyState>;
+    return <EmptyState action={<SignInLink variant="secondary" />} compact title="Finish setting up your account" />;
   const scope = `${accountState.account.account_id}:${accountState.sessionIdentity ?? ""}:${entry_generation}`;
   return onTrade ? <PortfolioCoins key={scope} scope={scope} getAccessToken={getAccessToken} onTrade={onTrade} /> : <PortfolioContent key={scope} scope={scope} getAccessToken={getAccessToken} />;
 }

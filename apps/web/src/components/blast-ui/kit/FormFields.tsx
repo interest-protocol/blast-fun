@@ -10,10 +10,12 @@ import styles from "../Controls.module.css";
 type InputProps = Omit<ComponentPropsWithRef<"input">, "type" | "size" | "style"> & {
   type?: "text" | "search" | "email" | "number" | "password" | "url" | "tel" | "datetime-local" | "time";
   size?: ControlSize;
+  /** `display`: the value is the screen's hero (a coin name being bought), in the display face at 1.625rem. */
+  variant?: "display";
 };
 
-export function TextField({ className, size = "md", type = "text", ...props }: InputProps) {
-  return <FieldBoxInput {...props} type={type} data-ui-input="" data-ui-size={size} className={clsx(styles.input, className)} />;
+export function TextField({ className, size = "md", type = "text", variant, ...props }: InputProps) {
+  return <FieldBoxInput {...props} type={type} data-ui-input="" data-ui-size={size} className={clsx(styles.input, variant === "display" && variants.display, className)} />;
 }
 
 /** `resize`: vertical by default (as before); `none` for the boards' fixed composers and bios. */

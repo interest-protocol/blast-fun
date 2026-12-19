@@ -222,11 +222,11 @@ test("only resolved canonical holdings can Add, promoting the same asset without
     assert.ok(!document.querySelector('[aria-label="Open KSTL in Focus"]'));
     await page.click("Trader 0 holdings");
     assert.doesNotMatch(document.body.textContent ?? "", /Fresh valuation unavailable|Performance unavailable/);
-    const holdingRow = document.querySelector('[aria-label="Inspect full KSTL balance in atoms: 1"]')!.closest("li")!;
+    const holdingRow = document.querySelector('[aria-label="Copy full KSTL balance in atoms: 1"]')!.closest("li")!;
     assert.equal(holdingRow.querySelector("dt"), null, "unknown optional metrics omit their labels too");
     assert.ok(
       document.querySelector(
-        '[aria-label="Inspect full KSTL balance in atoms: 1"]',
+        '[aria-label="Copy full KSTL balance in atoms: 1"]',
       ),
     );
     await page.click("Open KSTL in Focus");
@@ -299,20 +299,13 @@ test("holdings keep tiny balances visibly nonzero and inspection copies exact at
   try {
     await page.click("Trader 0 holdings");
     for (const { symbol, balance, text } of balances) {
-      const label = `Inspect full ${symbol} balance in atoms: ${balance}`;
+      const label = `Copy full ${symbol} balance in atoms: ${balance}`;
       assert.equal(
         document.querySelector(`[aria-label="${label}"]`)?.textContent,
         text,
       );
       await page.click(label);
-      assert.equal(
-        document.querySelector(`[aria-label="Full ${symbol} balance in atoms"] code`)?.textContent,
-        balance,
-      );
-      await page.click(`Copy full ${symbol} balance in atoms`);
-      assert.equal(copied.at(-1), balance);
-      assert.ok(document.body.textContent?.includes("Copied"));
-      await page.click("Close");
+      assert.equal(copied.at(-1), balance, "one press copies the exact atoms");
     }
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
@@ -375,7 +368,7 @@ test("a trader's dust holding and total read <$0.01, in the row and its inspecto
   try {
     await page.click("Trader 0 holdings");
     for (const label of ["holdings value in USD", "DUST value in USD"]) {
-      const total = document.querySelector(`[aria-label="Inspect full ${label}: <$0.01"]`);
+      const total = document.querySelector(`[aria-label="Copy full ${label}: <$0.01"]`);
       assert.equal(total?.textContent, "<$0.01", label);
     }
   } finally {
@@ -441,7 +434,7 @@ test("refresh errors retain loaded rows and retry recovers without confusing err
         }),
   );
   try {
-    assert.match(document.body.textContent ?? "", /Activity is delayed/);
+    assert.match(document.body.textContent ?? "", /Live data is \d+ min behind\.\s*Prices, rankings and recent trades may be out of date\./);
     mode = "error";
     await page.click("Refresh traders");
     assert.match(

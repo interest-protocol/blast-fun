@@ -5,11 +5,11 @@ import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
 import { BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
-import { HistoryIcon } from "../../kit/icons-overlay.tsx";
+import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { profilePath, type currentProfileTool } from "../../nav.ts";
-import { GearIcon, MailIcon } from "./identity-actions.tsx";
+import { MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -18,7 +18,10 @@ import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { CopyName } from "../../kit/CopyName.tsx";
+import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { NO_VALUE, shortAddress } from "@blast/core/web/format.ts";
 import styles from "./ProfileBoard.module.css";
 
 /** The shell can cover a focused control that the browser still considers in view. */
@@ -40,7 +43,7 @@ const destinations = [
   ["Claims", "#claims", BoltIcon],
   ["Vesting", "#vesting", LockIcon],
   ["Invites", "#invites", MailIcon],
-  ["Settings", "#settings", GearIcon],
+  ["Settings", "#settings", SettingsIcon],
 ] as const;
 
 type MenuProps = Readonly<{
@@ -135,13 +138,16 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
  * row of actions -- Edit and Share, then the quiet doors into Settings, Invites and Claims.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, x, tag, bio, stats, actions, doors,
+  avatar, name, mark, handle, byline, x, tag, bio, stats, actions, doors,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
   /** The verified check, when the account carries one. */
   mark?: ReactNode;
-  handle: string;
+  /** An account's callsign, shown as `@handle`; a wallet page has none. */
+  handle?: string;
+  /** What stands in the handle's line on a page without one: a wallet's address and explorer link. */
+  byline?: ReactNode;
   /** The X link, when the account has one. */
   x?: ReactNode;
   /** One pill beside the handle, where the account needs a word of its own ("Unverified"). */
@@ -159,7 +165,7 @@ export function ProfileIdentity({
       <div className={styles.portrait}>{avatar}</div>
       <div className={styles.who}>
         <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
-        <div className={styles.handle}><span>@{handle}</span>{x}{tag}</div>
+        {handle !== undefined || byline || x || tag ? <div className={styles.handle}>{handle !== undefined ? <span>@{handle}</span> : null}{byline}{x}{tag}</div> : null}
       </div>
       {bio ? <p className={styles.bio} dir="auto">{bio}</p> : null}
       {stats ? <div className={styles.stats}>{stats}</div> : null}
@@ -234,6 +240,11 @@ export function ProfileSections({ tabs, filter }: Readonly<{ tabs: ReactNode; fi
   return <div className={styles.tabs}>{tabs}{filter}</div>;
 }
 
+/** A section's name where a page has one section and no tab row: the 20/650 header above a card. */
+export function ProfileSectionTitle({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
+  return <h2 className={styles.sectionTitle} id={id}>{children}</h2>;
+}
+
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 
 /**
@@ -241,11 +252,11 @@ const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "
  * keeps what you paid, which is the figure the gain is measured from. Two elements, so CSS drops
  * one rather than the page building a different string per width.
  */
-function RowName({ coin, holding, onOpen }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null; onOpen?: () => void }>) {
+function RowName({ coin, holding, verified, onOpen }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null; verified: boolean; onOpen?: () => void }>) {
   const paid = coin.value && coin.cost ? `Cost ${coin.cost}` : null;
   const body = (
     <>
-      <b>{coin.symbol}</b>
+      <b>{coin.symbol}{verified ? <>{"\u00a0"}<CoinVerifiedMark /></> : null}</b>
       {holding || paid ? (
         <span>
           {holding ? <span className={paid ? styles.hold : undefined}>{holding}{paid ? " · " : null}</span> : null}
@@ -264,7 +275,7 @@ function RowName({ coin, holding, onOpen }: Readonly<{ coin: DesktopPortfolioCoi
 /** A priced position can still have an unknown cost basis. */
 function RowGain({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; opens: boolean }>) {
   const { gain } = coin;
-  const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
+  const text = gain ? `${SIGN[gain.dir]}${gain.amount}${gain.pct ? ` · ${gain.pct}` : ""}` : null;
   const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
   if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
   // A row that opens keeps the gain's line, so every value sits at one height; the sheet says why.
@@ -281,13 +292,27 @@ function PositionValue({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; o
   </KitPopover>;
 }
 
+/** A coin type's package, shortened as an address: the ticker beside it already names the type. */
+function packageOf(coinType: string) {
+  const end = coinType.indexOf("::");
+  const address = end < 0 ? coinType : coinType.slice(0, end);
+  return address.length > 10 ? shortAddress(address) : address;
+}
+
 /**
  * One position, the board's row: the coin's mark, what it is and what you paid, what it is worth
  * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
  * price stream rather than waiting for a read.
  */
-export function ProfilePositionRow({ coin, action, holding, onOpen }: Readonly<{
+export function ProfilePositionRow({ coin, action, holding, verified = false, coinType, onOpen }: Readonly<{
   coin: DesktopPortfolioCoin;
+  /** Blast checked who is behind the coin: its check follows the ticker, as on every coin row. */
+  verified?: boolean;
+  /**
+   * The coin's full type, so a copy of a ticker can be told apart: its short form under the row
+   * copies the whole type. Core coins (SUI, USDC…) read by name alone, as in the Swap picker.
+   */
+  coinType?: string | null;
   /** Opens the position's sheet: the whole row presses, except its action. */
   onOpen?: () => void;
   /** Sell (yours), or the shared ⚡ buy on someone else's. */
@@ -295,10 +320,16 @@ export function ProfilePositionRow({ coin, action, holding, onOpen }: Readonly<{
   /** How much you hold ("1.2M"); the phone drops it and keeps what you paid. */
   holding?: string | null;
 }>) {
+  const typed = coinType && !coreCoin(coinType) ? coinType : null;
+  const name = <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />;
   return (
-    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-slot="profile-position">
+    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-      <RowName coin={coin} holding={holding} onOpen={onOpen} />
+      {/* The address stacks under the name, so the mark, the figures and Sell centre on all three lines. */}
+      {typed ? <span className={styles.rowStack}>
+        {name}
+        <span className={styles.rowType}><CopyName label="Copy full coin address" name={packageOf(typed)} value={typed} /></span>
+      </span> : name}
       <span className={styles.fig}>
         {coin.value ? <><PositionValue coin={coin} opens={!!onOpen} /><RowGain coin={coin} opens={!!onOpen} /></> : onOpen ? <b className={styles.none}>{NO_VALUE}</b> : null}
       </span>

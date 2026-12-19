@@ -10,8 +10,8 @@ import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
-/** One Home Buy on a coin still on its curve: the launch, and the row's coin. */
-export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number }>;
+/** One Home Buy on a coin still on its curve: the launch, the row's coin, and the wallet coin it pays with when only that one covers. */
+export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number; payKey?: string }>;
 /** Each press is a new request, so a second press on the same coin reopens its sheet. */
 export type CurveBuyRequest = Readonly<{ buy: CurveBuy; seq: number }>;
 
@@ -36,11 +36,13 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const [open, setOpen] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
   const [placement, setPlacement] = useState<HTMLDivElement | null>(null);
-  const [prefill, setPrefill] = useState<Readonly<{ launchId: string; amount: string; slippageBps?: number; seq: number }> | null>(null);
+  const [prefill, setPrefill] = useState<Readonly<{ launchId: string; amount?: string; slippageBps?: number; payKey?: string; seq: number }> | null>(null);
   if (request.seq !== seen) {
-    const { launchId, coin, amount, slippageBps } = request.buy;
+    const { launchId, coin, amount, slippageBps, payKey } = request.buy;
     setSeen(request.seq);
-    setPrefill(amount ? { launchId, amount, slippageBps, seq: request.seq } : null);
+    // Every press starts Buy afresh: an amount (in the quote coin), ⚡'s review of a buy only another
+    // coin can pay (`payKey`, no amount), or neither, which drops an earlier pick and amount.
+    setPrefill({ launchId, amount, slippageBps, payKey, seq: request.seq });
     setCoins(current => ({ ...current, [launchId]: coin }));
     setShown(launchId);
     setOpen(true);

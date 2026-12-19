@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launcherPage, currentAccountRows, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
-import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const holderRows = (rows: readonly HomeHolderPosition[]) =>
@@ -234,7 +234,18 @@ test("only classified public wallets get tags, with one icon per signal", () => 
     { actor: "a", timestampMs: 30, labels: ["whale", "sniper"] }, { actor: "a", timestampMs: 20, labels: ["whale"] }, { actor: null, timestampMs: 10, labels: ["sniper"] },
     { actor: "c", timestampMs: 40, labels: ["sniper"] }, { actor: "d", timestampMs: 50 },
   ]);
-  assert.deepEqual([...tags], [["a", new Map([["smart-money", 0], ["whale", 30], ["sniper", 30]])], ["c", new Map([["sniper", 40]])]]);
+  assert.deepEqual([...tags], [["a", new Map([["smart-money", { at: 0 }], ["whale", { at: 30 }], ["sniper", { at: 30 }]])], ["c", new Map([["sniper", { at: 40 }]])]]);
+});
+
+test("a holder tag keeps the engine's reasons from the latest trade that earned it", () => {
+  const older = { whale: [{ rule: "trade_usd" as const, value: "20000", cutoff: "10000" }] };
+  const newer = { whale: [{ rule: "holding_bps" as const, value: "412", cutoff: "300", balance: "412", liveSupply: "10000" }] };
+  const tags = holderTags([], [
+    { actor: "a", timestampMs: 20, labels: ["whale"], labelReasons: older },
+    { actor: "a", timestampMs: 30, labels: ["whale"], labelReasons: newer },
+    { actor: "a", timestampMs: 10, labels: ["whale"] },
+  ]);
+  assert.deepEqual(tags.get("a")?.get("whale"), { at: 30, reasons: newer });
 });
 
 test("only a measured positive launcher balance is pinned, regardless of the current rank", () => {
@@ -359,4 +370,38 @@ test("dev balance follows the newest disclosed wallet across address and account
   const withheld = page(holder({ actor: named.data.holders[0]!.actor }), 25);
   const pages = [raw, named, withheld];
   assert.equal(launcherPage(pages, currentAccountRows(pages, 30), "dev"), raw.data);
+});
+
+test("an unnamed holder carries its figures under its short address, and the owner sees their own wallet named", () => {
+  const mine = `0x${"b".repeat(64)}`;
+  const rows = [
+    holder(),
+    holder({ actor: { type: "address", address: mine, short: "0xbbbb…bbbb" }, basis_usd: "100.00", pnl_usd: "50.00", pnl_multiple: "1.5000" }),
+  ];
+  // Anyone else: both are addresses, each with its own entry and profit.
+  const outside = holderRows(rows);
+  assert.deepEqual(outside.map(row => [row.name, row.path, row.profit?.text]), [["0xaaaa…aaaa", null, "+200%"], ["0xbbbb…bbbb", null, "+50%"]]);
+  assert.ok(outside.every(row => row.averageEntry !== null));
+  // The owner of the second wallet, whose portfolio is not shared: their own row reads as their name, the other stays.
+  const account = { callsign: "kai", display_name: null, wallets: [{ address: mine, kind: "outside", verified_at_ms: 0 }] } as unknown as Parameters<typeof withOwnNames>[1];
+  const own = positions(rows, { atoms: 1_000_000_000_000_000n, decimals: 6 }, withOwnNames(new Map([[mine, "kai.sui"]]), account));
+  assert.deepEqual(own.map(row => [row.name, row.address, row.profit?.text]), [["0xaaaa…aaaa", rows[0]!.actor.type === "address" ? rows[0]!.actor.address : null, "+200%"], ["@kai", mine, "+50%"]]);
+  // Signed out, nothing changes.
+  const names = new Map([[mine, "kai.sui"]]);
+  assert.equal(withOwnNames(names, null), names);
+});
+
+// A service listing is about the wallet: the individual-wallets view keeps the tag even when the
+// native page's balance has moved past the accounts read's.
+test("the wallet view keeps a service wallet's tag when its balance no longer matches the accounts read", async () => {
+  const { walletPositions } = await import("./wallet-holders.ts");
+  const address = `0x${"d".repeat(64)}`;
+  const burn = holder({ actor: { type: "address", address, short: "0xdddd…dddd" }, balance: "400", service: { kind: "service", name: "Burn address" } });
+  const pages = [{ holders: [{ address, balance: 500n }] }] as unknown as Parameters<typeof walletPositions>[0];
+  const source = { launchId: "launch", expected: null, supply: "1000", decimals: 0 };
+  const [row] = walletPositions(pages, undefined, source, false, { holders: [burn] } as unknown as Parameters<typeof walletPositions>[4]);
+  assert.equal(row?.balance, "500");
+  assert.deepEqual(row?.service, { kind: "service", name: "Burn address" });
+  const [plain] = walletPositions(pages, undefined, source, false, { holders: [] } as unknown as Parameters<typeof walletPositions>[4]);
+  assert.equal(plain?.service, undefined);
 });
