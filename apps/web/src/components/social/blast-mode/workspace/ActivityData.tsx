@@ -176,7 +176,7 @@ function ActivityStatus({ state }: Readonly<{ state: ActivityPageState }>) {
         <EmptyState role="status" row title="Activity restarted from the latest page">Your controls and asset panels are kept.</EmptyState>
       )}
       {data && data.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && (
-        <DelayedNote />
+        <DelayedNote lagMs={data.as_of.lag_ms} />
       )}
       <ActivityReadProblem state={state} />
       {showingPreviousPage && !read.isError && (

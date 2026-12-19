@@ -178,7 +178,7 @@
 .caughtUp { margin: 0; padding: 1.3125rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
 .marketNotice { margin: 0; padding: 0.25rem 0.75rem 0.75rem; color: var(--muted); font-size: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.625rem; align-items: center; }
 .diagnostics { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
-/* "Activity is delayed": a quiet notice over the data, never in place of it. */
+/* The delay notice: a quiet notice over the data, never in place of it. */
 .delayed { margin: 0 0 0.5rem; padding: 0.8125rem 1.0625rem; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink-2); font-size: 0.875rem; }
 .delayed strong { color: var(--warn); font-weight: 600; }
 

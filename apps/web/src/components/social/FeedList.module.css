@@ -12,7 +12,7 @@
  */
 .feed > [data-virtuoso-scroller], .feed > [data-virtuoso-scroller] > [data-viewport-type="window"] { position: static !important; }
 
-/* "Activity is delayed" (spec AC-042): a quiet notice card above the posts it does not remove. */
+/* The delay notice (spec AC-042): a quiet notice card above the posts it does not remove. */
 .delayed {
   margin: 0; padding: 0.8125rem 1.0625rem; border-radius: var(--r-sm);
   background: var(--warn-soft); color: var(--ink-2); font-size: 0.875rem;
