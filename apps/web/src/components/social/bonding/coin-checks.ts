@@ -119,7 +119,9 @@ const DEV_BOUGHT_MIN_BPS = 50n;
  * Keep both totals together and only beside the same holding and sale flag as the card.
  */
 function devTradesOf(latest: LiveCoinStats | null, snapshot: LiveCoin["devHealth"], displayed: TraderHealth): TraderHealth {
-  const health = snapshot && (!latest || snapshot.asOf > latest.checkpoint)
+  const current = snapshot && (!latest || snapshot.asOf > latest.checkpoint);
+  if (current && displayed.devSold !== snapshot.dev_sold) return {};
+  const health = current
     ? { devBps: Number(snapshot.dev_bps), devSold: snapshot.dev_sold, devBoughtBps: snapshot.dev_bought_bps, devSoldBps: snapshot.dev_sold_meme_bps }
     : latest?.health;
   if (!health || health.devBoughtBps === null || health.devSoldBps === null) return {};

@@ -90,6 +90,10 @@ test("a coin's stream holds the 24h move until its pool first settles, and never
   assert.deepEqual(snapshots.at(-1), { ...health, asOf: 3 }, "an unchanged cursor can still bring the dev totals");
   await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 4, cursor: "2:0:0:0", provenance: provenance(4) }));
   assert.equal(snapshots.at(-1), undefined, "a fence without health clears the prior snapshot");
+  await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 5, cursor: "2:0:0:0", provenance: provenance(5), dev_health: health }));
+  assert.deepEqual(snapshots.at(-1), { ...health, asOf: 5 });
+  await act(async () => socket.emit("status", { state: "recovering", pool_key: coin.poolKey }));
+  assert.equal(snapshots.at(-1), undefined, "a recovering pool no longer has a trusted fence");
   // A drop and a retry never hold the slot again: no flicker on every backoff.
   const settled = joining.length;
   await act(async () => socket.drop());

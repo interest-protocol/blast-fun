@@ -280,4 +280,9 @@ test("a quiet pool's dev totals match the displayed holding and sale flag, yield
   assert.equal(checkStatsOf({ ...source, latest }).dev?.sellPercent, undefined, "a newer read with missing totals cannot mix in the old pair");
   const noDev = saleCoin({ trader_stats: { top10_bps: 1_000, dev: null, net_usd: null } });
   assert.equal(checkStatsOf({ ...source, coin: noDev }).dev, undefined);
+  const partial = { ...latest, checkpoint: 10 };
+  const unknown = saleCoin({ trader_stats: undefined });
+  const result = checkStatsOf({ ...source, coin: unknown, streamed: partial, latest: partial,
+    devHealth: { ...devHealth, dev_sold_meme_bps: "0" } });
+  assert.equal(result.dev?.text, "Holds 4.0%", "a missing sale flag never turns a sub-bp sale into hasn't sold");
 });

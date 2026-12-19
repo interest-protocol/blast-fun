@@ -2266,7 +2266,7 @@ test("the initial pool fence projects dev health only to matching coin subscribe
   assert.deepEqual(first.at(-1), { ...dev, asOf: 10 });
   assert.deepEqual(late.at(-1), { ...dev, asOf: 10 });
   assert.deepEqual(mismatch, [undefined]);
-  for (const invalid of [{ ...dev, checkpoint: 120 }, { ...dev, dev_bps: "10100" }, { ...dev, dev_bought_bps: "bad" }, undefined]) {
+  for (const invalid of [{ ...dev, checkpoint: 120 }, { ...dev, dev_bps: "10100" }, { ...dev, dev_sold: false }, { ...dev, dev_bought_bps: "bad" }, undefined]) {
     const count = first.length;
     fence(11 + count, invalid);
     assert.equal(first.length, count + 1);

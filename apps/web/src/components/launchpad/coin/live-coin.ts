@@ -217,6 +217,7 @@ export function useLiveCoin(request: Readonly<{
         if (poolKey !== watched || next === state) return;
         since = Date.now();
         state = next;
+        if (next === "recovering" || next === "unavailable") devHealth = undefined;
         if (!JOINING_STATES.has(next)) settled = true;
         publish();
       },
