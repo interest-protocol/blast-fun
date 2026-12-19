@@ -22,6 +22,7 @@ import type { SocialViewerStateResponse } from "@blast/core/modules/social/contr
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialViewerStateRoute } from "@blast/server/modules/social/viewer-state/route.ts";
 import { createSocialHappeningRoute } from "@blast/server/modules/social/happening/route.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 
 /**
@@ -201,7 +202,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, hidden: (no
     });
     const common = { database: () => replica, config: reader.getSocialConfig, now: () => now };
     const hidden = createSocialHappeningRoute({ ...common, kit: kitWith(() => false) });
-    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true) });
+    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true), topCoinCounts: createTopCoinCounts({ budgetMs: 10_000 }) });
     const viewerState = createSocialViewerStateRoute({ kit: kitWith(() => isTradingVisible()) });
     await run({
       admin,

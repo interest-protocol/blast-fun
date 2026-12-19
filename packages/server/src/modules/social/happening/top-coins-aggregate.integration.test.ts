@@ -5,10 +5,11 @@ import { writeFile } from "node:fs/promises";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
-import { TOP_COINS_SERVICES_SQL, TOP_COINS_SQL, readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
+import { TOP_COIN_COUNTS_SERVICES_SQL, TOP_COIN_COUNTS_SQL, readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNodes, seedTopCoins, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
+import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNodes, readPerCoin, readSetBased, seedTopCoins, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
@@ -22,14 +23,13 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
     max: 1, connectionTimeoutMs: 5000, idleInTransactionMs: 5000, idleTimeoutMs: 1000, lockTimeoutMs: 2000, statementTimeoutMs: 60_000,
   }, "top-coins-aggregate-test");
   const values = [CLOCK, NOW, MARKET_CHECKPOINT];
-  const read = async (sql: string) => (await replica.query(sql, values)).rows.sort((a, b) => a.coin_type.localeCompare(b.coin_type));
   const explain = async (sql: string): Promise<{ Plan: PlanNode }> =>
     (await replica.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`, values)).rows[0]["QUERY PLAN"][0];
   try {
     await seedTopCoins(admin);
-    const actual = await read(TOP_COINS_SQL);
-    assert.deepEqual(actual, await read(PER_COIN_SQL));
-    assert.deepEqual(await read(TOP_COINS_SERVICES_SQL), actual, "an empty service list changes nothing");
+    const actual = await readSetBased(replica, TOP_COIN_COUNTS_SQL);
+    assert.deepEqual(actual, await readPerCoin(replica));
+    assert.deepEqual(await readSetBased(replica, TOP_COIN_COUNTS_SERVICES_SQL), actual, "an empty service list changes nothing");
     assert.equal(actual.length, 65, "fresh positive coins plus SUI, excluding zero/stale/future prices");
     const countsOf = (type: string) => {
       const row = actual.find((candidate) => candidate.coin_type === type);
@@ -40,14 +40,14 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
     assert.deepEqual(countsOf(coin(1)), [348, 384], "a private wallet that sold $20 of its $60 is no buyer");
     assert.deepEqual(countsOf(coin(2)), [128, 128], "$30 in each wallet reaches $50 only where the two are one public account's");
     assert.deepEqual(countsOf(SOCIAL_TRADE_BASE_COINS.sui), [null, null]);
-    assert.equal((await readTopCoins(autocommitReader(replica, "social"), CLOCK, NOW, MARKET_CHECKPOINT))?.trending.length, 50);
+    assert.equal((await readTopCoins(autocommitReader(replica, "social"), { clockMs: CLOCK, nowMs: NOW, marketCheckpoint: MARKET_CHECKPOINT, walletServices: false }, createTopCoinCounts({ budgetMs: 60_000 })))?.trending.length, 50);
 
-    const plans: Record<string, { Plan: PlanNode }> = { per_coin: await explain(PER_COIN_SQL), set_based: await explain(TOP_COINS_SQL) };
+    const plans: Record<string, { Plan: PlanNode }> = { per_coin: await explain(PER_COIN_SQL), set_based: await explain(TOP_COIN_COUNTS_SQL) };
     await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = 0 WHERE coin_type <> $1", [coin(0)]);
     await admin.query("ANALYZE blast_infra_fixture.prices");
-    assert.deepEqual(await read(TOP_COINS_SQL), await read(PER_COIN_SQL));
+    assert.deepEqual(await readSetBased(replica, TOP_COIN_COUNTS_SQL), await readPerCoin(replica));
     plans.per_coin_one = await explain(PER_COIN_SQL);
-    plans.set_based_one = await explain(TOP_COINS_SQL);
+    plans.set_based_one = await explain(TOP_COIN_COUNTS_SQL);
     if (process.env.TOP_COINS_PLAN_OUTPUT) await writeFile(process.env.TOP_COINS_PLAN_OUTPUT, JSON.stringify({ fixture: SMALL_SCALE, plans }, null, 2) + "\n");
 
     // Every balance and every trade in the window, once each, and no step that multiplies them.

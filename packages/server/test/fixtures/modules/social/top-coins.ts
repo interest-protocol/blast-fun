@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { TOP_COINS_MARKET_SQL } from "@blast/server/modules/social/happening/top-coins.ts";
 import { seedChainRead, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 
 export const NOW = 1_790_000_000_000;
@@ -133,3 +134,14 @@ export type PlanNode = Readonly<{
 export function planNodes(node: PlanNode): readonly PlanNode[] {
   return [node, ...(node.Plans ?? []).flatMap(planNodes)];
 }
+
+/** The market rows with one counts read, by coin type, in the reference's shape: SUI, which has no counts, keeps null ones. */
+export async function readSetBased(replica: Pool, countsSql: string): Promise<readonly Record<string, unknown>[]> {
+  const market = (await replica.query(TOP_COINS_MARKET_SQL, [CLOCK, NOW])).rows;
+  const counts = new Map((await replica.query(countsSql, [CLOCK, NOW, MARKET_CHECKPOINT])).rows.map(({ coin_type, ...row }) => [coin_type, row]));
+  return byCoin(market.map((row) => ({ ...row, ...(counts.get(row.coin_type) ?? { buyers_24h: null, holders: null }) })));
+}
+
+export const readPerCoin = async (replica: Pool) => byCoin((await replica.query(PER_COIN_SQL, [CLOCK, NOW, MARKET_CHECKPOINT])).rows);
+
+const byCoin = <Row extends { coin_type: string }>(rows: Row[]): Row[] => rows.sort((a, b) => a.coin_type.localeCompare(b.coin_type));

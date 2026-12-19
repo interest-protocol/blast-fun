@@ -528,12 +528,12 @@ export const happeningTopCoinSchema = z.strictObject({
   buyers_24h: z
     .xor([z.null(), homeIntegerSchema.min(0)])
     .describe(
-      `Holders, as \`holders\` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $${TOP_COIN_MIN_USD}. Buys under $0.01 are left out; every sell counts. Null for SUI.`,
+      `Holders, as \`holders\` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $${TOP_COIN_MIN_USD}. Buys under $0.01 are left out; every sell counts. Counted with \`holders\`. Null for SUI and for a coin not counted yet.`,
     ),
   holders: z
     .xor([z.null(), homeIntegerSchema.min(0)])
     .describe(
-      `Holders with at least $${TOP_COIN_MIN_USD} of the coin at \`price_usd\`: a publicly named account's wallets together, any other wallet on its own. Null for SUI.`,
+      `Holders with at least $${TOP_COIN_MIN_USD} of the coin at its price when counted, about once a minute and never over ten minutes ago: a publicly named account's wallets together, any other wallet on its own. Null for SUI and for a coin not counted yet.`,
     ),
 });
 

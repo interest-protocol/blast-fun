@@ -1,0 +1,73 @@
+import { optionalWithinBudget } from "../optional-source.ts";
+import { createReadCache } from "../read-cache.ts";
+
+/** A coin's two counts, always from one read. */
+export type TopCoinCount = Readonly<{ buyers_24h: number; holders: number }>;
+/** One read's counts, keyed by coin type. */
+export type TopCoinCounts = ReadonlyMap<string, TopCoinCount>;
+
+/** Ours: how long one read's counts are reused. They move with a day of trades, far slower than a price. */
+export const TOP_COIN_COUNTS_TTL_MS = 60_000;
+/** Ours: how long the last counts stand in while a newer read is late or failing. */
+export const TOP_COIN_COUNTS_MAX_AGE_MS = 600_000;
+/** Ours: after a failed read, how long until the next one. */
+export const TOP_COIN_COUNTS_RETRY_MS = 60_000;
+/** Ours: how long a read may hold a response, as Home's holder health does (`HOLDER_HEALTH_BUDGET_MS`). */
+export const TOP_COIN_COUNTS_BUDGET_MS = 400;
+/** Ours: when a read that never settled counts as failed. Well past the database's statement timeout, which ends a live one. */
+export const TOP_COIN_COUNTS_STUCK_MS = 30_000;
+
+export type TopCoinCountsHold = Readonly<{
+  /**
+   * The counts under `TOP_COIN_COUNTS_TTL_MS` old, or one shared new read's once it lands within its budget, which
+   * runs from the read's start. A read past it keeps running and is kept when it lands. Without a new answer: the
+   * last counts under `TOP_COIN_COUNTS_MAX_AGE_MS` old, else null.
+   */
+  read(load: () => Promise<TopCoinCounts>): Promise<TopCoinCounts | null>;
+}>;
+
+export type TopCoinCountsOptions = Readonly<{ budgetMs?: number; stuckMs?: number; now?: () => number }>;
+
+/** One process's Top coins counts: one read at a time, and none within `TOP_COIN_COUNTS_RETRY_MS` of a failure. */
+export function createTopCoinCounts({ budgetMs = TOP_COIN_COUNTS_BUDGET_MS, stuckMs = TOP_COIN_COUNTS_STUCK_MS, now = Date.now }: TopCoinCountsOptions = {}): TopCoinCountsHold {
+  const cache = createReadCache<TopCoinCounts>(TOP_COIN_COUNTS_TTL_MS, 1, now);
+  let held: Readonly<{ counts: TopCoinCounts; readAtMs: number }> | undefined;
+  let runningMs: number | undefined;
+  let failedMs = -Infinity;
+  const last = () => held && now() - held.readAtMs < TOP_COIN_COUNTS_MAX_AGE_MS ? held.counts : null;
+  const run = async (load: () => Promise<TopCoinCounts>): Promise<TopCoinCounts> => {
+    const readAtMs = now();
+    runningMs = readAtMs;
+    try {
+      const counts = await settledWithin(stuckMs, load);
+      held = { counts, readAtMs };
+      return counts;
+    } catch (error) {
+      failedMs = now();
+      throw error;
+    } finally {
+      runningMs = undefined;
+    }
+  };
+  return {
+    async read(load) {
+      if (now() - failedMs < TOP_COIN_COUNTS_RETRY_MS) return last();
+      const leftMs = runningMs === undefined ? budgetMs : Math.max(0, runningMs + budgetMs - now());
+      return await optionalWithinBudget("top_coin_counts", () => cache.read("counts", () => run(load)), leftMs, null) ?? last();
+    },
+  };
+}
+
+/** `load`'s answer, or a failure after `ms`, so a connection that hangs cannot end the counts for good. */
+async function settledWithin<Value>(ms: number, load: () => Promise<Value>): Promise<Value> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stuck = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Top coins counts read never settled")), ms);
+    timer.unref();
+  });
+  try {
+    return await Promise.race([load(), stuck]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

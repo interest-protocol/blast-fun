@@ -8,13 +8,14 @@ import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/con
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createAfterResponseScheduler, createRequestWork, runWithRequestWork, trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { createHappeningReader, readHappening } from "@blast/server/modules/social/happening/read.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { createSocialHappeningRoute } from "@blast/server/modules/social/happening/route.ts";
 import { deferred } from "../../../../../core/test/kit.ts";
 
 const config = SOCIAL_CONFIG_DEFAULTS;
 const NOW = 1_000_000;
 const hiddenKinds = ["trade_buy", "trade_sell"];
-type Kind = "bounds" | "asOf" | "lastHour" | "tape" | "candidates" | "pins" | "topCoins" | "chips" | "windows" | "interested";
+type Kind = "bounds" | "asOf" | "lastHour" | "tape" | "candidates" | "pins" | "topCoins" | "topCoinCounts" | "chips" | "windows" | "interested";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -25,6 +26,7 @@ function queryKind(sql: string): Kind {
   if (sql.includes("'open' AS role")) return "candidates";
   if (sql.includes("FROM social_presale_pins")) return "pins";
   if (sql.startsWith("SELECT market.*")) return "topCoins";
+  if (sql.startsWith("SELECT counted.*")) return "topCoinCounts";
   if (sql.includes("coalesce(p.sale_symbol,'') AS symbol")) return "chips";
   if (sql.startsWith("SELECT a.presale_id, sum")) return "windows";
   assert.match(sql, /SELECT f.target_id/);
@@ -54,7 +56,8 @@ function fixture() {
             cover_height: 20,
           },
         ];
-      case "topCoins": return [{ coin_type: "coin", presale_id: "sale", name: "Sale", symbol: "SALE", icon_url: null, price_usd: "2", price_24h_usd: "1", buyers_24h: 1, holders: 2 }];
+      case "topCoins": return [{ coin_type: "coin", presale_id: "sale", name: "Sale", symbol: "SALE", icon_url: null, price_usd: "2", price_24h_usd: "1" }];
+      case "topCoinCounts": return [{ coin_type: "coin", buyers_24h: 1, holders: 2 }];
       case "chips": return [{ presale_id: "sale", symbol: "SALE", name: "Sale", icon_url: "https://example.test/coin.png", lifecycle: "open", decimals: 9, venue: "cetus", start_ms: "0", end_ms: String(NOW + 100), raise_target: "100", raised: "20", participants: "2", quote_type: "usdc", quote_symbol: "USDC", quote_decimals: 6, presale_price_quote: null, quote_usd: "1", quote_usd_as_of_ms: String(NOW), sale_usd: null, sale_usd_as_of_ms: null }];
       case "windows": return [{ presale_id: "sale", raised: "10" }];
       case "interested": return [{ presale_id: "sale", interested: 3 }];
@@ -91,10 +94,11 @@ test("overlapping Happening requests share one source and clock, retain no settl
   const [one, two] = await Promise.all([first, second]);
   assert.deepEqual(one, two);
   assert.equal(clocks, 1);
-  assert.equal(source.calls.length, 10);
+  assert.equal(source.calls.length, 11);
   assert.equal(one.clock_ms, NOW - 100);
   assert.deepEqual(one.as_of, { checkpoint: 10, timestamp_ms: NOW - 200, lag_ms: 200 });
-  assert.deepEqual(source.calls.find((call) => call.kind === "topCoins")?.values, [NOW - 200, NOW, 10]);
+  assert.deepEqual(source.calls.find((call) => call.kind === "topCoins")?.values, [NOW - 200, NOW]);
+  assert.deepEqual(source.calls.find((call) => call.kind === "topCoinCounts")?.values, [NOW - 200, NOW, 10]);
   assert.deepEqual(source.calls.find((call) => call.kind === "pins")?.values, [8, NOW]);
   const direct = fixture();
   assert.deepEqual(one, await readHappening(direct.db, { config, nowMs: NOW, hiddenKinds: [] }));
@@ -102,7 +106,7 @@ test("overlapping Happening requests share one source and clock, retain no settl
   await read({ config, hiddenKinds: [] });
   assert.equal(sources, 2);
   assert.equal(clocks, 2);
-  assert.equal(source.calls.length, 20);
+  assert.equal(source.calls.length, 21, "the next answer reads all but the held Top coins counts again");
 });
 
 test("Happening keys canonicalize visibility, separate selection settings and route sources, and ignore unused config", async () => {
@@ -157,6 +161,21 @@ test("Happening shares only pending failures, recovers missing watermarks, and k
   source.failures.set("topCoins", new Error("optional market read"));
   assert.equal((await read({ config, hiddenKinds: [] })).top_coins, null);
   assert.equal(source.count("bounds"), 2);
+});
+
+test("a late Top coins count never holds the response, and every variant of it shares the one count read", async () => {
+  const source = fixture();
+  const gate = deferred();
+  source.gates.set("topCoinCounts", gate.promise);
+  const read = createHappeningReader(() => source.db, () => NOW, createTopCoinCounts({ budgetMs: 20 }));
+  const [one, two] = await Promise.all([read({ config, hiddenKinds: [] }), read({ config, hiddenKinds: [], recentPresales: "1" })]);
+  assert.equal(one.top_coins, null);
+  assert.equal(two.top_coins, null);
+  assert.equal(one.fastest.length, 1, "the rest of the answer is complete");
+  gate.resolve();
+  await tick();
+  assert.equal((await read({ config, hiddenKinds: [] })).top_coins?.trending[0]?.holders, 2);
+  assert.equal(source.count("topCoinCounts"), 1);
 });
 
 for (const [failureKind, delayedKind] of [["bounds", "asOf"], ["tape", "pins"], ["windows", "chips"]] as const) {

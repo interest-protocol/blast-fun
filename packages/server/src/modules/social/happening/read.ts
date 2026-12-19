@@ -28,6 +28,7 @@ import { publicCover, storedCoverOf } from "@blast/server/modules/social/sales/s
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { PUBLIC_PRESALES, PUBLIC_ACTIVITY, pinnablePresaleSql } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 import { HAS_WALLET_SERVICES_SQL } from "@blast/server/modules/social/home/sql.ts";
 import { saleMetadataJoinSql } from "@blast/server/modules/social/sales/store.ts";
@@ -339,8 +340,8 @@ async function readPresentAsOf(db: ReadableDatabase): Promise<NonNullable<Awaite
   return asOf;
 }
 
-/** The whole `GET /api/social/happening` body. */
-export async function readHappening(db: ReadableDatabase, request: HappeningRequest): Promise<SocialHappeningResponse> {
+/** The whole `GET /api/social/happening` body. `topCoinCounts`: the process's held counts; a caller without them reads its own. */
+export async function readHappening(db: ReadableDatabase, request: HappeningRequest, topCoinCounts = createTopCoinCounts()): Promise<SocialHappeningResponse> {
   const { config, nowMs, recentPresales } = request;
   const step = readSteps("happening");
   const [bounds, asOf] = await settledAll([step("bounds", () => readBounds(db)), step("as_of", () => readPresentAsOf(db))]);
@@ -404,7 +405,9 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
     settledAll([
       step("last_hour", () => db.read<{ wallets: number; usd: string; unpriced: number }>(LAST_HOUR_SQL, [clockMs, bounds.presaleCheckpoint])),
       step("tape", () => db.read<TapeRow>(TAPE_SQL, [clockMs, kinds, bounds.presaleCheckpoint, bounds.marketCheckpoint, HAPPENING_TAPE_MAX])),
-      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint, bounds.hasWalletServices)),
+      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, {
+        clockMs: Math.min(nowMs, bounds.marketMs), nowMs, marketCheckpoint: bounds.marketCheckpoint, walletServices: bounds.hasWalletServices,
+      }, topCoinCounts)),
       recentPresales === "2" ? step("active_curves", () => readActiveCurves(db, nowMs, Math.min(nowMs, bounds.marketMs), bounds.marketCheckpoint, kinds)) : null,
     ]),
     step("presales", presales),
@@ -425,15 +428,16 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
  * Share overlapping public reads within one route's service-owned source context.
  * A producer owns its database and clock until all work settles; no completed
  * answer is retained, and each caller receives an independent response object.
+ * Only the Top coins counts outlive a read: every answer of this reader shares them.
  */
-export function createHappeningReader(database: () => ReadableDatabase, now = Date.now) {
+export function createHappeningReader(database: () => ReadableDatabase, now = Date.now, topCoinCounts = createTopCoinCounts()) {
   const share = createPublicPresaleReader(Date.now, "happening");
   return async (request: Omit<HappeningRequest, "nowMs">): Promise<SocialHappeningResponse> => {
     const config = { ...request.config };
     const hiddenKinds = [...new Set(request.hiddenKinds)].sort();
     const { recentPresales } = request;
     const key = JSON.stringify([config.fastest_window_ms, hiddenKinds, recentPresales]);
-    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, nowMs: now() }), 0);
+    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, nowMs: now() }, topCoinCounts), 0);
     return structuredClone(response);
   };
 }
