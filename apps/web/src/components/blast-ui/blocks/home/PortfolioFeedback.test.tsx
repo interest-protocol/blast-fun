@@ -248,6 +248,25 @@ test("the Withdraw status announces loading and clears once the wallet list is r
   }
 });
 
+test("an empty Withdraw list leads to Deposit, and a search with no match leads to clearing it", async () => {
+  const { root, container, dispose } = mountHome();
+  let deposits = 0;
+  const view = { step: "list" as const, query: "", onQuery: noop, onPick: noop, rows: [], note: "No coins yet" };
+  try {
+    await act(async () => root.render(<WalletWithdraw onDeposit={() => { deposits += 1; }} view={view} />));
+    const buttons = () => [...container.querySelectorAll("button")].map((button) => button.textContent);
+    assert.ok(buttons().includes("Deposit"), "an empty wallet offers the fix");
+    const deposit = [...container.querySelectorAll("button")].find((button) => button.textContent === "Deposit");
+    await act(async () => deposit?.click());
+    assert.equal(deposits, 1);
+    await act(async () => root.render(<WalletWithdraw onDeposit={noop} view={{ ...view, query: "zzz", note: "No coin matches. Try the ticker." }} />));
+    assert.ok(buttons().includes("Clear search"));
+    assert.ok(!buttons().includes("Deposit"), "a search miss offers to clear the search, not to deposit");
+  } finally {
+    await dispose();
+  }
+});
+
 test("going back keeps the money page's panel until its slide ends, and a page opened on the way turns it around", async () => {
   const { root, dispose } = mountHome();
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";

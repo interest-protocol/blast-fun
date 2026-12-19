@@ -81,10 +81,10 @@ const ROWS: readonly WalletWithdrawRow[] = [
 
 const noop = () => {};
 
-export type WithdrawDemo = "list" | "none" | "loading" | "form" | "ready" | "name" | "over" | "checking" | "retry" | "counting" | "sending" | "failed" | "done";
+export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "ready" | "name" | "over" | "checking" | "retry" | "counting" | "sending" | "failed" | "done";
 
 type WalletWithdrawLine = Readonly<{ text: string; err: boolean }>;
-type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "loading" | "done">;
+type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "empty" | "loading" | "done">;
 
 const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
 const FORM_LINE: Readonly<Record<FormDemo, WalletWithdrawLine>> = {
@@ -147,14 +147,14 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
   if (demo === "done") {
     return { step: "done", sub: "2 SUI to pal.sui", amount: "2 SUI · $6.40", to: "pal.sui", fee: "sponsored", onDone: noop, announce: "Sent 2 SUI." };
   }
-  if (demo !== "list" && demo !== "none" && demo !== "loading") return formView(demo);
+  if (demo !== "list" && demo !== "none" && demo !== "empty" && demo !== "loading") return formView(demo);
   return {
     step: "list",
     query: demo === "none" ? "zz" : "",
     onQuery: noop,
-    rows: demo === "loading" ? null : demo === "none" ? [] : ROWS,
+    rows: demo === "loading" ? null : demo === "none" || demo === "empty" ? [] : ROWS,
     onPick: noop,
-    note: demo === "none" ? "No coin matches. Try the ticker." : null,
+    note: demo === "none" ? "No coin matches. Try the ticker." : demo === "empty" ? "No coins yet" : null,
   };
 }
 
@@ -164,7 +164,7 @@ export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: 
   if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} />;
   if (tab === "withdraw") {
     const view = withdrawView(withdraw);
-    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw view={view} />;
+    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw onDeposit={withdraw === "empty" ? noop : undefined} view={view} />;
     const term = query.trim().toLowerCase();
     const rows = ROWS.filter((row) => `${row.name} ${row.mark.symbol}`.toLowerCase().includes(term));
     return <WalletWithdraw view={{
