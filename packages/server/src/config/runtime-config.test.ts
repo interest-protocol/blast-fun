@@ -210,6 +210,14 @@ test("filtered App Home builds are bounded per process", () => {
   }
 });
 
+test("App Home build reads are bounded per process, four by default", () => {
+  assert.equal(parseRuntimeConfig(base).homeBuildReads, 4);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: " 6 " }).homeBuildReads, 6);
+  for (const value of ["0", "51", "1.5"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: value }), /BLAST_HOME_BUILD_READS/);
+  }
+});
+
 test("Home pool-sides reads use a bounded per-process limit", () => {
   assert.equal(parseRuntimeConfig(base).homePoolSidesReads, 2);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: " 3 " }).homePoolSidesReads, 3);
