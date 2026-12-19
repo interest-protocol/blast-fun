@@ -393,7 +393,7 @@
               "minimum": 0
             }
           ],
-          "description": "Holders, as `holders` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $50. Buys under $0.01 are left out; every sell counts. Counted with `holders`. Null for SUI and for a coin not counted yet."
+          "description": "Holders, as `holders` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $50. Buys under $0.01 are left out; every sell counts, one without a dollar value at the price `holders` uses. Counted with `holders`. Null for SUI and for a coin not counted yet."
         },
         "holders": {
           "oneOf": [

@@ -17,6 +17,9 @@ import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/serv
 const countedWalletSql = (wallet: string, services: boolean) =>
   positionWalletSql(wallet, `${wallet} IN (SELECT s.address FROM supply_addresses s)`, services);
 
+/** A sell's dollars: the trade's own, else its coins at the counted coin's price, else NULL. `trade` is an activity row, `coin` a `counted_coins` row. */
+const sellUsdSql = (trade: string, coin: string) => `coalesce(${tradeUsdSql(trade)}, ${trade}.coin_amount * ${coin}.usd_price / ${coin}.coin_atoms)`;
+
 /** The migrated public sales and SUI, each with a fresh price. $2 now. */
 const PRICED_COINS_SQL = `WITH shown_coins AS MATERIALIZED (
   SELECT p.sale_token AS coin_type, p.presale_id, coalesce(p.sale_name,'') AS name, coalesce(p.sale_symbol,'') AS symbol, p.sale_icon_url AS icon_url,
@@ -54,8 +57,9 @@ assertChainReadThroughViews(TOP_COINS_MARKET_SQL);
  * - `buyers_24h`: those holders whose buys in the last 24 hours less their
  *   sells are at least `TOP_COIN_MIN_USD`. Tiny buys are left out and every
  *   sell counts, each at its trade dollars (`tradeUsdSql`). A buy without
- *   known dollars adds nothing; a sell without them leaves the net unproven,
- *   so its seller is no buyer.
+ *   known dollars adds nothing. A sell without them counts its coins at the
+ *   price the holdings are valued at (`sellUsdSql`); one whose coins are
+ *   unknown too leaves the net unproven, so its seller is no buyer.
  *
  * A wallet nobody names is one balance row per coin, so one too small is dropped
  * before the rows are grouped. Trades are summed by wallet, then joined to the
@@ -92,8 +96,8 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
 ), traded AS (
   SELECT c.coin_key, a.actor,
     coalesce(sum(${tradeUsdSql("a")}) FILTER (WHERE a.kind = 'trade_buy' AND NOT ${tinyTradeSql("a")}), 0)
-      - coalesce(sum(${tradeUsdSql("a")}) FILTER (WHERE a.kind = 'trade_sell'), 0) AS net_usd,
-    count(*) FILTER (WHERE a.kind = 'trade_sell' AND ${tradeUsdSql("a")} IS NULL) AS unpriced_sells
+      - coalesce(sum(${sellUsdSql("a", "c")}) FILTER (WHERE a.kind = 'trade_sell'), 0) AS net_usd,
+    count(*) FILTER (WHERE a.kind = 'trade_sell' AND ${sellUsdSql("a", "c")} IS NULL) AS unproven_sells
   FROM chain_read_v1.activity a
   JOIN counted_coins c ON c.coin_type = a.coin_type
   WHERE a.kind IN ('trade_buy', 'trade_sell') AND a.timestamp_ms > $1::bigint - 86400000 AND a.timestamp_ms <= $1::bigint
@@ -105,7 +109,7 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
   LEFT JOIN named n ON n.address = t.actor
   JOIN holding h ON h.coin_key = t.coin_key AND h.who = (${identitySql("n.account_id", "t.actor")}) COLLATE "C"
   GROUP BY h.coin_key, h.holder_key
-  HAVING sum(t.net_usd) >= ${TOP_COIN_MIN_USD} AND sum(t.unpriced_sells) = 0
+  HAVING sum(t.net_usd) >= ${TOP_COIN_MIN_USD} AND sum(t.unproven_sells) = 0
 ), holder_counts AS (
   SELECT h.coin_key, count(*)::int AS total FROM holding h GROUP BY h.coin_key
 ), buyer_counts AS (

@@ -72,12 +72,20 @@ test("past the budget the last counts stand in until they are ten minutes old", 
   assert.equal((await read())?.get("coin")?.holders, 2);
 });
 
-test("the budget runs from the read's start, so a request that joins a late read does not wait again", async () => {
+test("the budget runs from the read's start, so a request that joins a late read neither waits again nor counts as late", async (t) => {
+  const previous = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => {
+    if (previous === undefined) delete process.env.MISSION_CONTROL_METRICS;
+    else process.env.MISSION_CONTROL_METRICS = previous;
+  });
+  const lines = t.mock.method(console, "info", () => {});
   const { clock, reads, read } = fixture(PATIENT);
   const first = read();
   await tick();
   clock.ms += PATIENT.budgetMs;
   assert.equal(await Promise.race([read(), delay(5_000, "waited", { ref: false })]), null);
+  assert.equal(lines.mock.callCount(), 0);
   reads[0]!.resolve(counts(1));
   assert.equal((await first)?.get("coin")?.holders, 1);
 });

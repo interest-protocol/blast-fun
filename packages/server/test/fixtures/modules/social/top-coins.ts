@@ -43,12 +43,14 @@ SELECT c.coin_type, c.presale_id, c.name, c.symbol, c.icon_url, c.verified_team,
   CASE WHEN c.presale_id IS NOT NULL THEN counted.holders END AS holders
 FROM shown c JOIN chain_read_v1.prices pr ON pr.coin_type = c.coin_type
 CROSS JOIN LATERAL (
-  SELECT count(*)::int AS holders, (count(*) FILTER (WHERE traded.net >= 50))::int AS buyers
+  SELECT count(*)::int AS holders, (count(*) FILTER (WHERE traded.net >= 50 AND NOT traded.unproven))::int AS buyers
   FROM (SELECT coalesce(pn.name, b.owner) AS name
     FROM chain_read_v1.coin_balances b LEFT JOIN public_names pn ON pn.address = b.owner
     WHERE b.coin_type = c.coin_type AND b.balance > 0
     GROUP BY 1 HAVING sum(b.balance / 10::numeric ^ c.sale_decimals) * pr.usd_price >= 50) held
-  LEFT JOIN (SELECT coalesce(pn.name, a.actor) AS name, sum(CASE WHEN a.kind = 'trade_buy' THEN a.usd_value ELSE -a.usd_value END) AS net
+  LEFT JOIN (SELECT coalesce(pn.name, a.actor) AS name, sum(CASE WHEN a.kind = 'trade_buy' THEN a.usd_value
+        ELSE -coalesce(a.usd_value, a.coin_amount / 10::numeric ^ c.sale_decimals * pr.usd_price) END) AS net,
+      bool_or(a.kind = 'trade_sell' AND a.usd_value IS NULL AND a.coin_amount IS NULL) AS unproven
     FROM chain_read_v1.activity a LEFT JOIN public_names pn ON pn.address = a.actor
     WHERE a.coin_type = c.coin_type AND a.kind IN ('trade_buy', 'trade_sell')
       AND a.timestamp_ms > $1::bigint - ${DAY} AND a.timestamp_ms <= $1::bigint AND a.checkpoint <= $3::bigint
@@ -73,9 +75,9 @@ export const SMALL_SCALE: TopCoinsScale = { accounts: 1000, linkedPerCoin: 512, 
 
 /**
  * 64 counted coins at $2 (0 to 63), one without a price (64), one stale (65), one from the future (66), and SUI.
- * Every wallet of coins 1 to 63 buys $60; every seventh also sells $20. An even coin's wallets hold $30 each, so
- * only a public account's pair reaches $50; every other wallet holds $60. Coin 0 carries the boundary trades and
- * two empty balances (both wallets of private account 2).
+ * Every wallet of coins 1 to 63 buys $60; every seventh also sells $20, half of them without a dollar value. An even
+ * coin's wallets hold $30 each, so only a public account's pair reaches $50; every other wallet holds $60. Coin 0
+ * carries the boundary trades and two empty balances (both wallets of private account 2).
  */
 export async function seedTopCoins(admin: Pool, scale: TopCoinsScale = SMALL_SCALE): Promise<void> {
   const half = scale.linkedPerCoin / 2;
@@ -97,17 +99,17 @@ export async function seedTopCoins(admin: Pool, scale: TopCoinsScale = SMALL_SCA
     SELECT '0x' || lpad(to_hex(i), 64, '0'), md5('aggregate-' || (1 + (i - 1) % $1::int))::uuid, to_timestamp(($2::bigint - 30 * ${DAY}::bigint) / 1000.0)
     FROM generate_series(1, 2 * $1::int) i`, [scale.accounts, NOW]);
   const trades = (select: string, from: string, values: unknown[]) => admin.query(`INSERT INTO blast_infra_fixture.activity
-    (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender, coin_type, quote_type, quote_amount, usd_value)
+    (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender, coin_type, quote_type, quote_amount, usd_value, coin_amount)
     SELECT ${select} FROM ${from}`, values);
   await trades(`c, i, s, 0, $1::bigint - (c * 1009 + i * 137) % ${DAY}, 'aggregate', CASE WHEN s = 0 THEN 'trade_buy' ELSE 'trade_sell' END, 'market',
-      ${wallet}, '0x0', ${coinType}, 'sui', 1, CASE WHEN s = 0 THEN 60 ELSE 20 END`,
+      ${wallet}, '0x0', ${coinType}, 'sui', 1, CASE WHEN s = 0 THEN 60 WHEN i % 2 = 0 THEN 20 END, CASE WHEN s = 1 THEN 10000000000 END`,
     `generate_series(1, 63) c CROSS JOIN generate_series(1, ${each}) i CROSS JOIN generate_series(0, 1) s WHERE s = 0 OR i % 7 = 0`, [CLOCK]);
   // What the read must step over: other coins' trades in the window, and the counted coins' older ones.
   await trades(`100 + i % 200, i, 0, 0, $1::bigint - (i * 137) % ${DAY}, 'other', 'trade_buy', 'market', ${wallet}, '0x0',
-      '0x' || lpad(to_hex(90000 + i % 200), 64, '0') || '::coin::TEST', 'sui', 1, 60`, "generate_series(1, $2::int) i", [CLOCK, scale.otherTrades]);
+      '0x' || lpad(to_hex(90000 + i % 200), 64, '0') || '::coin::TEST', 'sui', 1, 60, NULL`, "generate_series(1, $2::int) i", [CLOCK, scale.otherTrades]);
   await trades(`400 + i % 63, i, 0, 0, $1::bigint - ${DAY} - (i * 137::bigint) % (20 * ${DAY}::bigint), 'older', 'trade_buy', 'market', ${wallet}, '0x0',
-      '0x' || lpad(to_hex(10001 + i % 63), 64, '0') || '::coin::TEST', 'sui', 1, 60`, "generate_series(1, $2::int) i", [CLOCK, scale.otherTrades]);
-  await trades(`checkpoint, 0, 0, 0, at, 'boundary', kind, 'market', '0x' || lpad(to_hex(actor), 64, '0'), '0x0', $1, 'sui', 1, usd`,
+      '0x' || lpad(to_hex(10001 + i % 63), 64, '0') || '::coin::TEST', 'sui', 1, 60, NULL`, "generate_series(1, $2::int) i", [CLOCK, scale.otherTrades]);
+  await trades(`checkpoint, 0, 0, 0, at, 'boundary', kind, 'market', '0x' || lpad(to_hex(actor), 64, '0'), '0x0', $1, 'sui', 1, usd, NULL`,
     `(VALUES (900000::bigint, $2::bigint - 1, 1, 'trade_buy', 30), (900001, $2::bigint - 1, ${scale.accounts + 1}, 'trade_buy', 30),
       (900002, $2::bigint - ${DAY}, 3, 'trade_buy', 60), (900003, $2::bigint, 4, 'trade_buy', 60),
       (900004, $2::bigint + 1, 5, 'trade_buy', 60), (${MARKET_CHECKPOINT + 1}, $2::bigint - 1, 6, 'trade_buy', 60),

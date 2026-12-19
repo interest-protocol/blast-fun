@@ -36,6 +36,9 @@ type Scenario = Readonly<{ says: string; holds?: Readonly<Record<string, number>
 
 const both = (wallets: readonly string[], usd: number) => Object.fromEntries(wallets.map((wallet) => [wallet, usd]));
 const buys = (wallets: readonly string[], usd: number, at?: number): Trade[] => wallets.map((wallet) => ({ wallet, usd, at }));
+/** `usd` dollars of the scenario's coin, in atoms. */
+const coins = (usd: number): Partial<ChainActivityRow> => ({ coin_amount: String(Math.round(usd * 5e8)) });
+const unpricedSell = (wallet: string, usd: number): Trade => ({ wallet, usd: null, side: "sell", row: coins(usd) });
 
 const SCENARIOS: readonly Scenario[] = [
   { says: "a public account's two wallets count once, their money together", holds: both(PUBLIC, 30), trades: buys(PUBLIC, 30), buyers: 1, holders: 1 },
@@ -55,8 +58,12 @@ const SCENARIOS: readonly Scenario[] = [
   { says: "many tiny sells count", holds: { [LONE]: 60 }, trades: [...buys([LONE], 50.04), ...Array.from({ length: 5 }, () => ({ wallet: LONE, usd: 0.009, side: "sell" as const }))], buyers: 0, holders: 1 },
   { says: "tiny buys do not", holds: { [LONE]: 60 }, trades: [...buys([LONE], 49.99), ...buys([LONE, LONE], 0.009)], buyers: 0, holders: 1 },
   { says: "a USDC buy is worth its USDC", holds: { [LONE]: 60 }, trades: [{ wallet: LONE, usd: null, row: { quote_type: CREATE_QUOTE_TYPE, quote_amount: "50000000" } }], buyers: 1, holders: 1 },
-  { says: "a buy without known dollars adds nothing", holds: { [LONE]: 60 }, trades: [...buys([LONE], 49), { wallet: LONE, usd: null }], buyers: 0, holders: 1 },
-  { says: "a sell without known dollars leaves the net unproven", holds: { [LONE]: 60 }, trades: [...buys([LONE], 500), { wallet: LONE, usd: null, side: "sell" }], buyers: 0, holders: 1 },
+  { says: "a buy without known dollars adds nothing", holds: { [LONE]: 60 }, trades: [...buys([LONE], 49), { wallet: LONE, usd: null, row: coins(100) }], buyers: 0, holders: 1 },
+  { says: "a small sell without known dollars, as a router's fee, leaves a buyer one", holds: { [LONE]: 60 }, trades: [...buys([LONE], 60), unpricedSell(LONE, 0.18)], buyers: 1, holders: 1 },
+  { says: "a large sell without known dollars counts at the coin's price", holds: { [LONE]: 60 }, trades: [...buys([LONE], 500), unpricedSell(LONE, 451)], buyers: 0, holders: 1 },
+  { says: "a public account's net takes both wallets' sells without known dollars", holds: both(PUBLIC, 30), trades: [...buys(PUBLIC, 60), ...PUBLIC.map((wallet) => unpricedSell(wallet, 30))], buyers: 1, holders: 1 },
+  { says: "one wallet's sell without known dollars lowers its public account's net", holds: { [PUBLIC[0]]: 60 }, trades: [...buys([PUBLIC[0]], 60), unpricedSell(PUBLIC[1], 20)], buyers: 0, holders: 1 },
+  { says: "a sell with neither dollars nor coins known leaves the net unproven", holds: { [LONE]: 60 }, trades: [...buys([LONE], 500), { wallet: LONE, usd: null, side: "sell" }], buyers: 0, holders: 1 },
 ];
 /** The last coin: addresses that hold no position, beside one wallet that does. */
 const SUPPLY = SCENARIOS.length;

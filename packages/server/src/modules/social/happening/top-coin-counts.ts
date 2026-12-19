@@ -52,7 +52,8 @@ export function createTopCoinCounts({ budgetMs = TOP_COIN_COUNTS_BUDGET_MS, stuc
   return {
     async read(load) {
       if (now() - failedMs < TOP_COIN_COUNTS_RETRY_MS) return last();
-      const leftMs = runningMs === undefined ? budgetMs : Math.max(0, runningMs + budgetMs - now());
+      const leftMs = runningMs === undefined ? budgetMs : runningMs + budgetMs - now();
+      if (leftMs <= 0) return last();
       return await optionalWithinBudget("top_coin_counts", () => cache.read("counts", () => run(load)), leftMs, null) ?? last();
     },
   };
