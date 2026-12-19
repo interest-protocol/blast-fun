@@ -3,7 +3,7 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { CopyButton, CopyGlyph, CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
@@ -63,6 +63,20 @@ export type ProfileScreenData = Readonly<{
   trading?: boolean;
 }>;
 
+/**
+ * One Share control: the share sheet where the device has one, otherwise the link on the clipboard, confirmed in place
+ * ("Link copied", its width held from the start so nothing moves).
+ */
+function ShareButton({ onShare, variant }: Readonly<{ onShare: () => unknown; variant: "text" | "line" }>) {
+  const { copied, copy } = useCopy(async () => await onShare() === "copied", "Copying is blocked here. Copy the address from the bar.");
+  return <>
+    <KitButton className={toolbar.action} data-copied={copied || undefined} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
+      <CopyLabel copied={copied} done="Link copied">Share</CopyLabel>
+    </KitButton>
+    <CopyStatus copied={copied} />
+  </>;
+}
+
 /** Your own card acts on itself; on someone else's, Follow takes Edit's place. */
 function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonly<{
   onPreview?: () => void;
@@ -70,13 +84,13 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   own: boolean;
   callsign: string;
   onEdit: () => void;
-  onShare: () => void;
+  onShare: () => unknown;
 }>) {
   const [open, setOpen] = useState(false);
   return (
     <>
       {own ? <div className={styles.phoneActions}>
-        <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="text">Share</KitButton>
+        <ShareButton onShare={onShare} variant="text" />
         <KitPopover open={open} onOpenChange={setOpen}>
           <KitPopoverTrigger className={clsx(styles.more, toolbar.action)} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
           <KitPopoverPanel title="Profile actions">
@@ -91,8 +105,7 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
       {own
         ? <KitButton className={toolbar.action} aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : preview ? null : <ProfileFollow callsign={callsign} />}
-      <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
-      <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="chip" />
+      <ShareButton onShare={onShare} variant="line" />
     </>
   );
 }
@@ -127,7 +140,7 @@ function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
 }
 
 function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, profile }: Readonly<{
-  preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: () => void; own: boolean; profile: ProfileScreenProfile;
+  preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: () => unknown; own: boolean; profile: ProfileScreenProfile;
 }>) {
   const warm = use(WarmAccountSettingsContext);
   const squatting = isUnverifiedAnsem(profile);
@@ -166,7 +179,7 @@ export function ProfileScreen({
   data: ProfileScreenData;
   nowMs: number;
   onEdit: () => void;
-  onShare: () => void;
+  onShare: () => unknown;
   sheet?: ReactNode;
   loading?: boolean;
 }>) {

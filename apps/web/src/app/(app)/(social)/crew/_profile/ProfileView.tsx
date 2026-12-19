@@ -104,7 +104,7 @@ export function ProfileView({
         }}
         nowMs={nowMs}
         onEdit={() => setEditing(true)}
-        onShare={() => void shareProfile(profile.callsign, shown.display_name)}
+        onShare={() => shareProfile(profile.callsign, shown.display_name)}
         profile={shown}
         sheet={
           own ? (
@@ -180,6 +180,6 @@ function VisitorPreview({ callsign, nowMs, exit }: Readonly<{ callsign: string; 
     {identity.isError ? <KitButton size="sm" onClick={() => void identity.refetch()}>Retry public profile</KitButton> : null}
     {profile ? <SocialViewerProvider signedIn={false}><ProfileScreen profile={profile} nowMs={nowMs} data={{
       own: false, preview: true, hidden, ...publicData,
-    }} onEdit={exit} onShare={() => void shareProfile(callsign, profile.display_name)} /></SocialViewerProvider> : null}
+    }} onEdit={exit} onShare={() => shareProfile(callsign, profile.display_name)} /></SocialViewerProvider> : null}
   </>;
 }

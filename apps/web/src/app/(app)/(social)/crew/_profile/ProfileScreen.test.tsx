@@ -90,3 +90,39 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     window.history.replaceState(null, "", "/");
   }
 });
+
+test("Share copies the link where there is no share sheet and says so in place, its width held from the start", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const host = document.body.appendChild(document.createElement("div"));
+  window.history.replaceState(null, "", "/@kai");
+  const root = createRoot(host);
+  let shares = 0;
+  // ProfileView's shareProfile answers "copied" when it put the link on the clipboard; a closed sheet is "dismissed".
+  let outcome = "copied";
+  const onShare = async () => { shares += 1; return outcome; };
+  try {
+    await act(async () => root.render(
+      <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+        <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
+          <ProfileScreen data={{ own: false, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={onShare} profile={KAI} sheet={<span key="kai" />} />
+        </SocialViewerProvider></QueryProvider>
+      </PresetPrefsProvider></PathnameContext></AppRouterContext>,
+    ));
+    const share = () => [...host.querySelectorAll("button")].find((button) => /^(Share|Link copied)$/.test(button.textContent ?? ""))!;
+    assert.equal(host.querySelector('[aria-label="Copy profile link"]'), null, "no second copy control");
+    const label = share().querySelector("[data-label]")!;
+    assert.equal(label.getAttribute("data-copied-label"), "Link copied", "the confirmation's width is reserved before the press");
+    await act(async () => share().click());
+    assert.equal(shares, 1);
+    assert.equal(share().textContent, "Link copied");
+    assert.match(host.textContent ?? "", /Copied to clipboard/, "a screen reader hears it");
+    outcome = "dismissed";
+    await act(async () => { share().click(); });
+    assert.equal(share().textContent, "Share", "a closed share sheet confirms nothing");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    window.history.replaceState(null, "", "/");
+  }
+});
