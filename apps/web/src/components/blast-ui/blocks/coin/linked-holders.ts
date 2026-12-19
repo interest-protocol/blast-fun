@@ -84,6 +84,7 @@ export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
+    if (links.holders.length === 0) return "No holders yet";
     const kind = hasTies(links) ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
@@ -108,7 +109,9 @@ export function unlinkedLine(links: CoinLinks): string | null {
   // With nothing linked the headline already says so: what the holders hold, and the largest of them.
   if (links.clusters.length === 0 && links.mediumGroups.length === 0) {
     const largest = loose.reduce((top, holder) => (holder.balance > top.balance ? holder : top));
-    return `${countWords(loose.length, "top holder", "top holders")} ${verb} ${bpsPercent(share)}${loose.length > 1 ? `, the largest ${bpsPercent(largest.shareBps)}` : ""}`;
+    // Services (pools, exchanges) are listed but not counted here: say so when any were left out.
+    const aside = loose.length < links.holders.length ? ", services aside," : "";
+    return `${countWords(loose.length, "top holder", "top holders")}${aside} ${verb} ${bpsPercent(share)}${loose.length > 1 ? `, the largest ${bpsPercent(largest.shareBps)}` : ""}`;
   }
   return `${countWords(loose.length, "top holder", "top holders")} with no ties ${verb} ${bpsPercent(share)}`;
 }

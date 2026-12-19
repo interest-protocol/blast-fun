@@ -24,7 +24,7 @@ import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
-  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS,
+  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, reading, RELATION_LABELS,
   serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, type LinkedUnits,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -619,32 +619,56 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
 
 const HOLDERS_SHOWN = 8;
 
+type RankedHolder = Readonly<{ holder: LinkedHolder; rank: number }>;
+
+/** The drawn wallets, largest first, each with its rank among the top holders (as the wallet detail counts it). */
+function rankedHolders(links: CoinLinks, placed: Placed): RankedHolder[] {
+  const drawn = new Set(placed.nodes.map((node) => node.address));
+  return links.holders.map((holder, index) => ({ holder, rank: index + 1 }))
+    .filter(({ holder }) => drawn.has(holder.address))
+    .sort((a, b) => (b.holder.balance > a.holder.balance ? 1 : b.holder.balance < a.holder.balance ? -1 : a.rank - b.rank));
+}
+
+/** "Show N more": shows the rest, then moves focus to the first row it revealed, so the keyboard is not dropped on the page. */
+function useShowMore(list: RefObject<HTMLOListElement | null>, all: boolean, first: number, onAll: () => void) {
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!all || !pressed.current) return;
+    pressed.current = false;
+    list.current?.querySelectorAll<HTMLElement>(":scope > li > *")[first]?.focus({ preventScroll: true });
+  }, [all, first, list]);
+  return () => {
+    pressed.current = true;
+    onAll();
+  };
+}
+
 /** With nothing linked, the drawn wallets largest first: rank, who, Holds. Eight, then the rest on a press; each opens its wallet. */
-function HolderRows({ links, drawn, names, dev, returnTo, onOpen }: Readonly<{
-  links: CoinLinks; drawn: ReadonlySet<string>; names: ReadonlyMap<string, string>; dev: string | null;
+function HolderRows({ ranked, all, onAll, names, dev, returnTo, onOpen }: Readonly<{
+  /** The drawn wallets, largest first, with their rank among the top holders (`rankedHolders`). */
+  ranked: readonly RankedHolder[];
+  /** Every wallet shown (held above, so Back from a wallet keeps the list as it was). */
+  all: boolean; onAll: () => void;
+  names: ReadonlyMap<string, string>; dev: string | null;
   /** The wallet just closed: its row takes focus again. */
   returnTo: string | null;
   onOpen: (holder: LinkedHolder) => void;
 }>) {
-  const ranked = useMemo(() => links.holders.map((holder, index) => ({ holder, rank: index + 1 }))
-    .filter(({ holder }) => drawn.has(holder.address))
-    .sort((a, b) => (b.holder.balance > a.holder.balance ? 1 : b.holder.balance < a.holder.balance ? -1 : a.rank - b.rank)), [links, drawn]);
-  const returnIndex = returnTo === null ? -1 : ranked.findIndex(({ holder }) => holder.address === returnTo);
-  const [all, setAll] = useState(returnIndex >= HOLDERS_SHOWN);
   const shown = all ? ranked : ranked.slice(0, HOLDERS_SHOWN);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     if (returnTo !== null) list.current?.querySelector<HTMLElement>(`[data-wallet="${CSS.escape(returnTo)}"]`)?.focus({ preventScroll: true });
   }, [returnTo]);
+  const more = useShowMore(list, all, HOLDERS_SHOWN, onAll);
   return <div className={styles.rows}>
     <div className={styles.tieHead} aria-hidden="true"><span>Wallet</span><span>Holds</span></div>
-    <ol ref={list} className={styles.clusters} aria-label="Largest holders">
+    <ol ref={list} className={styles.clusters} aria-label="Top holders">
       {shown.map(({ holder, rank }) => {
         const name = holder.service?.name ?? names.get(holder.address);
         const label = name ?? shortAddress(holder.address);
         return <li key={holder.address}>
           <BoardAction surface="plain" className={styles.tieRow} data-wallet={holder.address} onClick={() => onOpen(holder)}
-            aria-label={`Number ${rank}, ${label}${holder.address === dev ? ", dev" : ""}, holds ${bpsPercent(holder.shareBps)}`}>
+            aria-label={`Number ${rank}, ${label}${holder.service ? `, ${SERVICE_LABELS[holder.service.kind]}` : ""}${holder.address === dev ? ", dev" : ""}, holds ${bpsPercent(holder.shareBps)}`}>
             <span className={styles.holderName}>
               <span className={styles.rank}>#{rank}</span>
               <span className={styles.rowName} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
@@ -656,7 +680,7 @@ function HolderRows({ links, drawn, names, dev, returnTo, onOpen }: Readonly<{
         </li>;
       })}
     </ol>
-    {ranked.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={() => setAll(true)}>Show {ranked.length - shown.length} more</BoardAction> : null}
+    {ranked.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={more}>Show {ranked.length - shown.length} more</BoardAction> : null}
   </div>;
 }
 
@@ -864,6 +888,7 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
   useEffect(() => {
     if (returnTo !== null) list.current?.querySelector<HTMLElement>(`[data-tie="${CSS.escape(returnTo)}"]`)?.focus({ preventScroll: true });
   }, [returnTo]);
+  const more = useShowMore(list, all, MEDIUM_SHOWN, onAll);
   return <div className={styles.rows}>
     {head ? <p className={styles.possible}>{head}</p> : null}
     {groups.length > 0 ? <div className={styles.tieHead} aria-hidden="true"><span>Tie</span><span>Holds</span></div> : null}
@@ -876,7 +901,7 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
         </BoardAction>
       </li>)}
     </ol> : null}
-    {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={onAll}>Show {groups.length - shown.length} more</BoardAction> : null}
+    {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={more}>Show {groups.length - shown.length} more</BoardAction> : null}
     <Omitted count={links.mediumGroupsOmitted} one={groups.length > 0 ? "more" : "weaker tie"} many={groups.length > 0 ? "more" : "weaker ties"} />
   </div>;
 }
@@ -1041,10 +1066,10 @@ function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: 
 }
 
 /** Third read: the group list, or the open group or wallet. */
-function SidePanel({ links, drawn, series, units, names, dev, fresh, selection, openCluster, openMedium, openWallet, returnTo, returnTie, focusBack, listTab, onListTab, allTies, onAllTies, onSelect, onBack }: Readonly<{
+function SidePanel({ links, ranked, allHolders, onAllHolders, series, units, names, dev, fresh, selection, openCluster, openMedium, openWallet, returnTo, returnTie, focusBack, listTab, onListTab, allTies, onAllTies, onSelect, onBack }: Readonly<{
   links: CoinLinks; series: ReadonlyMap<number, string>; units: LinkedUnits; names: ReadonlyMap<string, string>; dev: string | null;
-  /** The wallets drawn on the map: only they can be opened. */
-  drawn: ReadonlySet<string>;
+  /** The wallets drawn on the map, largest first: only they can be opened. */
+  ranked: readonly RankedHolder[]; allHolders: boolean; onAllHolders: () => void;
   fresh: Fresh; selection: LinkedSelection;
   openCluster: HolderCluster | null; openMedium: MediumGroup | null; openWallet: LinkedHolder | null; returnTo: string | null;
   listTab: ListTab; onListTab: (tab: ListTab) => void;
@@ -1064,13 +1089,13 @@ function SidePanel({ links, drawn, series, units, names, dev, fresh, selection, 
   }
   if (openWallet) {
     return <WalletDetail links={links} holder={openWallet} rank={links.holders.indexOf(openWallet) + 1} units={units}
-      names={names} dev={dev} backLabel={links.clusters.length > 0 || hasTies(links) ? "All groups" : "All holders"} focusBack={focusBack} onBack={onBack} onOpenTie={openTie} />;
+      names={names} dev={dev} backLabel={links.clusters.length > 0 || hasTies(links) ? "All groups" : "Top holders"} focusBack={focusBack} onBack={onBack} onOpenTie={openTie} />;
   }
   const ties = hasTies(links);
   if (links.clusters.length === 0 && !ties) {
     // Nothing linked: the wallets themselves, largest first, so the side reads at once and the keyboard has a way in.
-    if (drawn.size === 0) return <EmptyState icon={<MapIcon />} title="No holders to show" />;
-    return <HolderRows links={links} drawn={drawn} names={names} dev={dev} returnTo={returnTo}
+    if (ranked.length === 0) return <EmptyState icon={<MapIcon />} title="No holders yet" />;
+    return <HolderRows ranked={ranked} all={allHolders} onAll={onAllHolders} names={names} dev={dev} returnTo={returnTo}
       onOpen={(holder) => onSelect({ kind: "wallet", address: holder.address })} />;
   }
   const groups = <ClusterRows links={links} series={series} fresh={fresh} returnTo={returnTo}
@@ -1091,7 +1116,7 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map();
 const NOTE = (links: CoinLinks, weaker = false) => links.balanceHistory === "none"
   ? "This presale’s holders have no transfer history to read."
   : links.clusters.length === 0 && !hasTies(links)
-    ? `Checked ${links.history === null ? "transfers of this coin" : "transfers"}, buys made for another wallet and gas payments among the top ${links.holders.length} holders. None tie two of them together.`
+    ? `Checked ${links.history === null || links.history.watched === 0 ? "transfers of this coin" : "transfers"}, buys made for another wallet and gas payments among the top ${links.holders.length} holders. None tie two of them together${reading(links) ? " so far" : ""}.`
   : weaker
     ? `Possibly related, not proof. From shared wallets and one-way transfers among the top ${links.holders.length} holders.`
     : `Possibly one owner, not proof. From transfers and gas payments among the top ${links.holders.length} holders.`;
@@ -1129,6 +1154,7 @@ function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HT
   const [selection, setSelection] = useState<LinkedSelection>(null);
   const [pickedList, setListTab] = useState<ListTab | null>(null);
   const [allTies, setAllTies] = useState(false);
+  const [allHolders, setAllHolders] = useState(false);
   const [returnTie, setReturnTie] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   // Focus follows a detail the keyboard opened (from a group row); a click on the map leaves it be.
@@ -1138,12 +1164,18 @@ function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HT
     // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
     flushSync(() => {
       setFocusBack(side.current?.contains(document.activeElement) ?? false);
+      // A new choice is the reader's own move: no list row should take focus back for an older one.
+      setReturnTo(null);
+      setReturnTie(null);
       setSelection(next);
     });
     if (next !== null) revealSide(side.current, mapColumn.current);
   };
   const back = () => {
-    setReturnTo(open.anchor ?? (selection?.kind === "wallet" ? selection.address : null));
+    const wallet = selection?.kind === "wallet" ? selection.address : null;
+    setReturnTo(open.anchor ?? wallet);
+    // A wallet past the first eight: show them all so its row can take focus.
+    if (wallet !== null && rankedHolders(shown, placed).findIndex(({ holder }) => holder.address === wallet) >= HOLDERS_SHOWN) setAllHolders(true);
     // Back from a tie lands on the ties, at its row, wherever it was opened from.
     const tie = selection?.kind === "medium" ? selection.key : null;
     setReturnTie(tie);
@@ -1160,7 +1192,7 @@ function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HT
     setReturnTie(null);
     setListTab(tab);
   };
-  return { ...open, selection, onListTab, allTies, setAllTies, returnTo, returnTie, focusBack, choose, back };
+  return { ...open, selection, onListTab, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie, focusBack, choose, back };
 }
 
 /** The whole view: headline, map and groups. */
@@ -1173,10 +1205,10 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 }>) {
   const { view: { shown, fresh, placed }, onBusy } = useLinkedView(links);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
-  const drawn = useMemo(() => new Set(placed.nodes.map((node) => node.address)), [placed]);
+  const ranked = useMemo(() => rankedHolders(shown, placed), [shown, placed]);
   const side = useRef<HTMLDivElement>(null);
   const mapColumn = useRef<HTMLDivElement>(null);
-  const { selection, openCluster, openMedium, openWallet, listTab, onListTab, allTies, setAllTies, returnTo, returnTie,
+  const { selection, openCluster, openMedium, openWallet, listTab, onListTab, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie,
     focusBack, choose, back, empty, weakerShown } = useLinkedSelection(shown, placed, side, mapColumn);
 
   return <div className={styles.frame}><div className={styles.view}>
@@ -1189,7 +1221,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
       <Omitted count={shown.linksOmitted} one="link" many="links" />
     </div>
     <div ref={side} className={styles.side} data-empty={empty ? "" : undefined}>
-      <SidePanel links={shown} drawn={drawn} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}
+      <SidePanel links={shown} ranked={ranked} allHolders={allHolders} onAllHolders={() => setAllHolders(true)} series={series} units={units} names={names} dev={dev} fresh={fresh} selection={selection} openCluster={openCluster}
         openMedium={openMedium} openWallet={openWallet} returnTo={returnTo} returnTie={returnTie} focusBack={focusBack} listTab={listTab} onListTab={onListTab}
         allTies={allTies} onAllTies={() => setAllTies(true)}
         onSelect={choose} onBack={back} />

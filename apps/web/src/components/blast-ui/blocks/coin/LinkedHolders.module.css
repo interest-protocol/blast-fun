@@ -799,3 +799,7 @@
 }
 
 .holderName .rowName:not([data-name]) { font-variant-numeric: tabular-nums; }
+
+/* Fixed-width rank and badges, so every name starts on one line from #1 to #200. */
+.holderName .rank { flex: none; min-inline-size: 2.75rem; text-align: center; }
+.holderName .badge { flex: none; }
