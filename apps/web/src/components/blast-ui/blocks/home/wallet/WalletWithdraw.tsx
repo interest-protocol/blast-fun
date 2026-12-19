@@ -9,14 +9,14 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useRef } from "react";
 
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { SentCheck } from "./wallet-icons.tsx";
+import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or an unready press. */
@@ -136,17 +136,17 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
 /** The wallet a withdrawal leaves from: its name for the line, its address for the copy. */
 export type WithdrawFrom = Readonly<{ name: string; address: string }>;
 
-export function WalletWithdraw({ view, from }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: WithdrawFrom }>) {
+export function WalletWithdraw({ view, from, onDeposit }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: WithdrawFrom; /** An empty wallet's way forward: the Deposit page. */ onDeposit?: () => void }>) {
   const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
-      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm from={from} view={view} /> : <WithdrawDone view={view} />}
+      {view.step === "list" ? <WithdrawList onDeposit={onDeposit} view={view} /> : view.step === "form" ? <WithdrawForm from={from} view={view} /> : <WithdrawDone view={view} />}
       <span className="vh" role="status">{announcement}</span>
     </>
   );
 }
 
-function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "list" }> }>) {
+function WithdrawList({ view, onDeposit }: Readonly<{ view: Extract<WalletWithdrawView, { step: "list" }>; onDeposit?: () => void }>) {
   const results = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -182,8 +182,9 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
             ))}
           </ul>
         )}
-        {view.note ? <EmptyState compact icon={view.query.trim() && <SearchIcon />} role="status" title={view.note}
-          action={view.query.trim() && <KitButton onClick={() => { view.onQuery(""); focusWithdrawField("query"); }} size="lg">Clear search</KitButton>} /> : null}
+        {view.note ? <EmptyState compact icon={view.query.trim() ? <SearchIcon /> : <WalletIcon />} role="status" title={view.note}
+          action={view.query.trim() ? <KitButton onClick={() => { view.onQuery(""); focusWithdrawField("query"); }} size="lg">Clear search</KitButton>
+            : onDeposit && <KitButton icon={<ActionGlyph tab="deposit" />} onClick={onDeposit} size="lg">Deposit</KitButton>} /> : null}
       </div>
     </>
   );

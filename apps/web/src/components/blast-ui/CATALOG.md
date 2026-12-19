@@ -2386,6 +2386,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | --- | --- | --- |
 | `wallet-withdraw-list` | Wallet, Withdraw: your coins by value, as on the board | desktop |
 | `wallet-withdraw-loading` | Wallet, Withdraw: coins loading | desktop |
+| `wallet-withdraw-empty` | Wallet, Withdraw: nothing to send yet, Deposit leads on | desktop |
 | `wallet-withdraw-none` | Wallet, Withdraw: no coin matches | desktop |
 | `wallet-withdraw-form` | Wallet, Withdraw: SUI picked, nothing typed | desktop |
 | `wallet-withdraw-ready` | Wallet, Withdraw: 2 SUI to a 0x address, ready | desktop |

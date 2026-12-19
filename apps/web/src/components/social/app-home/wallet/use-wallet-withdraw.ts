@@ -73,7 +73,7 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
 /** The list's line when no row shows: a search with no match, or a wallet with nothing in it yet. */
 function listNote(rows: readonly unknown[] | null, held: boolean): string | null {
   if (rows === null || rows.length > 0) return null;
-  return held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.";
+  return held ? "No coin matches. Try the ticker." : "No coins yet";
 }
 
 function withdrawButton(form: WithdrawFormView, busy: boolean, preference: WithdrawalPreference) {

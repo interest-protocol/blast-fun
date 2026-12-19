@@ -281,7 +281,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     // full address, so one press copies the exact wallet.
     if (shown === "withdraw") {
       const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
-      return <WalletWithdraw from={from} view={withdraw} />;
+      return <WalletWithdraw from={from} view={withdraw} onDeposit={() => showWallet("deposit")} />;
     }
     return <DepositPanel address={address} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
   };

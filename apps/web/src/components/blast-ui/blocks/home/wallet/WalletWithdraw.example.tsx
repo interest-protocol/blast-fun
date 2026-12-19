@@ -4,6 +4,7 @@ import { PhoneWalletFlowExample, WalletDialogExample } from "./example-wallet.ts
 const examples: KitExample[] = [
   { id: "wallet-withdraw-list", title: "Wallet, Withdraw: your coins by value, as on the board", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="list" /> },
   { id: "wallet-withdraw-loading", title: "Wallet, Withdraw: coins loading", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="loading" /> },
+  { id: "wallet-withdraw-empty", title: "Wallet, Withdraw: nothing to send yet, Deposit leads on", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="empty" /> },
   { id: "wallet-withdraw-none", title: "Wallet, Withdraw: no coin matches", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="none" /> },
   { id: "wallet-withdraw-form", title: "Wallet, Withdraw: SUI picked, nothing typed", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="form" /> },
   { id: "wallet-withdraw-ready", title: "Wallet, Withdraw: 2 SUI to a 0x address, ready", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="ready" /> },

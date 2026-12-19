@@ -145,6 +145,7 @@
 /* The name under the ticker ends in an ellipsis rather than running under the Value column. */
 .coinName { overflow: hidden; text-overflow: ellipsis; }
 .th.th { margin-inline: 0.5rem; }
+.thEmpty { visibility: hidden; }
 .th > :first-child { padding-inline-start: 0.5rem; }
 .list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 0.5rem 1rem; }
 /* Space, not a line, between cash and your coins. */
