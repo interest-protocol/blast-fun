@@ -20,13 +20,21 @@
 }
 /* A metric with no figure (a window without a reading) keeps the figure's line, so its label lines up with its neighbours'. */
 .metric:not(:has(> :nth-child(2)))::after { content: ""; block-size: 1rem; }
-/* Selected takes the selection fill (`--thumb`, as the segmented controls and the kit's selected chips), not a faint raised fill. */
-.metric[aria-pressed="true"] {
-  background: var(--c-selection);
-  box-shadow: inset 0 0 0 1px var(--hair-2);
+/* Selected is Home's matte current-place tint (the desktop rail's `--ink-tint-10`): a flat fill, no edge or lift,
+   that reads in both themes. Only colours change, so no cell or figure moves when the selection does. */
+.metric[aria-pressed="true"] { background: var(--ink-tint-10); }
+@media (hover: hover) and (pointer: fine) {
+  .metric:not([aria-pressed="true"]):hover { background: var(--row-hover); }
 }
-@media (hover: hover) {
-  .metric:not([aria-pressed="true"]):hover { background: var(--raised); }
+.metric { transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.metric:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .metric { transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
+  .metric:active { transform: none; }
+}
+/* More contrast: the selected cell also takes the hairline, which that mode firms up. */
+@media (prefers-contrast: more) {
+  .metric[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--hair-2); }
 }
 /* Forced colours drop fills and shadows; the kit marks a pressed button with a Highlight ring (kit.css). */
 @media (forced-colors: active) {
