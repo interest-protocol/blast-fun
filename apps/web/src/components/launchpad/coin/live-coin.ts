@@ -4,7 +4,7 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
-import { coinKey, tabMarketStream, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
+import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
 /** One window's figures, as the frame sends them; each is null when the frame leaves it out. */
 export type LiveWindow = Readonly<{
@@ -138,6 +138,8 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
 }
 
 export type LiveCoin = Readonly<{
+  /** Dev-only snapshot totals are never a market stats frame. */
+  devHealth?: FenceDetail["devHealth"];
   /** Latest event at a join or recovery boundary. Quiet checkpoints alone never require a curve read. */
   lastEvent?: number;
   stats: LiveCoinStats | null;
@@ -183,13 +185,14 @@ export function useLiveCoin(request: Readonly<{
     let since = Date.now();
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
+    let devHealth: FenceDetail["devHealth"];
     let lastEvent: number | undefined;
     let settled = false;
     // A pool that never settles (a relay that keeps failing its first snapshot, or never answers)
     // stops holding JOIN_HOLD_MS after the tab is shown: a coin opened in a background tab still
     // keeps its place for its first stats.
     let timer: number | undefined;
-    const publish = () => setShown({ key, value: { stats, lastEvent, live: state === "live", joining: !settled } });
+    const publish = () => setShown({ key, value: { stats, devHealth, lastEvent, live: state === "live", joining: !settled } });
     const arm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
@@ -218,8 +221,11 @@ export function useLiveCoin(request: Readonly<{
         publish();
       },
       fence: (poolKey, _checkpoint, detail) => {
-        if (poolKey !== watched || detail.lastEvent <= (lastEvent ?? 0)) return;
-        lastEvent = detail.lastEvent;
+        if (poolKey !== watched) return;
+        // A quiet pool can have health even before its first event, or at an unchanged cursor.
+        if (detail.lastEvent <= (lastEvent ?? 0) && detail.devHealth === devHealth) return;
+        devHealth = detail.devHealth;
+        if (detail.lastEvent > (lastEvent ?? 0)) lastEvent = detail.lastEvent;
         publish();
       },
       stats: (frame) => {

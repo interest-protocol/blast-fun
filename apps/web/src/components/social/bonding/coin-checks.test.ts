@@ -262,3 +262,22 @@ test("the sold percent never rounds to none or all", () => {
   assert.equal(devSoldPercent("0", "5"), null);
   assert.equal(devSoldPercent("9".repeat(40), "1"), 1, "totals past 2^53 stay exact");
 });
+
+test("a quiet pool's dev totals match the displayed holding and sale flag, yielding to a full frame at the same or a newer checkpoint", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 400, sold: true }, net_usd: null } });
+  const devHealth = { coin: coin.coin_type, asOf: 20, checkpoint: 3, dev_bps: "400", dev_sold: true, dev_bought_bps: "1000", dev_sold_meme_bps: "600" };
+  const source = { coin, streamed: null, latest: null, liquidityUsd: null, devHealth };
+  assert.equal(checkStatsOf(source).dev?.text, "Holds 4.0% · sold 60% of buy");
+  for (const override of [{ dev_bps: "401" }, { dev_sold: false }, { dev_bought_bps: "49" }]) {
+    assert.equal(checkStatsOf({ ...source, devHealth: { ...devHealth, ...override } }).dev?.sellPercent, undefined);
+  }
+  const frame = stats({ devBps: 400, devSold: true, devBoughtBps: "500", devSoldBps: "100" });
+  for (const checkpoint of [19, 20, 21]) {
+    const latest = { ...frame, checkpoint };
+    assert.equal(checkStatsOf({ ...source, latest }).dev?.sellPercent, checkpoint < 20 ? 60 : 20);
+  }
+  const latest = { ...stats({ devBps: 400 }), checkpoint: 21 };
+  assert.equal(checkStatsOf({ ...source, latest }).dev?.sellPercent, undefined, "a newer read with missing totals cannot mix in the old pair");
+  const noDev = saleCoin({ trader_stats: { top10_bps: 1_000, dev: null, net_usd: null } });
+  assert.equal(checkStatsOf({ ...source, coin: noDev }).dev, undefined);
+});

@@ -98,7 +98,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
@@ -858,7 +858,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const risk = useCoinRisk(share, page, view, stats, live.stats, graduated, expected);
+  const risk = useCoinRisk(share, page, view, stats, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -1290,7 +1290,7 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    */
   const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
   const dev = useCheckDev(page, view);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null, loading: isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, devHealth: live.devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null, loading: isLoading };
 }
 
 /**
@@ -1342,14 +1342,14 @@ function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
  * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
  * card shared before the panel is on screen still counts Bundle.
  */
-function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
+function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, stats: LiveCoinStats | null, { stats: streamed, devHealth }: LiveCoin, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
   const dev = useCheckDev(page, view);
   const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }
@@ -1437,22 +1437,22 @@ function LegacyOverview({ homeMarket, major, venue }: Readonly<{ homeMarket: Ret
  * holders, the same read the overview already makes) and the pool's frame. No launcher is known on
  * this page, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
  */
-function useLegacyCheckSource(coinType: string, streamed: LiveCoinStats | null): { source: CheckSource | null; loading: boolean } {
+function useLegacyCheckSource(coinType: string, { stats: streamed, devHealth }: LiveCoin): { source: CheckSource | null; loading: boolean } {
   const { coin, stats, isLoading, statsRetry } = useHomeCoin(coinType, streamed);
-  return { source: coin ? { coin, streamed: stats, latest: streamed, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: streamed, devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: isLoading };
 }
 
-type LegacyCheckProps = Readonly<{ coinType: string; streamed: LiveCoinStats | null; units: LinkedUnits }>;
+type LegacyCheckProps = Readonly<{ coinType: string; live: LiveCoin; units: LinkedUnits }>;
 
-function LegacyChecks({ coinType, streamed, units }: LegacyCheckProps) {
-  const { source, loading } = useLegacyCheckSource(coinType, streamed);
+function LegacyChecks({ coinType, live, units }: LegacyCheckProps) {
+  const { source, loading } = useLegacyCheckSource(coinType, live);
   const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, null);
   if (!source) return loading ? <ChecksLoading /> : null;
   return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType} linked={{ read, rowRef, open, onOpenChange, units }} />;
 }
 
-function LegacyCheckVerdict({ coinType, streamed, units }: LegacyCheckProps) {
-  const { source, loading } = useLegacyCheckSource(coinType, streamed);
+function LegacyCheckVerdict({ coinType, live, units }: LegacyCheckProps) {
+  const { source, loading } = useLegacyCheckSource(coinType, live);
   const { verdict, ...linked } = useCheckVerdict(source, loading, coinType, null, null);
   return <CheckVerdict verdict={verdict} linked={{ ...linked, units }} />;
 }
@@ -1486,7 +1486,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
-  const checkProps = { coinType, streamed: live.stats, units: { symbol, decimals } };
+  const checkProps = { coinType, live, units: { symbol, decimals } };
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />

@@ -1,3 +1,4 @@
+import { poolDevHealth, type PoolDevHealth } from "@blast/core/modules/launchpad-contract/pool-dev-health.ts";
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { homeRankSnapshotSchema, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -36,7 +37,7 @@ export type MarketStreamState = "connecting" | "live" | "stale" | "recovering" |
 /** A pool trade as its frame carried it. `summary` is the frame's pool summary, not validated here. */
 export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade: PoolTrade; summary: unknown; historical?: true }>;
 
-export type FenceDetail = Readonly<{ lastEvent: number; priceMissing?: true; tapeResumed?: true }>;
+export type FenceDetail = Readonly<{ lastEvent: number; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; tapeResumed?: true }>;
 
 export type MarketStreamListener = Readonly<{
   /**
@@ -144,7 +145,7 @@ type Pool = {
   hinted?: Set<string>;
   hintOverflow?: number;
   cancelHint?: () => void;
-  fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
+  fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; devHealth?: FenceDetail["devHealth"]; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
 type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string }>;
 const NO_TOPICS: Topics = { pools: [], priceCoins: [], presale: null };
@@ -503,7 +504,7 @@ function unfence(pool: Pool, relay: Pool["relay"]): void {
   clearTradeHints(pool);
   pool.cancelRefence?.();
   pool.cancelCalm?.();
-  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, replayThrough: undefined, tapeResumed: undefined, relay });
+  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, devHealth: undefined, replayThrough: undefined, tapeResumed: undefined, relay });
 }
 
 /**
@@ -1025,7 +1026,14 @@ export class MarketStreamHub {
 
   private notifyFence(subscriber: Subscriber, key: string, pool: Pool, tapeResumed = false): void {
     const checkpoint = Math.max(pool.fence ?? 0, pool.seen);
-    safely(() => subscriber.request.listener.fence?.(key, checkpoint, { lastEvent: pool.lastEvent, ...(pool.priceMissing ? { priceMissing: true } : {}), ...(tapeResumed ? { tapeResumed: true } : {}) }));
+    const devHealth = pool.devHealth;
+    const coin = devHealth && coinKey(devHealth.coin);
+    safely(() => subscriber.request.listener.fence?.(key, checkpoint, {
+      lastEvent: pool.lastEvent,
+      ...(coin && coin === coinKey(subscriber.request.coin) && { devHealth }),
+      ...(pool.priceMissing ? { priceMissing: true } : {}),
+      ...(tapeResumed ? { tapeResumed: true } : {}),
+    }));
   }
 
   /** Tells the pool's subscribers its (new) fence. */
@@ -1654,6 +1662,9 @@ export class MarketStreamHub {
       : [checkpoint, 4294967295, 4294967295, 4294967295].join(":");
     const tapeResumed = !!pool.resumeTrade && (resumed || status.tape_resumed === true);
     if (!tapeResumed) pool.resumeTrade = undefined;
+    // A replay or a later trade can move the fence seen by late subscribers. Preserve the snapshot's own cut.
+    const devHealth = poolDevHealth(status.dev_health, checkpoint);
+    pool.devHealth = devHealth && { ...devHealth, asOf: checkpoint };
     Object.assign(pool, { fence: checkpoint, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, priceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
     this.fenced(connection, key, pool);
     return true;
