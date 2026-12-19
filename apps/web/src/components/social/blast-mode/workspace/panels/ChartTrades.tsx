@@ -322,10 +322,11 @@ function ChartReadNotice({ active, activity, filters, kolAvailable, ranking, fol
   store: ReturnType<typeof useChartViewerStore>; missingFollows: boolean;
   posts: ReturnType<typeof useCoinRead<HomeDiscussionPage | null>>;
 }>) {
+  const shown = Object.values(filters.groups).some(Boolean) && (filters.buy || filters.sell || filters.posts);
   // Trades and theses can both be behind: the notice says it once, with the longer delay.
   const lagMs = Math.max(activity.value?.as_of.lag_ms ?? 0, filters.posts ? posts.value?.as_of.lag_ms ?? 0 : 0);
   return <>
-    {active && lagMs > 60_000 && <p role="status" className={styles.note}>{delayLead(lagMs)} {DELAY_DETAIL}</p>}
+    {active && shown && lagMs > 60_000 && <p role="status" className={styles.note}>{delayLead(lagMs)} {DELAY_DETAIL}</p>}
     {active && <TradeReadStatus activity={activity} filters={filters} kolAvailable={kolAvailable} ranking={ranking} following={{ signedIn: !!store, pending: following.pending, unavailable: missingFollows, retry: following.retry }} />}
     {active && filters.posts && <ChartPostStatus read={posts} />}
   </>;
