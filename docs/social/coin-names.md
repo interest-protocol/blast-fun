@@ -81,7 +81,7 @@ not count.
 ## Reads and latency
 
 `GET /api/launchpad/coin-names/:key` takes a name or a coin key. It returns the
-live name and today's offer. The backend caches it for 30 seconds through the
+live name and today's offer. The backend caches it for 10 seconds through the
 shared public read cache, and the edge shares it like any public social read.
 
 - A coin page opened by its normal key makes no server-side name read. With
@@ -91,7 +91,7 @@ shared public read cache, and the edge shares it like any public social read.
   the metadata and the page). With the flag off, a non-key path is a plain 404.
 - The availability check runs 400 ms after the buyer stops typing.
 - After paying, the buyer sees their name at once. Everyone else, and a
-  removed name, catch up within about a minute (30 s backend cache plus the
+  removed name, catch up within about a minute (10 s backend cache plus the
   edge's share window).
 
 Added origin load per visible tab: at most one name read every 30 seconds
