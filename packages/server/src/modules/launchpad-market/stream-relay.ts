@@ -26,6 +26,7 @@ import {
   parseUsdString,
 } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { WebSocket } from "undici";
+import { poolDevHealth, type PoolDevHealth } from "@blast/core/modules/launchpad-contract/pool-dev-health.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { parseOpeningRound } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -352,7 +353,7 @@ function priceMissing(frame: Frame): boolean | undefined {
   return undefined;
 }
 
-type FencePoint = Readonly<{ checkpoint: unknown; cursor: string; provenance: unknown }>;
+type FencePoint = Readonly<{ checkpoint: unknown; cursor: string; provenance: unknown; devHealth?: PoolDevHealth }>;
 
 /** The `status: live` block a pool's browsers get: every later frame follows this cursor. */
 function fenceStatus(pool: string, at: FencePoint, priceMissing?: boolean): Frame {
@@ -362,6 +363,7 @@ function fenceStatus(pool: string, at: FencePoint, priceMissing?: boolean): Fram
     checkpoint: at.checkpoint,
     cursor: at.cursor,
     provenance: at.provenance,
+    ...(at.devHealth && { dev_health: at.devHealth }),
     ...(priceMissing ? { price_missing: true } : {}),
   };
 }
@@ -1489,8 +1491,11 @@ export class MarketStreamRelay {
   #deliver(pool: string, topic: Topic, frame: Frame, cursor: string): void {
     topic.priceMissing = priceMissing(frame) ?? topic.priceMissing;
     const at = { checkpoint: frame.checkpoint, cursor, provenance: frame.provenance };
-    if (frame.type === "snapshot") this.#fence(pool, topic, at, frame.trades);
-    else {
+    if (frame.type === "snapshot") {
+      // Only a snapshot vouches for these totals. A later market event replaces the fence without them.
+      const devHealth = poolDevHealth(frame.dev_health, frame.checkpoint as number);
+      this.#fence(pool, topic, { ...at, devHealth }, frame.trades);
+    } else {
       topic.cursor = cursor;
       topic.fence = fenceStatus(pool, at, topic.priceMissing);
       const { coin_swap_source: coinSwapSource, ...marketFrame } = frame;
