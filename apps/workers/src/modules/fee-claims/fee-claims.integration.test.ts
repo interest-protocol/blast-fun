@@ -54,6 +54,8 @@ test("fee valuation rejects display-only conversions and a frozen tip without lo
     const frozen = await readPrices(watcher, coins);
     assert.equal(frozen.size, 0);
     assert.equal(coinValueMist(17n, SUI_TYPE, frozen) + coinValueMist(1_000_000n, quote, frozen), 17n);
+    await admin.query("UPDATE watermarks SET reader_lo = checkpoint_hi_inclusive + 1 WHERE pipeline = 'market'");
+    assert.equal((await readPrices(watcher, coins)).size, 0, "an absent watermark is not a fresh one");
   } finally {
     await Promise.all([watcher.end(), admin.end()]);
     await database.drop();
