@@ -5,13 +5,21 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { CREATE_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
-import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
+import {
+  TOP_COIN_COUNTS_BY_COIN_SERVICES_SQL, TOP_COIN_COUNTS_BY_COIN_SQL, TOP_COIN_COUNTS_SERVICES_SQL, TOP_COIN_COUNTS_SQL, readTopCoins,
+} from "@blast/server/modules/social/happening/top-coins.ts";
 import { seedChainRead, type ChainActivityRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { CLOCK, MARKET_CHECKPOINT, NOW, coin, hex, sale } from "../../../../test/fixtures/modules/social/top-coins.ts";
 
 /** Each scenario has its own coin, priced at $2: what its wallets hold and trade, and the counts they make. */
+
+/** Each form of the counts, without and with the service wallets list. */
+const FORMS = [
+  ["all coins at once", TOP_COIN_COUNTS_SQL, TOP_COIN_COUNTS_SERVICES_SQL],
+  ["one coin at a time", TOP_COIN_COUNTS_BY_COIN_SQL, TOP_COIN_COUNTS_BY_COIN_SERVICES_SQL],
+] as const;
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const HOUR = 3_600_000;
@@ -96,10 +104,13 @@ test("Top coins counts traders and holders anyone can recompute", {
     assert.ok(top);
     return top;
   };
-  const countsOf = (top: Awaited<ReturnType<typeof read>>, n: number) => {
-    const row = top.trending.find((candidate) => candidate.coin_type === coin(n));
+  type Counted = Readonly<{ coin_type: string; buyers_24h: number | null; holders: number | null }>;
+  const countsOf = (rows: readonly Counted[], n: number) => {
+    const row = rows.find((candidate) => candidate.coin_type === coin(n));
     return { buyers: row?.buyers_24h, holders: row?.holders };
   };
+  const readForm = async (sql: string) => (await replica.query<Counted>(sql, [CLOCK, NOW, MARKET_CHECKPOINT])).rows;
+  const readForms = () => Promise.all(FORMS.map(async ([form, sql]) => [form, (await readForm(sql)).sort((a, b) => a.coin_type.localeCompare(b.coin_type))] as const));
   try {
     const places = [hex(10_000 + SUPPLY), POOL, LAUNCH, hex(0)];
     await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
@@ -129,15 +140,23 @@ test("Top coins counts traders and holders anyone can recompute", {
     await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address, resolved_at) VALUES ($1, $2, to_timestamp($3::bigint / 1000.0))", ["did:privy:identities-4", DISPUTED, LONG_AGO]);
 
     const top = await read();
-    for (const [n, { says, buyers, holders }] of SCENARIOS.entries()) assert.deepEqual(countsOf(top, n), { buyers, holders }, says);
-    assert.deepEqual(countsOf(top, SUPPLY), { buyers: 2, holders: 2 }, "the sale's object, its pool, its launch and 0x0 hold no position");
-    assert.deepEqual(countsOf(await read(true), SUPPLY), { buyers: 1, holders: 1 }, "a listed service wallet is left out of its account, whose other wallet then holds $30");
+    for (const [n, { says, buyers, holders }] of SCENARIOS.entries()) assert.deepEqual(countsOf(top.trending, n), { buyers, holders }, says);
+    for (const [form, sql, servicesSql] of FORMS) {
+      const rows = await readForm(sql);
+      for (const [n, { says, buyers, holders }] of SCENARIOS.entries()) assert.deepEqual(countsOf(rows, n), { buyers, holders }, `${form}: ${says}`);
+      assert.deepEqual(countsOf(rows, SUPPLY), { buyers: 2, holders: 2 }, `${form}: the sale's object, its pool, its launch and 0x0 hold no position`);
+      assert.deepEqual(countsOf(await readForm(servicesSql), SUPPLY), { buyers: 1, holders: 1 }, `${form}: a listed service wallet is left out of its account, whose other wallet then holds $30`);
+    }
+    assert.deepEqual(countsOf((await read(true)).trending, SUPPLY), { buyers: 1, holders: 1 }, "a response that may read the service wallets list leaves them out");
 
+    const forms = await readForms();
     const unlink = (wallets: readonly string[]) => admin.query("DELETE FROM social_account_wallets WHERE address = ANY($1::text[])", [wallets]);
     await link(4, [LONE, LONE_2]);
     assert.deepEqual(await read(), top, "a private link added changes nothing");
+    assert.deepEqual(await readForms(), forms, "a private link added changes nothing");
     await unlink([LONE, LONE_2, ...PRIVATE]);
     assert.deepEqual(await read(), top, "a private link removed changes nothing");
+    assert.deepEqual(await readForms(), forms, "a private link removed changes nothing");
   } finally {
     await Promise.all([admin.end(), replica.end()]);
     await database.drop();
