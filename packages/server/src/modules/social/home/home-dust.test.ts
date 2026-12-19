@@ -39,7 +39,7 @@ test("dust: a graduated coin's lower line keeps a $559 graduate and still drops 
   assert.equal(graduated(HOME_GRADUATED_DUST_USD - 0.01), true);
   assert.equal(graduated(160), true);
   assert.equal(dust(curve, 559, "8000000000000"), true, "every other coin keeps the $1,000 line");
-  assert.equal(isBlastDust({ ...curve, graduation_target: "200000000000" }, 50_000, HOME_GRADUATED_DUST_USD), true, "a $400 graduation target is still dust");
+  assert.equal(isBlastDust({ ...curve, graduation_target: "499500000000" }, 50_000, HOME_GRADUATED_DUST_USD), true, "a $999 graduation target is still dust: the lower line is for market cap only");
 });
 
 const idle = { breadth: 0, activity: 0, recency: 0, volume: 0 };

@@ -815,13 +815,15 @@ export function raiseUsdOf(facts: RaiseFacts): number | null {
 
 /**
  * Blast dust: a coin whose raise (a sale's, or a curve's graduation target)
- * or market cap is under `floorUsd` (`HOME_DUST_USD` unless given). Catalog
- * coins are never dust, and a value we cannot compute does not count: unknown
- * is not small.
+ * is under `HOME_DUST_USD`, or whose market cap is under `marketCapFloorUsd`
+ * (`HOME_DUST_USD` unless given; a graduated coin's is
+ * `HOME_GRADUATED_DUST_USD`). Catalog coins are never dust, and a value we
+ * cannot compute does not count: unknown is not small.
  */
-export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null, floorUsd: number = HOME_DUST_USD): boolean {
+export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
   if (facts.tracked_pool_only) return false;
-  return [raiseUsdOf(facts), marketCapUsd].some((value) => value !== null && value < floorUsd);
+  const raiseUsd = raiseUsdOf(facts);
+  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (marketCapUsd !== null && marketCapUsd < marketCapFloorUsd);
 }
 
 /** A quote amount (atoms) in USD at the quote's price now; null without a price. */
@@ -1478,7 +1480,7 @@ export async function readHomeDiscoverBase(
       const id = row.presale_id ?? row.coin_type;
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
-    // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin its lower one.
+    // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
     .filter((candidate) => (isNewBase(stage) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
       || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes, promoted] = await Promise.all([
