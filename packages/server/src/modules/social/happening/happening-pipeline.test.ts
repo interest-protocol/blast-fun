@@ -15,7 +15,7 @@ function fixture() {
     async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
       calls.push(sql);
       let rows: unknown[] = [];
-      if (sql.includes("FROM chain_read_v1.watermark")) {
+      if (sql.endsWith("FROM chain_read_v1.watermark")) {
         rows = [{ market_checkpoint: "10", market_timestamp_ms: "1000", presale_checkpoint: "11", presale_timestamp_ms: "1000", observed_ms: "1000" }];
       } else if (sql.startsWith("SELECT market.*")) {
         await top.promise;
