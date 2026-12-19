@@ -114,6 +114,8 @@ export const displayPriceSchema = z.object({
   quote_as_of_ms: z.number().int().positive().optional(),
   /** The coin whose price is that oldest link; the coin itself when it is priced directly. */
   quote_coin_type: displayPriceCoinSchema.optional(),
+  /** Inclusive checkpoint-time deadline across all pricing links. Older readers omit it. */
+  fresh_until_ms: timestampMs.optional(),
 });
 export type DisplayPrice = Readonly<z.infer<typeof displayPriceSchema>>;
 export const displayPriceFrameSchema = z.object({
@@ -121,6 +123,8 @@ export const displayPriceFrameSchema = z.object({
   /** When the prices' checkpoint was committed on chain. An older relay omits it. */
   checkpoint_ms: timestampMs.optional(),
   prices: z.array(displayPriceSchema).max(MARKET_STREAM_BUDGET.maxPriceCoinsPerClient),
+  /** A complete read no longer prices these subscribed coins. Never inferred from a failed read. */
+  removed: z.array(displayPriceCoinSchema).max(MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).optional(),
 });
 export type DisplayPriceFrame = Readonly<z.infer<typeof displayPriceFrameSchema>>;
 /**
