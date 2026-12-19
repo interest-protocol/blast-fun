@@ -97,6 +97,15 @@ test("a key level's name is blocked space, so an average's label starts after it
   // A level beyond the view is named at the edge with its value; that whole text is the box.
   assert.equal(keyLevelName(-10, 300, { label: "ATH", value: "$21K" }).text, "ATH $21K ↑");
   assert.deepEqual(keyNameBoxes([{ value: 200, label: "ATH", text: "$21K" }], pixel, 300, text => text.length * 6)[0], { top: 4, bottom: 16, right: 4 + 60 });
+  // Two levels past the top edge stack, the higher one on top, instead of drawing over each other.
+  const above = keyNameBoxes([{ value: 200, label: "Graduates", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }], pixel, 300, text => text.length * 6);
+  assert.deepEqual(above.map(box => box.top), [17, 4]);
+  // Two equal levels below the view stack too: the first listed takes the edge row.
+  const below = keyNameBoxes([{ value: -10, label: "Start", text: "$1K" }, { value: -10, label: "Your entry", text: "$1K" }, { value: 60, label: "Graduates", text: "$9K" }], pixel, 300, text => text.length * 6);
+  assert.deepEqual(below.slice(0, 2).map(box => box.bottom), [296, 283]);
+  // A level on screen near the top drops its name under its line, clear of the two pinned rows (they end at 30).
+  const crowded = keyNameBoxes([{ value: 200, label: "Graduates", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }, { value: 130, label: "Your entry", text: "$20K" }], pixel, 300, text => text.length * 6);
+  assert.deepEqual(crowded[2], { top: 43, bottom: 55, right: 4 + 60 });
 });
 
 test("averages lead the display: on until the viewer turns them off", async () => {

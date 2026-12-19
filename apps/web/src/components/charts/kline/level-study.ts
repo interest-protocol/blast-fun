@@ -22,20 +22,47 @@ export type LevelStudy = Readonly<{
 export type KeyName = Readonly<{ value: number; label: string; text: string }>;
 type NameBox = Readonly<{ top: number; bottom: number; right: number }>;
 
+type Sides = Readonly<{ above: number; below: number }>;
+
 /**
  * Where a key level's name sits: just over its line, under it near the top, or pinned to the edge the level lies
- * beyond with its value and an arrow.
+ * beyond with its value and an arrow. `beyond` counts the levels further out on each side, so pinned names stack a
+ * row apart; `pinned` counts the names pinned at each edge, so a name on screen keeps clear of their rows.
  */
-export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>) {
-  if (y < 0) return { y: 4, baseline: "top" as const, text: `${name.label} ${name.value} ↑` };
-  if (y > height) return { y: height - 4, baseline: "bottom" as const, text: `${name.label} ${name.value} ↓` };
-  return { ...(y < 16 ? { y: y + 3, baseline: "top" as const } : { y: y - 3, baseline: "bottom" as const }), text: name.label };
+export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>, beyond: Sides = NONE, pinned: Sides = NONE) {
+  if (y < 0) return { y: 4 + beyond.above * KEY_NAME_ROW, baseline: "top" as const, text: `${name.label} ${name.value} ↑` };
+  if (y > height) return { y: height - 4 - beyond.below * KEY_NAME_ROW, baseline: "bottom" as const, text: `${name.label} ${name.value} ↓` };
+  const topRows = pinned.above ? 4 + pinned.above * KEY_NAME_ROW : 1;
+  if (y - 15 < topRows) return { y: y + 3, baseline: "top" as const, text: name.label };
+  const bottomRows = height - 4 - pinned.below * KEY_NAME_ROW;
+  return { y: pinned.below ? Math.min(y - 3, bottomRows - 1) : y - 3, baseline: "bottom" as const, text: name.label };
+}
+
+const KEY_NAME_ROW = 13;
+const NONE: Sides = { above: 0, below: 0 };
+
+/**
+ * How many other key levels sit further out than this one, on each side. Every level past the top edge is pinned
+ * there, so the higher ones take the rows above it and the names stack instead of drawing over each other.
+ */
+export function keyLevelsBeyond(values: readonly number[], index: number): Sides {
+  const value = values[index];
+  const outer = (other: number, i: number, up: boolean) => i !== index && ((up ? other > value : other < value) || (other === value && i < index));
+  return { above: values.filter((other, i) => outer(other, i, true)).length, below: values.filter((other, i) => outer(other, i, false)).length };
+}
+
+/** How many key level names are pinned to the top and bottom edges, from their line positions in pixels. */
+export function keyLevelsPinned(pixels: readonly number[], height: number): Sides {
+  return { above: pixels.filter(y => y < 0).length, below: pixels.filter(y => y > height).length };
 }
 
 /** The box each key level's 10px name covers at the plot's left edge. */
 export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) => number, height: number, measure: (text: string) => number): NameBox[] {
-  return names.map(name => {
-    const at = keyLevelName(pixel(name.value), height, { label: name.label, value: name.text });
+  const values = names.map(name => name.value);
+  const pixels = values.map(pixel);
+  const pinned = keyLevelsPinned(pixels, height);
+  return names.map((name, index) => {
+    const at = keyLevelName(pixels[index], height, { label: name.label, value: name.text }, keyLevelsBeyond(values, index), pinned);
     const top = at.baseline === "top" ? at.y : at.y - 12;
     return { top, bottom: top + 12, right: 4 + Math.ceil(measure(at.text)) };
   });
