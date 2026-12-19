@@ -40,12 +40,17 @@ export const STATS_RETRY_MS = 60_000;
  * the page opened (`openedAt`), not from the shared cache entry, so a page reopened later gets its
  * own minute; after it the card stands on the checks it has.
  */
-export function statsRetrying(data: CoinsAnswer | undefined, dataUpdatedAt: number, openedAt: number): boolean {
-  return data?.coins.some((coin) => coin.tradable && coin.trader_stats === undefined) === true && dataUpdatedAt - openedAt < STATS_RETRY_MS;
+export function statsRetrying(data: CoinsAnswer | undefined, answeredAt: number, openedAt: number): boolean {
+  return data?.coins.some((coin) => coin.tradable && coin.trader_stats === undefined) === true && answeredAt - openedAt < STATS_RETRY_MS;
+}
+
+/** When the read last answered, a failure included: an outage past the first minute ends the wait too. */
+export function answeredAt(state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number }>): number {
+  return Math.max(state.dataUpdatedAt, state.errorUpdatedAt);
 }
 
 /** `marketPoll`, at the fast pace while the read lacks trader stats (`statsRetrying`): at most about four extra reads. */
 export function traderStatsPoll(listening: boolean, openedAt: number) {
   const poll = marketPoll(listening);
-  return (query: CoinsQuery) => statsRetrying(query.state.data, query.state.dataUpdatedAt, openedAt) ? pollInterval(15_000, query) : poll(query);
+  return (query: CoinsQuery) => statsRetrying(query.state.data, answeredAt(query.state), openedAt) ? pollInterval(15_000, query) : poll(query);
 }

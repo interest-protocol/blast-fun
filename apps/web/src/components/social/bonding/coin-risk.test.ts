@@ -46,11 +46,23 @@ describe("coinChecks", () => {
   });
 });
 
+describe("the share card's Dev cell", () => {
+  it("reads the holding, with sold only when the dev sold", () => {
+    const model = (text: string, value: number) => coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev: { text, value, say: "" } }, "ok"), ...none });
+    assert.deepEqual(model("Holds 34.8% · sold", 3_480)?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }]);
+    assert.deepEqual(model("Holds 5.1% · hasn’t sold", 510)?.checks, [{ label: "Dev holds", value: "5.1%", state: "watch" }]);
+  });
+  it("gives a sale with no share to place no band", () => {
+    assert.equal(coinChecks({ dev: { text: "Has sold", value: 0, sold: true, unbanded: true, say: "" } })?.worst, undefined);
+  });
+});
+
 describe("levelReason", () => {
   const dev = { text: "Holds 34.8% · sold", value: 3_480, say: "" };
   it("names the check that set the level, with its figure", () => {
     const checks = coinChecks({ top10: share10(1_500), largest: { ...share10(1_100), text: "11.0%" }, dev });
-    assert.equal(levelReason(checks, "risk"), "largest holder 11.0%");
+    assert.equal(levelReason(checks, "risk"), "dev holds 34.8%", "the dev names it first when both are High");
+    assert.equal(levelReason(coinChecks({ top10: { ...share10(4_500), text: "45%" }, largest: { ...share10(1_100), text: "11.0%" } }), "risk"), "largest holder 11.0%");
     assert.equal(levelReason(coinChecks({ top10: share10(1_500), dev }), "risk"), "dev holds 34.8%");
     assert.equal(levelReason(coinChecks({ top10: { ...share10(3_000), text: "30.0%" } }), "watch"), "top 10 hold 30.0%");
   });
@@ -68,7 +80,7 @@ describe("coinRiskModel", () => {
     const model = coinRiskModel({ share, ...judgedChecks(stats, "watch"), bundle: { label: "Bundle", value: "Yes · 12%", state: "watch" }, holders: 1284, liquidity: null, burned: "12.4M NOVA" });
     assert.equal(model?.state, "risk");
     assert.deepEqual(model?.top10, { bps: 4_100, text: "41%", state: "risk" });
-    assert.deepEqual(model?.checks, [{ label: "Dev", value: "Holds 34.8% · sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
+    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
     assert.deepEqual(model?.facts.map(fact => fact.label), ["Holders", "Market cap", "Burned"]);
     assert.equal(model?.facts[0]?.value, "1,284");
   });

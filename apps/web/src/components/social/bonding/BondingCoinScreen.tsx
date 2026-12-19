@@ -106,7 +106,8 @@ import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { moveChipPoll, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { answeredAt, moveChipPoll, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -1024,8 +1025,8 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
  */
 function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const listening = useLiveListening();
-  const [openedAt] = useState(Date.now);
-  const { data, dataUpdatedAt, isLoading, isError, isPlaceholderData, isStale } = useQuery({
+  const openedAt = useCoinOpenedAt();
+  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isError, isPlaceholderData, isStale } = useQuery({
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
@@ -1036,7 +1037,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
-  const statsRetry = statsRetrying(data, dataUpdatedAt, openedAt);
+  const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
   return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
@@ -1319,8 +1320,10 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
  */
 function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
   const launcher = launchWallet(page);
-  const callsign = useLaunchAuthor(launcher ?? null, view.curve?.launch.createdAtMs);
-  return launcher ? { address: launcher, callsign } : undefined;
+  const createdAtMs = view.curve?.launch.createdAtMs;
+  const callsign = useLaunchAuthor(launcher ?? null, createdAtMs);
+  // Without a launch time the profile read never runs: the dev is matched by wallet alone, never waited on.
+  return launcher ? { address: launcher, callsign: createdAtMs == null ? null : callsign } : undefined;
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1504,7 +1507,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   const checkProps = { coinType, streamed: live.stats, units: { symbol, decimals } };
-  return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
+  return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />
     <CoinPositionProvider>
@@ -1538,7 +1541,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
-  </div>;
+  </div></CoinOpenedAtProvider>;
 }
 
 function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
@@ -1616,7 +1619,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
-  return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
+  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
@@ -1646,7 +1649,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     </CoinPositionProvider>
     </WalletTradesProvider>
     </BondPreview>
-  </div>;
+  </div></CoinOpenedAtProvider>;
 }
 
 /** Scoped to the launch, including the portal that hosts the ticket. The bar checks the preview against the live reserve before the ticket can show it. */

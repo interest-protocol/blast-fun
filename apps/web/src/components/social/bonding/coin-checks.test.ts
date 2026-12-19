@@ -183,3 +183,36 @@ test("a coin read re-reads fast only while it lacks trader stats, for the page's
   assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + STATS_RETRY_MS)), 60_000));
   assert.ok(within(traderStatsPoll(true, opened)(query(read, opened + 1_000)), 60_000));
 });
+
+test("a holder just past 10% shows two decimals, so a High never reads 10.0%", () => {
+  const holder = fixtureMarket(1).top_holders.holders[0]!;
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_000 }], share_bps: 1_000 }).text, "10.0%");
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_003 }], share_bps: 1_003 }).text, "10.03%");
+  assert.equal(largestStat({ holders: [{ ...holder, share_bps: 1_010 }], share_bps: 1_010 }).text, "10.1%");
+});
+
+test("the level waits while an account leads the holders and the dev's account is not known yet", () => {
+  const coin = saleCoin();
+  const account = { type: "account" as const, callsign: "someone", display_name: null, avatar_url: null, x_handle: null, path: "/@someone", verified: false };
+  const led = { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...coin.top_holders.holders[0]!, actor: account }] } };
+  const address = `0x${"d".repeat(64)}`;
+  assert.equal(checkStatsOf({ coin: led, streamed: null, latest: null, liquidityUsd: null, dev: { address } }).unread, true);
+  assert.equal(checkStatsOf({ coin: led, streamed: null, latest: null, liquidityUsd: null, dev: { address, callsign: null } }).unread, undefined);
+  const wallet = { type: "address" as const, address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" };
+  const walletLed = { ...coin, top_holders: { ...coin.top_holders, holders: [{ ...coin.top_holders.holders[0]!, actor: wallet }] } };
+  assert.equal(checkStatsOf({ coin: walletLed, streamed: null, latest: null, liquidityUsd: null, dev: { address } }).unread, undefined, "a wallet at the top is matched without the profile");
+});
+
+test("a dev who sold with no share to place still says so, with no band", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: null, sold: true }, net_usd: null, net_as_of_ms: null } });
+  const dev = checkStatsOf({ coin, streamed: null, latest: null, liquidityUsd: null }).dev;
+  assert.equal(dev?.text, "Has sold");
+  assert.equal(dev?.unbanded, true);
+});
+
+test("a failed re-read past the first minute ends the wait too", async () => {
+  const { answeredAt, statsRetrying } = await import("#web/components/presale-pages/sale-market-poll.ts");
+  const opened = 1_000_000;
+  const at = answeredAt({ dataUpdatedAt: opened + 1_000, errorUpdatedAt: opened + 61_000 });
+  assert.equal(statsRetrying({ coins: [{ tradable: true }] }, at, opened), false);
+});

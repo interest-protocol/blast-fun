@@ -65,7 +65,7 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
 }
 
 function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
-  if (stat.none) return undefined;
+  if (stat.none || stat.unbanded) return undefined;
   const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
   return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
@@ -137,6 +137,9 @@ function checkValue(stat: CoinStat): string | null {
   return stat.none ? null : stat.text;
 }
 
+/** Which check names the level when several share its band: the dev first, then one holder, then the ten. */
+const REASON_ORDER: readonly CheckKey[] = ["dev", "largest", "top10", "snipers", "liq"];
+
 /** The check a level names as its cause, as the start of a short phrase. */
 const REASON_WORD: Readonly<Record<CheckKey, string>> = {
   top10: "top 10 hold", largest: "largest holder", dev: "dev", snipers: "snipers", liq: "liquidity",
@@ -144,15 +147,16 @@ const REASON_WORD: Readonly<Record<CheckKey, string>> = {
 
 /**
  * Why the level is what it is, with the figure that set it: "dev holds 34.8%", "largest holder
- * 11.0%", "bundle 6.2%". The first check in the card's order at the level's band names it; Bundle
- * names it only when no other check does. A Low level needs no reason. Null when nothing names it.
+ * 11.0%", "bundle 6.2%". Of the checks at the level's band the dev names it first, then the
+ * largest holder, Top 10 and snipers; Bundle names it only when no other check does. A Low level needs no reason. Null when nothing names it.
  */
 export function levelReason(checks: CoinChecks | null, level: RiskState | null, bundle?: CoinRiskFact | null): string | null {
   if (!checks || !level || level === "ok") return null;
-  const row = checks.rows.find((item) => item.state === level);
+  const row = REASON_ORDER.map((key) => checks.rows.find((item) => item.key === key && item.state === level)).find(Boolean);
   if (row) {
     // The dev row is "Holds 34.8% · sold": the reason keeps the holding, which is what set the band.
     if (row.key === "dev") return `dev ${row.stat.text.split(" \u00b7 ")[0]!.toLowerCase()}`;
+    // "Liq" has no band, so it never sets a level.
     return `${REASON_WORD[row.key]} ${row.stat.text}`;
   }
   return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
@@ -165,6 +169,17 @@ export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
     const note = checkNote(key, stat);
     return state && value ? [{ label: CHECK_WORD[key], value, state, ...(note && { note }) }] : [];
   });
+}
+
+/**
+ * A fact as the share card's narrow cell writes it. The Dev row's "Holds 34.8% · hasn't sold" would
+ * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold"
+ * only when the dev has sold.
+ */
+function shareCardFact(fact: CoinRiskFact): CoinRiskFact {
+  if (fact.label !== CHECK_WORD.dev || !fact.value.startsWith("Holds ")) return fact;
+  const [held, selling] = fact.value.slice("Holds ".length).split(" \u00b7 ");
+  return { ...fact, label: "Dev holds", value: selling === "sold" ? `${held} \u00b7 sold` : held! };
 }
 
 /**
@@ -200,7 +215,7 @@ export function coinRiskModel(input: Readonly<{
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     state: level,
     top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
-    checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10), ...(input.bundle ? [input.bundle] : [])],
+    checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10).map(shareCardFact), ...(input.bundle ? [input.bundle] : [])],
     facts,
   };
 }
