@@ -1,14 +1,12 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinRiskFact, CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
-import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 
 /** Exclusive upper bounds in basis points, from the Coin checks board. */
 const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", readonly [number, number]>> = {
   top10: [2_500, 4_000],
-  // One holder is the smallest possible group, so it takes the possibly-linked row's bands:
-  // low under 5%, medium under 15%, high at or above.
-  largest: [Number(LINKED_BANDS[0]), Number(LINKED_BANDS[1])],
+  // Jose, 2026-12-19: one holder above 10% of supply is High. Low under 5%, Medium from 5% to 10%.
+  largest: [500, 1_001],
   dev: [500, 1_200],
   // The board's own bands for snipers (note n1): low under 3%, medium under 8%, high at or above.
   // Tighter than the creator's because a sniper has already shown what it does with the coin.
@@ -53,15 +51,21 @@ export function checkLabel(key: CheckKey, stat: CoinStat): string {
   return stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD.largest;
 }
 
-/** What a check's label opens when it leaves service wallets out; nothing otherwise. */
+/**
+ * What Top 10's shares are measured against. The curve and pool wallets are not holders, but their
+ * coins stay in the supply, so on a coin still filling its curve every share reads low.
+ */
+export const SUPPLY_NOTE = "Shares are of the whole supply, coins still in the curve or pool included";
+
+/** What a check's label opens: Top 10's supply rule, and what a share leaves out of the holders. */
 export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+  if (key === "top10") return stat.excludesServices ? `${TOP10_SERVICES_NOTE}. ${SUPPLY_NOTE}` : SUPPLY_NOTE;
   if (!stat.excludesServices) return undefined;
-  return key === "largest" ? LARGEST_SERVICES_NOTE : TOP10_SERVICES_NOTE;
+  return key === "largest" ? LARGEST_SERVICES_NOTE : undefined;
 }
 
 function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
   if (stat.none) return undefined;
-  if (key === "dev" && stat.sold) return "risk";
   const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
   return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
@@ -88,7 +92,8 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
     const stat = stats[key];
     return stat && !stat.none ? [{ key, stat, state: bandOf(key, stat) }] : [];
   });
-  if (rows.length === 0) return null;
+  // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
+  if (rows.length === 0 && !bundle) return null;
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle];
   const worst = (["risk", "watch", "ok"] as const).find((state) => states.includes(state));
@@ -127,15 +132,30 @@ export function judgedChecks(stats: CheckStats, linked: LinkedVerdictInput) {
   return { checks, level: shownVerdict(checks, linked) };
 }
 
-/** A sold dev's value: what it still holds beside "sold" ("34% · sold"), or "Sold" once it holds nothing. */
-export function soldText(stat: CoinStat): string {
-  return stat.held ? `${stat.held} · sold` : "Sold";
+/** A check's value as the card writes it; nothing for an unmeasured one. */
+function checkValue(stat: CoinStat): string | null {
+  return stat.none ? null : stat.text;
 }
 
-/** A check's value as the card writes it: what a dev who sold still holds, nothing for an unmeasured one. */
-function checkValue(stat: CoinStat): string | null {
-  if (stat.sold) return soldText(stat);
-  return stat.none ? null : stat.text;
+/** The check a level names as its cause, as the start of a short phrase. */
+const REASON_WORD: Readonly<Record<CheckKey, string>> = {
+  top10: "top 10 hold", largest: "largest holder", dev: "dev", snipers: "snipers", liq: "liquidity",
+};
+
+/**
+ * Why the level is what it is, with the figure that set it: "dev holds 34.8%", "largest holder
+ * 11.0%", "bundle 6.2%". The first check in the card's order at the level's band names it; Bundle
+ * names it only when no other check does. A Low level needs no reason. Null when nothing names it.
+ */
+export function levelReason(checks: CoinChecks | null, level: RiskState | null, bundle?: CoinRiskFact | null): string | null {
+  if (!checks || !level || level === "ok") return null;
+  const row = checks.rows.find((item) => item.state === level);
+  if (row) {
+    // The dev row is "Holds 34.8% · sold": the reason keeps the holding, which is what set the band.
+    if (row.key === "dev") return `dev ${row.stat.text.split(" \u00b7 ")[0]!.toLowerCase()}`;
+    return `${REASON_WORD[row.key]} ${row.stat.text}`;
+  }
+  return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
 }
 
 /** The checks that have a band, as short facts in the card's order; Liq has none, so it is not one. */
@@ -179,7 +199,7 @@ export function coinRiskModel(input: Readonly<{
     url: share.url,
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     state: level,
-    top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
+    top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
     checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10), ...(input.bundle ? [input.bundle] : [])],
     facts,
   };

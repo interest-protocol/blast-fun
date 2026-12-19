@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { ChecksPanel } from "./CoinPageParts.tsx";
-import { coinChecks, dockVerdict, riskFacts, shownVerdict, type CheckStats } from "./coin-risk.ts";
+import { coinChecks, dockVerdict, riskFacts, shownVerdict, SUPPLY_NOTE, type CheckStats } from "./coin-risk.ts";
 import { CheckVerdict, type CheckVerdictView } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { bundleFact, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { evidenceFixture, LINKED_READS, LINKED_UNITS, presaleNoHistoryFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
@@ -23,7 +23,9 @@ const largest = (bps: number): CoinStat => ({ text: `${Math.floor(bps / 100)}%`,
 const row = (doc: Document, label: string) =>
   [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].find((one) => one.textContent === label)?.parentElement?.textContent;
 
-const verdict = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent;
+const badge = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent;
+/** The level alone, without the reason that follows it ("Medium risk · snipers 3%"). */
+const verdict = (doc: Document) => badge(doc)?.split(" · ")[0];
 
 const CLEAN: TraderHealth = { top10Bps: 100, devBps: 10, devSold: false };
 
@@ -66,6 +68,7 @@ test("Top 25 sits under Top 10, keeps its line without a figure, and never moves
 test("the sniper bands, on their edges", () => {
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 299 })), "Low risk");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 300 })), "Medium risk");
+  assert.equal(badge(panel({ ...CLEAN, sniperBps: 300 })), "Medium risk · snipers 3%", "the level names what set it, with its figure");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 799 })), "Medium risk");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 800 })), "High risk");
 });
@@ -84,16 +87,15 @@ test("top ten and creator concentration use the board's exclusive bounds", () =>
   for (const health of [{ top10Bps: 4000 }, { devBps: 1200 }]) assert.equal(verdict(panel({ ...CLEAN, ...health })), "High risk");
 });
 
-// Item 3 of the Popular gap plan: one wallet is the smallest group there is, so the largest holder
-// takes the possibly-linked row's bands -- low under 5%, medium under 15%, high at or above.
-test("the largest holder sits after Top 10 and counts toward the verdict on the linked bands", () => {
+// Jose, 2026-12-19: a largest holder above 10% of supply is High; Medium from 5%.
+test("the largest holder sits after Top 10 and counts toward the verdict: Medium from 5%, High above 10%", () => {
   const doc = panel(CLEAN, largest(499));
   const labels = [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].map((one) => one.textContent);
   assert.deepEqual(labels, ["Top 10", "Largest holder", "Dev", "Liq"]);
   assert.equal(verdict(doc), "Low risk");
   assert.equal(verdict(panel(CLEAN, largest(500))), "Medium risk");
-  assert.equal(verdict(panel(CLEAN, largest(1_499))), "Medium risk");
-  assert.equal(verdict(panel(CLEAN, largest(1_500))), "High risk");
+  assert.equal(verdict(panel(CLEAN, largest(1_000))), "Medium risk");
+  assert.equal(verdict(panel(CLEAN, largest(1_001))), "High risk");
 });
 
 // A check nobody could answer is not shown (Jose's risk rules): no "No dev wallet", no dash. The
@@ -112,12 +114,13 @@ test("a check with no holder data draws no row and adds no band", () => {
 });
 
 // HEAR, 2026-12-19: the launcher bought 79.8%, sold 45% and still held 34.8%, and the row said only
-// "Sold". What the dev still holds stays beside it; the level is High either way.
-test("a dev who sold keeps its held share beside sold, and reads Sold once it holds nothing", () => {
-  const kept = panel({ top10Bps: 100, devBps: 3_478, devSold: true });
-  assert.equal(row(kept, "Dev"), "Dev34% · soldThe dev has sold and still holds 34%");
-  assert.equal(verdict(kept), "High risk");
-  assert.equal(row(panel({ top10Bps: 100, devBps: 0, devSold: true }), "Dev"), "DevSoldThe dev has sold");
+// "Sold". The row reads holding first, then selling, and breaks only between the two.
+test("a two-part Dev figure breaks only at its dot", () => {
+  const stats: CheckStats = { top10: { text: "1.0%", value: 100, say: "" }, dev: { text: "Holds 34.8% · sold", value: 3_480, say: "The dev holds 34.8% and has sold" } };
+  const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
+  assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
+  assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 34.8%", "· sold"]);
+  assert.equal(badge(doc), "High risk · dev holds 34.8%");
 });
 
 // BCAT, 2026-12-19: a row that came without its trader stats drew "Low risk" on Largest alone, then
@@ -131,7 +134,7 @@ test("no level short of High while Top 10 or Dev is unread", () => {
 
 // The chip beside Buy and the card's badge are one decision (`shownVerdict`), so they never differ.
 test("the level beside Buy waits for the linked read as the card does", () => {
-  const stats: CheckStats = { top10: { text: "38%", value: 3_893, say: "" }, largest: largest(1_488) };
+  const stats: CheckStats = { top10: { text: "38%", value: 3_893, say: "" }, largest: largest(800) };
   const checks = coinChecks(stats);
   assert.equal(shownVerdict(checks, "loading"), null);
   assert.equal(shownVerdict(checks, "failed"), null, "a failed read hides anything short of High");
@@ -163,18 +166,18 @@ const chip = (verdict: CheckVerdictView, read: LinksRead) => new JSDOM(renderToS
 
 test("the chip says Risk over one level, and speaks each check as a short fact", () => {
   const stats: CheckStats = {
-    top10: { text: "24%", value: 2_400, say: "" }, largest: largest(1_800), dev: { text: "", value: 0, say: "", sold: true },
+    top10: { text: "24%", value: 2_400, say: "" }, largest: largest(1_800), dev: { text: "Holds 34.8% · sold", value: 3_480, say: "" },
     snipers: { text: "", value: 0, say: "", none: true }, liq: { text: "$9K", value: 9_000, say: "" },
   };
   const checks = riskFacts(coinChecks(stats));
   assert.deepEqual(checks, [
-    { label: "Top 10", value: "24%", state: "ok" }, { label: "Largest holder", value: "18%", state: "risk" }, { label: "Dev", value: "Sold", state: "risk" },
+    { label: "Top 10", value: "24%", state: "ok", note: SUPPLY_NOTE }, { label: "Largest holder", value: "18%", state: "risk" }, { label: "Dev", value: "Holds 34.8% · sold", state: "risk" },
   ], "checks with no figure are left out, and so is Liq, which has no band");
   assert.deepEqual(riskFacts(coinChecks({ snipers: { text: "0%", value: 0, say: "Snipers hold 0%" } })), [{ label: "Snipers", value: "0%", state: "ok" }], "a measured zero is an answer, so it is listed");
   const button = chip({ state: "risk", checks }, LINKED_READS.none);
   assert.deepEqual([...button!.children].map((line) => line.textContent), ["Risk", "High"]);
   assert.equal(button?.getAttribute("data-state"), "risk");
-  assert.equal(button?.getAttribute("aria-label"), "Risk high. Top 10 24%, low. Largest holder 18%, high. Dev Sold, high. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
+  assert.equal(button?.getAttribute("aria-label"), "Risk high. Top 10 24%, low. Largest holder 18%, high. Dev Holds 34.8%, sold, high. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
   assert.match(chip({ state: "watch", checks: [] }, LINKED_READS.small)?.getAttribute("aria-label") ?? "", /^Risk medium\. Bundle Yes, 5\.7%, medium\.$/);
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });

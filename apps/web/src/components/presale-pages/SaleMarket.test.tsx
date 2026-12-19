@@ -627,7 +627,8 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   const market = fixtureCoinMarket({ pool });
   const marketKey = [...queryKeys.home.all, "market", detail.presale.sale_token];
   const coins = {
-    coins: [fixtureMarket()], missing: [], clock_ms: FIXTURE_NOW, window: "24h",
+    // With its trader stats, so the row keeps the market pace (a row without them re-reads fast).
+    coins: [{ ...fixtureMarket(), trader_stats: { top10_bps: 1_000, dev: null, net_usd: null, net_as_of_ms: null } }], missing: [], clock_ms: FIXTURE_NOW, window: "24h",
     as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 }, pool_volumes: {},
   };
   client.setQueryData(marketKey, market);

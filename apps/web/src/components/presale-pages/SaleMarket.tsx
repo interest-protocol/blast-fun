@@ -64,7 +64,7 @@ import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { cx, presaleSlots } from "./cx";
-import { marketPoll } from "./sale-market-poll";
+import { marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsText, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
@@ -457,8 +457,11 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
  */
 export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "presale_id" | "sale_token">) {
   const client = useAppQueryClient();
-  const refetchInterval = marketPoll(useLiveListening());
-  const query = useQuery({ ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "row"), refetchInterval }, client);
+  const listening = useLiveListening();
+  const refetchInterval = marketPoll(listening);
+  const [openedAt] = useState(Date.now);
+  // The row re-reads at the fast pace while it lacks trader stats, as the bonding page's does.
+  const query = useQuery({ ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "row"), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
   // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
   const marketQuery = useQuery(
     {
@@ -481,7 +484,8 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
         item.coin_type === sale.sale_token &&
         item.lifecycle === "migrated",
     ) ?? null;
-  return { query, marketQuery, market, live, coin, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
+  const statsRetry = statsRetrying(query.data, query.dataUpdatedAt, openedAt);
+  return { query, marketQuery, market, live, coin, statsRetry, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
 }
 
 export function SaleMarket({

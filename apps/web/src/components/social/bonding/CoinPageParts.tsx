@@ -3,7 +3,7 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, useId, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -23,11 +23,11 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { checkLabel, checkNote, judgedChecks, soldText, type CheckStats } from "./coin-risk.ts";
+import { checkLabel, checkNote, judgedChecks, levelReason, type CheckStats } from "./coin-risk.ts";
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
-import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { bundleFact, linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -406,29 +406,42 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
    * The possibly-linked read (`useCheckLinks`), whose band counts toward the verdict once it has a
    * figure. While it is in flight the verdict waits, so it never shows OK and then turns to Risk.
    */
-  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
+  linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
 }>) {
   const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
-  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
+  const reason = levelReason(checks, level, linked && bundleFact(linked.read));
+  // The linked read polls while the card is in view, not only its row: a failed or uncovered read
+  // draws no row, and a row that never mounts would never come into view to ask again.
+  return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk</span> : null}
+      {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
         {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
-        <dd>{stat.sold ? soldText(stat) : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+        <dd><CheckValue text={stat.text} /><span className={styles.said}>{stat.say}</span></dd>
         {key === "top10" && <dd className={styles.supplyCell}>
           <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}
       </div>)}
-      {linked && <LinkedCheckRow rowRef={linked.rowRef} read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
+      {linked && <LinkedCheckRow read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
       {coinType && <BuyerCheck coinType={coinType} />}
     </dl>
   </section>;
+}
+
+/**
+ * A row's figure. A two-part figure ("Holds 34.8% · sold") breaks only at its dot, so a narrow
+ * phone puts the second part on a line of its own rather than cutting a number in two.
+ */
+function CheckValue({ text }: Readonly<{ text: string }>) {
+  const parts = text.split(" \u00b7 ");
+  if (parts.length === 1) return text;
+  return parts.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className={styles.checkPart}>{i > 0 && "\u00b7 "}{part}</span></Fragment>);
 }
 
 /** The Top 25 share under Top 10's bar. A read that has no figure yet keeps the line with a dash. */

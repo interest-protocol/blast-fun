@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { checkLabel, checkNote, coinChecks, coinRiskModel, dockVerdictState, judgedChecks } from "./coin-risk.ts";
+import { checkLabel, checkNote, coinChecks, coinRiskModel, dockVerdictState, judgedChecks, levelReason, SUPPLY_NOTE } from "./coin-risk.ts";
 
 const share: CoinShareModel = {
   coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
@@ -25,19 +25,50 @@ describe("coinChecks", () => {
     assert.equal(coinChecks({ top10: share10(1_500) }, "risk")?.worst, "risk");
   });
 
-  it("calls a dev who sold high risk whatever their share", () => {
-    assert.equal(coinChecks({ dev: { text: "", value: 0, say: "", sold: true } })?.worst, "risk");
+  // Jose, 2026-12-19: the dev's band is what it holds (5% / 12%); a sale has no band until the
+  // indexer gives what the dev bought, so a dev who sold everything is not High on that alone.
+  it("bands the dev on what it holds, not on having sold", () => {
+    assert.equal(coinChecks({ dev: { text: "Holds 0% · sold", value: 0, say: "" } })?.worst, "ok");
+    assert.equal(coinChecks({ dev: { text: "Holds 5.0% · sold", value: 500, say: "" } })?.worst, "watch");
+    assert.equal(coinChecks({ dev: { text: "Holds 34.8% · sold", value: 3_480, say: "" } })?.worst, "risk");
+  });
+
+  // Jose, 2026-12-19: a largest holder above 10% of supply is High.
+  it("calls a largest holder above 10% high, and 10% itself medium", () => {
+    assert.equal(coinChecks({ largest: share10(499) })?.worst, "ok");
+    assert.equal(coinChecks({ largest: share10(1_000) })?.worst, "watch");
+    assert.equal(coinChecks({ largest: share10(1_001) })?.worst, "risk");
+  });
+
+  it("keeps a card for an answered Bundle when no share has a figure", () => {
+    assert.equal(coinChecks({}, "watch")?.worst, "watch");
+    assert.deepEqual(coinChecks({}, "watch")?.rows, []);
+  });
+});
+
+describe("levelReason", () => {
+  const dev = { text: "Holds 34.8% · sold", value: 3_480, say: "" };
+  it("names the check that set the level, with its figure", () => {
+    const checks = coinChecks({ top10: share10(1_500), largest: { ...share10(1_100), text: "11.0%" }, dev });
+    assert.equal(levelReason(checks, "risk"), "largest holder 11.0%");
+    assert.equal(levelReason(coinChecks({ top10: share10(1_500), dev }), "risk"), "dev holds 34.8%");
+    assert.equal(levelReason(coinChecks({ top10: { ...share10(3_000), text: "30.0%" } }), "watch"), "top 10 hold 30.0%");
+  });
+  it("names Bundle only when no share check does, and says nothing over Low", () => {
+    const bundle = { label: "Bundle", value: "Yes · 6.2%", state: "watch" as const };
+    assert.equal(levelReason(coinChecks({ top10: share10(1_500) }, "watch"), "watch", bundle), "bundle 6.2%");
+    assert.equal(levelReason(coinChecks({ top10: share10(1_500) }), "ok"), null);
   });
 });
 
 describe("coinRiskModel", () => {
-  const stats: CoinStats = { top10: share10(4_100), dev: { text: "", value: 0, say: "", sold: true }, snipers: { text: "", value: 0, say: "", none: true } };
+  const stats: CoinStats = { top10: share10(4_100), dev: { text: "Holds 34.8% · sold", value: 3_480, say: "" }, snipers: { text: "", value: 0, say: "", none: true } };
 
   it("leads with Top 10, lists the other judged checks and leaves off what the page lacks", () => {
     const model = coinRiskModel({ share, ...judgedChecks(stats, "watch"), bundle: { label: "Bundle", value: "Yes · 12%", state: "watch" }, holders: 1284, liquidity: null, burned: "12.4M NOVA" });
     assert.equal(model?.state, "risk");
     assert.deepEqual(model?.top10, { bps: 4_100, text: "41%", state: "risk" });
-    assert.deepEqual(model?.checks, [{ label: "Dev", value: "Sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
+    assert.deepEqual(model?.checks, [{ label: "Dev", value: "Holds 34.8% · sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
     assert.deepEqual(model?.facts.map(fact => fact.label), ["Holders", "Market cap", "Burned"]);
     assert.equal(model?.facts[0]?.value, "1,284");
   });
@@ -110,6 +141,7 @@ describe("Top 10 that leaves out service wallets", () => {
     assert.equal(checkLabel("largest", top10), "Largest excl. service wallets");
     assert.equal(checkLabel("largest", share10(900)), "Largest holder");
     assert.match(checkNote("largest", top10) ?? "", /^Largest holder’s share, leaving out .*gas station/);
-    assert.equal(checkNote("top10", share10(2_550)), undefined);
+    assert.equal(checkNote("top10", share10(2_550)), SUPPLY_NOTE);
+    assert.match(checkNote("top10", top10) ?? "", /gas station and payout wallets\. Shares are of the whole supply/);
   });
 });

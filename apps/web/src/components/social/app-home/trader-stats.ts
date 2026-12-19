@@ -245,12 +245,8 @@ function share(bps: number | null | undefined, say: (text: string) => string): C
 
 function devStat(health: TraderHealth): CoinStat | undefined {
   // A sold dev is the riskiest dev: it sorts past any share the dev could still hold.
-  if (health.devSold === true) {
-    // What the dev still holds stays with "sold": a dev who sold some and kept 34% is not a dev who left.
-    const held = health.devBps != null && health.devBps > 0 ? shareText(health.devBps) : null;
-    return { text: "Dev sold", value: 10_001, sold: true, say: held ? `The dev has sold and still holds ${held}` : "The dev has sold", ...(held && { held }) };
-  }
-  if (health.noDev) return { ...none("No dev wallet: this coin was not launched on a Blast curve"), note: "No dev wallet" };
+  if (health.devSold === true) return { text: "Dev sold", value: 10_001, sold: true, say: "The dev has sold" };
+  if (health.noDev) return none("No dev wallet: this coin was not launched on a Blast curve");
   // A floored zero is a measured share, not a gap: the coin page shows it as 0% and so does Home's card.
   if (health.devBps === 0) return { text: "0%", value: 0, zero: true, say: "The dev holds less than 0.01%" };
   return share(health.devBps, (text) => `The dev holds ${text}`);

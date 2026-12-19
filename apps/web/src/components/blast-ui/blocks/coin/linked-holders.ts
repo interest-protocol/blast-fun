@@ -45,7 +45,7 @@ export function linkedState(links: CoinLinks): LinkedState {
  * to band, so nobody waits on it.
  */
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
-  // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
+  // No holder history or no holders: nothing to band, so no row and the verdict ignores it.
   if (read.links) return bundleAnswered(read.links) ? linkedState(read.links) : "none";
   // A coin the read does not cover never gets this check: the level stands on the rest. A failed
   // read might still answer, so the level waits for it unless another check is already High.
