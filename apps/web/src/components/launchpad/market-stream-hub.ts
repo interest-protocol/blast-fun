@@ -920,10 +920,8 @@ export class MarketStreamHub {
     if (!held.homeRank) connection.rankSnapshot = undefined;
     // A lane the socket stops holding is sent whole again when it is next added.
     for (const lane of connection.laneStates.keys()) if (!held.homeLanes?.includes(lane)) connection.laneStates.delete(lane);
-    for (const coin of connection.priceValues.answers.keys()) if (!connection.heldPriceCoins.has(coin)) {
-      connection.priceValues.answers.delete(coin);
-      connection.readyPrices.delete(coin);
-    }
+    for (const coin of connection.readyPrices) if (!connection.heldPriceCoins.has(coin)) connection.readyPrices.delete(coin);
+    this.sendPrices(connection, connection.priceValues.release(connection.heldPriceCoins));
     if (!held.discovery) connection.discoveryPages.clear();
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
@@ -1252,7 +1250,7 @@ export class MarketStreamHub {
     this.cancelStable?.();
     this.cancelStable = null;
     if (!connection) return;
-    this.sendPrices(connection, connection.priceValues.disconnect());
+    this.sendPrices(connection, connection.priceValues.release());
     connection.source?.close(deadline);
     connection.source = null;
     connection.hello = false;

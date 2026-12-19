@@ -7,7 +7,7 @@ type Stamp = Pick<DisplayPriceFrame, "checkpoint" | "checkpoint_ms">;
 
 /** Cache one answer per held coin, including confirmed absences so a late listener cannot revive a snapshot. */
 export class StreamPrices {
-  readonly answers = new Map<string, DisplayPriceFrame>();
+  private readonly answers = new Map<string, DisplayPriceFrame>();
   private stamp: Stamp = { checkpoint: -1 };
   private frozen = false;
 
@@ -71,8 +71,14 @@ export class StreamPrices {
     for (const coin of removed) this.answers.set(coin, { ...this.stamp, prices: [], removed: [coin] });
   }
 
-  disconnect(): DisplayPriceFrame | undefined {
-    if (this.stamp.checkpoint_ms === undefined || !this.answers.size) return;
-    return { ...this.stamp, prices: [], removed: [...this.answers.keys()] };
+  /** A dropped topic no longer gets heartbeat expiry, even if a screen still wants it. */
+  release(held?: ReadonlySet<string>): DisplayPriceFrame | undefined {
+    const removed: string[] = [];
+    for (const [coin, answer] of this.answers) {
+      if (held?.has(coin)) continue;
+      this.answers.delete(coin);
+      if (this.stamp.checkpoint_ms !== undefined && answer.prices.length) removed.push(coin);
+    }
+    if (removed.length) return { ...this.stamp, prices: [], removed };
   }
 }

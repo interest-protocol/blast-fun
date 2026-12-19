@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -133,4 +134,35 @@ test("a removal clears the read and a later checkpoint can return an identical o
   const pyth = { ...peg, as_of_ms: 99, usd_price: "0.999" };
   const restored = observeFrame(again, [coin_type], { checkpoint: 14, prices: [pyth] });
   assert.equal(coinAtPrice(coin, newerHomePrice(restored, coin, 10)).price_usd, "0.999");
+});
+
+test("disabling a list and re-enabling it cannot revive a detached mark", async t => {
+  const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+  const { useHomePrices, newerHomePrice } = await import("./use-home-prices");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { stop() {} };
+  });
+  const coin_type = "0x" + "1".repeat(64) + "::coin::HELD";
+  const coin = { ...standalone("HELD", "cetus"), coin_type };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+  });
+  function List({ enabled }: Readonly<{ enabled: boolean }>) {
+    const prices = useHomePrices([coin], enabled);
+    return <output>{newerHomePrice(prices, coin, 0)?.usd_price ?? "none"}</output>;
+  }
+  await act(() => root.render(<List enabled />));
+  await act(() => listeners[0]!.prices?.({ checkpoint: 10, prices: [{ coin_type, as_of_ms: 10, usd_price: "3", fresh_until_ms: 15 }] }));
+  assert.equal(container.textContent, "3");
+  await act(() => root.render(<List enabled={false} />));
+  await act(() => root.render(<List enabled />));
+  assert.equal(container.textContent, "none");
 });

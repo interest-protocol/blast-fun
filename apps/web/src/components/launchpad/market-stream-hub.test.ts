@@ -2221,6 +2221,32 @@ test("a wide grid joins all 50 rows over one socket after the relay advertises s
   tab.stop();
 });
 
+test("evicting a held price clears it for the older listener until the topic is reacquired", async () => {
+  const s = setup();
+  const receipts: string[] = [];
+  const coin = "0x" + "b".repeat(64) + "::coin::HELD";
+  s.hub.subscribe({ pools: [], priceCoins: [coin], expected: null, listener: {
+    state() {}, prices: ({ prices }) => receipts.push(prices[0]?.usd_price ?? "gone"),
+  } });
+  const socket = s.source();
+  socket.hello();
+  const price = { coin_type: coin, as_of_ms: NOW, usd_price: "2", fresh_until_ms: NOW + 100 };
+  socket.emit("prices", { checkpoint: 10, checkpoint_ms: NOW, prices: [price] });
+  const priceCoins = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, i) => "0x" + "c".repeat(64) + "::coin::C" + i);
+  const page = s.hub.subscribe({ pools: [], priceCoins, expected: null, listener: {
+    state() {}, prices: () => receipts.push("unrelated"),
+  } });
+  await settle();
+  socket.answer();
+  assert.deepEqual(receipts, ["2", "gone"]);
+  page.stop();
+  await settle();
+  socket.answer();
+  assert.deepEqual(receipts, ["2", "gone"]);
+  socket.emit("prices", { checkpoint: 11, checkpoint_ms: NOW + 10, prices: [price] });
+  assert.deepEqual(receipts, ["2", "gone", "2"]);
+});
+
 test("a background ticker takes only spare slots after visible prices", async () => {
   const s = setup();
   const prices = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, i) => `0x${"a".repeat(64)}::coin::C${i}`);

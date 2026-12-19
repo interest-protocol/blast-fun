@@ -45,7 +45,10 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
   const picked = enabled ? homePriceCoins(coins, streamed, max) : [];
   const subscriptionKey = picked.join("|");
   // Remembered for the next render's pick (React's "adjust state while rendering"): set only on a change.
-  if (subscriptionKey !== streamed.join("|")) setStreamed(picked);
+  if (subscriptionKey !== streamed.join("|")) {
+    setStreamed(picked);
+    setLatest(previous => observeFrame(previous, picked, { checkpoint: 0, prices: [] }));
+  }
 
   useEffect(() => {
     if (!subscriptionKey) return;
