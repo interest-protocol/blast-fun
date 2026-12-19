@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mac only. Makes every statement and the schema in ship/ from a blast-fun checkout, over a tiny database capped at 1 CPU and 1 GB.
+# Mac only. Makes every statement and the schema in ship/ from a blast-fun checkout, over a small database capped at 4 CPUs and 4 GB (at 1 CPU, Home's capped build reads wait past their 5 s limit and the capture fails).
 # Copy this folder to /tmp/top-coins-memory and unpack the private data kit over it first; the pull request says how.
 # Usage: prepare.sh [checkout]. NODE_MODULES_FROM: a checkout with the same lockfile installed, when [checkout] has no node_modules. To refresh: move the checkout to the commit wanted, then run this again. Changes nothing in the checkout.
 set -euo pipefail
@@ -22,7 +22,7 @@ git -C "$checkout" archive "$commit" packages scripts package.json apps/backend-
 for p in core server; do if [ -d "$installed/packages/$p/node_modules" ]; then ln -s "$installed/packages/$p/node_modules" $src/packages/$p/node_modules; fi; done
 cp $here/capture.ts $here/migrate-build.ts $here/tracked-sql.ts $src/packages/server/
 trap 'docker rm --force --volumes $name >/dev/null 2>&1; echo "removed $name"' EXIT
-docker run --detach --name $name --cpus 1 --memory 1g --memory-swap 1g --shm-size 256m --env POSTGRES_PASSWORD=disposable-test --publish 127.0.0.1::5432 --volume $ship:/ship:ro postgres:18-alpine >/dev/null
+docker run --detach --name $name --cpus 4 --memory 4g --memory-swap 4g --shm-size 256m --env POSTGRES_PASSWORD=disposable-test --publish 127.0.0.1::5432 --volume $ship:/ship:ro postgres:18-alpine >/dev/null
 until docker exec $name sh -c 'grep -q "^postgres" /proc/1/cmdline && pg_isready -q -h 127.0.0.1 -U postgres' 2>/dev/null; do sleep 0.3; done
 base=postgresql://postgres:disposable-test@127.0.0.1:$(docker port $name 5432/tcp | sed 's/.*://')
 run() { (cd $src/packages/server && node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types "$@"); }
@@ -36,7 +36,7 @@ for size in today tenfold; do
   docker exec $name sh /ship/load.sh capture-$size | tail -1
   # Production has no such view yet, and Home asks only when it has.
   docker exec $name psql -qX -U postgres -d capture-$size -c 'DROP VIEW chain_read_v1.wallet_services'
-  for reads in 4 8; do
+  for reads in 3 4 8 12; do
     BLAST_TRADING_ENABLED=true BLAST_SOCIAL_ENABLED=true SIZE=$size READS=$reads OUT=$ship BASE=$base run capture.ts 2>&1 | grep -v '^{' > $build/capture-$size-$reads.txt || { tail -5 $build/capture-$size-$reads.txt; exit 1; }
     grep 'statements' $build/capture-$size-$reads.txt | grep -q 'failed 0' || { echo "a Home statement failed"; grep statements $build/capture-$size-$reads.txt; exit 1; }
     grep -E '^[a-z]+ [0-9]+ (24h|statements)' $build/capture-$size-$reads.txt

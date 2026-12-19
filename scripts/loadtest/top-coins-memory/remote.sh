@@ -15,6 +15,7 @@ other() {
   echo "$busy"
 }
 other_idle() { local clear=0; while [ $clear -lt 2 ]; do if [ "$(other)" -eq 0 ]; then clear=$((clear + 1)); else clear=0; late "$WAIT_FOR still runs"; fi; [ $clear -lt 2 ] && sleep 15; done; return 0; }
+rm -f out/created # a marker left by an earlier run must never let the clean-up below remove another run's containers
 say "up since $(uptime -s), disk $(df -h / | awk 'NR == 2 {print $4}') free"
 docker ps --all --format '{{.Names}} {{.State}}' | sort > before-containers.txt; docker volume ls --quiet | sort > before-volumes.txt
 other_idle; say "asking for the lock"
@@ -26,7 +27,7 @@ say "quiet, starting with a limit of $LIMIT_MIN minutes"
 timeout --kill-after=90 $((LIMIT_MIN * 60)) nice -n 10 bash ship/run.sh "${@:-today}" 9>&-; code=$?
 # Only what run.sh made: it writes out/created once it has checked that nobody else uses these names.
 if [ -f out/created ]; then
-  for _ in 1 2 3; do docker rm --force top-coins-memory-client top-coins-memory-pg >/dev/null 2>&1; docker volume rm top-coins-memory-data top-coins-memory-sock >/dev/null 2>&1; sleep 1; done
+  for _ in 1 2 3; do docker rm --force --volumes top-coins-memory-client top-coins-memory-pg >/dev/null 2>&1; docker volume rm top-coins-memory-data top-coins-memory-sock >/dev/null 2>&1; sleep 1; done
 fi
 docker ps --all --format '{{.Names}} {{.State}}' | sort | diff before-containers.txt - && docker volume ls --quiet | sort | diff before-volumes.txt - && say "containers and volumes are as before"
 say "ended with code $code, disk $(df -h / | awk 'NR == 2 {print $4}') free"

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Runs on the host from its own run directory. Creates two containers and two volumes under its own names, and removes exactly those.
-# Arguments: the sizes to run. Environment: PG_FLAGS (extra server flags), CPUS, LOAD_CPUS, MEMORY, NEED_MEM_MB, NEED_DISK_GB, KEEP_DISK_GB.
+# Arguments: the sizes to run. Environment: READS (Home build reads, 3: production since 2026-12-19), WIDE (the wide phases: 12, as four API processes at 3 each), PG_FLAGS (extra server flags), CPUS, LOAD_CPUS, MEMORY, NEED_MEM_MB, NEED_DISK_GB, KEEP_DISK_GB.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd); ship=$here/ship; out=$here/out; mkdir -p "$out"
 image=postgres:18-alpine
 pg=top-coins-memory-pg client=top-coins-memory-client data=top-coins-memory-data sock=top-coins-memory-sock
-CPUS=${CPUS:-2} LOAD_CPUS=${LOAD_CPUS:-4} MEMORY=${MEMORY:-8g} NEED_MEM_MB=${NEED_MEM_MB:-10240} NEED_DISK_GB=${NEED_DISK_GB:-40} KEEP_DISK_GB=${KEEP_DISK_GB:-30}
+READS=${READS:-3} WIDE=${WIDE:-12} CPUS=${CPUS:-2} LOAD_CPUS=${LOAD_CPUS:-4} MEMORY=${MEMORY:-8g} NEED_MEM_MB=${NEED_MEM_MB:-10240} NEED_DISK_GB=${NEED_DISK_GB:-40} KEEP_DISK_GB=${KEEP_DISK_GB:-30}
 at() { echo "[$(date +%T) load $(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo -)] $*"; }
 stop() { at "STOPPED: $*"; exit 3; }
 free_gb() { df -Pk "${DISK_PATH:-/}" | awk 'NR == 2 {print int($4 / 1048576)}'; }
@@ -24,7 +24,7 @@ clean() {
   kill $(jobs -p) 2>/dev/null
   # The watcher may be removing the same containers at this moment, so try again and then look.
   for _ in $(seq 1 30); do
-    docker rm --force $client $pg >/dev/null 2>&1; docker volume rm $data $sock >/dev/null 2>&1
+    docker rm --force --volumes $client $pg >/dev/null 2>&1; docker volume rm $data $sock >/dev/null 2>&1
     left=$(docker ps --all --quiet --filter name=^$pg\$ --filter name=^$client\$; docker volume ls --quiet --filter name=^$data\$ --filter name=^$sock\$)
     [ -z "$left" ] && break; sleep 1
   done
@@ -44,7 +44,7 @@ docker run --detach --name $client --memory 512m --memory-swap 512m --cpus 1 --c
 # Stops this run, never anything else, when the host gets short of disk or memory. Removing the containers makes waiting clients return.
 ( while sleep 5 && kill -0 $$ 2>/dev/null; do
     if [ "$(free_gb)" -lt "$KEEP_DISK_GB" ] || [ "$(free_mem)" -lt $((NEED_MEM_MB / 5)) ]; then
-      at "host short: disk $(free_gb) GB, memory $(free_mem) MB"; kill -TERM $$; docker rm --force $client $pg >/dev/null 2>&1; exit
+      at "host short: disk $(free_gb) GB, memory $(free_mem) MB"; kill -TERM $$; docker rm --force --volumes $client $pg >/dev/null 2>&1; exit
     fi
   done ) &
 
@@ -81,7 +81,7 @@ nojit() { one count off 0 $(six count-plain) && one count off 0 $(six count-serv
 six() { echo "$1 $1 $1 $1 $1 $1"; }
 explains() {
   in_client explain "$size" explain on explain-count-plain explain-count-plain explain-count-services explain-count-services explain-price explain-price &&
-    in_client explain "$size" explain off explain-count-plain explain-count-services explain-price && in_client explain "$size" home on "$home-4/explain"
+    in_client explain "$size" explain off explain-count-plain explain-count-services explain-price && in_client explain "$size" home on "$home-$READS/explain"
 }
 # The app's caches cold: every process misses its counts and its prices at once. First on cold Postgres buffers, then on warm ones, then with service wallets.
 cold_alone() { together on $(($(now) + 3)) "@0 count-plain @20 count-plain @40 count-services" "@0 price @20 price @40 price"; }
@@ -94,7 +94,8 @@ beside_home() {
 }
 
 for size in "$@"; do
-  home=home-$size; [ -d "$ship/$home-4" ] || home=home-today
+  home=home-$size; [ -d "$ship/$home-$READS" ] || home=home-today
+  for r in $READS $WIDE; do [ -d "$ship/$home-$r" ] || stop "no Home capture $home-$r: run prepare.sh with those reads"; done
   [ "$(free_gb)" -ge "$NEED_DISK_GB" ] || { at "SKIPPED $size: $(free_gb) GB of disk free"; continue; }
   docker update --cpus "$LOAD_CPUS" $pg >/dev/null; ready || exit 1
   at "loading $size"; docker exec --env PGOPTIONS='-c log_min_duration_statement=-1 -c log_temp_files=-1' $pg sh /ship/load.sh "$size" || stop "loading $size failed"
@@ -108,12 +109,12 @@ for size in "$@"; do
   phase explain explains
   phase count-x4 together on 0 "count-plain count-plain count-services count-services"
   phase cold-alone cold_alone
-  phase home home_alone "$home-4" 8
-  phase home-wide home_alone "$home-8" 6
-  phase count-home beside_home on "$home-4" counts
-  phase cold-home beside_home on "$home-4" prices
-  phase cold-home-nojit beside_home off "$home-4" prices
-  phase cold-home-wide beside_home on "$home-8" prices
+  phase home home_alone "$home-$READS" 8
+  phase home-wide home_alone "$home-$WIDE" 6
+  phase count-home beside_home on "$home-$READS" counts
+  phase cold-home beside_home on "$home-$READS" prices
+  phase cold-home-nojit beside_home off "$home-$READS" prices
+  phase cold-home-wide beside_home on "$home-$WIDE" prices
   docker restart --time 60 $pg >/dev/null; ready || exit 1
   docker exec $pg psql -qX -U postgres -c "DROP DATABASE \"$size\""
   at "done with $size"

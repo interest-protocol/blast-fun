@@ -50,6 +50,7 @@ for settings in sorted(glob.glob(f"{out}/*-settings.txt")):
         ticks = samples(base + ".samples")
         cgroup = open(base + ".cgroup").read()
         peak = re.match(r"(\d+)", cgroup); oom = re.search(r"oom_kill (\d+)", cgroup)
+        if "running=false" in cgroup or "oom_killed=true" in cgroup: notes.append(f"{phase}: POSTGRES DIED OR WAS OOM-KILLED: {cgroup.strip().splitlines()[-1]}")
         if not ticks: print(f"{phase:16} no samples"); continue
         best = collections.Counter(); total = 0
         for t in ticks:
