@@ -102,11 +102,14 @@ test("overlapping Happening requests share one source and clock, retain no settl
   assert.deepEqual(source.calls.find((call) => call.kind === "pins")?.values, [8, NOW]);
   const direct = fixture();
   assert.deepEqual(one, await readHappening(direct.db, { config, nowMs: NOW, hiddenKinds: [] }));
-  assert.deepEqual(source.calls, direct.calls, "sharing changes no SQL inputs or query count for a producer");
+  const byKind = (calls: typeof direct.calls) => calls.toSorted((a, b) => a.kind.localeCompare(b.kind));
+  assert.deepEqual(byKind(source.calls), byKind(direct.calls), "sharing changes no SQL inputs or query count for a producer");
   await read({ config, hiddenKinds: [] });
   assert.equal(sources, 2);
   assert.equal(clocks, 2);
-  assert.equal(source.calls.length, 21, "the next answer reads all but the held Top coins counts again");
+  assert.equal(source.calls.length, 20, "the next answer reads all but the held Top coins counts and prices again");
+  assert.equal(source.count("topCoins"), 1);
+  assert.equal(source.count("topCoinCounts"), 1);
 });
 
 test("Happening keys canonicalize visibility, separate selection settings and route sources, and ignore unused config", async () => {
@@ -161,6 +164,24 @@ test("Happening shares only pending failures, recovers missing watermarks, and k
   source.failures.set("topCoins", new Error("optional market read"));
   assert.equal((await read({ config, hiddenKinds: [] })).top_coins, null);
   assert.equal(source.count("bounds"), 2);
+  source.failures.clear();
+  assert.equal((await read({ config, hiddenKinds: [] })).top_coins?.trending.length, 1, "a failed read of the prices is not kept");
+});
+
+test("Happening keeps one read of the Top coins prices for ten seconds across its variants, and gives each caller its own copy", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const source = fixture();
+  const read = createHappeningReader(() => source.db, () => NOW);
+  const first = await read({ config, hiddenKinds: [] });
+  const expected = structuredClone(first.top_coins);
+  Reflect.set(first.top_coins!.trending[0]!, "symbol", "changed");
+  t.mock.timers.tick(9_999);
+  assert.equal((await read({ config, hiddenKinds })).top_coins, null, "a caller who may not see trades gets no kept answer");
+  assert.deepEqual((await read({ config, hiddenKinds: [], recentPresales: "1" })).top_coins, expected);
+  assert.equal(source.count("topCoins"), 1);
+  t.mock.timers.tick(1);
+  assert.deepEqual((await read({ config, hiddenKinds: [] })).top_coins, expected);
+  assert.equal(source.count("topCoins"), 2);
 });
 
 test("a late Top coins count never holds the response, and every variant of it shares the one count read", async () => {

@@ -48,6 +48,7 @@ const SCENARIOS: readonly Scenario[] = [
   { says: "wallets linked to nothing count as a private account's do", holds: both([LONE, LONE_2], 60), trades: buys([LONE, LONE_2], 60), buyers: 2, holders: 2 },
   { says: "a name covers the wallet's fills from before it", holds: both(RECENT, 30), trades: buys(RECENT, 30, CLOCK - 5 * HOUR), buyers: 1, holders: 1 },
   { says: "a wallet two accounts claim counts on its own", holds: { [PUBLIC[0]]: 60, [DISPUTED]: 60 }, trades: buys([PUBLIC[0], DISPUTED], 60), buyers: 2, holders: 2 },
+  { says: "a coin nobody holds or trades has no buyers and no holders", buyers: 0, holders: 0 },
   { says: "$50 is enough", holds: { [LONE]: 50 }, trades: buys([LONE], 50), buyers: 1, holders: 1 },
   { says: "an atom under $50 held is no holder, so no buyer", holds: { [LONE]: 49.999999998 }, trades: buys([LONE], 60), buyers: 0, holders: 0 },
   { says: "under $50 bought is no buyer", holds: { [LONE]: 50 }, trades: buys([LONE], 49.99), buyers: 0, holders: 1 },
