@@ -1,5 +1,5 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import type { CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import type { CoinRiskFact, CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 
@@ -7,10 +7,10 @@ import { LINKED_BANDS } from "#web/components/blast-ui/blocks/coin/linked-holder
 const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", readonly [number, number]>> = {
   top10: [2_500, 4_000],
   // One holder is the smallest possible group, so it takes the possibly-linked row's bands:
-  // clean under 5%, watch under 15%, risky at or above.
+  // low under 5%, medium under 15%, high at or above.
   largest: [Number(LINKED_BANDS[0]), Number(LINKED_BANDS[1])],
   dev: [500, 1_200],
-  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
+  // The board's own bands for snipers (note n1): low under 3%, medium under 8%, high at or above.
   // Tighter than the creator's because a sniper has already shown what it does with the coin.
   snipers: [300, 800],
 };
@@ -50,14 +50,6 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
   return key === "largest" ? LARGEST_SERVICES_NOTE : TOP10_SERVICES_NOTE;
 }
 
-export const VERDICT: Readonly<Record<RiskState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
-
-/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "nothing";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
   if (stat.none) return undefined;
   if (key === "dev" && stat.sold) return "risk";
@@ -72,75 +64,55 @@ export type CoinChecks = Readonly<{
   rows: readonly CheckRow[];
   /** The worst state among the checks with a figure; absent when none has one. */
   worst?: RiskState;
-  /** "Clean on top 10 and dev": the verdict with the checks it is drawn from. */
-  spoken: string;
 }>;
 
 /**
- * The checks and one word for all of them. The verdict is the worst state among the checks that
- * have a figure: with nothing measured there is no word at all, because "Clean" over a coin nobody
+ * The checks and one level for all of them. The level is the worst state among the checks that
+ * have a figure: with nothing measured there is no level at all, because "Low" over a coin nobody
  * has looked at is a lie told confidently.
  */
-export function coinChecks(stats: CheckStats, extra: readonly Readonly<{ name: string; state: RiskState }>[] = []): CoinChecks | null {
+export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | null {
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
     return stat ? [{ key, stat, state: bandOf(key, stat) }] : [];
   });
   if (rows.length === 0) return null;
-  // Checks drawn outside the stats (possibly linked wallets) count once they have a band.
-  const judged = [
-    ...rows.flatMap((row) => (row.state === undefined ? [] : [{ name: CHECK_WORD[row.key].toLowerCase(), state: row.state }])),
-    ...extra,
-  ];
-  const states = judged.map((row) => row.state);
-  const worst: RiskState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return { rows, worst, spoken: worst ? `${VERDICT[worst]} on ${listed(judged.map((row) => row.name))}` : "" };
+  // Bundle is read outside the stats and counts once it has a band.
+  const states = [...rows.map((row) => row.state), bundle];
+  const worst = (["risk", "watch", "ok"] as const).find((state) => states.includes(state));
+  return { rows, worst };
 }
 
-/** The possibly-linked row's band, or where its read stands (`linkedCheckState`). */
-export type LinkedVerdictInput = RiskState | "loading" | "failed" | undefined;
+/** Bundle's band, or where its read stands (`linkedCheckState`). */
+export type LinkedVerdictInput = RiskState | "loading" | "failed" | "none" | undefined;
 
 /**
- * The verdict a screen may show, or null. An unread check could still be the risk, so no word over
+ * The level a screen may show, or null. An unread check could still be the risk, so no level over
  * it: while the linked read is in flight there is none, and a failed read shows one only when
- * another check already says Risky. The Checks card and the word beside Buy both ask this, so the
- * two never disagree.
+ * another check is already High. The Checks card, the chip beside Buy and the share card all ask
+ * this, so they never disagree.
  */
-export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): Readonly<{ state: RiskState; word: string; spoken: string }> | null {
+export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const worst = checks?.worst;
-  if (!checks || !worst || linked === "loading" || (linked === "failed" && worst !== "risk")) return null;
-  return { state: worst, word: VERDICT[worst], spoken: `${checks.spoken}${linked === "failed" ? "; possibly linked wallets unavailable" : ""}` };
+  if (!worst || linked === "loading" || (linked === "failed" && worst !== "risk")) return null;
+  return worst;
 }
-
-/** Each check's name at the width of the dock's chip, under the verdict word. */
-const CAUSE_WORD: Readonly<Record<CheckKey, string>> = { top10: "Top 10", largest: "Largest", dev: "Dev", snipers: "Snipers", liq: "Liq" };
-
-export type DockVerdict = Readonly<{ state: RiskState; word: string; spoken: string; cause: string | null }>;
 
 /**
- * The verdict beside Buy. While the linked-wallets read has not answered, the bar says only Risky,
- * the one word an unread check cannot overturn, and otherwise waits, rather than show Clean and turn
- * Risky a moment later.
+ * The level beside Buy. While the linked-wallets read has not answered, the bar says only High,
+ * the one level an unread check cannot overturn, and otherwise waits, rather than show Low and turn
+ * High a moment later.
  */
-export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): DockVerdict | null {
+export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const waiting = linked === undefined || linked === "loading";
-  const verdict = shownVerdict(checks, waiting ? undefined : linked);
-  if (!checks || !verdict || (waiting && verdict.state !== "risk")) return null;
-  if (verdict.state === "ok") return { ...verdict, cause: null };
-  // What made it Mixed or Risky: the checks at that state, the first named and the rest counted.
-  const causes = [
-    ...checks.rows.filter((row) => row.state === verdict.state).map((row) => CAUSE_WORD[row.key]),
-    ...(linked === verdict.state ? ["Linked"] : []),
-  ];
-  const [first, ...rest] = causes;
-  return { ...verdict, cause: first === undefined ? null : rest.length ? `${first} +${rest.length}` : first };
+  const level = shownVerdict(checks, waiting ? undefined : linked);
+  return waiting && level !== "risk" ? null : level;
 }
 
-/** The checks with the possibly-linked row counted once it has a band, and the verdict a screen may show. */
+/** The checks with Bundle counted once it has a band, and the level a screen may show. */
 export function judgedChecks(stats: CheckStats, linked: LinkedVerdictInput) {
-  const banded = linked === "ok" || linked === "watch" || linked === "risk" ? [{ name: "possibly linked wallets", state: linked }] : [];
-  const checks = coinChecks(stats, banded);
-  return { checks, verdict: shownVerdict(checks, linked) };
+  const checks = coinChecks(stats, linked === "ok" || linked === "watch" || linked === "risk" ? linked : undefined);
+  return { checks, level: shownVerdict(checks, linked) };
 }
 
 /** A check's value as the card writes it: "Sold" for a dev who sold, nothing for an unmeasured one. */
@@ -149,25 +121,32 @@ function checkValue(stat: CoinStat): string | null {
   return stat.none ? null : stat.text;
 }
 
+/** The checks that have a band, as short facts in the card's order; Liq has none, so it is not one. */
+export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
+  return (checks?.rows ?? []).flatMap(({ key, stat, state }) => {
+    const value = checkValue(stat);
+    const note = checkNote(key, stat);
+    return state && value ? [{ label: CHECK_WORD[key], value, state, ...(note && { note }) }] : [];
+  });
+}
+
 /**
- * The risk card's facts, from the figures the page already shows: the checks and their verdict, then
- * holders, market cap, liquidity and burned supply. A figure the page does not have is left off.
+ * The risk card's facts, from the figures the page already shows: the level and its checks, then
+ * holders, market cap, liquidity and burned supply. A figure the page does not have is left off, and
+ * there is no card until the page itself has a level to show.
  */
 export function coinRiskModel(input: Readonly<{
   share: CoinShareModel;
   checks: CoinChecks | null;
+  level: RiskState | null;
+  bundle: CoinRiskFact | null;
   holders: number | null;
   liquidity: string | null;
   burned: string | null;
 }>): CoinRiskModel | null {
-  const { share, checks } = input;
-  if (!checks?.worst) return null;
+  const { share, checks, level } = input;
+  if (!checks || !level) return null;
   const top10 = checks.rows.find((row) => row.key === "top10");
-  const others = checks.rows.filter((row) => row.key !== "top10" && row.key !== "liq" && row.state !== undefined)
-    .flatMap((row) => {
-      const value = checkValue(row.stat);
-      return value ? [{ label: CHECK_WORD[row.key], value, state: row.state }] : [];
-    });
   const facts = [
     input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
     share.cap ? { label: "Market cap", value: share.cap } : null,
@@ -182,9 +161,9 @@ export function coinRiskModel(input: Readonly<{
     quote: share.quote,
     url: share.url,
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
-    verdict: { word: VERDICT[checks.worst], state: checks.worst, spoken: checks.spoken },
+    state: level,
     top10: top10 && !top10.stat.none ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
-    checks: others,
+    checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10), ...(input.bundle ? [input.bundle] : [])],
     facts,
   };
 }
@@ -195,10 +174,10 @@ export function coinRiskModel(input: Readonly<{
  * settled with nothing to say, so Buy and Sell move at most once, and on most coins never.
  */
 export function dockVerdictState(
-  verdict: DockVerdict | null,
+  level: RiskState | null,
   figures: "loading" | "missing" | "ready",
   linked: LinkedVerdictInput,
-): DockVerdict | "pending" | null {
-  if (verdict) return verdict;
+): RiskState | "pending" | null {
+  if (level) return level;
   return figures === "loading" || linked === undefined || linked === "loading" ? "pending" : null;
 }

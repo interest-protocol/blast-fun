@@ -3,6 +3,7 @@ import {
   portfolioCoinPageRowSchema,
   portfolioCoinPageSchema,
   socialPortfolioSchema,
+  PORTFOLIO_BASIS_EXACT_PARAM,
   PORTFOLIO_BASIS_REASON_PARAM,
   PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_COINS_PATH,
@@ -45,6 +46,7 @@ export async function fetchPortfolio(
   }
   if (input.wallet) params.set("wallet", input.wallet);
   params.set(PORTFOLIO_BASIS_REASON_PARAM, "1");
+  params.set(PORTFOLIO_BASIS_EXACT_PARAM, "1");
   const result = await callSocialApi(input, `${SOCIAL_PORTFOLIO_PATH}?${params}`, { method: "GET" }, socialPortfolioSchema);
   return result.status === "ok" ? { status: "ready", portfolio: result.body } : result;
 }
@@ -61,5 +63,5 @@ export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: Acce
 
 /** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, on the profile's cost basis. */
 export function fetchPortfolioPosition(input: Readonly<{ getAccessToken: AccessTokenSource; coinType: string; signal?: AbortSignal }>) {
-  return callSocialApi(input, socialPortfolioPositionPath(input.coinType), { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
+  return callSocialApi(input, `${socialPortfolioPositionPath(input.coinType)}&${PORTFOLIO_BASIS_EXACT_PARAM}=1`, { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
 }

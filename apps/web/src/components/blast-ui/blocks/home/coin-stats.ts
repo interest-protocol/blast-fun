@@ -5,6 +5,7 @@
  * that floors to zero (`zero`). A card's fixed stat cells are the exception: they draw a measured
  * zero as "0%", because an empty cell in a labelled grid reads as broken rather than as nothing.
  */
+import { FROM_SNIPER } from "../coin/wallet-tags.ts";
 
 /** The stats, in display order. */
 export const STAT_KEYS = ["tx", "net", "top10", "dev", "snipers", "insiders", "bundled", "liq", "fees", "pros"] as const;
@@ -18,7 +19,7 @@ export const STAT_WORD: Readonly<Record<StatKey, string>> = {
   dev: "Dev",
   snipers: "Snipers",
   insiders: "Insiders",
-  bundled: "Bundled",
+  bundled: FROM_SNIPER.name,
   liq: "Liq",
   fees: "Fees",
   pros: "Pros",
@@ -101,7 +102,7 @@ export type CoinCreator = Readonly<{
  * share, which is not a quantity this can mean. Zero used to return null with them, so a coin with
  * no snipers drew no Snipers row at all -- and a blank reads as "we do not know", which is a
  * different and worse claim than "none". Zero snipers is good news a trader wants to see, and the
- * board bands it clean. This is the same figure on Home's Insiders and Bundled rows, which answer
+ * board bands it clean. This is the same figure on Home's Insiders and From sniper rows, which answer
  * it the same way for the same reason: one figure should not mean two things in two places.
  *
  * A floored zero is a different question and is not this function's. The holders read floors a

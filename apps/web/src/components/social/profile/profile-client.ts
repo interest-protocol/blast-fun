@@ -15,7 +15,7 @@ import {
   type SocialProfileEditRequest,
   type SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
-import { socialPortfolioSchema, socialPublicPortfolioPath, type SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
+import { PORTFOLIO_BASIS_EXACT_PARAM, socialPortfolioSchema, socialPublicPortfolioPath, type SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { socialProfilePath, socialProfileSchema, type SocialProfile, withProfileDetails } from "@blast/core/web/contracts/profiles.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
@@ -50,7 +50,7 @@ export function fetchProfileCalls(callsign: string, signal?: AbortSignal): Promi
 
 /** `GET /api/social/profiles/{callsign}/portfolio` (public, only while its owner opened it). */
 export function fetchPublicPortfolio(callsign: string, signal?: AbortSignal): Promise<PublicReadResult<SocialPortfolio>> {
-  return publicRead(socialPublicPortfolioPath(callsign), socialPortfolioSchema, signal);
+  return publicRead(`${socialPublicPortfolioPath(callsign)}?${PORTFOLIO_BASIS_EXACT_PARAM}=1`, socialPortfolioSchema, signal);
 }
 
 /** `GET /api/social/profiles/{callsign}/mutuals` (viewer). */

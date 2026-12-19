@@ -23,6 +23,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/watchlist/ids", ["GET", "HEAD"]],
   ["/api/social/me/following/wallets", ["GET", "HEAD"]],
   ["/api/social/me/bridge-withdrawals/quote", ["GET", "HEAD"]],
+  ["/api/social/me/vesting/history", ["GET", "HEAD"]],
   ["/api/social/me/competitions/rank", ["GET", "HEAD"]],
   ["/api/social/home/trade/:activity_id/trader", ["GET", "HEAD"]],
   ["/api/presale/rewards/rounds/:round_id/manifest", ["GET", "HEAD"]],

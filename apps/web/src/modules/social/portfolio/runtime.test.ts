@@ -108,8 +108,11 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
   assert.match(publicHandler, /auth: "none", bucket: "social_read_portfolio", cache: "public-fresh"/);
   assert.match(publicHandler, /if \(owner\.private \|\| !owner\.portfolio_public\) throw new SocialRouteError\("portfolio_private"\)/);
   assert.doesNotMatch(publicHandler, /context\.caller|context\.account/);
-  // The one query read is the history's range (#534); none can select the account or its wallets.
-  assert.equal(publicHandler.replace("portfolioHistoryRange(new URL(context.request.url).searchParams)", "").includes("searchParams"), false);
+  // The query reads are the history's range (#534) and whether to add the unrounded cost; none can select the account or its wallets.
+  const otherReads = publicHandler
+    .replace("portfolioHistoryRange(new URL(context.request.url).searchParams)", "")
+    .replace('new URL(context.request.url).searchParams.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1"', "");
+  assert.equal(otherReads.includes("searchParams"), false);
 });
 
 test("T-019-AC-2 (AC-111, AC-124): the production route without a token is 401, private and no-store, with no portfolio field", async (t) => {

@@ -48,7 +48,7 @@ export type LinkedHolder = Readonly<{
   shareBps: bigint;
   /** Index into `clusters`; null when linked to no other mapped holder. */
   cluster: number | null;
-  /** The bundle check flagged this wallet at launch. */
+  /** It got the coin from one of its snipers within an hour of launch (blast-infra's `holder_health`). Not about linked groups. */
   bundled: boolean;
   /** The first wallet that sent it SUI, once the engine has crawled its history; null when unknown. */
   funder: HolderFunder | null;

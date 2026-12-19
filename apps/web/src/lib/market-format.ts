@@ -1,14 +1,19 @@
 import {
   amtExact,
   atLeastPow10,
+  divideExact,
   exactAtoms,
   exactDecimal,
   fixedExact,
+  groupDigits,
   groupedExact,
   numShortExact,
   qtyExact,
+  shiftExact,
   subscriptZeros,
+  subtractExact,
   unitsAt,
+  type Exact,
 } from "@blast/core/lib/exact-amount.ts";
 
 /** The site's subscript-zero rule (`0.0000812` → `0.0₄812`), shared with the coin-quoted prices in core. */
@@ -89,4 +94,33 @@ export function readableUsdWhole(raw: string): string {
 export function readableUsdPrice(raw: string): string {
   const price = readablePrice(raw);
   return price === "—" ? price : `$${price}`;
+}
+
+/**
+ * A gain's direction and percent over what was paid: the one rule for the coin page and the profile. Pass the cost
+ * before its rounding to cents, or a small position reads several points off. Tenths are cut, so a gain never rounds
+ * up to a milestone, and a real move under a tenth reads `<0.1%`. Null when nothing was paid.
+ */
+export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string }> | null {
+  const gain = subtractExact(value, cost);
+  const move = gain ?? subtractExact(cost, value);
+  const ratio = move && divideExact(move, cost, 3);
+  if (!move || !ratio) return null;
+  if (move.n === 0n) return { dir: "flat", pct: "0.0%" };
+  const tenths = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), 1));
+  return gain ? { dir: "up", pct: `+${tenths}%` } : { dir: "down", pct: `−${tenths}%` };
+}
+
+/**
+ * `gainOver` for a position, from its cost before rounding to cents.
+ *
+ * Temporary, until production's backend sends that cost (#1111): a read without it is measured from the cents. A move
+ * under half a cent is inside their rounding, so it proves nothing. To remove: keep the first two lines.
+ */
+export function gainOverCost(value: Exact, cost: Readonly<{ basis_usd: string | null; basis_usd_exact?: string }>): ReturnType<typeof gainOver> {
+  const exact = exactDecimal(cost.basis_usd_exact);
+  if (exact) return gainOver(value, exact);
+  const cents = exactDecimal(cost.basis_usd);
+  const move = cents && (subtractExact(value, cents) ?? subtractExact(cents, value));
+  return cents && move && unitsAt(move, 2, "half-up") !== 0n ? gainOver(value, cents) : null;
 }

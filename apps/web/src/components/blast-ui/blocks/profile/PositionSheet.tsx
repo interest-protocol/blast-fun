@@ -27,7 +27,7 @@ function positionFacts(coin: DesktopPortfolioCoin, realized?: Realized | null) {
 function PositionGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   const { gain } = coin;
   if (gain) return <span className={styles.gain} data-tone={gain.dir === "flat" ? undefined : gain.dir}>
-    {SIGN[gain.dir]}{gain.amount} <span className={styles.pct}>{gain.pct}</span>
+    {SIGN[gain.dir]}{gain.amount} {gain.pct && <span className={styles.pct}>{gain.pct}</span>}
   </span>;
   return coin.gainMissing?.note ? <span className={styles.missing}>{coin.gainMissing.note}</span> : null;
 }

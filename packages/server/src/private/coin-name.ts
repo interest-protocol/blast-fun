@@ -9,8 +9,8 @@ import { publicReadCache } from "@blast/server/modules/public-reads/shared-runti
 import { SOCIAL_PUBLIC_CACHE_CONTROL } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
-/** A name changes hands at most once a year, so one read serves every coin page this long. */
-const NAME_SHARE_MS = 30_000;
+/** A name changes hands at most once a year, but the shared cache keeps nothing longer than ten seconds. */
+const NAME_SHARE_MS = 10_000;
 
 type Key = Readonly<{ name: string } | { coinKey: string }>;
 
@@ -37,15 +37,18 @@ function offer(): CoinNameRead["offer"] {
   }
 }
 
-async function sharedCoinName(key: Key): Promise<CoinNameRead> {
+async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
+  const reader = autocommitReader(databaseFor("social"), "launchpad-coin-names", { label: "launchpad.coin_name" });
+  const live = await readLiveCoinName(reader, key, new Date());
+  return { name: live ? { name: live.name, coin_key: live.coinKey, ends_at_ms: live.endsAtMs } : null };
+}
+
+/** The handler's read. Tests replace the shared cache or the database, never the lifetime between them. */
+export async function sharedCoinName(key: Key, share?: ReturnType<typeof publicReadCache>, load = loadCoinName): Promise<CoinNameRead> {
   if (!coinNamesRead()) return { offer: null, name: null };
-  const { name } = await publicReadCache("market")(
+  const { name } = await (share ?? publicReadCache("market"))(
     "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
-    async () => {
-      const reader = autocommitReader(databaseFor("social"), "launchpad-coin-names", { label: "launchpad.coin_name" });
-      const live = await readLiveCoinName(reader, key, new Date());
-      return { name: live ? { name: live.name, coin_key: live.coinKey, ends_at_ms: live.endsAtMs } : null };
-    },
+    () => load(key),
     NAME_SHARE_MS,
   );
   return { offer: offer(), name };
@@ -57,7 +60,7 @@ async function sharedCoinName(key: Key): Promise<CoinNameRead> {
  * A `/coin/<name>` link costs one cached read while rendering; a coin page
  * reads its own name once from the browser, shared at the edge.
  */
-export function coinNameReadHandler(read = sharedCoinName) {
+export function coinNameReadHandler(read: (key: Key) => Promise<CoinNameRead> = (key) => sharedCoinName(key)) {
   return async (request: Request): Promise<Response> => {
     const headers = { "Cache-Control": "private, no-store" };
     const key = coinNameKey(routeSegments(COIN_NAME_READ_PATH, new URL(request.url).pathname)?.key ?? "");

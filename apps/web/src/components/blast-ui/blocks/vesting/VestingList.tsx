@@ -13,14 +13,14 @@ import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { Tag } from "../../kit/Tag.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { ScheduleBadge } from "./ScheduleBadge.tsx";
 import styles from "./VestingList.module.css";
 
 const badges = { Irrevocable: "firm", Cancelable: "risk", Canceled: "canceled", "Paid out": "paid" } as const;
 
 export function RiskBadge({ row }: Readonly<{ row: DirectoryRow }>) {
   const state = lockState(row);
-  const badge = badges[state];
-  return <span className={styles.badge} data-state={badge}><ScheduleIcon name={badge} />{state}</span>;
+  return <ScheduleBadge state={badges[state]}>{state}</ScheduleBadge>;
 }
 
 function Wallet({ address, developer, wallet, creator, name, self }: Readonly<{

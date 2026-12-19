@@ -382,7 +382,7 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-import type { RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 
 export type CheckState = RiskState;
 
@@ -393,7 +393,7 @@ export type CheckState = RiskState;
  * Every figure comes from `coinStatsOf`, the builder Home's own rows use, so a share reads the same
  * here as it does on the board a visitor just came from, down to the "old" marker when the feed is
  * behind and the sentence a screen reader hears. The verdict (`coinChecks`) is the worst state among
- * the checks that have a figure, spoken with their names: "Clean on top 10 and dev".
+ * the checks that have a figure.
  *
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
  * hold reads before anything else.
@@ -408,12 +408,12 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
    */
   linked?: Readonly<{ read: LinksRead; rowRef: Ref<HTMLDivElement>; units: LinkedUnits; open?: boolean; onOpenChange?: (open: boolean) => void }>;
 }>) {
-  const { checks, verdict } = judgedChecks(stats, linked && linkedCheckState(linked.read));
+  const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {verdict ? <span role="group" aria-label={verdict.spoken} className={styles.verdict} data-state={verdict.state}>{verdict.word}</span> : null}
+      {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>

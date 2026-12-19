@@ -2,6 +2,8 @@ import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
 
+import { shareText } from "../home/coin-stats.ts";
+import type { CoinRiskFact } from "./coin-risk-card.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 
 /**
@@ -9,7 +11,7 @@ import { SERVICE_LABELS } from "./service-wallets.ts";
  * leads: one owner holding 18% is the risk, not three unrelated groups summed.
  */
 
-/** Bands on the largest group's share of supply, in basis points: clean under 5%, watch under 15%, risky at or above. */
+/** Bands on the largest group's share of supply, in basis points: low under 5%, medium under 15%, high at or above. */
 export const LINKED_BANDS = [500n, 1_500n] as const;
 export type LinkedState = "ok" | "watch" | "risk";
 
@@ -39,27 +41,41 @@ export function linkedState(links: CoinLinks): LinkedState {
 /**
  * The Checks row's band, or why it has none: the panel's verdict waits while the read is in flight
  * ("loading"). Before the row has come into view there is no read and no band; the verdict sits in
- * the same card, so by the time anyone sees it the read has started.
+ * the same card, so by the time anyone sees it the read has started. "none" is an answer with nothing
+ * to band, so nobody waits on it.
  */
-export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | undefined {
+export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
   // A presale with no holder history has no evidence to band: the row shows, the verdict ignores it.
-  if (read.links) return read.links.balanceHistory === "none" ? undefined : linkedState(read.links);
+  if (read.links) return read.links.balanceHistory === "none" ? "none" : linkedState(read.links);
   // Not covered is not checked either, so the verdict waits for it the same way.
   if (read.failed || read.uncovered) return "failed";
   return read.pending ? "loading" : undefined;
 }
 
-/** The Checks figure: the largest group's share, or "None found" among the mapped holders. */
+/** The Bundle check's answer: "Yes" with the largest group's share once that reaches the first band, else "No". The map lists smaller groups. */
 export function linkedFigure(links: CoinLinks): string {
   if (links.balanceHistory === "none") return NO_VALUE;
   const top = largestCluster(links);
-  return top ? bpsPercent(top.shareBps) : "None found";
+  return top && linkedState(links) !== "ok" ? `Yes · ${shareText(Number(top.shareBps))}` : "No";
 }
 
-/** Under the figure: what it is ("largest of 3 groups"), or the coverage when there is none. */
+/**
+ * The Bundle check as a short fact, in its band's colour. Without an answer there is no fact, never a
+ * "No": the read is on its way, failed, does not cover the coin or has no history to judge.
+ */
+export function bundleFact(read: LinksRead): CoinRiskFact | null {
+  const { links } = read;
+  if (!links || links.balanceHistory === "none") return null;
+  return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
+}
+
+/** Under the figure: what it is ("largest of 3 groups"), the largest group when it is too small for a "Yes", or the coverage when there is none. */
 export function linkedDetail(links: CoinLinks): string {
   if (links.balanceHistory === "none") return "no history";
-  if (links.clusters.length === 0) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  const top = largestCluster(links);
+  if (!top) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  // A group holding under a basis point still exists, so it never reads 0%.
+  if (linkedState(links) === "ok") return `largest group ${shareText(Math.max(1, Number(top.shareBps)))}`;
   return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
 }
 

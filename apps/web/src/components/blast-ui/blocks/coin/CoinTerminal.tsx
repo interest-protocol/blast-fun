@@ -79,7 +79,7 @@ function useTicketHost(listen: boolean) {
 export function CoinTradePlacement({ execution, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
   /**
-   * The Checks verdict, drawn beside Buy in the docked bar. A docked ticket leaves the Checks card
+   * The risk level, drawn beside Buy in the docked bar. A docked ticket leaves the Checks card
    * out of sight, so the one word travels with the action; beside the side panel the card itself
    * sits under the ticket and says it.
    */

@@ -23,6 +23,12 @@ const GENERIC: Readonly<Record<Exclude<WalletTag, "smart-money">, string>> = {
   sniper: "This wallet’s first buy came soon after public trading opened.",
 };
 
+/**
+ * A holder blast-infra flags `bundled`: it got the coin from one of its snipers. Not the Bundle check, which asks
+ * whether holders look linked.
+ */
+export const FROM_SNIPER = { name: "From sniper", detail: "Got this coin from a sniper within an hour of launch" } as const;
+
 export type TagDescription = Readonly<{ name: string; detail: string; facts: readonly string[] }>;
 
 function money(text: string): string {

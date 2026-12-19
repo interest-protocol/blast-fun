@@ -206,7 +206,7 @@ test("Activity Add reuses canonical standalone and presale panels without naviga
     const solo = document.querySelector<HTMLElement>('[data-workspace-event="a:150:2:3:1"]')!;
     assert.doesNotMatch(solo.textContent ?? "", /\$/);
     assert.match(solo.textContent ?? "", /bought/);
-    assert.match(document.body.textContent ?? "", /Activity is delayed/);
+    assert.match(document.body.textContent ?? "", /Live data is \d+ min behind\.\s*Prices, rankings and recent trades may be out of date\./);
     await page.click("Open SOLO in Focus");
     const coinId = page.store.getSnapshot().visible_order[0]!;
     const coin = page.store.getSnapshot().panels[coinId]!;

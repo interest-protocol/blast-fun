@@ -81,7 +81,7 @@ type Fixture = Readonly<{
   admin: Pool;
   replica: Pool;
   /** The public read, with optional headers (a token is never read). */
-  read(callsign: string, headers?: Record<string, string>): Promise<Response>;
+  read(callsign: string, headers?: Record<string, string>, query?: string): Promise<Response>;
   /** The owner's own portfolio. */
   own(token: string, query?: string): Promise<Response>;
 }>;
@@ -163,8 +163,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     await run({
       admin,
       replica,
-      read: (callsign, headers = {}) =>
-        publicRoute.GET(new Request(`${ORIGIN}/api/social/profiles/${callsign}/portfolio`, { headers: { "x-forwarded-for": "203.0.113.5", ...headers } }), testClient("203.0.113.5")),
+      read: (callsign, headers = {}, query = "") =>
+        publicRoute.GET(new Request(`${ORIGIN}/api/social/profiles/${callsign}/portfolio${query}`, { headers: { "x-forwarded-for": "203.0.113.5", ...headers } }), testClient("203.0.113.5")),
       own: (token, query = "") => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { authorization: token } }), testClient()),
     });
   } finally {
@@ -235,6 +235,11 @@ test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, 
     const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
     assert.deepEqual(shared.coins, mine.coins);
     assert.deepEqual(shared.positions, mine.positions);
+
+    // Asked for, the cost before rounding comes too, on both reads; without the parameter the shape above is unchanged.
+    const exact = [{ ...mine.coins![0], basis_usd_exact: "300" }];
+    assert.deepEqual((await portfolio(await own(KAI, "?basis_exact=1"), "private, no-store")).coins, exact);
+    assert.deepEqual((await portfolio(await read("kai", {}, "?basis_exact=1"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL)).coins, exact);
   }));
 
 test("an unavailable mark preserves the acquisition basis without valuing the coin or reporting gains", { skip }, () =>
