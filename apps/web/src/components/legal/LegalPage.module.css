@@ -438,6 +438,7 @@
 
 .document :global(.legal-caps) {
   padding: 1rem;
+  padding-left: calc(1rem + 2px);
   border: 1px solid var(--phosphor-dim);
   background: rgb(138 91 113 / 8%);
   color: var(--phosphor-bright);

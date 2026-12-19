@@ -99,6 +99,13 @@
   background: var(--lp-current);
 }
 
+@media (prefers-contrast: more) {
+  .activity tr[aria-current="true"] > * { box-shadow: inset 0 1px 0 var(--lp-line), inset 0 -1px 0 var(--lp-line); }
+}
+@media (forced-colors: active) {
+  .activity tr[aria-current="true"] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+}
+
 .tradeFilter {
   display: flex;
   align-items: center;

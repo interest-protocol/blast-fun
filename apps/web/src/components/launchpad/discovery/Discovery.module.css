@@ -103,11 +103,19 @@
 }
 
 @media (hover:hover) and (pointer:fine) { .row:not([aria-current="page"], :has(> a[aria-current="page"])):hover {
-  background: var(--lp-raised);
+  background: var(--lp-hover-wash);
 } }
 
 .row[aria-current="page"], .row:has(> a[aria-current="page"]) {
   background: var(--lp-current);
+}
+
+/* More contrast firms the wash with a hairline; forced colours drop it, so outline the row. */
+@media (prefers-contrast: more) {
+  .row[aria-current="page"], .row:has(> a[aria-current="page"]) { box-shadow: inset 0 0 0 1px var(--lp-line); }
+}
+@media (forced-colors: active) {
+  .row[aria-current="page"], .row:has(> a[aria-current="page"]) { outline: .125rem solid Highlight; outline-offset: -.125rem; }
 }
 
 .icon {

@@ -131,7 +131,7 @@
   font-weight: 500;
 }
 
-/* Current view and open Trade: ink, weight and a matte wash, not color alone. */
+/* Current view and open Trade: ink and weight, plus a matte wash. */
 .mobileNavButton[aria-current="true"],
 .mobileNavButton[aria-expanded="true"] {
   background: var(--lp-current);
