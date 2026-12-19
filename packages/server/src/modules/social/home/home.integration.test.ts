@@ -2,6 +2,7 @@ import { testClient } from "../../../../../core/test/fixtures/lib/web-security/c
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test, { type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Pool } from "pg";
 
@@ -30,6 +31,7 @@ import {
   type HomeFollowingResponse,
   type HomeThreadPage,
   type HomeTradersPage,
+  HOME_WINDOWS,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -154,7 +156,7 @@ type Fixture = Readonly<{
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
   appHome(query?: string): Promise<Response>;
-  appHomeInstance(database: () => ReadableDatabase): (query: string) => Promise<Response>;
+  appHomeInstance(database: () => ReadableDatabase, buildReads?: number): (query: string) => Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
   market(query: string): Promise<Response>;
@@ -366,8 +368,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replicaPool,
       discover: discoverWith(all, hidden),
       appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
-      appHomeInstance: (database) => {
-        const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1 });
+      appHomeInstance: (database, buildReads) => {
+        const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1, buildReads });
         return (query) => routes.APP_HOME(get(`/api/app/home${query}`), testClient());
       },
       discoverInstance: (overrides) => discoverWith(
@@ -3317,6 +3319,52 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
     assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
+
+test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    const peakOf = async (buildReads?: number) => {
+      const seen = { active: 0, peak: 0 };
+      const read = appHomeInstance(() => ({
+        async read(...args) {
+          seen.active += 1;
+          seen.peak = Math.max(seen.peak, seen.active);
+          try {
+            return await replica.read(...args);
+          } finally {
+            seen.active -= 1;
+          }
+        },
+      }), buildReads);
+      // As the lanes publisher does.
+      const pages = await Promise.all(HOME_WINDOWS.map((window) => read(`?window=${window}`)));
+      assert.deepEqual(pages.map((page) => page.status), HOME_WINDOWS.map(() => 200));
+      return seen.peak;
+    };
+    assert.equal(await peakOf(2), 2);
+    assert.ok(await peakOf() > 2, "without a limit the windows send more at once");
+  }));
+
+test("a visitor's read gets a connection while builds of every window wait on the database", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ admin, replicaPool, appHomeInstance }) => {
+    const pool = createPool(replicaPool.options.connectionString!, { max: 3, connectionTimeoutMillis: 2_000 });
+    const lock = await admin.connect();
+    try {
+      const database = autocommitReader(pool, "social");
+      const read = appHomeInstance(() => database, 2);
+      await lock.query("BEGIN");
+      await lock.query("LOCK TABLE blast_infra_fixture.activity IN ACCESS EXCLUSIVE MODE");
+      const builds = Promise.all(HOME_WINDOWS.map((window) => read(`?window=${window}`)));
+      const blocked = () => admin.query<{ count: number }>("SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+      while ((await blocked()).rows[0]!.count < 2) await sleep(10);
+      assert.deepEqual((await database.read("SELECT 1 AS up")).rows, [{ up: 1 }]);
+      await lock.query("COMMIT");
+      assert.deepEqual((await builds).map((page) => page.status), HOME_WINDOWS.map(() => 200));
+    } finally {
+      await lock.query("ROLLBACK").catch(() => {});
+      lock.release();
+      await pool.end();
+    }
+  }));
 
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
   withFixture(async ({ admin, appHome, now }) => {
