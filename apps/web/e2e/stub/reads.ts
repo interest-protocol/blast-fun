@@ -266,14 +266,15 @@ export function readRoutes(): Route[] {
       }))),
     },
     // Portfolio: MOON, SNOW, AUG with cost basis, 140.1 SUI and 25 USDC, valued at the board's prices (`setPortfolioEmpty` empties it).
-    // `view=summary` answers the same coins without cost basis, as the backend does (NO_COST_BASIS).
+    // `view=summary` answers the same coins without cost basis, as the backend does (NO_COST_BASIS). A known cost carries
+    // its exact figure, as the backend sends it for `basis_exact=1`: the percent reads only from that.
     {
       method: "GET", path: "/api/social/me/portfolio", handle: signedIn((r) => {
         const held = holdings(r.live.board);
         const sui = portfolioEmpty ? 0 : CASH.sui, usdc = portfolioEmpty ? 0 : CASH.usdc;
         const coins = held.sort((a, b) => b.value - a.value).map(({ coin, tokens, basis, value }) => ({
           coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: 9, icon_url: null, presale_id: null, balance: String(BigInt(tokens) * ATOMS),
-          value_usd: usd(value), basis_usd: usd(basis), basis_complete: true, pnl_usd: usd(value - basis), pnl_multiple: (value / basis).toFixed(4),
+          value_usd: usd(value), basis_usd: usd(basis), basis_usd_exact: String(basis), basis_complete: true, pnl_usd: usd(value - basis), pnl_multiple: (value / basis).toFixed(4),
         }));
         const value = held.reduce((sum, h) => sum + h.value, 0);
         const before = held.reduce((sum, h) => sum + h.value / (1 + h.change / 10_000), 0);

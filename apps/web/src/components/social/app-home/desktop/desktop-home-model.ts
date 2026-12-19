@@ -21,7 +21,7 @@ import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/hom
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { gainOver, gainOverCost, tickerAmount } from "#web/lib/market-format.ts";
+import { gainOver, tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
@@ -265,12 +265,13 @@ export function knownCost(coin: PortfolioCoin): number | null {
   return coin.basis_complete && coin.basis_usd !== null && paid ? Number(coin.basis_usd) : null;
 }
 
-/** The gain over the cost, as the coin page reads it. A read without the exact cost keeps the server's multiple of it. */
+/** The gain over the exact cost, as the coin page reads it. A read without that cost has only the server's multiple. */
 function coinOver(coin: PortfolioCoin) {
-  const multiple = exactDecimal(coin.pnl_multiple);
-  if (multiple && !coin.basis_usd_exact) return gainOver(multiple, ONE);
+  const cost = exactDecimal(coin.basis_usd_exact);
   const value = exactDecimal(coin.value_usd_exact ?? coin.value_usd);
-  return value && gainOverCost(value, coin);
+  if (cost && value) return gainOver(value, cost);
+  const multiple = exactDecimal(coin.pnl_multiple);
+  return multiple && gainOver(multiple, ONE);
 }
 
 /** The gain in dollars: the read's, else the value over the cost as shown. Null when either is unknown. */
