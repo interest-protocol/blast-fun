@@ -1476,6 +1476,8 @@ The whole view: headline, map and groups.
 | `linked-check-row` | Bundle row in Checks | both |
 | `linked-check-row-none` | Checks row with none found | both |
 | `linked-check-row-loading` | Checks row while reading | both |
+| `linked-check-row-failed` | Checks row after a failed read: no row | both |
+| `linked-check-row-uncovered` | Checks row for a coin the engine does not cover: no row | both |
 | `linked-wallets-overlay` | The map behind a button | both |
 | `holders-map-switch` | Holders tab on Map | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
