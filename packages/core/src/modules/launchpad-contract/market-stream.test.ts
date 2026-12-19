@@ -138,3 +138,17 @@ test("a windows or health block that does not parse drops alone, never the frame
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: { dev_bps: "4.5" } }).health, undefined);
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: null }).health, null);
 });
+
+test("health.dev_bought_bps and dev_sold_meme_bps (blast-infra#395) stay decimal strings past 10000, and a bad one drops alone", () => {
+  const example = JSON.parse(READER_EXAMPLE);
+  const withDev = (dev: Record<string, unknown>) => coinStatsFrameSchema.parse({ ...example, health: { ...example.health, ...dev } }).health;
+  const parsed = withDev({ dev_bought_bps: "12500", dev_sold_meme_bps: "9".repeat(40) });
+  assert.equal(parsed?.dev_bought_bps, "12500", "the dev sold and bought again: more than the supply's 10000");
+  assert.equal(parsed?.dev_sold_meme_bps, "9".repeat(40));
+  assert.equal(withDev({ dev_bought_bps: null })?.dev_bought_bps, null);
+  for (const bad of ["-1", "1.5", 108]) {
+    const health = withDev({ dev_bought_bps: bad });
+    assert.equal(health?.dev_bought_bps, undefined, String(bad));
+    assert.equal(health?.dev_bps, 412, `${String(bad)}: the older fields stand`);
+  }
+});

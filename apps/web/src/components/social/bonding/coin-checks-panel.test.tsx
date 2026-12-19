@@ -123,6 +123,14 @@ test("a two-part Dev figure breaks only at its dot", () => {
   assert.equal(badge(doc), "High risk · dev holds 34.8%");
 });
 
+// Fable review of #1159: "· sold 100% of buy" as one unbreakable run overflows a half-width cell at 320.
+test("the selling part may also break before \"of buy\"", () => {
+  const stats: CheckStats = { dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } };
+  const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
+  assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 0%", "· sold 100%", "of buy"]);
+  assert.equal(badge(doc), "High risk · dev sold 100% of buy");
+});
+
 // BCAT, 2026-12-19: a row that came without its trader stats drew "Low risk" on Largest alone, then
 // High once the dev's sale arrived. Until Top 10 and Dev are read only High may show.
 test("no level short of High while Top 10 or Dev is unread", () => {

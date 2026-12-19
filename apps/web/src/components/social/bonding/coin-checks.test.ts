@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkStatsOf, frameHealth, largestStat } from "./coin-checks.ts";
+import { checkStatsOf, devSoldPercent, frameHealth, largestStat } from "./coin-checks.ts";
+import { coinChecks, levelReason } from "./coin-risk.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
-  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, ...health } } as LiveCoinStats);
+  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, devBoughtBps: null, devSoldBps: null, ...health } } as LiveCoinStats);
 
 test("no frame and an empty health block both lay nothing over the read", () => {
   assert.deepEqual(frameHealth(null), {});
@@ -219,4 +220,45 @@ test("a failed re-read past the first minute ends the wait too", async () => {
   const opened = 1_000_000;
   const at = answeredAt({ dataUpdatedAt: opened + 1_000, errorUpdatedAt: opened + 61_000 });
   assert.equal(statsRetrying({ coins: [{}] }, at, opened), false);
+});
+
+// Jose, 2026-12-19: "Holds 34.8% · sold 56% of buy", "Holds 0% · sold 100% of buy",
+// "Holds 5.1% · hasn't sold". blast-infra#395 sends what the dev bought and sold.
+test("the Dev row says how much of its buy the dev sold once the live frame has it", () => {
+  const coinOf = (sold: boolean, bps = 3_480) => saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps, sold }, net_usd: null, net_as_of_ms: null } });
+  const devOf = (bought: string | null, sold: string | null, readSold = sold !== "0", frameDevBps: number | null = 3_480, readBps = 3_480) =>
+    checkStatsOf({ coin: coinOf(readSold, readBps), streamed: null, latest: stats({ devBps: frameDevBps, devBoughtBps: bought, devSoldBps: sold }), liquidityUsd: null }).dev;
+  assert.equal(devOf(null, null, true)?.text, "Holds 34.8% \u00b7 sold", "without the buy, no percent and no band");
+  assert.equal(devOf(null, null, true)?.sellPercent, undefined);
+  assert.equal(devOf("108", "61")?.text, "Holds 34.8% \u00b7 sold 56% of buy");
+  assert.equal(devOf("108", "61")?.sellPercent, 56);
+  assert.equal(devOf("108", "61")?.say, "The dev holds 34.8% and has sold 56% of what it bought");
+  assert.equal(devOf("108", "108")?.text, "Holds 34.8% \u00b7 sold 100% of buy");
+  assert.equal(devOf("108", "0")?.text, "Holds 34.8% \u00b7 hasn\u2019t sold");
+  assert.equal(devOf("0", "0")?.text, "Holds 34.8% \u00b7 hasn\u2019t sold", "zero bought bps includes sub-bp buys");
+  // Fable review: the totals are floored to whole bps, `dev_sold` is exact and never goes back.
+  assert.equal(devOf("1300", "0", true)?.text, "Holds 34.8% \u00b7 sold", "a sale under 1 bps is still a sale");
+  assert.equal(devOf("0", "0", true)?.text, "Holds 34.8% \u00b7 sold", "and never \"didn't buy\"");
+  assert.equal(devOf("1", "1", true)?.text, "Holds 34.8% \u00b7 sold", "a buy too small to measure has no percent");
+  const atHalf = devOf("1000", "500", true, 491, 491)!;
+  assert.equal(coinChecks({ dev: atHalf })?.worst, "watch");
+  const aboveHalf = devOf("1000", "509", true, 491, 491)!;
+  const checks = coinChecks({ dev: aboveHalf });
+  assert.equal(checks?.worst, "risk");
+  assert.equal(levelReason(checks, "risk"), "dev sold >50% of buy");
+  assert.match(aboveHalf.say, /sold more than 50%/);
+  // A newer read with another holding means the dev traded since the frame: its totals are dropped.
+  const stale = devOf("1300", "130", true, 1_300, 0);
+  assert.equal(stale?.text, "Holds 0% \u00b7 sold");
+  assert.equal(stale?.sellPercent, undefined);
+});
+
+test("the sold percent never rounds to none or all", () => {
+  assert.equal(devSoldPercent("10000", "1"), 1);
+  assert.equal(devSoldPercent("20000000000000000000", "10000000000000000001"), ">50");
+  assert.equal(devSoldPercent("20000000000000000000", "10000000000000000000"), 50);
+  assert.equal(devSoldPercent("10000", "9999"), 99);
+  assert.equal(devSoldPercent("100", "150"), 100, "more sold than bought (coins it got another way) is all of it");
+  assert.equal(devSoldPercent("0", "5"), null);
+  assert.equal(devSoldPercent("9".repeat(40), "1"), 1, "totals past 2^53 stay exact");
 });
