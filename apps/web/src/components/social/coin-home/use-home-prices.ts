@@ -14,7 +14,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 /** Receipt stamp and direction from a confirmed trade event. */
 export type HomeTrade = Readonly<{ at: number; direction: 1 | -1 }>;
-type Observation = DisplayPrice & Readonly<{ checkpoint: number }>;
+type Observation = (DisplayPrice | { removed: true }) & Readonly<{ checkpoint: number }>;
 
 /**
  * The coins a Home list streams prices for, up to the requested number of migrated coins on the page. Sticky,
@@ -67,7 +67,7 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
 export function observeFrame(
   previous: ReadonlyMap<string, Observation>,
   priceCoins: readonly string[],
-  { checkpoint, prices }: DisplayPriceFrame,
+  { checkpoint, prices, removed }: DisplayPriceFrame,
 ): ReadonlyMap<string, Observation> {
   const next = new Map(priceCoins.flatMap((type) => {
     const price = previous.get(type);
@@ -76,8 +76,15 @@ export function observeFrame(
   let changed = next.size !== previous.size;
   for (const price of prices) {
     const current = next.get(price.coin_type);
-    if (current && (checkpoint < current.checkpoint || price.as_of_ms < current.as_of_ms)) continue;
+    if (current && checkpoint < current.checkpoint) continue;
+    if (current && "as_of_ms" in current && price.as_of_ms < current.as_of_ms &&
+      (checkpoint === current.checkpoint || price.fresh_until_ms === undefined)) continue;
     next.set(price.coin_type, { ...price, checkpoint });
+    changed = true;
+  }
+  for (const coin of removed ?? []) {
+    if (checkpoint < (next.get(coin)?.checkpoint ?? 0)) continue;
+    next.set(coin, { checkpoint, removed: true });
     changed = true;
   }
   return changed ? next : previous;
@@ -88,12 +95,15 @@ export function newerHomePrice(
   latest: ReadonlyMap<string, Observation>,
   coin: HomeCoin,
   checkpoint: number,
-): DisplayPrice | undefined {
+): DisplayPrice | null | undefined {
   if (coin.lifecycle !== "migrated" || !latest.size) return undefined;
   const type = coinKey(coin.coin_type);
   const price = type ? latest.get(type) : undefined;
   const marketCheckpoint = coin.live_inputs?.price_checkpoint;
   if (!price || price.checkpoint < (marketCheckpoint ?? checkpoint)) return undefined;
+  // Null actively clears the snapshot. Undefined leaves the read in control.
+  if ("removed" in price) return null;
+  if (price.fresh_until_ms !== undefined && price.checkpoint > (marketCheckpoint ?? checkpoint)) return price;
   const asOf = coin.price_as_of_ms ?? 0;
   if (price.as_of_ms === asOf) {
     return marketCheckpoint !== undefined && price.checkpoint > marketCheckpoint ? price : undefined;

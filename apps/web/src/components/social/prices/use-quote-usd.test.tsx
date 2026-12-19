@@ -159,6 +159,36 @@ function PageUnit() {
   return <data>{`${page?.unit} ${page?.pending ? "pending" : "settled"}`}</data>;
 }
 
+test("a removed quote clears the chart and preset rate through a missing read, then accepts an identical return", async t => {
+  const { listeners, client, container, root } = harness(t);
+  const coin = CREATE_SUI_QUOTE_TYPE;
+  seedRead(client, coin, "2");
+  const rate = () => container.querySelector("output")?.textContent;
+  const unit = () => container.querySelector("data")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}>
+    <RateState />
+    <CoinPriceCurrencyProvider quoteType={coin} quoteSymbol="SUI"><PageUnit /></CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  const price = { coin_type: coin, usd_price: "3.42", as_of_ms: Date.now() - 150_000, fresh_until_ms: Date.now() + 1_000 };
+  const publish = (checkpoint: number) => act(async () => {
+    listeners[0]!.state("live");
+    listeners[0]!.prices?.({ checkpoint, checkpoint_ms: price.fresh_until_ms, prices: [price] });
+  });
+  await publish(1);
+  assert.equal(rate(), "3.42 settled");
+  await act(async () => {
+    listeners[0]!.state("recovering");
+    listeners[0]!.prices?.({ checkpoint: 2, prices: [], removed: [coin] });
+  });
+  assert.equal(rate(), "none settled", "a cached read cannot revive a confirmed removal");
+  assert.equal(unit(), "SUI settled");
+  await act(async () => { seedRead(client, coin, null); });
+  assert.equal(rate(), "none settled", "no last-rate stand-in on an empty read");
+  await publish(3);
+  assert.equal(rate(), "3.42 settled");
+  assert.equal(unit(), "USD settled");
+});
+
 // This fails if a page shows its quote coin before the first rate read answers (the SUI-then-USD flip),
 // if a failed read leaves the page pending instead of falling back to the quote coin, or if a later poll
 // takes that page back to USD.

@@ -116,3 +116,21 @@ test("a USD price move on the only watched coin carries no trade identity", asyn
     coin_type: coinType, usd_price: "1.005", as_of_ms: 200, checkpoint: 2,
   });
 });
+
+test("a removal clears the read and a later checkpoint can return an identical or older Pyth mark", async () => {
+  const { newerHomePrice, observeFrame } = await import("./use-home-prices");
+  const { coinAtPrice } = await import("./live-market");
+  const coin_type = "0x" + "1".repeat(64) + "::coin::HELD";
+  const coin = { ...standalone("HELD", "cetus"), coin_type, price_as_of_ms: 100, live_inputs: undefined };
+  const peg = { coin_type, usd_price: "1", as_of_ms: 101, fresh_until_ms: 200 };
+  const first = observeFrame(new Map(), [coin_type], { checkpoint: 11, prices: [peg] });
+  const missing = observeFrame(first, [coin_type], { checkpoint: 12, prices: [], removed: [coin_type] });
+  const cleared = coinAtPrice(coin, newerHomePrice(missing, coin, 10));
+  assert.deepEqual([cleared.price_usd, cleared.fdv_usd, cleared.change_24h_bps], [null, null, null]);
+  assert.equal(newerHomePrice(missing, coin, 13), undefined, "a newer read can restore its own value");
+  const again = observeFrame(missing, [coin_type], { checkpoint: 13, prices: [peg] });
+  assert.equal(newerHomePrice(again, coin, 10)?.usd_price, "1");
+  const pyth = { ...peg, as_of_ms: 99, usd_price: "0.999" };
+  const restored = observeFrame(again, [coin_type], { checkpoint: 14, prices: [pyth] });
+  assert.equal(coinAtPrice(coin, newerHomePrice(restored, coin, 10)).price_usd, "0.999");
+});

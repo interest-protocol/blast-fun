@@ -35,7 +35,7 @@ export type CoinCardProps = Readonly<{
   coin: HomeListCoin;
   rankMetrics?: "live" | "fallback";
   marketLoading?: boolean;
-  livePrice?: DisplayPrice;
+  livePrice?: DisplayPrice | null;
   /** This coin's latest own trade on the stream, apart from SUI moves. */
   trade?: HomeTrade | null;
   solid?: SolidCue;

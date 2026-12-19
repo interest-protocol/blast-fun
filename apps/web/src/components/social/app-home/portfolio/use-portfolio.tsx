@@ -437,7 +437,7 @@ function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly Desk
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
 }
 
-export function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
+export function priceOf(prices: LivePrices, coin: PortfolioCoin): number | null | undefined {
   const type = coinKey(coin.coin_type);
   return type ? prices.get(type) : undefined;
 }
@@ -496,12 +496,12 @@ function useHoldings(input: Readonly<{
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
 function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
   if (!board?.board || !portfolio?.coins?.length) return streamed;
-  let prices: Map<string, number> | null = null;
+  let prices: Map<string, number | null> | null = null;
   for (const coin of portfolio.coins) {
     const row = boardCoin(board.board, coin.coin_type, coinKey);
     const type = coinKey(coin.coin_type);
     const price = row ? Number(board.figuresOf(row).priceUsd) : Number.NaN;
-    if (!type || !(price > 0) || !Number.isFinite(price)) continue;
+    if (!type || streamed.get(type) === null || !(price > 0) || !Number.isFinite(price)) continue;
     prices ??= new Map(streamed);
     prices.set(type, price);
   }
@@ -535,9 +535,11 @@ function portfolioQuotes(subscriptionKey: string) {
       prices = next;
       notify();
     };
-    const reset = () => {
-      if (!prices.size) return;
-      prices = new Map();
+    const resetLegacy = () => {
+      if (!times.size) return;
+      const next = new Map(prices);
+      for (const type of times.keys()) next.delete(type);
+      prices = next;
       times.clear();
       notify();
     };
@@ -547,10 +549,10 @@ function portfolioQuotes(subscriptionKey: string) {
       prices = next;
       notify();
     };
-    reset();
+    prices = new Map();
     const subscription = tabMarketStream()?.subscribe({
       pools: [], priceCoins, expected: null,
-      listener: { state: (state) => { if (state !== "live") reset(); }, prices: receive },
+      listener: { state: (state) => { if (state !== "live") resetLegacy(); }, prices: receive },
     });
     const timer = setInterval(expire, 5_000);
     return () => { clearInterval(timer); subscription?.stop(); };
@@ -559,14 +561,23 @@ function portfolioQuotes(subscriptionKey: string) {
 }
 
 function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, frame: DisplayPriceFrame, times: Map<string, number>): LivePrices {
-  let next: Map<string, number> | null = null;
+  let next: Map<string, number | null> | null = null;
+  for (const type of frame.removed ?? []) {
+    if (!priceCoins.has(type) || previous.get(type) === null) continue;
+    times.delete(type);
+    next ??= new Map(previous);
+    next.set(type, null);
+  }
   const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
   for (const price of frame.prices) {
     const type = coinKey(price.coin_type);
     const usd = Number(price.usd_price);
     if (!type || !priceCoins.has(type) || !(usd > 0) || !Number.isFinite(usd)) continue;
-    if (price.as_of_ms < oldest || price.as_of_ms < (times.get(type) ?? 0)) continue;
-    times.set(type, price.as_of_ms);
+    if (price.fresh_until_ms !== undefined) times.delete(type);
+    else {
+      if (price.as_of_ms < oldest || price.as_of_ms < (times.get(type) ?? 0)) continue;
+      times.set(type, price.as_of_ms);
+    }
     if (previous.get(type) === usd) continue;
     next ??= new Map(previous);
     next.set(type, usd);

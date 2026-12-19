@@ -4,8 +4,12 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
 
 /** Revalue the public snapshot with its own supply and window inputs on each newer USD observation. */
-export function coinAtPrice(coin: HomeCoin, price: DisplayPrice | undefined): HomeCoin {
-  if (!price || price.as_of_ms < (coin.price_as_of_ms ?? 0)) return coin;
+export function coinAtPrice(coin: HomeCoin, price: DisplayPrice | null | undefined): HomeCoin {
+  if (price === null && coin.lifecycle === "migrated") return {
+    ...coin, price_usd: null, price_as_of_ms: null, fdv_usd: null, change_24h_bps: null,
+    ...(coin.mobile_market && { mobile_market: { market_cap_usd: null, change_1h_bps: null } }),
+  };
+  if (!price || (price.fresh_until_ms === undefined && price.as_of_ms < (coin.price_as_of_ms ?? 0))) return coin;
   // A sale that has not settled shows its round, never a price (the server sends none).
   if ((coin.presale_id !== null && coin.lifecycle !== "migrated") || coin.curve?.lifecycle === "opening_round") return coin;
   const inputs = coin.live_inputs;

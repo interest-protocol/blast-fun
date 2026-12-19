@@ -636,3 +636,11 @@ test("Following reads the smallest of its windows (1h, 24h) that covers the Tren
   assert.deepEqual(TRENDING_WINDOWS.map(followingWindow), ["1h", "1h", "1h", "24h", "24h"]);
   assert.deepEqual(FOLLOWING_UNAVAILABLE, ["1m", "5m", "6h"]);
 });
+
+test("an explicit removal blanks a migrated row's dollar figures without dropping its holders", () => {
+  const row = coin("a", { lifecycle: "migrated" });
+  const live = liveFigures(row, { price: null, stat: stat({ holders: 41 }) });
+  assert.deepEqual([live.priceUsd, live.marketCapUsd, live.changeBps, live.holders], [null, null, null, 41]);
+  const recovered = liveFigures(row, { price: { coin_type: row.coin_type, usd_price: "0.00003", as_of_ms: NOW - 70_000, fresh_until_ms: NOW + 100 } });
+  assert.equal(recovered.priceUsd, "0.00003");
+});

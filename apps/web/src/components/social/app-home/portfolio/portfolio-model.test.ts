@@ -221,3 +221,17 @@ test("Positions reads membership without activating portfolio price subscription
   assert.equal(holdingsDemand(true, false, false, false).prices, true);
   assert.equal(holdingsDemand(false, true, false, false).prices, true);
 });
+
+test("a missing mark clears a holding, gain and total but preserves native wallet amounts", () => {
+  const cleared = liveCoin({ ...COIN, value_usd_exact: "1000" }, null);
+  assert.deepEqual([cleared.value_usd, cleared.value_usd_exact, cleared.pnl_usd, cleared.pnl_multiple], [null, null, null, null]);
+  assert.equal(coinGain(cleared), null);
+  for (const type of [STONE, SUI_COIN_TYPE]) {
+    const live = liveSummary(READY, PORTFOLIO, new Map([[type, null]]), key);
+    assert.equal(live.status, "ready");
+    if (live.status !== "ready") return;
+    assert.equal(live.summary.total_usd, null);
+    assert.equal(live.summary.today, null);
+    assert.deepEqual(live.summary.wallet?.sui, { units: 10, usd: type === STONE ? 30 : null });
+  }
+});
