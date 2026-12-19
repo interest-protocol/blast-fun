@@ -17,6 +17,8 @@ const longest = (index: number) => ({
   coin_type: longCoin(index), usd_price: "9".repeat(128), as_of_ms: now,
   quote_as_of_ms: now, quote_coin_type: longCoin(index),
 });
+/** Canonical, as blast-infra writes every coin type. */
+const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
 /** One SSE event exactly as the relay writes it. */
 const wire = (frame: DisplayPriceFrame) => new TextEncoder().encode(`event: prices\ndata: ${JSON.stringify(frame)}\n\n`);
 
@@ -34,6 +36,13 @@ test("today's price answer is read with its checkpoint's time", async (t) => {
   const price = { coin_type: longCoin(1), usd_price: "0.05", as_of_ms: now };
   const read = reader(t, JSON.stringify({ prices: [price], provenance }));
   assert.deepEqual(await read([price.coin_type], signal()), { checkpoint: provenance.checkpoint, checkpoint_ms: now - 400, prices: [price] });
+});
+
+test("a price carries the time and coin of its oldest link, and a mistyped one is refused", async (t) => {
+  const price = { coin_type: longCoin(1), usd_price: "0.05", as_of_ms: now, quote_as_of_ms: now - 3_600_000, quote_coin_type: SUI };
+  const bad = { ...price, coin_type: longCoin(2), quote_coin_type: "not a coin" };
+  const read = reader(t, JSON.stringify({ prices: [price, bad], provenance }));
+  assert.deepEqual((await read([price.coin_type, bad.coin_type], signal())).prices, [price]);
 });
 
 test("the longest price answer fits the cap, and one byte over the cap is refused", async (t) => {
@@ -89,4 +98,30 @@ test("the clock follows the newest read, stands still while reads fail, and ends
   assert.deepEqual(feed.clock(), { checkpoint: 11, checkpoint_ms: now + 900, sent_ms: now + 120_001 }, "the gap to `sent_ms` shows we are behind");
   subscription.stop();
   assert.equal(feed.clock(), undefined);
+});
+
+test("a price is sent again when only its oldest link changes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+  const coin = longCoin(1);
+  let next: (() => Promise<DisplayPriceFrame>);
+  const feed = new DisplayPriceFeed(() => next());
+  const step = async (prices: DisplayPrice[], checkpoint: number) => {
+    next = async () => ({ checkpoint, checkpoint_ms: now, prices });
+    t.mock.timers.tick(60_000);
+    await new Promise(setImmediate);
+  };
+  const price = { coin_type: coin, usd_price: "1", as_of_ms: now, quote_as_of_ms: now - 5_000, quote_coin_type: SUI };
+  const frames: DisplayPriceFrame[] = [];
+  const subscription = feed.subscribe([coin], (frame) => frames.push(frame), () => {})!;
+  await step([price], 10);
+  await step([price], 11);
+  assert.equal(frames.length, 1, "an unchanged price sends nothing more");
+  await step([{ ...price, quote_as_of_ms: now - 1_000 }], 12);
+  await step([{ ...price, quote_as_of_ms: now - 1_000, quote_coin_type: longCoin(3) }], 13);
+  assert.deepEqual(frames.map((frame) => frame.prices[0]), [
+    price,
+    { ...price, quote_as_of_ms: now - 1_000 },
+    { ...price, quote_as_of_ms: now - 1_000, quote_coin_type: longCoin(3) },
+  ]);
+  subscription.stop();
 });
