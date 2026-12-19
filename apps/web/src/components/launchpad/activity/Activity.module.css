@@ -527,8 +527,11 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeIdentity :is(.traderFace, .defaultAvatar) { display: none; }
   .tradeSummary .tradeValue { grid-column: 1 / 5; }
 }
-@container coin-activity (width < 21rem) {
+/* The full table brings its columns back at 33rem. Keep the last four digits visible there too. */
+@container coin-activity (width < 21rem) or (33rem <= width < 38rem) {
   .tradeWallet[data-wallet-only] { --address-start-display: none; }
+}
+@container coin-activity (width < 21rem) {
   .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
 }
 
