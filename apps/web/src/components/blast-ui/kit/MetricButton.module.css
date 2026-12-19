@@ -3,7 +3,8 @@
   background: transparent;
   color: inherit;
   padding: 0;
-  border-radius: var(--rd-l);
+  /* The Buy and Sell buttons' corner (`.k-btn`). */
+  border-radius: var(--rd-m);
   cursor: pointer;
   min-inline-size: 0;
   min-block-size: max(48px, 3.25rem);
@@ -19,12 +20,17 @@
 }
 /* A metric with no figure (a window without a reading) keeps the figure's line, so its label lines up with its neighbours'. */
 .metric:not(:has(> :nth-child(2)))::after { content: ""; block-size: 1rem; }
+/* Selected takes the selection fill (`--thumb`, as the segmented controls and the kit's selected chips), not a faint raised fill. */
 .metric[aria-pressed="true"] {
-  background: var(--raised);
+  background: var(--c-selection);
   box-shadow: inset 0 0 0 1px var(--hair-2);
 }
 @media (hover: hover) {
-  .metric:hover { background: var(--raised); }
+  .metric:not([aria-pressed="true"]):hover { background: var(--raised); }
+}
+/* Forced colours drop fills and shadows; the kit marks a pressed button with a Highlight ring (kit.css). */
+@media (forced-colors: active) {
+  .metric[aria-pressed="true"] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
 }
 .label { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
 .metric[aria-pressed="true"] .label { color: var(--ink); }
