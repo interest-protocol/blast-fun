@@ -98,7 +98,7 @@ test("Share copies the link where there is no share sheet and says so in place, 
   const root = createRoot(host);
   let shares = 0;
   // ProfileView's shareProfile answers "copied" when it put the link on the clipboard; a closed sheet is "dismissed".
-  let outcome = "copied";
+  let outcome: "copied" | "dismissed" = "copied";
   const onShare = async () => { shares += 1; return outcome; };
   try {
     await act(async () => root.render(

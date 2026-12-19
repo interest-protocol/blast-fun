@@ -13,11 +13,14 @@ import { profilePath } from "#web/components/blast-ui/nav.ts";
 /** What a Share press did: the share sheet took it, the trader closed the sheet, or the link went to the clipboard (or could not). */
 export type ShareOutcome = "shared" | "dismissed" | "copied" | "failed";
 
-/** The Share button says "Link copied" in place itself, so a copy here raises no toast. */
-export async function shareProfile(callsign: string, displayName?: string | null): Promise<ShareOutcome> {
+/**
+ * `sheet`: offer the device's share sheet when it has one. A desktop's Share copies instead (its sheet is a detour from
+ * the link it wants), so the profile's desktop button passes false. Every copy confirms in place, never in a toast.
+ */
+export async function shareProfile(callsign: string, displayName?: string | null, sheet = true): Promise<ShareOutcome> {
   const url = new URL(profilePath(callsign), window.location.origin).toString();
   const title = displayName ? `${displayName} on Blast` : `@${callsign} on Blast`;
-  if (navigator.share) {
+  if (sheet && navigator.share) {
     try {
       await navigator.share({ title, url });
       return "shared";
@@ -27,15 +30,14 @@ export async function shareProfile(callsign: string, displayName?: string | null
       if (error instanceof DOMException && error.name === "AbortError") return "dismissed";
     }
   }
-  return await copyProfileLink(callsign, false) ? "copied" : "failed";
+  return await copyProfileLink(callsign) ? "copied" : "failed";
 }
 
-/** `announce`: a toast for a copy whose control does not confirm it in place. */
-export async function copyProfileLink(callsign: string, announce = true) {
+/** The profile link on the clipboard. Its control confirms a copy in place; only a blocked copy raises a toast. */
+export async function copyProfileLink(callsign: string) {
   const url = new URL(profilePath(callsign), window.location.origin).toString();
   try {
     await navigator.clipboard.writeText(url);
-    if (announce) kitToast({ tone: "ok", text: "Profile link copied" });
     return true;
   } catch {
     const message = diagnosticMessage("Copying is blocked here. Copy the address from the bar.", { code: "clipboard_blocked" });

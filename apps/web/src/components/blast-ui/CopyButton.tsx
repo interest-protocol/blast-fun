@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Button, IconButton } from "./Button";
 
@@ -56,9 +57,13 @@ export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailur
  * The visible label: a text label turns to the success word (`done`, default "Copied") in place, its width held by the
  * longer of the two.
  */
-export function CopyLabel({ copied, children, done = COPIED }: Readonly<{ copied: boolean; children: ReactNode; done?: string }>) {
+export function CopyLabel({ copied, children, done = COPIED, center = false }: Readonly<{
+  copied: boolean; children: ReactNode; done?: string;
+  /** Centre the shorter word in the reserved width, for a success word much longer than the label ("Share", "Link copied"). */
+  center?: boolean;
+}>) {
   const text = typeof children === "string" ? children : undefined;
-  return <span className={styles.label} data-label={text} data-copied-label={text === undefined ? undefined : done}>{copied && text !== undefined ? done : children}</span>;
+  return <span className={clsx(styles.label, center && styles.center)} data-label={text} data-copied-label={text === undefined ? undefined : done}>{copied && text !== undefined ? done : children}</span>;
 }
 
 /**

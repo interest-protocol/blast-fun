@@ -4,7 +4,7 @@ import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 
 import { CopyButton, CopyGlyph, CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
+import { copyProfileLink, type ShareOutcome } from "#web/components/social/profile/share-profile.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
 import { lazy, use, useState, type ReactNode } from "react";
@@ -38,6 +38,9 @@ import { HoldingsList, ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
 
+/** A Share press: `sheet` offers the device's share sheet; the answer says whether the link was copied instead. */
+export type ShareAction = (sheet: boolean) => ShareOutcome | Promise<ShareOutcome> | void;
+
 const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
@@ -67,11 +70,12 @@ export type ProfileScreenData = Readonly<{
  * One Share control: the share sheet where the device has one, otherwise the link on the clipboard, confirmed in place
  * ("Link copied", its width held from the start so nothing moves).
  */
-function ShareButton({ onShare, variant }: Readonly<{ onShare: () => unknown; variant: "text" | "line" }>) {
-  const { copied, copy } = useCopy(async () => await onShare() === "copied", "Copying is blocked here. Copy the address from the bar.");
+function ShareButton({ onShare, variant }: Readonly<{ onShare: ShareAction; variant: "text" | "line" }>) {
+  // The phone's text button opens the share sheet; the desktop's line button copies the link.
+  const { copied, copy } = useCopy(async () => await onShare(variant === "text") === "copied", "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton className={toolbar.action} data-copied={copied || undefined} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
-      <CopyLabel copied={copied} done="Link copied">Share</CopyLabel>
+    <KitButton aria-label={copied ? "Link copied" : "Share"} className={toolbar.action} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
+      <CopyLabel center copied={copied} done="Link copied">Share</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
   </>;
@@ -84,7 +88,7 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   own: boolean;
   callsign: string;
   onEdit: () => void;
-  onShare: () => unknown;
+  onShare: ShareAction;
 }>) {
   const [open, setOpen] = useState(false);
   return (
@@ -140,7 +144,7 @@ function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
 }
 
 function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, profile }: Readonly<{
-  preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: () => unknown; own: boolean; profile: ProfileScreenProfile;
+  preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: ShareAction; own: boolean; profile: ProfileScreenProfile;
 }>) {
   const warm = use(WarmAccountSettingsContext);
   const squatting = isUnverifiedAnsem(profile);
@@ -179,7 +183,7 @@ export function ProfileScreen({
   data: ProfileScreenData;
   nowMs: number;
   onEdit: () => void;
-  onShare: () => unknown;
+  onShare: ShareAction;
   sheet?: ReactNode;
   loading?: boolean;
 }>) {
