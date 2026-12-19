@@ -3,7 +3,7 @@ import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
+  LINKED_BANDS, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
   sortedMedium, unlinkedLine, unlinkedStatus,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -39,10 +39,19 @@ test("bands: under 5% clean, under 15% watch; three small groups summing past 15
 test("no group says No, beside what was searched", () => {
   const none = links([]);
   assert.equal(linkedFigure(none), "No");
-  assert.equal(linkedFigure(links([cluster(0, 1n)])), "Yes · <0.1%", "a group found is never 0%");
   assert.equal(linkedDetail(none), "top 200 holders");
   assert.equal(linkedHeadline(none), "No links found among the top 200 holders");
   assert.equal(linkedState(none), "ok");
+});
+
+test("Bundle is Yes from the first band up; a smaller group is No, with its share beside it", () => {
+  const edge = LINKED_BANDS[0] * SUPPLY / 10_000n;
+  const under = links([cluster(0, edge - 100n)]);
+  assert.equal(largestCluster(under)?.shareBps, LINKED_BANDS[0] - 1n, "4.99%");
+  assert.equal(linkedFigure(under), "No");
+  assert.equal(linkedDetail(under), "largest group 4.9%");
+  assert.equal(linkedFigure(links([cluster(0, edge)])), "Yes · 5%");
+  assert.equal(linkedDetail(links([cluster(0, 1n)])), "largest group <0.1%", "a group found is never 0%");
 });
 
 test("the not-linked line sums balances, not floored shares, and is silent with no group", () => {
@@ -96,7 +105,7 @@ test("history: counted while it reads, quiet when fresh, dated when old; no verd
   assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found yet among the top 80 holders");
   assert.equal(linkedHeadline(reading), "No strong links found yet among the top 80 holders");
   assert.equal(linkedDetail(reading), "reading history");
-  assert.equal(linkedFigure(reading), "None yet", "No waits until the history is read");
+  assert.equal(linkedFigure(reading), "No", "the detail beside it says the history is still being read");
   assert.equal(historyLine(evidenceFixture()), null, "a five-hour-old crawl says nothing");
   const old = evidenceFixture();
   assert.equal(historyLine({ ...old, history: { ...old.history!, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallet history from 2d ago");

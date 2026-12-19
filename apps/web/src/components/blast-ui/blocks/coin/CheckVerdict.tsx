@@ -38,8 +38,8 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
   const bundle = linked ? bundleFact(linked.read) : null;
   const facts = bundle ? [...verdict.checks, bundle] : verdict.checks;
   const said = `${[`Risk ${word.toLowerCase()}`, ...facts.map(({ label, value }) => `${label} ${value.replace(" · ", ", ")}`)].join(". ")}.`;
-  // The map outlives the popover it is opened from, so it sits beside it. An uncovered coin has no map.
-  const openMap = linked && !linked.read.uncovered ? () => { setOpen(false); linked.onOpenChange(true); } : undefined;
+  // The map outlives the popover it is opened from, so it sits beside it.
+  const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
     <KitPopover open={open} onOpenChange={setOpen}>
       <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" openOnHover aria-label={said}>
@@ -51,7 +51,7 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
         <dl className={styles.riskRows}>
           {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"}>
             <dt title={fact.note}>{fact.label}</dt>
-            <dd>{fact === bundle && openMap
+            <dd>{fact === bundle
               ? <BoardAction surface="plain" className={styles.riskMap} onClick={openMap} aria-label={`${fact.label} ${fact.value}. Open the map`}>
                 {fact.value}<ChevronIcon aria-hidden="true" />
               </BoardAction>

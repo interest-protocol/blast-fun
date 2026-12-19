@@ -161,13 +161,12 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
 
-test("Bundle answers Yes with its share, No, or Unavailable when the read failed, never No", () => {
+test("Bundle answers Yes with its share or No; a read that failed or has not answered is left out, never No", () => {
   assert.deepEqual(bundleFact(LINKED_READS.small), { label: "Bundle", value: "Yes · 5.7%", state: "watch" });
   assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "No", state: "ok" });
-  for (const read of [LINKED_READS.failed, LINKED_READS.uncovered]) assert.deepEqual(bundleFact(read), { label: "Bundle", value: "Unavailable" });
-  assert.equal(bundleFact(LINKED_READS.loading), null);
+  for (const read of [LINKED_READS.failed, LINKED_READS.uncovered, LINKED_READS.loading]) assert.equal(bundleFact(read), null);
   assert.equal(bundleFact({ ...LINKED_READS.none, links: presaleNoHistoryFixture() }), null, "no history is nothing to judge");
-  assert.deepEqual(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending: 40 }) }), { label: "Bundle", value: "None yet" }, "wallet history is still being read, so no colour");
+  assert.deepEqual(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending: 40 }) }), { label: "Bundle", value: "No", state: "ok" }, "wallet history is still being read; the map says so");
 });
 
 // Top 10 that leaves out service wallets says so in its label, and the label explains which; without

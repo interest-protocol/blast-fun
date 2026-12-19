@@ -52,34 +52,30 @@ export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "fa
   return read.pending ? "loading" : undefined;
 }
 
-/** The Bundle check's answer: "Yes" with the largest group's share, "No", or "None yet" while wallet history is still being read. */
+/** The Bundle check's answer: "Yes" with the largest group's share once that reaches the first band, else "No". The map lists smaller groups. */
 export function linkedFigure(links: CoinLinks): string {
   if (links.balanceHistory === "none") return NO_VALUE;
   const top = largestCluster(links);
-  // A group holding under a basis point still exists, so it never reads 0%.
-  if (top) return `Yes · ${shareText(Math.max(1, Number(top.shareBps)))}`;
-  return reading(links) ? "None yet" : "No";
+  return top && linkedState(links) !== "ok" ? `Yes · ${shareText(Number(top.shareBps))}` : "No";
 }
 
 /**
- * The Bundle check as a short fact, in its band's colour. A read that failed or does not cover the coin
- * is "Unavailable", never "No"; with no answer yet, or no history to judge, there is no fact. "None
- * yet" takes no colour, because the good one would say more than is known.
+ * The Bundle check as a short fact, in its band's colour. Without an answer there is no fact, never a
+ * "No": the read is on its way, failed, does not cover the coin or has no history to judge.
  */
 export function bundleFact(read: LinksRead): CoinRiskFact | null {
   const { links } = read;
-  if (links) {
-    if (links.balanceHistory === "none") return null;
-    const open = links.clusters.length === 0 && reading(links);
-    return { label: "Bundle", value: linkedFigure(links), ...(!open && { state: linkedState(links) }) };
-  }
-  return read.failed || read.uncovered ? { label: "Bundle", value: "Unavailable" } : null;
+  if (!links || links.balanceHistory === "none") return null;
+  return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
 }
 
-/** Under the figure: what it is ("largest of 3 groups"), or the coverage when there is none. */
+/** Under the figure: what it is ("largest of 3 groups"), the largest group when it is too small for a "Yes", or the coverage when there is none. */
 export function linkedDetail(links: CoinLinks): string {
   if (links.balanceHistory === "none") return "no history";
-  if (links.clusters.length === 0) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  const top = largestCluster(links);
+  if (!top) return reading(links) ? "reading history" : `top ${links.holders.length} holders`;
+  // A group holding under a basis point still exists, so it never reads 0%.
+  if (linkedState(links) === "ok") return `largest group ${shareText(Math.max(1, Number(top.shareBps)))}`;
   return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
 }
 
