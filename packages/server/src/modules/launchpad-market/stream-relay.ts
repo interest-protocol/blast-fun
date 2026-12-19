@@ -1133,7 +1133,7 @@ export class MarketStreamRelay {
     if (!this.#ready) {
       // Old browsers reconnect after a 9 s heartbeat silence: keep them for a short upstream loss.
       if (this.#lostAt !== undefined && Date.now() - this.#lostAt < LOSS_HEARTBEAT_MS)
-        for (const client of this.#clients) this.#send(client, HEARTBEAT);
+        this.#sendHeartbeat();
       return;
     }
     try {
@@ -1142,6 +1142,13 @@ export class MarketStreamRelay {
     } catch {
       this.#end("upstream-unavailable");
     }
+  }
+
+  /** A tab that follows prices also gets their checkpoint's time: a quiet price sends no event of its own. */
+  #sendHeartbeat(): void {
+    const prices = this.#prices?.clock();
+    const priced = prices ? event("heartbeat", { prices }) : HEARTBEAT;
+    for (const client of this.#clients) this.#send(client, client.prices ? priced : HEARTBEAT);
   }
 
   #ping(): void {
@@ -1321,7 +1328,7 @@ export class MarketStreamRelay {
     if (this.#hintReady) {
       this.#feedPending = false;
       // Confirm the upstream is alive before resetting the browser's deadline.
-      for (const client of this.#clients) this.#send(client, HEARTBEAT);
+      this.#sendHeartbeat();
       return;
     }
     this.#finishHandshake(socket, frame.activity_checkpoint);
