@@ -96,20 +96,18 @@
     "fact fact fact";
   grid-template-columns: 32px minmax(0, 1fr) auto;
   column-gap: 10px;
-  padding: 8px 8px 8px 10px;
-  border-left: 2px solid transparent;
+  padding: 8px 8px 8px 12px;
   border-radius: 8px;
   color: var(--lp-ink);
   text-decoration: none;
 }
 
-@media (hover:hover) and (pointer:fine) { .row:hover {
+@media (hover:hover) and (pointer:fine) { .row:not([aria-current="page"], :has(> a[aria-current="page"])):hover {
   background: var(--lp-raised);
 } }
 
 .row[aria-current="page"], .row:has(> a[aria-current="page"]) {
-  border-left-color: var(--lp-accent);
-  background: var(--lp-selected);
+  background: var(--lp-current);
 }
 
 .icon {

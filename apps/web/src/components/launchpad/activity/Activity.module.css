@@ -96,8 +96,7 @@
 
 /* The record a durable link targets. */
 .activity tr[aria-current="true"] > * {
-  background: var(--lp-selected);
-  box-shadow: inset 0 2px 0 var(--lp-accent-text), inset 0 -2px 0 var(--lp-accent-text);
+  background: var(--lp-current);
 }
 
 .tradeFilter {

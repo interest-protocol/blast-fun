@@ -884,6 +884,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-down: light-dark(#b0284a, #f7a08a);
   --lp-caution: light-dark(#8a4b00, #e8b25a);
   --lp-selected: light-dark(#f7edf2, #1b4352);
+  /* The current place: a matte ink wash, the same 10% as Home's rail. */
+  --lp-current: color-mix(in srgb, var(--lp-ink) 10%, transparent);
   --lp-badge: light-dark(#f7edf2, #312e4d);
   /* Hairlines inside tables and inputs only; regions are separated by space. */
   --lp-line: light-dark(rgb(40 20 30 / 14%), rgb(255 255 255 / 12%));
@@ -1008,6 +1010,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-accent-text: var(--ink);
   --lp-badge: var(--chip);
   --lp-canvas: var(--card);
+  --lp-current: var(--ink-tint-10);
   --lp-caution: var(--warn);
   --lp-down: var(--down);
   --lp-focus: var(--focus-color);
