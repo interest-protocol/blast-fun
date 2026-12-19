@@ -3,7 +3,6 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
@@ -23,6 +22,7 @@ import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerFollowsYou, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { BackBar } from "#web/components/social/profile/BackBar.tsx";
+import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { Avatar } from "#web/components/social/profile/parts.tsx";
 import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
@@ -116,10 +116,7 @@ function ConnectionEmpty({ tab, searching, clear, own }: Readonly<{ tab: Connect
     Try a name or @handle.
   </EmptyState>;
   if (tab === "followers") return <EmptyState icon={<PeopleIcon />} title="No followers yet"
-    action={own && callsign && <CopyButton label="Copy profile link" size="md" variant="secondary" onCopy={async () => {
-      await navigator.clipboard.writeText(new URL(profilePath(callsign), window.location.origin).href);
-      return true;
-    }}>Copy profile link</CopyButton>}>
+    action={own && callsign && <CopyButton label="Copy profile link" size="md" variant="secondary" onCopy={() => copyProfileLink(callsign)}>Copy profile link</CopyButton>}>
     {own ? "Share your profile so friends can find you." : null}
   </EmptyState>;
   return <EmptyState icon={<PeopleIcon />} title="Not following anyone yet"
