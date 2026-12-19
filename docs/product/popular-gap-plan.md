@@ -1,11 +1,97 @@
 # Closing the feature gaps with Popular
 
-Status: plan, 2026-12-18. Code read at blast-fun `dev` `a39a0ddf2` and blast-infra `main`; rechecked
+Status: in progress, stopped at the [checkpoint of 2026-12-19](#checkpoint-2026-12-19). Plan written 2026-12-18. Code read at blast-fun `dev` `a39a0ddf2` and blast-infra `main`; rechecked
 at `dev` `810e49a92` after #1019, #1037 and #1046 (Fable review, GREEN).
 Statuses below are checked in code. Live checks on dev.blast.fun and popularfi.xyz are listed per
 item and still need a browse-only pass; nothing here was signed or traded.
 
+## Checkpoint 2026-12-19
+
+Work on this plan stopped here on purpose, so that anyone can pick it up from this file. Where this
+section and the rest of the plan disagree, this section is newer.
+
+**Goal.** Close Blast's feature gaps with Popular on the coin page, dashboard, wallet profiles and
+airdrop tool. Sui only, no contract changes, match features and not looks.
+
+**Done**
+
+| Item | Merged | State |
+| --- | --- | --- |
+| 1, 1b position and presale cost | API #1056 (`main`), #1057 and #1093 (`dev`) | Live on the backend and dev.blast.fun |
+| 2a, 2b Holders and Top traders | API #1053, #1059 (`main`), #1054 (`dev`) | Live on the backend and dev.blast.fun |
+| Wallet tags explain their trigger | API #1088 (`main`), #1095 (`dev`) | Live on the backend and dev.blast.fun |
+| 3 Checks on graduated coins | #1051 (`dev`) | Live on dev.blast.fun |
+| 4 chart overlays | #1049, #1066, #1069, #1077, #1083, #1084 (`dev`), API #1087 (`main`) | Live on the backend and dev.blast.fun |
+| 5 wallet pages | API #1034, #1044 (`main`), #1013, #1028, #1045 (`dev`) | Live on the backend and dev.blast.fun |
+| 6 linked-holders map, slice 1 | API #1047 (`main`), #1019, #1046, #1079 (`dev`) | Live on the backend and dev.blast.fun |
+
+None of the `dev` work is in a production web release yet. It reaches `main` only through the
+release PR.
+
+**In progress: the exact position percent (end of item 1)**
+
+- API half #1111 is merged into `main` as `2d13dd067`. It is **not deployed**: the live backend was
+  at `0e2edec3b` when this was written, which is older. It has no deploy date.
+- Web half #1114 is merged into `dev` as `bb88bc37a` and live on dev.blast.fun since 19 December
+  (dev `5e769662d`). Checked there, read-only, at 390 px and 1280 px: the card keeps its height
+  while the cost loads (87 px on a phone, 141 px on desktop) and never says "Cost unavailable"; X69
+  shows cost "<$0.01" with "—" for entry and P&L; JOEY reads +11.3% on its coin page and +9.0% on
+  the profile, as expected until #1111 is live. #1114's own checkpoint has the remaining steps.
+
+**Left, in order**
+
+1. Get #1111 into a backend deploy, check X69 and JOEY again, then remove #1114's temporary fallback.
+2. Presale cost when a later buy went through an aggregator: the commit now counts, but the cost
+   stays incomplete until blast-infra prices that buy in USD. No blast-infra PR for this was found.
+   Check there before starting one.
+3. Item 6, slice 2. The crawler (blast-infra #378), the Blast-wallet and burn exclusions (#380) and
+   the parity test (#381) are merged. The reader that grades the evidence, adds Medium links and
+   covers presale coins (#383) is open. Until it ships, the links read returns 404 for graduated
+   presale coins. The web copy for Medium links follows it.
+4. Items 7 to 10, as scoped under "Later items". This plan has not started them. Other work has
+   changed the airdrop page since (#1023, #1025, #1040), so recheck the code first.
+5. Small follow-ups with no owner:
+   - Wallet page: the redirect read needs only the account's handle, not the whole page, and the
+     redirect has no page test.
+   - Loading placeholders have low contrast on dark cards.
+   - Checks shows Snipers (#1130, #1133). Insiders and bundlers are left out of the panel on purpose;
+     add them only with a new board.
+
+**Not checked**
+
+- The Overlays menu (#1049) in the light theme, and any of Release 1 at a true 390 px. The narrowest
+  real browser checks were at 500 and 606 px.
+- Whether the Release 1 reads add noticeable database load in production. Measure this before adding
+  more reads to Home or the coin page. #1132 has just limited how many database reads a Home refresh
+  sends at once.
+
+**Decisions made**
+
+- Everything on-chain is public, so every holder's figures show. Only the link between a wallet and
+  a Blast account stays hidden, for accounts that don't share.
+- A wallet belongs to a profile. An address opens its owner's profile when that account shares, and
+  a wallet page in the same style when it doesn't.
+- Trending is out of scope.
+- API changes go to `main`, and web changes go to `dev`.
+- An API change that adds a relay line, contract entry or route also needs a copy on `dev`, because
+  dev.blast.fun builds its relay from `dev`. #1056 returned 404 there until #1093.
+- #1114 may merge before #1111 is live, with a fallback that keeps today's percent. Small positions
+  stay slightly wrong until then.
+- Vesting and locker escrow needs no Top 10 exclusion, because it never appears as a holder.
+  Blast's own wallets are handled in blast-infra (#382).
+
+**Rules for whoever continues**
+
+- Browser checks on dev.blast.fun are read-only: never sign, buy, sell, claim or launch. Test
+  anything that needs a signature with mocks, a dry run or a test network.
+- Deploy dev.blast.fun from GitHub source (`ref: dev`, custom environment `dev`), never with the
+  Vercel CLI from a git worktree: that build's private reads fail with 403. Check first that nobody
+  else is deploying.
+- `AGENTS.md` sets the review, testing and merge rules.
+
 ## Summary
+
+As written on 2026-12-18. The checkpoint above has the current state.
 
 Every gap in items 1–4 comes from code, not missing data, so Release 1 is a set of small web and
 server fixes that can run in parallel: the coin page reads your position from the profile's ledger
@@ -18,6 +104,8 @@ blast-infra #375; web #1019 and #1046: Checks row, bubble map, List/Map on Holde
 and Weak links, the airdrop extensions, PnL charts, orders and dashboard extras follow.
 
 ## Status
+
+As found on 2026-12-18, before Release 1 was built.
 
 Effort is engineering days, estimated from the code read.
 
