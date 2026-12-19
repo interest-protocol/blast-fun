@@ -87,9 +87,7 @@ import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { GraduationLevel, graduationPrice } from "#web/components/charts/kline/key-levels.ts";
-import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
-import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
-import { useRaiseAllTimeHigh, useSharedAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { CoinHeaderFactRow } from "./coin-header-facts.tsx";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { BondSummary } from "#web/components/blast-ui/blocks/coin/BondSummary.tsx";
@@ -119,7 +117,7 @@ import { CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
+import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { bundleFact, linkedCheckState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -370,42 +368,15 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
     returns={{ ...returns, "24h": changeBps ?? undefined }} />;
 }
 
-/** The facts a desktop coin header shows beside the cap; the row under the chart leaves them out. */
-const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["Liquidity", "24h volume", "Holders"]);
-const withoutHeaderFacts = (facts: readonly MarketFact[], inHeader: boolean) => inHeader ? facts.filter((fact) => !HEADER_FACT_LABELS.has(fact.label)) : facts;
-
-/**
- * Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page. Every figure comes
- * from a read the page already makes: the coins row, the live frame and the chart's lifetime-high read.
- */
+/** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
 function CoinHeaderFacts({ view, stats, streamed, graduated, units, price, tradeId }: Readonly<{
   view: View; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; graduated: boolean;
   units: PriceUnits | null; price: string | null | undefined; tradeId: string | null;
 }>) {
   const coinType = view.identity.coinType;
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
-  // Holders keeps the row's shortcut to the Holders tab.
-  const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null)
-    .filter((fact) => HEADER_FACT_LABELS.has(fact.label))
-    .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
-  const ath = useAthFigure(coinType, units, price, view.curve !== null);
-  return <HeaderFacts tradeId={tradeId} facts={[...facts, { label: "ATH", value: ath }]} />;
-}
-
-/**
- * The all-time high on the header's own scale: the highest price the coin has traded at times the supply in
- * circulation now, so it compares directly with the cap beside it. A live price above it raises the shared high, which
- * the chart's ATH line reads too, so the two never disagree.
- */
-function useAthFigure(coinType: string | null, units: PriceUnits | null, price: string | null | undefined, charted: boolean): ReactNode | null | undefined {
-  const lifetime = useSharedAllTimeHigh(coinType);
-  useRaiseAllTimeHigh(coinType, price);
-  const capRate = useMarketCapRate();
-  // The chart of a coin with a curve always reads it, so its place is held until then: the figures sit at the header's
-  // end, and a late one would push them all aside. Any other page may never read it, so it has no ATH.
-  if (lifetime === undefined && charted) return undefined;
-  if (lifetime == null || !units || capRate == null) return null;
-  return <CoinCapFigure cap={poolPrices(units.memeDecimals, units.quoteDecimals, capRate).price(lifetime)} tradeId={null} />;
+  const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null);
+  return <CoinHeaderFactRow facts={facts} coinType={coinType} units={units} price={price} charted={view.curve !== null} tradeId={tradeId} />;
 }
 
 /** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
@@ -574,7 +545,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   return <Card title="Tokenomics">
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
-      <Fact label="Initial supply">{amount(initialSupply)}</Fact>
+      {/* The minted supply heads a ledger: once anything burned or graduation moved it, the rows below say how. */}
+      <Fact label={(burns.burned ?? ZERO) > ZERO || migration ? "Total supply at launch" : "Total supply"}>{amount(initialSupply)}</Fact>
       <BurnFacts burns={burns} amount={amount} />
       {migration && <GraduationFacts migration={migration} curveMeme={economics?.curveMeme ?? null} initialSupply={initialSupply} burned={burns.burned} amount={amount} />}
     </dl>

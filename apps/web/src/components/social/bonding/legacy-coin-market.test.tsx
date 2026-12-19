@@ -284,7 +284,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
-    ["Holders", "Trades", "Recent traders", "Theses", "Vestings"]);
+    ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
@@ -382,7 +382,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
-  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Recent traders");
+  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Top traders");
   assert.ok(recent);
   await act(async () => recent.click());
   const board = container.querySelector('[role="tabpanel"]:not([hidden])');
@@ -706,7 +706,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
   const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
-  await act(async () => activityTab("Recent traders").click());
+  await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
   assert.match(ranking?.textContent ?? "", /Traders unavailable/);
   const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
@@ -815,10 +815,10 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const select = (name: string) => act(async () => activityTab(name).click());
   await emit({ kind: "swap", swap: shared(53, "3250000") });
   const count = highlighted().length;
-  await select("Recent traders");
+  await select("Top traders");
   await select("Trades");
   assert.equal(highlighted().length, count, "returning does not replay the last trade");
-  await select("Recent traders");
+  await select("Top traders");
   await emit({ kind: "swap", swap: shared(54, "3500000") });
   await select("Trades");
   assert.equal(highlighted().length, count, "a hidden arrival stays quiet");

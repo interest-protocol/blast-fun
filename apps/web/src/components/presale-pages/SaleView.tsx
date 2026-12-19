@@ -422,7 +422,7 @@ function RaiseTiles({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now
     const burnable = detail.terms?.burnable;
     tiles.unshift(["Total supply", <>{amount}{burnable == null ? null : <small className={cx("sale-supply-status")}>{` · ${burnable ? "Burnable" : "Fixed"}`}</small>}</>]);
   }
-  const venue = <DexIdentity iconOnly venue={sale.venue} />;
+  const venue = <DexIdentity venue={sale.venue} />;
   if (sale.phase !== "cancelled") tiles.push(["Launches on", venue]);
   return (
     <span className={cx("sale-tiles")}>
@@ -480,7 +480,7 @@ function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["
 function noticeParts(detail: SocialPresaleDetail, now: number): readonly Readonly<{ id: string; content: ReactNode }>[] {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
-  const trades = { id: "trades", content: <>Then trades on <DexIdentity iconOnly venue={sale.venue} /></> };
+  const trades = { id: "trades", content: <>Then trades on <DexIdentity venue={sale.venue} /></> };
   if (funding.phase === "cancelled") {
     const reason = funding.relationship === "below" ? "The target was missed." : "Sale cancelled.";
     return [{ id: "cancelled", content: `${reason} Everyone can claim a full refund.` }];
@@ -489,7 +489,7 @@ function noticeParts(detail: SocialPresaleDetail, now: number): readonly Readonl
     const opens = opensAt(sale.start_ms);
     return [{ id: "opens", content: opens === null ? `${NOT_OPEN_YET}, no date set` : <>Opens <DateStamp at={opens} label="presale opening time" /></> }, trades];
   }
-  if (funding.phase === "funded") return [{ id: "funded", content: "Funded" }, { id: "claims", content: <>Claims open when trading starts on <DexIdentity iconOnly venue={sale.venue} /></> }];
+  if (funding.phase === "funded") return [{ id: "funded", content: "Funded" }, { id: "claims", content: <>Claims open when trading starts on <DexIdentity venue={sale.venue} /></> }];
   if (!funding.open) return [{ id: "closed", content: <>Closed <DateStamp at={sale.end_ms} label="presale closing time" /></> }, { id: "settlement", content: "The result settles on chain shortly." }];
   const reached = funding.relationship === "reached" || funding.relationship === "oversubscribed";
   return [
@@ -816,7 +816,7 @@ function headline(item: FeedItem, detail: SocialPresaleDetail): ReactNode {
   switch (item.kind) {
     case "presale_opened": return `${name} is open`;
     case "presale_funded": return `${name} is funded`;
-    case "presale_migrated": return <>{name} is trading on <DexIdentity iconOnly venue={detail.presale.venue} /></>;
+    case "presale_migrated": return <>{name} is trading on <DexIdentity venue={detail.presale.venue} /></>;
     case "presale_cancelled": return `${name} was cancelled`;
     case "milestone_participants": return `${value.toLocaleString("en-US")} people are in`;
     // The raise milestone's value is the target in quote atoms (`milestones/generate.ts`); it read as dollars of atoms before R3-40.

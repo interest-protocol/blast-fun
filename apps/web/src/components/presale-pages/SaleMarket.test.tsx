@@ -185,7 +185,7 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("24h volume"));
   assert.ok(html.indexOf("24h volume") < html.indexOf('aria-label="Trading activity"'));
   assert.ok(html.indexOf('aria-label="Trading activity"') < html.indexOf("Claim my allocation"));
-  assert.match(html, /Holders.*Trades.*Recent traders.*Theses.*Vestings/s);
+  assert.match(html, /Holders.*Trades.*Top traders.*Theses.*Vestings/s);
   assert.doesNotMatch(html, /presaleHistory|Pool allocation at launch/);
   // The Holders tab holds the top holders with the pool's allocation at launch.
   const holders = renderToStaticMarkup(view(coin, { activity: (content: React.ReactNode) => <section aria-label="Activity">{content}</section> }));

@@ -28,7 +28,7 @@ export function SaleTradePanel({ sale }: Readonly<{ sale: SocialPresaleDetail["p
     document.addEventListener("visibilitychange", updateVisibility);
     return () => document.removeEventListener("visibilitychange", updateVisibility);
   }, []);
-  if (!tradesInApp(sale.venue)) return <section className={cx("card side-box")}><div className={cx("side-h")}><h2>Trading</h2></div><p className={cx("plain")}>In-app trading is unavailable for <DexIdentity iconOnly venue={sale.venue} />.</p></section>;
+  if (!tradesInApp(sale.venue)) return <section className={cx("card side-box")}><div className={cx("side-h")}><h2>Trading</h2></div><p className={cx("plain")}>In-app trading is unavailable for <DexIdentity venue={sale.venue} />.</p></section>;
   const host = <InlineCoinsHost key={sale.presale_id} inlineSale={sale} active={visible && tabVisible} />;
   // Limit and DCA sign through a wallet session, as on a listed coin's page; the shell's setup names the chain.
   const config = setup?.availability.status === "available" ? setup.availability.config : null;

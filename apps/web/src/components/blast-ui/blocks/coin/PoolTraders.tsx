@@ -24,13 +24,13 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
   rows?: Ranked; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  if (pending) return <PendingPanel label="Loading recent traders" />;
+  if (pending) return <PendingPanel label="Loading top traders" />;
   if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
   if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No swaps available to rank"} />;
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
   return <div className={styles.board}>
-    {swapCount === undefined && <div className={styles.scope}>{partial ? "24h volume · Latest participants" : "24h volume"}</div>}
+    <div className={styles.scope}>{swapCount !== undefined ? `Volume · last ${swapCount} ${swapCount === 1 ? "swap" : "swaps"}` : partial ? "24h volume · Latest participants" : "24h volume"}</div>
     <div className={styles.columns} aria-hidden="true">
       <span>#</span><span>Trader</span><span>Trades</span><span>Bought</span><span>Sold</span><span>Volume</span>
     </div>
