@@ -275,7 +275,8 @@ export const TABLE_OWNERSHIP = {
     "social_account_identities",
     "social_account_callsigns",
     "social_callsign_aliases",
-    // 0216: who owns which wallet, and a revision that moves when that may change, for blast-infra's account ranking.
+    // 0216: who owns which wallet (0224: and whether it is shown by name), and a revision that moves when that may
+    // change, for blast-infra's rankings.
     "social_account_wallet_links",
     "social_account_wallet_links_revision",
     // 0072: who search may find (public accounts and members), with their public identity.
@@ -427,6 +428,9 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.wallet_services",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
+  // blast-infra Release C: every account's all-time PnL rank, for the Home board. Read only behind
+  // BLAST_HOME_TRADERS_INFRA_RANK, which keeps the web's own ranking while it is missing (`home/account-pnl-rank.ts`).
+  "chain_read_v1.account_pnl_rank",
 ] as const;
 
 /** An optional alias: any word but the keywords that can follow a relation. */

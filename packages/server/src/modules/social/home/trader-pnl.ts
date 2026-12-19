@@ -338,7 +338,8 @@ export type RankedTraderRow = Readonly<{
   value_usd: string | null;
   holdings: readonly HomeTraderHolding[];
   holdings_total: number;
-  computed_ms: number;
+  /** When the figure was read; null when neither ranking says. */
+  computed_ms: number | null;
 }>;
 
 export type RankedTradersPage = Readonly<{ rows: readonly RankedTraderRow[]; total: number; global_total: number; page: number }>;
@@ -378,24 +379,26 @@ const RANKED_SQL = `SELECT ranked.* FROM (${RANKED_WITH}) AS ranked ORDER BY ran
 const COUNTS_SQL = `SELECT counts.* FROM (${MATCHED_WITH}
   SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
 
-type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string; total: number; global_total: number }>;
+type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string | null; total: number; global_total: number }>;
 
 /** Two-decimal text as the wire carries it (`numeric(38, 2)` already has two places). */
 function cents(value: string): string {
   return value.includes(".") ? value : `${value}.00`;
 }
 
-/** A page of the stored ranking; a page past the end is the last page, as the live read served it. */
-export async function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+type PageStatements = Readonly<{ ranked: string; counts: string }>;
+
+/** A page of a ranking; a page past the end is the last page, as the live read served it. */
+async function readRankingPage(db: ReadableDatabase, statements: PageStatements, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
   const term = query.search.toLowerCase();
   const handle = term.replace(/^@/, "");
-  const read = (page: number) => db.read<RankedRow>(RANKED_SQL, [term, handle, query.limit, (page - 1) * query.limit]);
+  const read = (page: number) => db.read<RankedRow>(statements.ranked, [term, handle, query.limit, (page - 1) * query.limit]);
   let page = query.page;
   let result = await read(page);
   let total: number;
   let globalTotal: number;
   if (result.rows.length === 0) {
-    const counts = (await db.read<{ total: number; global_total: number }>(COUNTS_SQL, [term, handle])).rows[0]!;
+    const counts = (await db.read<{ total: number; global_total: number }>(statements.counts, [term, handle])).rows[0]!;
     total = counts.total;
     globalTotal = counts.global_total;
     const last = Math.max(1, Math.ceil(total / query.limit));
@@ -411,9 +414,123 @@ export async function readRankedTraders(db: ReadableDatabase, query: Readonly<{ 
     page, total, global_total: globalTotal,
     rows: result.rows.map((row) => ({
       account_id: row.account_id, rank: row.rank, pnl_usd: cents(row.pnl_usd), value_usd: row.value_usd === null ? null : cents(row.value_usd),
-      holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: Number(row.computed_ms),
+      holdings: row.holdings, holdings_total: row.holdings_total, computed_ms: row.computed_ms === null ? null : Number(row.computed_ms),
     })),
   };
+}
+
+/** A page of the stored ranking. */
+export function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  return readRankingPage(db, { ranked: RANKED_SQL, counts: COUNTS_SQL }, query);
+}
+
+/**
+ * The accounts blast-infra's ranking has a row for and that are listable here right now (its `listed` is up to
+ * 30 s old, so a closed account leaves on the next read), each with its stored row when there is one. An
+ * account row's entity is the account id as lowercase text; a wallet's is an address, so `entity` is never
+ * cast to uuid. A row is an account infra knows, whatever its `complete`, figures or ranks (each may be null).
+ */
+const INFRA_LISTED_SQL = `FROM chain_read_v1.account_pnl_rank r
+      JOIN social_accounts a ON a.account_id::text = r.entity
+      JOIN social_account_identities i ON i.account_id = a.account_id
+      LEFT JOIN social_trader_pnl t ON t.account_id = a.account_id AND t.state = 'ranked'
+      WHERE r.entity_kind = 'account' AND r.listed AND ${LISTABLE_ACCOUNT_SQL}`;
+
+/** infra's figure: an incomplete book's 0 is unknown, not a real zero; its other figures are kept ones or the priced part. */
+const INFRA_FIGURE_SQL = "CASE WHEN r.total_usd = 0 AND r.complete IS NOT TRUE THEN NULL ELSE r.total_usd END";
+
+/**
+ * Each listed account's figure and its time: infra's (at its market cut, `as_of_ms`; a row without one
+ * takes the stored time), else the stored ranking's, so nobody on that board drops off this one. An account
+ * with neither is not shown, never as 0, as the stored ranking leaves out its `pending` rows.
+ */
+const INFRA_FIGURES_SQL = `SELECT f.* FROM (
+      SELECT a.account_id, i.callsign, i.display_name, i.x_handle, coalesce(${INFRA_FIGURE_SQL}, t.pnl_usd) AS pnl_usd,
+        CASE WHEN ${INFRA_FIGURE_SQL} IS NULL THEN t.computed_ms ELSE coalesce(r.as_of_ms, t.computed_ms) END AS computed_ms
+      ${INFRA_LISTED_SQL}
+    ) f WHERE f.pnl_usd IS NOT NULL`;
+
+/**
+ * blast-infra's ranking (`chain_read_v1.account_pnl_rank`, `BLAST_HOME_TRADERS_INFRA_RANK`), paged as
+ * the stored ranking and searched by display name, callsign and X handle: `INFRA_FIGURES_SQL`'s accounts,
+ * ranked among themselves by the figure served (ties share a rank, the first is 1). Not by infra's
+ * `total_rank`, which covers lone wallets too and is null without a figure. Cents are for display only.
+ * Holdings stay the refresher's (`social_trader_pnl`), none when it holds no row.
+ */
+const INFRA_MATCHED_WITH = `WITH listed AS (
+    SELECT g.*, rank() OVER (ORDER BY g.pnl_usd DESC) AS rank FROM (${INFRA_FIGURES_SQL}) g
+  ), matched AS (
+    -- Never by a linked wallet: a wallet search would tell anyone which account owns an address (and a
+    -- substring match would spell an account's address out one character at a time).
+    SELECT l.* FROM listed l
+    WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
+      OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
+  )`;
+
+const INFRA_RANKED_WITH = `${INFRA_MATCHED_WITH}, page AS (
+    SELECT m.* FROM matched m ORDER BY m.rank, m.account_id LIMIT $3::int OFFSET $4::int
+  )
+  SELECT p.account_id::text AS account_id, p.rank::int AS rank, round(p.pnl_usd, 2)::text AS pnl_usd, h.value_usd::text AS value_usd,
+    coalesce(h.holdings, '[]'::jsonb) AS holdings, coalesce(h.holdings_total, 0) AS holdings_total, p.computed_ms::text AS computed_ms,
+    (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total
+  FROM page p LEFT JOIN social_trader_pnl h ON h.account_id = p.account_id`;
+
+const INFRA_RANKED_SQL = `SELECT ranked.* FROM (${INFRA_RANKED_WITH}) AS ranked ORDER BY ranked.rank, ranked.account_id::uuid`;
+const INFRA_COUNTS_SQL = `SELECT counts.* FROM (${INFRA_MATCHED_WITH}
+  SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
+assertChainReadThroughViews(INFRA_RANKED_SQL);
+assertChainReadThroughViews(INFRA_COUNTS_SQL);
+
+/** At most this many listable accounts may still lack a row (or this share of them, if more) when the board switches. */
+const READY_MISSING_FLOOR = 5;
+const READY_MISSING_SHARE = 0.01;
+
+/**
+ * What a probe finds: the accounts this ranking would show, the stored ranking's, and how many of those infra
+ * has no row for, with their ids (at most `toleratedMissing` of them).
+ */
+export type InfraCoverage = Readonly<{ shown: number; stored: number; missing: number; missing_ids: readonly string[]; as_of_ms: string | null }>;
+
+const INFRA_COVERAGE_SQL = `SELECT coverage.* FROM (WITH infra AS MATERIALIZED (
+    SELECT a.account_id, r.as_of_ms, coalesce(${INFRA_FIGURE_SQL}, t.pnl_usd) IS NOT NULL AS shown
+    ${INFRA_LISTED_SQL}
+  ), stored AS MATERIALIZED (
+    SELECT t.account_id FROM social_trader_pnl t
+    JOIN social_accounts a ON a.account_id = t.account_id
+    JOIN social_account_identities i ON i.account_id = t.account_id
+    WHERE t.state = 'ranked' AND ${LISTABLE_ACCOUNT_SQL}
+  ), absent AS MATERIALIZED (
+    -- A set difference, not an anti-join: the planner has no estimate for these sets and could pick a nested loop.
+    SELECT s.account_id FROM stored s EXCEPT SELECT l.account_id FROM infra l
+  )
+  SELECT (SELECT count(*) FROM infra l WHERE l.shown)::int AS shown, (SELECT count(*) FROM stored)::int AS stored,
+    (SELECT count(*) FROM absent)::int AS missing,
+    ARRAY(SELECT b.account_id::text FROM absent b ORDER BY b.account_id
+      LIMIT (SELECT greatest(${READY_MISSING_FLOOR}, ceil(count(*) * ${READY_MISSING_SHARE}::float8)) FROM stored)::int) AS missing_ids,
+    (SELECT max(l.as_of_ms) FROM infra l)::text AS as_of_ms) AS coverage`;
+assertChainReadThroughViews(INFRA_COVERAGE_SQL);
+
+/**
+ * Whether blast-infra's ranking covers the board, read on the primary through the board's own join. Only an
+ * account with no listed row is missing (`account-pnl-rank.ts` decides what that does to the board).
+ */
+export async function readInfraCoverage(primary: ReadableDatabase): Promise<InfraCoverage> {
+  return (await primary.read<InfraCoverage>(INFRA_COVERAGE_SQL)).rows[0]!;
+}
+
+/** A page of blast-infra's ranking, as `readRankedTraders` serves the stored one. */
+export function readInfraRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  return readRankingPage(db, { ranked: INFRA_RANKED_SQL, counts: INFRA_COUNTS_SQL }, query);
+}
+
+const INFRA_PROFITABLE_SQL = `SELECT g.account_id::text AS account_id FROM (${INFRA_FIGURES_SQL}) g
+  WHERE g.pnl_usd > 0 ORDER BY g.pnl_usd DESC, g.account_id LIMIT $1::int`;
+assertChainReadThroughViews(INFRA_PROFITABLE_SQL);
+
+/** Home's pro traders on blast-infra's ranking: the board's accounts in profit by the figure it shows, best first. */
+export async function readInfraProfitableTraders(db: ReadableDatabase, limit: number): Promise<readonly string[]> {
+  const { rows } = await db.read<{ account_id: string }>(INFRA_PROFITABLE_SQL, [limit]);
+  return rows.map((row) => row.account_id);
 }
 
 const READINESS_SQL = `SELECT count(*)::int AS listable, count(*) FILTER (WHERE t.account_id IS NULL)::int AS missing,
@@ -427,8 +544,10 @@ const READINESS_SQL = `SELECT count(*)::int AS listable, count(*) FILTER (WHERE 
 export const TRADER_RANKING_READINESS_MS = 30_000;
 let readiness: { ready: boolean; checkedMs: number } | undefined;
 
-/** At most this many listable accounts may still lack a row (or 1% of them, if more) when the board switches. */
-const READY_MISSING_FLOOR = 5;
+/** How many of `accounts` a ranking may miss and still serve the board: a few, or 1% if that is more. */
+export function toleratedMissing(accounts: number): number {
+  return Math.max(READY_MISSING_FLOOR, Math.ceil(accounts * READY_MISSING_SHARE));
+}
 
 /**
  * Whether the stored ranking serves the board: it has figures, and the refresher's first pass has
@@ -440,7 +559,7 @@ export async function traderRankingReady(db: ReadableDatabase, nowMs: number): P
   if (readiness && (readiness.ready || nowMs - readiness.checkedMs < TRADER_RANKING_READINESS_MS)) return readiness.ready;
   const { rows } = await db.read<{ listable: number; missing: number; any_ranked: boolean }>(READINESS_SQL);
   const { listable = 0, missing = 0, any_ranked = false } = rows[0] ?? {};
-  readiness = { ready: any_ranked && missing <= Math.max(READY_MISSING_FLOOR, Math.ceil(listable * 0.01)), checkedMs: nowMs };
+  readiness = { ready: any_ranked && missing <= toleratedMissing(listable), checkedMs: nowMs };
   return readiness.ready;
 }
 

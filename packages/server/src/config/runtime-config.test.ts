@@ -202,6 +202,13 @@ test("Home's net from pool sides is on by default; BLAST_HOME_NET_FROM_SIDES=0 f
   assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "off" }), /^Error: BLAST_HOME_NET_FROM_SIDES must be 1, true, 0 or false\.$/);
 });
 
+test("the board's blast-infra ranking switch is off by default, on with 1 or true, and a typo stops boot", () => {
+  for (const [value, on] of [[undefined, false], ["", false], ["0", false], ["1", true], [" TRUE ", true]] as const) {
+    assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_TRADERS_INFRA_RANK: value }).homeTradersInfraRank, on, String(value));
+  }
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADERS_INFRA_RANK: "off" }), /^Error: BLAST_HOME_TRADERS_INFRA_RANK must be 1, true, 0 or false\.$/);
+});
+
 test("filtered App Home builds are bounded per process", () => {
   assert.equal(parseRuntimeConfig(base).homeFilteredBuilds, 1);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: " 2 " }).homeFilteredBuilds, 2);

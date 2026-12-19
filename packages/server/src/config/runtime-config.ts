@@ -168,6 +168,12 @@ export type RuntimeConfig = Readonly<{
    * role does the same without a deploy here.
    */
   homeNetFromSides: boolean;
+  /**
+   * `BLAST_HOME_TRADERS_INFRA_RANK`, off unless `1` or `true`: the Home PnL board (and Home's pro traders) rank
+   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing, empty, failing or
+   * without accounts the stored ranking (`social_trader_pnl`) has, the board keeps that one.
+   */
+  homeTradersInfraRank: boolean;
   /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */
   coinThesesPerCoinHour: number;
   /** Concurrent uncached App Home threshold builds in this API process. */
@@ -298,6 +304,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
+    homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
     coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
