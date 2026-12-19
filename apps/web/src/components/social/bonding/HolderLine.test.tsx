@@ -317,11 +317,19 @@ test("the line is the account's position: every wallet's tokens, and a transfer'
   await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the account's average entry", 5_000);
   world.pnl = held(null, { basis_unavailable_reason: "transfer_in" });
   const transferred = await mount(true, 10n);
-  await waitFor(() => transferred.container.textContent === "You hold $10 · Cost unknown for tokens received by transfer", "the transfer's copy", 5_000);
+  await waitFor(() => transferred.container.textContent === "You hold $10 · Cost unknown · transferred in", "the transfer's copy", 5_000);
   // An incomplete basis is never priced as an entry, even with its known part.
   world.pnl = held("1", { basis_complete: false });
   const partial = await mount(true, 10n);
   await waitFor(() => partial.container.textContent === "You hold $10 · Cost unavailable", "no entry from a partial basis", 5_000);
+});
+
+test("a known cost of $0.00 is said as under a cent, with no dashes for an entry or gain", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("0.00");
+  const { container } = await mount(true, 10n);
+  await waitFor(() => container.textContent === "You hold $10 · Cost <$0.01", "the cost, known to be under a cent", 5_000);
 });
 
 test("the card's balance names how many wallets hold the coin when more than one does", () => {
@@ -331,4 +339,48 @@ test("the card's balance names how many wallets hold the coin when more than one
   assert.equal(formatHolding(6_030_000n, null, 2), null);
   assert.equal(formatHolding(6_030_000n, units, 1, true), "6.03M JOEY · in another wallet");
   assert.equal(formatHolding(6_030_000n, units, 2, true), "6.03M JOEY · 2 wallets");
+});
+
+test("the card keeps the cost's place while it is read, and calls it unavailable only once the read says so", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const units = { symbol: "JOEY", memeDecimals: 0 };
+  const card = (container: Element) => container.querySelector("[data-coin-position]");
+  // Still syncing: the balance and value are known, the cost is not, and nothing says it is missing.
+  world.pnl = held(null, { wallet_sync: { status: "syncing" } });
+  const { client, container } = await mount(true, 10n, "me", units);
+  await act(async () => settleQueries(client));
+  assert.match(container.textContent ?? "", /10 JOEY\$10/);
+  assert.equal(card(container)?.querySelectorAll("dd").length, 3, "the three facts keep their place");
+  assert.ok(container.querySelector('[aria-busy="true"]'));
+  assert.doesNotMatch(container.textContent ?? "", /Cost unavailable/);
+  // The cost arrives into the same card.
+  const waiting = card(container);
+  world.pnl = held("2", { basis_usd_exact: "2" });
+  const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
+  await act(async () => query.fetch());
+  await waitFor(() => /\+400\.0%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
+  // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
+  assert.ok(waiting && card(container) === waiting, "the same card takes the cost, so an open one stays open");
+  assert.equal(container.querySelector('[aria-busy="true"]'), null);
+  // A finished read with no cost says so, and so does an index that has fallen behind.
+  world.pnl = held("2", { wallet_sync: { status: "stale" } });
+  const delayed = await mount(true, 10n, "me", units);
+  await waitFor(() => /Cost unavailable/.test(delayed.container.textContent ?? ""), "a delayed index", 5_000);
+  world.pnl = held(null);
+  const unknown = await mount(true, 10n, "me", units);
+  await waitFor(() => /Cost unavailable/.test(unknown.container.textContent ?? ""), "a read with no cost", 5_000);
+});
+
+test("a balance the index has not caught up with waits for its one retry before the cost is called unavailable", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", { indexed: "5" });
+  const { client, container } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await act(async () => settleQueries(client));
+  assert.equal(world.reads, 1);
+  assert.ok(container.querySelector('[aria-busy="true"]'));
+  assert.doesNotMatch(container.textContent ?? "", /Cost unavailable/);
+  await waitFor(() => /Cost unavailable/.test(container.textContent ?? ""), "the retry answers the same", 10_000);
+  assert.equal(world.reads, 2);
 });

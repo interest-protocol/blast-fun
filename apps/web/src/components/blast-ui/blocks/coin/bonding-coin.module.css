@@ -1429,7 +1429,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.unknownCost { color: var(--muted); font-size: .8125rem; }
+/* As tall as the cost row it stands in for (a 1rem and a 1.25rem line, .25rem apart), so the cards below stay put. */
+.unknownCost { min-block-size: 2.5rem; color: var(--muted); font-size: .8125rem; }
 .positionCard h2 {
   margin: 0;
   font-size: .875rem;
@@ -1441,8 +1442,8 @@
 .positionCard dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
 .positionCard dl > :nth-child(2) { text-align: center; }
 .positionCard dl > :last-child { text-align: end; }
-.positionCard dt { font-size: .75rem; color: var(--muted); }
-.positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
+.positionCard dt { font-size: .75rem; line-height: 1rem; color: var(--muted); }
+.positionCard dd { margin: .25rem 0 0; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .page[data-coin-page] .headerPrice .holderLine[aria-hidden] { display: none; }
 .page[data-coin-page] .detailPanel > .card { box-shadow: none; background: transparent; border-radius: 0; overflow: visible; }
 .detailPanel[data-kind="supply"] .facts { margin-block: 0 1rem; }
@@ -1539,6 +1540,7 @@
     border-radius: var(--rd-l);
   }
   .positionCard summary { cursor: pointer; }
+  .unknownCost { min-block-size: 0; }
   .positionCard summary > span:first-child, .positionCard[data-value-only] h2 {
     display: flex;
     flex-basis: 100%;

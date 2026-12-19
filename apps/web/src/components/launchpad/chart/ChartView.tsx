@@ -730,7 +730,7 @@ function useKeyLevels(view: ChartViewControls) {
   const graduation = useContext(GraduationLevel);
   // The position card's own record: the line shows only what the card can show.
   const { asset } = useHolderPosition(view.keepContext ? coin : null);
-  const entry = entryPrice(asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
+  const entry = entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
   const switches: Record<KeyLevelId, ReturnType<typeof useShownPreference>> = {
     ath: useShownPreference("key-ath"), graduation: useShownPreference("key-graduation"), entry: useShownPreference("key-entry"),
   };

@@ -275,7 +275,7 @@ function RowName({ coin, holding, verified, onOpen }: Readonly<{ coin: DesktopPo
 /** A priced position can still have an unknown cost basis. */
 function RowGain({ coin, opens }: Readonly<{ coin: DesktopPortfolioCoin; opens: boolean }>) {
   const { gain } = coin;
-  const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
+  const text = gain ? `${SIGN[gain.dir]}${gain.amount}${gain.pct ? ` · ${gain.pct}` : ""}` : null;
   const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
   if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
   // A row that opens keeps the gain's line, so every value sits at one height; the sheet says why.

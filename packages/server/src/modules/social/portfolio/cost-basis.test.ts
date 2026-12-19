@@ -241,13 +241,13 @@ test("missing synthetic classification is reported per asset only when the ledge
   const classified = sell("1", "3", { accounting_complete: false });
   for (const rows of [[unknown, classified], [classified, unknown]]) {
     const all = ledger(...rows);
-    const of = costBasisFiguresOf(all, [], NOW, true);
+    const of = costBasisFiguresOf(all, [], NOW, { includeUnavailableReason: true });
     assert.deepEqual(of(COIN), { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
     assert.deepEqual(of(SALE), of(COIN));
     assert.deepEqual(of(OTHER), NO_COST_BASIS);
     assert.deepEqual(costBasisFiguresOf(all, [], NOW)(SALE), UNKNOWN_BASIS);
-    assert.deepEqual(costBasisFiguresOf({ ...all, truncated: true }, [], NOW, true)(SALE), UNKNOWN_BASIS);
-    assert.deepEqual(costBasisFiguresOf(all, null, NOW, true)(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf({ ...all, truncated: true }, [], NOW, { includeUnavailableReason: true })(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf(all, null, NOW, { includeUnavailableReason: true })(SALE), UNKNOWN_BASIS);
   }
 });
 
@@ -297,4 +297,24 @@ test("exits: every sale's tokens and dollars, known apart from what the tokens c
   // No ledger, or one cut short.
   assert.deepEqual(coinExitFigures(null, SALE), UNKNOWN_EXITS);
   assert.deepEqual(coinExitFigures({ ...costBasisBook(ledger(bought)), truncated: true }, SALE), UNKNOWN_EXITS);
+});
+
+test("the exact cost is sent only when asked, and only for a complete basis", () => {
+  // 6,396.63 tokens bought for 17.357 cents: the cents say $0.17, which would read as +3% instead of +0.9%.
+  const held = [{ coin_type: CURVE, presale_id: null, ...holding("6396628077092", "0.000027384") }] as Parameters<typeof costBasisFiguresOf>[1];
+  const read = (usd: string | null, exact: boolean, extra: CostBasisRow[] = []) =>
+    costBasisFiguresOf(ledger(buy("6396628077092", usd, { asset_id: CURVE, presale_id: null }), ...extra), held, NOW, { includeExactBasis: exact })(CURVE);
+  const exact = read("0.17357", true);
+  assert.equal(exact.basis_usd, "0.17");
+  assert.equal(exact.basis_usd_exact, "0.17357");
+  assert.equal(exact.pnl_multiple, "1.0092");
+  assert.equal("basis_usd_exact" in read("0.17357", false), false);
+  // Under half a cent the cents say nothing was paid; the exact figure still says what was.
+  assert.deepEqual([read("0.0012", true).basis_usd, read("0.0012", true).basis_usd_exact], ["0.00", "0.0012"]);
+  // Nothing paid is a known zero; an unpriced buy is not a cost at all.
+  assert.deepEqual(read("0", true), { basis_usd: "0.00", basis_usd_exact: "0", basis_complete: true, pnl_usd: null, pnl_multiple: null });
+  assert.deepEqual(read(null, true), UNKNOWN_BASIS);
+  // Part of the cost is known: the read says so in cents, and gives no exact figure to take a percent from.
+  const part = costBasisFiguresOf(ledger(buy("1000000000", "0.17357", { asset_id: CURVE, presale_id: null })), held, NOW, { includeExactBasis: true })(CURVE);
+  assert.deepEqual(part, { ...UNKNOWN_BASIS, basis_usd: "0.17" });
 });
