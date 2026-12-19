@@ -122,6 +122,12 @@ const buttons = (root: TestElement) => [...root.querySelectorAll("button")] as u
 const button = (root: TestElement, label: RegExp) => buttons(root).find((element) => label.test(element.textContent ?? ""));
 const primary = (root: TestElement) => root.querySelector<HTMLElement>('[data-kind="commit"] [data-ui-variant="primary"]') as TestElement | null;
 
+/** Types an amount into the commit box, as a person does (the dollar rungs became 25%/50%/75%/Max of the balance). */
+async function typeCommit(root: TestElement, value: string) {
+  const field = root.querySelector('[data-kind="commit"] input') as unknown as HTMLInputElement;
+  await act(async () => { setInputValue(field as unknown as HTMLElement, value); field.dispatchEvent(new (globalThis as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); });
+}
+
 test("OA-43: signed in under the commit host, the open sale's box is the dialog's commit panel, read through the kit", async (t) => {
   const { kit, reads } = recordingKit(async () => ({ status: "sent", digest: "d" }));
   const root = await mount(t, kit);
@@ -160,7 +166,7 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   const { kit, sends } = recordingKit(() => new Promise((resolve) => (release = resolve)));
   let committed = 0;
   const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
-  await act(async () => button(root, /^\$100$/)!.click());
+  await typeCommit(root, "100");
   assert.equal(primary(root)?.textContent, "Blast $100");
   // Each press is its own event, as in a browser (React renders a discrete event's update before the next one).
   await act(async () => primary(root)!.click());
@@ -224,7 +230,7 @@ test("a refusal stays in an announced error, with a stable action label and no p
   const { kit, sends } = recordingKit(async () => ({ status: "refused", message: "You didn’t confirm it. Nothing was sent." }));
   let committed = 0;
   const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
-  await act(async () => button(root, /^\$100$/)!.click());
+  await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
   await settle();
   assert.equal(sends.length, 1);
@@ -236,7 +242,7 @@ test("a refusal stays in an announced error, with a stable action label and no p
   // The blocked wall (no sentence) answers the panel's own fallback, as the dialog's does.
   const blocked = recordingKit(async () => ({ status: "refused", message: null }));
   const other = await mount(t, blocked.kit);
-  await act(async () => button(other, /^\$100$/)!.click());
+  await typeCommit(other, "100");
   await act(async () => primary(other)!.click());
   await settle();
   assert.equal(primary(other)?.textContent, "Blast $100");
@@ -251,7 +257,7 @@ test("an unconfirmed transaction keeps wallet recovery instructions until a retr
     return new Promise((resolve) => { release = resolve; });
   });
   const root = await mount(t, kit);
-  await act(async () => button(root, /^\$100$/)!.click());
+  await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying. Code: execution_unconfirmed.");
   assert.equal(primary(root)?.textContent, "Blast $100");

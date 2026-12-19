@@ -57,7 +57,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "", "the swap draft does not become a presale payment");
   await click($('[aria-label="Pay with USDC"]'));
   await click([...container.querySelectorAll('[aria-label="Quick choices"] button')].find(button => button.textContent === "SUI") ?? null);
-  await click([...container.querySelectorAll("button")].find(button => button.textContent === "25") ?? null);
+  await type($('input[inputmode="decimal"]'), "25");
   await click($("details:last-of-type summary"));
   await type($("textarea"), "Long-term conviction");
   assert.doesNotMatch(container.textContent!, /enter a new amount/);

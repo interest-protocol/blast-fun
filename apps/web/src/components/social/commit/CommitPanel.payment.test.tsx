@@ -156,6 +156,24 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.doesNotMatch(container.textContent!, /You’re buying an allocation/);
 });
 
+test("the presets are 25%, 50%, 75% and Max of the balance, and Max stops at what the wallet may still commit", async (t) => {
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container); const client = createTestQueryClient();
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} sale={{ ...sale, walletCap: 30 }} viewer={{ ...props.viewer, committed: 10 }} /></SocialViewerProvider>)));
+  await settle();
+  const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  const preset = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.presets button')].find(button => button.textContent === label)!;
+  await act(async () => preset("50%").click());
+  assert.equal(input.value, "25", "half of the 50 TSUI balance");
+  assert.equal(preset("50%").getAttribute("aria-pressed"), "true");
+  await act(async () => preset("Max").click());
+  assert.equal(input.value, "20", "a 30 TSUI wallet cap with 10 already in leaves 20");
+  assert.equal(preset("Max").getAttribute("aria-pressed"), "true");
+  assert.equal(preset("50%").getAttribute("aria-pressed"), "false");
+});
+
 test("presets, Max, decimal precision, estimates and empty/minimum safeguards survive the combined amount control", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
@@ -168,7 +186,8 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   const type = (value: string) => act(async () => { setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(input.value, ""); assert.equal(primary().disabled, true);
   const presets = [...container.querySelectorAll<HTMLButtonElement>('.presets button')];
-  await act(async () => presets[0]!.click());
+  assert.deepEqual(presets.map(preset => preset.textContent), ["25%", "50%", "75%", "Max"], "the trade tickets' presets, of the balance");
+  await type("10");
   assert.equal(input.value, "10"); assert.equal(primary().disabled, false);
   assert.match(container.textContent!, /≈ 90,000 ALON/);
   await act(async () => presets[3]!.click());
