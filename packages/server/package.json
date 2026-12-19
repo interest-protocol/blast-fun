@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types --test --test-concurrency=1 'src/**/!(*.integration).test.ts'",
     "test:integration": "node ../../scripts/test-integration.mjs",
-    "social:operator": "node --no-warnings --experimental-strip-types scripts/social-operator.ts"
+    "social:operator": "node --no-warnings --experimental-strip-types scripts/social-operator.ts",
+    "social:recover-lost-launches": "node --no-warnings --experimental-strip-types scripts/recover-lost-launches.ts"
   },
   "dependencies": {
     "@blast/core": "*",
