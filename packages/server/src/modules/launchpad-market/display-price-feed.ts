@@ -198,7 +198,9 @@ export class DisplayPriceFeed {
           const previous = last.get(coin);
           if (!price || (previous &&
             (price.as_of_ms < previous.as_of_ms ||
-              (price.as_of_ms === previous.as_of_ms && price.usd_price === previous.usd_price)))) return [];
+              (price.as_of_ms === previous.as_of_ms && price.usd_price === previous.usd_price &&
+                price.quote_as_of_ms === previous.quote_as_of_ms &&
+                price.quote_coin_type === previous.quote_coin_type)))) return [];
           last.set(coin, price);
           return [price];
         });

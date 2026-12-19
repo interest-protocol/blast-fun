@@ -113,6 +113,10 @@ export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,
   usd_price: z.string().max(128).regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
   as_of_ms: z.number().int().positive(),
+  /** The time of the oldest price this one was converted through; equals `as_of_ms` for a coin priced directly. */
+  quote_as_of_ms: z.number().int().positive().optional(),
+  /** The coin whose price is that oldest link; the coin itself when it is priced directly. */
+  quote_coin_type: displayPriceCoinSchema.optional(),
 });
 export type DisplayPrice = Readonly<z.infer<typeof displayPriceSchema>>;
 export const displayPriceFrameSchema = z.object({
