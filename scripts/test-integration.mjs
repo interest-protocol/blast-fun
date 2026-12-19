@@ -32,6 +32,7 @@ const SETUP = [
   ["packages/server/src/modules/social/home/home.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/public-reads/runtime.", { redis: true }],
   ["packages/server/src/modules/launchpad-market/home-lanes.integration.", { hooks: "runtime", redis: true }],
+  ["packages/server/src/private/coin-name.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/read-routing/replica-streaming.", { ...PLAIN, replica: true }],
   ["packages/server/src/modules/read-routing/", { hooks: false }],
   ["packages/server/src/modules/mission-control/", PLAIN],
