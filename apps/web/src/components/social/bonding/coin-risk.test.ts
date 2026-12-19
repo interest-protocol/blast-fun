@@ -52,9 +52,9 @@ describe("the share card's Dev cell", () => {
     assert.deepEqual(model("Holds 34.8% · sold", 3_480)?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }]);
     assert.deepEqual(model("Holds 5.1% · hasn’t sold", 510)?.checks, [{ label: "Dev holds", value: "5.1%", state: "watch" }]);
   });
-  it("keeps how much of its buy the dev sold, without \"of buy\"", () => {
+  it("keeps \"sold\" and leaves the percent to the coin page row", () => {
     const model = coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } }, "ok"), ...none });
-    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "0% · sold 100%", state: "risk" }]);
+    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "0% · sold", state: "risk" }]);
   });
   it("gives a sale with no share to place no band", () => {
     assert.equal(coinChecks({ dev: { text: "Has sold", value: 0, sold: true, unbanded: true, say: "" } })?.worst, undefined);

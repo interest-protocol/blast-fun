@@ -445,7 +445,9 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
 function CheckValue({ text }: Readonly<{ text: string }>) {
   const parts = text.split(" \u00b7 ");
   if (parts.length === 1) return text;
-  return parts.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className={styles.checkPart}>{i > 0 && "\u00b7 "}{part}</span></Fragment>);
+  // "sold 100% of buy" may also break before "of buy": one unbreakable run overflows a half-width cell at 320.
+  return parts.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className={styles.checkPart}>{i > 0 && "\u00b7 "}{part.split(" of ")[0]}</span>
+    {part.includes(" of ") && <> <span className={styles.checkPart}>of {part.split(" of ").slice(1).join(" of ")}</span></>}</Fragment>);
 }
 
 /** The Top 25 share under Top 10's bar. A read that has no figure yet keeps the line with a dash. */

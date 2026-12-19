@@ -50,10 +50,8 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
  * holder change sends the next frame, so the last one stands until then.
  */
 function frameOnlyShares(latest: LiveCoinStats | null): TraderHealth {
-  const { sniperBps = null, insiderBps = null, bundledBps = null, devBoughtBps = null, devSoldBps = null } = latest?.health ?? {};
+  const { sniperBps = null, insiderBps = null, bundledBps = null } = latest?.health ?? {};
   return {
-    // Bought and sold go together: a sold share means nothing without the buy it is measured against.
-    ...(devBoughtBps !== null && devSoldBps !== null && { devBoughtBps, devSoldBps }),
     ...(sniperBps !== null && { sniperBps }),
     ...(insiderBps !== null && { insiderBps }),
     ...(bundledBps !== null && { bundledBps }),
@@ -107,6 +105,34 @@ export function checkShareText(bps: number): string {
 }
 
 /**
+ * Ours: the least the dev must have bought for "sold N% of buy" to be said. blast-infra floors both
+ * totals to whole basis points of the supply, so each is up to 1 bps low; at 50 bps bought that moves
+ * the percent by at most about 2 points, and below it a 1.9/1.0 split arrives as 1/1 and reads 100%.
+ * A smaller buy keeps the plain "sold" / "hasn't sold".
+ *
+ * The percent is floored, so 50.9% reads and bands as 50% (Medium): the band always matches the
+ * figure the row writes.
+ */
+const DEV_BOUGHT_MIN_BPS = 50n;
+
+/**
+ * What the dev bought and sold, from the coin's newest frame whatever its age, as Snipers and Bundle
+ * are, but only while that frame still describes the dev the card shows: its holding must be the one
+ * the card states. A read newer than the frame with a different holding means the dev traded since,
+ * and an old sold share beside a new holding would say "sold 10%" of a dev who sold the rest.
+ * Bought and sold come from that one frame, so they are never from two different times.
+ */
+function devTradesOf(latest: LiveCoinStats | null, devBps: number | null | undefined): TraderHealth {
+  const health = latest?.health;
+  if (!health || health.devBoughtBps === null || health.devSoldBps === null) return {};
+  if (health.devBps === null || health.devBps !== devBps) return {};
+  // Bought 0 stays: whether the dev bought at all is what "didn't buy" says, not a percent.
+  const bought = BigInt(health.devBoughtBps);
+  if (bought !== 0n && bought < DEV_BOUGHT_MIN_BPS) return {};
+  return { devBoughtBps: health.devBoughtBps, devSoldBps: health.devSoldBps };
+}
+
+/**
  * How much of what the dev bought it has sold, in whole percent as the row writes it: at least 1
  * when it sold any, 100 only when it sold all it bought (or more: coins it got another way), so the
  * figure never says none or all when it is not. Null when the dev bought nothing.
@@ -122,12 +148,13 @@ export function devSoldPercent(boughtBps: string, soldBps: string): number | nul
 
 /** What the dev did with its buy, as the row's second part. */
 function devSelling(health: TraderHealth): Readonly<{ text: string; say: string; percent?: number; sold: boolean }> | null {
-  if (health.devBoughtBps != null && health.devSoldBps != null) {
-    const percent = devSoldPercent(health.devBoughtBps, health.devSoldBps);
-    if (percent === null) return { text: "didn\u2019t buy", say: " and never bought", sold: false };
-    if (percent === 0) return { text: "hasn\u2019t sold", say: " and has never sold", percent, sold: false };
-    return { text: `sold ${percent}% of buy`, say: ` and has sold ${percent}% of what it bought`, percent, sold: true };
-  }
+  const percent = health.devBoughtBps != null && health.devSoldBps != null ? devSoldPercent(health.devBoughtBps, health.devSoldBps) : undefined;
+  if (percent) return { text: `sold ${percent}% of buy`, say: ` and has sold ${percent}% of what it bought`, percent, sold: true };
+  // `devSold` is exact and only ever turns true; the totals are floored. A dev that sold too little to
+  // reach 1 bps reads "sold", never "hasn't sold" or "didn't buy".
+  if (health.devSold === true) return { text: "sold", say: " and has sold", sold: true };
+  if (percent === 0) return { text: "hasn\u2019t sold", say: " and has never sold", percent, sold: false };
+  if (percent === null) return { text: "didn\u2019t buy", say: " and never bought", sold: false };
   if (health.devSold == null) return null;
   return health.devSold ? { text: "sold", say: " and has sold", sold: true } : { text: "hasn\u2019t sold", say: " and has never sold", sold: false };
 }
@@ -206,7 +233,8 @@ function unread(health: TraderHealth): boolean {
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
 export function checkStatsOf({ coin, streamed, latest, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
-  const read = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
+  const merged = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
+  const read = { ...merged, ...devTradesOf(latest, merged.devBps) };
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;

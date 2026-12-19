@@ -196,14 +196,14 @@ export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
 
 /**
  * A fact as the share card's narrow cell writes it. The Dev row's "Holds 34.8% · hasn't sold" would
- * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold" or
- * "· sold 56%" only when the dev has sold.
+ * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold"
+ * only when the dev has sold (the percent stays on the coin page's row).
  */
 function shareCardFact(fact: CoinRiskFact): CoinRiskFact {
   if (fact.label !== CHECK_WORD.dev || !fact.value.startsWith("Holds ")) return fact;
   const [held, selling] = fact.value.slice("Holds ".length).split(" \u00b7 ");
-  const sold = selling?.startsWith("sold") ? selling.replace(/ of buy$/, "") : null;
-  return { ...fact, label: "Dev holds", value: sold ? `${held} \u00b7 ${sold}` : held! };
+  // "sold 56% of buy" shrinks the cell's figure to half its neighbours'; the cell keeps "sold".
+  return { ...fact, label: "Dev holds", value: selling?.startsWith("sold") ? `${held} \u00b7 sold` : held! };
 }
 
 /**
