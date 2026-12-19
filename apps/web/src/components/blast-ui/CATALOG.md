@@ -2752,6 +2752,21 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-trade-results` | Public results and sale | both |
 | `profile-trade-quiet` | Sale without a chart and owner coin results | both |
 
+### VestingHistoryList
+
+[blocks/profile/VestingHistoryList.tsx](blocks/profile/VestingHistoryList.tsx) · examples [blocks/profile/VestingHistoryList.example.tsx](blocks/profile/VestingHistoryList.example.tsx) · `/dev/ui#blocks/profile/VestingHistoryList`
+
+Vesting History: every claim and every schedule created, canceled or closed, newest first, each with its coin, figures, date and transaction.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-history-events` | Claims and schedule changes, newest first | both |
+| `vesting-history-hidden` | Hidden balances: figures masked, words kept | both |
+| `vesting-history-more-failed` | The next page failed | both |
+| `vesting-history-empty` | No events for this wallet | both |
+| `vesting-history-failed` | History unavailable | both |
+| `vesting-history-loading` | Loading: rows in the real row's shape | both |
+
 ### VestingRecord
 
 [blocks/profile/VestingRecord.tsx](blocks/profile/VestingRecord.tsx) · examples [blocks/profile/VestingRecord.example.tsx](blocks/profile/VestingRecord.example.tsx) · `/dev/ui#blocks/profile/VestingRecord`

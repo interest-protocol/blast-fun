@@ -37,6 +37,105 @@ async function stop(child: ChildProcess): Promise<void> {
   clearTimeout(deadline);
 }
 
+type Call = (path: string) => Promise<Response>;
+
+/**
+ * A self-grant with a claim, a schedule this wallet created and canceled with nothing paid, a
+ * closed schedule, and an incoming schedule whose claim is above its applied checkpoint; a fifth
+ * schedule is past the covered checkpoint, so none of its events show.
+ */
+async function checkVestingHistory(pool: Pool, call: Call, address: string) {
+  const covered = BigInt(
+    (
+      await pool.query(
+        `SELECT checkpoint::text FROM chain_read_v1.projection_coverage WHERE pipeline='vesting' AND network='mainnet'`,
+      )
+    ).rows[0].checkpoint,
+  );
+  const other = "0x" + "b".repeat(64);
+  const coin = "0x" + "c".repeat(64) + "::coin::COIN";
+  const [self, canceled, incoming, uncovered, closed] = ["1", "2", "3", "4", "5"].map(
+    (digit) => "0x" + digit.repeat(64),
+  );
+  for (const [id, beneficiary, creator, released, refunded, status, applied] of [
+    [self, address, address, "5", "0", "active", covered],
+    [canceled, other, address, "0", "10", "canceled", covered],
+    [incoming, address, other, "0", "0", "active", covered],
+    [uncovered, address, other, "0", "0", "active", covered + 1n],
+    [closed, address, other, "10", "0", "closed", covered],
+  ] as const) {
+    await pool.query(
+      `INSERT INTO utility_vesting_schedules(schedule_id,kind,coin_type,beneficiary,creator,total,released,refund_recipient,cancel_cap_id,terms,status,refunded,created_checkpoint,created_timestamp_ms,created_digest,applied_checkpoint)
+       VALUES($1,'linear',$2,$3,$4,10,$5,$4,$6,'{"start_ms":"0","cliff_ms":"0","period_ms":"1","periods":"10"}',$7,$8,$9,1000,'digest',$10)`,
+      [
+        id,
+        coin,
+        beneficiary,
+        creator,
+        released,
+        "0x" + "d".repeat(64),
+        status,
+        refunded,
+        String(covered),
+        String(applied),
+      ],
+    );
+  }
+  for (const [id, txSlot, kind, payload, checkpoint] of [
+    [self, 1, "created", { total: "10" }, covered],
+    [self, 2, "claimed", { beneficiary: address, amount: "5", released: "5" }, covered],
+    [canceled, 3, "created", { total: "10" }, covered],
+    [
+      canceled,
+      4,
+      "canceled",
+      { beneficiary: other, refund_recipient: address, amount: "0", refunded: "10", released: "0" },
+      covered,
+    ],
+    [incoming, 5, "created", { total: "10" }, covered],
+    [incoming, 6, "claimed", { beneficiary: address, amount: "1", released: "1" }, covered + 1n],
+    [uncovered, 7, "created", { total: "10" }, covered + 1n],
+    [closed, 8, "claimed", { beneficiary: address, amount: "10", released: "10" }, covered],
+    [closed, 9, "closed", {}, covered],
+  ] as const) {
+    await pool.query(
+      `INSERT INTO utility_vesting_events(checkpoint,tx_slot,event_slot,schedule_id,kind,timestamp_ms,digest,payload) VALUES($1,$2,0,$3,$4,$5,$6,$7)`,
+      [String(checkpoint), txSlot, id, kind, 1000 + txSlot, `digest${txSlot}`, payload],
+    );
+  }
+  const history = await call("me/vesting/history");
+  assert.equal(history.status, 200, await history.clone().text());
+  const page = await history.json();
+  assert.equal(page.next, null);
+  assert.deepEqual(
+    page.events.map(
+      (event: {
+        event_id: string;
+        kind: string;
+        amount: string | null;
+        refunded: string | null;
+        released: string | null;
+      }) => [event.event_id, event.kind, event.amount, event.refunded, event.released],
+    ),
+    [
+      [`${covered}:9:0`, "closed", null, null, "10"],
+      [`${covered}:8:0`, "claimed", "10", null, "10"],
+      [`${covered}:5:0`, "created", null, null, null],
+      [`${covered}:4:0`, "canceled", "0", "10", "0"],
+      [`${covered}:3:0`, "created", null, null, null],
+      [`${covered}:2:0`, "claimed", "5", null, "5"],
+      [`${covered}:1:0`, "created", null, null, null],
+    ],
+  );
+  assert.equal(page.events[5].coin_type, coin);
+  assert.equal(page.events[5].presale_id, null);
+  const older = await call(`me/vesting/history?cursor=${covered}:3:0`);
+  assert.deepEqual(
+    (await older.json()).events.map((event: { event_id: string }) => event.event_id),
+    [`${covered}:2:0`, `${covered}:1:0`],
+  );
+}
+
 test(
   "personal financial transports preserve sessions and commercial counters across native Bun replicas",
   { timeout: 90_000 },
@@ -226,6 +325,16 @@ test(
       const list = await call("me/vesting");
       assert.equal(list.status, 200, await list.clone().text());
       assert.deepEqual(await list.json(), { wallet: address, schedules: [] });
+      const noHistory = await call("me/vesting/history");
+      assert.equal(noHistory.status, 200, await noHistory.clone().text());
+      assert.deepEqual(await noHistory.json(), { wallet: address, events: [], next: null });
+      const badCursor = await call("me/vesting/history?cursor=1:2");
+      assert.equal(badCursor.status, 400);
+      await badCursor.arrayBuffer();
+      // Rows go in once, on the last replica, after every replica has read the empty index.
+      if (index === origins.length - 1) {
+        await checkVestingHistory(pool, call, address);
+      }
       const quote = await call("me/bridge-withdrawals/quote");
       assert.equal(quote.status, 200, await quote.clone().text());
       const quoted = await quote.json();

@@ -17,6 +17,12 @@ const routes: readonly PrivateRouteContract[] = [
     workBudgetMs: 60_000,
   },
   {
+    id: "social.vesting.history",
+    method: "GET",
+    path: "/api/social/me/vesting/history",
+    maxBodyBytes: 0,
+  },
+  {
     id: "social.vesting.attempt.read",
     method: "GET",
     path: SOCIAL_VESTING_ATTEMPT_PATH,
