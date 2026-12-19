@@ -31,6 +31,9 @@ export type LiveHealth = Readonly<{
   top25Bps: number | null;
   devBps: number | null;
   devSold: boolean | null;
+  /** Everything the launcher's own wallet bought and sold of the coin, in basis points of the live supply (decimal strings: bought can pass 10000). */
+  devBoughtBps: string | null;
+  devSoldBps: string | null;
   sniperBps: number | null;
   insiderBps: number | null;
   bundledBps: number | null;
@@ -110,6 +113,8 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
       top25Bps: health?.top25_bps ?? null,
       devBps: health?.dev_bps ?? null,
       devSold: health?.dev_sold ?? null,
+      devBoughtBps: health?.dev_bought_bps ?? null,
+      devSoldBps: health?.dev_sold_meme_bps ?? null,
       sniperBps: health?.sniper_bps ?? null,
       insiderBps: health?.insider_bps ?? null,
       bundledBps: health?.bundled_bps ?? null,

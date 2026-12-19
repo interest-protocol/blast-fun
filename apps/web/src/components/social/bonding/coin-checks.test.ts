@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkStatsOf, frameHealth, largestStat } from "./coin-checks.ts";
+import { checkStatsOf, devSoldPercent, frameHealth, largestStat } from "./coin-checks.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
-  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, ...health } } as LiveCoinStats);
+  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, devBoughtBps: null, devSoldBps: null, ...health } } as LiveCoinStats);
 
 test("no frame and an empty health block both lay nothing over the read", () => {
   assert.deepEqual(frameHealth(null), {});
@@ -219,4 +219,28 @@ test("a failed re-read past the first minute ends the wait too", async () => {
   const opened = 1_000_000;
   const at = answeredAt({ dataUpdatedAt: opened + 1_000, errorUpdatedAt: opened + 61_000 });
   assert.equal(statsRetrying({ coins: [{}] }, at, opened), false);
+});
+
+// Jose, 2026-12-19: "Holds 34.8% · sold 56% of buy", "Holds 0% · sold 100% of buy",
+// "Holds 5.1% · hasn't sold", "Holds X% · didn't buy". blast-infra#395 sends what the dev bought and sold.
+test("the Dev row says how much of its buy the dev sold once the live frame has it", () => {
+  const coin = saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 3_480, sold: true }, net_usd: null, net_as_of_ms: null } });
+  const devOf = (bought: string | null, sold: string | null) =>
+    checkStatsOf({ coin, streamed: null, latest: stats({ devBoughtBps: bought, devSoldBps: sold }), liquidityUsd: null }).dev;
+  assert.equal(devOf(null, null)?.text, "Holds 34.8% \u00b7 sold", "without the buy, no percent and no band");
+  assert.equal(devOf(null, null)?.sellPercent, undefined);
+  assert.equal(devOf("108", "61")?.text, "Holds 34.8% \u00b7 sold 56% of buy");
+  assert.equal(devOf("108", "61")?.sellPercent, 56);
+  assert.equal(devOf("108", "108")?.text, "Holds 34.8% \u00b7 sold 100% of buy");
+  assert.equal(devOf("108", "0")?.text, "Holds 34.8% \u00b7 hasn\u2019t sold");
+  assert.equal(devOf("0", "0")?.text, "Holds 34.8% \u00b7 didn\u2019t buy");
+  assert.equal(devOf("108", "61")?.say, "The dev holds 34.8% and has sold 56% of what it bought");
+});
+
+test("the sold percent never rounds to none or all", () => {
+  assert.equal(devSoldPercent("10000", "1"), 1);
+  assert.equal(devSoldPercent("10000", "9999"), 99);
+  assert.equal(devSoldPercent("100", "150"), 100, "more sold than bought (coins it got another way) is all of it");
+  assert.equal(devSoldPercent("0", "5"), null);
+  assert.equal(devSoldPercent("9".repeat(40), "1"), 1, "totals past 2^53 stay exact");
 });

@@ -58,6 +58,8 @@ export type CoinStat = Readonly<{
    * hover title (design system, "Missing optional metrics"). `text` is empty; a sort skips it.
    */
   none?: true;
+  /** How much of its buy the dev has sold, whole percent: the Checks card's Dev row bands it beside the holding. */
+  sellPercent?: number;
   /** A fact with no band of its own (the Checks card's "Has sold" with no share to place). */
   unbanded?: true;
   /**

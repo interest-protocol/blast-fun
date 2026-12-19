@@ -64,11 +64,34 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
   return key === "largest" ? LARGEST_SERVICES_NOTE : undefined;
 }
 
-function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
-  if (stat.none || stat.unbanded) return undefined;
+const STATE_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2 };
+
+/** Jose, 2026-12-19: a dev that sold under 30% of its buy is fine, 30–50% is Medium, over 50% High. */
+function sellBand(percent: number): RiskState {
+  if (percent > 50) return "risk";
+  return percent >= 30 ? "watch" : "ok";
+}
+
+function holdingBand(key: CheckKey, stat: CoinStat): RiskState | undefined {
   const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
   return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
+}
+
+/** A check's state; the Dev row's is the worse of what it holds and how much of its buy it sold. */
+function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
+  if (stat.none || stat.unbanded) return undefined;
+  const held = holdingBand(key, stat);
+  if (key !== "dev" || stat.sellPercent === undefined || !held) return held;
+  const selling = sellBand(stat.sellPercent);
+  return STATE_RANK[selling] > STATE_RANK[held] ? selling : held;
+}
+
+/** The part of the Dev row that set its state: the holding unless only the selling reaches it. */
+function devReason(stat: CoinStat, state: RiskState): string {
+  const [holding, selling] = stat.text.split(" \u00b7 ");
+  const sellingSetIt = stat.sellPercent !== undefined && holdingBand("dev", stat) !== state;
+  return sellingSetIt && selling ? `dev ${selling}` : `dev ${holding!.toLowerCase()}`;
 }
 
 export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
@@ -154,8 +177,8 @@ export function levelReason(checks: CoinChecks | null, level: RiskState | null, 
   if (!checks || !level || level === "ok") return null;
   const row = REASON_ORDER.map((key) => checks.rows.find((item) => item.key === key && item.state === level)).find(Boolean);
   if (row) {
-    // The dev row is "Holds 34.8% · sold": the reason keeps the holding, which is what set the band.
-    if (row.key === "dev") return `dev ${row.stat.text.split(" \u00b7 ")[0]!.toLowerCase()}`;
+    // The dev row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
+    if (row.key === "dev") return devReason(row.stat, level);
     // "Liq" has no band, so it never sets a level.
     return `${REASON_WORD[row.key]} ${row.stat.text}`;
   }
@@ -173,13 +196,14 @@ export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
 
 /**
  * A fact as the share card's narrow cell writes it. The Dev row's "Holds 34.8% · hasn't sold" would
- * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold"
- * only when the dev has sold.
+ * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold" or
+ * "· sold 56%" only when the dev has sold.
  */
 function shareCardFact(fact: CoinRiskFact): CoinRiskFact {
   if (fact.label !== CHECK_WORD.dev || !fact.value.startsWith("Holds ")) return fact;
   const [held, selling] = fact.value.slice("Holds ".length).split(" \u00b7 ");
-  return { ...fact, label: "Dev holds", value: selling === "sold" ? `${held} \u00b7 sold` : held! };
+  const sold = selling?.startsWith("sold") ? selling.replace(/ of buy$/, "") : null;
+  return { ...fact, label: "Dev holds", value: sold ? `${held} \u00b7 ${sold}` : held! };
 }
 
 /**

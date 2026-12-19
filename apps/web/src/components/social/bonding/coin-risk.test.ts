@@ -52,6 +52,10 @@ describe("the share card's Dev cell", () => {
     assert.deepEqual(model("Holds 34.8% · sold", 3_480)?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }]);
     assert.deepEqual(model("Holds 5.1% · hasn’t sold", 510)?.checks, [{ label: "Dev holds", value: "5.1%", state: "watch" }]);
   });
+  it("keeps how much of its buy the dev sold, without \"of buy\"", () => {
+    const model = coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } }, "ok"), ...none });
+    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "0% · sold 100%", state: "risk" }]);
+  });
   it("gives a sale with no share to place no band", () => {
     assert.equal(coinChecks({ dev: { text: "Has sold", value: 0, sold: true, unbanded: true, say: "" } })?.worst, undefined);
   });
@@ -65,6 +69,24 @@ describe("levelReason", () => {
     assert.equal(levelReason(coinChecks({ top10: { ...share10(4_500), text: "45%" }, largest: { ...share10(1_100), text: "11.0%" } }), "risk"), "largest holder 11.0%");
     assert.equal(levelReason(coinChecks({ top10: share10(1_500), dev }), "risk"), "dev holds 34.8%");
     assert.equal(levelReason(coinChecks({ top10: { ...share10(3_000), text: "30.0%" } }), "watch"), "top 10 hold 30.0%");
+  });
+  // Jose, 2026-12-19: selling under 30% of the buy is fine, 30–50% Medium, over 50% High; the Dev
+  // row's level is the worse of holding (5/12) and selling, and the reason names the part that set it.
+  it("bands the Dev row by the worse of holding and selling, and names that part", () => {
+    const devRow = (value: number, sellPercent: number, text: string) => coinChecks({ dev: { text, value, sellPercent, sold: true as const, say: "" } });
+    assert.equal(devRow(0, 29, "Holds 0% · sold 29% of buy")?.worst, "ok");
+    assert.equal(devRow(0, 30, "Holds 0% · sold 30% of buy")?.worst, "watch");
+    assert.equal(devRow(0, 50, "Holds 0% · sold 50% of buy")?.worst, "watch");
+    const sold = devRow(0, 51, "Holds 0% · sold 51% of buy");
+    assert.equal(sold?.worst, "risk");
+    assert.equal(levelReason(sold, "risk"), "dev sold 51% of buy");
+    const both = devRow(3_480, 56, "Holds 34.8% · sold 56% of buy");
+    assert.equal(levelReason(both, "risk"), "dev holds 34.8%", "the holding names it when both are High");
+    const held = devRow(1_300, 40, "Holds 13.0% · sold 40% of buy");
+    assert.equal(held?.worst, "risk");
+    assert.equal(levelReason(held, "risk"), "dev holds 13.0%");
+    const mixed = devRow(600, 60, "Holds 6.0% · sold 60% of buy");
+    assert.equal(levelReason(mixed, "risk"), "dev sold 60% of buy", "selling set High above a Medium holding");
   });
   it("names Bundle only when no share check does, and says nothing over Low", () => {
     const bundle = { label: "Bundle", value: "Yes · 6.2%", state: "watch" as const };

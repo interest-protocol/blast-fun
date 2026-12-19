@@ -21,7 +21,7 @@ function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinSta
 }
 
 const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
-const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null };
+const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null };
 
 // The wire type for a signed figure allows 80 characters, and the page draws these as percentages.
 // `bpsOrNull` -- the same helper Home's lanes decode with -- rejects anything past a safe integer or
@@ -68,7 +68,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.deepEqual(stats, {
     poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
-    health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
+    health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", changeBps: 180 },
       "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", changeBps: 322 },

@@ -26,6 +26,9 @@ import type { LiveStat, LiveWindow } from "./app-home-live.ts";
 export type TraderHealth = Readonly<{
   devBps?: number | null;
   devSold?: boolean | null;
+  /** What the launcher's own wallet bought and sold of the coin (`LiveHealth`), for the coin page's "sold 56% of buy". */
+  devBoughtBps?: string | null;
+  devSoldBps?: string | null;
   top10Bps?: number | null;
   /** The 25 largest wallets' share, by Top 10's rule. Only the coin page asks for it. */
   top25Bps?: number | null;

@@ -50,8 +50,10 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
  * holder change sends the next frame, so the last one stands until then.
  */
 function frameOnlyShares(latest: LiveCoinStats | null): TraderHealth {
-  const { sniperBps = null, insiderBps = null, bundledBps = null } = latest?.health ?? {};
+  const { sniperBps = null, insiderBps = null, bundledBps = null, devBoughtBps = null, devSoldBps = null } = latest?.health ?? {};
   return {
+    // Bought and sold go together: a sold share means nothing without the buy it is measured against.
+    ...(devBoughtBps !== null && devSoldBps !== null && { devBoughtBps, devSoldBps }),
     ...(sniperBps !== null && { sniperBps }),
     ...(insiderBps !== null && { insiderBps }),
     ...(bundledBps !== null && { bundledBps }),
@@ -105,22 +107,50 @@ export function checkShareText(bps: number): string {
 }
 
 /**
- * The dev's row: what the dev holds first, then whether it sold ("Holds 34.8% · sold",
- * "Holds 5.1% · hasn't sold"), Jose's format of 2026-12-19. The band is the holding's; a sale
- * gets its own band only once the indexer gives what the dev bought ("sold 56% of buy"), and never
- * a guess before then. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
+ * How much of what the dev bought it has sold, in whole percent as the row writes it: at least 1
+ * when it sold any, 100 only when it sold all it bought (or more: coins it got another way), so the
+ * figure never says none or all when it is not. Null when the dev bought nothing.
+ */
+export function devSoldPercent(boughtBps: string, soldBps: string): number | null {
+  const bought = BigInt(boughtBps);
+  const sold = BigInt(soldBps);
+  if (bought === 0n) return null;
+  if (sold === 0n) return 0;
+  if (sold >= bought) return 100;
+  return Math.min(99, Math.max(1, Number((sold * 100n) / bought)));
+}
+
+/** What the dev did with its buy, as the row's second part. */
+function devSelling(health: TraderHealth): Readonly<{ text: string; say: string; percent?: number; sold: boolean }> | null {
+  if (health.devBoughtBps != null && health.devSoldBps != null) {
+    const percent = devSoldPercent(health.devBoughtBps, health.devSoldBps);
+    if (percent === null) return { text: "didn\u2019t buy", say: " and never bought", sold: false };
+    if (percent === 0) return { text: "hasn\u2019t sold", say: " and has never sold", percent, sold: false };
+    return { text: `sold ${percent}% of buy`, say: ` and has sold ${percent}% of what it bought`, percent, sold: true };
+  }
+  if (health.devSold == null) return null;
+  return health.devSold ? { text: "sold", say: " and has sold", sold: true } : { text: "hasn\u2019t sold", say: " and has never sold", sold: false };
+}
+
+/**
+ * The dev's row: what the dev holds first, then what it did with its buy ("Holds 34.8% · sold 56%
+ * of buy", "Holds 0% · sold 100% of buy", "Holds 5.1% · hasn't sold", "Holds 2% · didn't buy"),
+ * Jose's format of 2026-12-19. The selling part has its own band (`sellPercent`); the row's level is
+ * the worse of the two. Before the live frame gives what the dev bought, it reads "sold" with no
+ * band, never a guess. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
  */
 function devCheck(health: TraderHealth): CoinStat | undefined {
   if (health.noDev) return undefined;
+  const selling = devSelling(health);
   // A sale with no share to place (the supply is unknown) is still a fact; it has no band to set.
-  if (health.devBps == null) return health.devSold === true ? { text: "Has sold", value: 0, sold: true, unbanded: true, say: "The dev has sold" } : undefined;
+  if (health.devBps == null) return selling?.sold ? { text: "Has sold", value: 0, sold: true, unbanded: true, say: "The dev has sold" } : undefined;
   const held = checkShareText(health.devBps);
-  const sold = health.devSold == null ? null : health.devSold ? "sold" : "hasn\u2019t sold";
   return {
-    text: sold ? `Holds ${held} \u00b7 ${sold}` : `Holds ${held}`,
+    text: selling ? `Holds ${held} \u00b7 ${selling.text}` : `Holds ${held}`,
     value: health.devBps,
-    ...(health.devSold === true && { sold: true as const }),
-    say: `The dev holds ${held}${sold === null ? "" : health.devSold ? " and has sold" : " and has never sold"}`,
+    ...(selling?.sold && { sold: true as const }),
+    ...(selling?.percent !== undefined && { sellPercent: selling.percent }),
+    say: `The dev holds ${held}${selling?.say ?? ""}`,
   };
 }
 

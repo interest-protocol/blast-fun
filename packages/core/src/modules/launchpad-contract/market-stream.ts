@@ -124,6 +124,8 @@ const decimal = z.string().max(80).regex(/^-?\d+(\.\d+)?$/).nullable();
 const count = z.number().int().nonnegative().nullable();
 /** A share in basis points of the live supply: the reader sends a decimal string ("1873"), floored, 0..10000. */
 const bpsShare = z.string().max(5).regex(/^\d+$/).refine((value) => Number(value) <= 10_000).transform(Number);
+/** A total traded in basis points of the live supply, floored: a decimal string with no upper bound. */
+const tradedBps = z.string().max(80).regex(/^\d+$/);
 /**
  * One window of a coin's flow, as the reader sends it (blast-infra docs/api.md `coin_stats`): the tape sums,
  * the launch curve's `net_quote_flow`, `buyers` and `sellers` (null without a curve), and `buy_quote` and
@@ -155,6 +157,13 @@ const coinStatsHealthSchema = z.object({
   fees_quote: decimal.optional().catch(undefined),
   /** blast-infra#379: the 25 largest holders' share, the same addresses left out as top10. It came later, so it drops alone when it does not parse, never the block's older fields. */
   top25_bps: bpsShare.nullable().optional().catch(undefined),
+  /**
+   * blast-infra#395: everything the launcher's own wallet ever bought and sold of the coin, as basis
+   * points of the live supply. Not shares of a whole: bought passes 10000 when the dev sold and bought
+   * again, so these stay decimal strings. Each drops alone when it does not parse.
+   */
+  dev_bought_bps: tradedBps.nullable().optional().catch(undefined),
+  dev_sold_meme_bps: tradedBps.nullable().optional().catch(undefined),
   reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
 }).partial().nullable();
 /**
