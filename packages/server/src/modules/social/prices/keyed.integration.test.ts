@@ -70,6 +70,12 @@ test("keyed price reads probe the page's coins, not every priced coin", { skip: 
     LEFT JOIN chain_read_v1.prices cp ON cp.coin_type = k.coin ORDER BY k.n`, [PAGE])).rows;
   assert.deepEqual(keyed, joined);
   assert.equal(keyed.at(-1)?.display, "3.5");
+
+  await client.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = timestamp_ms_hi_inclusive - 31000 WHERE pipeline = 'market'");
+  const delayed = (await client.query(PAGE_SQL, [PAGE])).rows;
+  assert.deepEqual(delayed, PAGE.map((coin) => ({ coin, display: null, chain: null })), "neither price path serves a frozen tip");
+  await client.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = (extract(epoch FROM statement_timestamp()) * 1000)::bigint WHERE pipeline = 'market'");
+  assert.deepEqual((await client.query(PAGE_SQL, [PAGE])).rows, keyed);
 });
 
 test("the display prices hold one row per coin type, so a keyed LIMIT 1 drops nothing", { skip: !databaseUrl }, async (t) => {

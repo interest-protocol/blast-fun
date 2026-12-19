@@ -9,7 +9,7 @@ import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-ve
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, urlAs, useFixtureClock } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms } from "@blast/core/modules/presale/terms/index.ts";
@@ -101,6 +101,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, seed: Reado
   const database = await freshTestDatabase();
   const { url } = database;
   const admin = createPool(url, { max: 4 });
+  await useFixtureClock(admin, NOW);
   const story = await seedPresaleStory(admin, { nowMs: NOW, crowd: 40, ...seed });
   await admin.query(advanceWatermark(70_000, 0, "market"));
   await admin.query(`UPDATE watermarks SET timestamp_ms_hi_inclusive = ${NOW} WHERE pipeline IN ('market', 'presale')`);

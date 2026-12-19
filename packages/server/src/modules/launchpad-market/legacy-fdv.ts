@@ -1,3 +1,4 @@
+import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { normalizeStructTag, parseStructTag } from "@mysten/sui/utils";
@@ -111,7 +112,7 @@ async function readQuoteUsd(): Promise<ReadonlyMap<string, UsdObservation>> {
   const now = Date.now();
   const { rows } = await database.read<{ coin_type: string; usd: string; as_of_ms: string }>(
     `SELECT coin_type, usd_price::text AS usd, as_of_ms::text FROM chain_read_v1.prices
-     WHERE coin_type = ANY($1::text[]) AND usd_price > 0
+     WHERE coin_type = ANY($1::text[]) AND usd_price > 0 AND ${PRICE_TIP_READY}
        AND as_of_ms BETWEEN $2 AND $3`,
     [POOL_QUOTE_TYPES, now - PORTFOLIO_PRICE_MAX_AGE_MS + CACHE_MS, now],
   );
