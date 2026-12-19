@@ -139,7 +139,7 @@ function segment(edge: Edge) {
 }
 
 /** Where each coloured group's share chip sits: over its topmost wallet, or under its lowest one near the top edge. */
-type GroupLabel = Readonly<{ anchor: string; cluster: number; series: string; share: string; x: number; y: number; below: boolean }>;
+type GroupLabel = Readonly<{ anchor: string; cluster: number; share: string; x: number; y: number; below: boolean }>;
 const LABEL_ROOM = 9;
 
 function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<number, string>): GroupLabel[] {
@@ -153,7 +153,7 @@ function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<numbe
     const below = top < LABEL_ROOM;
     const x = nodes.reduce((sum, node) => sum + (node.x ?? 0), 0) / nodes.length;
     const y = below ? Math.max(...nodes.map((node) => (node.y ?? 0) + node.r)) : top;
-    return [{ anchor: cluster.members[0]!, cluster: cluster.id, series: hue, share: bpsPercent(cluster.shareBps), x, y, below }];
+    return [{ anchor: cluster.members[0]!, cluster: cluster.id, share: bpsPercent(cluster.shareBps), x, y, below }];
   });
 }
 
@@ -444,8 +444,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
         </g>
       </g>
     </svg>
-    {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true"
-      data-series={hoveredHolder.cluster === null ? "none" : series.get(hoveredHolder.cluster) ?? "rest"}>
+    {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true">
       <span className={styles.tipRank}>#{rank.get(hoveredHolder.address)}</span>
       {hoveredHolder.service?.name ?? names.get(hoveredHolder.address) ?? <span className={styles.mono}>{shortAddress(hoveredHolder.address)}</span>}
       {hoveredHolder.service ? <span className={styles.badge}>{SERVICE_LABELS[hoveredHolder.service.kind]}</span> : null}
@@ -453,7 +452,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
       <b>{bpsPercent(hoveredHolder.shareBps)}</b>
     </div> : null}
     <div ref={chips} className={styles.chips} aria-hidden="true">
-      {labels.map((label) => <div key={label.anchor} className={styles.chip} data-series={label.series} data-x={label.x} data-y={label.y}
+      {labels.map((label) => <div key={label.anchor} className={styles.chip} data-x={label.x} data-y={label.y}
         data-below={label.below ? "" : undefined}
         data-dim={selectedWallet !== null || selectedMembers !== null || (selectedCluster !== null && selectedCluster !== label.cluster) ? "" : undefined}>{label.share}</div>)}
     </div>
