@@ -22,7 +22,7 @@ import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { SignalGlyph, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
+import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
@@ -331,17 +331,16 @@ function visibleSpans(chart: Chart): BarSpan[] {
   return barSpans(chart, chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1))).filter((span) => span !== null);
 }
 
+/** The same tag as every trader marker (TraderTag): face, side ring, and the concept's tag in the top right corner. */
 function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
-  if (person.labels.includes("deployer")) {
-    return <SignalGlyph name="Dev" side={person.buys && person.sells ? "both" : person.side} />;
-  }
   const count = person.buys + person.sells;
-  const badge = person.labels[0];
+  // The dev's tag wins the corner: it is the one a trader asks about first.
+  const badge = person.labels.includes("deployer") ? "deployer" : person.labels[0];
   return <>
     {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
     {count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
-    {badge && <span className={styles.badge}><WalletConceptIcon concept={badge} /></span>}
+    {badge && <ConceptCorner concepts={[badge]} />}
   </>;
 }
 
@@ -501,7 +500,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       className={styles.more}
       aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
       {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
-    >+{shown}{dev && <span className={styles.groupDev} aria-hidden="true"><WalletConceptIcon concept="deployer" /></span>}</Popover.Trigger>
+    >+{shown}{dev && <ConceptCorner concepts={["deployer"]} />}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">

@@ -8,12 +8,21 @@ export { KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, type KeyLevelId } fro
  * Horizontal reference prices on the coin chart. Each `price` is in quote atoms per coin atom, the unit candle
  * prices arrive in, so the chart scales it to price or market cap exactly as it scales the candles.
  */
-export type KeyLevel = Readonly<{ id: KeyLevelId; price: string }>;
+export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; note?: string }>;
 
 /** The reference lines the chart draws, already resolved from their sources and the viewer's switches. */
 export const KeyLevels = createContext<readonly KeyLevel[]>([]);
-/** A bonding coin page's projected graduation price (`graduationPrice`); null off a curve. */
-export const GraduationLevel = createContext<string | null>(null);
+/**
+ * A bonding coin page's graduation: the projected price (`graduationPrice`) and the raise it completes at, in the words
+ * the bonding bar uses ("1,420 SUI"), so the chart's line and the bar name one target. Null off a curve.
+ */
+export type Graduation = Readonly<{ price: string; target: string | null }>;
+export const GraduationLevel = createContext<Graduation | null>(null);
+
+/** The graduation line's name: the raise it completes at, as the bonding bar counts it, beside its market cap. */
+export function graduationNote(target: string | null) {
+  return target ? `${target} raised` : undefined;
+}
 
 type CurveReserves = Readonly<{
   memeReserve: bigint | null; virtualQuote: bigint | null; quoteReserve: bigint | null; graduationTarget: bigint | null;

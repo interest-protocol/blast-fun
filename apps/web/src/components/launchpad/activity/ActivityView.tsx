@@ -17,7 +17,8 @@ import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-va
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
-import { usePublishWalletSellReturns } from "./wallet-trades";
+import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
+import { tradeWalletLabels } from "./wallet-labels";
 import { useTraderProfiles } from "./trader-profiles";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -632,14 +633,17 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
   sellReturn?: SellReturn;
 }>) {
   const supply = useContext(ChartMarketCapSupply);
+  const deployer = useLaunchWallet();
+  const labels = tradeWalletLabels(row, deployer);
   return <CompactTradeRow
+    tags={labels}
     figures={{
       href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
       ...executionFigures(row, units, supply),
     }}
     {...state}
     side={tradeSide(row)}
-    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address"
+    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" tagWords
       copyName={profile ? `@${profile.callsign}` : shortId(row.actor)} /> : <span className={styles.tradeWallet}>Unknown trader</span>}
     profile={profile}
     sellReturn={sellReturn}

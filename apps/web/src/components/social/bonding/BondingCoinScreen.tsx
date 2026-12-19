@@ -86,7 +86,7 @@ import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPri
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { GraduationLevel, graduationPrice } from "#web/components/charts/kline/key-levels.ts";
+import { GraduationLevel, graduationPrice, type Graduation } from "#web/components/charts/kline/key-levels.ts";
 import { CoinHeaderFactRow } from "./coin-header-facts.tsx";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
@@ -165,8 +165,14 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
       ? <span className={styles.amount} title={atomsGrouped(value, quoteDecimals)}>{shortFloorExact(exact)}{quoteMark}</span>
       : amount(value);
   };
+  /** The same figure as words, for the chart's graduation line: "1,420 SUI". */
+  const bondText = (value: bigint) => {
+    const exact = exactAtoms(value, quoteDecimals);
+    if (!exact || quoteDecimals === null) return null;
+    return `${atLeastPow10(exact, 4) ? shortFloorExact(exact) : formatAmountShort(value, quoteDecimals)} ${identity.quoteSymbol}`;
+  };
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
-  return { identity, curve, coin, fresh, quoteMark, amount, bondAmount, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
+  return { identity, curve, coin, fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
 type View = ReturnType<typeof coinView>;
@@ -883,8 +889,12 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
-function curveGraduation(graduated: boolean, lifecycle: string | null, view: View) {
-  return graduated || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
+function curveGraduation(graduated: boolean, lifecycle: string | null, view: View): Graduation | null {
+  const price = graduated || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
+  if (price === null) return null;
+  // The bonding bar's own target, so the line and the bar name one number.
+  const target = view.inputs?.graduationTarget;
+  return { price, target: target == null ? null : view.bondText(target) };
 }
 
 /** A desktop coin page with a chart carries liquidity, volume, holders and ATH in its header; a phone keeps them in the row. */

@@ -1,11 +1,12 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import styles from "./wallet-concepts.module.css";
-import { SignalGlyph, WalletConceptIcon, type SignalName, type WalletConcept } from "./wallet-concepts.tsx";
+import { SIGNAL_CONCEPTS, TraderTag, WalletConceptIcon, type SignalName, type WalletConcept } from "./wallet-concepts.tsx";
 
 const CONCEPTS: readonly [WalletConcept, string][] = [["deployer", "Dev"], ["whale", "Whale"], ["sniper", "Sniper"], ["smart-money", "Smart Money"], ["vested", "Vested"]];
 
 function Sides({ name }: Readonly<{ name: SignalName }>) {
-  return <><SignalGlyph name={name} side="buy" /><SignalGlyph name={name} side="sell" /><SignalGlyph name={name} side="both" /></>;
+  const concepts = [SIGNAL_CONCEPTS[name]];
+  return <><TraderTag concepts={concepts} side="buy" /> <TraderTag concepts={concepts} side="sell" /> <TraderTag concepts={concepts} side="both" /></>;
 }
 
 const examples: KitExample[] = [
@@ -18,7 +19,7 @@ const examples: KitExample[] = [
   { id: "coin-signals-dev", title: "Dev buy, sell and both", frame: "both", render: () => <Sides name="Dev" /> },
   { id: "coin-signals-smart", title: "Smart Money buy, sell and both", frame: "both", render: () => <Sides name="Smart Money" /> },
   { id: "coin-signals-large", title: "Whale buy, sell and both", frame: "both", render: () => <Sides name="Whale" /> },
-  { id: "coin-signals-top", title: "Smart Money buys and sells on a Whale candle", frame: "both", render: () => <SignalGlyph name="Smart Money" side="both" others={["Whale"]} /> },
-  { id: "coin-signals-groups", title: "A candle with several groups", frame: "both", render: () => <SignalGlyph name="Smart Money" side="buy" others={["Whale", "Dev"]} /> },
+  { id: "coin-signals-top", title: "Smart Money buys and sells on a Whale candle", frame: "both", render: () => <TraderTag concepts={["smart-money", "whale"]} side="both" /> },
+  { id: "coin-signals-groups", title: "A candle with several groups", frame: "both", render: () => <TraderTag concepts={["smart-money", "whale", "deployer"]} side="buy" /> },
 ];
 export default examples;

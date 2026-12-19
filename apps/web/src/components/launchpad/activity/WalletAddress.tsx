@@ -11,8 +11,10 @@ import { tradeLabelDescriptions, tradeWalletLabels, type WalletLabel } from "./w
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import styles from "./Activity.module.css";
 
-export function WalletAddress({ address, row, label, children, copyName }: Readonly<{
+/** `tagWords`: the row's avatar wears the tag's icon, so the tags read here as their names ("Whale"), never a second icon. */
+export function WalletAddress({ address, row, label, children, copyName, tagWords = false }: Readonly<{
   copyName?: string;
+  tagWords?: boolean;
   address: string;
   row?: ActivityRow;
   label: string;
@@ -22,7 +24,10 @@ export function WalletAddress({ address, row, label, children, copyName }: Reado
   const labels: readonly WalletLabel[] = row ? tradeWalletLabels(row, deployer) : address === deployer ? ["deployer"] : [];
   const tags = tradeLabelDescriptions(row, labels);
   const description = tags.map(({ name, detail, facts }) => `${name}. ${facts.length ? facts.join(". ") : detail}`).join(" ");
-  const badges = tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletConceptIcon key={key} concept={key} />)}</span>;
+  const badges = tags.length > 0 && <>
+    {tagWords && <span className={styles.tagWords} aria-hidden="true">{tags[0].name}{tags.length > 1 && ` +${tags.length - 1}`}</span>}
+    <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletConceptIcon key={key} concept={key} />)}</span>
+  </>;
   const labelNote = badges && <KitPopover>
     <KitPopoverTrigger className={styles.tradeBadges} openOnHover aria-label={description}>{badges}</KitPopoverTrigger>
     <KitPopoverNote label="Trade labels">{tags.map(tag => tag.facts.length

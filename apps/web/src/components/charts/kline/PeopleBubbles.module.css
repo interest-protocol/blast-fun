@@ -60,23 +60,6 @@
   letter-spacing: -.02em;
 }
 
-/* Creator, whale or sniper: a small corner badge, never a label on the plot. */
-.badge {
-  position: absolute;
-  inset-inline-end: -.3125rem;
-  inset-block-end: -.3125rem;
-  display: grid;
-  place-items: center;
-  inline-size: .8125rem;
-  block-size: .8125rem;
-  border-radius: 50%;
-  background: var(--card);
-  font-size: .5625rem;
-}
-
-.bubble[data-launcher] { outline: none; box-shadow: none; background: transparent; }
-.bubble[data-launcher] > svg { position: absolute; width: 140%; height: 140%; }
-.bubble[data-launcher]:focus-visible { outline: .125rem solid var(--focus-color); }
 
 .more {
   padding-inline: 0;
@@ -182,19 +165,6 @@
 .bubble[data-side="buy"] .creatorMark { color: var(--coin-chart-up); }
 .bubble[data-side="sell"] .creatorMark { color: var(--coin-chart-down); }
 
-/* The dev's hard hat on a "+N" that includes the dev, as the corner badge on a tagged bubble. */
-.groupDev {
-  position: absolute;
-  inset-block-start: -.3125rem;
-  inset-inline-end: -.3125rem;
-  display: grid;
-  place-items: center;
-  inline-size: .8125rem;
-  block-size: .8125rem;
-  border-radius: 50%;
-  background: var(--card);
-  font-size: .5625rem;
-}
 .devPin {
   position: absolute;
   transform: translateX(-50%);

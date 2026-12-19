@@ -29,6 +29,9 @@
   text-align: start;
   border-radius: var(--rd-m) !important;
   margin-inline: -.25rem;
+  /* The negative margins widen the box past its slot, so the cap grows by them too: capped at 100% the box
+     came out .5rem short of its own content and every name lost its last letters ("@s…" for "@suix"). */
+  max-inline-size: calc(100% + .5rem);
   transition: background-color var(--t1) var(--ease-std);
   min-block-size: 2rem !important;
   max-block-size: 2rem !important;

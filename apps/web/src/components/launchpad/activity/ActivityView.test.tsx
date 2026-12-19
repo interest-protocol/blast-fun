@@ -767,6 +767,12 @@ test("the trade address explains every matching wallet icon on buys and sells", 
     assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
     assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
+    if (compact) {
+      const doc = new JSDOM(html).window.document;
+      const corner = doc.querySelector(".tradeIdentity .faceTag .corner");
+      assert.deepEqual([...corner!.querySelectorAll("[data-wallet-label]")].map(node => node.getAttribute("data-wallet-label")), ["deployer", "whale", "sniper"]);
+      assert.equal(doc.querySelector(".tradeIdentity .tagWords")?.textContent, "Dev +2");
+    }
     const unknown = render({ compact, activity: history });
     assert.doesNotMatch(unknown, /Dev\.|data-wallet-label="deployer"/);
     assert.match(unknown, /data-wallet-label="whale".*data-wallet-label="sniper"/);

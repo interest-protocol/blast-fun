@@ -34,6 +34,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
 import { usePoolTradeTint, useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
+import { ConceptCorner, type WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import styles from "./Activity.module.css";
 
 export type TransactionExplorer = Readonly<{ environment: string; explorer: Readonly<{ baseUrl: string }> }>;
@@ -72,16 +73,17 @@ export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ co
 }
 
 /** A trader's face opens who they are: their Blast profile, or else their wallet on the viewer's explorer. */
-function TraderAvatar({ profile, wallet, compact }: Readonly<{ profile: TraderProfile | null; wallet: string | null; compact?: boolean }>) {
+function TraderAvatar({ profile, wallet, compact, tags }: Readonly<{ profile: TraderProfile | null; wallet: string | null; compact?: boolean; tags?: readonly WalletConcept[] }>) {
   const explorer = useWalletExplorer(profile ? null : wallet);
+  const corner = tags && <ConceptCorner concepts={tags} />;
   if (profile) {
     return <IconButtonLink size="touch" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
-      <AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />
+      <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />{corner}</span>
     </IconButtonLink>;
   }
-  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><UserIcon /></span>;
+  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}><UserIcon />{corner}</span></span>;
   return <IconButtonLink size="touch" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
-    {compact ? <WalletIcon /> : <span className={styles.walletFace}><UserIcon /></span>}
+    <span className={styles.faceTag}>{compact ? <WalletIcon /> : <span className={styles.walletFace}><UserIcon /></span>}{corner}</span>
   </IconButtonLink>;
 }
 
@@ -324,6 +326,8 @@ function filteredTrades<Row extends { position: string }>(
 
 type RowProps = TradeRowState & Readonly<{
   side: "buy" | "sell";
+  /** The trader's wallet tags (Dev first), worn on the avatar's corner. */
+  tags?: readonly WalletConcept[];
   sellReturn?: SellResult;
   trader: ReactNode;
   profile: TraderProfile | null;
@@ -342,7 +346,7 @@ export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ fig
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
 }
 
-function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
+function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
   figures: TradeFigures;
 }>) {
   const [open, setOpen] = useState(false);
@@ -366,7 +370,7 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
       ? <Link className={styles.tradeAge} href={figures.href} prefetch={false} title="Open this trade"><MarketAge at={timestampMs} /></Link>
       : <span className={styles.tradeAge}><MarketAge at={timestampMs} /></span>}
     <span className={styles.tradeIdentity}>
-      <TraderAvatar profile={profile} wallet={wallet} compact />
+      <TraderAvatar profile={profile} wallet={wallet} tags={tags} compact />
       {trader}
     </span>
     {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}

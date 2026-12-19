@@ -24,7 +24,7 @@ import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
-import { BLAST_LEVELS, keyLevelsBeyond } from "./level-study.ts";
+import { BLAST_LEVELS } from "./level-study.ts";
 import { levelHoverReach, nearestLevel } from "./hovered-level.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
@@ -563,11 +563,12 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
     const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
-    return keyLevels.flatMap(({ id, price }) => {
+    return keyLevels.flatMap(({ id, price, note }) => {
       let value = Number(scale.price(price));
       // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
       if (id === "ath") value = Math.max(value, barsHigh);
-      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label: KEY_LEVEL_LABELS[id], value: format(value) } }] : [];
+      const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
+      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label, value: format(value) } }] : [];
     });
   }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
   const anchor = bars[0]?.timestamp;
@@ -578,7 +579,7 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     if (anchor === undefined) return;
     const values = levelLines.map(line => line.value);
     levelLines.forEach(({ value, text }, index) => {
-      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, beyond: keyLevelsBeyond(values, index), levels: values }, points: [{ timestamp: anchor, value }] });
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, index, levels: values }, points: [{ timestamp: anchor, value }] });
     });
   }, [chart, levelLines, anchor, theme]);
   return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);

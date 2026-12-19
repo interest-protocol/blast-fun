@@ -12,7 +12,7 @@ export type LevelStudy = Readonly<{
   touch: boolean;
   publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
-  /** The key levels (ATH, graduation, your entry) whose names sit at the plot's left edge, read at each draw. */
+  /** The key levels (ATH, graduation, your entry) whose names sit at the plot's right edge, read at each draw. */
   keyNames?: () => readonly KeyName[];
   /** The value of the level under the pointer: only its name is drawn. Lines always are. */
   hovered?: () => number | null;
@@ -20,58 +20,57 @@ export type LevelStudy = Readonly<{
 
 /** A key level's line value on the price axis, its name and its formatted value. */
 export type KeyName = Readonly<{ value: number; label: string; text: string }>;
-type NameBox = Readonly<{ top: number; bottom: number; right: number }>;
+type NameBox = Readonly<{ top: number; bottom: number; left: number; right: number }>;
 
-type Sides = Readonly<{ above: number; below: number }>;
-
-/**
- * Where a key level's name sits: just over its line, under it near the top, or pinned to the edge the level lies
- * beyond with its value and an arrow. `beyond` counts the levels further out on each side, so pinned names stack a
- * row apart; `pinned` counts the names pinned at each edge, so a name on screen keeps clear of their rows.
- */
-export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>, beyond: Sides = NONE, pinned: Sides = NONE) {
-  if (y < 0) return { y: 4 + beyond.above * KEY_NAME_ROW, baseline: "top" as const, text: `${name.label} ${name.value} ↑` };
-  if (y > height) return { y: height - 4 - beyond.below * KEY_NAME_ROW, baseline: "bottom" as const, text: `${name.label} ${name.value} ↓` };
-  const topRows = pinned.above ? 4 + pinned.above * KEY_NAME_ROW : 1;
-  if (y - 15 < topRows) return { y: y + 3, baseline: "top" as const, text: name.label };
-  const bottomRows = height - 4 - pinned.below * KEY_NAME_ROW;
-  return { y: pinned.below ? Math.min(y - 3, bottomRows - 1) : y - 3, baseline: "bottom" as const, text: name.label };
-}
-
-const KEY_NAME_ROW = 13;
-const NONE: Sides = { above: 0, below: 0 };
+/** A key level's chip: 11px text on a 16px row, so stacked chips sit a row and a gap apart. */
+export const KEY_CHIP_HEIGHT = 16;
+const KEY_NAME_ROW = KEY_CHIP_HEIGHT + 2;
+const KEY_EDGE = KEY_CHIP_HEIGHT / 2 + 2;
+/** The room between the name chip's right end and the price axis, where the value chip starts. */
+export const KEY_NAME_INSET = 2;
+/** A name chip's padding on each side; its box is the text plus twice this. */
+export const KEY_CHIP_PAD = 5;
 
 /**
- * How many other key levels sit further out than this one, on each side. Every level past the top edge is pinned
- * there, so the higher ones take the rows above it and the names stack instead of drawing over each other.
+ * Stack labels in price order while leaving the dashed lines at the actual prices.
+ * Clamp each chip between the previous row and the space the remaining rows need.
+ * Equal prices beyond either edge put the first listed chip closest to that edge.
  */
-export function keyLevelsBeyond(values: readonly number[], index: number): Sides {
-  const value = values[index];
-  const outer = (other: number, i: number, up: boolean) => i !== index && ((up ? other > value : other < value) || (other === value && i < index));
-  return { above: values.filter((other, i) => outer(other, i, true)).length, below: values.filter((other, i) => outer(other, i, false)).length };
+export function keyChipRows(pixels: readonly number[], height: number): number[] {
+  const ordered = pixels.map((y, index) => ({ y, index }))
+    .sort((a, b) => a.y - b.y || (a.y > height ? b.index - a.index : a.index - b.index));
+  const rows: number[] = [];
+  let top = KEY_EDGE;
+  for (const [rank, { y, index }] of ordered.entries()) {
+    const bottom = height - KEY_EDGE - (ordered.length - rank - 1) * KEY_NAME_ROW;
+    rows[index] = Math.max(top, Math.min(bottom, y));
+    top = rows[index] + KEY_NAME_ROW;
+  }
+  return rows;
 }
 
-/** How many key level names are pinned to the top and bottom edges, from their line positions in pixels. */
-export function keyLevelsPinned(pixels: readonly number[], height: number): Sides {
-  return { above: pixels.filter(y => y < 0).length, below: pixels.filter(y => y > height).length };
+/** A level beyond the view points past the edge. The name and its axis value share one row. */
+export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>, row = keyChipRows([y], height)[0]) {
+  const arrow = y < 0 ? " ↑" : y > height ? " ↓" : "";
+  return { y: row, text: name.label, value: name.value + arrow, pinned: Boolean(arrow) };
 }
 
-/** The box each key level's 10px name covers at the plot's left edge. */
-export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) => number, height: number, measure: (text: string) => number): NameBox[] {
+/** The box each key level's name chip covers at the plot's right edge, `width` wide. */
+export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) => number, height: number, width: number, measure: (text: string) => number): NameBox[] {
   const values = names.map(name => name.value);
   const pixels = values.map(pixel);
-  const pinned = keyLevelsPinned(pixels, height);
+  const rows = keyChipRows(pixels, height);
   return names.map((name, index) => {
-    const at = keyLevelName(pixels[index], height, { label: name.label, value: name.text }, keyLevelsBeyond(values, index), pinned);
-    const top = at.baseline === "top" ? at.y : at.y - 12;
-    return { top, bottom: top + 12, right: 4 + Math.ceil(measure(at.text)) };
+    const right = width - KEY_NAME_INSET;
+    const top = rows[index] - KEY_CHIP_HEIGHT / 2;
+    return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(name.label)) - 2 * KEY_CHIP_PAD, right };
   });
 }
 
-/** Points along every name a 20px label centred at `center` would cover, so the label starts after it. */
+/** Points along every name a 20px label centred at `center` would cover, so the label keeps clear of it. */
 export function nameBlocks(boxes: readonly NameBox[], center: number): number[] {
   return boxes.filter(box => box.bottom > center - 12 && box.top < center + 12)
-    .flatMap(box => Array.from({ length: Math.ceil(box.right / 4) + 1 }, (_, i) => Math.min(i * 4, box.right)));
+    .flatMap(box => Array.from({ length: Math.ceil((box.right - box.left) / 4) + 1 }, (_, i) => Math.min(box.left + i * 4, box.right)));
 }
 
 /** Separate the labels without moving the actual prices. Merge only identical cohort levels. */
@@ -176,8 +175,8 @@ export function registerLevelStudy() {
       }
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
-      ctx.font = "10px " + colors.family;
-      const names = keyNameBoxes(indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding.height, text => ctx.measureText(text).width);
+      ctx.font = "600 11px " + colors.family;
+      const names = keyNameBoxes(indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding.height, bounding.width, text => ctx.measureText(text).width);
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch);
