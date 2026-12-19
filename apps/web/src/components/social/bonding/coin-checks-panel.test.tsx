@@ -37,7 +37,7 @@ test("Snipers draws its share, and draws no row at all without one", () => {
 
 // A share of zero is a figure, on every row that carries one. Zero snipers is good news a trader
 // wants to see and the board bands it clean; a blank reads as "we do not know", which is a
-// different and worse claim than "none". Home's Insiders and Bundled answer it the same way now,
+// different and worse claim than "none". Home's Insiders and From sniper answer it the same way now,
 // because one figure should not mean two things in two places.
 //
 // A *floored* zero is a different question and is not this one: the holders read floors a share,
@@ -71,7 +71,7 @@ test("the sniper bands, on their edges", () => {
 });
 
 // The four the page answers, in the board's order, and nothing the board did not ask for. Insiders
-// and Bundled ride the same frame block and are deliberately absent.
+// and From sniper ride the same frame block and are deliberately absent.
 test("the panel draws the board's four and no row it did not ask for", () => {
   const doc = panel({ ...CLEAN, sniperBps: 250, insiderBps: 400, bundledBps: 600 });
   const labels = [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].map((one) => one.textContent);

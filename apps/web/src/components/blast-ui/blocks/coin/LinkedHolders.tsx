@@ -26,6 +26,7 @@ import {
   serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, type LinkedUnits,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
+import { FROM_SNIPER } from "./wallet-tags.ts";
 import styles from "./LinkedHolders.module.css";
 
 /**
@@ -645,7 +646,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
       ? <ul className={styles.members} aria-label="Wallets">
         {members.map((holder) => <li key={holder.address}>
           <WalletName address={holder.address} names={names} dev={dev} copy />
-          <span className={styles.badgeSlot}>{holder.bundled ? <span className={styles.badge}>Bundled</span> : null}</span>
+          <span className={styles.badgeSlot}>{holder.bundled ? <FromSniper /> : null}</span>
           <span className={styles.share}>{bpsPercent(holder.shareBps)}</span>
         </li>)}
       </ul>
@@ -745,7 +746,12 @@ function legKeys(legs: readonly LinkLeg[]): readonly { leg: LinkLeg; key: string
   });
 }
 
-/** One wallet in a weaker tie: its name, a Bundled tag and its share. */
+/** The tag on a wallet that got the coin from a sniper; the hover says what earned it. */
+function FromSniper() {
+  return <span className={styles.badge} title={FROM_SNIPER.detail}>{FROM_SNIPER.name}</span>;
+}
+
+/** One wallet in a weaker tie: its name, a From sniper tag and its share. */
 function TieMember({ member, holder, names, dev }: Readonly<{
   member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
 }>) {
@@ -753,7 +759,7 @@ function TieMember({ member, holder, names, dev }: Readonly<{
   const share = holder === undefined ? NO_AMOUNT : holder.shareBps;
   return <li>
     <WalletName address={member} names={names} dev={dev} copy />
-    <span className={styles.badgeSlot}>{bundled ? <span className={styles.badge}>Bundled</span> : null}</span>
+    <span className={styles.badgeSlot}>{bundled ? <FromSniper /> : null}</span>
     <span className={styles.share}>{bpsPercent(share)}</span>
   </li>;
 }
@@ -890,7 +896,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, grouped, focusBa
       <span className={styles.walletTitle} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
       {holder.service ? <span className={styles.badge}>{SERVICE_LABELS[holder.service.kind]}</span> : null}
       {holder.address === dev ? <span className={styles.badge}>DEV</span> : null}
-      {holder.bundled ? <span className={styles.badge}>Bundled</span> : null}
+      {holder.bundled ? <FromSniper /> : null}
       <span className={styles.walletTools}>
         <CopyButton label={`Copy wallet address for ${label}`} title="Copy wallet address"
           onCopy={async () => { await navigator.clipboard.writeText(holder.address); return true; }} />
