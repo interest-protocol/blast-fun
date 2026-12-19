@@ -292,7 +292,7 @@ function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth,
   return {
     snipers: held(share(health.sniperBps, (text) => `Snipers hold ${text}`), old),
     insiders: held(share(health.insiderBps, (text) => `Insiders hold ${text}`), old),
-    bundled: held(share(health.bundledBps, (text) => `Bundled wallets hold ${text}`), old),
+    bundled: held(share(health.bundledBps, (text) => `Wallets that got it from a sniper hold ${text}`), old),
     liq: liquidityStat(liquidity, health),
     fees: held(fees !== null && health.feesUsd != null && health.feesUsd > 0 ? { text: fees, value: health.feesUsd, say: `${fees} in trading fees` } : undefined, old),
     pros: pros != null && pros > 0 ? { text: countText(pros), value: pros, say: `${plural(pros, "top trader holds", "top traders hold")} it` } : undefined,

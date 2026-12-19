@@ -1120,13 +1120,14 @@ Keep an opening refresh out of the plot layout.
 
 [blocks/coin/CheckVerdict.tsx](blocks/coin/CheckVerdict.tsx) · examples [blocks/coin/CheckVerdict.example.tsx](blocks/coin/CheckVerdict.example.tsx) · `/dev/ui#blocks/coin/CheckVerdict`
 
-The Checks verdict as one word beside Buy, in the Checks card's own badge (`.verdict`), so the word and its colour mean the same in both places.
+The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge (`.verdict`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `check-verdict-clean` | Checks verdict beside Buy: clean | both |
-| `check-verdict-mixed` | Checks verdict beside Buy: mixed (a graduated sale, no dev wallet) | both |
-| `check-verdict-risky` | Checks verdict beside Buy: risky | both |
+| `check-verdict-clean` | Risk beside Buy: low, no bundle | both |
+| `check-verdict-mixed` | Risk beside Buy: medium (a graduated sale, no dev wallet), a small bundle | both |
+| `check-verdict-risky` | Risk beside Buy: high, dev sold, bundle found | both |
+| `check-verdict-unavailable` | Risk beside Buy: high, the linked-wallets read failed, so no Bundle row | both |
 | `check-verdict-waiting` | Checks still reading: the chip's room is held empty | both |
 
 ### CoinAge
@@ -1283,11 +1284,11 @@ The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten l
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-risk-card` | Risk check: clean | both |
-| `coin-risk-card-mixed` | Risk check: mixed, other quote coin | both |
-| `coin-risk-card-risky` | Risk check: risky, dev sold, few facts | both |
-| `coin-risk-card-services` | Risk check: Top 10 leaves out service wallets | both |
-| `coin-risk-card-no-top10` | Risk check: Top 10 not measured | both |
+| `coin-risk-card` | Risk card: low | both |
+| `coin-risk-card-mixed` | Risk card: medium, other quote coin | both |
+| `coin-risk-card-risky` | Risk card: high, dev sold, bundle found, few facts | both |
+| `coin-risk-card-services` | Risk card: Top 10 leaves out service wallets | both |
+| `coin-risk-card-no-top10` | Risk card: Top 10 not measured | both |
 | `coin-share-open-risk` | Share button with the risk check | both |
 
 ### CoinShareCard
@@ -1314,7 +1315,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
-| `coin-terminal-verdict` | Docked trade bar with the Checks verdict beside Buy | both |
+| `coin-terminal-verdict` | Docked trade bar with the risk level beside Buy | both |
 | `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
@@ -1471,7 +1472,7 @@ The whole view: headline, map and groups.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `linked-check-row` | Checks row with possibly linked wallets | both |
+| `linked-check-row` | Bundle row in Checks | both |
 | `linked-check-row-none` | Checks row with none found | both |
 | `linked-check-row-loading` | Checks row while reading | both |
 | `linked-check-row-failed` | Checks row after a failed read | both |

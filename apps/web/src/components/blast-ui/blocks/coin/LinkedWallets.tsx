@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type Ref } from "react";
+import { useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -30,11 +30,13 @@ function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUni
   return <SkeletonRegion label="Loading linked wallets"><SkeletonText>Possibly linked wallets hold 0.0% of supply</SkeletonText></SkeletonRegion>;
 }
 
-/** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitSheetTrigger`). */
-export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenChange }: Readonly<{
-  read: LinksRead; units: LinkedUnits; trigger: ReactNode;
+/** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitSheetTrigger`) or by the screen through `open`. */
+export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenChange, finalFocus }: Readonly<{
+  read: LinksRead; units: LinkedUnits; trigger?: ReactNode;
   /** Optional control, so a screen can read only while it is open. */
   open?: boolean; onOpenChange?: (open: boolean) => void;
+  /** Where focus goes on close when there is no `trigger` to return to. */
+  finalFocus?: RefObject<HTMLElement | null>;
 }>) {
   const phone = usePhoneLayout();
   const [own, setOwn] = useState(false);
@@ -42,8 +44,8 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
   return <KitSheet open={held ?? own} onOpenChange={onOpenChange ?? setOwn}>
     {trigger}
     {phone
-      ? <KitSheetPopup><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
-      : <KitDialogPopup wide className={styles.dialog}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
+      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
+      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
   </KitSheet>;
 }
 
@@ -60,7 +62,8 @@ function CheckValue({ links }: Readonly<{ links: CoinLinks }>) {
 }
 
 /**
- * The Checks row: the largest group's share, a press away from the map. `rowRef` lets the screen read
+ * The Checks card's Bundle row: whether a group of possibly linked wallets was found and its share, a
+ * press away from the map, which says what the evidence is. `rowRef` lets the screen read
  * once it is in view; `open` lets it look wallet names up only once the map is open.
  */
 export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Readonly<{
@@ -68,9 +71,9 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
 }>) {
   const links = read.links;
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
-    <dt>Possibly linked</dt>
+    <dt>Bundle</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
       : read.uncovered
         ? <span className={styles.checkDetail}>Not available for this coin yet</span>
       : read.failed
