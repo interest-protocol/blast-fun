@@ -66,9 +66,13 @@ import {
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { parseAfterRank, parseAllTraders, parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersBuys, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { limitedReads } from "@blast/server/modules/social/home/limited-reads.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+
+/** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
+const BUILD_READ_WAIT_MS = 5_000;
 
 export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -115,6 +119,8 @@ export type SocialHomeRouteDependencies = Readonly<{
   netFromSides?: boolean;
   /** Process-wide cap across distinct min-cap values and metric modes. */
   filteredBuilds?: number;
+  /** `BLAST_HOME_BUILD_READS`: replica reads the app Home's builds send at once in this process (`limitedReads`); without it they are not limited. */
+  buildReads?: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`: accounts the traders leaderboard prices per window (`HomeTradersContext.candidates`). */
   traderCandidates?: number;
   /**
@@ -135,6 +141,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   const { kit, database, ledgerDatabase, wallets, config, terms, trackedPoolMarket, trackedPoolLaunches } = dependencies;
   const now = dependencies.now ?? Date.now;
   const filteredSlots = createSemaphore(dependencies.filteredBuilds ?? 1);
+  const buildReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(dependencies.buildReads);
   // Only a miss in both caches spends a slot. Never queue arbitrary thresholds behind a slow read.
   const limitedBuild = (build: ReadLoad<AppHome>): ReadLoad<AppHome> => async (readAt) => {
     if (filteredSlots.active >= filteredSlots.limit) {
@@ -218,7 +225,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeDexSwaps: true, includeDexSides: true,
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
-      const db = database();
+      // The lanes publisher refreshes every window at once, dozens of reads: unlimited, they fill the replica
+      // pool and slow each other and every other read. A Discover page waits with them only when it joins a base
+      // they started.
+      const db = buildReadSlots ? limitedReads(database(), buildReadSlots, BUILD_READ_WAIT_MS) : database();
       const stage = options.newMinCap === undefined ? "new" : "app_new_filtered";
       const [fresh, graduating, all, sales] = await Promise.all([
         discoverBase(db, window, stage, ctxRead, readAt),

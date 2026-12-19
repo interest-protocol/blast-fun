@@ -82,6 +82,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     caches: homeReadCaches(),
     netFromSides: runtimeConfig().homeNetFromSides,
     filteredBuilds: runtimeConfig().homeFilteredBuilds,
+    buildReads: runtimeConfig().homeBuildReads,
     traderCandidates: runtimeConfig().homeTraderCandidates,
     tradersInfraRank: runtimeConfig().homeTradersInfraRank,
   }));
