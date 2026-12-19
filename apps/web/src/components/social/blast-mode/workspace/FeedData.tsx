@@ -169,7 +169,7 @@ function FeedResult({
         />
       </div>
       {read.data.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && (
-        <DelayedNote />
+        <DelayedNote lagMs={read.data.as_of.lag_ms} />
       )}
       {read.isError && (
         <RefreshFailed onRetry={() => void read.refetch()} title="Theses could not refresh" />

@@ -249,24 +249,17 @@ test("the bands and their words, on the edges", () => {
   const clean = { bps: 400, sold: false };
   const stats = (top10Bps: number, dev: { bps: number; sold: boolean }) =>
     paint({ trader_stats: { top10_bps: top10Bps, dev, net_usd: null } });
-  assert.equal(verdictOf(stats(2_499, clean)), "Clean", "2,499bps of top-ten is the last clean reading");
-  assert.equal(verdictOf(stats(2_500, clean)), "Mixed", "a basis point past it is watched");
-  assert.equal(verdictOf(stats(3_999, clean)), "Mixed", "3,999bps is the last watched reading");
-  assert.equal(verdictOf(stats(4_000, clean)), "Risky", "past it, risky");
-  assert.equal(verdictOf(stats(1_000, { bps: 499, sold: false })), "Clean", "499bps of dev is clean");
-  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Mixed");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Mixed", "1,199bps of dev is the last watched reading");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "Risky");
+  assert.equal(verdictOf(stats(2_499, clean)), "Low risk", "2,499bps of top-ten is the last clean reading");
+  assert.equal(verdictOf(stats(2_500, clean)), "Medium risk", "a basis point past it is watched");
+  assert.equal(verdictOf(stats(3_999, clean)), "Medium risk", "3,999bps is the last watched reading");
+  assert.equal(verdictOf(stats(4_000, clean)), "High risk", "past it, risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 499, sold: false })), "Low risk", "499bps of dev is clean");
+  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Medium risk");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Medium risk", "1,199bps of dev is the last watched reading");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "High risk");
   // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
-  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "High risk");
   assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
-});
-
-// The verdict names the checks it is drawn from, so a trader is never left asking which ones.
-test("the verdict is spoken with the checks it covers, not their number", () => {
-  const spoken = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label");
-  assert.equal(spoken(paint()), "Risky on top 10, largest holder and dev");
-  assert.doesNotMatch(spoken(paint()) ?? "", /\d+ checks?/);
 });
 
 // A check with no figure draws a dash, or its answer when the reason is the answer. On a sale's coin
@@ -275,8 +268,7 @@ test("the verdict is spoken with the checks it covers, not their number", () => 
 test("a check with no figure shows a dash or its short answer, not an empty cell", () => {
   const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
   assert.equal(checkRow(doc, "Dev"), "DevNo dev walletNo dev wallet: this coin was not launched on a Blast curve");
-  assert.equal(verdictOf(doc), "Clean");
-  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10 and largest holder");
+  assert.equal(verdictOf(doc), "Low risk");
   const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
   assert.equal(checkRow(empty, "Largest holder"), "Largest holder\u2014No holder data for this coin yet");
 });

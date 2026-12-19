@@ -16,6 +16,8 @@ import {
   type PublicVesting,
   type VestingActivity,
   type VestingDetail,
+  type VestingHistoryEvent,
+  VESTING_HISTORY_PAGE,
 } from "@blast/core/modules/vesting/model.ts";
 
 /** The mainnet node (`socialMainnetClient`), one per process, created on first use. */
@@ -140,7 +142,50 @@ export function createVestingReads(dependencies: Dependencies) {
     ).rows;
   }
 
-  return Object.freeze({ readVesting, walletVestings });
+  /**
+   * Lifecycle events on the wallet's latest 200 schedules (the lists' scope), newest first.
+   * Each schedule is read through its own event index (at most a page each), so a page
+   * costs at most 200 index probes and a sort of 200 × 26 rows, whatever the wallet holds.
+   */
+  async function walletVestingHistory(
+    wallet: string,
+    cursor: readonly [string, string, string] | null,
+  ): Promise<{ events: readonly VestingHistoryEvent[]; next: string | null }> {
+    const database = dependencies.database();
+    const ready = (
+      await database.read<{ ready: boolean }>(
+        `SELECT ${VESTING_READY} AS ready`,
+      )
+    ).rows[0]?.ready;
+    if (!ready) throw new VestingReadError("index_unavailable");
+    const before = cursor
+      ? "AND (e.checkpoint,e.tx_slot,e.event_slot) < ($2::bigint,$3::bigint,$4::bigint)"
+      : "";
+    const rows = (
+      await database.read<VestingHistoryEvent>(
+        `SELECT v.checkpoint::text || ':' || v.tx_slot::text || ':' || v.event_slot::text AS event_id,v.kind,v.timestamp_ms::text,v.digest,
+ s.schedule_id,s.presale_id,s.coin_type,s.coin_symbol,s.coin_decimals,s.coin_icon_url,s.beneficiary,s.creator,s.refund_recipient,s.total::text,
+ CASE WHEN v.kind IN ('claimed','canceled') THEN v.payload->>'amount' END AS amount,
+ CASE WHEN v.kind='canceled' THEN v.payload->>'refunded' END AS refunded,
+ CASE WHEN v.kind IN ('claimed','canceled') THEN v.payload->>'released' WHEN v.kind='closed' THEN s.released::text END AS released
+ FROM (SELECT * FROM chain_read_v1.utility_vesting_schedules s WHERE ${walletScheduleWhere("$1")}
+   ORDER BY s.created_checkpoint DESC,s.schedule_id LIMIT 200) s
+ CROSS JOIN LATERAL (SELECT e.checkpoint,e.tx_slot,e.event_slot,e.kind,e.timestamp_ms,e.digest,e.payload
+   FROM chain_read_v1.utility_vesting_events e
+   WHERE e.schedule_id=s.schedule_id AND e.checkpoint <= s.applied_checkpoint ${before}
+   ORDER BY e.checkpoint DESC,e.tx_slot DESC,e.event_slot DESC LIMIT ${VESTING_HISTORY_PAGE + 1}) v
+ ORDER BY v.checkpoint DESC,v.tx_slot DESC,v.event_slot DESC LIMIT ${VESTING_HISTORY_PAGE + 1}`,
+        cursor ? [wallet, ...cursor] : [wallet],
+      )
+    ).rows;
+    const events = rows.slice(0, VESTING_HISTORY_PAGE);
+    return {
+      events,
+      next: rows.length > VESTING_HISTORY_PAGE ? events.at(-1)!.event_id : null,
+    };
+  }
+
+  return Object.freeze({ readVesting, walletVestings, walletVestingHistory });
 }
 
 const reads = createVestingReads({
@@ -152,3 +197,4 @@ const reads = createVestingReads({
 
 export const readVesting = reads.readVesting;
 export const walletVestings = reads.walletVestings;
+export const walletVestingHistory = reads.walletVestingHistory;

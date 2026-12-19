@@ -52,7 +52,7 @@ import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.t
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
-import { coinChecks, coinRiskModel } from "./coin-risk.ts";
+import { coinRiskModel, judgedChecks } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -121,7 +121,7 @@ import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/block
 import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
-import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { bundleFact, linkedCheckState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -877,7 +877,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const risk = useCoinRisk(share, view, stats, live.stats, graduated);
+  const risk = useCoinRisk(share, view, stats, live.stats, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = headerFactsShown(chart, phone);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -1305,7 +1305,7 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    * two cannot be made to differ by a later change to either.
    */
   const { coin, stats, isLoading } = useHomeCoin(view.identity.coinType, live.stats);
-  return { source: coin ? { coin, streamed: stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: rowFigures(coin, stats).liquidityUsd } : null, loading: isLoading };
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1320,12 +1320,13 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
-/** The Checks verdict beside Buy, from the card's own source; it starts the card's linked-wallets read (`useCheckVerdict`). */
+/** The risk level beside Buy, from the card's own source; it starts the card's linked-wallets read (`useCheckVerdict`). */
 function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
-  return <CheckVerdict verdict={useCheckVerdict(source, loading, view.identity.coinType ?? "", expected)} />;
+  const { verdict, ...linked } = useCheckVerdict(source, loading, view.identity.coinType ?? "", expected, coinCreatorAddress(page));
+  return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
 /** The Holders tab with its List/Map switch; the map reads only once chosen. */
@@ -1338,13 +1339,18 @@ function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
 }
 
 
-/** The share sheet's risk check: the Checks panel's figures with the header's holders and Tokenomics' burn. */
-function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean): CoinRiskModel | null {
+/**
+ * The share sheet's risk check: the Checks panel's figures and level with the header's holders and
+ * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
+ * card shared before the panel is on screen still counts Bundle.
+ */
+function useCoinRisk(share: CoinShareModel | null, view: View, stats: LiveCoinStats | null, streamed: LiveCoinStats | null, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked } = useHomeCoin(view.identity.coinType, streamed);
+  const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, checks: coinChecks(checkStatsOf({ coin, streamed: checked, liquidityUsd: liquidity })), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, liquidityUsd: liquidity }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }

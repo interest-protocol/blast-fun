@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { feedPageUrl, fetchFeedPage } from "./feed-client.ts";
 import { feedPage } from "../../../test/fixtures/social/feed-fixtures.ts";
-import { isFeedDelayed } from "./feed-format.ts";
+import { DELAY_DETAIL, delayLead, isFeedDelayed } from "./feed-format.ts";
 
 /** Social-feed T-007: the feed's pure display helpers and page client. */
 
@@ -47,4 +47,9 @@ test("the feed boundary rejects malformed nested items and keeps response diagno
   const fetcher = async () => Response.json(body, { headers: { "x-request-id": "nested-feed-ref" } });
   await assert.rejects(fetchFeedPage("/api/social/feed", null, fetcher), (error: Error) =>
     /Code: invalid_response.*Reference: nested-feed-ref/.test(error.message));
+});
+
+test("a delay notice says how far behind the data is and that the figures may be old", () => {
+  assert.equal(`${delayLead(61_000)} ${DELAY_DETAIL}`, "Live data is 1 min behind. Prices, rankings and recent trades may be out of date.");
+  assert.equal(delayLead(149 * 60_000), "Live data is 149 min behind.");
 });

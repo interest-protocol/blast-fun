@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { DELAY_DETAIL, delayLead } from "#web/components/social/feed-format.ts";
 
 /** A Discover read that failed before any rows: the shared box, the title and one Retry. */
 export function LoadFailed({ title, onRetry, retryLabel = "Retry" }: Readonly<{ title: string; onRetry: () => void; retryLabel?: string }>) {
@@ -19,7 +20,7 @@ export function NothingHere({ title, children, action }: Readonly<{ title: React
   return <EmptyState action={action} compact icon={<HelmetMark />} role="status" title={title}>{children}</EmptyState>;
 }
 
-/** The read is more than a minute behind the chain: one quiet line, no action. */
-export function DelayedNote() {
-  return <EmptyState role="status" row title="Activity is delayed" />;
+/** The read is more than a minute behind the chain: how far, and what that means for the rows. No action. */
+export function DelayedNote({ lagMs }: Readonly<{ lagMs: number }>) {
+  return <EmptyState role="status" row title={delayLead(lagMs)}>{DELAY_DETAIL}</EmptyState>;
 }

@@ -20,7 +20,7 @@ import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
 import { blastModeCovering, onUncover } from "./blast-mode/live/mode-cover";
-import { isFeedDelayed } from "./feed-format";
+import { DELAY_DETAIL, delayLead, isFeedDelayed } from "./feed-format";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "./feed-query";
 import styles from "./FeedList.module.css";
 import thesis from "#web/components/blast-ui/blocks/coin/ThesisPost.module.css";
@@ -129,7 +129,7 @@ function VirtualRows({ items, now, firstPageRows }: Readonly<{ items: readonly F
  * A public feed as an endless list of post cards: the server's first page,
  * then each `next_cursor` page from `endpoint` as the reader nears the end
  * (or taps "Show more"). Nothing is gated at any depth. When `as_of.lag_ms`
- * passes 60 s it says "Activity is delayed" and keeps every post it shows.
+ * passes 60 s it says how far behind it is and keeps every post it shows.
  * The end is "You're all caught up." (§2.1).
  *
  * The pages are one TanStack infinite query (OA-38, `feed-query.ts`): the
@@ -235,9 +235,9 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
 }>) {
   const hydrated = useHydrated();
   return <>
-      {isFeedDelayed(asOf) ? (
+      {asOf && isFeedDelayed(asOf) ? (
         <p className={styles.delayed} role="status">
-          <strong>Activity is delayed.</strong> Recent theses may be missing for a moment; everything shown here stays accurate.
+          <strong>{delayLead(asOf.lag_ms)}</strong> {DELAY_DETAIL}
         </p>
       ) : null}
       {!loaded && status === "loading" ? (

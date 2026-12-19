@@ -7,40 +7,45 @@ import { confirmedNameQuery } from "#web/components/blast-ui/blocks/leaderboard/
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
+import type { VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
+import { historyEntry } from "#web/lib/vesting/history-copy.ts";
 
-function scheduledPeople(group: readonly DirectoryRow[]) {
+/** Wallets to name on one row, as they were known at `at`. `id` is the row's `data-stat`. */
+type NamedRow = Readonly<{ id: string; at: string | null; addresses: readonly (string | null)[] }>;
+
+function peopleOf(group: readonly NamedRow[]) {
   const people = new Map<string, TraderProfileRequest>();
   for (const row of group) {
-    if (row.created_timestamp_ms === null) continue;
-    const timestampMs = Number(row.created_timestamp_ms);
+    if (row.at === null) continue;
+    const timestampMs = Number(row.at);
     if (!Number.isSafeInteger(timestampMs)) continue;
-    for (const address of [row.creator, row.beneficiary]) {
+    for (const address of row.addresses) {
       if (address) people.set(traderProfileKey({ address, timestampMs }), { address, timestampMs });
     }
   }
   return [...people.values()];
 }
 
-function profileBatches(rows: readonly DirectoryRow[], visible: ReadonlySet<string> | null) {
-  // Keep the same query keys as the viewport moves. Each page of two rows
-  // fits the four-person profile endpoint, even with two distinct addresses each.
+function profileBatches(rows: readonly NamedRow[], visible: ReadonlySet<string> | null, perRow: number) {
+  // Keep the same query keys as the viewport moves. Each page of rows
+  // fits the four-person profile endpoint, even when every address differs.
   const batches = new Map<string, TraderProfileRequest[]>();
-  const size = Math.max(1, Math.floor(RECENT_TRADES_LIMIT / 2));
+  const size = Math.max(1, Math.floor(RECENT_TRADES_LIMIT / perRow));
   for (let i = 0; i < rows.length; i += size) {
     const group = rows.slice(i, i + size);
-    if (!group.some(row => visible?.has(row.schedule_id))) continue;
-    const people = scheduledPeople(group);
+    if (!group.some(row => visible?.has(row.id))) continue;
+    const people = peopleOf(group);
     if (people.length) batches.set(people.map(traderProfileKey).join(","), people);
   }
   return [...batches.values()];
 }
 
-// Public callsigns are scoped to the creation time. A later account link
-// cannot retroactively identify the wallet on an earlier schedule.
-export function useVestingNames(rows: readonly DirectoryRow[]) {
+// Public callsigns are scoped to the row's own time. A later account link
+// cannot retroactively identify the wallet on an earlier schedule or event.
+function usePublicNames(rows: readonly NamedRow[], perRow: number) {
   const [visible, observe] = useRowsInView(true);
   const client = useAppQueryClient();
-  const batches = profileBatches(rows, visible);
+  const batches = profileBatches(rows, visible, perRow);
   const profiles = useQueries({ queries: batches.map(batch => ({
     queryKey: ["vesting", "public-names", batch],
     queryFn: ({ signal }: { signal: AbortSignal }) => loadTraderProfiles(batch, signal),
@@ -60,9 +65,9 @@ export function useVestingNames(rows: readonly DirectoryRow[]) {
   });
   const unnamed = new Set<string>();
   for (const row of rows) {
-    if (!visible?.has(row.schedule_id)) continue;
-    for (const address of [row.creator, row.beneficiary]) {
-      const key = address + ":" + row.created_timestamp_ms;
+    if (!visible?.has(row.id)) continue;
+    for (const address of row.addresses) {
+      const key = address + ":" + row.at;
       if (address && !callsigns.has(key) && !pending.has(key)) unnamed.add(address);
     }
   }
@@ -72,8 +77,24 @@ export function useVestingNames(rows: readonly DirectoryRow[]) {
   names.forEach((result, index) => {
     if (result.isSuccess && result.data) confirmed.set(wallets[index]!, result.data);
   });
-  function name(row: DirectoryRow, address: string) {
-    return callsigns.get(address + ":" + row.created_timestamp_ms) ?? confirmed.get(address);
+  function nameAt(address: string, at: string | null) {
+    return callsigns.get(address + ":" + at) ?? confirmed.get(address);
   }
-  return { observe, name };
+  return { observe, nameAt };
+}
+
+/** The creator and beneficiary of each schedule in view. */
+export function useVestingNames(rows: readonly DirectoryRow[]) {
+  const { observe, nameAt } = usePublicNames(rows.map(row => (
+    { id: row.schedule_id, at: row.created_timestamp_ms, addresses: [row.creator, row.beneficiary] })), 2);
+  return { observe, name: (row: DirectoryRow, address: string) => nameAt(address, row.created_timestamp_ms) };
+}
+
+/** The one other person each History event in view names; your own wallet reads "You". */
+export function useHistoryNames(events: readonly VestingHistoryEvent[], wallet: string) {
+  const { observe, nameAt } = usePublicNames(events.map(event => {
+    const { address } = historyEntry(event, wallet).person;
+    return { id: event.event_id, at: event.timestamp_ms, addresses: [address === wallet ? null : address] };
+  }), 1);
+  return { observe, name: (event: VestingHistoryEvent, address: string) => nameAt(address, event.timestamp_ms) };
 }

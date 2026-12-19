@@ -1364,13 +1364,13 @@ test("activity describes current, delayed and unavailable freshness without chan
         assert.match(visible, /Activity freshness unavailable/);
         assert.doesNotMatch(
           content.textContent!,
-          /Activity is current|Activity is delayed/,
+          /Activity is current|Live data is/,
         );
       } else if (lag > 60_000) {
-        assert.match(visible, /Activity is delayed.*3 min behind/, "a delay stays visible");
-        assert.match(note, /Activity is delayed.*Indexed 2026-09-25T11:58:00.000Z/);
+        assert.match(visible, /Live data is 3 min behind\. Prices, rankings and recent trades may be out of date\./, "a delay stays visible");
+        assert.match(note, /Live data is 3 min behind.*Indexed 2026-09-25T11:58:00.000Z/);
       } else {
-        assert.doesNotMatch(visible, /Activity is current|Activity is delayed/, "current freshness is not visible helper copy");
+        assert.doesNotMatch(visible, /Activity is current|Live data is/, "current freshness is not visible helper copy");
         assert.match(note, /Activity is current within 1 min\. Indexed 2026-09-25T11:58:00.000Z/);
       }
     } finally {

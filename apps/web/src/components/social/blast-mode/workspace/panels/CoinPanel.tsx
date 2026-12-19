@@ -30,6 +30,7 @@ import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-format.ts";
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
+import { DELAY_DETAIL, delayLead } from "#web/components/social/feed-format.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { OnlySmallTrades, SmallTradesEmpty, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
@@ -608,7 +609,7 @@ function activityFreshness(
     return { warning: "Activity freshness unavailable.", note: "Activity freshness unavailable." };
   const indexed = `Indexed ${at.toISOString()}.`;
   if (asOf.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS) {
-    const warning = `Activity is delayed. Indexing is ${Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing.`;
+    const warning = `${delayLead(asOf.lag_ms)} ${DELAY_DETAIL}`;
     return { warning, note: `${warning} ${indexed}` };
   }
   return { warning: null, note: `Activity is current within 1 min. ${indexed}` };

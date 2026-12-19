@@ -16,6 +16,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { HOME_FEED_ENDPOINT } from "../feed-client";
+import { DELAY_DETAIL, delayLead } from "../feed-format.ts";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "../feed-query";
 import { ago, walletHue } from "../post/post-format";
 import { postView } from "../post/post-model";
@@ -95,9 +96,10 @@ export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedP
     pagination.onPage(page);
   };
   if (!query.data || (items.length === 0 && query.isError)) return <TableCard timing="pending">{query.isError ? <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Theses couldn’t load" /> : <ListSkeleton rows={3} />}</TableCard>;
-  const delayed = (query.data.asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS;
+  const lagMs = query.data.asOf?.lag_ms ?? 0;
+  const delayed = lagMs > SOCIAL_FEED_DELAYED_LAG_MS;
   return <TableCard timing={delayed || query.isError || query.isPlaceholderData ? "pending" : "settled"} asOf={query.data.asOf?.timestamp_ms} maxAgeMs={SOCIAL_FEED_DELAYED_LAG_MS}>
-    {delayed ? <p className={styles.marketNotice} role="status">Activity is delayed.</p> : null}
+    {delayed ? <p className={styles.marketNotice} role="status">{delayLead(lagMs)} {DELAY_DETAIL}</p> : null}
     {query.isError ? <p className={styles.marketNotice} role="alert">Theses couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
     {items.length === 0 ? <EmptyState icon={<PeopleIcon />} listEmpty title="No theses yet" /> : <>
       <div aria-hidden="true" className={clsx(styles.listHead, styles.postCols)}><span>Author</span><span>Thesis</span><span className={styles.postCoin}>Coin</span><span className={styles.hEnd}>Time</span></div>
