@@ -1,3 +1,4 @@
+import type { DisplayPriceReader } from "./display-price-feed.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -43,7 +44,7 @@ class Socket implements RelaySocket {
   }
 }
 
-function harness() {
+function harness(prices?: DisplayPriceReader) {
   const sockets: Socket[] = [];
   let listener: ((snapshot: HomeLanesSnapshot) => void) | undefined;
   let staleness: ((stale: boolean) => void) | undefined;
@@ -51,7 +52,7 @@ function harness() {
   const relay = new MarketStreamRelay(() => {
     sockets.push(new Socket());
     return sockets.at(-1)!;
-  }, { network: "mainnet", deployment: fingerprint }, undefined, undefined, feed);
+  }, { network: "mainnet", deployment: fingerprint }, prices, undefined, feed);
   const join = () => {
     const chunks: Uint8Array[] = [];
     const result = relay.subscribe(new Request("https://frontend.test/api/launchpad/market/stream?activity=true"), {
@@ -1076,6 +1077,29 @@ test("heartbeats carry only flushed lane sequences and leave non-lane clients un
   assert.deepEqual(tab.frames("heartbeat").at(-1).lane_seq, { new: first + 1 });
   tab.sub.stop();
   other.sub.stop();
+});
+
+test("one heartbeat carries both the lane sequences and the price time to a Home tab", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 50_000 });
+  const coin_type = `0x${"5".repeat(64)}::coin::COIN`;
+  const { sockets, join, hello, publish } = harness(async () => ({
+    checkpoint: 9, checkpoint_ms: 49_000, prices: [{ coin_type, usd_price: "2", as_of_ms: 40_000 }],
+  }));
+  const tabs = [join(), join(), join(), join()] as const;
+  const [home, lanesOnly, pricesOnly, neither] = tabs;
+  hello(sockets[0]!);
+  const set = { pools: [], presale: null };
+  home.sub.set({ ...set, priceCoins: [coin_type], homeLanes: ["new"] });
+  lanesOnly.sub.set({ ...set, priceCoins: [], homeLanes: ["new"] });
+  pricesOnly.sub.set({ ...set, priceCoins: [coin_type] });
+  publish(membership(1, [1]));
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  sockets[0]!.receive({ type: "pong" });
+  const prices = { checkpoint: 9, checkpoint_ms: 49_000, sent_ms: 50_001 };
+  assert.deepEqual(tabs.map((tab) => tab.frames("heartbeat").at(-1)), [{ lane_seq: {}, prices }, { lane_seq: {} }, { prices }, {}]);
+  assert.equal(neither.frames("prices").length, 0);
+  for (const tab of tabs) tab.sub.stop();
 });
 
 test("a stopped market checkpoint reconnects only the Home reader and recovery waits for both sources", (t) => {

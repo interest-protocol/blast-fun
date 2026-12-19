@@ -1076,7 +1076,7 @@ export class MarketStreamRelay {
     if (!this.#ready) {
       // Old browsers reconnect after a 9 s heartbeat silence: keep them for a short upstream loss.
       if (this.#lostAt !== undefined && Date.now() - this.#lostAt < LOSS_HEARTBEAT_MS)
-        for (const client of this.#clients) this.#send(client, HEARTBEAT);
+        this.#sendHeartbeat();
       return;
     }
     try {
@@ -1085,6 +1085,18 @@ export class MarketStreamRelay {
     } catch {
       this.#end("upstream-unavailable");
     }
+  }
+
+  /** Lane tabs get the lanes' sequences; tabs that follow prices get their checkpoint's time (a quiet price sends no event). */
+  #sendHeartbeat(lane_seq?: object): void {
+    const prices = this.#prices?.clock();
+    const lanes = lane_seq && { lane_seq };
+    const priced = prices && { prices };
+    // Encoded once per beat: [without prices, with prices].
+    const laneTabs = [event("heartbeat", { ...lanes }), event("heartbeat", { ...lanes, ...priced })] as const;
+    const otherTabs = [HEARTBEAT, event("heartbeat", { ...priced })] as const;
+    for (const client of this.#clients)
+      this.#send(client, (client.lanes.length ? laneTabs : otherTabs)[client.prices ? 1 : 0]);
   }
 
   #ping(): void {
@@ -1264,8 +1276,7 @@ export class MarketStreamRelay {
       this.#feedPending = false;
       // Confirm the upstream is alive before resetting the browser's deadline.
       // One shared sequence report per beat catches a lost final delta even on a quiet lane.
-      const lanes = this.#lanes?.listening ? event("heartbeat", { lane_seq: this.#lanes.sequences() }) : HEARTBEAT;
-      for (const client of this.#clients) this.#send(client, client.lanes.length ? lanes : HEARTBEAT);
+      this.#sendHeartbeat(this.#lanes?.listening ? this.#lanes.sequences() : undefined);
       return;
     }
     this.#finishHandshake(socket, frame.activity_checkpoint);

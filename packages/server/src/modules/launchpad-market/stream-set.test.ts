@@ -329,3 +329,27 @@ test("a full price table still admits a pool with Create's quote coin, and refus
   assert.equal(relay.admits([A], [SUI_COIN_TYPE, USDC_COIN_TYPE]), true, "a coin page's pool and quote coins open");
   for (const client of clients) client.sub.stop();
 });
+
+test("a heartbeat tells price tabs our data's time while prices are quiet, and others stay empty", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 50_000 });
+  const price = { coin_type: coin("5"), usd_price: "2", as_of_ms: 40_000 };
+  const { sockets, join, hello } = harness({ prices: async () => ({ checkpoint: 9, checkpoint_ms: 49_000, prices: [price] }) });
+  const priced = join(`activity=true&price_coin=${price.coin_type}`);
+  const plain = join("activity=true");
+  hello(sockets[0]!);
+  const beat = async () => {
+    for (let tick = 0; tick < 4; tick += 1) {
+      t.mock.timers.tick(1_000);
+      await new Promise(setImmediate);
+    }
+    sockets[0]!.receive({ type: "pong", activity_checkpoint: 4 });
+    return [priced, plain].map(({ events }) => events.filter(({ event }) => event === "heartbeat").at(-1)?.data);
+  };
+  await beat();
+  const [withTime, without] = await beat();
+  assert.deepEqual(withTime, { prices: { checkpoint: 9, checkpoint_ms: 49_000, sent_ms: 58_000 } });
+  assert.deepEqual(without, {});
+  assert.equal(priced.events.filter(({ event }) => event === "prices").length, 1, "the price itself was sent once");
+  priced.sub.stop();
+  plain.sub.stop();
+});

@@ -2241,3 +2241,28 @@ test("a missed final lane delta or snapshot part is repaired on the next heartbe
     sub.stop();
   }
 });
+
+// A relay may send one change in several events, and may put our data's time in an event and in the heartbeat.
+test("prices split across events read as one change, and a heartbeat that carries their time keeps the tab live", async () => {
+  const s = setup();
+  const coins = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, index) => `0x${(index + 1).toString(16).padStart(64, "0")}::${"c".repeat(125)}::${"C".repeat(125)}`);
+  const rows = coins.map((coin_type, index) => ({
+    coin_type, usd_price: `${index + 1}`.padEnd(128, "0"), as_of_ms: NOW, quote_as_of_ms: NOW, quote_coin_type: coin_type,
+  }));
+  const held = new Map<string, string>();
+  const { states, listener } = watcher([]);
+  s.hub.subscribe({ pools: [], priceCoins: coins, expected: null, listener: {
+    ...listener, prices: (frame) => { for (const price of frame.prices) held.set(price.coin_type, price.usd_price); },
+  } });
+  await settle();
+  const socket = s.source();
+  heartbeatHello(socket);
+  for (const prices of [rows.slice(0, 18), rows.slice(18)]) socket.emit("prices", { checkpoint: 20, checkpoint_ms: NOW, prices });
+  for (let second = 0; second < 60; second += 4) {
+    s.advance(4_000);
+    socket.emit("heartbeat", { prices: { checkpoint: 20, checkpoint_ms: NOW, sent_ms: NOW + second } });
+  }
+  assert.deepEqual([...held], rows.map(({ coin_type, usd_price }) => [coin_type, usd_price]));
+  assert.equal(states.at(-1), "live");
+  assert.equal(socket.closed, false);
+});
