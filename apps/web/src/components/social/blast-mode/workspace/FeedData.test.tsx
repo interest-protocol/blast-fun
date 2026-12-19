@@ -302,7 +302,7 @@ test("Feed restores opaque pages and the nearest surviving anchor while preservi
     await act(async () => page.store.selectDataView("Feed"));
     await page.settle();
     assert.equal(page.store.getSnapshot().data.controls.Feed.page, 2);
-    assert.match(document.body.textContent ?? "", /Activity is delayed/);
+    assert.match(document.body.textContent ?? "", /Live data is \d+ min behind\.\s*Prices, rankings and recent trades may be out of date\./);
     failed = true;
     await page.click("Refresh theses");
     assert.match(

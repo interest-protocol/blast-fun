@@ -434,7 +434,7 @@ test("refresh errors retain loaded rows and retry recovers without confusing err
         }),
   );
   try {
-    assert.match(document.body.textContent ?? "", /Activity is delayed/);
+    assert.match(document.body.textContent ?? "", /Live data is \d+ min behind\.\s*Prices, rankings and recent trades may be out of date\./);
     mode = "error";
     await page.click("Refresh traders");
     assert.match(

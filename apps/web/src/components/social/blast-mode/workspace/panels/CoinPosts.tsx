@@ -13,6 +13,7 @@ import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { PostCard } from "#web/components/social/post/PostCard.tsx";
 import { postView } from "#web/components/social/post/post-model.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
+import { DELAY_DETAIL, delayLead } from "#web/components/social/feed-format.ts";
 import { useCoinRead } from "./use-coin-read";
 import type { HomeDiscussionPage } from "@blast/core/web/contracts/home.ts";
 import type { CoinAsset, CoinReads } from "./coin-reads";
@@ -40,7 +41,7 @@ export function CoinPosts({asset,reads,visible}:Readonly<{asset:CoinAsset;reads:
   if(!page)return read.status === "pending" ? <div role="status" aria-label="Loading coin theses"><SkeletonText>Thesis author and summary</SkeletonText></div> : <PanelEmptyState title="Theses unavailable for this coin" />;
   const nowMs=page.as_of.timestamp_ms+page.as_of.lag_ms;
   return <>
-    {page.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && <p role="status" className={styles.note}>Theses may be delayed.</p>}
+    {page.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && <p role="status" className={styles.note}>{delayLead(page.as_of.lag_ms)} {DELAY_DETAIL}</p>}
     {page.items.length === 0 ? <PanelEmptyState title="No theses yet" /> : <ol className={styles.posts} aria-label="Coin theses">{page.items.slice(pageOffset,pageOffset+3).map(item => <CoinPostRow key={item.entry_id} item={item} nowMs={nowMs} onSelect={() => setSelected({ presaleId: asset.presale_id, item, nowMs })} />)}</ol>}
     <PostPagination page={page} cursor={cursor} offset={pageOffset} setCursor={setCursor} setOffset={setOffset} />
   </>;

@@ -760,7 +760,7 @@ function CoinsResult({
   }
   return (
     <>
-      {read.data.as_of.lag_ms > 60_000 && <DelayedNote />}
+      {read.data.as_of.lag_ms > 60_000 && <DelayedNote lagMs={read.data.as_of.lag_ms} />}
       {read.isError && (
         <RefreshFailed onRetry={() => void refetch()} title="Coins could not refresh" />
       )}
