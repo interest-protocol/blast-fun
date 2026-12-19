@@ -44,7 +44,7 @@ test("sale enrichment starts while the optional Top coins query is still running
   assert.equal(settled, false, "response still owns the outstanding Top coins work");
   source.top.resolve();
   assert.deepEqual((await response).top_coins, { trending: [], gainers: [] });
-  assert.equal(source.calls.length, 10, "pipelining adds no source reads");
+  assert.equal(source.calls.length, 11, "pipelining adds no source reads");
 });
 
 test("a failed dependent read retains ownership until the independent Top coins query settles", async () => {

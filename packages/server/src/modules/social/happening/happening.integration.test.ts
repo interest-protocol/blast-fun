@@ -22,6 +22,7 @@ import type { SocialViewerStateResponse } from "@blast/core/modules/social/contr
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialViewerStateRoute } from "@blast/server/modules/social/viewer-state/route.ts";
 import { createSocialHappeningRoute } from "@blast/server/modules/social/happening/route.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 
 /**
@@ -201,7 +202,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, hidden: (no
     });
     const common = { database: () => replica, config: reader.getSocialConfig, now: () => now };
     const hidden = createSocialHappeningRoute({ ...common, kit: kitWith(() => false) });
-    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true) });
+    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true), topCoinCounts: createTopCoinCounts({ budgetMs: 10_000 }) });
     const viewerState = createSocialViewerStateRoute({ kit: kitWith(() => isTradingVisible()) });
     await run({
       admin,
@@ -557,14 +558,14 @@ test("Top coins uses fresh market data and followed buyers obey privacy and trad
     const coin = `${P.tradingNew}::coin::TNW`;
     const clock = now - MINUTE;
     await seedChainRead(admin, {
-      coin_balances: [W.ana, W.ben, W.cy].map((owner) => ({ coin_type: coin, owner, balance: "100", updated_checkpoint: 1 })),
+      coin_balances: [W.ana, W.ben, W.cy].map((owner) => ({ coin_type: coin, owner, balance: "30000000000000", updated_checkpoint: 1 })),
       price_history: [{ coin_type: coin, resolution: "5m", bucket_ms: Math.floor((clock - DAY - MINUTE) / 300000) * 300000,
         usd_price: "0.001", as_of_ms: clock - DAY - MINUTE, source: "pool" }],
     });
     const read = await happeningOf(await happening({ trades: true }));
     assert.ok(read.top_coins);
     assert.equal(read.top_coins.trending[0]?.symbol, "TNW");
-    assert.equal(read.top_coins.trending[0]?.buyers_24h, 3, "private and pre-sharing accounts count anonymously");
+    assert.equal(read.top_coins.trending[0]?.buyers_24h, 3, "a wallet no public account names counts on its own; a buyer who no longer holds does not count");
     assert.equal(read.top_coins.trending[0]?.holders, 3);
     assert.equal(read.top_coins.gainers[0]?.change_24h_bps, 11000);
     assert.equal((await happeningOf(await happening())).top_coins, null);
@@ -591,7 +592,7 @@ test("Top coins uses fresh market data and followed buyers obey privacy and trad
       else process.env.BLAST_TRADING_ENABLED = before;
     }
   }, (now) => [
-    activity("trade_buy", W.ana, null, now - 2 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "10.00" }),
-    activity("trade_buy", W.ben, null, now - 3 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "20.00" }),
-    activity("trade_buy", W.cy, null, now - HOUR, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "30.00" }),
+    activity("trade_buy", W.ana, null, now - 2 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "60.00" }),
+    activity("trade_buy", W.ben, null, now - 3 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "70.00" }),
+    activity("trade_buy", W.cy, null, now - HOUR, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "80.00" }),
   ]));

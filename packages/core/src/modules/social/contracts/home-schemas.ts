@@ -15,6 +15,7 @@ import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { TOP_COIN_MIN_USD } from "./happening.ts";
 import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
 export const homeIntegerSchema = z
@@ -526,8 +527,16 @@ export const happeningTopCoinSchema = z.strictObject({
       .optional(),
   price_usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),
   change_24h_bps: z.xor([z.null(), homeIntegerSchema]),
-  buyers_24h: z.xor([z.null(), homeIntegerSchema.min(0)]),
-  holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
+  buyers_24h: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders, as \`holders\` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $${TOP_COIN_MIN_USD}. Buys under $0.01 are left out; every sell counts, one without a dollar value at the price \`holders\` uses. Counted with \`holders\`. Null for SUI and for a coin not counted yet.`,
+    ),
+  holders: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders with at least $${TOP_COIN_MIN_USD} of the coin at its price when counted, about once a minute and never over ten minutes ago: a publicly named account's wallets together, any other wallet on its own. Null for SUI and for a coin not counted yet.`,
+    ),
 });
 
 export const homeTraderSchema = homeParticipantSchema.extend({

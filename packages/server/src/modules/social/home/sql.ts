@@ -3,7 +3,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { identitySql, namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -47,6 +47,9 @@ type BoundsRow = {
   has_wallet_services: boolean;
 };
 
+/** Whether this reader may read blast-infra's wallet services list yet (`HomeBounds.hasWalletServices`). */
+export const HAS_WALLET_SERVICES_SQL = "coalesce(has_table_privilege(to_regclass('chain_read_v1.wallet_services'), 'SELECT'), false)";
+
 const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
   to_regclass('chain_read_v1.dex_swap_volume') IS NOT NULL
     AND to_regclass('chain_read_v1.dex_swap_volume_coverage') IS NOT NULL AS has_dex_volume,
@@ -56,7 +59,7 @@ const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_check
     WHERE attrelid = to_regclass('chain_read_v1.dex_swap_volume')
       AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides,
   coalesce(has_table_privilege(to_regclass('chain_read_v1.pool_activity_sides'), 'SELECT'), false) AS has_pool_sides,
-  coalesce(has_table_privilege(to_regclass('chain_read_v1.wallet_services'), 'SELECT'), false) AS has_wallet_services
+  ${HAS_WALLET_SERVICES_SQL} AS has_wallet_services
 FROM chain_read_v1.watermark`;
 assertChainReadThroughViews(BOUNDS_SQL);
 
@@ -309,7 +312,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   ${namedAfter}
   home_who AS (
     SELECT r.*, n.account_id,
-      CASE WHEN n.account_id IS NULL THEN 'w:' || r.actor ELSE 'a:' || n.account_id::text END AS who
+      ${identitySql("n.account_id", "r.actor")} AS who
     FROM home_rows r
     LEFT JOIN home_named n ON n.address = r.actor AND n.named_from_ms <= r.timestamp_ms
   )`;
