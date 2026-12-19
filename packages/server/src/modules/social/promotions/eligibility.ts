@@ -12,8 +12,9 @@ import { homeSpan, idsScope, readHomeBounds } from "@blast/server/modules/social
  *
  * - Home has to know it. A key nothing is indexed under is `unknown_coin`;
  *   nobody can pay to promote a coin that does not exist.
- * - Not Blast dust (`isBlastDust`, the $1,000 line Home already applies), so
- *   money cannot put an empty coin in front of traders.
+ * - Not Blast dust at the $1,000 line (`isBlastDust`), so money cannot put
+ *   an empty coin in front of traders. Home keeps graduates down to $500,
+ *   but a paid spot still needs $1,000 for every coin, on purpose.
  * - Not a Test SUI launch, which Home hides from everyone.
  * - It passes the same content policy as the automatic highlight
  *   (`isHighlightable`): no slur, no founder name, nothing sexual. Paying
