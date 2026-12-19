@@ -320,6 +320,7 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   });
   const panel = () => document.querySelector("[data-inline-trade]")?.textContent ?? "";
   await waitFor(() => harness.walletReads() > 0, "the wallet read after the cancel");
+  await waitFor(() => /Balance [\d,.]+\u00a0USDC/.test(panel()), "the balance after the wallet is read again");
   assert.doesNotMatch(panel(), /could not load/);
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
 });

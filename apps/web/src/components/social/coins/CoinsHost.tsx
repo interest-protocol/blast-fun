@@ -8,7 +8,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -263,7 +263,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   // "It shows up here in a few seconds": while a deposit screen is open, read the wallet again and move the balances when a coin grew.
   const depositing = open && viewer.signedIn && !viewer.sessionPending && showsDepositAddress(screen);
-  useEffect(() => {
+  // A layout effect, so a sign-out aborts the poll before it drops the viewer's reads: the poll never rereads for an ended viewer.
+  useLayoutEffect(() => {
     if (!depositing) return;
     const controller = new AbortController();
     const started = Date.now();

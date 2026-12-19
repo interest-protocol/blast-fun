@@ -6,7 +6,7 @@ import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { readWalletOnce } from "./wallet-read.ts";
 
-/** A wallet read whose token arrives late, as on a full page load while sign-in settles. */
+/** A wallet read still on its way when sign-in settles, as on a full page load. */
 function lateTokenRead(client: QueryClient) {
   let calls = 0;
   const read = () => client.fetchQuery({
