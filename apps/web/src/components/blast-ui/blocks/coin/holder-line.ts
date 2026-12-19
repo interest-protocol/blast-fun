@@ -10,10 +10,12 @@ export type HolderLine =
   | Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }>
   | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string | null; tone: "up" | "down" | "flat" }>;
 
+const UNDER_A_CENT = "<$0.01";
+
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
  * circulation is the entry price scaled to today’s supply; the balance's share of today's market cap
- * is its value. An unknown cost permits valuation alone.
+ * is its value. An unknown cost permits valuation alone; a known one of $0.00 is shown, with no gain measured from it.
  */
 export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigint | string, capUsd: string | null): HolderLine | null {
   if (!held) return null;
@@ -26,7 +28,9 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const basis = exactDecimal(held.basis_usd);
   const exact = exactDecimal(held.basis_usd_exact);
   const cost = exact ?? basis;
-  if (!basis || !cost?.n) return { value: readableUsd(exactText(value)), basis: null };
+  if (!basis || !cost) return { value: readableUsd(exactText(value)), basis: null };
+  // Nothing paid, or under half a cent in a read without the exact cost: as on the profile, no gain to measure.
+  if (!cost.n) return { value: readableUsd(exactText(value)), basis: UNDER_A_CENT, entry: "—", pnl: "—", percent: null, tone: "flat" };
   const entry = divideExact(multiplyExact(cost, supply), balance);
   if (!entry) return null;
   return openPosition(value, basis, exact && gainOver(value, exact), entry);
@@ -42,9 +46,9 @@ function openPosition(value: Exact, basis: Exact, over: ReturnType<typeof gainOv
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
   return {
     value: readableUsd(exactText(value)),
-    basis: basis.n === 0n ? "<$0.01" : readableUsd(exactText(basis)),
+    basis: basis.n === 0n ? UNDER_A_CENT : readableUsd(exactText(basis)),
     entry: readableUsd(exactText(entry)),
-    pnl: tone === "flat" ? "$0" : `${sign}${subcent ? "<$0.01" : readableUsd(exactText(move))}`,
+    pnl: tone === "flat" ? "$0" : `${sign}${subcent ? UNDER_A_CENT : readableUsd(exactText(move))}`,
     percent: over?.pct ?? null,
     tone,
   };

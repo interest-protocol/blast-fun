@@ -43,8 +43,15 @@ test("a small position's percent comes from the cost before its rounding to cent
   // Until the read carries that cost: no percent, rather than a wrong one.
   const cents = holderLine({ ...small, basis_usd_exact: undefined }, SUPPLY, "17.517");
   assert.deepEqual([cents?.pnl, cents?.percent, cents?.tone], ["+$0.01", null, "up"]);
-  // A cost under half a cent is still a cost; nothing paid has no gain to measure.
+  // A cost under half a cent is still a cost.
   const tiny = holderLine({ ...small, basis_usd: "0.00", basis_usd_exact: "0.0012" }, SUPPLY, "0.24");
   assert.deepEqual([tiny?.basis, tiny?.pnl, tiny?.percent], ["<$0.01", "+<$0.01", "+100.0%"]);
-  assert.equal(holderLine({ ...small, basis_usd: "0.00", basis_usd_exact: "0" }, SUPPLY, "17.517")?.basis, null);
+});
+
+test("a known cost of $0.00 is shown as under a cent, never as unknown, and no gain is measured from it", () => {
+  const known = { value: "<$0.01", basis: "<$0.01", entry: "—", pnl: "—", percent: null, tone: "flat" };
+  const tiny = { basis_usd: "0.00", tracked_balance: "10000000000" };
+  assert.deepEqual(holderLine(tiny, SUPPLY, "0.24"), known, "a read without the exact cost");
+  assert.deepEqual(holderLine({ ...tiny, basis_usd_exact: "0" }, SUPPLY, "0.24"), known, "nothing paid");
+  assert.equal(holderLine({ ...tiny, basis_usd_exact: "0" }, SUPPLY, "84000")?.pnl, "—", "a free coin worth something");
 });
