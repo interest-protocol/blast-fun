@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, intervalOffReason, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -188,6 +188,12 @@ test("each range offers only intervals that draw at least 12 candles and fit one
   assert.deepEqual(rangeIntervals("7d"), ["15m", "1h", "4h"]);
   assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "1d"]);
   assert.deepEqual(rangeIntervals("live"), ["1s"]);
+  // A greyed interval says which way the range must go for it.
+  assert.equal(intervalOffReason("6h", "1h"), "needs a longer range");
+  assert.equal(intervalOffReason("7d", "1m"), "needs a shorter range");
+  assert.equal(intervalOffReason("1h", "1s"), null);
+  assert.equal(intervalOffReason("6h", "5m"), null);
+  assert.equal(intervalOffReason("all", "1w"), null);
   // A one-day candle on a one-hour range is a single bar: the link snaps to the range's own interval.
   assert.deepEqual(fitControls({ range: "1h", interval: "1d" }), { range: "1h", interval: "1m" });
   assert.deepEqual(parseChartControls({ range: "24h", interval: "1w" }).range, "24h");

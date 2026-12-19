@@ -739,7 +739,13 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
     // The same intervals as a native menu, for a chart too narrow for the buttons (CSS shows one or the other).
     const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle interval"] option')].map(o => o.value + (o.disabled ? " off" : ""));
     assert.deepEqual(menu(), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
-    assert.deepEqual(intervals().map(b => b.textContent + (b.disabled ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
+    // An interval the range cannot show stays focusable to say why (`aria-disabled`), and is never chosen.
+    const off = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
+    assert.deepEqual(intervals().map(b => b.textContent + (off(b) ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
+    assert.equal(intervals()[3]!.getAttribute("aria-label"), "1h needs a longer range");
+    const chosen = picked.length;
+    await act(async () => intervals()[3]!.click());
+    assert.equal(picked.length, chosen, "a greyed interval is not chosen");
     assert.equal(live().getAttribute("aria-pressed"), "false");
     await act(async () => live().click());
     assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, undefined]);

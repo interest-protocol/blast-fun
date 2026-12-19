@@ -6,6 +6,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
 import { useState, type ReactNode } from "react";
 
+import { HoverTip } from "./HoverTip.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import styles from "./Seg.module.css";
 
@@ -47,6 +48,11 @@ export type SegItem<V extends string> = Readonly<{
   /** Extra classes on the segment (`num` for figures). */
   className?: string;
   disabled?: boolean;
+  /**
+   * Why a disabled segment is off, naming it ("1h needs a longer range"). It keeps the segment focusable (`aria-disabled`,
+   * never chosen) so hover and keyboard focus show the reason in a tip, and it is the segment's accessible name.
+   */
+  title?: string;
 }>;
 
 type Selection<V extends string> = {
@@ -144,28 +150,33 @@ export function Seg<V extends string>({
       className={segClasses({ size, fit, float, tight, inGlass, className })}
       data-i={index}
       data-n={items.length}
-      onValueChange={(next) => select(next as V)}
+      onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}
       value={current}
     >
       <span aria-hidden="true" className="k-thumb" />
       {hotkey ? (
         <KeyChip placement={hotkey.placement ?? "above"}>{hotkey.key}</KeyChip>
       ) : null}
-      {items.map((item) => (
-        <Radio.Root
-          aria-label={item["aria-label"]}
-          className={item.className}
-          disabled={item.disabled}
-          key={item.value}
-          title={item.label == null ? item["aria-label"] : undefined}
-          nativeButton
-          render={<button type="button" />}
-          value={item.value}
-        >
-          {item.icon}
-          {item.label}
-        </Radio.Root>
-      ))}
+      {items.map((item) => {
+        const explained = item.disabled && item.title !== undefined;
+        const segment = (
+          <Radio.Root
+            aria-disabled={explained || undefined}
+            aria-label={explained ? item.title : item["aria-label"]}
+            className={item.className}
+            disabled={item.disabled && !explained}
+            key={item.value}
+            title={item.label == null ? item["aria-label"] : undefined}
+            nativeButton
+            render={<button type="button" />}
+            value={item.value}
+          >
+            {item.icon}
+            {item.label}
+          </Radio.Root>
+        );
+        return explained ? <HoverTip key={item.value} say={item.title}>{segment}</HoverTip> : segment;
+      })}
     </RadioGroup>
   );
 }
