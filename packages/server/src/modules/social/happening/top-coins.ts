@@ -14,6 +14,9 @@ import { positionWalletSql } from "@blast/server/modules/social/home/trader-stat
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 
+/** Runtime uses a dedicated read for counts. Callers with a single transaction keep that snapshot. */
+export type HappeningDatabase = ReadableDatabase & { readonly countReader?: ReadableDatabase };
+
 /** `wallet` may hold a position: not a counted coin's sale, launch or pool, nor any address Home's holders read leaves out. */
 const countedWalletSql = (wallet: string, services: boolean) =>
   positionWalletSql(wallet, `${wallet} IN (SELECT s.address FROM supply_addresses s)`, services);
@@ -92,17 +95,24 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
   SELECT n.address, n.account_id FROM (${namedWalletsSql()}) n
   JOIN social_account_identities i ON i.account_id = n.account_id
   WHERE n.named_from_ms <= $2::bigint AND i.callsign IS NOT NULL
+), balance_owners AS (
+  -- A sole-owner filter can make Postgres estimate a single named wallet, then scan all names
+  -- for each balance. FULL JOIN requires a hash or merge. OFFSET 0 keeps the balance filter
+  -- below from restoring a left join. Names with no balance never reach holding.
+  SELECT c.coin_key, c.usd_price, c.coin_atoms, cb.owner, cb.balance, n.account_id
+  FROM counted_coins c
+  -- Each coin probes only its own balances, even when other coins have millions.
+  CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
+  FULL JOIN named n ON n.address = cb.owner
+  OFFSET 0
 ), holding AS MATERIALIZED (
   SELECT h.coin_key, h.who, row_number() OVER () AS holder_key
-  FROM (SELECT c.coin_key, (${identitySql("n.account_id", "cb.owner")}) COLLATE "C" AS who
-    FROM counted_coins c
-    -- Keep LATERAL and OFFSET 0: each coin's balances are read by its key, so the time does not depend on how many other coins' balances infra stores.
-    CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
-    LEFT JOIN named n ON n.address = cb.owner
+  FROM (SELECT cb.coin_key, (${identitySql("cb.account_id", "cb.owner")}) COLLATE "C" AS who
+    FROM balance_owners cb
     WHERE cb.balance > 0 AND ${countedWalletSql("cb.owner", services)}
-      AND (n.account_id IS NOT NULL OR cb.balance * c.usd_price >= ${TOP_COIN_MIN_USD} * c.coin_atoms)
-    GROUP BY c.coin_key, who
-    HAVING sum(cb.balance) * min(c.usd_price) >= ${TOP_COIN_MIN_USD} * min(c.coin_atoms)) h
+      AND (cb.account_id IS NOT NULL OR cb.balance * cb.usd_price >= ${TOP_COIN_MIN_USD} * cb.coin_atoms)
+    GROUP BY cb.coin_key, who
+    HAVING sum(cb.balance) * min(cb.usd_price) >= ${TOP_COIN_MIN_USD} * min(cb.coin_atoms)) h
 ), buying AS MATERIALIZED (
   SELECT h.coin_key
   FROM (
@@ -161,11 +171,11 @@ export const TOP_COINS_MARKET_TTL_MS = 10_000;
  * order from one read that `counts` holds. A coin priced since that read has no counts yet and ranks after the counted
  * ones. Null when there are no recent counts, or the prices could not be read; a failed read is never kept.
  */
-export async function readTopCoins(db: ReadableDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
+export async function readTopCoins(db: HappeningDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
   const readMarket = async () => (await db.read<MarketRow>(TOP_COINS_MARKET_SQL, [asOf.clockMs, asOf.nowMs])).rows;
   const [market, counted] = await Promise.all([
     optionalSource("top_coins", () => held ? held.read("market", readMarket) : readMarket(), null),
-    counts.read(() => readTopCoinCounts(db, asOf)),
+    counts.read(() => readTopCoinCounts(db.countReader ?? db, asOf)),
   ]);
   if (!market || !counted) return null;
   return rankTopCoins(market.map(({ price_24h_usd, verified_team, ...coin }) => {

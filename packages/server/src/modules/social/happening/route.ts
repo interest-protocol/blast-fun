@@ -1,4 +1,4 @@
-import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { HappeningDatabase } from "@blast/server/modules/social/happening/top-coins.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import { HAPPENING_RECENT_PRESALES_PARAM, SOCIAL_HAPPENING_ROUTE } from "@blast/core/modules/social/contracts/happening.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -7,8 +7,8 @@ import type { TopCoinCountsHold } from "@blast/server/modules/social/happening/t
 
 export type SocialHappeningRouteDependencies = Readonly<{
   kit: SocialRouteKit;
-  /** The read replica in production (`socialFeedDatabase`). Resolved per shared read, never a request transaction or signal. */
-  database: () => ReadableDatabase;
+  /** The read replica in production (`socialFeedPool`). Resolved per shared read, never a request transaction or signal. */
+  database: () => HappeningDatabase;
   config: () => Promise<SocialConfig>;
   now?: () => number;
   /** This process's held Top coins counts; its own by default. */

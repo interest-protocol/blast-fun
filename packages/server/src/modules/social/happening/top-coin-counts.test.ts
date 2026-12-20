@@ -213,9 +213,19 @@ test("prices follow every response while both counts and the order stay one read
   const clock = { ms: 1_000_000 };
   let market = ["1", "1"];
   let counted = [{ coin_type: "a", buyers_24h: 5, holders: 100 }, { coin_type: "b", buyers_24h: 50, holders: 100 }];
-  const db: ReadableDatabase = {
+  let countReads = 0;
+  const countReader: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
-      const rows: unknown[] = sql.startsWith("SELECT counted.*") ? counted : market.map((price_usd, n) => ({
+      countReads += 1;
+      assert.ok(sql.startsWith("SELECT counted.*"));
+      return { rows: counted as unknown[], rowCount: counted.length, command: "SELECT", oid: 0, fields: [] } as QueryResult<Row>;
+    },
+  };
+  const db = {
+    countReader,
+    async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
+      assert.ok(!sql.startsWith("SELECT counted.*"));
+      const rows: unknown[] = market.map((price_usd, n) => ({
         coin_type: "abc"[n], presale_id: "abc"[n], name: "Coin", symbol: "COIN", icon_url: null, verified_team: false, price_usd, price_24h_usd: "1",
       }));
       return { rows, rowCount: rows.length, command: "SELECT", oid: 0, fields: [] } as QueryResult<Row>;
@@ -228,6 +238,8 @@ test("prices follow every response while both counts and the order stay one read
   market = ["2", "3", "4"];
   counted = [{ coin_type: "a", buyers_24h: 90, holders: 1 }, { coin_type: "b", buyers_24h: 6, holders: 900 }, { coin_type: "c", buyers_24h: 7, holders: 7 }];
   assert.deepEqual(await read(), [["b", "3", 50, 100], ["a", "2", 5, 100], ["c", "4", null, null]], "a coin priced since the count has none yet and goes last");
+  assert.equal(countReads, 1, "the fresh count is reused");
   clock.ms += TOP_COIN_COUNTS_TTL_MS;
   assert.deepEqual(await read(), [["a", "2", 90, 1], ["c", "4", 7, 7], ["b", "3", 6, 900]]);
+  assert.equal(countReads, 2, "one count refresh after expiry");
 });
