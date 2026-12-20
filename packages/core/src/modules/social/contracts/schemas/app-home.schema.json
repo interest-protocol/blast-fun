@@ -357,6 +357,12 @@
                 "integer",
                 "null"
               ]
+            },
+            "change_1m_bps": {
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "required": [

@@ -652,3 +652,25 @@ test("an explicit removal blanks a migrated row's dollar figures without droppin
   const recovered = liveFigures(row, { price: { coin_type: row.coin_type, usd_price: "0.00003", as_of_ms: NOW - 70_000, fresh_until_ms: NOW + 100 } });
   assert.equal(recovered.priceUsd, "0.00003");
 });
+
+test("Trending uses the minute read before a stream arrives and keeps the daily figure independent", () => {
+  const row = coin("minute", {
+    venue: "cetus", lifecycle: "migrated", price_as_of_ms: NOW - 2_000, last_trade_ms: null,
+    activity: { ...coin("minute").activity, events: 0, window: "1m", from_ms: NOW - 60_000 },
+    mobile_market: { change_1m_bps: -125, change_1h_bps: 40, market_cap_usd: "20000.00" },
+    dex_swaps: { scope: "cetus_bluefin", count: 6, market_checkpoint: 50, to_ms: NOW },
+  });
+  const minute = { window: "1m", nowMs: NOW } as const;
+  const figures = liveFigures(row, minute);
+  assert.equal(windowMove(row, figures, "1m", NOW), -125);
+  assert.equal(windowMove(row, liveFigures(row, { window: "24h" }), "24h", NOW), 100);
+  const updated = stat({ atMs: NOW, windows: { "1m": { volumeUsd: "5", changeBps: 0, atMs: NOW } } });
+  assert.equal(windowMove(row, liveFigures(row, { ...minute, stat: updated }), "1m", NOW), 0);
+  const quiet = { ...row, dex_swaps: { ...row.dex_swaps!, count: 0 } };
+  assert.equal(windowMove(quiet, liveFigures(quiet, minute), "1m", NOW), null);
+  assert.equal(liveFigures(row, { ...minute, nowMs: NOW + 60_000 }).changeWindow, "24h");
+  const price = { coin_type: row.coin_type, usd_price: "0.00003", as_of_ms: NOW };
+  assert.equal(liveFigures(row, { ...minute, price }).changeWindow, "24h");
+  const early = { ...row, price_as_of_ms: NOW - 59_000, last_trade_ms: NOW };
+  assert.equal(liveFigures(early, { ...minute, nowMs: NOW + 1_000 }).changeWindow, "24h");
+});
