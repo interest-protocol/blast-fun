@@ -63,6 +63,8 @@ export type BurnFigures = Readonly<{
   /** The launch's own supply; null without the launch object (no 1B guess for a difference). */
   supply: bigint | null;
   burned: bigint | null;
+  /** Already excluded from live supply. Also included in toBurn when a projection is available. */
+  pending?: bigint | null;
   /** What graduation is projected to burn; null once graduated or without reserves. */
   toBurn: bigint | null;
 }>;
@@ -80,8 +82,17 @@ export function burnFigures(
     sell: sellBurn(launch),
     supply,
     burned: burnedAtoms(supply, supplyInputs),
+    pending: graduated ? null : curveInputs?.pendingBurnTotal ?? launch?.pendingBurn ?? null,
     toBurn: graduated ? null : graduationBurnAtoms(reserves),
   };
+}
+
+/** Add atoms before formatting. The graduation estimate already contains the pending sell burn. */
+export function burnTotal({ supply, burned, pending, toBurn }: BurnFigures) {
+  const projection = toBurn !== null && toBurn > (pending ?? 0n);
+  const atoms = (burned ?? 0n) + (toBurn ?? pending ?? 0n);
+  if (atoms <= 0n || (supply !== null && atoms > supply)) return null;
+  return { atoms, projection };
 }
 
 /** `part` as a share of `whole`, cut toward zero; a nonzero share under 0.01% never reads as 0%. */

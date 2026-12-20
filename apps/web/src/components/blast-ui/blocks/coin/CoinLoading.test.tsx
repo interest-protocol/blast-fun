@@ -14,5 +14,5 @@ test("the trade ticket and Checks hold their own space while they load, named fo
   assert.match(renderToStaticMarkup(<TradeLoading />), /^<div aria-busy="true" aria-label="Loading trading"[^>]*><span aria-hidden="true" class="[^"]*ticket/);
   const checks = renderToStaticMarkup(<ChecksLoading />);
   assert.match(checks, /^<section class="[^"]*checks[^"]*" data-coin-surface="" aria-labelledby="coin-checks">/);
-  assert.match(checks, /<h2 id="coin-checks">Checks<\/h2>.*aria-label="Loading checks"/);
+  assert.match(checks, /<h2 class="riskTitle" id="coin-checks">Risk<\/h2>.*aria-label="Loading checks"/);
 });

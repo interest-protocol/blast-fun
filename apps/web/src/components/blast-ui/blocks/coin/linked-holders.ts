@@ -28,7 +28,7 @@ export type LinksRead = Readonly<{
   dev?: string | null;
 }>;
 
-export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null }>;
+export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null; iconUrl?: string | null }>;
 
 /** The group holding the most, or null with none. */
 export function largestCluster(links: CoinLinks): HolderCluster | null {

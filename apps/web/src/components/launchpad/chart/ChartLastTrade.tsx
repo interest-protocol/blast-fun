@@ -1,7 +1,7 @@
 "use client";
 
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge } from "../activity/solid-event.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -32,8 +32,9 @@ const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts
 type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
 
 /** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", playSound = false, showAge = false }: Readonly<{
+export function ChartLastTrade({ placement = "chart", playSound = false, showAge = false, renderMarker }: Readonly<{
   placement?: TradePlacement;
+  renderMarker?: (timestamp: number | undefined, content: ReactNode) => ReactNode;
   playSound?: boolean;
   showAge?: boolean;
 }> = {}) {
@@ -46,8 +47,11 @@ export function ChartLastTrade({ placement = "chart", playSound = false, showAge
   const { usd, ownRate } = useLastTradeUsd(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
-  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
-  if (placement === "headline") return <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} showAge={showAge} />;
+  const largeBuy = placement !== "chart" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
+  if (placement !== "chart") {
+    const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} showAge={showAge} />;
+    return renderMarker ? renderMarker(trade?.timestampMs, content) : content;
+  }
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
 }

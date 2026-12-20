@@ -8,3 +8,6 @@ export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number
 export const CoinPageRanges = createContext<CoinReturns | null>(null);
 
 export type ReturnWindow = (typeof RETURN_WINDOWS)[number];
+
+/** Outside a narrow coin terminal the chart always offers its own toolbar. */
+export const CoinChartToolsOpen = createContext<boolean | null>(null);

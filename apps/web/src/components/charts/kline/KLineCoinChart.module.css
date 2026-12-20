@@ -109,3 +109,54 @@
 }
 .latest > * { box-shadow: var(--sh-pop); }
 
+
+/* The upper edge stays clear of the graduation label and the price axis. */
+.print {
+  --side: var(--up);
+  --wash: var(--up-soft);
+  position: absolute;
+  inset-block-start: 1.5rem;
+  inset-inline-start: clamp(0px, var(--print-x), 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+.print:has([data-solid-activity="sell"]) { --side: var(--down); --wash: var(--down-soft); }
+.print > [data-chart-last-trade] {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  position: absolute;
+  inset-inline-end: min(-.625rem, calc(var(--print-x) - 13rem));
+  padding: .25rem .5rem;
+  background: linear-gradient(var(--wash), var(--wash)), var(--card);
+  border-radius: var(--rd-m);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.print [data-chart-last-trade] > span:first-child { position: absolute; clip-path: inset(50%); }
+.print [data-solid-activity] { padding: 0; background: transparent; font-size: inherit; }
+.print :global(.ticker) > span:first-child { color: var(--side); }
+.print[data-attached]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1.625rem;
+  block-size: var(--print-line);
+  border-inline-start: 1px dashed var(--side);
+  opacity: .65;
+}
+
+.phoneSummary, .phoneSummary [data-chart-last-trade] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .375rem;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.phoneSummary { justify-content: space-between; padding-inline: .5rem; }
+.phoneSummary [data-chart-last-trade] > span:first-child { position: absolute; clip-path: inset(50%); }
+.phoneSummary [data-solid-activity] { font-size: inherit; }
+.phoneSummary:not(:has([data-earlier-candles], time)), :global(dialog) .phoneSummary { display: none; }

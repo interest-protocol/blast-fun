@@ -1526,7 +1526,6 @@ function TradingSale(props: TradingProps) {
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
-    quoteType={sale.quote_type}
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
     name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
     mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;

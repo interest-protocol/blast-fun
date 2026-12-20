@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
+import { EyeIcon, EyeOffIcon, InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -76,15 +76,13 @@ function describeLevels(status: LevelStatus) {
   return details.join(" · ");
 }
 
-function Choice({ title, hint, setting, info, highlight, status }: { status?: LevelStatus; highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
+function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
   if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
   const detail = [hint];
   if (setting.on && status) detail.push(describeLevels(status));
   const description = detail.join(" · ");
-  const pick = () => highlight?.(title);
-  const clear = () => highlight?.(null);
-  return <div data-ui-row="" className={styles.choice} onPointerEnter={pick} onPointerLeave={clear} onFocus={pick} onBlur={clear}>
+  return <div data-ui-row="" className={styles.choice}>
     <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip><KeyPair title={title} /></label>
     <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
       <Switch id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
@@ -113,18 +111,18 @@ function SummaryRow(status: LevelStatus) {
   </div>;
 }
 
-type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
+type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
-export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
+export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   // Both groups average the indexer's labels on the same latest 100 swaps.
   const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" highlight={setFocus} setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
+    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
-    <Choice info={info} title="Whale" status={status("Whale")} highlight={setFocus} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
+    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
   </div>;
@@ -171,22 +169,21 @@ export type Overlays = Readonly<{
   size?: MinTradeChoice;
   own?: Toggle;
   lines?: readonly KeyLine[];
-  hideAll?: () => void;
+  visibility?: Toggle;
   reset?: () => void;
 }>;
 
 /** One panel for trade markers, traders per candle, reference lines and averages. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
-  const { levels, hideAll, reset } = overlays;
+  const { levels, reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
   const title = info ? "Overlay guide" : "Overlays";
   // Keep the tap guide for the phone sheet and wide touchscreens without hover.
   const action = <KitButton variant="text" size="lg" className={styles.info} data-touch-guide={!phone && !info || undefined}
-    aria-label={info ? "Back to switches" : "Overlay info"} onClick={() => { levels?.setFocus?.(null); setInfo(!info); }}>
+    aria-label={info ? "Back to switches" : "Overlay info"} onClick={() => setInfo(!info)}>
     {info ? "Back" : <InfoIcon />}
   </KitButton>;
   function onOpenChange(open: boolean) {
-    levels?.setFocus?.(null);
     if (open) setInfo(false);
   }
   const label = allVenues ? "Overlays, all venues" : "Overlays";
@@ -194,8 +191,9 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
   const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
-  const footer = !info && (hideAll || reset) ? <div className={styles.footer}>
-    {hideAll && <KitButton size="sm" variant="text" onClick={hideAll}>Hide all</KitButton>}
+  const footer = !info && (visibility || reset) ? <div className={styles.footer}>
+    {visibility && <KitButton size="sm" variant="text" icon={visibility.on ? <EyeIcon /> : <EyeOffIcon />}
+      onClick={() => visibility.toggle(!visibility.on)}>{visibility.on ? "Hide overlays" : "Show overlays"}</KitButton>}
     {reset && <KitButton size="sm" variant="text" onClick={reset}>Reset</KitButton>}
   </div> : null;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
@@ -209,12 +207,12 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   </KitSheet>;
   return <KitPopover onOpenChange={onOpenChange}>
     <KitPopoverTrigger render={trigger} />
-    <KitPopoverPanel beside title={title} end={action}>{controls}{footer}</KitPopoverPanel>
+    <KitPopoverPanel beside sideOffset={64} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
   </KitPopover>;
 }
 
-function TraderChoices({ info, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
-  return <div className={styles.controls}>
+function TraderChoices({ info, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
+  return <div className={styles.controls} inert={!info && visibility?.on === false}>
     {size ? <>
       <h3>Trade size</h3>
       {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>

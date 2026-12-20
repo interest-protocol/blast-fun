@@ -6,19 +6,21 @@ import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
-import { CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
+import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
-import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
+import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./bonding-coin.module.css";
 
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
-function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
-  identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+function CoinChartHeader({ identity, price, stats, pressure, metadata, recentCoins, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; recentCoins?: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
+    {recentCoins}
     <div className={styles.headerIdentity}>{identity}</div>
     {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
     <div className={styles.headerPrice}>{price}</div>
@@ -41,19 +43,64 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
+const narrowCoin = mediaStore("(max-width: 1024px)");
+export function useNarrowCoin() {
+  return useSyncExternalStore(narrowCoin.subscribe, narrowCoin.snapshot, () => false);
+}
+
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
 export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins }: Readonly<{
   identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
 }>) {
+  const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
+  const [panel, setPanel] = useState<"details" | "tools" | null>(null);
+  useEffect(() => {
+    if (!narrow || !panel) return;
+    function dismiss(event: Event) {
+      if (!(event.target instanceof Element) || event.target.closest('dialog, [role="dialog"], [role="menu"]')) return;
+      if (event.type === "pointerdown" && !event.target.closest("[data-kline-plot], [data-coin-chart-header]")) return;
+      if (event instanceof KeyboardEvent && (event.key !== "Escape" || event.defaultPrevented)) return;
+      if (event.type === "keydown") document.querySelector<HTMLElement>('[data-coin-chart-actions] button[aria-expanded="true"]')?.focus({ preventScroll: true });
+      setPanel(null);
+    }
+    // When the user scrolls back to the phone chart, both triggers are below
+    // the dock. Close the panel so it cannot cover the bottom of the plot.
+    function backToChart() {
+      if (window.scrollY <= 0 && !document.querySelector("dialog[open]")) setPanel(null);
+    }
+    if (phone) window.addEventListener("scroll", backToChart);
+    document.addEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      window.removeEventListener("scroll", backToChart);
+      document.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [narrow, panel, phone]);
+  const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   return <>
-    <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
-      <CoinPageRanges value={returns}>{recentCoins}{chart}</CoinPageRanges>
+    <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false}
+      metadata={!narrow && metadata} recentCoins={!narrow && history} />} foot={foot}>
+      <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
+        <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+      </CoinChartToolsOpen>
+      {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
+        <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
+          <CoinMetadataRow metadata={metadata} />
+        </div>
+        <div className={styles.actionPair}>
+          <DisclosureButton size="md" aria-expanded={panel === "details"}
+            onClick={() => setPanel(panel === "details" ? null : "details")}>Coin details</DisclosureButton>
+          <DisclosureButton size="md" aria-expanded={panel === "tools"}
+            onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>
+        </div>
+        {history}
+      </div>}
       {overview}
     </ChartCard>
     {activity}
-    {phone && <CoinMetadataRow metadata={metadata} />}
   </>;
 }
 

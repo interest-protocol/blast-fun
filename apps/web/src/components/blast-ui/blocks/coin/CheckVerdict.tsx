@@ -25,15 +25,13 @@ const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" Â
 
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
- * (`.verdict`). A tap, hover or focus lists each check with its figure in that check's colour; Bundle
+ * (`.verdict`). A tap lists each check with its figure in that check's colour; Bundle
  * opens the map. While the reads are under way its room stays empty and unboxed; with nothing to say
  * there is no chip at all. An empty box beside Buy read as a button that did nothing.
  */
-export function CheckVerdict({ verdict, linked, panelReason }: Readonly<{
+export function CheckVerdict({ verdict, linked }: Readonly<{
   verdict: CheckVerdictView | "pending" | null;
   linked?: CheckVerdictLinked;
-  /** Present on the Checks panel. The dock uses its own two-line trigger. */
-  panelReason?: string | null;
 }>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
@@ -44,23 +42,23 @@ export function CheckVerdict({ verdict, linked, panelReason }: Readonly<{
       <SkeletonBox className={styles.dockSkeleton} />
     </span>
   );
-  const panel = panelReason !== undefined;
   const word = RISK_WORD[verdict.state];
   const bundle = linked ? bundleFact(linked.read) : null;
-  const facts = bundle ? [...verdict.checks, bundle] : verdict.checks;
-  const said = `${[`Risk ${word.toLowerCase()}`, ...facts.map(factSaid)].join(". ")}.`;
+  // Lead with the checks that set the rating. Keep the other figures in their original order.
+  const facts = [...verdict.checks, ...(bundle ? [bundle] : [])];
+  if (verdict.state !== "ok") facts.sort((a, b) => Number(b.state === verdict.state) - Number(a.state === verdict.state));
+  const said = [`Risk ${word.toLowerCase()}`, ...facts.map(factSaid)].join(". ") + ".";
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
     <KitPopover open={open} onOpenChange={setOpen}>
-      <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, panel ? styles.panelVerdict : styles.dockVerdict)} data-state={verdict.state} data-check-verdict={panel ? "panel" : ""} openOnHover aria-label={said}>
-        {panel ? <>{word} risk{panelReason && <span className={styles.verdictWhy}> Â· {panelReason}</span>}</>
-          : <><span className={styles.dockLabel}>Risk</span><span>{word}</span></>}
+      <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" aria-label={said}>
+        <span className={styles.dockLabel}>Risk</span><span>{word}</span>
       </KitPopoverTrigger>
-      <KitPopoverNote side="top" align={panel ? "end" : "start"} label={said}>
+      <KitPopoverNote side="top" align="start" label={said}>
         <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{word}</span></div>
         <dl className={styles.riskRows}>
-          {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"}>
+          {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"} data-decrease={fact.decrease || undefined}>
             <dt title={fact.note}>{fact.label}</dt>
             <dd>{fact === bundle
               ? <BoardAction surface="plain" className={styles.riskMap} onClick={openMap} aria-label={`${factSaid(fact)}. Open the map`}>

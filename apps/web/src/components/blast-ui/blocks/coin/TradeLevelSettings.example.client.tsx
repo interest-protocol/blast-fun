@@ -15,10 +15,11 @@ function useLine(id: KeyLevelId) {
   return { id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], on, toggle };
 }
 
-/** The Overlays menu: trade size, who, reference lines, display, and Hide all / Reset. `lines` lists the lines a coin has data for. */
+/** The Overlays menu: trade size, who, reference lines, display, and visibility and reset. `lines` lists the lines a coin has data for. */
 export function LevelsExample({ sparse = false, empty = false, lines: ids = ["ath", "graduation", "entry"] }: Readonly<{ sparse?: boolean; empty?: boolean; lines?: readonly KeyLevelId[] }>) {
   const phone = usePhoneLayout();
   const [size, setSize] = useState<MinTradeSize>(DEFAULT_MIN_TRADE);
+  const [visible, setVisible] = useState(true);
   const [own, showOwn] = useState(true);
   const all = [useLine("ath"), useLine("graduation"), useLine("entry")];
   const [dev, showDev] = useState(true);
@@ -34,8 +35,8 @@ export function LevelsExample({ sparse = false, empty = false, lines: ids = ["at
   const result = sparse ? { sample: 57, levels: levels.slice(0, 1) } : { sample: 100, levels };
   return <TradersMenu phone={phone} dev={{ on: dev, toggle: showDev }} wallets={{ on: wallets, toggle: showWallets }}
     size={{ value: size, set: setSize }} own={{ on: own, toggle: showOwn }} lines={all.filter(line => ids.includes(line.id))}
-    hideAll={() => { showDev(false); showWallets(false); showOwn(false); for (const line of all) line.toggle(false); }}
-    reset={() => { showDev(true); showWallets(!phone); showOwn(true); setAverage(true); setSize(DEFAULT_MIN_TRADE); for (const line of all) line.toggle(true); }}
+    visibility={{ on: visible, toggle: setVisible }}
+    reset={() => { setVisible(true); showDev(true); showWallets(!phone); showOwn(true); setAverage(true); setSize(DEFAULT_MIN_TRADE); for (const line of all) line.toggle(true); }}
     levels={{ averages: { on: average, toggle: setAverage }, ...whale, pending: false, result, groups: {
       smart, marks: { on: marks, toggle: setMarks },
     } }} />;

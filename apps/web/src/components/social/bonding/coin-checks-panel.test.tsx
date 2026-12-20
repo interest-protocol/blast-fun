@@ -24,8 +24,7 @@ const row = (doc: Document, label: string) =>
   [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].find((one) => one.textContent === label)?.parentElement?.textContent;
 
 const badge = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent;
-/** The level alone, without the reason that follows it ("Medium risk · snipers 3%"). */
-const verdict = (doc: Document) => badge(doc)?.split(" · ")[0];
+const verdict = badge;
 
 const CLEAN: TraderHealth = { top10Bps: 100, devBps: 10, devSold: false };
 
@@ -68,7 +67,7 @@ test("Top 25 sits under Top 10, keeps its line without a figure, and never moves
 test("the sniper bands, on their edges", () => {
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 299 })), "Low risk");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 300 })), "Medium risk");
-  assert.equal(badge(panel({ ...CLEAN, sniperBps: 300 })), "Medium risk · snipers 3%", "the level names what set it, with its figure");
+  assert.equal(badge(panel({ ...CLEAN, sniperBps: 300 })), "Medium risk");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 799 })), "Medium risk");
   assert.equal(verdict(panel({ ...CLEAN, sniperBps: 800 })), "High risk");
 });
@@ -120,7 +119,7 @@ test("a two-part Dev figure breaks only at its dot", () => {
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
   assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
   assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 34.8%", "· sold"]);
-  assert.equal(badge(doc), "High risk · dev holds 34.8%");
+  assert.equal(badge(doc), "High risk");
 });
 
 // Fable review of #1159: "· sold 100% of buy" as one unbreakable run overflows a half-width cell at 320.
@@ -128,7 +127,7 @@ test("the selling part may also break before \"of buy\"", () => {
   const stats: CheckStats = { dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
   assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 0%", "· sold 100%", "of buy"]);
-  assert.equal(badge(doc), "High risk · dev sold 100% of buy");
+  assert.equal(badge(doc), "High risk");
 });
 
 // BCAT, 2026-12-19: a row that came without its trader stats drew "Low risk" on Largest alone, then
@@ -185,7 +184,7 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   const button = chip({ state: "risk", checks }, LINKED_READS.none);
   assert.deepEqual([...button!.children].map((line) => line.textContent), ["Risk", "High"]);
   assert.equal(button?.getAttribute("data-state"), "risk");
-  assert.equal(button?.getAttribute("aria-label"), "Risk high. Top 10 24%, low. Largest holder 18%, high. Dev Holds 34.8%, sold, high. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
+  assert.equal(button?.getAttribute("aria-label"), "Risk high. Largest holder 18%, high. Dev Holds 34.8%, sold, high. Top 10 24%, low. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
   assert.match(chip({ state: "watch", checks: [] }, LINKED_READS.small)?.getAttribute("aria-label") ?? "", /^Risk medium\. Bundle Yes, 5\.7%, medium\.$/);
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
@@ -211,25 +210,44 @@ test("Top 10's label states that service wallets are left out only when the read
 });
 
 test("the graduation split and Extreme risk render without a holder response", () => {
-  const warning = { label: "Virtual liquidity", value: "5,383× default", state: "extreme" } as const;
-  const gap = { label: "Est. pool vs curve", value: "−99.87%", state: "extreme" } as const;
+  const warning = { label: "Starting price", value: "538K% above default", state: "extreme" } as const;
+  const gap = { label: "Est. price change", value: "−99.87%", state: "extreme" } as const;
+  const burns = [{ label: "Burn per sale", value: "2%" }];
   const curve = {
-    warning, gap, facts: [warning, gap, { label: "Sell burn", value: "2%" }], virtual: "1.9M",
+    warning, start: warning, gap, burns, facts: [warning, gap, ...burns], virtual: "1.9M",
     exact: { virtual: "1,899,999", raised: undefined, target: undefined },
     raised: "144.13", target: "1,000", quote: "SUI", incomplete: false,
     allocations: [{ id: "Pool", name: "Pool", tokens: "10%", quote: "98.5%" }],
   };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={{ curve, unread: true }} />)).window.document;
   assert.equal(verdict(doc), "Extreme risk");
-  assert.match(doc.querySelector('button[data-check-verdict="panel"]')!.getAttribute("aria-label")!, /Sell burn 2%/);
+  assert.equal(doc.querySelector("[data-check-verdict]"), null);
+  assert.match(doc.querySelector("details")!.textContent!, /Burn per sale2%/);
   const summary = doc.querySelector("details > summary")!;
-  assert.match(summary.textContent!, /Curve & graduation split/);
+  assert.match(summary.textContent!, /At graduation/);
+  assert.match(summary.textContent!, /Starting price.*538K% above default/);
   assert.match(summary.textContent!, /−99.87%/);
   assert.ok(summary.querySelector("[data-ui-chevron]"));
-  assert.equal(doc.querySelector('button[aria-label*="1,899,999 SUI"]')?.textContent, "1.9M");
-  assert.match(doc.querySelector("details")!.textContent!, /Sell burn2%/);
+  assert.equal(doc.querySelector('button[aria-label*="1,899,999 SUI"]')?.textContent, "Starting price");
+  assert.match(doc.querySelector("details")!.textContent!, /Raised144.13Goal1,000/);
+  assert.doesNotMatch(doc.querySelector("details")!.textContent!, /doesn’t count toward the goal/);
+  assert.doesNotMatch(doc.querySelector("details")!.textContent!, /virtual|÷/i);
   assert.equal(doc.querySelector("tbody tr")!.textContent, "Pool10%98.5%");
   const close = { ...curve, raised: "6.9M", target: "6.9M", remaining: "3K" };
   const page = renderToStaticMarkup(<ChecksPanel stats={{ curve: close, unread: true }} />);
   assert.match(page, /3K SUI left to raise/);
+});
+
+test("a wallet payout that sets Medium is visible before expanding the price estimate", () => {
+  const warning = { label: "Funds to wallets", value: "5%", state: "watch" } as const;
+  const gap = { label: "Est. price change", value: "−28.99%", decrease: true };
+  const curve = {
+    warning, gap, burns: [], facts: [warning, gap], virtual: "4.24M", raised: "8.42M", target: "20M",
+    quote: "ONE", incomplete: false, allocations: [],
+  };
+  const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={{ curve }} />)).window.document;
+  assert.equal(verdict(doc), "Medium risk");
+  const summary = doc.querySelector("details:not([open]) > summary")!;
+  assert.match(summary.textContent!, /Funds to wallets.*5%.*Est. price change.*−28.99%/);
+  assert.equal(summary.querySelector("[data-decrease] strong")?.textContent, "−28.99%");
 });

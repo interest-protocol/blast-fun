@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
-import { LAUNCH_DEAD_ADDRESS } from "@blast/core/modules/social/launch/model.ts";
+import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { LAUNCH_DEAD_ADDRESS, launchAmountsForTarget } from "@blast/core/modules/social/launch/model.ts";
 
 import { coinChecks, dockVerdict, levelReason, shownVerdict } from "./coin-risk.ts";
 import { curveRisk, shapeCheck } from "./curve-risk.ts";
@@ -21,7 +22,7 @@ test("a default curve with no buyers or one atom raised is neutral", () => {
   for (const raised of [0n, 1n]) {
     const curve = curveRisk({ ...input, raised });
     assert.equal(curve.warning, undefined);
-    assert.equal(curve.facts.some(f => f.label === "Virtual ÷ raised"), raised > 0n);
+    assert.equal(curve.facts.some(f => /virtual|starting price/i.test(f.label)), false);
     assert.equal(coinChecks({ curve })?.worst, undefined);
   }
 });
@@ -55,14 +56,14 @@ test("a large virtual reserve keeps Extreme visible even without holders or a ma
     assert.equal(shownVerdict(checks, linked), "extreme");
     assert.equal(dockVerdict(checks, linked), "extreme");
   }
-  assert.match(levelReason(checks, "extreme")!, /virtual liquidity 5,383/);
+  assert.match(levelReason(checks, "extreme")!, /starting price .*% above default/);
   const values = Object.fromEntries(curve.facts.map(f => [f.label, f.value]));
-  assert.equal(values["Est. pool vs curve"], "−99.87%");
-  assert.equal(values["Raise to pool"], "98.5%");
-  assert.equal(values["Sell burn"], "2%");
-  assert.equal(values["Est. grad. burn"], "24.98%");
-  assert.equal(values["To one wallet"], "10%");
-  assert.equal(values["All recipients"], undefined);
+  assert.equal(values["Est. price change"], "−99.87%");
+  assert.equal(values["Funds to pool"], "98.5%");
+  assert.equal(values["Burn per sale"], "2%");
+  assert.equal(values["Burned"], "24.98% est. at graduation");
+  assert.equal(values["Supply to one wallet"], "10%");
+  assert.equal(values["Supply to wallets"], undefined);
   assert.equal(curve.allocations.at(-1)?.name, "0xdead");
   assert.match(curve.prices!.open, /^0\.00000985/);
 });
@@ -113,11 +114,80 @@ test("the graduation figures compact large quotes, retain the exact amounts and 
   assert.equal(curveRisk({ ...input, virtual, quoteDecimals: null }).virtual, "—");
 });
 
-test("an early buy keeps very large reserve multiples readable without changing the risk band", () => {
-  const early = curveRisk(input);
-  assert.equal(early.facts.find(fact => fact.label === "Virtual ÷ raised")?.value, "600B×");
-  assert.equal(early.warning, undefined);
-  const large = shapeCheck(600_000n * unit, 17n * unit);
-  assert.equal(large?.value, "100K× default");
-  assert.equal(large?.state, "extreme");
+test("starting price comparisons show direction and do not depend on buyer deposits", () => {
+  assert.equal(shapeCheck(6n, 17n)?.value, "Default");
+  assert.equal(shapeCheck(3n, 17n)?.value, "50% below default");
+  assert.equal(shapeCheck(12n, 17n)?.value, "100% above default");
+  assert.equal(shapeCheck(600_000n * unit, 17n * unit)?.state, "extreme");
+  assert.deepEqual(curveRisk(input).facts, curveRisk({ ...input, raised: 500n * unit }).facts);
+});
+
+test("a 25.19% lower pool price with no wallet payouts leaves otherwise Low checks at Low", () => {
+  const quote = CREATE_QUOTES.find(q => q.symbol === "ONE")!;
+  const target = 20_000_000;
+  const defaults = launchAmountsForTarget(quote.quote_type, target)!;
+  const at = (amount: number) => curveRisk({ ...input, economics: null, target: BigInt(target) * unit, virtual: BigInt(amount) * unit });
+  const standard = at(defaults.virtual_quote);
+  const lower = at(4_235_000);
+  const holder = { text: "3.1%", value: 310, say: "3.1%" };
+  assert.equal(standard.gap?.value, "+0.01%");
+  assert.equal(dockVerdict(coinChecks({ curve: standard, largest: holder }), "ok"), "ok");
+  assert.equal(lower.gap?.value, "−25.19%");
+  assert.equal(lower.start?.state, undefined);
+  assert.equal(lower.gap?.decrease, true);
+  assert.equal(lower.warning, undefined);
+  const stats = { curve: lower, largest: holder };
+  assert.equal(dockVerdict(coinChecks(stats), "ok"), "ok");
+  assert.equal(dockVerdict(coinChecks(stats, "watch"), "watch"), "watch");
+  assert.equal(dockVerdict(coinChecks({ ...stats, largest: { text: "12%", value: 1200, say: "12%" } }), "ok"), "risk");
+  assert.equal(dockVerdict(coinChecks({ ...stats, unread: true }), "ok"), null);
+  assert.equal(dockVerdict(coinChecks(stats), "loading"), null);
+  const pool = lower.facts.find(fact => fact.label === "Funds to pool");
+  assert.equal(pool?.value, "98.5%");
+  assert.equal(lower.facts.find(fact => fact.label === "Blast fee")?.value, "1.5%");
+  assert.equal(lower.facts.some(fact => fact.label === "Funds to wallets"), false);
+  assert.ok(!lower.facts.includes(lower.start!));
+});
+
+test("severe price drops still warn even without any wallet payouts", () => {
+  const at = (drop: bigint) => curveRisk({ ...input, economics: {
+    ...input.economics, terminalCurveMeme: 10_000n, liquidityMeme: 10_000n,
+    liquidityQuote: (input.virtual + input.target) * (10_000n - drop) / 10_000n,
+  } }).gap?.state;
+  assert.equal(at(4_999n), undefined);
+  assert.equal(at(5_000n), "risk");
+  assert.equal(at(8_999n), "risk");
+  assert.equal(at(9_000n), "extreme");
+});
+
+test("a direct allocation counts even below 5%, while coins sent to burn do not", () => {
+  const at = (address: string) => curveRisk({ ...input, economics: null, plan: {
+    ...plan, curveMemeBps: plan.curveMemeBps - 100n, recipients: [recipient(address, 100n)],
+  } });
+  const wallet = at("0x1");
+  assert.equal(wallet.incomplete, false);
+  assert.equal(wallet.warning?.label, "Supply to one wallet");
+  assert.equal(wallet.warning?.state, "watch");
+  assert.equal(at(LAUNCH_DEAD_ADDRESS).warning, undefined);
+  const incomplete = curveRisk({ ...input, plan: { ...plan, lpQuoteBps: 9800n } });
+  assert.equal(incomplete.incomplete, true);
+  assert.equal(shownVerdict(coinChecks({ curve: incomplete }, "ok"), "ok"), null);
+});
+
+test("a wallet share of the raise warns even if the pool gets over 90% and the wallet gets no tokens", () => {
+  const withPayout = { ...plan, lpQuoteBps: 9_350n, recipients: [{ ...recipient("0x1", 0n), quoteBps: 500n }] };
+  const curve = curveRisk({ ...input, plan: withPayout, economics: null });
+  assert.equal(curve.incomplete, false);
+  assert.equal(curve.warning?.label, "Funds to wallets");
+  assert.equal(curve.warning?.value, "5%");
+  assert.equal(dockVerdict(coinChecks({ curve }), "ok"), "watch");
+  assert.equal(curve.facts.find(f => f.label === "Funds to pool")?.value, "93.5%");
+});
+
+test("Risk combines the burn in one row and counts the pending sell burn once", () => {
+  const burns = { sell: null, supply: 1000n, burned: 70n, pending: 30n, toBurn: 230n };
+  const rows = (toBurn: bigint | null) => curveRisk({ ...input, burns: { ...burns, toBurn } }).facts.filter(f => /burn/i.test(f.label));
+  assert.deepEqual(rows(230n), [{ label: "Burned", value: "30% est. at graduation" }]);
+  assert.deepEqual(rows(null), [{ label: "Burned", value: "10%" }]);
+  assert.deepEqual(rows(950n), []);
 });

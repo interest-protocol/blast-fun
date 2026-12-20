@@ -6,15 +6,17 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS } from "@blast/core/modules/social/launch/model.ts";
 import type { CoinRiskFact, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { supplyShare, type BurnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
+import { burnTotal, supplyShare, type BurnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
 
 type Allocation = Readonly<{ id: string; name: string; address?: string; vested?: boolean; tokens: string; quote: string }>;
 export type CurveRisk = Readonly<{
   incomplete: boolean;
   gap?: CoinRiskFact;
+  start?: CoinRiskFact;
   prices?: Readonly<{ end: string; open: string }>;
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
+  burns: readonly CoinRiskFact[];
   allocations: readonly Allocation[];
   remaining?: string;
   exact?: Readonly<Record<"virtual" | "raised" | "target", string | undefined>>;
@@ -38,11 +40,7 @@ type CurveInput = Readonly<{
   launcher: string | null;
 }>;
 
-/** Hundredths of a multiple. Keep the two-place detail until the number needs a suffix. */
-function multiple(hundredths: bigint) {
-  const ratio = { n: hundredths, scale: 2 };
-  return atLeastPow10(ratio, 4) ? shortFloorExact(ratio) : groupedExact(ratio, 2);
-}
+export const START_AMOUNT_NOTE = "Sets the starting price. Doesn’t count toward the goal.";
 
 /** Compare like units. A new coin with its first tiny buy must not trigger a verdict. */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
@@ -51,8 +49,13 @@ export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null
   const normal = target * BigInt(LAUNCH_CURVE_SHAPE.virtual);
   const [big, small] = actual >= normal ? [actual, normal] : [normal, actual];
   const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
-  const value = multiple(big * 100n / small) + "×";
-  return { label: "Virtual liquidity", value: actual >= normal ? value + " default" : "1/" + value.slice(0, -1) + " default", state };
+  // With the goal and coins for sale held fixed, the opening price scales
+  // directly with virtualQuote. Keep the symmetric bands above for grading.
+  const change = (big - small) * 10_000n / normal;
+  const percent = change >= 1_000_000n ? shortFloorExact({ n: change, scale: 2 }) + "%" : bpsPercent(change);
+  const value = change === 0n ? (actual === normal ? "Default" : "Near default")
+    : percent + (actual > normal ? " above default" : " below default");
+  return { label: "Starting price", value, state };
 }
 
 function allocation(name: string, tokens: bigint, quote: bigint): Allocation {
@@ -76,20 +79,30 @@ function payouts(plan: CurveRead["plan"], launcher: string | null) {
   ];
   const byWallet = new Map<string, bigint>();
   let total = 0n;
+  let allocated = plan.curveMemeBps + plan.lpMemeBps + plan.protocolMemeBps;
+  let funds = 0n;
+  let burnedFunds = 0n;
   let largest = 0n;
   for (const { recipient, memeBps, quoteBps } of plan.recipients) {
+    allocated += memeBps;
     const address = recipient.destination;
     const key = keyOf(address);
     const name = recipientName(key, address, launcher);
     const id = key + "-" + allocations.length;
     allocations.push({ ...allocation(name, memeBps, quoteBps), id, address, vested: recipient.vestingTerms !== null });
-    if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") continue;
+    if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") {
+      burnedFunds += quoteBps;
+      continue;
+    }
+    funds += quoteBps;
     total += memeBps;
     const combined = (byWallet.get(key) ?? 0n) + memeBps;
     byWallet.set(key, combined);
     if (combined > largest) largest = combined;
   }
-  return { allocations, facts: payoutFacts(plan.lpQuoteBps, largest, total) };
+  const complete = allocated === 10_000n && plan.lpQuoteBps + plan.protocolQuoteBps + funds + burnedFunds === 10_000n;
+  const facts = payoutFacts(plan, { largest, total, funds, burnedFunds });
+  return { allocations, facts, complete };
 }
 
 function poolBand(pool: bigint): RiskState | undefined {
@@ -98,18 +111,26 @@ function poolBand(pool: bigint): RiskState | undefined {
   return pool < 9_000n ? "watch" : undefined;
 }
 
-function walletBand(largest: bigint): RiskState | undefined {
+function walletBand(largest: bigint): RiskState {
   if (largest >= 5_000n) return "extreme";
   if (largest > 1_000n) return "risk";
-  return largest >= 500n ? "watch" : undefined;
+  return "watch";
 }
 
-function payoutFacts(pool: bigint, largest: bigint, total: bigint): CoinRiskFact[] {
-  const facts: CoinRiskFact[] = [{ label: "Raise to pool", value: bpsPercent(pool),
-    state: poolBand(pool) }];
-  if (largest > 0n) facts.push({ label: "To one wallet", value: bpsPercent(largest),
+type Payouts = Readonly<{ largest: bigint; total: bigint; funds: bigint; burnedFunds: bigint }>;
+
+function payoutFacts(plan: CurveRead["plan"], { largest, total, funds, burnedFunds }: Payouts): CoinRiskFact[] {
+  const { lpQuoteBps: pool, protocolQuoteBps: blast } = plan;
+  const facts: CoinRiskFact[] = [
+    { label: "Funds to pool", value: bpsPercent(pool), state: poolBand(pool) },
+    { label: "Blast fee", value: bpsPercent(blast) },
+  ];
+  // Planned wallet transfers count even before the recipients appear in the holder list.
+  if (funds > 0n) facts.push({ label: "Funds to wallets", value: bpsPercent(funds), state: "watch" });
+  if (burnedFunds > 0n) facts.push({ label: "Funds sent to burn", value: bpsPercent(burnedFunds), state: "watch" });
+  if (largest > 0n) facts.push({ label: "Supply to one wallet", value: bpsPercent(largest),
     state: walletBand(largest) });
-  if (total > largest) facts.push({ label: "All recipients", value: bpsPercent(total),
+  if (total > largest) facts.push({ label: "Supply to wallets", value: bpsPercent(total),
     state: total >= 5_000n ? "risk" : total >= 2_500n ? "watch" : undefined });
   return facts;
 }
@@ -143,35 +164,35 @@ function graduation(input: CurveInput) {
   const open = terms.liquidityQuote * terms.terminalCurveMeme;
   if (end <= 0n || open <= 0n) return null;
   const drop = (end - open) * 10_000n / end;
-  const gap: CoinRiskFact = { label: "Est. pool vs curve", value: (drop < 0n ? "+" : "") + bpsPercent(-drop),
-    state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : drop >= 2_500n ? "watch" : undefined };
+  const gap: CoinRiskFact = { label: "Est. price change", value: (drop < 0n ? "+" : "") + bpsPercent(-drop),
+    decrease: drop > 0n,
+    // A lower opening price does not mean someone took the difference. Wallet payouts
+    // are graded separately. Keep the safeguards for severe price drops.
+    state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : undefined };
   return { gap, prices: pricePair(input, terms, terminal) };
 }
 
-function burnFacts({ sell, supply, toBurn, burned }: BurnFigures) {
+function burnFacts(burns: BurnFigures) {
+  const { sell, supply } = burns;
+  const total = burnTotal(burns);
   const facts: CoinRiskFact[] = [];
-  if (sell?.active) facts.push({ label: "Sell burn", value: sell.rate });
-  if (supply && toBurn !== null) facts.push({ label: "Est. grad. burn", value: supplyShare(toBurn, supply) });
-  if (supply && burned !== null && burned > 0n) facts.push({ label: "Burned so far", value: supplyShare(burned, supply) });
-  return facts;
-}
-
-function reserveFacts({ virtual, target, raised }: CurveInput) {
-  const facts: CoinRiskFact[] = [];
-  const shape = virtual && target ? shapeCheck(virtual, target) : null;
-  if (shape) facts.push(shape);
-  if (virtual && raised && raised > 0n) {
-    const ratio = virtual * 100n / raised;
-    facts.push({ label: "Virtual ÷ raised", value: ratio ? multiple(ratio) + "×" : "<0.01×" });
+  if (sell?.active) facts.push({ label: "Burn per sale", value: sell.rate });
+  if (supply && total) {
+    const share = supplyShare(total.atoms, supply);
+    facts.push({ label: "Burned", value: total.projection ? `${share} est. at graduation` : share });
   }
   return facts;
 }
 
 export function curveRisk(input: CurveInput): CurveRisk {
   const { plan, launcher, virtual, target, raised, quote, amount } = input;
-  const { allocations, facts: split } = plan ? payouts(plan, launcher) : { allocations: [], facts: [] };
+  const { allocations, facts: split, complete } = plan ? payouts(plan, launcher) : { allocations: [], facts: [], complete: false };
   const estimate = graduation(input);
-  const facts = [...reserveFacts(input), ...(estimate ? [estimate.gap] : []), ...split, ...burnFacts(input.burns)];
+  const start = virtual && target ? shapeCheck(virtual, target) : null;
+  // A routine pricing setting belongs in the details. A flagged one must
+  // still reach every verdict, even if the graduation estimate is missing.
+  const burns = burnFacts(input.burns);
+  const facts = [...split, ...(start?.state ? [start] : []), ...(estimate ? [estimate.gap] : []), ...burns];
   const severity: RiskState[] = ["extreme", "risk", "watch"];
   const warning = severity.map(level => facts.find(fact => fact.state === level)).find(Boolean);
   const display = (n: bigint | null, filling = false) => {
@@ -189,7 +210,7 @@ export function curveRisk(input: CurveInput): CurveRisk {
   const collected = display(raised, filling);
   // Two close amounts can still print alike. Never imply that the target has been reached.
   const remaining = filling && collected === goal && goal !== "—" ? display(target - raised) : undefined;
-  return { incomplete: !plan || !estimate, warning, prices: estimate?.prices, gap: estimate?.gap, facts, allocations,
+  return { incomplete: !complete || !estimate, warning, start: start ?? undefined, prices: estimate?.prices, gap: estimate?.gap, facts, burns, allocations,
     quote, virtual: display(virtual), raised: collected, target: goal, remaining,
     exact: { virtual: full(virtual), raised: full(raised), target: full(target) } };
 }

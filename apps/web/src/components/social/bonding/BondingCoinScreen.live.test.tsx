@@ -213,7 +213,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     else Reflect.deleteProperty(globalThis, "WebSocket");
     client.clear();
   });
-  const slots = { activity: null, chart: <><ChartLastTrade /><PriceCurrencySelect /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartLastTrade placement="candle" showAge /><PriceCurrencySelect /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   const render = (data: CoinPage) => act(async () => root.render(
     <QueryProvider client={client}>
       <BondingCoinScreen page={data} details={null} slots={slots} />
@@ -257,7 +257,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const tradeAge = () => headline()?.querySelector("time") ?? null;
   const tradeCue = () => headline()?.querySelector("[data-solid-activity]") ?? null;
   const status = () => headline()?.querySelector('[role="status"]')?.textContent;
-  assert.ok(headline(), "the price header reserves space before the first event");
+  assert.ok(headline(), "the chart listens before the first event");
+  assert.equal(container.querySelector("[data-coin-chart-header] [data-chart-last-trade]"), null);
   assert.equal(status(), "");
   assert.equal(tradeAge(), null);
   assert.equal(tradeCue(), null);
@@ -741,7 +742,7 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
     client.clear();
   });
   const refresh = t.mock.fn();
-  const slots = { activity: null, chart: <ChartLastTrade />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <ChartLastTrade placement="candle" showAge />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}><LiveScreen enabled>
