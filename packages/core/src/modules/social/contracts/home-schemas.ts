@@ -12,6 +12,7 @@ import {
   portfolioPnlMultipleSchema,
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
+import { MIGRATOR_POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -612,9 +613,18 @@ export const homeTraderSchema = homeParticipantSchema.extend({
     .optional(),
 });
 
+export const poolLiquiditySchema = z.strictObject({
+  chain: z.literal("sui"),
+  pool_key: z.string().regex(MIGRATOR_POOL_KEY),
+  usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+  reserves_as_of_ms: feedItemDefinitions.millis,
+}).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.");
+
+const homePageCoinSchema = homeCoinSchema.extend({ pool_liquidity: poolLiquiditySchema });
+
 export const homeCoinsPageContractSchema = z
   .strictObject({
-    coins: z.array(homeCoinSchema).max(50),
+    coins: z.array(homePageCoinSchema).max(50),
     missing: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     window: z.enum(HOME_TRENDING_WINDOWS),
@@ -1005,7 +1015,7 @@ export const homePublishedContracts = {
       event: homeEventSchema,
       participant: homeParticipantSchema,
       activity: homeActivitySchema,
-      coin: homeCoinSchema,
+      coin: homePageCoinSchema,
       totals: homeTotalsSchema,
       holder: homeHolderSchema,
     },

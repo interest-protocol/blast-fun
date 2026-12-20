@@ -3403,8 +3403,34 @@ test("a visitor's read gets a connection while builds of every window wait on th
     }
   }));
 
+test("Home live metrics value the standalone JOEY vault by exact coin type", { skip }, () =>
+  withFixture(async ({ admin, coins, now }) => {
+    const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
+    const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
+    await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
+      VALUES ($1,'Sui','SUI',9), ($2,'JOEY','JOEY',9), ($3,'BCAT','BCAT',6)`, [SUI, joey, bcat]);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults
+      (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+      VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0), ($5,'launch',$5,$6,$7,'bluefin',$5,$4,40000,0)`,
+    [hex("c001"), joey, `${hex("c")}::cetus::Venue`, SUI, hex("b001"), bcat, `${hex("b")}::bluefin::Venue`]);
+
+    await seedChainRead(admin, { prices: [{ coin_type: joey, usd_price: "0.01", as_of_ms: now - 10_000, source: "pool" }] });
+    const reservesAt = now - MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_reserves
+      (coin_type, quote_type, presale_id, pool_id, venue, coin_reserve, quote_reserve, checkpoint, timestamp_ms)
+      VALUES ($1, $2, $3, $3, 'cetus', '100000000000', '2000000000', 49990, $4)`,
+    [joey, SUI, hex("c001"), reservesAt]);
+    const path = `?presale=${encodeURIComponent(joey)}&mobile_market=1&live_metrics=1`;
+    const read = async () => (await ok<HomeCoinsByIds>(await coins(path), "home-coins-page")).coins[0];
+    const row = await read();
+    assert.equal(row?.presale_id, null);
+    assert.deepEqual(row?.pool_liquidity, { chain: "sui", pool_key: `cetus:${hex("c001")}`, usd: "8", reserves_as_of_ms: reservesAt });
+    await admin.query("UPDATE blast_infra_fixture.pool_reserves SET checkpoint = 999999 WHERE coin_type = $1", [joey]);
+    assert.equal((await read())?.pool_liquidity, undefined);
+  }));
+
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
-  withFixture(async ({ admin, appHome, now }) => {
+  withFixture(async ({ admin, appHome, coins, now }) => {
     const orbit = coinOf(P.orbit, "ORBIT");
     const eman = coinOf(P.eman, "EMAN");
     const reservesAt = now - MINUTE;
@@ -3416,6 +3442,13 @@ test("Home live metrics value only the selected indexed DEX pool", { skip }, () 
     const page = await ok<AppHome>(await appHome("?window=24h&live_metrics=1"), "app-home");
     const pool = { chain: "sui", pool_key: `cetus:${hex("9001")}`, usd: "90000", reserves_as_of_ms: reservesAt };
     assert.deepEqual(page.columns.graduated.find((row) => row.coin_type === orbit)?.pool_liquidity, pool);
+    const path = `?presale=${P.orbit}&presale=${P.eman}&mobile_market=1`;
+    const byId = async (extra: string) => ok<HomeCoinsByIds>(await coins(path + extra), "home-coins-page");
+    assert.ok((await byId("")).coins.every((coin) => !("pool_liquidity" in coin)));
+    const detail = await byId("&live_metrics=1");
+    assert.deepEqual(detail.coins.find((coin) => coin.coin_type === orbit)?.pool_liquidity, pool);
+    assert.equal(detail.coins.find((coin) => coin.coin_type === eman)?.pool_liquidity, undefined);
+    assert.ok((await byId("")).coins.every((coin) => !("pool_liquidity" in coin)));
     const bluefin = page.columns.graduated.find((row) => row.coin_type === eman);
     assert.equal(bluefin?.venue, "bluefin");
     assert.equal(bluefin?.pool_liquidity, undefined);
