@@ -1,6 +1,6 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import type { LiveCoin, LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinStatsOf, top25Stat, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
@@ -79,6 +79,7 @@ export type CheckSource = Readonly<{
   statsRetry?: boolean;
   streamed: LiveCoinStats | null;
   latest: LiveCoinStats | null;
+  devHealth?: LiveCoin["devHealth"];
   liquidityUsd: string | null;
 }>;
 
@@ -113,16 +114,19 @@ export function checkShareText(bps: number): string {
 const DEV_BOUGHT_MIN_BPS = 50n;
 
 /**
- * What the dev bought and sold, from the coin's newest frame whatever its age, as Snipers and Bundle
- * are, but only while that frame still describes the dev the card shows: its holding must be the one
- * the card states. A read newer than the frame with a different holding means the dev traded since,
- * and an old sold share beside a new holding would say "sold 10%" of a dev who sold the rest.
- * Bought and sold come from that one frame, so they are never from two different times.
+ * A quiet pool may have only the snapshot. Its outer checkpoint says when the totals were read,
+ * the inner one when they last changed. A full frame at the same or a newer checkpoint takes over.
+ * Keep both totals together and only beside the same holding and sale flag as the card.
  */
-function devTradesOf(latest: LiveCoinStats | null, devBps: number | null | undefined): TraderHealth {
-  const health = latest?.health;
+function devTradesOf(latest: LiveCoinStats | null, snapshot: LiveCoin["devHealth"], displayed: TraderHealth): TraderHealth {
+  const current = snapshot && (!latest || snapshot.asOf > latest.checkpoint);
+  if (current && displayed.devSold !== snapshot.dev_sold) return {};
+  const health = current
+    ? { devBps: Number(snapshot.dev_bps), devSold: snapshot.dev_sold, devBoughtBps: snapshot.dev_bought_bps, devSoldBps: snapshot.dev_sold_meme_bps }
+    : latest?.health;
   if (!health || health.devBoughtBps === null || health.devSoldBps === null) return {};
-  if (health.devBps === null || health.devBps !== devBps) return {};
+  if (health.devBps === null || health.devBps !== displayed.devBps) return {};
+  if (health.devSold != null && displayed.devSold != null && health.devSold !== displayed.devSold) return {};
   // A floored zero can include a buy under one basis point. Only the sale flag is exact.
   if (BigInt(health.devBoughtBps) < DEV_BOUGHT_MIN_BPS) return {};
   return { devBoughtBps: health.devBoughtBps, devSoldBps: health.devSoldBps };
@@ -164,7 +168,7 @@ function devSelling(health: TraderHealth): Readonly<{ text: string; say: string;
  * The dev's row: what the dev holds first, then what it did with its buy ("Holds 34.8% · sold 56%
  * of buy", "Holds 0% · sold 100% of buy", "Holds 5.1% · hasn't sold"),
  * Jose's format of 2026-12-19. The selling part has its own band (`sellPercent`); the row's level is
- * the worse of the two. Before the live frame gives what the dev bought, it reads "sold" with no
+ * the worse of the two. Before either source gives what the dev bought, it reads "sold" with no
  * band, never a guess. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
  */
 function devCheck(health: TraderHealth): CoinStat | undefined {
@@ -233,9 +237,9 @@ function unread(health: TraderHealth): boolean {
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
-export function checkStatsOf({ coin, streamed, latest, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
+export function checkStatsOf({ coin, streamed, latest, devHealth, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
   const merged = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
-  const read = { ...merged, ...devTradesOf(latest, merged.devBps) };
+  const read = { ...merged, ...devTradesOf(latest, devHealth, merged) };
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;

@@ -53,10 +53,12 @@ test("a coin's stream holds the 24h move until its pool first settles, and never
     String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
   let joining: boolean[] = [];
   let live = false;
+  const snapshots: unknown[] = [];
   function Probe({ enabled }: Readonly<{ enabled: boolean }>) {
     const value = useLiveCoin({ coin: coin.coinType, pools: [coin.poolKey], expected: null, enabled });
     joining.push(value.joining);
     live = value.live;
+    snapshots.push(value.devHealth);
     return null;
   }
   const container = window.document.createElement("div");
@@ -83,6 +85,15 @@ test("a coin's stream holds the 24h move until its pool first settles, and never
   await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 2, cursor: "2:0:0:0", provenance: provenance(2) }));
   await waitFor(() => joining.at(-1) === false, "joining ends once the pool is live", 2_000);
   assert.equal(live, true, "the fence made the pool live");
+  const health = { coin: coin.coinType, checkpoint: 1, dev_bps: "400", dev_sold: true, dev_bought_bps: "1000", dev_sold_meme_bps: "600" };
+  await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 3, cursor: "2:0:0:0", provenance: provenance(3), dev_health: health }));
+  assert.deepEqual(snapshots.at(-1), { ...health, asOf: 3 }, "an unchanged cursor can still bring the dev totals");
+  await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 4, cursor: "2:0:0:0", provenance: provenance(4) }));
+  assert.equal(snapshots.at(-1), undefined, "a fence without health clears the prior snapshot");
+  await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 5, cursor: "2:0:0:0", provenance: provenance(5), dev_health: health }));
+  assert.deepEqual(snapshots.at(-1), { ...health, asOf: 5 });
+  await act(async () => socket.emit("status", { state: "recovering", pool_key: coin.poolKey }));
+  assert.equal(snapshots.at(-1), undefined, "a recovering pool no longer has a trusted fence");
   // A drop and a retry never hold the slot again: no flicker on every backoff.
   const settled = joining.length;
   await act(async () => socket.drop());

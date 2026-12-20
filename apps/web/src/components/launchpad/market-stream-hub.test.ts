@@ -2317,3 +2317,35 @@ test("a missed final lane delta or snapshot part is repaired on the next heartbe
     sub.stop();
   }
 });
+
+test("the initial pool fence projects dev health only to matching coin subscribers and remembers its original checkpoint", async () => {
+  const s = setup();
+  const coin = `0x${"44".repeat(32)}::meme::MEME`;
+  const subscribe = (selected: string) => {
+    const seen: unknown[] = [];
+    s.hub.subscribe({ pools: [CURVE], coin: selected, expected, listener: {
+      state: () => {}, fence: (_pool, _checkpoint, detail) => seen.push(detail.devHealth),
+    } });
+    return seen;
+  };
+  const first = subscribe(coin);
+  await settle();
+  const dev = { coin, checkpoint: 3, dev_bps: "400", dev_sold: true, dev_bought_bps: "12000", dev_sold_meme_bps: "11600" };
+  const fence = (checkpoint: number, dev_health: unknown) => s.source().emit("status", {
+    state: "live", pool_key: CURVE, checkpoint, cursor: "2:0:0:0", provenance: wireProvenance(checkpoint), dev_health,
+  });
+  fence(10, dev);
+  s.source().hello();
+  const late = subscribe(coin);
+  const mismatch = subscribe(`0x${"55".repeat(32)}::other::OTHER`);
+  await settle();
+  assert.deepEqual(first.at(-1), { ...dev, asOf: 10 });
+  assert.deepEqual(late.at(-1), { ...dev, asOf: 10 });
+  assert.deepEqual(mismatch, [undefined]);
+  for (const invalid of [{ ...dev, checkpoint: 120 }, { ...dev, dev_bps: "10100" }, { ...dev, dev_sold: false }, { ...dev, dev_bought_bps: "bad" }, undefined]) {
+    const count = first.length;
+    fence(11 + count, invalid);
+    assert.equal(first.length, count + 1);
+    assert.equal(first.at(-1), undefined);
+  }
+});
