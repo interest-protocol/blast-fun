@@ -3,7 +3,7 @@ import test from "node:test";
 import { writeFile } from "node:fs/promises";
 
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { happeningDatabase } from "@blast/server/modules/social/happening/runtime.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { TOP_COIN_COUNTS_SERVICES_SQL, TOP_COIN_COUNTS_SQL, readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
@@ -12,6 +12,29 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { CLOCK, MARKET_CHECKPOINT, NOW, PER_COIN_SQL, SMALL_SCALE, coin, planNodes, readPerCoin, readSetBased, registerCoins, seedTopCoins, serveBalancesInThreeParts, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+
+test("only Top coins counts disable JIT, including after a failed count on a reused replica connection", {
+  skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set",
+  timeout: 60_000,
+}, async () => {
+  const database = await freshTestDatabase();
+  const replica = createPool(urlAs(database.url, "blast_replica"), { max: 1 });
+  try {
+    await replica.query("SET jit = on");
+    const db = happeningDatabase(replica);
+    assert.ok(db.countReader);
+    const probe = "SELECT current_setting('jit') AS jit, pg_backend_pid() AS pid";
+    const before = (await db.read(probe)).rows[0];
+    assert.equal(before.jit, "on");
+    assert.deepEqual((await db.countReader.read(probe)).rows[0], { ...before, jit: "off" });
+    assert.deepEqual((await db.read(probe)).rows[0], before);
+    await assert.rejects(db.countReader.read("SELECT 1 / $1::integer", [0]), { code: "22012" });
+    assert.deepEqual((await db.read(probe)).rows[0], before);
+  } finally {
+    await replica.end();
+    await database.drop();
+  }
+});
 
 /** The most rows any join of the window's trades with the holders gives, those its filter drops included. */
 function mostJoined(plan: PlanNode): number {
@@ -50,7 +73,7 @@ test("set-based Top coins preserves per-coin counts, boundaries and price eligib
     assert.deepEqual(countsOf(coin(1)), [348, 384], "a private wallet that sold $20 of its $60 is no buyer");
     assert.deepEqual(countsOf(coin(2)), [128, 128], "$30 in each wallet reaches $50 only where the two are one public account's");
     assert.deepEqual(countsOf(SOCIAL_TRADE_BASE_COINS.sui), [null, null]);
-    assert.equal((await readTopCoins(autocommitReader(replica, "social"), { clockMs: CLOCK, nowMs: NOW, marketCheckpoint: MARKET_CHECKPOINT, walletServices: false }, createTopCoinCounts({ budgetMs: 60_000 })))?.trending.length, 50);
+    assert.equal((await readTopCoins(happeningDatabase(replica), { clockMs: CLOCK, nowMs: NOW, marketCheckpoint: MARKET_CHECKPOINT, walletServices: false }, createTopCoinCounts({ budgetMs: 60_000 })))?.trending.length, 50);
 
     const plans: Record<string, { Plan: PlanNode }> = { per_coin: await explain(PER_COIN_SQL), set_based: await explain(TOP_COIN_COUNTS_SQL) };
     await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = 0 WHERE coin_type <> $1", [coin(0)]);

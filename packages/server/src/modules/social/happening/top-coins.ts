@@ -14,6 +14,9 @@ import { positionWalletSql } from "@blast/server/modules/social/home/trader-stat
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 
+/** Runtime uses a dedicated read for counts. Callers with a single transaction keep that snapshot. */
+export type HappeningDatabase = ReadableDatabase & { readonly countReader?: ReadableDatabase };
+
 /** `wallet` may hold a position: not a counted coin's sale, launch or pool, nor any address Home's holders read leaves out. */
 const countedWalletSql = (wallet: string, services: boolean) =>
   positionWalletSql(wallet, `${wallet} IN (SELECT s.address FROM supply_addresses s)`, services);
@@ -161,11 +164,11 @@ export const TOP_COINS_MARKET_TTL_MS = 10_000;
  * order from one read that `counts` holds. A coin priced since that read has no counts yet and ranks after the counted
  * ones. Null when there are no recent counts, or the prices could not be read; a failed read is never kept.
  */
-export async function readTopCoins(db: ReadableDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
+export async function readTopCoins(db: HappeningDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
   const readMarket = async () => (await db.read<MarketRow>(TOP_COINS_MARKET_SQL, [asOf.clockMs, asOf.nowMs])).rows;
   const [market, counted] = await Promise.all([
     optionalSource("top_coins", () => held ? held.read("market", readMarket) : readMarket(), null),
-    counts.read(() => readTopCoinCounts(db, asOf)),
+    counts.read(() => readTopCoinCounts(db.countReader ?? db, asOf)),
   ]);
   if (!market || !counted) return null;
   return rankTopCoins(market.map(({ price_24h_usd, verified_team, ...coin }) => {

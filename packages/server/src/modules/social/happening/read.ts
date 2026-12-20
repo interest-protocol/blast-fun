@@ -29,7 +29,7 @@ import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { PUBLIC_PRESALES, PUBLIC_ACTIVITY, pinnablePresaleSql } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
-import { TOP_COINS_MARKET_TTL_MS, readTopCoins, type TopCoinsMarketHold } from "@blast/server/modules/social/happening/top-coins.ts";
+import { TOP_COINS_MARKET_TTL_MS, readTopCoins, type HappeningDatabase, type TopCoinsMarketHold } from "@blast/server/modules/social/happening/top-coins.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { HAS_WALLET_SERVICES_SQL } from "@blast/server/modules/social/home/sql.ts";
 import { saleMetadataJoinSql } from "@blast/server/modules/social/sales/store.ts";
@@ -342,7 +342,7 @@ async function readPresentAsOf(db: ReadableDatabase): Promise<NonNullable<Awaite
 }
 
 /** The whole `GET /api/social/happening` body. `topCoinCounts` and `topCoinsMarket`: the process's held Top coins counts and prices; a caller without them reads its own. */
-export async function readHappening(db: ReadableDatabase, request: HappeningRequest, topCoinCounts = createTopCoinCounts(), topCoinsMarket?: TopCoinsMarketHold): Promise<SocialHappeningResponse> {
+export async function readHappening(db: HappeningDatabase, request: HappeningRequest, topCoinCounts = createTopCoinCounts(), topCoinsMarket?: TopCoinsMarketHold): Promise<SocialHappeningResponse> {
   const { config, nowMs, recentPresales } = request;
   const step = readSteps("happening");
   const [bounds, asOf] = await settledAll([step("bounds", () => readBounds(db)), step("as_of", () => readPresentAsOf(db))]);
@@ -431,7 +431,7 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
  * answer is retained, and each caller receives an independent response object.
  * Only the Top coins counts and prices outlive a read: every answer of this reader shares them.
  */
-export function createHappeningReader(database: () => ReadableDatabase, now = Date.now, topCoinCounts = createTopCoinCounts()) {
+export function createHappeningReader(database: () => HappeningDatabase, now = Date.now, topCoinCounts = createTopCoinCounts()) {
   const share = createPublicPresaleReader(Date.now, "happening");
   const topCoinsMarket: TopCoinsMarketHold = createReadCache(TOP_COINS_MARKET_TTL_MS, 1);
   return async (request: Omit<HappeningRequest, "nowMs">): Promise<SocialHappeningResponse> => {
