@@ -7,6 +7,7 @@ import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-ho
 
 import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
+import type { CheckStats } from "./coin-risk.ts";
 import { dockVerdict, dockVerdictState, judgedChecks, riskFacts } from "./coin-risk.ts";
 
 /**
@@ -34,14 +35,16 @@ export function useCheckVerdict(
   coinType: string,
   expected: ExpectedDeployment | null,
   dev: string | null,
+  fallback?: CheckStats,
 ): Readonly<{ verdict: CheckVerdictView | "pending" | null }> & Omit<CheckVerdictLinked, "units"> {
   const [open, onOpenChange] = useState(false);
   const read = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
   const linked = linkedCheckState(read);
-  const checks = source ? judgedChecks(checkStatsOf(source), linked).checks : null;
+  const stats = source ? checkStatsOf(source) : fallback;
+  const checks = stats ? judgedChecks(stats, linked).checks : null;
   // A card still waiting on Top 10 and Dev holds the chip's room, so Buy and Sell do not move when they land.
   const figures = checks?.unread || (!source && sourceLoading) ? "loading" : source ? "ready" : "missing";
   const level = dockVerdictState(dockVerdict(checks, linked), figures, linked);
-  const verdict = level === null || level === "pending" ? level : { state: level, checks: riskFacts(checks) };
+  const verdict = level === null || level === "pending" ? level : { state: level, checks: [...(checks?.curve?.facts ?? []), ...riskFacts(checks)] };
   return { verdict: coinType ? verdict : null, read, open, onOpenChange };
 }

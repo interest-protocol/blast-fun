@@ -52,7 +52,8 @@ import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.t
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
-import { coinRiskModel, judgedChecks } from "./coin-risk.ts";
+import { curveRisk } from "./curve-risk.ts";
+import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -1278,7 +1279,7 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null): { source: CheckSource | null; loading: boolean } {
+function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null) {
   const live = useLiveCoin({
     coin: view.identity.coinType,
     pools: poolKey ? [poolKey] : [],
@@ -1300,7 +1301,25 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    */
   const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
   const dev = useCheckDev(page, view);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, devHealth: live.devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null, loading: isLoading };
+  const curve = curveChecks(view, page);
+  const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
+  const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
+  return { source, fallback, loading: isLoading };
+}
+
+function curveChecks(view: View, page: CoinPage) {
+  const { curve, fresh, inputs, lifecycle, identity, quoteDecimals, memeDecimals } = view;
+  if (lifecycle === "migrated" || page.source.kind === "venue") return undefined;
+  return curveRisk({
+    plan: curve?.plan ?? fresh?.allocationPlan ?? null, economics: curve?.economics ?? null,
+    virtual: inputs?.virtualQuote ?? fresh?.virtualQuote ?? null,
+    target: inputs?.graduationTarget ?? fresh?.graduationTarget ?? null,
+    raised: inputs?.quoteReserve ?? fresh?.realQuoteReserve ?? null,
+    burns: burnFigures(fresh, view.economics?.inputs, inputs, false),
+    quote: identity.quoteSymbol, quoteDecimals, memeDecimals,
+    amount: n => quoteDecimals === null ? "—" : formatAmountShort(n, quoteDecimals),
+    launcher: launchWallet(page) ?? null,
+  });
 }
 
 /**
@@ -1319,12 +1338,13 @@ function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
+  const { source, fallback, loading } = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
   const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
   if (!coinType) return null;
-  if (!source) return loading ? <ChecksLoading /> : null;
-  return <ChecksPanel stats={checkStatsOf(source)} coinType={coinType}
+  const stats = source ? checkStatsOf(source) : fallback;
+  if (!stats) return loading ? <ChecksLoading /> : null;
+  return <ChecksPanel stats={stats} coinType={coinType}
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
@@ -1332,8 +1352,8 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
 function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
-  const { source, loading } = useBondingCheckSource(view, page, poolKey, expected);
-  const { verdict, ...linked } = useCheckVerdict(source, loading, view.identity.coinType ?? "", expected, coinCreatorAddress(page));
+  const { source, fallback, loading } = useBondingCheckSource(view, page, poolKey, expected);
+  const { verdict, ...linked } = useCheckVerdict(source, loading, view.identity.coinType ?? "", expected, coinCreatorAddress(page), fallback);
   return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
@@ -1359,7 +1379,7 @@ function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, s
   if (!share || !coin) return null;
   const liquidity = rowFigures(coin, checked).liquidityUsd;
   return coinRiskModel({
-    share, ...judgedChecks(checkStatsOf({ coin, streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(checkStatsOf({ coin, curve: curveChecks(view, page), streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }

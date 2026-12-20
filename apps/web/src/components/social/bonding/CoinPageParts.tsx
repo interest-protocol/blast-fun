@@ -387,6 +387,38 @@ import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/
 
 export type CheckState = RiskState;
 
+function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"]> }>) {
+  const { facts, allocations, prices, quote } = curve;
+  const gap = facts.find(fact => fact.label === "Est. pool vs curve");
+  return <div className={styles.curveChecks}>
+    {gap && <dl className={styles.checkRows}><div data-state={gap.state}>
+      <dt>Est. price change at graduation</dt><dd>{gap.value}</dd>
+    </div></dl>}
+    <details>
+      <summary>Curve &amp; graduation split</summary>
+      <dl className={styles.checkRows}>
+        <div><dt>Virtual liquidity</dt><dd>{curve.virtual} {quote}</dd></div>
+        <div><dt>Raised / target</dt><dd>{curve.raised} / {curve.target} {quote}</dd></div>
+        {facts.filter(fact => fact !== gap).map(fact => <div key={fact.label} data-state={fact.state}>
+          <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt><dd>{fact.value}</dd>
+        </div>)}
+        {prices && <>
+          <div><dt>Est. final curve price</dt><dd>{prices.end} {quote}</dd></div>
+          <div><dt>Est. pool open</dt><dd>{prices.open} {quote}</dd></div>
+        </>}
+      </dl>
+      {allocations.length > 0 && <table aria-label="Planned allocation">
+        <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
+        <tbody>{allocations.map(({ name, address, tokens, quote: share, vested }, index) =>
+          <tr key={index}><th scope="row">{address
+            ? <CopyValue value={address} label="recipient address" triggerLabel={`Copy ${name} address ${address}`}>{name}</CopyValue>
+            : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
+      </table>}
+      {curve.incomplete && <p>Some launch terms are unavailable.</p>}
+    </details>
+  </div>;
+}
+
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
  * of them.
@@ -422,6 +454,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
       <h2 id="coin-checks">Checks</h2>
       {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
+    {checks.curve && <CurveChecks curve={checks.curve} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>

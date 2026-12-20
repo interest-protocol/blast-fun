@@ -70,13 +70,13 @@
 .verdict { border-radius: var(--rd-m); padding: .125rem .5rem; font-size: .75rem; font-weight: 650; background: var(--chip); color: var(--ink-2); }
 .verdict[data-state="ok"] { color: var(--up); }
 .verdict[data-state="watch"] { color: var(--warn); }
-.verdict[data-state="risk"] { color: var(--down); }
+.verdict:is([data-state="risk"], [data-state="extreme"]) { color: var(--down); }
 .checkRows { display: grid; gap: .5rem; margin: 0; }
 .checkRows > div { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
 .checkRows dt { color: var(--muted); font-size: .8125rem; }
 .checkRows dd { margin: 0; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .checkRows > div[data-state="watch"] dd { color: var(--warn); }
-.checkRows > div[data-state="risk"] dd { color: var(--down); }
+.checkRows > div:is([data-state="risk"], [data-state="extreme"]) dd { color: var(--down); }
 /* The risk level beside Buy: the card's badge at the dock's height, "Risk" over the level, in a fixed
    column before Buy and Sell so a changing level never moves them. */
 .dockVerdict {
@@ -93,13 +93,21 @@
 /* What the chip opens: the level, then one line per check with its figure in that check's colour. */
 .riskHead, .riskRows > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .riskHead { font-weight: 650; }
-.riskRows { display: grid; gap: .5rem; margin: .5rem 0 0; }
+.riskRows { max-block-size: 55dvh; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: .5rem; margin: .5rem 0 0; }
 .riskRows > div { position: relative; }
 .riskRows dt { color: var(--muted); }
-.riskRows dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.riskRows dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.curveChecks { font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.curveChecks summary { cursor: pointer; font-weight: 600; padding-block: .75rem; }
+.curveChecks dd { text-align: end; overflow-wrap: anywhere; }
+.curveChecks table { width: 100%; margin-top: .75rem; border-collapse: collapse; }
+.curveChecks th, .curveChecks td { padding-block: .25rem; text-align: end; }
+.curveChecks th { color: var(--muted); font-weight: 500; }
+.curveChecks th:first-child { text-align: start; }
+.curveChecks details[open] { padding-bottom: .75rem; border-bottom: 1px solid var(--chip); }
 .riskHead[data-state="ok"] > :last-child, .riskRows > [data-state="ok"] dd { color: var(--up); }
 .riskHead[data-state="watch"] > :last-child, .riskRows > [data-state="watch"] dd { color: var(--warn); }
-.riskHead[data-state="risk"] > :last-child, .riskRows > [data-state="risk"] dd { color: var(--down); }
+.riskHead:is([data-state="risk"], [data-state="extreme"]) > :last-child, .riskRows > :is([data-state="risk"], [data-state="extreme"]) dd { color: var(--down); }
 /* Bundle opens the map from anywhere on its line, at a 44px touch height. */
 .riskMap { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 0; padding: 0; border: 0; border-radius: var(--rd-xs); background: none; color: inherit; font: inherit; cursor: pointer; }
 .riskMap::after { content: ""; position: absolute; inset: -.75rem -.25rem; border-radius: var(--rd-s); }
