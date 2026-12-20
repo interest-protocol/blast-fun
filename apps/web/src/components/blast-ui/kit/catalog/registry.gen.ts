@@ -193,6 +193,7 @@ import blocksLaunchLaunchUnit from "#web/components/blast-ui/blocks/launch/Launc
 import blocksLeaderboardFace from "#web/components/blast-ui/blocks/leaderboard/Face.example.tsx";
 import blocksLeaderboardLeaderboard from "#web/components/blast-ui/blocks/leaderboard/Leaderboard.example.tsx";
 import blocksLeaderboardTradeCard from "#web/components/blast-ui/blocks/leaderboard/TradeCard.example.tsx";
+import blocksLeaderboardTradeCardButton from "#web/components/blast-ui/blocks/leaderboard/TradeCardButton.example.tsx";
 import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/art.example.tsx";
 import blocksLeaderboardEffects from "#web/components/blast-ui/blocks/leaderboard/effects.example.tsx";
 import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard/trades.example.tsx";
@@ -431,6 +432,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLeaderboardFace, { component: "Face", path: "src/components/blast-ui/blocks/leaderboard/Face.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardLeaderboard, { component: "Leaderboard", path: "src/components/blast-ui/blocks/leaderboard/Leaderboard.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTradeCard, { component: "TradeCard", path: "src/components/blast-ui/blocks/leaderboard/TradeCard.tsx", layer: 3 }),
+  ...withSource(blocksLeaderboardTradeCardButton, { component: "TradeCardButton", path: "src/components/blast-ui/blocks/leaderboard/TradeCardButton.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardArt, { component: "art", path: "src/components/blast-ui/blocks/leaderboard/art.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardEffects, { component: "effects", path: "src/components/blast-ui/blocks/leaderboard/effects.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTrades, { component: "trades", path: "src/components/blast-ui/blocks/leaderboard/trades.tsx", layer: 3 }),
