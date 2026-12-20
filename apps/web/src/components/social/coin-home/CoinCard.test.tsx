@@ -7,7 +7,6 @@ import { JSDOM } from "jsdom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOME_DEFAULT_QUERY, HOME_PAGE_MAX, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
 import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
@@ -506,16 +505,15 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
   const [first, second, third] = coins;
   assert.ok(first && second && third);
   const expires = Date.now() + 60_000;
-  const major = (symbol: string) => ({ ...first, coin_type: CORE_COINS.find(c => c.symbol === symbol)!.coinType, symbol });
-  const page: HomeCoinsPage = { coins: [major("hashiBTC"), { ...second, promoted_until_ms: expires }, first, third], total: 4, page: 1, pages: 1, next_cursor: null, window,
+  const page: HomeCoinsPage = { coins: [first, { ...second, promoted_until_ms: expires }, third], total: 3, page: 1, pages: 1, next_cursor: null, window,
     clock_ms: 20, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input).endsWith(LIVE_TICKET_PATH) ? liveTicket() : Response.json(page));
   const desktopLimit = 12;
   client.setQueryData(trendingPageOptions(window, "trending", desktopLimit).queryKey, page);
   function Trending() {
-    const { rows, entries, sourceRanks, rankMetrics, promoted } = useTrendingPage(window, "trending", desktopLimit, true, true);
-    return <ol data-ranks={[...sourceRanks!.values()].join(",")} data-order={entries.map(entry => entry.symbol).join(",")} data-paid={[...promoted.keys()].join(",")}>{rows.map((entry) => {
+    const { rows, entries, rankMetrics, promoted } = useTrendingPage(window, "trending", desktopLimit, true, true);
+    return <ol data-order={entries.map(entry => entry.symbol).join(",")} data-paid={[...promoted.keys()].join(",")}>{rows.map((entry) => {
       const { volume, dexTrades } = liveFigures(entry, { window, rank: rankMetrics.get(homeCoinKey(entry)) });
       return <li key={entry.coin_type} data-volume={volume.text} data-swaps={dexTrades}>{entry.symbol}</li>;
     })}</ol>;
@@ -525,7 +523,7 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
   await act(() => root.render(<QueryProvider client={client}><Trending /></QueryProvider>));
   assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"]);
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), null);
-  assert.equal(disclosed(), second.coin_type, "the paid seat stays disclosed behind the first eligible organic coin");
+  assert.equal(disclosed(), second.coin_type);
   const socket = await waitFor(() => live.sockets[0], "the desktop market socket");
   const rank = (base: HomeCoin): HomeRankRow => ({
     key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
@@ -533,7 +531,7 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: `home_trending_${window}`, revision: 1, rows: [rank(major("DEEP")), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, rank(second), { ...rank(third), promoted_until_ms: expires }], total: 4,
+    kind: `home_trending_${window}`, revision: 1, rows: [rank({ ...first, coin_type: "0x2::sui::SUI", symbol: "SUI" }), rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 4,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
   const wrongWindow = { ...frame, kind: window === "1h" ? "home_trending_24h" : "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
@@ -551,10 +549,9 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
     socket.emit("home_rank", frame);
   });
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "the conflicting route cannot show a buy action");
-  const expectedOrder = window === "24h" ? "TEST1,TEST2,TEST3" : "TEST2,TEST1,TEST3";
-  const expectedPaid = window === "24h" ? second.coin_type : [first.coin_type, third.coin_type].join(",");
+  const expectedOrder = "TEST1,TEST2,TEST3";
+  const expectedPaid = second.coin_type;
   assert.equal(host.querySelector("ol")!.dataset.order, expectedOrder, "including the compact row");
-  assert.equal(host.querySelector("ol")!.dataset.ranks, "1,2,3", "no holes after excluding full and compact ecosystem rows");
   assert.equal(disclosed(), expectedPaid, "only the source that chose the paid seats can label them");
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
   assert.equal(host.querySelector("li")?.getAttribute("data-swaps"), "1");

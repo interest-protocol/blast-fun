@@ -8,7 +8,6 @@ import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { isVerifiedCommunity, matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
-import { homeTickerCoin } from "../ticker-coin.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -34,7 +33,7 @@ const has = (text: string | null | undefined, term: string) => (text ?? "").toLo
 export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): HomeCoinView[] {
   const seen = new Set<string>();
   const unique = coins.filter((coin) => !seen.has(coin.address) && seen.add(coin.address));
-  if (!term) return unique.filter(coin => homeTickerCoin(coin.address));
+  if (!term) return unique;
   const hit = unique.filter((coin) => has(coin.symbol, term) || has(coin.name, term)
     || (term.length >= 4 && term.startsWith("0x") && coin.address.toLowerCase().startsWith(term)));
   const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
@@ -66,7 +65,7 @@ export const HOT_COINS_MAX = 8;
 export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
   const seen = new Set<string>();
   return coins
-    .filter((coin) => homeTickerCoin(coin.address) && !seen.has(coin.address) && seen.add(coin.address))
+    .filter((coin) => !seen.has(coin.address) && seen.add(coin.address))
     .slice(0, limit)
     .map((coin) => ({
       key: `c:${coin.address}`,

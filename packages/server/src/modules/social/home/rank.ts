@@ -1,3 +1,4 @@
+import { communityOnly } from "../community-trending.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { socialCountSchema } from "@blast/core/modules/social/contracts/primitives.ts";
@@ -652,6 +653,7 @@ export function parseHomeQuery(params: URLSearchParams): HomeQuery {
     limit: parseLimit(single(params, "limit")),
     page,
     cursor,
+    ...(communityOnly(params) && { communityOnly: true }),
     ...(parseFlag(single(params, "ranked"), "ranked") ? { ranked: true } : {}),
   };
 }

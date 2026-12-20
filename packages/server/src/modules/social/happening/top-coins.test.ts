@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HappeningCoin } from "@blast/core/modules/social/contracts/happening.ts";
 import { rankTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 
@@ -15,4 +16,15 @@ test("Trending uses buyer/holder ratio; Gainers excludes unknown, flat and negat
   const many = rankTopCoins(Array.from({ length: 60 }, (_, i) => coin(String(i), i, 10, i)));
   assert.equal(many.trending.length, 50);
   assert.equal(many.gainers.length, 50);
+});
+
+test("community Trending fills its limit after excluding majors and leaves Gainers intact", () => {
+  const major = ["DEEP", "CETUS", "WAL", "NAVX", "hashiBTC", "WBTC", "SUI"]
+    .map(symbol => coin(CORE_COINS.find(c => c.symbol === symbol)!.coinType, 100, 100, 500));
+  const others = Array.from({ length: 50 }, (_, i) => coin(String(i), 6, 10, null));
+  const all = [...major, ...others];
+  const filtered = rankTopCoins(all, true);
+  assert.deepEqual(filtered.trending, rankTopCoins(others).trending);
+  assert.deepEqual(filtered.gainers, major.toSorted((a, b) => a.coin_type.localeCompare(b.coin_type)));
+  assert.equal(rankTopCoins(all).trending[0]?.buyers_24h, 100);
 });

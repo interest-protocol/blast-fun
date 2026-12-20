@@ -364,3 +364,15 @@ test("a trader's portfolio: the value of its sale coins at fresh prices, and the
   const outside = { rows: rows.map((row) => ({ ...row, actor: "external-wallet" })), truncated: false };
   assert.equal(portfolio(held, outside).pnl_usd, "5.00");
 });
+
+test("community eligibility is opt-in for each Trending order and window", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "newest", "market_cap"]) {
+      assert.equal(parse(`community_only=1&window=${window}&sort=${sort}`).communityOnly, true);
+    }
+  }
+  assert.deepEqual(parse("community_only=0"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("community_only=yes"), invalid);
+  assert.throws(() => parse("community_only=1&community_only=0"), invalid);
+});

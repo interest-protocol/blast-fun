@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
@@ -67,17 +66,6 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
   assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);
   assert.equal(view.groups.find(({ id }) => id === "yours")?.rows[0]?.label, "AUG, AUG, you hold $4,298");
   assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
-});
-
-test("Swap keeps ecosystem coins searchable and out of Trending and quick picks", () => {
-  const coin_type = CORE_COINS.find(c => c.symbol === "DEEP")!.coinType;
-  const deep = { ...market("DEEP", "+10%"), coin: { ...tradeCoin("DEEP"), coin_type } };
-  const trending = [deep, market("STONE", "+2%")];
-  const input = { side: "get" as const, query: "", current: null, opposite: null, recent: [], held: [], markets: [], trending, results: [], hidden: false };
-  const view = pickerView(input);
-  assert.deepEqual(view.groups.find(g => g.id === "trending")?.rows.map(r => r.coin.symbol), ["STONE"]);
-  assert.deepEqual(quickPicks(SUI_COIN, trending, [], () => true).map(c => c.symbol), ["USDC", "STONE"]);
-  assert.equal(pickerView({ ...input, query: "deep" }).groups[0]?.rows[0]?.coin.symbol, "DEEP");
 });
 
 test("picker search: results, else the no-match state once the route answered", () => {

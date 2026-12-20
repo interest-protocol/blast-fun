@@ -13,7 +13,6 @@ import type { HappeningCoin } from "@blast/core/web/contracts/happening.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import styles from "./Happening.module.css";
-import { isTrendingCoin } from "../app-home/ticker-coin.ts";
 import { useHappening } from "./use-happening";
 import { TrendingCoinSparkline } from "./TrendingCoinSparkline";
 
@@ -65,7 +64,7 @@ function Mark({ coin }: Readonly<{ coin: HappeningCoin }>) {
   return <CoinMark coin={{ key: coinKey(coin), iconUrl: coin.icon_url, round: coin.presale_id === null, symbol: coin.symbol, coinType: coin.coin_type }} size={28} />;
 }
 
-export function TrendingCoinStripView({ coins: source, onOpen, expanded = false, loading = false, refresh }: Readonly<{
+export function TrendingCoinStripView({ coins, onOpen, expanded = false, loading = false, refresh }: Readonly<{
   coins: readonly HappeningCoin[] | null;
   onOpen: (key: string) => void;
   expanded?: boolean;
@@ -74,7 +73,6 @@ export function TrendingCoinStripView({ coins: source, onOpen, expanded = false,
 }>) {
   const className = clsx(styles.trendingCoins, !expanded && styles.coinMini);
   if (loading) return <StripLoading className={className} detailed={expanded} itemClass={styles.trendingRow} />;
-  const coins = source?.filter(isTrendingCoin);
   if (!coins || coins.length === 0) {
     const label = coins ? "No trending coins yet" : "Trending coins are unavailable right now";
     return <div aria-label={label} className={className} data-aside-card="" role="group"><span className={styles.coinStatus} title={expanded ? undefined : label}>{expanded ? label : <span className="sr">{label}</span>}</span></div>;

@@ -273,7 +273,7 @@ export const HIDE_ZERO_TRADES_24H = true;
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {
   const order = TRENDING_ORDER[trendingSort(sort)]!;
   return {
-    ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true,
+    ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };
 }

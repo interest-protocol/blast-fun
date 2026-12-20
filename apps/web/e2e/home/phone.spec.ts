@@ -42,7 +42,7 @@ async function answerTrending(page: Page, total = POPULATED.length): Promise<URL
   await page.route(/\/api\/social\/home(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { ...homePage(coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
+    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== deep.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
 }
@@ -359,6 +359,7 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   await assertEventually(() => windowOf(asked.at(-1)) === "1h", "a 1 h read");
   await timeframe.getByRole("radio", { name: "1 minute" }).click();
   await assertEventually(() => windowOf(asked.at(-1)) === "1m", "a 1 m read");
+  assert.ok(asked.every(query => query.get("community_only") === "1"));
   const list = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
   await list.getByText(/Kestrel|KSTL/).first().waitFor();
   assert.equal(await list.getByText(/DeepBook|DEEP/).count(), 0);

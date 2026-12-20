@@ -12,7 +12,6 @@ import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
 import { trendingReadOptions } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
-import { isTrendingCoin } from "./ticker-coin.ts";
 import { useTrendingRead } from "./use-trending-read.ts";
 
 export function trendingPageOptions(window: TrendingWindow, sort: string, limit: number, visible = true) {
@@ -79,15 +78,6 @@ export function promotionExpiries(sort: string, page: readonly PromotionRow[], r
   return until;
 }
 
-// Removing the server's organic leader must never turn a paid seat into #1.
-function organicFirst<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], promoted: ReadonlyMap<string, number>, nowMs: number): readonly T[] {
-  if (!promoted.size) return rows;
-  const first = rows.findIndex(row => (promoted.get(homeCoinKey(row)) ?? 0) <= nowMs);
-  if (first < 0) return [];
-  if (first === 0) return rows;
-  return [rows[first]!, ...rows.slice(0, first), ...rows.slice(first + 1)];
-}
-
 function newerTrendingRank(sort: string, data: HomeCoinsPage | undefined, retainedProjection: ReturnType<typeof useHomeRank>["retainedProjection"]) {
   return sort === "trending" && retainedProjection
     && (data === undefined || data.clock_ms < retainedProjection.clockMs) ? retainedProjection : null;
@@ -114,40 +104,36 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
       ? [[homeCoinKey(coin), { window, clockMs, dexClockMs, marketCheckpoint, metrics: coin.metrics }] as const] : []));
   }, [rank, window]);
   // The socket knows rank and identity. The guarded HTTP read owns the extra data needed for a new row and its buy action.
-  const missing = JSON.stringify(projection?.coins.flatMap((coin) => "rankOnly" in coin && isTrendingCoin(coin) ? [homeCoinKey(coin)] : []).toSorted() ?? []);
+  const missing = JSON.stringify(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []).toSorted() ?? []);
   const refresh = useEffectEvent(policy.retry);
   useEffect(() => {
     if (missing === "[]") return;
     const timer = globalThis.window.setTimeout(() => { void refresh(); }, 1_000);
     return () => globalThis.window.clearTimeout(timer);
   }, [missing]);
-  const fullRows = useMemo(() => {
+  const rows = useMemo(() => {
     if (!data) return [];
-    const coins = data.coins.filter(isTrendingCoin);
-    if (!rank) return discoverRows(coins);
+    if (!rank) return discoverRows(data.coins);
     const pending = new Set(rank.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
-    return discoverRows(rowsInRankOrder(coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
+    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
   }, [data, rank, ranked]);
   const shownRank = sort === "trending" ? rank : null;
   // Only the opted-in HTTP page can attest to paid seats in its filtered order.
-  const paidRank = query.hideZeroTrades ? undefined : shownRank?.coins;
+  const paidRank = query.communityOnly || query.hideZeroTrades ? undefined : shownRank?.coins;
   const promoted = useMemo(() => promotionExpiries(sort, data?.coins ?? [], paidRank), [data, paidRank, sort]);
   const promotionClock = Math.max(shownRank?.clockMs ?? 0, data?.clock_ms ?? 0);
   const compact = useMemo(() => shownRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
-      if ("activity" in coin || !isTrendingCoin(coin)) return [];
+      if ("activity" in coin) return [];
       return [{ ...coin, window }];
     }) ?? [], [shownRank, window]);
-  const rows = useMemo(() => compact.length ? fullRows : organicFirst(fullRows, promoted, promotionClock),
-    [compact, fullRows, promoted, promotionClock]);
   // A recovering HTTP snapshot can still predate the rank. Keep its missing rows until their details arrive.
   const entries = useMemo(() => shownRank && compact.length > 0
-    ? organicFirst(rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, shownRank.total, limit), promoted, promotionClock) : rows,
-  [compact, limit, shownRank, ranked, rows, promoted, promotionClock]);
+    ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, shownRank.total, limit) : rows,
+  [compact, limit, shownRank, ranked, rows]);
   // Filtering and interaction holds only change where we draw an entry.
   // Its rank and disclosure must still refer to the same unfiltered order.
   const sourceRanks = useMemo(() => sort === "trending"
     ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, sort]);
-  // Pagination advances through the server's unfiltered list, even on a short visible page.
   const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
   return { ...page, loading: page.loading && shownRank === null, more: live && more,
     rows, entries, compact, shownRank, promoted, sourceRanks, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
