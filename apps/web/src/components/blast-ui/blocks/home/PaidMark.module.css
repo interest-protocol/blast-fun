@@ -1,0 +1,25 @@
+/* An inset edge preserves row geometry and leaves the keyboard focus outline alone. */
+[data-blast-ui] .edge.edge {
+  box-shadow: inset .25rem 0 var(--bonding-gold);
+}
+
+[data-blast-ui] .mark {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 0;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--warn);
+  border: none;
+  border-radius: var(--rd-s);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+[data-blast-ui] .mark svg { fill: var(--bonding-gold); stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+[data-blast-ui] .mark:is(:hover, [data-popup-open]) { background: var(--gold-14); }
+[data-blast-ui] .mark:focus-visible { outline: 2px solid var(--ink); }

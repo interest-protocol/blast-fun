@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPromotion } from "#web/components/social/CoinPromotion.tsx";
+
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
@@ -935,8 +937,9 @@ function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | nul
   });
 }
 
-function CoinActions({ links, callsign, share, risk }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null }>) {
+function CoinActions({ links, callsign, share, risk, promotion }: Readonly<{ promotion: ReactNode; links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null }>) {
   return <CoinProjectLinks links={links} share={share} risk={risk}>
+    {promotion}
     {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
   </CoinProjectLinks>;
 }
@@ -964,7 +967,8 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
-    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} risk={risk} /></>;
+    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} risk={risk}
+      promotion={page.confirmed && view.identity.coinType && <CoinPromotion coinKey={view.identity.coinType} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol} />} /></>;
 }
 
 function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
@@ -1513,7 +1517,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
+  const metadata = <>
+    <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
+    {!major && <CoinPromotion coinKey={coinType} quoteType={quote.coinType} quoteSymbol={quote.symbol} />}
+  </>;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   const checkProps = { coinType, live, units: { symbol, decimals } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps);

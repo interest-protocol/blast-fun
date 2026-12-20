@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPromotion } from "#web/components/social/CoinPromotion.tsx";
+
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -378,6 +380,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
       {coinNameSlot(saleNameCoin(sale))}
     </span>
     <CoinProjectLinks links={links}>
+      <CoinPromotion coinKey={sale.presale_id} quoteType={sale.quote_type} quoteSymbol={sale.quote_symbol} />
       {editable ? <>
         <CoverButton details={details} sale={sale} />
         <KitIconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></KitIconButton>

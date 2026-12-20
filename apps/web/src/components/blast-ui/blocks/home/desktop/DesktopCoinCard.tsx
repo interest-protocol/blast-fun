@@ -1,5 +1,8 @@
 "use client";
 
+import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
+import paidStyles from "../PaidMark.module.css";
+
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
@@ -73,11 +76,12 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
+  const paid = usePaidCoin(coin.key);
   const firstBuy: FirstBuyPress | undefined = quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived, paid && paidStyles.edge)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
       <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
@@ -86,6 +90,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
           <span className={styles.heading}>
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
+              {paid && <PaidMark />}
               {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}

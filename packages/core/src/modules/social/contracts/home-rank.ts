@@ -7,6 +7,7 @@ import { HOME_PAGE_DEFAULT } from "./home.ts";
 const count = z.number().int().nonnegative();
 const row = z.object({
   key: z.string().min(1),
+  promoted_until_ms: homeCoinSchema.shape.promoted_until_ms,
   coin_type: homeCoinSchema.shape.coin_type,
   symbol: homeCoinSchema.shape.symbol,
   name: homeCoinSchema.shape.name,

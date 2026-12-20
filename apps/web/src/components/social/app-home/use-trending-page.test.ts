@@ -4,7 +4,7 @@ import test from "node:test";
 import { QueryClient, QueryObserver, type QueryObserverResult } from "@tanstack/react-query";
 import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 
-import { rowsInRankOrder, shownTrendingPage, trendingPageOptions } from "./use-trending-page.ts";
+import { promotionExpiries, rowsInRankOrder, shownTrendingPage, trendingPageOptions } from "./use-trending-page.ts";
 
 test("a compact newcomer takes a ranked slot without growing the page or exceeding the live total", () => {
   const rows = [..."ABCDEFGHIJKL"].map((coin_type) => ({ coin_type, presale_id: null }));
@@ -123,4 +123,15 @@ test("a cooling-down larger Trending read retains rows and uses the same guarded
   assert.equal(firstPage.failed, true);
   assert.equal(firstPage.loading, false);
   assert.equal(firstPage.retry, policy.retry);
+});
+
+test("paid disclosures come only from the read that supplied the displayed rank", () => {
+  const launch = { presale_id: "launch", coin_type: "type", promoted_until_ms: 2_000 };
+  const old = { presale_id: null, coin_type: "old" };
+  const page = [old, launch];
+  const rank = [{ metrics: { key: "old" } }, { metrics: { key: "new", promoted_until_ms: 4_000 } }];
+  assert.deepEqual([...promotionExpiries("trending", page, undefined)], [["launch", 2_000]]);
+  assert.deepEqual([...promotionExpiries("trending", page, rank)], [["new", 4_000]]);
+  assert.deepEqual([...promotionExpiries("trending", page, [])], []);
+  assert.deepEqual([...promotionExpiries("volume", page, rank)], []);
 });

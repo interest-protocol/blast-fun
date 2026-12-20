@@ -1011,3 +1011,36 @@ test("the Trending activity strip opens the same coin, with one tab stop and ind
   }
   assert.equal(buys, 2);
 });
+
+test("Paid opens its own explanation on Trending rows and cards, then expires without moving the trade action", async (t) => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const [organic, paid] = [BOARD_TRENDING[0]!, BOARD_TRENDING[1]!];
+  const shared = { onQuickBuy: () => assert.fail("a paid disclosure must not buy"), quickBuy: null };
+  const end = Date.now() + 60_000;
+  const render = (nowMs: number) => act(async () => root.render(<>
+    <PaidTrending nowMs={nowMs} until={new Map([[paid.coin.key, end]])}>
+      <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity rows={[organic, paid]}
+        sort={null} onSort={() => {}} onQuickBuy={shared.onQuickBuy} />
+      <DesktopCoinCard coin={paid.coin} {...shared} />
+      <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 2, blast: true }} {...shared} />
+      <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, key: paid.coin.key }} lane="graduated" trending={{ rank: 2, blast: false }} {...shared} />
+    </PaidTrending>
+    <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
+  </>));
+  await render(end - 60_000);
+  const selector = 'button[aria-label="Paid"]';
+  const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
+  assert.equal(marks.length, 4);
+  assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
+  assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
+  assert.ok(marks.every((mark) => !mark.closest("a")));
+  await act(() => marks[2]!.click());
+  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid to promote"]'), "paid promotion explanation");
+  assert.match(popup.textContent!, /First place is always earned/);
+  await render(end);
+  assert.equal(container.querySelector(selector), null);
+});

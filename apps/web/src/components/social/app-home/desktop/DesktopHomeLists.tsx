@@ -1,5 +1,7 @@
 "use client";
 
+import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+
 /*
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards) and Trending (with
  * its Following chip). Each reads what the phone's tab reads; only the layout is the desktop board's.
@@ -406,11 +408,13 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const ordered = trendingRows(kept, shownSort, figure);
   return <>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
-    <TrendingList board={board} ctx={ctx} observe={observe} empty={
-      page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
-        : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
-      label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
-      rankGroup={JSON.stringify([window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
+    <PaidTrending until={page.promoted} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
+      <TrendingList board={board} ctx={ctx} observe={observe} empty={
+        page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
+          : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
+        label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
+        rankGroup={JSON.stringify([window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
+    </PaidTrending>
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
   </>;
