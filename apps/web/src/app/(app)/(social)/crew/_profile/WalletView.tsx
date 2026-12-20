@@ -104,7 +104,8 @@ function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<Pa
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
-    <WalletHistory pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
+    <WalletHistory icons={new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]))}
+      pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
     {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
   </>;
 }

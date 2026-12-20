@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
 import { receiptCoins } from "./receipt-coins.ts";
-import type { receiptTimeline } from "./wallet-research.ts";
+import { receiptDay, type receiptTimeline } from "./wallet-research.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -35,7 +36,7 @@ function dollars(raw: string | null) {
   return value.n > 0n && text === "0.00" ? "<$0.01" : "$" + text;
 }
 
-function FillRow({ fill, address }: Readonly<{ fill: Fill; address?: string }>) {
+function FillRow({ fill, address, iconUrl = null }: Readonly<{ fill: Fill; address?: string; iconUrl?: string | null }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, fill.digest);
   const date = new Date(Number(fill.timestamp_ms));
@@ -48,14 +49,14 @@ function FillRow({ fill, address }: Readonly<{ fill: Fill; address?: string }>) 
   return <li className={styles.row}>
     <details>
       <summary className={styles.summary}>
-        <strong className={styles.side} data-side={buy ? "buy" : "sell"}>{buy ? "Buy" : "Sell"}{fill.settlement === "gross" && <small>Gross</small>}</strong>
+        <CoinMark showInitial size={28} coin={{ key: fill.coin_type, symbol: fill.symbol, iconUrl }} />
         <span className={styles.coin}>
-          <b>{fill.symbol}</b>
-          <time title={exact} dateTime={iso}>{iso ? iso.slice(5, 16).replace("T", " ") : "—"}</time>
+          <b><span className={styles.side} data-side={buy ? "buy" : "sell"}>{buy ? "Buy" : "Sell"}</span> {fill.symbol}</b>
+          <time title={exact} dateTime={iso}>{iso ? receiptDay(date.valueOf()) + " " + iso.slice(11, 16) : "—"}</time>
         </span>
         <span className={styles.value}>
           <b>{paid} {quote}</b>
-          <span>{dollars(fill.usd_value)}</span>
+          <span>{fill.settlement === "gross" && "Gross · "}{dollars(fill.usd_value)}</span>
         </span>
       </summary>
       <div className={styles.detail}>
@@ -139,11 +140,14 @@ function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedReceipt;
   const gas = trade.net_gas_mist;
   const rebate = gas.startsWith("-");
   const side = routedSide(trade);
+  const asset = side === "Sell" ? input : output;
+  const name = symbol(asset);
   const detail = <details>
-      <summary className={styles.routed}>
+      <summary className={styles.summary}>
+        <CoinMark showInitial size={28} coin={{ key: asset.coin_type, symbol: name, iconUrl: null }} />
         <span className={styles.coin}>
-          <b>{side} {symbol(side === "Sell" ? input : output)}</b>
-          <time title={exact} dateTime={timestamp}>{timestamp.slice(5, 16).replace("T", " ")}</time>
+          <b><span className={styles.side} data-side={side.toLowerCase()}>{side}</span> {name}</b>
+          <time title={exact} dateTime={timestamp}>{receiptDay(Date.parse(timestamp)) + " " + timestamp.slice(11, 16)}</time>
         </span>
         <span className={styles.value}>
           <b>{units(input)}</b>
@@ -184,48 +188,58 @@ function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offs
       const first = index * RANGE;
       const last = Math.min(first + RANGE, groups.length);
       const date = new Date(groups[first]!.time).toJSON()?.slice(0, 10);
-      return <option key={first} value={first}>{first + 1}–{last} · {date ? date + " UTC" : "Time unavailable"}</option>;
+      return <option key={first} value={first} title={date && date + " UTC"}>{first + 1}–{last}{date && " · " + receiptDay(groups[first]!.time)}</option>;
     })}
   </SelectField>;
 }
 
-/** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
-export function ReceiptList({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
-  const [type, select] = useState("");
-  const coins = receiptCoins(groups);
-  const selected = coins.size > 1 ? coins.get(type) : undefined;
-  return <div className={styles.wrap}>
-    {coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" size="lg" value={selected?.type ?? ""}
-      onChange={event => select(event.target.value)}>
-      <option value="">All coins · {groups.length}</option>
-      {Array.from(coins.values(), coin => <option key={coin.type} value={coin.type}>
-        {coin.label} · {coin.receipts.length}
-      </option>)}
-    </SelectField>}
-    <ReceiptRange key={selected?.type ?? ""} groups={selected?.receipts ?? groups} address={address} />
-  </div>;
-}
+type ListProps = Readonly<{ address: string; groups: Groups; icons?: ReadonlyMap<string, string | null> }>;
 
-function ReceiptRange({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
-  const [offset, setOffset] = useState(0);
-  const start = offset < groups.length ? offset : 0;
-  const top = useRef<HTMLDivElement>(null);
-  const ranges = groups.length > RANGE;
-  return <div className={styles.wrap} ref={top}>
-    {ranges && <RangePicker groups={groups} offset={start} change={setOffset} />}
-    <div className={styles.head}><span>Trade · UTC</span><span>Amount · Receipt</span></div>
-    <ul className={styles.list}>{groups.slice(start, start + RANGE).map(group =>
+function ReceiptRows({ address, groups, icons }: ListProps) {
+  return <ul className={styles.list}>{groups.map(group =>
       <li key={group.digest} className={styles.receipt}>
         <ul className={styles.list}>
-          {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} />)}
+          {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
           {group.route && !group.fills.length && <RoutedRow trade={group.route} />}
         </ul>
         {group.route && group.fills.length > 0 && <div className={styles.proof}>
           Same receipt · Route details
           <RoutedRow trade={group.route} embedded />
         </div>}
-      </li>)}</ul>
-    {ranges && <RangePicker groups={groups} offset={start} change={next => {
+      </li>)}</ul>;
+}
+
+/** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
+export function ReceiptList({ address, groups: all, icons }: ListProps) {
+  const [type, select] = useState("");
+  const coins = receiptCoins(all);
+  const selected = coins.size > 1 ? coins.get(type) : undefined;
+  const [offset, setOffset] = useState(0);
+  const groups = selected?.receipts ?? all;
+  // A refreshed or restricted result can lose the selected coin or range.
+  if (type && !selected) {
+    select("");
+    setOffset(0);
+  } else if (offset > 0 && offset >= groups.length) {
+    setOffset(0);
+  }
+  const filter = coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" size="lg" value={selected?.type ?? ""}
+      onChange={event => { select(event.target.value); setOffset(0); }}>
+      <option value="">All coins</option>
+      {Array.from(coins.values(), coin => <option key={coin.type} value={coin.type}>
+        {coin.label} · {coin.receipts.length}
+      </option>)}
+    </SelectField>;
+  const top = useRef<HTMLDivElement>(null);
+  const ranges = groups.length > RANGE;
+  return <div className={styles.wrap} ref={top}>
+    {(filter || ranges) && <div className={styles.filters}>
+      {filter}
+      {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
+    </div>}
+    <div className={styles.head}><span>Trade · UTC</span><span>Amount</span></div>
+    <ReceiptRows groups={groups.slice(offset, offset + RANGE)} address={address} icons={icons} />
+    {ranges && <RangePicker groups={groups} offset={offset} change={next => {
       setOffset(next);
       top.current?.scrollIntoView({ block: "start" });
     }} />}
