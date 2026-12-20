@@ -1,14 +1,14 @@
 "use client";
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { HistoryRow, HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { HistoryScreen } from "#web/components/social/history/HistoryScreen.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HistoryIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
@@ -16,7 +16,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { SignInLink, useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { linkedWalletScope } from "#web/components/social/queries.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
@@ -71,12 +71,9 @@ function useCoinIcons(address?: string) {
   return useMemo(() => new Map(pnl.status === "ready" ? pnl.value.assets.map(asset => [asset.coin_type, asset.icon_url] as const) : []), [pnl]);
 }
 
-/** History opens on the activity itself: the title with Export CSV beside it, then every row. */
-export function ProfileHistory({ nowMs, address }: Readonly<{ nowMs: number; address?: string }>) {
-  return <>
-    <PageHeader title="History" actions={<HistoryExport />} />
-    <HistoryBody nowMs={nowMs} address={address} />
-  </>;
+/** Both links open the same tabs. Preserve the starting view of each bookmarked link. */
+export function ProfileHistory({ embedded = false, address }: Readonly<{ embedded?: boolean; address?: string }>) {
+  return <HistoryScreen embedded={embedded} exportAction={<HistoryExport />} transactions={<HistoryBody address={address} />} />;
 }
 
 /** Export waits for a ready account, like the list it saves. */
@@ -90,20 +87,21 @@ function HistoryExport() {
   return status === "ready" ? <ExportHistory /> : null;
 }
 
-function HistoryBody({ nowMs, address }: Readonly<{ nowMs: number; address?: string }>) {
+function HistoryBody({ address }: Readonly<{ address?: string }>) {
   const { account, status, refresh, message } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
   const scope = linkedWalletScope(account?.wallets);
-  if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
-  if (signedIn && status === "loading") return <HistorySkeleton label="Reading wallets" />;
-  if (signedIn && status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
-  if (!signedIn || status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
-  return <WalletHistory nowMs={nowMs} key={scope} scope={scope} address={address} />;
+  if (!signedIn) return <EmptyState title="Sign in to see your transactions" action={<SignInLink />} />;
+  if (hidden) return <ProfileListNote>Show balances to see transactions.</ProfileListNote>;
+  if (status === "loading") return <HistorySkeleton label="Reading wallets" />;
+  if (status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
+  if (status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see transactions.</ProfileListNote>;
+  return <WalletHistory key={scope} scope={scope} address={address} />;
 }
 
-function WalletHistory({ scope, nowMs, address }: Readonly<{ scope: string; nowMs: number; address?: string }>) {
-  const now = useNow(nowMs, 30_000);
+function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: string }>) {
+  const now = useChartClock(30_000, true);
   const icons = useCoinIcons(address);
   const { getAccessToken = noToken } = useSocialViewer();
   const history = useInfiniteQuery({
@@ -119,7 +117,7 @@ function WalletHistory({ scope, nowMs, address }: Readonly<{ scope: string; nowM
       ? <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}>Retry</KitButton> : null}
   </ProfileListEnd> : null;
   if (!history.data && failure) return failure;
-  if (!history.data) return <HistorySkeleton />;
+  if (!history.data || now === null) return <HistorySkeleton />;
   const events = history.data.pages.flatMap((page) => page.events);
   if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet" />;
   return <>

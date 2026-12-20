@@ -63,7 +63,7 @@ export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
       <ToolBoundary key={tool}>
         <Suspense fallback={<ToolSkeleton tool={tool} />}>
-          {tool === "#history" ? <History nowMs={nowMs} address={address} /> : null}
+          {tool === "#history" ? <History embedded address={address} /> : null}
           {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /></> : null}
