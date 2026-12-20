@@ -1,7 +1,7 @@
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
-import { HISTORY_API, HISTORY_LIMIT, writeHistorySchema, type HistoryAction, type Visit } from "@blast/core/modules/social/contracts/history.ts";
+import { HISTORY_API, HISTORY_LIMIT, writeHistorySchema, type HistoryAction, type HistoryLike, type Visit } from "@blast/core/modules/social/contracts/history.ts";
 import { visibleLikedEntries } from "@blast/core/modules/social/read-model/entries.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
@@ -36,7 +36,8 @@ export async function readHistory(db: Social, owner: string) {
   return result.rows.map(row => ({ visit: row.visit, at: Number(row.at) }));
 }
 
-async function readLikes(db: Social, owner: string, hidden: readonly string[], config: Awaited<ReturnType<typeof getSocialConfig>>) {
+export async function readLikes(db: Social, owner: string, hidden: readonly string[],
+  config: Awaited<ReturnType<typeof getSocialConfig>>, artwork: boolean): Promise<HistoryLike[]> {
   const result = await db.read<{ entry_id: string; at: string }>(
     `SELECT entry_id, floor(extract(epoch FROM created_at) * 1000)::bigint AS at FROM social_reactions
       WHERE account_id = $1 AND reaction = 'rocket' ORDER BY created_at DESC, entry_id LIMIT $2`, [owner, HISTORY_LIMIT]);
@@ -49,6 +50,9 @@ async function readLikes(db: Social, owner: string, hidden: readonly string[], c
     const item = byId.get(row.entry_id);
     if (!item) return [];
     return [{ id: row.entry_id, at: Number(row.at), author: item.actor?.type === "account" ? item.actor.callsign : null,
+      ...(artwork && item.presale ? { artwork: {
+        presaleId: item.presale.presale_id, coinType: item.presale.coin_type ?? null, iconUrl: item.presale.icon_url || null,
+      } } : {}),
       symbol: item.presale?.symbol ?? null, text: item.why?.text ?? item.kind.replaceAll("_", " ") }];
   });
 }
@@ -64,7 +68,9 @@ export function createHistoryRoutes(kit: SocialRouteKit) {
     likes: kit.route({ ...spec, name: "GET " + HISTORY_API + "/likes" }, async context => {
       const owner = context.account!.account_id;
       const config = await getSocialConfig();
-      const likes = await context.transaction(db => readLikes(db, owner, context.hiddenKinds, config), { label: "social.history.likes" });
+      // Older clients strictly validate the original response shape.
+      const artwork = new URL(context.request.url).searchParams.get("artwork") === "1";
+      const likes = await context.transaction(db => readLikes(db, owner, context.hiddenKinds, config, artwork), { label: "social.history.likes" });
       return context.json({ owner, likes });
     }),
     write: kit.route({ ...spec, bucket: "social_watchlist", name: "POST " + HISTORY_API }, async context => {
