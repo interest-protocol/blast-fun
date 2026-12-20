@@ -1200,6 +1200,26 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const readDay = async (suffix: string) => ok<HomeCoinsPage>(await cached(dailyQuery + suffix), "home-coins-page");
     const legacy = await readDay("&limit=50");
     assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
+    const community = await readDay("&limit=50&community_only=1");
+    assert.ok(legacy.coins.some(coin => coin.coin_type === hashi.coinType));
+    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy").map(c => c.coinType));
+    const expected = legacy.coins.filter(coin => !excluded.has(coin.coin_type));
+    assert.deepEqual(community.coins, expected);
+    assert.ok(community.total < legacy.total && community.total === expected.length);
+    assert.ok(community.coins.some(coin => coin.coin_type === one.coinType));
+    const size = 3;
+    let cursor = "";
+    for (let offset = 0; offset < expected.length; offset += size) {
+      const result = await readDay(`&community_only=1&limit=${size}${cursor}`);
+      assert.deepEqual(result.coins, expected.slice(offset, offset + size));
+      assert.equal(result.pages, Math.ceil(expected.length / size));
+      assert.equal(result.ranked, community.ranked);
+      assert.equal(result.total, community.total);
+      assert.equal(!!result.next_cursor, offset + size < expected.length);
+      cursor = `&cursor=${encodeURIComponent(result.next_cursor ?? "")}`;
+    }
+    const combined = await readDay("&limit=50&hide_zero_trades=1&community_only=1");
+    assert.deepEqual(combined.coins, expected.filter(coin => coin.dex_swaps?.count !== 0));
     const filtered = await readDay("&limit=50&hide_zero_trades=1");
     assert.ok(filtered.total < legacy.total);
     assert.ok(filtered.coins.every(coin => coin.dex_swaps?.count !== 0));

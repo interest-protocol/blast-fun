@@ -1,3 +1,4 @@
+import { communityOnly } from "../community-trending.ts";
 import type { HappeningDatabase } from "@blast/server/modules/social/happening/top-coins.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import { HAPPENING_RECENT_PRESALES_PARAM, SOCIAL_HAPPENING_ROUTE } from "@blast/core/modules/social/contracts/happening.ts";
@@ -28,8 +29,10 @@ export function createSocialHappeningRoute(dependencies: SocialHappeningRouteDep
     GET: kit.route(
       { name: SOCIAL_HAPPENING_ROUTE, auth: "none", bucket: "social_read", cache: "public" },
       async (context) => {
-        const recentPresales = new URL(context.request.url).searchParams.get(HAPPENING_RECENT_PRESALES_PARAM);
+        const params = new URL(context.request.url).searchParams;
+        const recentPresales = params.get(HAPPENING_RECENT_PRESALES_PARAM);
         return context.json(await read({
+          communityOnly: communityOnly(params),
           config: await config(),
           hiddenKinds: context.hiddenKinds,
           recentPresales: recentPresales === "1" || recentPresales === "2" ? recentPresales : undefined,

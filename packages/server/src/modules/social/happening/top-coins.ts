@@ -1,3 +1,4 @@
+import { isCommunityMarket } from "../community-trending.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { identitySql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
@@ -150,9 +151,10 @@ function trendingScore({ buyers_24h: buyers, holders }: HappeningCoin): number {
   return buyers < TRENDING_MIN_BUYERS ? 0 : buyers / (holders + TRENDING_HOLDERS_OFFSET);
 }
 
-export function rankTopCoins(coins: readonly HappeningCoin[]): TopCoins {
+export function rankTopCoins(coins: readonly HappeningCoin[], communityOnly = false): TopCoins {
+  const trending = communityOnly ? coins.filter(coin => isCommunityMarket(coin.coin_type)) : [...coins];
   return {
-    trending: [...coins].sort((a, b) => trendingScore(b) - trendingScore(a) || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
+    trending: trending.sort((a, b) => trendingScore(b) - trendingScore(a) || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
     gainers: coins.filter((coin) => coin.change_24h_bps !== null && coin.change_24h_bps > 0)
       .sort((a, b) => b.change_24h_bps! - a.change_24h_bps! || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
   };
@@ -171,7 +173,7 @@ export const TOP_COINS_MARKET_TTL_MS = 10_000;
  * order from one read that `counts` holds. A coin priced since that read has no counts yet and ranks after the counted
  * ones. Null when there are no recent counts, or the prices could not be read; a failed read is never kept.
  */
-export async function readTopCoins(db: HappeningDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold): Promise<TopCoins | null> {
+export async function readTopCoins(db: HappeningDatabase, asOf: TopCoinsAsOf, counts: TopCoinCountsHold, held?: TopCoinsMarketHold, communityOnly = false): Promise<TopCoins | null> {
   const readMarket = async () => (await db.read<MarketRow>(TOP_COINS_MARKET_SQL, [asOf.clockMs, asOf.nowMs])).rows;
   const [market, counted] = await Promise.all([
     optionalSource("top_coins", () => held ? held.read("market", readMarket) : readMarket(), null),
@@ -181,7 +183,7 @@ export async function readTopCoins(db: HappeningDatabase, asOf: TopCoinsAsOf, co
   return rankTopCoins(market.map(({ price_24h_usd, verified_team, ...coin }) => {
     const { buyers_24h, holders } = counted.get(coin.coin_type) ?? { buyers_24h: null, holders: null };
     return { ...coin, ...(verified_team ? { verified_team } : {}), change_24h_bps: changeBps(coin.price_usd, price_24h_usd), buyers_24h, holders };
-  }));
+  }), communityOnly);
 }
 
 type MarketRow = Omit<HappeningCoin, "change_24h_bps" | "buyers_24h" | "holders"> & { price_24h_usd: string | null };

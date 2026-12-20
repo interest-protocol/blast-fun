@@ -262,6 +262,7 @@ export type HappeningRequest = Readonly<{
   nowMs: number;
   /** Activity kinds left out (the trade kinds while trading is hidden, OA-7). */
   hiddenKinds: readonly string[];
+  communityOnly?: boolean;
   recentPresales?: "1" | "2";
 }>;
 
@@ -408,7 +409,7 @@ export async function readHappening(db: HappeningDatabase, request: HappeningReq
       step("tape", () => db.read<TapeRow>(TAPE_SQL, [clockMs, kinds, bounds.presaleCheckpoint, bounds.marketCheckpoint, HAPPENING_TAPE_MAX])),
       hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, {
         clockMs: Math.min(nowMs, bounds.marketMs), nowMs, marketCheckpoint: bounds.marketCheckpoint, walletServices: bounds.hasWalletServices,
-      }, topCoinCounts, topCoinsMarket)),
+      }, topCoinCounts, topCoinsMarket, request.communityOnly)),
       recentPresales === "2" ? step("active_curves", () => readActiveCurves(db, nowMs, Math.min(nowMs, bounds.marketMs), bounds.marketCheckpoint, kinds)) : null,
     ]),
     step("presales", presales),
@@ -437,9 +438,9 @@ export function createHappeningReader(database: () => HappeningDatabase, now = D
   return async (request: Omit<HappeningRequest, "nowMs">): Promise<SocialHappeningResponse> => {
     const config = { ...request.config };
     const hiddenKinds = [...new Set(request.hiddenKinds)].sort();
-    const { recentPresales } = request;
-    const key = JSON.stringify([config.fastest_window_ms, hiddenKinds, recentPresales]);
-    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, nowMs: now() }, topCoinCounts, topCoinsMarket), 0);
+    const { recentPresales, communityOnly = false } = request;
+    const key = JSON.stringify([config.fastest_window_ms, hiddenKinds, recentPresales, communityOnly]);
+    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, communityOnly, nowMs: now() }, topCoinCounts, topCoinsMarket), 0);
     return structuredClone(response);
   };
 }

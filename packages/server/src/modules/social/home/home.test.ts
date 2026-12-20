@@ -297,6 +297,18 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   }
 });
 
+test("community eligibility is opt-in for each Trending order and window", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "newest", "market_cap"]) {
+      assert.equal(parse(`community_only=1&window=${window}&sort=${sort}`).communityOnly, true);
+    }
+  }
+  assert.deepEqual(parse("community_only=0"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("community_only=yes"), invalid);
+  assert.throws(() => parse("community_only=1&community_only=0"), invalid);
+});
+
 test("only a day of Trending with swap counts can opt out of zero trades", () => {
   const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
   const optIn = "hide_zero_trades=1&dex_swaps=1";

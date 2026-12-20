@@ -1,3 +1,4 @@
+import { isCommunityMarket } from "../community-trending.ts";
 import { readRecordedHigh } from "./recorded-high.ts";
 import { observedHomePrice, readCoinLiquidity } from "./pool-liquidity.ts";
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -1415,6 +1416,7 @@ export function selectHomeDiscoverPage(
   cursor: HomeCursor | null,
 ) {
   const eligible = candidates.filter((candidate) => {
+    if (query.communityOnly && !isCommunityMarket(candidate.coinType)) return false;
     // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps.
     if (query.hideZeroTrades && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
     return passesFilters(query, {
