@@ -1,3 +1,4 @@
+import { createWalletTradesRoute } from "./wallet-trades.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
@@ -16,4 +17,9 @@ export function socialWalletPageRoute(): ReturnType<typeof createSocialWalletPag
       chain: socialPublicPortfolioDatabase,
       fullnode: () => socialMainnetClient("social.coins-fullnode").core,
     }));
+}
+
+export function socialWalletTradesRoute(): ReturnType<typeof createWalletTradesRoute> {
+  return processSingleton("social.wallet-trades-route", () =>
+    createWalletTradesRoute(sharedSocialRouteKit(), socialPublicPortfolioDatabase));
 }

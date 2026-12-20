@@ -15,6 +15,8 @@ import { socialWalletPageSchema, type SocialWalletPage } from "@blast/core/modul
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../../../../core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
+import { createWalletTradesRoute } from "./wallet-trades.ts";
+import { walletTradesSchema, WALLET_TRADE_LIMIT } from "@blast/core/modules/social/contracts/wallet-trades.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 import { hex } from "../../../../../core/test/kit.ts";
@@ -53,7 +55,7 @@ const FULLNODE: CoinsFullnode = {
   },
 };
 
-async function withRoute(run: (read: (address: string) => Promise<Response>, admin: Pool) => Promise<void>): Promise<void> {
+async function withRoute(run: (read: (address: string) => Promise<Response>, admin: Pool, trades: (address: string, search?: string) => Promise<Response>) => Promise<void>): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
   await seedFeedStory(admin, { nowMs: NOW });
@@ -115,7 +117,9 @@ async function withRoute(run: (read: (address: string) => Promise<Response>, adm
     const webDb = autocommitReader(web, "social", { prepare: true });
     const replicaDb = autocommitReader(replica, "social", { prepare: true });
     const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb, fullnode: () => FULLNODE });
-    await run((address) => route.GET(new Request(`${ORIGIN}/api/social/wallets/${address}`, { headers: { "x-forwarded-for": "203.0.113.9" } }), testClient("203.0.113.9")), admin);
+    const trades = createWalletTradesRoute(kit, () => replicaDb);
+    await run((address) => route.GET(new Request(`${ORIGIN}/api/social/wallets/${address}`, { headers: { "x-forwarded-for": "203.0.113.9" } }), testClient("203.0.113.9")), admin,
+      (address, search = "") => trades(new Request(`${ORIGIN}/api/social/wallets/${address}/trades${search}`), testClient("203.0.113.9")));
   } finally {
     await Promise.all([admin.end(), web.end(), replica.end()]);
     await database.drop();
@@ -210,4 +214,48 @@ test("a sale realizes its share of the basis, and a wallet with no Blast activit
     const quiet = (await page(await read(QUIET))).pnl;
     assert.deepEqual(quiet?.totals, { total_usd: "0.00", unrealized_usd: "0.00", realized_usd: "0.00" });
     assert.deepEqual(quiet?.assets, []);
+  }));
+
+test("public fills show both directions for exactly one address, without a profile or known profit", { skip }, () =>
+  withRoute(async (_, _admin, trades) => {
+    const response = await trades(TRADER);
+    assert.equal(response.status, 200);
+    const page = walletTradesSchema.parse(await response.json());
+    assert.equal(page.address, TRADER);
+    assert.deepEqual(page.trades.map((fill) => [fill.kind, fill.timestamp_ms, fill.coin_atoms]), [
+      ["trade_sell", String(NOW - 40_000), "500000000000"],
+      ["trade_buy", String(NOW - 50_000), "1000000000000"],
+    ]);
+    assert.equal(page.next, null);
+    assert.deepEqual(walletTradesSchema.parse(await (await trades(QUIET)).json()).trades, []);
+    assert.equal((await trades("0x1")).status, 400);
+    assert.equal((await trades(STRANGER, "?before=no")).status, 400);
+    assert.equal((await trades(TRADER, "?wallet=someone")).status, 400);
+  }));
+
+test("public fills page tied times, pin the initial cut and reject cross-wallet cursors", { skip }, () =>
+  withRoute(async (_, admin, trades) => {
+    const at = NOW - 1000;
+    await seedChainRead(admin, {
+      activity: Array.from({ length: WALLET_TRADE_LIMIT + 2 }, (_, part) => ({
+        checkpoint: 85_001, tx_slot: 0, event_slot: 2, part, timestamp_ms: at, digest: "Wb4".padEnd(44, "1"),
+        kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "1", coin_amount: "1", quote_refund: null,
+        usd_value: null, usd_price_as_of_ms: null, venue: "cetus", participants_after: null, total_commitments_after: null,
+      })),
+    });
+    const first = walletTradesSchema.parse(await (await trades(QUIET)).json());
+    assert.equal(first.trades.length, WALLET_TRADE_LIMIT);
+    assert.equal(first.trades[0]?.usd_value, null);
+    assert.equal(first.trades[0]?.settlement, "gross");
+    assert.ok(first.next);
+    const search = "?before=" + encodeURIComponent(first.next);
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive = checkpoint_hi_inclusive + 10 WHERE pipeline = 'market'");
+    const second = walletTradesSchema.parse(await (await trades(QUIET, search)).json());
+    assert.equal(second.market_through, first.market_through);
+    assert.equal(second.trades.length, 2);
+    assert.equal(second.next, null);
+    assert.equal(new Set([...first.trades, ...second.trades].map((t) => t.id)).size, WALLET_TRADE_LIMIT + 2);
+    assert.equal((await trades(TRADER, search)).status, 400);
+    assert.equal((await trades(QUIET, search + "&before=123")).status, 400);
   }));
