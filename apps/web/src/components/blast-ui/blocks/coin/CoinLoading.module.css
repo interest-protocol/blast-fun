@@ -1,7 +1,7 @@
 .logo { grid-area: mark; inline-size: 2.5rem; block-size: 2.5rem; }
 .name { grid-area: name; inline-size: min(75%, 12rem); block-size: 1.5rem; }
 .metadata { grid-area: metadata; inline-size: min(100%, 19rem); block-size: 1rem; }
-.price { grid-area: price; inline-size: 100%; block-size: 3.375rem; margin-block-start: .75rem; }
+.price { grid-area: price; inline-size: 100%; block-size: 3.25rem; margin-block-start: .75rem; }
 @media (max-width: 1024px) {
   .metadata { display: none; }
   .price { inline-size: 6rem; margin: 0; block-size: 2.5rem; }

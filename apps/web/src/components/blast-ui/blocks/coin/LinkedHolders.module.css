@@ -435,7 +435,7 @@
 .evidence li[data-on] { background: var(--toolbar-hover); }
 
 .route, .asset, .amount { display: inline-flex; align-items: center; gap: .25rem; }
-.route { flex-wrap: wrap; gap: .375rem; }
+.route { flex-wrap: wrap; gap: .5rem; }
 .asset, .amount { color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .wallet {

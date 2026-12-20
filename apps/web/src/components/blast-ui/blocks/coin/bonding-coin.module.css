@@ -1236,11 +1236,11 @@
   }
   /* Follow arrives after the creator's account is read. Its button is taller than the row, so it overlaps the row's edges. */
   .page[data-coin-page] .terminalHeader .headerMetadata .coinActions > :global([data-feel-follow]) { margin-block: -.25rem; }
-  .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .375rem 0 0; }
+  .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
   .page[data-coin-page] .headerPrice .marketPrice {
     flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem;
-    font-variant-numeric: tabular-nums; border-block-start: 1px solid var(--board-tint-8); padding-block-start: .375rem;
+    font-variant-numeric: tabular-nums; border-block-start: 1px solid var(--board-tint-8); padding-block-start: .5rem;
   }
   .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
   /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */
@@ -1506,7 +1506,7 @@
   .page[data-coin-page] .terminalHeader .coinName {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
-    line-height: 1.375rem;
+    line-height: 1.25rem;
   }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { max-inline-size: 8rem; }
   .page[data-coin-page] .headerPrice .quote,
@@ -1933,7 +1933,7 @@
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
 @media (max-width: 1024px) {
   .page[data-coin-page] .terminalHeader > :is(.headerMetadata, [data-recent-coins]) { display: none; }
-  .chartActions { position: relative; padding: .375rem .5rem 0; min-inline-size: 0; }
+  .chartActions { position: relative; padding: .25rem .5rem 0; min-inline-size: 0; }
   /* Both panels float over the bottom of the plot. Opening one never resizes the canvas. */
   .marketChart [data-coin-panel]:where(:not(dialog *)) {
     position: absolute;
