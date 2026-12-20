@@ -118,7 +118,9 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
     return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
   }, [data, rank, ranked]);
   const shownRank = sort === "trending" ? rank : null;
-  const promoted = useMemo(() => promotionExpiries(sort, data?.coins ?? [], shownRank?.coins), [data, shownRank, sort]);
+  // Only the opted-in HTTP page can attest to paid seats in its filtered order.
+  const paidRank = query.hideZeroTrades ? undefined : shownRank?.coins;
+  const promoted = useMemo(() => promotionExpiries(sort, data?.coins ?? [], paidRank), [data, paidRank, sort]);
   const promotionClock = Math.max(shownRank?.clockMs ?? 0, data?.clock_ms ?? 0);
   const compact = useMemo(() => shownRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
       if ("activity" in coin) return [];

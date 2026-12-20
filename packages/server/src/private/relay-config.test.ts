@@ -151,6 +151,13 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
   assert.equal((await relay(request(trending), "ssr-read")).status, 200);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  const opted = trending + "&hide_zero_trades=1";
+  assert.equal((await relay(request(opted), "ssr-read")).status, 200);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.equal((await relay(request(opted))).status, 201);
+  assert.equal((await relay(request(opted + "&hide_zero_trades=1"), "ssr-read")).status, 201);
+  assert.equal((await relay(request(opted + "&age=1h"), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), Array(3).fill("api.blast.test"));
   assert.equal((await relay(request(trending))).status, 201);
   for (const other of ["&window=1h", "&sort=volume", "&page=2", "&limit=12", "&stage=new"]) {
     assert.equal((await relay(request(trending + other), "ssr-read")).status, 201);
@@ -316,7 +323,8 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
 
   const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
-  assert.equal((await relay(request(trending), "ssr-read")).status, 201);
+  assert.equal((await relay(request(trending + "&hide_zero_trades=1"), "ssr-read")).status, 201);
+  assert.deepEqual(calls.map((call) => new URL(call).searchParams.get("hide_zero_trades")), ["1", "1"]);
   assert.deepEqual(calls.map((call) => new URL(call).origin + new URL(call).pathname), [
     dev.BLAST_DEV_HOME_API_ORIGIN + "/api/social/home",
     dev.BLAST_BACKEND_API_ORIGIN + "/api/social/home",

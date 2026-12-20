@@ -31,7 +31,7 @@ const REFRESH_DEADLINE: BoardDeadline = { headersMs: 3_000, totalMs: 5_000 };
 
 function publishedHomeBoard(url: URL) {
   if (isLiveLaunchesBoard(url)) return "launches";
-  if (isLiveTrendingSeed(url)) return "trending";
+  if (isLiveTrendingSeed(url) || isLiveTrendingSeed(url, false, true)) return "trending";
   return null;
 }
 

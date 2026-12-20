@@ -13,7 +13,7 @@ import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { discoverQuery } from "./home-client";
-import { isHomeRankQuery, type HomeRankRow } from "./use-home-rank";
+import { isHomeRankQuery, projectHomeRank, useHomeRank, type HomeRankRow } from "./use-home-rank";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { installLiveSocket, liveTicket, LIVE_TICKET_PATH } from "../../../../test/fixtures/lib/live-socket.testing.ts";
@@ -481,7 +481,7 @@ test("only the first ten unfiltered public Trending rows for supported windows s
   ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
 });
 
-test("Home desktop Trending adopts socket order and rejects an out-of-date trade route", async (t) => {
+for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${window}) keeps the right paid seats and rejects an out-of-date trade route`, async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -501,20 +501,20 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
     else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
   });
-  const coins = ["1", "2", "3"].map((id) => ({ ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
+  const coins = ["1", "2", "3"].map((id) => ({ ...coin, activity: { ...coin.activity, window }, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
   const [first, second, third] = coins;
   assert.ok(first && second && third);
   const expires = Date.now() + 60_000;
-  const page: HomeCoinsPage = { coins: [first, { ...second, promoted_until_ms: expires }, third], total: 3, page: 1, pages: 1, next_cursor: null, window: "24h",
-    clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
+  const page: HomeCoinsPage = { coins: [first, { ...second, promoted_until_ms: expires }, third], total: 3, page: 1, pages: 1, next_cursor: null, window,
+    clock_ms: 20, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input).endsWith(LIVE_TICKET_PATH) ? liveTicket() : Response.json(page));
   const desktopLimit = 12;
-  client.setQueryData(trendingPageOptions("24h", "trending", desktopLimit).queryKey, page);
+  client.setQueryData(trendingPageOptions(window, "trending", desktopLimit).queryKey, page);
   function Trending() {
-    const { rows, rankMetrics, promoted } = useTrendingPage("24h", "trending", desktopLimit, true, true);
-    return <ol data-paid={[...promoted.keys()].join(",")}>{rows.map((entry) => {
-      const { volume, dexTrades } = liveFigures(entry, { window: "24h", rank: rankMetrics.get(homeCoinKey(entry)) });
+    const { rows, entries, rankMetrics, promoted } = useTrendingPage(window, "trending", desktopLimit, true, true);
+    return <ol data-order={entries.map(entry => entry.symbol).join(",")} data-paid={[...promoted.keys()].join(",")}>{rows.map((entry) => {
+      const { volume, dexTrades } = liveFigures(entry, { window, rank: rankMetrics.get(homeCoinKey(entry)) });
       return <li key={entry.coin_type} data-volume={volume.text} data-swaps={dexTrades}>{entry.symbol}</li>;
     })}</ol>;
   }
@@ -531,10 +531,10 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: "home_trending_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 3,
+    kind: `home_trending_${window}`, revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 3,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
-  const wrongWindow = { ...frame, kind: "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
+  const wrongWindow = { ...frame, kind: window === "1h" ? "home_trending_24h" : "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
   await act(() => {
     socket.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
       network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 20, observed_ms: 20, lag_ms: 0,
@@ -544,12 +544,15 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     socket.emit("set", { seq: subscription.seq, ok: true, held: subscription });
     socket.emit("home_rank", wrongWindow);
   });
-  assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "24-hour Trending keeps HTTP when the gateway sends another window");
+  assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "Trending keeps HTTP when the gateway sends another window");
   await act(() => {
     socket.emit("home_rank", frame);
   });
-  assert.deepEqual(shown(), ["TEST2", "TEST3"], "socket moves the confirmed row first and hides the conflicting HTTP row");
-  assert.equal(disclosed(), [first.coin_type, third.coin_type].join(","), "the socket replaces HTTP marks on compact and complete rows");
+  assert.deepEqual(shown(), ["TEST2", "TEST3"], "the conflicting route cannot show a buy action");
+  const expectedOrder = window === "24h" ? "TEST1,TEST2,TEST3" : "TEST2,TEST1,TEST3";
+  const expectedPaid = window === "24h" ? second.coin_type : [first.coin_type, third.coin_type].join(",");
+  assert.equal(host.querySelector("ol")!.dataset.order, expectedOrder, "including the compact row");
+  assert.equal(disclosed(), expectedPaid, "only the source that chose the paid seats can label them");
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
   assert.equal(host.querySelector("li")?.getAttribute("data-swaps"), "1");
   await act(() => socket.emit("home_rank", { ...wrongWindow, revision: 51 }));
@@ -557,6 +560,84 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
   assert.equal(disclosed(), second.coin_type, "the HTTP list restores its own disclosure");
   await act(() => socket.emit("home_rank", frame));
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "the matching revision can restore the ranking");
+  assert.equal(host.querySelector("ol")!.dataset.order, expectedOrder);
+  assert.equal(disclosed(), expectedPaid);
+});
+
+test("filtered Trending keeps HTTP membership and total across a legacy rank replay", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const flag = process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+  process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const live = installLiveSocket();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    assert.ok(String(input).endsWith(LIVE_TICKET_PATH));
+    return liveTicket();
+  });
+  t.after(async () => {
+    await act(() => root.unmount());
+    live.restore();
+    if (flag === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+    else process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+  });
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", presales: true, hideZeroTrades: true };
+  const market = (id: string, count: number | null): HomeCoin => ({
+    ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: "TOKEN" + id,
+    dex_swaps: { scope: "cetus_bluefin", count, market_checkpoint: 2, to_ms: 20 },
+  });
+  const paid = { ...market("1", 0), promoted_until_ms: 30 };
+  const partial = market("2", null);
+  const idle = market("3", 0);
+  const page: HomeCoinsPage = { coins: [partial, paid], total: 2, page: 1, pages: 1, next_cursor: null, window: "24h",
+    clock_ms: 20, as_of: { checkpoint: 2, timestamp_ms: 20, lag_ms: 0 } };
+  const row = (base: HomeCoin): HomeRankRow => ({
+    key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
+    icon_url: null, score: 0, volume_usd: null, volume_complete: false, volume_below_cent: false, volume_source: "dex_volume",
+    activity_events: 0, participants: 0, trade_scope: base === partial ? null : "cetus_bluefin",
+    trades: base === partial ? null : 0, traders: base === partial ? null : 0,
+  });
+  const frame: HomeRankSnapshot = { kind: "home_trending_24h", revision: 1, rows: [idle, paid, partial].map(row),
+    total: 3, clock_ms: 22, dex_clock_ms: 22, presale_checkpoint: 2, market_checkpoint: 2 };
+  const larger = { ...page, coins: [partial, market("1", 1)], total: 15, pages: 1 };
+  const marked = projectHomeRank(larger, {
+    ...frame, rows: [row(idle), { ...row(paid), promoted_until_ms: 30 }, row(partial)],
+  }, true);
+  assert.deepEqual(marked?.coins.map(entry => entry.symbol), ["TOKEN2", "TOKEN1"], "a legacy paid seat cannot move an organic row");
+  assert.equal(marked?.total, 15);
+  assert.equal(marked?.pages, 1, "the larger read owns its page count");
+  function Rank({ answer }: { answer?: HomeCoinsPage }) {
+    const { projection, retainedProjection } = useHomeRank(query, true, answer);
+    const rank = projection ?? retainedProjection;
+    return <output>{rank ? [rank.total, ...rank.coins.map(entry => entry.symbol)].join(",") : "HTTP"}</output>;
+  }
+  await act(() => root.render(<Rank />));
+  const socket = await waitFor(() => live.sockets[0], "the 24h socket");
+  const replay = (source: typeof socket) => {
+    source.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
+      network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 22, observed_ms: 22, lag_ms: 0,
+    } });
+    const set = source.sets().at(-1);
+    assert.ok(set);
+    source.emit("set", { seq: set.seq, ok: true, held: set });
+    source.emit("home_rank", frame);
+  };
+  await act(() => replay(socket));
+  assert.equal(host.textContent, "HTTP", "rank-only rows cannot bypass the filtered read");
+  await act(() => root.render(<Rank answer={page} />));
+  assert.equal(host.textContent, "2,TOKEN2,TOKEN1", "the paid zero stays second, without trusting the legacy total or leader");
+  await act(() => root.render(<Rank answer={{ ...page, coins: [partial, market("1", 1)] }} />));
+  assert.equal(host.textContent, "2,TOKEN1,TOKEN2", "with no paid seats, a confirmed snapshot may reorder eligible rows");
+  await act(() => socket.drop());
+  await act(() => root.render(<Rank answer={{ ...page, coins: [partial], total: 1 }} />));
+  assert.equal(host.textContent, "1,TOKEN2", "retained rank also follows the new HTTP page");
+  const next = await waitFor(() => live.sockets[1], "the reconnected 24h socket");
+  await act(() => replay(next));
+  assert.equal(host.textContent, "1,TOKEN2", "an old snapshot cannot bring a removed placement back");
+  await act(() => root.render(<Rank answer={{ ...page, clock_ms: 23 }} />));
+  assert.equal(host.textContent, "HTTP", "a newer server order takes over");
 });
 
 test("Home applies full rank snapshots on its existing socket, holding order through interaction and quietly catching up", async t => {
