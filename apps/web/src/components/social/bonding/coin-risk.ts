@@ -1,5 +1,6 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinRiskFact, CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import type { CurveRisk } from "./curve-risk.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 /** Exclusive upper bounds in basis points, from the Coin checks board. */
@@ -28,6 +29,7 @@ type CheckKey = (typeof CHECK_KEYS)[number];
  * 25 share, which sits under Top 10 and never moves the verdict: the board has no band for it.
  */
 export type CheckStats = CoinStats & Readonly<{
+  curve?: CurveRisk;
   largest?: CoinStat;
   top25?: CoinStat;
   /**
@@ -64,7 +66,7 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
   return key === "largest" ? LARGEST_SERVICES_NOTE : undefined;
 }
 
-const STATE_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2 };
+const STATE_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2, extreme: 3 };
 
 /** Jose, 2026-12-19: a dev that sold under 30% of its buy is fine, 30–50% is Medium, over 50% High. */
 function sellBand(percent: NonNullable<CoinStat["sellPercent"]>): RiskState {
@@ -97,6 +99,7 @@ function devReason(stat: CoinStat, state: RiskState): string {
 export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
 
 export type CoinChecks = Readonly<{
+  curve?: CurveRisk;
   rows: readonly CheckRow[];
   /** The worst state among the checks with a figure; absent when none has one. */
   worst?: RiskState;
@@ -116,11 +119,11 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
     return stat && !stat.none ? [{ key, stat, state: bandOf(key, stat) }] : [];
   });
   // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
-  if (rows.length === 0 && !bundle) return null;
+  if (rows.length === 0 && !bundle && !stats.curve) return null;
   // Bundle is read outside the stats and counts once it has a band.
-  const states = [...rows.map((row) => row.state), bundle];
-  const worst = (["risk", "watch", "ok"] as const).find((state) => states.includes(state));
-  return { rows, worst, ...(stats.unread && { unread: true as const }) };
+  const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state];
+  const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
+  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }) };
 }
 
 /** Bundle's band, or where its read stands (`linkedCheckState`). */
@@ -134,6 +137,8 @@ export type LinkedVerdictInput = RiskState | "loading" | "failed" | "none" | und
  */
 export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const worst = checks?.worst;
+  if (worst === "extreme") return worst;
+  if (checks?.curve?.incomplete && worst === "ok") return null;
   if (!worst || linked === "loading" || ((linked === "failed" || checks?.unread) && worst !== "risk")) return null;
   return worst;
 }
@@ -146,12 +151,12 @@ export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInp
 export function dockVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const waiting = linked === undefined || linked === "loading";
   const level = shownVerdict(checks, waiting ? undefined : linked);
-  return waiting && level !== "risk" ? null : level;
+  return waiting && level !== "extreme" && level !== "risk" ? null : level;
 }
 
 /** The checks with Bundle counted once it has a band, and the level a screen may show. */
 export function judgedChecks(stats: CheckStats, linked: LinkedVerdictInput) {
-  const checks = coinChecks(stats, linked === "ok" || linked === "watch" || linked === "risk" ? linked : undefined);
+  const checks = coinChecks(stats, linked === "ok" || linked === "watch" || linked === "risk" || linked === "extreme" ? linked : undefined);
   return { checks, level: shownVerdict(checks, linked) };
 }
 
@@ -175,6 +180,8 @@ const REASON_WORD: Readonly<Record<CheckKey, string>> = {
  */
 export function levelReason(checks: CoinChecks | null, level: RiskState | null, bundle?: CoinRiskFact | null): string | null {
   if (!checks || !level || level === "ok") return null;
+  const warning = checks.curve?.warning;
+  if (warning?.state === level) return `${warning.label.toLowerCase()} ${warning.value}`;
   const row = REASON_ORDER.map((key) => checks.rows.find((item) => item.key === key && item.state === level)).find(Boolean);
   if (row) {
     // The dev row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
@@ -192,6 +199,11 @@ export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
     const note = checkNote(key, stat);
     return state && value ? [{ label: CHECK_WORD[key], value, state, ...(note && { note }) }] : [];
   });
+}
+
+/** Same hover and focus details in the panel and on the trade dock. */
+export function verdictFacts(checks: CoinChecks | null, bundle?: CoinRiskFact | null): CoinRiskFact[] {
+  return [...(checks?.curve?.facts ?? []), ...riskFacts(checks), ...(bundle ? [bundle] : [])];
 }
 
 /**
@@ -223,6 +235,12 @@ export function coinRiskModel(input: Readonly<{
   const { share, checks, level } = input;
   if (!checks || !level) return null;
   const top10 = checks.rows.find((row) => row.key === "top10");
+  const cells = riskFacts(checks).filter(fact => fact.label !== CHECK_WORD.top10).map(shareCardFact);
+  if (input.bundle) cells.push(input.bundle);
+  if (checks.curve?.warning?.state === level) {
+    cells.sort((a, b) => STATE_RANK[b.state ?? "ok"] - STATE_RANK[a.state ?? "ok"]);
+    cells.unshift(checks.curve.warning);
+  }
   const facts = [
     input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
     share.cap ? { label: "Market cap", value: share.cap } : null,
@@ -239,7 +257,7 @@ export function coinRiskModel(input: Readonly<{
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     state: level,
     top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
-    checks: [...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10).map(shareCardFact), ...(input.bundle ? [input.bundle] : [])],
+    checks: cells.slice(0, 4),
     facts,
   };
 }

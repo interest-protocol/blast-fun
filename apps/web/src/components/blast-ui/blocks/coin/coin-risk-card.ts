@@ -2,10 +2,10 @@ import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { TOP10_SERVICES_WORD } from "../home/coin-stats.ts";
 import { BAR, CHIP } from "./coin-share-card.ts";
 
-export type RiskState = "ok" | "watch" | "risk";
+export type RiskState = "ok" | "watch" | "risk" | "extreme";
 
 /** The one word for each level, everywhere it is said: beside Buy, in the Checks card and on the share card. */
-export const RISK_WORD: Readonly<Record<RiskState, string>> = { ok: "Low", watch: "Medium", risk: "High" };
+export const RISK_WORD: Readonly<Record<RiskState, string>> = { ok: "Low", watch: "Medium", risk: "High", extreme: "Extreme" };
 
 /** `note` says what a figure leaves out, where the label has no room for it. */
 export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string }>;
@@ -34,7 +34,7 @@ export type CoinRiskModel = Readonly<{
 }>;
 
 /** One paint per meaning, as on the page: low is the gain green, medium the gold, high the loss red. */
-export const RISK_PAINT: Readonly<Record<RiskState, string>> = { ok: c.gain, watch: c.goldEnd, risk: ink.loss };
+export const RISK_PAINT: Readonly<Record<RiskState, string>> = { ok: c.gain, watch: c.goldEnd, risk: ink.loss, extreme: ink.loss };
 
 /** The facts beside the headline: two columns of label over value, right of the coin. */
 export const FACTS = { x: [660, 900], label: [250, 340], value: [292, 382], labelSize: 26, valueSize: 40 } as const;
@@ -82,7 +82,7 @@ export function riskCardText(model: CoinRiskModel) {
     fill: check.state ? RISK_PAINT[check.state] : ink.ink,
   }));
   const label = ["Blast risk check", ticker, model.quote ? "paired with " + model.quote : "", verdict,
-    top10 ? top10Said(top10) : "", ...model.checks.map(check => check.label + " " + check.value),
+    top10 ? top10Said(top10) : "", ...checks.map(check => check.label + " " + check.value),
     ...model.facts.map(fact => fact.label + " " + fact.value)].filter(Boolean).join(", ");
   return {
     ticker, name, label, headline, facts, checks,
