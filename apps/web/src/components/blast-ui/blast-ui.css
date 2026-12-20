@@ -1808,6 +1808,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     [data-blast-ui] {
       --home-glass-fill: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.035) 36%, rgba(255,255,255,.05)),
         rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .78);
+      /* Account text must remain readable over bright coin artwork. */
+      --home-menu-fill: rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .92);
       --home-glass-filter: blur(2.5rem) saturate(180%);
       --home-glass-edge: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(var(--tint-rgb),.07),
         0 1.75rem 4rem -1.5rem rgba(0,0,0,calc(.85 * var(--c-sh,1))), 0 0.125rem 0.375rem rgba(0,0,0,calc(.3 * var(--c-sh,1)));
@@ -1829,12 +1831,15 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 }
 [data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick {
   --muted: var(--ink-2);
-  --glass-solid: color-mix(in srgb, white 5%, color-mix(in srgb, rgb(var(--glass-rgb, var(--c-glass-rgb))) 78%, var(--bg)));
-  background: var(--home-glass-fill);
+  --glass-solid: rgb(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)));
+  background: var(--home-menu-fill, var(--glass-solid));
   box-shadow: var(--home-glass-edge);
   -webkit-backdrop-filter: var(--home-glass-filter);
   backdrop-filter: var(--home-glass-filter);
 }
+
+/* The fallback initial shares the same contrast as the account name on glass. */
+[data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick .k-av span { color: var(--ink); }
 
 /* All accent controls, including ported kit controls, inherit the active palette. */
 [data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) {
@@ -1905,7 +1910,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-up: var(--up);
   --c-down: var(--down);
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"], [data-applied-palette="ethereum"]) {
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"], [data-applied-palette="ethereum"]),
+[data-blast-ui]:is([data-initial-palette="daylight"], [data-initial-palette="bitcoin"], [data-initial-palette="ethereum"]):has([data-home-palette="boot"]) {
   --up: #046a43;
   --down: #b81d3e;
 }
