@@ -1,4 +1,3 @@
-import { CETUS_CONFIRM_EVENTS } from "@blast/core/lib/sui/cetus-events.ts";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, toHex } from "@mysten/sui/utils";
@@ -7,6 +6,11 @@ import { AFTERMATH_DAO_SWAP_CALL } from "../sponsor/aftermath-dao.ts";
 import { SWAP_CONTEXT, SWAP_OUTPUT } from "../sponsor/cetus-router.ts";
 import type { FrontendFeePolicy } from "./contracts.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+
+export const CETUS_CONFIRM_EVENTS = {
+  v3: "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::router::ConfirmSwapEventV3",
+  original: "0x33ec64e9bb369bf045ddc198c81adbf2acab424da37465d95296ee02045d2b17::router::ConfirmSwapEvent",
+} as const;
 
 const confirmationTypes = new Set<string>(Object.values(CETUS_CONFIRM_EVENTS));
 

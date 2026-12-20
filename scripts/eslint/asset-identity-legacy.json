@@ -8,8 +8,8 @@
     "apps/web/scripts/live-probe/run.mjs": 1,
     "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
     "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
-    "packages/core/src/lib/sui/cetus-events.ts": 2,
     "packages/core/src/lib/sui/coin-types.ts": 2,
+    "packages/core/src/modules/defillama/frontend-fees.ts": 2,
     "packages/core/src/modules/social/contracts/create.ts": 6,
     "packages/core/src/modules/social/portfolio/core-coins.ts": 46,
     "packages/core/src/modules/sponsor/aftermath-dao.ts": 1,
@@ -34,12 +34,12 @@
     "apps/web/src/modules/launchpad-coin/share-image.ts builtInLogos",
     "apps/workers/src/modules/fee-claims/value.ts SUI_TYPE",
     "apps/workers/src/modules/worker-runtime/address-balance.ts SUI",
-    "packages/core/src/lib/sui/cetus-events.ts CETUS_CONFIRM_EVENTS",
     "packages/core/src/lib/sui/coin-types.ts SUI_COIN_TYPE",
     "packages/core/src/lib/sui/coin-types.ts SUI_USDT_COIN_TYPE",
     "packages/core/src/lib/sui/coin-types.ts USDC_COIN_TYPE",
     "packages/core/src/lib/sui/ids.ts COIN_TYPE",
     "packages/core/src/modules/defillama/accounting.ts SUI",
+    "packages/core/src/modules/defillama/frontend-fees.ts CETUS_CONFIRM_EVENTS",
     "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts COIN_TYPE",
     "packages/core/src/modules/presale/bridge/cctp-message.ts SOURCE_USDC_BURN_TOKEN",
     "packages/core/src/modules/presale/bridge/sui-burn.ts SUI_CCTP_V2_MAINNET",
@@ -111,7 +111,7 @@
       "packages/core/src/modules/sponsor/aftermath-dao.ts"
     ],
     "CETUS_CONFIRM_EVENTS": [
-      "packages/core/src/lib/sui/cetus-events.ts"
+      "packages/core/src/modules/defillama/frontend-fees.ts"
     ],
     "COMMIT_COIN_TYPES": [
       "apps/web/src/components/social/commit/commit-view.ts"

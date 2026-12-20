@@ -1,4 +1,4 @@
-import { CETUS_CONFIRM_EVENTS } from "@blast/core/lib/sui/cetus-events.ts";
+import { CETUS_CONFIRM_EVENTS } from "@blast/core/modules/defillama/frontend-fees.ts";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
