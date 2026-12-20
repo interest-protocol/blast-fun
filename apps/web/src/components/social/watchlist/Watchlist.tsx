@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -35,12 +35,7 @@ export function WatchlistProvider({
 }: Readonly<{ signedIn: boolean; viewerKey: string; getAccessToken?: AccessTokenSource; calls?: WatchlistCalls; children: ReactNode }>) {
   const client = useAppQueryClient();
   const captureViewer = useCaptureViewerScope();
-  const channelRef = useRef<BroadcastChannel | null>(null);
-  const notifySaved = useCallback(() => {
-    // A tab closing or a restricted browser must never turn a confirmed write into an error.
-    try { channelRef.current?.postMessage("refresh"); } catch { return; }
-  }, []);
-  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client), captureViewer, notifySaved);
+  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client), captureViewer);
   const [held, setHeld] = useState(() => ({ key: viewerKey, store: make() }));
   // Another viewer: a fresh store, keeping the tree (React's derived-state pattern).
   if (held.key !== viewerKey) setHeld({ key: viewerKey, store: make() });
@@ -52,13 +47,16 @@ export function WatchlistProvider({
     // No account, coin, or action crosses tabs. Every tab uses its own authenticated read.
     let channel: BroadcastChannel;
     try { channel = new window.BroadcastChannel("blast-watchlist"); } catch { return; }
-    channelRef.current = channel;
+    held.store.setSavedHandler(() => {
+      // A restricted browser must never turn a confirmed write into an error.
+      try { channel.postMessage("refresh"); } catch { return; }
+    });
     channel.onmessage = () => {
       void client.invalidateQueries({ queryKey: queryKeys.me.watchlist.all, refetchType: "none" });
       held.store.refresh();
     };
     return () => {
-      channelRef.current = null;
+      held.store.setSavedHandler(undefined);
       channel.close();
     };
   }, [client, held.store, signedIn]);

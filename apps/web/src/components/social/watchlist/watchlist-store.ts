@@ -63,13 +63,16 @@ export class WatchlistStore {
   /** Stars changed while the ids were being read: they win over that read (it may predate them). */
   private readonly changedDuringRead = new Map<string, boolean>();
 
-  private readonly notifySaved: () => void;
+  private notifySaved: (() => void) | undefined;
 
-  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS, captureViewer = () => () => true, notifySaved = () => {}) {
-    this.notifySaved = notifySaved;
+  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS, captureViewer = () => () => true) {
     this.options = options;
     this.calls = calls;
     this.captureViewer = captureViewer;
+  }
+
+  setSavedHandler(handler: (() => void) | undefined): void {
+    this.notifySaved = handler;
   }
 
   setOptions(options: SocialApiOptions): void {
@@ -123,10 +126,16 @@ export class WatchlistStore {
   }
 
   private flushRefresh(): void {
-    if (!this.refreshQueued || this.snapshot.status === "loading" || this.pendingChanges.size) return;
-    this.refreshQueued = false;
-    void this.loadIds(true);
-    if (this.confirmedRows && !this.refreshRowsAfterWrites) void this.loadRows();
+    if (this.pendingChanges.size) return;
+    if (this.refreshQueued && this.snapshot.status !== "loading") {
+      this.refreshQueued = false;
+      void this.loadIds(true);
+      this.refreshRowsAfterWrites ||= this.confirmedRows !== null;
+    }
+    if (this.refreshRowsAfterWrites) {
+      this.refreshRowsAfterWrites = false;
+      void this.loadRows();
+    }
   }
 
   /** Reads the card's rows (the first page); later changes read them again. */
@@ -189,12 +198,8 @@ export class WatchlistStore {
       this.confirmedRows,
     );
     this.set({ ids, rows });
-    if (result.status === "ok") this.notifySaved();
+    if (result.status === "ok") this.notifySaved?.();
     this.flushRefresh();
-    if (this.pendingChanges.size === 0 && this.refreshRowsAfterWrites) {
-      this.refreshRowsAfterWrites = false;
-      void this.loadRows();
-    }
     return outcome;
   }
 }

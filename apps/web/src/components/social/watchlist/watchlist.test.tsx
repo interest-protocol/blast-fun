@@ -332,7 +332,8 @@ test("another tab requests a fresh read without displacing an optimistic change"
       reads.push(Boolean(fresh));
       return { status: "ok", body: { keys: server.slice() }, httpStatus: 200 };
     },
-  }, () => () => true, () => { broadcasts++; });
+  });
+  store.setSavedHandler(() => { broadcasts++; });
   store.refresh();
   assert.deepEqual(reads, [], "unopened lists stay lazy");
   await store.loadIds();
@@ -351,13 +352,15 @@ test("another tab requests a fresh read without displacing an optimistic change"
 test("a stale viewer read never publishes keys, a failed save never broadcasts", async () => {
   const { calls, release } = scripted([id(1)], [{ status: "error" }]);
   let same = true;
-  const store = new WatchlistStore(options, calls, () => () => same, () => assert.fail("no saved change"));
+  const store = new WatchlistStore(options, calls, () => () => same);
+  store.setSavedHandler(() => assert.fail("no saved change"));
   const read = store.loadIds();
   same = false;
   release();
   await read;
   assert.equal(store.has(id(1)), false);
-  const next = new WatchlistStore(options, calls, () => () => true, () => assert.fail("no saved change"));
+  const next = new WatchlistStore(options, calls);
+  next.setSavedHandler(() => assert.fail("no saved change"));
   await next.loadIds();
   assert.equal(await next.toggle(summary(2), true), "failed");
   assert.deepEqual([...next.getSnapshot().ids], [id(1)]);

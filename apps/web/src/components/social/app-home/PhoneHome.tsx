@@ -454,23 +454,31 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   </PhoneScreen></FeedLive>;
 }
 
+/** Both personal lists use market windows. The user's full Trending choice stays saved. */
+function usePersonalFilters(home: HomeController) {
+  const signedOut = useSignedOut();
+  const signIn = useOpenSignIn();
+  const following = home.following && !signedOut;
+  const myCoins = home.myCoins && !signedOut;
+  const personal = following || myCoins;
+  const shown = personal ? followingWindow(home.trendingWindow) : home.trendingWindow;
+  const controls = <TrendingBar
+    following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!following) }}
+    myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={signedOut ? signIn : () => home.setMyCoins(!myCoins)} />}
+    onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={personal ? FOLLOWING_UNAVAILABLE : undefined} />;
+  return { personal, shown, controls, listKey: myCoins ? "mine" : "traders" };
+}
+
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
  * Following chip on, the same list holds only the coins the traders you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
-  const window = home.trendingWindow;
+  const { personal, shown, controls, listKey } = usePersonalFilters(home);
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
-  const signedOut = useSignedOut();
-  const signIn = useOpenSignIn();
-  // Signed out, the chip is off whatever was saved; pressing it signs in.
-  const following = home.following && !signedOut;
-  const myCoins = home.myCoins && !signedOut;
   const on = sort !== "trending";
-  // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
-  const shown = following || myCoins ? followingWindow(window) : window;
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
@@ -484,11 +492,8 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar
-      following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
-      myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={signedOut ? signIn : () => home.setMyCoins(!myCoins)} />}
-      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following || myCoins ? FOLLOWING_UNAVAILABLE : undefined} />
-    {following || myCoins ? <FollowedList key={myCoins ? "mine" : "traders"} {...list} /> : <TrendingList {...list} live={live} />}
+    {controls}
+    {personal ? <FollowedList key={listKey} {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }
 
