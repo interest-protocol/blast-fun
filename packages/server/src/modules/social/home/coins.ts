@@ -965,6 +965,18 @@ export function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | u
   return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
 }
 
+// A secondary tape may supply historical observations but never the exact market's current mark.
+function currentMarketFacts(facts: FactsRow, market: TrackedPoolMarket | undefined): FactsRow {
+  if (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType) return facts;
+  const mark = trackedPoolPrice(facts.coin_type, market);
+  return {
+    ...facts,
+    price_usd: mark?.priceUsd ?? null,
+    price_as_of_ms: mark ? String(mark.asOfMs) : null,
+    price_checkpoint: null,
+  };
+}
+
 function withTrackedPoolMarket(
   coin: HomeCoin,
   market: TrackedPoolMarket | undefined,
@@ -1096,15 +1108,7 @@ export async function assembleCoins(
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
     const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
-    // A secondary tape may supply historical observations but never the exact market's current mark.
-    const exact = candidate.facts.tracked_pool_only && candidate.coinType === exactPool?.coinType;
-    const mark = exact ? trackedPoolPrice(candidate.coinType, trackedMarket) : undefined;
-    const facts = exact ? {
-      ...candidate.facts,
-      price_usd: mark?.priceUsd ?? null,
-      price_as_of_ms: mark ? String(mark.asOfMs) : null,
-      price_checkpoint: null,
-    } : candidate.facts;
+    const facts = currentMarketFacts(candidate.facts, trackedMarket);
     const indexed = coinOf({
       facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
       // A tracked pool coin's live supply is the node's, as for its market cap.
