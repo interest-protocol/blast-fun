@@ -49,7 +49,7 @@ export function reconcileSwap(raw: unknown, payer: string): RoutedTrade | null {
   if (!tx || tx.sender.address !== payer || tx.gasInput.gasSponsor.address !== payer) return null;
   const { effects } = tx;
   const confirmations = effects.events.nodes.filter(({ contents }) =>
-    contents.type.repr.split("::").at(-1)?.startsWith("ConfirmSwapEvent"));
+    contents.type.repr.split("<", 1)[0]!.split("::").at(-1)?.startsWith("ConfirmSwapEvent"));
   if (confirmations.length !== 1 || confirmations[0]!.contents.type.repr !== ROUTER_EVENT) return null;
   const swap = confirmation.safeParse(confirmations[0]!.contents.json).data;
   if (!swap || swap.from === swap.target) return null;

@@ -54,6 +54,7 @@ test("incomplete, failed, ambiguous or unreconciled receipts stay out", () => {
     r => r.sender.address = zero, r => r.gasInput.gasSponsor.address = zero, r => r.effects.status = "FAILURE",
     r => r.effects.balanceChanges.pageInfo.hasNextPage = true, r => r.effects.events.pageInfo.hasNextPage = true,
     r => r.effects.events.nodes.push(r.effects.events.nodes[0]!),
+    r => r.effects.events.nodes.push({ contents: { type: { repr: ROUTER_EVENT + "V3<" + token + ">" }, json: r.effects.events.nodes[0]!.contents.json } }),
     r => r.effects.events.nodes[0]!.contents.type.repr = zero + "::router::ConfirmSwapEvent",
     r => r.effects.events.nodes[0]!.contents.json.fee_amount = "1",
     r => r.effects.events.nodes[0]!.contents.json.amount_in = "bogus",
