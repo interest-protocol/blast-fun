@@ -33,6 +33,22 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* A hidden Buy + Sell pair can take 157px of a 201px title. Keep both
+     buttons at the same end edge and let the name use their space at rest.
+     Only adjacent pairs qualify so badge links never move under a pointer. */
+  .coinTitle :global(.tr-a) + .buyDock[data-sell] {
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+
+  .coinTitle :global(.tr-a) + .buyDock[data-sell] > :global(.k-qbuy) {
+    flex-shrink: 0;
+  }
+
+  :global(.tr-r:not(:hover, :focus-within)) :global(.tr-a) + .buyDock[data-sell]:not(:has([aria-busy="true"], [aria-expanded="true"])) {
+    inline-size: 0;
+  }
 }
 
 @media (pointer: coarse) {
