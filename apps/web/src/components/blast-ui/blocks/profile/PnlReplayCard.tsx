@@ -177,12 +177,20 @@ function PortfolioFacts({ facts }: Pick<PnlReplay, "facts">) {
   })}</g>;
 }
 
+function SaleFacts({ replay, frame }: FrameProps) {
+  if (replay.line.length < 2) {
+    const time = new Date(replay.endMs).toISOString().slice(0, 16).replace("T", " ");
+    return <text x="22" y="192" fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{time} UTC</text>;
+  }
+  if (frame.x < 1) return null;
+  const receipt = replay.facts.slice(0, 2).map(fact => fact.join(" ")).join("  ·  ");
+  return <text x="22" y="192" fontSize={fitText(receipt, 316, 14)} fontWeight="700">{receipt}</text>;
+}
+
 function Figures({ replay, frame }: FrameProps) {
   const { headline, detail, left, right } = captions({ replay, frame });
   const pendingSale = replay.sale && frame.x < 1;
   const room = right && left ? (replay.sale ? 178 : 162) : 316;
-  const pricedSale = replay.sale && replay.line.length > 1;
-  const receipt = pricedSale && !pendingSale ? replay.facts.slice(0, 2).map(fact => fact.join(" ")).join("  ·  ") : "";
   const size = Math.min(72, 308 / Math.max(1, width(headline.replace(/\d/g, "0"))));
   return <g>
     <text x="19" y="136" fontSize={size} fontStyle="italic" fontWeight="900" letterSpacing="-.02em"
@@ -193,8 +201,7 @@ function Figures({ replay, frame }: FrameProps) {
       {right && <text x="338" y="213" fontSize={fitText(right, left ? 306 - room : 316, 13)} textAnchor="end">{right}</text>}
     </g>
     {replay.kind === "portfolio" && frame.x === 1 && <PortfolioFacts facts={replay.facts} />}
-    {receipt && <text x="22" y="192" fontSize={fitText(receipt, 316, 14)} fontWeight="700">{receipt}</text>}
-    {replay.sale && !pricedSale && <text x="22" y="192" fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{new Date(replay.endMs).toISOString().slice(0, 16).replace("T", " ")} UTC</text>}
+    {replay.sale && <SaleFacts replay={replay} frame={frame} />}
   </g>;
 }
 
