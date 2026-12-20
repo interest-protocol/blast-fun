@@ -97,12 +97,12 @@ test("Watchlist passes the activation event so guests can open sign-in", async (
   await act(async () => root.render(<PresalesControls sort="pinned" status="live" view="list" watchlist
     onScope={(scope, event) => {
       assert.equal(scope, "watch");
-      assert.equal(event?.currentTarget.textContent, "Watchlist only");
+      assert.equal(event?.currentTarget.textContent, "Following only");
       activated = true;
     }}
   />));
   await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Filters"]')!.click());
-  await act(async () => [...document.querySelectorAll("button")].find(button => button.textContent === "Watchlist only")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find(button => button.textContent === "Following only")!.click());
   assert.equal(activated, true);
 });
 

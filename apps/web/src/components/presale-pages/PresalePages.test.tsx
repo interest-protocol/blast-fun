@@ -75,11 +75,11 @@ test("UI-09: the list renders the design's rows, sorts and the empty and error s
   assert.match(html, /aria-label="Filters, Ending soon"/);
 
   const watch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="watch" status="live" view="list" watchlist={{ ids: new Set(), signedIn: true }} />);
-  assert.match(text(watch), /No saved presales yet/);
-  assert.match(text(watch), /Add to watchlist/);
+  assert.match(text(watch), /No followed presales yet/);
+  assert.match(text(watch), /Follow coin/);
   assert.match(text(watch), /Show all live presales/);
   const signedOutWatch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="ending" scope="watch" status="live" view="list" watchlist={{ ids: new Set(live.presales.map((sale) => sale.presale_id)), signedIn: false }} />);
-  assert.match(text(signedOutWatch), /Sign in to see your saved presales, or show all live presales ?\. Sign in/);
+  assert.match(text(signedOutWatch), /Sign in to see presales you follow, or show all live presales ?\. Sign in/);
   // One action per empty state: Show all is a link inside the sentence, to the unscoped list.
   const showAll = signedOutWatch.match(/<a class="[^"]*empty-link[^"]*" href="([^"]+)">show all live presales<\/a>/);
   assert.ok(showAll, "show all is an in-sentence link");

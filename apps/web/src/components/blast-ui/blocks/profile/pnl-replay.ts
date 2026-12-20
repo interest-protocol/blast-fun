@@ -8,7 +8,9 @@ import { pnlFigure } from "./pnl-model.ts";
 export type ReplayPoint = Readonly<{ at: number; value: number; pnl: number; pct: number | null }>;
 export type ReplayMark = Readonly<{ at: number; side: "buy" | "sell"; icon?: string | null; symbol?: string }>;
 export type PnlReplay = Readonly<{
-  kind: "trade" | "portfolio";
+  kind: "trade" | "portfolio" | "sale";
+  /** A leaderboard sale is a receipt, not a reconstruction of the position. */
+  sale?: Readonly<{ identity: string; result: string; description: string; cost: number; proceeds: number }>;
   callsign: string;
   avatar?: string | null;
   /** "Open", "Closed", "7 days"… the chip under the callsign. */
@@ -26,6 +28,11 @@ export type PnlReplay = Readonly<{
   /** Which coins an approximate total skips, in the profile badge's words: "Skips BCAT, NPCS and 4 more". */
   note?: string;
 }>;
+
+/** Thin markets can still replay the two amounts on a completed receipt. */
+export function canPlay(replay: PnlReplay) {
+  return replay.line.length > 1 || !!(replay.sale && Math.max(replay.sale.cost, replay.sale.proceeds) > 0);
+}
 
 export type ReplayFrame = Readonly<{
   /** 0…1 across the line, by time. */
@@ -49,6 +56,14 @@ export function signedPct(value: number) {
 /** Where the head is at `progress` (0…1 of the replay time), and the figures it reads there. */
 export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
   const { line } = replay;
+  if (replay.sale) {
+    const x = Math.min(1, Math.max(0, progress));
+    const at = (line[0]?.at ?? 0) + x * ((line.at(-1)?.at ?? 0) - (line[0]?.at ?? 0));
+    const value = line.length ? valueAt(line, at) : 0;
+    const first = line[0]?.value;
+    return { x, value, pnl: replay.sale.result,
+      tone: pnlFigure(replay.total).tone, pct: replay.returnText, tag: first ? signedPct((value / first - 1) * 100) : "", shown: 0 };
+  }
   const first = line[0]!;
   const last = line.at(-1)!;
   const span = Math.max(1, last.at - first.at);

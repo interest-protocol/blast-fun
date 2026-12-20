@@ -129,7 +129,7 @@ export function useWatchStar(presale: StarTarget, removeOnly = false) {
       if (outcome === "limit") toast("Coin limit reached", { sub: "Unfollow a coin to add another.", tone: "error" });
       else if (outcome === "failed") toast("Couldn’t update My coins", { sub: "Nothing changed. Try again.", tone: "error" });
       else if (outcome === "on" || outcome === "off") {
-        toast(outcome === "on" ? "Added to My coins" : "Removed from My coins", { sub: "Home · Trending · My coins" });
+        toast(outcome === "on" ? "Following coin" : "Unfollowed coin", { sub: "Home · Trending · My coins" });
       }
     });
   }, [store, presale, run, retry, toast, waiting, accountMissing, account, removeOnly]);

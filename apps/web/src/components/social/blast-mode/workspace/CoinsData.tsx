@@ -557,7 +557,7 @@ function PersonalCoins({
   const { owner } = useWorkspace();
   const run = useShellActions();
   const what =
-    controls.source === "following" ? "who you follow" : "your watchlist";
+    controls.source === "following" ? "who you follow" : "coins you follow";
   if (viewer.sessionPending) return <CoinsPending />;
   if (
     owner.kind !== "account" ||
@@ -658,11 +658,11 @@ function WatchlistCoins({
   );
   if (snapshot.status === "error")
     return (
-      <LoadFailed onRetry={retry} title="Your watchlist could not load" />
+      <LoadFailed onRetry={retry} title="Followed coins could not load" />
     );
   if (snapshot.status !== "ready") return <CoinsPending />;
   if (!ids.length)
-    return <EmptyState compact role="status" title="No saved coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>} />;
+    return <EmptyState compact role="status" title="No followed coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>} />;
   const pages = Math.max(
     1,
     Math.ceil((read.data?.coins.length ?? 0) / controls.rows),
@@ -694,8 +694,8 @@ function WatchlistCoins({
         read={{ data, isError: read.isError, isFetching: read.isFetching, isPlaceholderData: read.isPlaceholderData, refetch: read.refetch }}
         viewKey={`watchlist:${controls.window}:${page}:${controls.rows}`}
         empty={<EmptyState compact role="status" title={limited
-          ? `No available coins among your ${HOME_COINS_MAX_IDS} most recently saved`
-          : "No available coins in your watchlist"} />}
+          ? `No available coins among your ${HOME_COINS_MAX_IDS} most recently followed coins`
+          : "No followed coins available"} />}
       />
       {read.data?.missing.map((id) => (
         <p key={id}>
@@ -869,7 +869,7 @@ function DiscoveryCategories({ searching, state, change, ecosystem }: DiscoveryC
             <div className={styles.categories} role="group" aria-label="Discover coins">
               <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "discover" && state.sort === "trending"} onClick={() => change({ ...state, source: "discover", sort: "trending" })}>Trending</Button>
               <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "discover" && state.sort === "newest"} onClick={() => change({ ...state, source: "discover", sort: "newest" })}>New</Button>
-              <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "watchlist"} onClick={() => change({ ...state, source: "watchlist" })}>Saved</Button>
+              <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "watchlist"} onClick={() => change({ ...state, source: "watchlist" })}>Followed coins</Button>
             </div>
   );
 }

@@ -23,6 +23,7 @@ import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 export type DesktopSearchProps = Readonly<{
+  opener?: HTMLElement | null;
   query: string;
   onQueryChange: (query: string) => void;
   open: boolean;
@@ -37,11 +38,11 @@ export type DesktopSearchProps = Readonly<{
 }>;
 
 /** Home's Search launcher and centered results dialog. */
-export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
+export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
   const input = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const from = useRef<HTMLElement | null>(null);
+  const from = useRef<HTMLElement | null>(opener ?? null);
   const changeOpen = (next: boolean) => {
     if (next && !open) {
       from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -74,7 +75,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       }
       onOpenChangeComplete?.(next);
     }}>
-      <KitDialogTrigger
+      {opener === undefined && <KitDialogTrigger
         aria-keyshortcuts={hotkey}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
@@ -82,7 +83,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       >
         <SearchIcon />
         <span>Search coins, people</span>
-      </KitDialogTrigger>
+      </KitDialogTrigger>}
       <KitDialogPopup
         className={styles.searchDialog}
         finalFocus={() => from.current?.isConnected ? from.current : trigger.current}

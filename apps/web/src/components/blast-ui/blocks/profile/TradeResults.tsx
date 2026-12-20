@@ -80,8 +80,8 @@ export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill;
   const exact = at.toISOString().slice(0, 16).replace("T", " ") + " UTC";
   const headline = magnitude && magnitude.length > 8 ? pnlFigure(sale.profitUsd, false, true).text : sign + magnitude;
   return <div className={styles.ticket}>
-    <details className={styles.sale}>
-      <summary className="k-on-art">
+    <div className={styles.sale}>
+      <div className="k-on-art">
         {/* Local vector artwork shared with the trading record. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img alt="" className={styles.art} src={recordArt} />
@@ -90,19 +90,17 @@ export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill;
           <span><b>{sale.symbol}</b><time dateTime={at.toISOString()} title={exact}>Sold · {activityTime(at, nowMs)}</time></span>
         </span>
         <span className={styles.amount} data-tone={gain.tone ?? undefined}>
-          {magnitude && <b>{headline}</b>}<small>{percent(sale.returnPct)}</small>
+          {magnitude && <b><span className="sr">Realized </span>{headline}</b>}<small>{percent(sale.returnPct)}</small>
         </span>
-        <span className={styles.more}>Details <span aria-hidden="true">⌄</span></span>
-      </summary>
-      <div className={styles.detail}>
+      </div>
+      <div className={styles.receipt}>
         <span>{venueName(sale.venue)} · {exact}</span>
-        {magnitude && <span>Realized <b>{sign}{magnitude}</b></span>}
-        {cost && <span>Cost <b>{cost}</b></span>}
-        {proceeds && <span>Proceeds <b>{proceeds}</b></span>}
+        <span>Cost <b>{cost ?? "—"}</b></span>
+        <span>Proceeds <b>{proceeds ?? "—"}</b></span>
         <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
         {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
       </div>
-    </details>
+    </div>
     <div className={styles.chart}>{chart}</div>
   </div>;
 }

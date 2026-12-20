@@ -462,11 +462,11 @@ function UnavailableRow({ presaleId }: Readonly<{ presaleId: string }>) {
   return (
     <li className={clsx("card", styles.unavailable)}>
       <span>
-        <b>Saved coin unavailable</b>
+        <b>Followed coin unavailable</b>
         <span className={clsx("mono", styles.unavailableId)}>{presaleId.slice(0, 6)}…{presaleId.slice(-4)}</span>
         <span>It is no longer listed on Blast.</span>
       </span>
-      <IconButton aria-label="Remove unavailable coin from watchlist" onClick={star.toggle} size="touch" title="Remove from watchlist"><CloseIcon /></IconButton>
+      <IconButton aria-label="Unfollow unavailable coin" onClick={star.toggle} size="touch" title="Unfollow coin"><CloseIcon /></IconButton>
     </li>
   );
 }
@@ -496,13 +496,13 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   const loadingMarkets = useListedRefresh(pageCoins, shown, query);
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
   if (viewer.sessionPending) return <div data-timing-state="pending"><PendingPanel label="Restoring your session" /></div>;
-  if (!viewer.signedIn) return <div data-timing-state="settled"><SignInState what="your watchlist" /></div>;
-  if (snapshot.status === "loading" || snapshot.status === "idle") return <div data-timing-state="pending"><PendingPanel label="Loading your watchlist" /></div>;
+  if (!viewer.signedIn) return <div data-timing-state="settled"><SignInState what="coins you follow" /></div>;
+  if (snapshot.status === "loading" || snapshot.status === "idle") return <div data-timing-state="pending"><PendingPanel label="Loading coins you follow" /></div>;
   if (snapshot.status === "error") {
-    return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
+    return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Followed coins couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins" /></div>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No followed coins" /></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);
@@ -514,7 +514,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
       <FreshnessNote asOf={query.data.as_of} />
       <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, loadingMarkets, ...listTiming(query) }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
       {error}
-      {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved sales are on the presales page’s Watchlist.</p> : null}
+      {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently followed coins. Find older presales under Following.</p> : null}
     </>
   );
 }

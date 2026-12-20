@@ -7,7 +7,7 @@ import { cardReplay, replayScope } from "#web/components/blast-ui/blocks/profile
 import { exportableReplay, replayPng } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
 import { canRecordReplay, replayVideo } from "#web/components/blast-ui/blocks/profile/replay-video.tsx";
 import { PnlReplayArt } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
-import type { PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
+import { canPlay, type PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useSocialViewer } from "../SignInGate";
 import { fetchPnlReplay } from "./pnl-client.ts";
@@ -71,7 +71,7 @@ function ReplayStage({ staged, filename, onImage, onFail }: Readonly<{ staged: S
 function useReplayVideo(staged: Staged | null, key: string, filename: string) {
   const [made, setMade] = useState<{ key: string; video: CardImage | null } | null>(null);
   useEffect(() => {
-    if (!staged) return;
+    if (!staged || !canPlay(staged.replay)) return;
     const controller = new AbortController();
     const make = async () => {
       if (!await canRecordReplay()) throw new Error("This browser can’t make video.");
@@ -80,19 +80,19 @@ function useReplayVideo(staged: Staged | null, key: string, filename: string) {
     const done = produce(make, filename.replace(/\.png$/, ".mp4"), key, video => setMade({ key, video }), () => setMade({ key, video: null }), "video/mp4");
     return () => { controller.abort(); done(); };
   }, [staged, key, filename]);
-  return made?.key === key ? { video: made.video, recording: false } : { video: null, recording: Boolean(staged) };
+  return made?.key === key ? { video: made.video, recording: false } : { video: null, recording: Boolean(staged && canPlay(staged.replay)) };
 }
 
 /** The PNG Download and Share use: the replay's last frame when there is a replay, else the still card. */
-export function usePnlCardImage(card: PnlCard, replay: PnlReplay | null | undefined, key: string, filename: string) {
+export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null | undefined, key: string, filename: string) {
   const [image, setImage] = useState<CardImage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [staged, setStaged] = useState<Staged | null>(null);
   const fail = useMemo(() => () => setFailed(key), [key]);
 
   useEffect(() => {
-    if (replay === null) return produce(() => pnlCardPng(card), filename, key, setImage, fail);
-    if (replay === undefined) return;
+    if (replay === null && card) return produce(() => pnlCardPng(card), filename, key, setImage, fail);
+    if (!replay) return;
     let cancelled = false;
     exportableReplay(replay).then(ready => { if (!cancelled) setStaged({ ...ready, source: replay, key }); }, () => { if (!cancelled) fail(); });
     return () => { cancelled = true; };

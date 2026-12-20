@@ -237,7 +237,7 @@ function SocialShellContent({
           <SignInSheet />
           <WalletLinkHost key={`link-${watchlistViewerKey}`} />
           <WalletUnlinkHost key={watchlistViewerKey} />
-          <SearchSheet />
+          <SearchSheet trading={trading} />
           <CoinsOverlay />
           <CelebrationHost />
           <LiveQueries />

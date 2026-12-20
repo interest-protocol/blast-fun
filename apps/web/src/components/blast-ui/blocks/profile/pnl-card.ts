@@ -10,6 +10,7 @@ import { chart, executionSeries } from "./pnl-chart.ts";
 
 export type PnlCard = Readonly<{
   callsign: string;
+  avatar?: string | null;
   figures: PnlFigures;
   wallet?: boolean;
   days?: 7 | 30;
@@ -59,7 +60,7 @@ function identity({ asset, days, period }: PnlCard, icon?: string) {
     <text x="114" y="189" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${period ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(period)}</tspan>` : ""}</text>`;
 }
 
-export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: readonly string[] } = {}): string {
+export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?: string; fonts?: readonly string[] } = {}): string {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
   const total = pnlFigure(card.figures.total_usd);
   const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
@@ -75,14 +76,15 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: 
     <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(headline)}</text>
     ${card.returnText ? `<text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${escapeSvgText(dollarText)}</text>` : ""}
     ${card.note ? `<text x="44" y="581" font-size="24" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(card.note)}</text>` : ""}
-    <text x="44" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
+    ${options.avatar ? `<image href="${escapeSvgText(options.avatar)}" x="44" y="599" width="40" height="40" />` : ""}
+    <text x="${options.avatar ? 96 : 44}" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
   </svg>`;
 }
 
 export async function pnlCardPng(card: PnlCard): Promise<Blob> {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
-  const [fonts, coinIcon] = await Promise.all([loadFonts(), prepareCoinIcon(card.asset?.icon_url)]);
-  const svg = pnlCardSvg(card, { fonts, coinIcon });
+  const [fonts, coinIcon, avatar] = await Promise.all([loadFonts(), prepareCoinIcon(card.asset?.icon_url), prepareCoinIcon(card.avatar)]);
+  const svg = pnlCardSvg(card, { fonts, coinIcon, avatar });
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await image.decode();

@@ -4,7 +4,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
@@ -23,12 +23,12 @@ const MAKING = "Making your replay video";
 /** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
 function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
   if (recording) return <>
-    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Download</LoadingIndicator></KitButton>
+    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>
     <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
   </>;
   const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
   return <>
-    <a className="btn btn-line" download={file.file.name} href={file.url}>Download</a>
+    <a className="btn btn-line" download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</a>
     {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
   </>;
 }
@@ -40,6 +40,7 @@ function CardActions({ image, video, recording, sharing, status, share, shareOnX
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
       <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
+      {video || recording ? <a className="btn btn-line" download={image.file.name} href={image.url}>PNG</a> : null}
       <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
     </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
@@ -60,7 +61,8 @@ function cardLabel(card: PnlCard) {
   return card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch";
 }
 
-export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => void }>) {
+export default function PnlCardSheet({ card: snapshot, avatar, onClose }: Readonly<{ card: PnlCard; avatar?: string | null; onClose: () => void }>) {
+  const card = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
@@ -116,8 +118,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
     <p className={styles.pnlNote}>
       {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
-      {card.values?.length ? "Line shows trading PnL over the selected period. " : null}
-      {video || recording ? "Download and Share give you the replay as a video. " : null}Share on X creates a public card link.
+      Share on X creates a public card link.
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions image={image} video={video} recording={recording} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />

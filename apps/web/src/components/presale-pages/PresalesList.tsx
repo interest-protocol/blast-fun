@@ -391,8 +391,8 @@ function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onSho
   browseAction?: ReactNode;
 }>) {
   if (scope !== "all" && !signedIn) return (
-    <EmptyState action={<SignInButton />} framed title={scope === "watch" ? "Your watchlist" : "Presales backed by people you follow"}>
-      Sign in to see {scope === "watch" ? "your saved presales" : "these presales"}, or{" "}
+    <EmptyState action={<SignInButton />} framed title={scope === "watch" ? "Following" : "Presales backed by people you follow"}>
+      Sign in to see {scope === "watch" ? "presales you follow" : "these presales"}, or{" "}
       <Link
         className={cx(presaleSlots.emptyLink)}
         href={showAllHref}
@@ -412,8 +412,8 @@ function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onSho
     title = `No ${status} presales backed by people you follow`;
   }
   if (scope === "watch") {
-    title = watchTotal === 0 ? "No saved presales yet" : `No ${status} presales in your watchlist`;
-    message = watchTotal === 0 ? "Select Add to watchlist on a presale." : null;
+    title = watchTotal === 0 ? "No followed presales yet" : `No ${status} presales you follow`;
+    message = watchTotal === 0 ? "Select Follow coin on a presale." : null;
   }
   return <EmptyState action={browseAction} framed icon={<HelmetMark />} title={title}>{message}</EmptyState>;
 }

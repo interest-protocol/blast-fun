@@ -34,7 +34,7 @@ async function setup(t: TestContext, answer: () => Promise<{ rows: ReturnType<ty
   const click = async (label: string) => {
     if (label === "Watchlist") {
       await toggleFilters();
-      await act(async () => Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Watchlist only")!.click());
+      await act(async () => Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Following only")!.click());
       await toggleFilters();
       return;
     }
@@ -69,7 +69,7 @@ test("Watchlist retains either Live order through toggles, lifecycle changes, re
   await page.click("Watchlist");
   assert.deepEqual(page.names(), ["Soon", "Popular"]);
   assert.equal(window.location.search, "?scope=watch");
-  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Watchlist"]'));
+  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Following"]'));
   await page.sort("Most backers");
   assert.deepEqual(page.names(), ["Popular", "Soon"]);
   assert.equal(window.location.search, "?sort=backed&scope=watch");
@@ -92,10 +92,10 @@ test("Watchlist retains either Live order through toggles, lifecycle changes, re
   });
   assert.deepEqual(page.names(), ["Popular", "Soon"]);
   await page.click("Upcoming");
-  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Watchlist"]'));
+  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Following"]'));
   assert.equal(page.container.querySelector('[aria-label="Sort presales: Opening soon"]'), null);
   await page.click("Ended");
-  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Watchlist"]'));
+  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Following"]'));
   assert.equal(page.container.querySelector('[aria-label="Sort presales: Recently ended"]'), null);
 });
 
@@ -108,7 +108,7 @@ test("direct Watchlist entry uses its chosen order instead of the public seed", 
 test("returning to a cached server seed restores the current URL's scope and order", async (t) => {
   const live = fixtureList("live", "ending");
   const page = await setup(t, async () => ({ rows: live.presales.slice(0, 2), total: 2 }), undefined, "/presale?sort=backed&scope=watch");
-  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Watchlist"]'));
+  assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Following"]'));
   assert.ok(page.container.querySelector('[aria-label^="Filters, Most backers"]'));
   assert.deepEqual(page.names(), [...live.presales.slice(0, 2)].sort((a, b) => b.participants - a.participants).map((row) => row.name));
   assert.equal(window.location.search, "?sort=backed&scope=watch");
@@ -116,8 +116,8 @@ test("returning to a cached server seed restores the current URL's scope and ord
 
 for (const total of [0, 2]) test(`Watchlist empty state uses the successful total (${total}) and can show all without changing sort`, async (t) => {
   const page = await setup(t, async () => ({ rows: [], total }), "watch");
-  assert.match(page.container.textContent!, total === 0 ? /No saved presales yet.*Add to watchlist/ : /No live presales in your watchlist/);
-  if (total !== 0) assert.doesNotMatch(page.container.textContent!, /No saved presales yet/);
+  assert.match(page.container.textContent!, total === 0 ? /No followed presales yet.*Follow coin/ : /No live presales you follow/);
+  if (total !== 0) assert.doesNotMatch(page.container.textContent!, /No followed presales yet/);
   await page.click("Show all live presales");
   assert.equal(window.location.search, "?sort=backed");
   assert.ok(page.names().length);
@@ -127,10 +127,10 @@ test("a pending or failed Watchlist read cannot become an empty watchlist", asyn
   const pending = Promise.withResolvers<{ rows: ReturnType<typeof fixtureList>["presales"]; total: number } | null>();
   const page = await setup(t, () => pending.promise, "watch");
   assert.ok(page.container.querySelector('[aria-label="Loading presales"]'));
-  assert.doesNotMatch(page.container.textContent!, /No saved presales|No live presales/);
+  assert.doesNotMatch(page.container.textContent!, /No followed presales|No live presales/);
   await act(async () => pending.resolve(null));
   assert.ok(page.container.querySelector('[role="alert"]'));
-  assert.doesNotMatch(page.container.textContent!, /No saved presales|No live presales/);
+  assert.doesNotMatch(page.container.textContent!, /No followed presales|No live presales/);
 });
 
 test("social attribution uses the actual named backers and stays visible outside the avatar tooltip", async (t) => {

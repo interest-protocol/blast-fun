@@ -11,6 +11,8 @@ import { panelRowIds, readPicks, rememberPick, topicKey } from "./search-panel-m
 import { useHomeSearch } from "./use-home-search.ts";
 
 export type HomeSearchProps = Readonly<{
+  /** Rail and mobile launchers mount the same panel already open. */
+  external?: { opener: HTMLElement | null; onClosed: () => void };
   /** The key that jumps to the field ("/"); its chip sits in the field. */
   hotkey?: string;
   /** Home's coin views with live figures (every lane and Trending). */
@@ -44,14 +46,14 @@ const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
 /** Home Search with keyboard navigation and locally remembered recent picks. */
-export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
+export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!external);
   const [topic, setTopic] = useState<SearchTopic>("all");
   // The lit row by its group and key, so a group that arrives late does not move the highlight to another result.
   const [litId, setLitId] = useState<string | null>(null);
-  const [picks, setPicks] = useState<readonly SearchPanelRow[]>([]);
+  const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
   const { groups, hot, loading, typed, settled, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
@@ -111,9 +113,10 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   };
 
   return (
-    <DesktopSearch activeId={open && count ? searchOptionId(listId, lit) : undefined} hotkey={hotkey} listId={listId} open={open} query={raw}
+    <DesktopSearch opener={external?.opener} activeId={open && count ? searchOptionId(listId, lit) : undefined} hotkey={hotkey} listId={listId} open={open} query={raw}
       onKeyDown={onKeyDown} onOpenChange={openChange}
       onOpenChangeComplete={(next) => {
+        if (!next) external?.onClosed();
         if (next || !helpRequested.current) return;
         helpRequested.current = false;
         onHotkeys?.();

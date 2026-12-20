@@ -229,7 +229,7 @@
 .section .panel .row.c .v { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 0.5rem; }
 .section .panel .row.c .v b { font-size: 0.875rem; font-weight: 600; color: var(--ink-2); }
 .section .panel .row.c .v .muted { font-size: 0.75rem; }
-.section .panel .more { width: auto; margin: 0.25rem 0 0; }
+.section .panel .more { display: flex; width: fit-content; margin: 0.25rem auto 0; }
 @media (max-width: 760px) {
   .section .panel { margin-left: 2.625rem; }
   .section .panel .row.c { grid-template-columns: minmax(0, 1fr) auto 1rem; }

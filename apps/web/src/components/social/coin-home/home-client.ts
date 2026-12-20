@@ -85,7 +85,7 @@ export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Wind
   const path = socialHomeCoinsPath(presaleIds, window, holderLimit);
   // Only the coin pages read one coin at "row", and their Checks card shows Top 25 too.
   const asked = detail === "row" ? `${withHomeRowDetails(path)}&${HOME_TOP25_PARAM}=1${presaleIds.length === 1 ? "&recorded_high=1" : ""}` : detail === "market" ? withHomeMarketDetails(path) : path;
-  return readHomeJson<HomeCoinsByIds>(asked, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
+  return readHomeJson<HomeCoinsByIds>(asked, "Your followed coins", homeCoinsByIdsReadSchema, signal);
 }
 
 export function fetchHomeTraders(window: HomeV1Window, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {

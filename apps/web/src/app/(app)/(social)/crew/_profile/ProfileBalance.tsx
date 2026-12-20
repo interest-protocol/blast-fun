@@ -30,7 +30,7 @@ export function PublicBalance({ summary, snapshot }: Readonly<{ summary: Portfol
   const caption = trend && trendCaption(trend);
   if (summary.total_usd === null && !caption) return null;
   return <section aria-label="Public portfolio value">
-    {summary.total_usd !== null ? <div className={styles.profilePair}>{label(summary, false)}</div> : null}
+    {summary.total_usd !== null ? <div className={styles.publicValue}>{label(summary, false)}</div> : null}
     {trend && caption ? <>
       <div className={styles.profilePair}>{caption.label} {caption.value}</div>
       <div className={styles.balancePlot}><Suspense fallback={<PendingPanel label="Drawing value history" />}><TrendPlot trend={trend} /></Suspense></div>
@@ -45,7 +45,7 @@ function walletHoldings(summary: PortfolioSummary | null, hidden: boolean): Wall
   const coins: WalletHolding[] = summary.wallet ? (["sui", "usdc"] as const).map(key => {
     const coin = summary.wallet![key];
     const symbol = key.toUpperCase();
-    return { key, label: symbol, amount: hidden ? undefined : `${coin.units.toLocaleString("en-US", { maximumFractionDigits: 4 })}\u00a0${symbol}`, value: coin.usd === null ? null : figureText(coin.usd, hidden, true) };
+    return { key, label: symbol, amount: hidden ? undefined : `${coin.units.toLocaleString("en-US", { maximumFractionDigits: 4 })}`, value: coin.usd === null ? null : figureText(coin.usd, hidden, true) };
   }) : [];
   const parts = summary.known_breakdown ?? summary.breakdown;
   if (!parts) return coins;
