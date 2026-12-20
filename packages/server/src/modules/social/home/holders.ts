@@ -29,8 +29,9 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
-import { readPeople, readTopHolders, serviceOf, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
-import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { exactPool } from "@blast/server/config/exact-pool.ts";
+import { readPeople, readTopHolders, serviceOf, trackedPoolPrice, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
+import { HOME_EXACT_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
@@ -145,7 +146,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
 
 /**
  * $1 coin type: the coin's identity and price. Every coin Home lists by id has holders here: a shown sale, a
- * launch vault coin, a curve still filling or a tracked pool (`HOME_LIST_COIN_SOURCES`). A coin of a hidden sale
+ * launch vault coin, a curve still filling or a tracked pool (`HOME_EXACT_COIN_SOURCES`). A coin of a hidden sale
  * stays unknown. The lookup is by the source's id (its shown sale's id, else the coin type), as Home's saved coins
  * read it: Postgres pushes that filter into every branch, a filter on `sale_token` it applies only after reading
  * every vault and curve. `sale_token = $1` stays beside it so the price, curve and supply joins read one coin.
@@ -155,7 +156,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
 export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
-  FROM ${HOME_LIST_COIN_SOURCES} c
+  FROM ${HOME_EXACT_COIN_SOURCES} c
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON c.presale_id IS NULL AND lp.coin_type = c.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
@@ -548,6 +549,23 @@ export async function chainSupplyOf(coin: CoinRow, context: Pick<HoldersReadCont
   return markets[coin.coin_type]?.circulatingSupplyAtoms ?? null;
 }
 
+/** Match the exact-coin page even when the indexed tape has a different or stale price. */
+async function holderMarket(coin: CoinRow, context: HoldersReadContext) {
+  if (!coin.tracked_pool_only || coin.coin_type !== exactPool?.coinType) {
+    return { supply: await chainSupplyOf(coin, context), price: coin.price_usd, time: coin.price_as_of_ms };
+  }
+  const markets = context.trackedPoolMarket
+    ? await optionalSource("tracked_pool_market", context.trackedPoolMarket, {})
+    : null;
+  const market = markets?.[coin.coin_type];
+  const mark = trackedPoolPrice(coin.coin_type, market);
+  return {
+    supply: coin.supply ?? market?.circulatingSupplyAtoms ?? null,
+    price: mark?.priceUsd ?? null,
+    time: mark ? String(mark.asOfMs) : null,
+  };
+}
+
 async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<ReturnType<typeof readHomeBounds>>, context: HoldersReadContext) {
   if (!context.insights) return {};
   if (coin.presale_id || !coin.launch_id || coin.tracked_pool_only) return { insights: null };
@@ -573,10 +591,10 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const presaleId = coin.presale_id;
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
-  const [holders, terms, chainSupply, insights] = await Promise.all([
+  const [holders, terms, market, insights] = await Promise.all([
     readTopHolders(db, [facts], bounds, holderPageSize(limit, context.afterRank), context.afterRank, true),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
-    chainSupplyOf(coin, context),
+    holderMarket(coin, context),
     insightsOf(db, coin, bounds, context),
   ]);
   const page = holders.get(coin.coin_type) ?? [];
@@ -598,12 +616,12 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const { sharing, accountWallets } = consentOf(consent?.rows ?? []);
   const walletsOf = walletsOfHolders(rows, sharing, accountWallets.rows, shownWallets?.rows ?? []);
   const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
-  const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
-    ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) }
+  const price: PortfolioPrice | null = market.price !== null && market.time !== null
+    ? { usd_price: market.price, as_of_ms: Number(market.time) }
     : null;
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
-  const supply = terms?.supply.total ?? chainSupply;
+  const supply = terms?.supply.total ?? market.supply;
   const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.unknown.has(row.who)
     ? null
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
@@ -640,8 +658,8 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     coin_type: coin.coin_type,
     presale_id: presaleId,
     decimals: coin.sale_decimals,
-    price_usd: coin.price_usd,
-    price_as_of_ms: coin.price_as_of_ms === null ? null : Number(coin.price_as_of_ms),
+    price_usd: market.price,
+    price_as_of_ms: market.time === null ? null : Number(market.time),
     holders: positions,
     ...continuation(page.length, limit, context.afterRank),
     ...insights,

@@ -7,7 +7,7 @@ import { identitySql, namedWalletsOfSql, namedWalletsSql } from "@blast/core/mod
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { HOME_DISCOVER_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_DISCOVER_COIN_SOURCES, HOME_EXACT_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -153,13 +153,13 @@ export type SaleScope =
   | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; launched?: Readonly<{ fromMs: number; recentCurves?: boolean }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
-  | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
+  | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean; exact?: boolean }>;
 
 /** The app Home's Graduating curves (`homeClosestCurveSources` with `progress`): at `minBps` or more, fullest first, at most `limit`. */
 export type CurveProgress = Readonly<{ minBps: number; limit: number }>;
 
 /** Specific markets keyed by presale id or coin type (a key with `::`); any coin type widens the source to every listed coin. */
-export const idsScope = (keys: readonly string[]): SaleScope => ({ kind: "ids", presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
+export const idsScope = (keys: readonly string[], exact = false): SaleScope => ({ kind: "ids", exact: exact && keys.length === 1, presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
 
 /** Whose rows a read keeps: everyone, or the wallets the naming rule names for a set of accounts (a viewer's follows). */
 export type ActorScope =
@@ -241,7 +241,8 @@ export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
   }
   const sales = `(SELECT p.presale_id AS source_id,p.*,FALSE AS tracked_pool_only FROM ${SHOWN_PRESALES} p)`;
   if (scope.kind === "all") return scope.includeStandalone ? HOME_LIST_COIN_SOURCES : sales;
-  const source = scope.includeStandalone ? HOME_LIST_COIN_SOURCES : sales;
+  const standalone = scope.exact ? HOME_EXACT_COIN_SOURCES : HOME_LIST_COIN_SOURCES;
+  const source = scope.includeStandalone ? standalone : sales;
   return `(SELECT p.* FROM ${source} p WHERE p.source_id = ANY(${params.add([...new Set(scope.presaleIds)])}::text[]))`;
 }
 

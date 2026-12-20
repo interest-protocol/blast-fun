@@ -9,7 +9,8 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -208,7 +209,7 @@ export type FactsRow = Readonly<{
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
-const TRACKING_STARTS = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
+const TRACKING_STARTS = new Map<string, number>(poolDetails.flatMap((coin) =>
   "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
 
 function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
@@ -709,7 +710,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
-    tradable: isTradable(facts),
+    tradable: isTradable(facts) && (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType || price !== null),
     opened_ms: facts.opened_ms === null ? null : Number(facts.opened_ms),
     launched_ms: facts.launched_ms === null ? null : Number(facts.launched_ms),
     launch_id: facts.launch_id,
@@ -959,9 +960,21 @@ export type HomeReadContext = Readonly<{
   poolNets?: PoolNetHold;
 }>;
 
-function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
+export function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
   const price = market?.price;
   return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
+}
+
+// A secondary tape may supply historical observations but never the exact market's current mark.
+function currentMarketFacts(facts: FactsRow, market: TrackedPoolMarket | undefined): FactsRow {
+  if (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType) return facts;
+  const mark = trackedPoolPrice(facts.coin_type, market);
+  return {
+    ...facts,
+    price_usd: mark?.priceUsd ?? null,
+    price_as_of_ms: mark ? String(mark.asOfMs) : null,
+    price_checkpoint: null,
+  };
 }
 
 function withTrackedPoolMarket(
@@ -1020,6 +1033,7 @@ export async function assembleCoins(
   const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
+    facts.coin_type === exactPool?.coinType ||
     facts.total_supply === null ||
     (context.includeMobileMarket && facts.supply === null) ||
     !observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)
@@ -1029,7 +1043,7 @@ export async function assembleCoins(
   const trackedMarketRead = input.trackedMarkets ?? (needsTrackedMarket && trackedPoolMarket
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
-  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
+  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids, input.read === "home_coins");
   const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
   // Every trading row's net counts to the market pipeline's time, at most the activity window's end.
   const netToMs = Math.min(span.toMs, bounds.marketClockMs ?? span.toMs);
@@ -1094,8 +1108,9 @@ export async function assembleCoins(
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
     const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+    const facts = currentMarketFacts(candidate.facts, trackedMarket);
     const indexed = coinOf({
-      facts: candidate.facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
+      facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
       // A tracked pool coin's live supply is the node's, as for its market cap.
       top_holders: topHoldersOf(holders.get(candidate.facts.coin_type) ?? [], supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, people.identities),
       mobileMarket: mobileMarket?.get(id),
@@ -1460,7 +1475,7 @@ export async function readHomeCoinsByIds(
   const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
   const span = homeSpan(window, bounds);
   const kinds = visibleKinds(context.hiddenKinds);
-  const scope = idsScope(presaleIds);
+  const scope = idsScope(presaleIds, true);
   const actors: ActorScope = { kind: "everyone" };
   const [facts, sides] = await Promise.all([
     step("facts", () => readCoinFacts(db, scope, span, context)),

@@ -304,7 +304,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const holderLimit = parseHolderLimit(params, ids.length);
       const market = marketOptions(params);
       const details = detailOptions(params, window, market);
-      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, trackedPoolMarket };
+      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options,
+        trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(ids.length === 1 ? ids[0] : undefined)) };
       const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);
       const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key];
       return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(key), load);
@@ -353,7 +354,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
+      const ctxRead = { ...context(ctx), trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(coin)), afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
       const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
       const key = JSON.stringify([coin, limit, ctxRead.afterRank, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.buys, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day, ctxRead.insights && ctxRead.allTraders]);
       const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });

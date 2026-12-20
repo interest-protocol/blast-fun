@@ -1,3 +1,4 @@
+import { exactPoolRegistration } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
   type RevocationClient,
@@ -69,7 +70,7 @@ import {
 import { publicReadNamespace, type PublicReadScope } from "@blast/server/modules/public-reads/namespace.ts";
 import { configuredFeePolicy } from "@blast/server/modules/social/create/chain.ts";
 import { DEFAULT_PRESALE_FOLLOW_LIMITS, type PresaleFollowLimits } from "@blast/server/modules/social/presales/follow-reader.ts";
-import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-sides.ts";
+import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-side-limits.ts";
 import { HOLDER_HEALTH_READS_DEFAULT } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   creatorClaimSignerFromEnvironment,
@@ -221,6 +222,11 @@ export type RuntimeConfig = Readonly<{
  */
 export function promotedSpotsRead(environment: Environment = process.env): boolean {
   return environment.BLAST_PROMOTED_SPOTS_READ === "1";
+}
+
+/** Home SQL needs the public pair at initialization, independent of signed-service credentials. */
+export function exactPoolFromEnvironment(environment: Environment = process.env) {
+  return exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
 }
 
 /** The process's runtime config, parsed from `process.env` on first use. */
