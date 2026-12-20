@@ -64,9 +64,7 @@ import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
-import { HistoryIcon } from "./kit/icons.tsx";
-import { HISTORY_PATH } from "./nav.ts";
-import { IconButton as DockButton, IconButtonLink as DockLink } from "./kit/IconButton.tsx";
+import { IconButton as DockButton } from "./kit/IconButton.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { MapIcon } from "./Icons.tsx";
@@ -503,9 +501,6 @@ function DockActions({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
   const appearance = useContext(HomeAppearanceMenu);
   const { onHotkeys, railKeys } = useHeaderExtras();
   return <>
-    <DockLink href={HISTORY_PATH} prefetch={false} aria-label="History" title="History" size="sm" tone="muted">
-      <HistoryIcon />
-    </DockLink>
     {onHotkeys && <DockButton aria-label="Hotkeys" title="Keyboard shortcuts" aria-haspopup="dialog"
       aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} size="sm" tone="muted" onClick={onHotkeys}>
       <KeyboardIcon />

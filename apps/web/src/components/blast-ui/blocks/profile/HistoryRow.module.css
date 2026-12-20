@@ -48,6 +48,9 @@
   text-decoration: none;
   border-radius: var(--rd-s);
 }
+.wide { grid-column: span 2; min-width: 0; }
+.wide .meta { flex-wrap: nowrap; }
+.likedCoin { display: inline-flex; vertical-align: middle; }
 .identity { min-width: 0; text-align: start; }
 .name { display: grid; flex: 1; min-width: 0; gap: var(--blast-space-1); }
 .name > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -69,6 +72,7 @@
 .compact { display: none; }
 .amount small { display: block; color: var(--muted); }
 .explorer { display: grid; place-items: center; min-height: 2.5rem; color: var(--muted); }
+:global([dir="rtl"]) .next { transform: scaleX(-1); }
 .row:hover .explorer { color: var(--ink); }
 .row:focus-visible { outline: .125rem solid var(--focus-color); }
 .explorer svg { width: 1rem; height: 1rem; }

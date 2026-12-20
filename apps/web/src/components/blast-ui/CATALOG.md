@@ -2666,6 +2666,8 @@ Each transaction shares the coin list's day heading, icon, age and columns.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `history-coins` | Coin visit and change | both |
+| `history-wallets` | Wallet and profile visits | both |
+| `history-likes` | Liked posts with and without a coin | both |
 | `history-trades` | Trading activity | both |
 | `history-movement` | Sent and received | both |
 | `history-rewards` | Rewards and presales | both |

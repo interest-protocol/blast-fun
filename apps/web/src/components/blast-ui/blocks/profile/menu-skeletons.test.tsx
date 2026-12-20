@@ -37,14 +37,15 @@ test("History shares local day boundaries across visits and paged transactions",
   const now = new Date(2026, 9, 20, 12).getTime();
   const yesterday = new Date(2026, 9, 19, 23).getTime();
   const earlier = new Date(2026, 9, 18, 19).getTime();
-  for (const tab of ["coins", "transactions"] as const) {
+  const labels = { coins: /Market cap.*Since visit/, wallets: /Type/, likes: /Coin/, transactions: /Amount.*Value/ };
+  for (const tab of ["coins", "wallets", "likes", "transactions"] as const) {
     const header = (at: number, previous?: number) => renderToStaticMarkup(<HistoryHeader tab={tab} at={at} previous={previous} now={now} />);
-    assert.match(header(now), /<h2>Today<\/h2>/);
+    assert.match(header(now), /<h2[^>]*>Today<\/h2>/);
     assert.equal(header(now - 60_000, now), "");
     assert.match(header(yesterday, now), /Yesterday/);
     assert.match(header(earlier, yesterday), /Earlier/);
     assert.equal(header(earlier - 86_400_000, earlier), "");
-    assert.match(header(now), tab === "coins" ? /Market cap.*Since visit/ : /Amount.*Value/);
+    assert.match(header(now), labels[tab]);
   }
 });
 

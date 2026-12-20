@@ -2,11 +2,13 @@
 
 import type { ReactNode } from "react";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import type { HistoryLike } from "@blast/core/web/contracts/history.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { ago, atomsValue, NO_VALUE, qty, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { ExternalIcon } from "../../Icons.tsx";
+import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import { useDevicePrefs } from "../../device-prefs.ts";
@@ -28,7 +30,9 @@ export function HistoryHeader({ at, previous, now, tab }: Readonly<{
   const day = dayLabel(at, now);
   if (previous !== undefined && dayLabel(previous, now) === day) return null;
   return <div className={styles.group}>
-    <h2>{day}</h2>
+    <h2 className={tab === "wallets" || tab === "likes" ? styles.wide : undefined}>{day}</h2>
+    {tab === "wallets" && <span>Type</span>}
+    {tab === "likes" && <span>Coin</span>}
     {tab === "coins" && <><span className={styles.cap}>Market cap</span><span>Since visit</span></>}
     {tab === "transactions" && <><span>Amount</span><span>Value</span></>}
   </div>;
@@ -43,12 +47,46 @@ export function HistoryAsset({ coin, time, action, peer }: Readonly<{
   coin: { key: string; coinType: string; symbol: string; iconUrl: string | null };
   time: ReactNode; action?: ReactNode; peer?: ReactNode;
 }>) {
+  return <HistoryIdentity mark={<CoinMark coin={coin} size={32} showInitial />} label={coin.symbol}>
+    {time}{action}{peer}
+  </HistoryIdentity>;
+}
+
+function HistoryIdentity({ mark, label, title = label, children }: Readonly<{
+  mark: ReactNode; label: string; title?: string; children: ReactNode;
+}>) {
   return <span className={styles.identity}>
-    <CoinMark coin={coin} size={32} showInitial />
+    {mark}
     <span className={styles.name}>
-      <b dir="auto" title={coin.symbol}>{coin.symbol}</b>
-      <span className={styles.meta}>{time}{action}{peer}</span>
+      <b dir="auto" title={title}>{label}</b>
+      <span className={styles.meta}>{children}</span>
     </span>
+  </span>;
+}
+
+/** A visit or liked post uses both left columns for its name or preview. */
+export function HistoryPerson({ name, label, title, time, author, detail }: Readonly<{
+  name: string; label: string; title?: string; time: ReactNode; author?: string; detail: ReactNode;
+}>) {
+  return <>
+    <span className={styles.wide}>
+      <HistoryIdentity mark={<AvatarBall decorative name={name} size="sm" />} label={label} title={title}>
+        {time}{author && <span className={styles.peer}>{author}</span>}
+      </HistoryIdentity>
+    </span>
+    <strong>{detail}</strong>
+  </>;
+}
+
+/** Resolve artwork by the post's own coin identity. Symbols can collide. */
+export function LikedCoin({ symbol, artwork }: Pick<HistoryLike, "symbol" | "artwork">) {
+  if (!symbol && !artwork) return NO_VALUE;
+  const label = symbol ? "$" + symbol : "Coin";
+  return <span className={styles.likedCoin} role="img" aria-label={label} title={label}>
+    <CoinMark size={32} showInitial coin={{
+      key: artwork?.presaleId ?? "unknown", coinType: artwork?.coinType ?? undefined,
+      iconUrl: artwork?.iconUrl ?? null, symbol: symbol ?? undefined,
+    }} />
   </span>;
 }
 
