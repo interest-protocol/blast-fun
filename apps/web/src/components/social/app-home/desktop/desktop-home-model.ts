@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * header's balance and its drawer show, and the header's latest buy.
  */
-import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, exactText } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -21,7 +21,7 @@ import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/hom
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { gainOver, tickerAmount } from "#web/lib/market-format.ts";
+import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
@@ -258,20 +258,25 @@ function figure(raw: string | null): number | null {
 
 const ONE = exactDecimal("1")!;
 
-/** What was paid for a coin, when all of it is known and it is not nothing: the cost in cents, as the row shows it. */
+/** No cost is inferred for incomplete positions. Keep the unrounded amount for live marks. */
 export function knownCost(coin: PortfolioCoin): number | null {
-  // A cost under half a cent reads "0.00": the exact cost or a multiple still proves something was paid.
-  const paid = Number(coin.basis_usd_exact ?? coin.basis_usd) > 0 || coin.pnl_multiple !== null;
-  return coin.basis_complete && coin.basis_usd !== null && paid ? Number(coin.basis_usd) : null;
+  if (!coin.basis_complete || coin.basis_usd === null) return null;
+  const exact = exactDecimal(coin.basis_usd_exact);
+  if (exact) return exact.n ? Number(coin.basis_usd_exact) : null;
+  const paid = Number(coin.basis_usd);
+  return paid > 0 || coin.pnl_multiple !== null ? paid : null;
 }
 
-/** The gain over the exact cost, as the coin page reads it. A read without that cost has only the server's multiple. */
+/** A server multiple proves a direction and percentage but its difference from one is not dollars. */
 function coinOver(coin: PortfolioCoin) {
   const cost = exactDecimal(coin.basis_usd_exact);
-  const value = exactDecimal(coin.value_usd_exact ?? coin.value_usd);
-  if (cost && value) return gainOver(value, cost);
+  const mark = exactDecimal(coin.value_usd_exact);
+  const value = mark ?? exactDecimal(coin.value_usd);
+  const gain = cost && value && gainOver(value, cost);
+  if (gain) return { dir: gain.dir, pct: gain.pct, dollars: mark && Number(exactText(gain.move)) };
   const multiple = exactDecimal(coin.pnl_multiple);
-  return multiple && gainOver(multiple, ONE);
+  const relative = multiple && gainOver(multiple, ONE);
+  return relative && { dir: relative.dir, pct: relative.pct, dollars: null };
 }
 
 /** The gain in dollars: the read's, else the value over the cost as shown. Null when either is unknown. */
@@ -289,9 +294,14 @@ function gainDirection(over: ReturnType<typeof coinOver>, pnl: number): DesktopM
 
 export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   const cost = knownCost(coin);
-  const pnl = cost === null ? null : gainDollars(coin, cost);
-  if (pnl === null) return null;
+  if (cost === null || coin.value_usd === null) return null;
+  // A rounded dollar delta may disagree with the sign or size of the exact return.
   const over = coinOver(coin);
+  if (over?.dollars != null) {
+    return { dir: over.dir, pct: over.pct, amount: sheetValue(over.dollars) };
+  }
+  const pnl = gainDollars(coin, cost);
+  if (pnl === null) return null;
   // Dollars rounded to nothing prove no direction without a percent.
   if (!over && pnl === 0) return null;
   const dir = gainDirection(over, pnl);
@@ -319,7 +329,7 @@ function gainNote(coin: PortfolioCoin): string {
 
 /** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
 function sheetValue(usd: number): string {
-  return usd > 0 && usd < 0.005 ? "<$0.01" : sheetDollars(usd);
+  return usd >= 0.01 && usd < 1 ? readableUsd(String(usd)) : usd > 0 && usd < 0.005 ? "<$0.01" : sheetDollars(usd);
 }
 
 /** A holding's dollars, taking the served exact value when the rounded one is a sub-cent zero. */
@@ -350,9 +360,8 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   const name = coin.name ?? coin.symbol;
   const value = holdingUsd(coin);
   const gain = hidden || value === null ? null : coinGain(coin);
-  const basis = figure(coin.basis_usd);
-  const cost = basis === 0 && (Number(coin.basis_usd_exact ?? 0) > 0 || figure(coin.pnl_multiple) !== null) ? "<$0.01"
-    : basis !== null && basis > 0 ? sheetDollars(basis) : null;
+  const basis = knownCost(coin);
+  const cost = basis === null ? null : basis === 0 ? "<$0.01" : sheetValue(basis);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
