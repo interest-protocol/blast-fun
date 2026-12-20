@@ -1,14 +1,15 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 
-import { useCaptureViewerScope } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
+import { SocialAccountContext } from "../use-social-account";
 import { signInHref } from "../sign-in-gate";
 import type { AccessTokenSource } from "../viewer-state-client";
 import { cachedWatchlistCalls } from "./watchlist-cache";
@@ -41,21 +42,41 @@ export function WatchlistProvider({
   useEffect(() => {
     held.store.setOptions({ getAccessToken: getAccessToken ?? NO_TOKEN });
   }, [held.store, getAccessToken]);
+  useEffect(() => {
+    if (!signedIn || typeof window.BroadcastChannel !== "function") return;
+    // No account, coin, or action crosses tabs. Every tab uses its own authenticated read.
+    let channel: BroadcastChannel;
+    try { channel = new window.BroadcastChannel("blast-watchlist"); } catch { return; }
+    held.store.setSavedHandler(() => {
+      // A restricted browser must never turn a confirmed write into an error.
+      try { channel.postMessage("refresh"); } catch { return; }
+    });
+    channel.onmessage = () => {
+      void client.invalidateQueries({ queryKey: queryKeys.me.watchlist.all, refetchType: "none" });
+      held.store.refresh();
+    };
+    return () => {
+      held.store.setSavedHandler(undefined);
+      channel.close();
+    };
+  }, [client, held.store, signedIn]);
   return <WatchlistContext value={signedIn && held.key === viewerKey ? held.store : null}>{children}</WatchlistContext>;
 }
 
 /** The viewer's watchlist snapshot (idle and empty for a visitor). Reading it asks for the ids once. */
-export function useWatchlistSnapshot(): WatchlistSnapshot {
-  const store = useContext(WatchlistContext);
+export function useWatchlistSnapshot(active = true): WatchlistSnapshot {
+  const available = useContext(WatchlistContext);
+  const store = active ? available : null;
+  const snapshot = useSyncExternalStore(store?.subscribe ?? subscribeNothing, store?.getSnapshot ?? (() => IDLE), () => IDLE);
   useEffect(() => {
-    if (store) void store.loadIds();
-  }, [store]);
-  return useSyncExternalStore(store?.subscribe ?? subscribeNothing, store?.getSnapshot ?? (() => IDLE), () => IDLE);
+    if (snapshot.status === "idle") void store?.loadIds();
+  }, [store, snapshot.status]);
+  return snapshot;
 }
 
-export function useWatchlistRetry(): () => void {
+export function useWatchlistRetry() {
   const store = useContext(WatchlistContext);
-  return () => void store?.loadIds();
+  return () => store?.loadIds();
 }
 
 /** The card's rows: read when the card mounts (null for a visitor). */
@@ -76,26 +97,43 @@ type StarTarget = Pick<SocialPresaleSummary, "presale_id" | "name"> & Partial<So
  * the sign-in sheet (`/sign-in?next=` without the shell). A refusal puts
  * the star back and says so (OA-13).
  */
-export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; pending: boolean; toggle: () => void }> {
+export function useWatchStar(presale: StarTarget, removeOnly = false) {
   const store = useContext(WatchlistContext);
   const snapshot = useWatchlistSnapshot();
   const run = useShellActions();
-  const router = useRouter();
-  const pathname = usePathname();
+  const viewer = useSocialViewer();
+  const waiting = viewer.signingOut || viewer.sessionPending || (store && (snapshot.status === "idle" || snapshot.status === "loading"));
+  const account = useContext(SocialAccountContext);
+  const accountMissing = viewer.signedIn && !store && !waiting;
+  const retry = snapshot.status === "error" || accountMissing;
   const toast = useToast();
   const on = snapshot.ids.has(presale.presale_id);
   const toggle = useCallback(() => {
+    if (waiting) return;
+    if (accountMissing) {
+      if (account) void account.refresh();
+      else window.location.reload();
+      return;
+    }
     if (!store) {
-      if (!run("openSignIn")) router.push(signInHref(pathname));
+      if (!run("openSignIn")) window.location.assign(signInHref(window.location.pathname));
+      return;
+    }
+    if (retry) {
+      void store.loadIds(true);
       return;
     }
     const next = !store.has(presale.presale_id);
+    if (removeOnly && next) return;
     void store.toggle(presale, next).then((outcome: ToggleOutcome) => {
-      if (outcome === "limit") toast("Your watchlist is full", { sub: "Remove a saved coin to add another." });
-      else if (outcome === "failed") toast("Couldn’t update your watchlist", { sub: "Nothing changed. Try again." });
+      if (outcome === "limit") toast("Coin limit reached", { sub: "Unfollow a coin to add another.", tone: "error" });
+      else if (outcome === "failed") toast("Couldn’t update My coins", { sub: "Nothing changed. Try again.", tone: "error" });
+      else if (outcome === "on" || outcome === "off") {
+        toast(outcome === "on" ? "Added to My coins" : "Removed from My coins", { sub: "Home · Trending · My coins" });
+      }
     });
-  }, [store, presale, run, router, pathname, toast]);
-  return { on, pending: store?.isPending(presale.presale_id) ?? false, toggle };
+  }, [store, presale, run, retry, toast, waiting, accountMissing, account, removeOnly]);
+  return { on, retry, waiting: Boolean(waiting), pending: store?.isPending(presale.presale_id) ?? false, toggle };
 }
 
 export type { WatchlistRows, WatchlistSnapshot };

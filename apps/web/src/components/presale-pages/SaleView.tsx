@@ -5,6 +5,7 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { isTestQuoteType } from "#web/lib/test-launches.ts";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -113,7 +114,7 @@ import { shareSale } from "./share-sale.ts";
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
 /** The watchlist hook (a later section): the star shows only when a page passes it. */
-export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; toggle: () => void }>;
+export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; waiting?: boolean; retry?: boolean; toggle: () => void }>;
 
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
@@ -245,7 +246,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   const folded = compact && phone;
   const watchLabel = watch?.pending
     ? saleWatchPendingLabel(watch)
-    : watch?.on ? "Remove from watchlist" : "Add to watchlist";
+    : saleWatchLabel(watch);
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -268,7 +269,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
           aria-busy={watch.pending || undefined}
           className={cx(presaleSlots.discoveryOption)}
           closeOnClick
-          disabled={watch.pending}
+          disabled={watch.pending || watch.waiting}
           onClick={watch.toggle}
         >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
@@ -279,19 +280,25 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
+function saleWatchLabel(watch?: SaleWatch): string {
+  if (watch?.retry) return "Retry My coins";
+  return watch?.on ? "Unfollow coin" : "Follow coin";
+}
+
 function saleWatchPendingLabel(watch: SaleWatch): string {
-  return watch.on ? "Adding to watchlist" : "Removing from watchlist";
+  return watch.on ? "Following coin" : "Unfollowing coin";
 }
 
 function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
   if (!watch) return null;
-  const label = watch.on ? "On your watchlist" : "Add to watchlist";
+  const label = saleWatchLabel(watch);
   const pendingLabel = saleWatchPendingLabel(watch);
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
     aria-pressed={watch.on}
     data-blast-star=""
     className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
+    disabled={watch.waiting}
     loading={watch.pending === true}
     loadingLabel={pendingLabel}
     onClick={watch.toggle}
@@ -1515,6 +1522,7 @@ function TradingSale(props: TradingProps) {
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
+    quoteType={sale.quote_type}
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
     name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
     mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
@@ -1714,7 +1722,7 @@ export function SaleView({
     }}>
       <div className={cx("sale-head")}>
         <SaleBackBar listed={false} />
-        <SaleHead detail={detail} now={now} watch={watch} />
+        <SaleHead detail={detail} now={now} watch={isTestQuoteType(sale.quote_type) && !watch?.on && !watch?.pending ? undefined : watch} />
       </div>
       <div className={cx("sale-body")} data-sale-content="">
         {position}

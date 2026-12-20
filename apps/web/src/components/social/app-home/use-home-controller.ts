@@ -134,7 +134,9 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
     /** Trending's Following chip: only the coins the traders you follow bought. */
     following: prefs.following,
-    setFollowing: (following: boolean) => update((now) => ({ ...now, following })),
+    myCoins: prefs.myCoins === true && !prefs.following,
+    setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),
+    setMyCoins: (myCoins: boolean) => update((now) => ({ ...now, myCoins, following: false })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),
