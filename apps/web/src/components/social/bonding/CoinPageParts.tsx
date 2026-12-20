@@ -10,6 +10,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
+import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
@@ -412,7 +413,7 @@ function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"
         <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
         <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
           <tr key={id}><th scope="row">{address
-            ? <CopyValue value={address} label="recipient address" triggerLabel={`Copy ${name} address ${address}`}>{name}</CopyValue>
+            ? <RecipientAddress address={address} dev={name === "Dev"} />
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
       {curve.incomplete && <p>Some launch terms are unavailable.</p>}

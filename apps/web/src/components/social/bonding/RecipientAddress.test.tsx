@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act } from "react";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { LAUNCH_DEAD_ADDRESS } from "@blast/core/modules/social/launch/model.ts";
+import { RecipientAddress } from "./RecipientAddress.tsx";
+
+test("a confirmed recipient name copies the original wallet and cannot follow a changed payout", async t => {
+  const { document, window } = installTestDom();
+  const { createRoot } = await import("react-dom/client");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  const wallet = "0x" + "1".repeat(64);
+  const other = "0x" + "2".repeat(64);
+  const copies: string[] = [];
+  const writeText = async (value: string) => { copies.push(value); };
+  Object.defineProperty(window.navigator, "clipboard", { value: { writeText }, configurable: true });
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const show = (address: string) => act(async () => root.render(withQueryClient(client, <RecipientAddress address={address} dev />)));
+  client.setQueryData([...queryKeys.suiName(wallet), "confirmed"], "nova.sui");
+  client.setQueryData(queryKeys.suiName(other), "reverse-only.sui");
+  await show(wallet);
+  const button = host.querySelector("button")!;
+  assert.match(button.textContent!, /Dev nova\.sui/);
+  await act(async () => button.click());
+  assert.deepEqual(copies, [wallet]);
+  await show(other);
+  assert.doesNotMatch(host.textContent!, /\.sui/);
+  assert.match(host.textContent!, /2222/);
+  client.setQueryData([...queryKeys.suiName(LAUNCH_DEAD_ADDRESS), "confirmed"], "unused.sui");
+  await show(LAUNCH_DEAD_ADDRESS);
+  assert.match(host.textContent!, /0xdead/);
+});

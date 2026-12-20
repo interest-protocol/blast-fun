@@ -102,10 +102,10 @@
 .curveChecks { font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .curveChecks summary { cursor: pointer; font-weight: 600; padding-block: .75rem; }
 .curveChecks dd { text-align: end; overflow-wrap: anywhere; }
-.curveChecks table { width: 100%; margin-top: .75rem; border-collapse: collapse; }
+.curveChecks table { table-layout: fixed; width: 100%; margin-top: .75rem; border-collapse: collapse; }
 .curveChecks th, .curveChecks td { padding-block: .25rem; text-align: end; }
 .curveChecks th { color: var(--muted); font-weight: 500; }
-.curveChecks th:first-child { text-align: start; }
+.curveChecks th:first-child { width: 54%; text-align: start; }
 .curveChecks details[open] { padding-bottom: .75rem; border-bottom: 1px solid var(--chip); }
 .riskHead[data-state="ok"] > :last-child, .riskRows > [data-state="ok"] dd { color: var(--up); }
 .riskHead[data-state="watch"] > :last-child, .riskRows > [data-state="watch"] dd { color: var(--warn); }
