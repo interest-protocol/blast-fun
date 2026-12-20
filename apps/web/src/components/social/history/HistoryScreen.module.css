@@ -1,7 +1,7 @@
 .page {
   width: min(100%, 48rem);
   margin-inline: auto;
-  padding: 2rem 1.24.5rem 5.5rem;
+  padding: 2rem 1.25rem 5.5rem;
   color: var(--ink);
   --cols: minmax(0, 1fr) 8rem 9rem;
   --control: 2rem;
@@ -12,6 +12,7 @@
   font-size: 2rem; font-weight: 800; line-height: 1.1;
   letter-spacing: -.04em;
 }
+.device { margin: -.5rem 0 1rem; color: var(--muted); font-size: .8125rem; }
 .tools, .entry, .identity, .row, .clear {
   display: flex;
   align-items: center;
