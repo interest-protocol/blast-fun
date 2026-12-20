@@ -90,7 +90,7 @@ test("a live mark without the exact cost proves neither a percent nor a flat res
 test("the profile reads a small position's percent as the coin page does, before and after a live price", () => {
   // JOEY: $0.17357 paid, worth $0.17517. The cents' $0.17 would read +3%.
   const joey = { ...COIN, balance: "1000000", basis_usd: "0.17", basis_usd_exact: "0.17357", value_usd: "0.18", value_usd_exact: "0.17517", pnl_usd: "0.01", pnl_multiple: "1.0092" };
-  const read = { amount: "$0.01", dir: "up", pct: "+0.9%" };
+  const read = { amount: "<$0.01", dir: "up", pct: "+0.9%" };
   assert.deepEqual(coinGain(joey), read);
   assert.deepEqual(coinGain(liveCoin(joey, 0.17518)), read);
   const page = holderLine({ basis_usd: "0.17", basis_usd_exact: "0.17357", tracked_balance: "1" }, "1", "0.17518");
@@ -279,4 +279,13 @@ test("a missing mark clears a holding, gain and total but preserves native walle
     assert.equal(live.summary.today, null);
     assert.deepEqual(live.summary.wallet?.sui, { units: 10, usd: type === STONE ? 30 : null });
   }
+});
+
+test("portfolio and coin gains use the same basis on a snapshot and a live mark", () => {
+  const small = { ...COIN, balance: "1000000", basis_usd: "0.02", basis_usd_exact: "0.016",
+    value_usd: "0.03", value_usd_exact: "0.034", pnl_usd: "0.01", pnl_multiple: "2.125" };
+  assert.deepEqual(coinGain(small), { amount: "$0.018", dir: "up", pct: "+112.5%" });
+  assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
+  assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
+  assert.equal(coinGain({ ...small, basis_complete: false }), null);
 });
