@@ -4,7 +4,6 @@ import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
 import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
-import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -170,9 +169,11 @@ export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<S
 
 /** A positive holding below one basis point floors to zero in the snapshot. */
 export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_bps">): string | null {
-  if (bps === null) return null;
+  if (bps === null || !Number.isFinite(bps) || bps < 0) return null;
   if (bps === 0) return "≈0%";
-  return bps > 0 && bps < 10 ? (bps / 100).toFixed(2) + "%" : shareText(bps);
+  if (bps < 10) return (bps / 100).toFixed(2) + "%";
+  // Keep the same floored tenth as Largest holder, even above 10%.
+  return (Math.floor(bps / 10) / 10) + "%";
 }
 
 /** Only a signed return belongs beside the position. Supply stays in the balance inspector. */
