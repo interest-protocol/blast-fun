@@ -1,4 +1,4 @@
-import { readMarketList } from "./market-batch.ts";
+import { marketStaleTime, readMarketList } from "./market-batch.ts";
 import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep, type InfiniteData } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
@@ -144,9 +144,7 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
     queryFn: ({ client, signal, queryKey }) => list
       ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
       : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
-    // A composed list cannot grant an almost-expired row another ten seconds.
-    // Recheck local timestamps on mount. Only expired or missing rows use HTTP.
-    staleTime: list ? 0 : PUBLIC_STALE_MS,
+    staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,
     ...marketReadPolicy,
     // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
     // holder-health budget, as Trending's rows do, instead of blanking to "—".
@@ -165,7 +163,7 @@ export function followedFiguresQuery(presaleIds: readonly string[], window: Home
     queryFn: ({ client, signal, queryKey }) => readMarketList(client, queryKey, presaleIds, window, "row", signal),
     // A followed trader's new coin changes the ids: the coins that stayed keep their figures meanwhile.
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: marketStaleTime,
     ...marketReadPolicy,
     // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
     // graduated meanwhile) never replaces its fresh one.

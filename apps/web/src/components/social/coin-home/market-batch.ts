@@ -127,14 +127,23 @@ export function cachedMarkets(client: QueryClient, ids: readonly string[], windo
   return rows;
 }
 
-function fresh({ coin, as_of }: MarketSnapshot, now: number) {
-  const age = now - as_of.timestamp_ms;
-  if (age < 0 || age >= MINUTE) return false;
-  if (!coin) return age < PUBLIC_STALE_MS;
-  if ("retainedMarketAsOf" in coin || "traderStatsAsOfMs" in coin) return false;
-  if (coin.change_24h_from_ms != null && now - coin.change_24h_from_ms >= HOME_WINDOW_MS["24h"]) return false;
+function expiresAt({ coin, as_of }: MarketSnapshot) {
+  if (!coin) return as_of.timestamp_ms + PUBLIC_STALE_MS;
+  if ("retainedMarketAsOf" in coin || "traderStatsAsOfMs" in coin) return 0;
   const until = coin.live_inputs?.open_24h_until_ms ?? coin.live_inputs?.baselines_until_ms;
-  return until == null || now < until;
+  return Math.min(as_of.timestamp_ms + MINUTE, until ?? Infinity,
+    coin.change_24h_from_ms == null ? Infinity : coin.change_24h_from_ms + HOME_WINDOW_MS["24h"]);
+}
+
+// Keep the usual same-key deduplication for seeds and fresh answers. A composed
+// list must become stale as soon as its first source expires.
+export function marketStaleTime({ state }: { state: { data?: MarketPage; dataUpdatedAt: number } }) {
+  if (!state.data?.as_of) return PUBLIC_STALE_MS;
+  let remaining = PUBLIC_STALE_MS;
+  for (const row of marketSnapshots(state.data).values()) {
+    remaining = Math.min(remaining, expiresAt(row) - state.dataUpdatedAt);
+  }
+  return Math.max(0, remaining);
 }
 
 // Reusing a 55s-old answer must not start another full minute on the clock.
@@ -142,7 +151,7 @@ function fresh({ coin, as_of }: MarketSnapshot, now: number) {
 export function marketPoll(query: Parameters<typeof pollInterval>[1] & { state: { data?: Pick<MarketPage, "as_of"> } }) {
   const interval = pollInterval(MINUTE, query);
   const { data, dataUpdatedAt, errorUpdatedAt } = query.state;
-  if (!data || errorUpdatedAt > dataUpdatedAt) return interval;
+  if (!data?.as_of || errorUpdatedAt > dataUpdatedAt) return interval;
   const age = dataUpdatedAt - data.as_of.timestamp_ms;
   return age > 0 && age < MINUTE ? Math.min(interval, Math.max(5_000, spreadMs(MINUTE, dataUpdatedAt) - age)) : interval;
 }
@@ -156,7 +165,7 @@ export async function readMarketList(
   const rows = client.getQueryState(key)?.isInvalidated ? new Map<string, MarketSnapshot>() : cachedMarkets(client, ids, window, detail, now);
   const misses = ids.filter(id => {
     const row = rows.get(id);
-    return !row || !fresh(row, now);
+    return !row || row.as_of.timestamp_ms > now || expiresAt(row) <= now;
   });
   if (misses.length) {
     const page = await publicJson<MarketPage>(marketBatchPath(misses, window, detail) + "&by_coin=1",
