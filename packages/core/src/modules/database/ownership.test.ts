@@ -38,6 +38,8 @@ test("chain reads name only blast-infra's versioned views, never its tables or a
     "SELECT symbol FROM chain_read_v1.coins",
     "SELECT checkpoint, tx_slot, event_slot FROM chain_read_v1.defillama_events",
     "SELECT * FROM chain_read_v1.blast_pnl_activity",
+    "SELECT * FROM chain_read_v1.blast_pnl_buy_evidence",
+    "SELECT * FROM chain_read_v1.blast_pnl_trade_evidence",
     "SELECT * FROM chain_read_v1.blast_pnl_inventory",
     "SELECT * FROM chain_read_v1.blast_pnl_period",
     "SELECT * FROM chain_read_v1.blast_pnl_receipt_coverage",

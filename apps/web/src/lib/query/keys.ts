@@ -76,7 +76,7 @@ export const queryKeys = {
 
   /** Wallet pages (`/wallet/{address}`): the page's read and its sales, by address. */
   wallets: {
-    read: (address: string, path: "page" | "sales") => [ROOT, "public", "wallets", address, path] as const,
+    read: (address: string, path: "page" | "sales" | "trades") => [ROOT, "public", "wallets", address, path] as const,
   },
 
   /** `GET /api/social/search?q=`: by the normalised term. */
