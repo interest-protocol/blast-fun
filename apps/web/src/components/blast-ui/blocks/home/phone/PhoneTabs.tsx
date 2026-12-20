@@ -61,7 +61,7 @@ export type PhoneTabsProps = Readonly<{
  */
 export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
   return (
-    <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-has-view={Boolean(view)} data-stuck={stuck ? "true" : "false"}>
+    <div className={clsx("mn-st", styles.tabs, view === "list" && styles.heading)} data-has-view={Boolean(view)} data-stuck={stuck ? "true" : "false"}>
       <div className={clsx("mn-row", styles.bar)}>
         <UnderlineTabs label="Home lists" motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
         {view ? (

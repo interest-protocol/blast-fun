@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeDisplay, HomeDockTools } from "#web/components/blast-ui/controls.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import dockStyles from "#web/components/blast-ui/HomeDock.module.css";
@@ -9,7 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 
-import { HomeDisplay, TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
+import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 /*
  * Home on a desktop (761 px and wider): the board below the shared header, including
@@ -29,7 +30,7 @@ import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { GuestSettings } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import { HomeDockTools, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
@@ -112,12 +113,12 @@ function useWalletSheet() {
     if (walletReady) return () => closeWallet("drawer");
   }, [walletReady]);
 
-  return { accountState, walletReady, sheetOpen, setSheetOpen };
+  return { guest: accountState === "guest" || accountState === "guest-pending", walletReady, sheetOpen, setSheetOpen };
 }
 
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const { accountState, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
+  const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -247,7 +248,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
+      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
     </div>
     <div className={styles.column}>
       <div className={clsx("gut", styles.gut)}>

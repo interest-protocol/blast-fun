@@ -181,14 +181,20 @@ function useBefore(coin: DesktopCoin, tick: number): Before {
 
 function CoinDetails({ coin }: { coin: DesktopCoin }) {
   const { activity, stats, priceUsd } = coin;
-  const share = stats?.top10?.none ? undefined : stats?.top10;
-  const concentration = !share || share.old ? null : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
     {hasSpark(coin.spark) && <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />}
     {activity?.volume.text && <div>Volume · {activity.volume.window}<b>{activity.volume.text}</b></div>}
     {activity?.tradeSides && <div>Buys / sells<b>{activity.tradeSides.buys} / {activity.tradeSides.sells}</b></div>}
     {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
+    <HolderDetails stats={stats} />
+  </>;
+}
+
+function HolderDetails({ stats }: Pick<DesktopCoin, "stats">) {
+  const share = stats?.top10?.none ? undefined : stats?.top10;
+  const concentration = !share || share.old ? null : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
+  return <>
     {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
     {share && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}
     {concentration && <div>Holder concentration<b>{concentration}</b></div>}

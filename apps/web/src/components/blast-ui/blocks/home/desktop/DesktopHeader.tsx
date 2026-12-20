@@ -1,6 +1,6 @@
 "use client";
 
-import { HomeAppearanceMenu } from "../../../Appearance.tsx";
+import { HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
 import { KeyboardIcon } from "./desktop-icons.tsx";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";

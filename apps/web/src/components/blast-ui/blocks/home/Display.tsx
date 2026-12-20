@@ -3,22 +3,12 @@
 import { ChevronDownIcon } from "../../kit/icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 
-import { createContext, use, type ReactNode } from "react";
+import { HomeDisplay } from "../../controls.ts";
+import { use, type ReactNode } from "react";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import styles from "./Display.module.css";
-
-type Display = {
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  focus: boolean;
-  top: boolean;
-  setFocus: (focus: boolean) => void;
-  setTop: (open: boolean) => void;
-  rankings: ReactNode;
-};
-export const HomeDisplay = createContext<Display | null>(null);
 
 export function TopToggle() {
   const display = use(HomeDisplay);
@@ -35,7 +25,7 @@ export function TopToggle() {
 
 export function TopCoins() {
   const display = use(HomeDisplay);
-  return display?.top ? display.rankings : null;
+  return display?.top ? <>{display.rankings}</> : null;
 }
 
 export function DisplayMenu({ children, phone = false }: { children?: ReactNode; phone?: boolean }) {

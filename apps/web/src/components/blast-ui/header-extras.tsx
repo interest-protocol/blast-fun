@@ -36,9 +36,6 @@ export type HeaderExtras = Readonly<{
   soundKey?: string;
 }>;
 
-/** Shell controls displayed alongside Home’s trading controls on desktop. */
-export const HomeDockTools = createContext<ReactNode>(null);
-
 const NONE: HeaderExtras = Object.freeze({ buy: null });
 
 const ExtrasContext = createContext<HeaderExtras>(NONE);

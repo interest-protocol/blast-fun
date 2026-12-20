@@ -1,7 +1,8 @@
 "use client";
 
+import { HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
 import { useContext } from "react";
-import { HomeAppearance, HomeAppearanceMenu } from "./Appearance.tsx";
+import { HomeAppearance } from "./Appearance.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
 
 function Controls() {

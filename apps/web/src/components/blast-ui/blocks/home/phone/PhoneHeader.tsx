@@ -8,7 +8,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useRef, type ReactNode } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
-import { UNAVAILABLE_NOTE, UNPRICED_NOTE } from "../../../portfolio.ts";
+import { walletLabel } from "./wallet-label.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -41,18 +41,6 @@ export type PhoneHeaderProps = Readonly<{
   onRetryAccount?: () => void;
   onSignIn?: () => void;
 }>;
-
-/** "Portfolio $14,251, up 1% over 24 hours": the pill's spoken name. */
-export function walletLabel(wallet: PhoneWallet): string {
-  if (wallet.value === null) return `${UNAVAILABLE_NOTE} Open wallet.`;
-  const note = wallet.hasUnpricedAssets ? ` ${UNPRICED_NOTE}` : "";
-  if (!wallet.today) return `Portfolio ${wallet.value}.${note}`;
-  const move = wallet.today.text.replace(/^[+−-]/, "");
-  const said = wallet.today.dir === "flat"
-    ? `Portfolio ${wallet.value}, flat over 24 hours`
-    : `Portfolio ${wallet.value}, ${wallet.today.dir} ${move} over 24 hours`;
-  return `${said}.${note}`;
-}
 
 /**
  * The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill

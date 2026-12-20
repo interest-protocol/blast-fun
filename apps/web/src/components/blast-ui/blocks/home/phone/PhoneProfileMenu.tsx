@@ -1,10 +1,10 @@
 "use client";
 
+import { HomeAppearanceMenu, HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { KitMenuItem } from "../../../kit/KitPopover.tsx";
-import { HomeAppearanceMenu } from "../../../Appearance.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { walletLabel, type PhoneWallet } from "./PhoneHeader.tsx";
-import { HomeDisplay } from "../Display.tsx";
+import { walletLabel } from "./wallet-label.ts";
+import type { PhoneWallet } from "./PhoneHeader.tsx";
 import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
@@ -55,8 +55,6 @@ export type PhoneProfileMenuProps = Readonly<{
 
 /** Keep sound available to guests without exposing private profile links. */
 export function PhoneProfileMenu({ portfolio, viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
-  const display = useContext(HomeDisplay);
-  const appearance = useContext(HomeAppearanceMenu);
   const root = usePortalContainer();
   const identityId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -77,12 +75,7 @@ export function PhoneProfileMenu({ portfolio, viewer, profileHref, notifications
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
             {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
-            {portfolio && <KitMenuItem aria-haspopup="dialog" aria-label={walletLabel(portfolio.wallet)}
-              className="m-pm-i" onClick={portfolio.onWallet}>
-              <span className="t">Portfolio</span>
-              <strong className="num">{portfolio.wallet.value ?? "—"}{portfolio.wallet.hasUnpricedAssets ? "*" : null}</strong>
-              {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
-            </KitMenuItem>}
+            {portfolio && <PortfolioItem {...portfolio} />}
             {onSignIn ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
                 <PersonGlyph size={20} />
@@ -92,17 +85,7 @@ export function PhoneProfileMenu({ portfolio, viewer, profileHref, notifications
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
-            {display && <KitMenuItem className="m-pm-i" onClick={() => display.setOpen(true)}>
-              <EyeIcon /><span className="t">Display</span>
-            </KitMenuItem>}
-            {appearance && <>
-              <KitMenuItem className="m-pm-i" onClick={() => appearance("theme")}>
-                <SunIcon /><span className="t">Theme</span>
-              </KitMenuItem>
-              <KitMenuItem className="m-pm-i" onClick={() => appearance("guide")}>
-                <BookIcon /><span className="t">Home guide</span>
-              </KitMenuItem>
-            </>}
+            <AppearanceItems />
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
               <span className="t">Sound</span>
@@ -159,4 +142,31 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
       {unread ? <span aria-hidden="true" className="tdot" /> : null}
     </Menu.LinkItem>
   );
+}
+
+function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]>) {
+  return <KitMenuItem aria-haspopup="dialog" aria-label={walletLabel(portfolio.wallet)}
+    className="m-pm-i" onClick={portfolio.onWallet}>
+    <span className="t">Portfolio</span>
+    <strong className="num">{portfolio.wallet.value ?? "—"}{portfolio.wallet.hasUnpricedAssets ? "*" : null}</strong>
+    {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
+  </KitMenuItem>;
+}
+
+function AppearanceItems() {
+  const display = useContext(HomeDisplay);
+  const appearance = useContext(HomeAppearanceMenu);
+  return <>
+    {display && <KitMenuItem className="m-pm-i" onClick={() => display.setOpen(true)}>
+      <EyeIcon /><span className="t">Display</span>
+    </KitMenuItem>}
+    {appearance && <>
+      <KitMenuItem className="m-pm-i" onClick={() => appearance("theme")}>
+        <SunIcon /><span className="t">Theme</span>
+      </KitMenuItem>
+      <KitMenuItem className="m-pm-i" onClick={() => appearance("guide")}>
+        <BookIcon /><span className="t">Home guide</span>
+      </KitMenuItem>
+    </>}
+  </>;
 }

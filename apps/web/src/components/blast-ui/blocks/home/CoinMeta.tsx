@@ -288,7 +288,7 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, holderChange, 
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
-  const agePart = age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
+  const agePart = coinAge(age, compact);
   const traded = activityParts(activity, standout, onFirstBuy);
   // The press never gives way, and on a narrow line anything after it is squeezed to nothing or pushed
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
@@ -311,4 +311,8 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, holderChange, 
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>
   );
+}
+
+function coinAge(age: CoinMetaProps["age"], compact: boolean) {
+  return age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
 }

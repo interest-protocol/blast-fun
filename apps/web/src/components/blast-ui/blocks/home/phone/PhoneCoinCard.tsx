@@ -80,12 +80,9 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
-      {explained ? <div className={clsx(styles.explained, enter === undefined || !explainedAtEntry ? "" : clsx("k-new", styles.enter))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
+      {explained ? <div className={clsx(styles.explained, entryAnimation(enter, explainedAtEntry))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
-      {expanded && <>
-        {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
-        <CardActivity coin={coin} />
-      </>}
+      {expanded && <CardActivity coin={coin} />}
       <CardActions expanded={expanded} busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
     </div>
   );
@@ -93,13 +90,16 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {
   const { tradeSides, volume } = coin.activity ?? {};
-  return <div className={styles.activity}>
-    <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
-    <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
-    <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
-      <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
-    </strong></>}</span>
-  </div>;
+  return <>
+    {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
+    <div className={styles.activity}>
+      <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
+      <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+      <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
+        <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
+      </strong></>}</span>
+    </div>
+  </>;
 }
 
 /** Quick buy and (for a holder) Sell over the picture's corner, outside the link. */
@@ -151,4 +151,8 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   return `, ${parts.join(", ")}`;
+}
+
+function entryAnimation(enter: number | undefined, atEntry: boolean) {
+  return enter === undefined || !atEntry ? "" : clsx("k-new", styles.enter);
 }

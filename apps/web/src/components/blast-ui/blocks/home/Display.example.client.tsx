@@ -1,8 +1,9 @@
 "use client";
 
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { useState } from "react";
-import { HomeDisplay, TopCoins, TopToggle, DisplayMenu } from "./Display.tsx";
+import { TopCoins, TopToggle, DisplayMenu } from "./Display.tsx";
 
 export function Example() {
   const [open, setOpen] = useState(false);

@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useLayoutEffect, useSyncExternalStore, useState, type ReactNode } from "react";
+import { useLayoutEffect, useSyncExternalStore, useState, type ReactNode } from "react";
+import { HomeAppearanceMenu, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
@@ -20,8 +21,6 @@ const steps = [
   ["Check your portfolio", "Once signed in, select your balance on desktop or open Portfolio in your profile on mobile."],
 ] as const;
 const key = "blast.home.palette";
-type Panel = "theme" | "guide";
-export const HomeAppearanceMenu = createContext<((panel: Panel) => void) | null>(null);
 
 function watchPalette(update: () => void) {
   window.addEventListener("storage", update);

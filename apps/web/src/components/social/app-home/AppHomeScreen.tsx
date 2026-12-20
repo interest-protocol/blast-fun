@@ -1,6 +1,6 @@
 "use client";
 
-import { HomeDisplay } from "#web/components/blast-ui/blocks/home/Display.tsx";
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { HomeRankings } from "./HomeRankings.tsx";
 
 import { initialNavigation } from "#web/lib/first-tap.ts";

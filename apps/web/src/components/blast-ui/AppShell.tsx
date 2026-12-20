@@ -1,7 +1,8 @@
 "use client";
 
+import { HomeAppearanceMenu, HomeDockTools } from "#web/components/blast-ui/controls.ts";
 import dockStyles from "./HomeDock.module.css";
-import { HomeAppearance, HomeAppearanceMenu } from "./Appearance.tsx";
+import { HomeAppearance } from "./Appearance.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
@@ -60,7 +61,7 @@ import { ToastProvider, useToast } from "./Toasts";
 import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
-import { HomeDockTools, useHeaderExtras } from "./header-extras.tsx";
+import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
 import { IconButton as DockButton } from "./kit/IconButton.tsx";
@@ -556,7 +557,7 @@ function shellHeaderViewer({
   };
 }
 
-function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
+function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean, bridge: boolean) {
   const runOr = (name: ShellActionName) => () => {
     if (home && name === "openTrade" && run("openHomeSwap")) return;
     if (home && name === "openSearch" && run("openHomeSearch")) return;
@@ -567,7 +568,8 @@ function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: bool
     if (run("openSignIn")) event.preventDefault();
   };
 
-  return { runOr, signIn };
+  const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
+  return { runOr, signIn, actions };
 }
 
 function activeNavItem(missing: boolean, override: AppShellProps["currentItem"], pathname: string | null, viewer: AppShellProps["viewer"]) {
@@ -615,10 +617,7 @@ function ShellFrame({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  // Home and the presale catalog already own richer snapshots, including filters.
-  const pageRef = useListRestoration("page:" + pathname, null, () => undefined, {
-    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
-  });
+  const pageRef = useShellPageRestoration(pathname);
   const railOpen = useRailOpen();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -667,13 +666,12 @@ function ShellFrame({
     });
   };
 
-  const { runOr, signIn } = shellActionHandlers(run, home);
-  const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
+  const { runOr, signIn, actions } = shellActionHandlers(run, home, bridge);
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
     <HomeAppearance active={home}>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
+      <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...(homeHeader ? {} : railOpen)}>
           {!homeHeader && <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
@@ -1052,4 +1050,15 @@ function ShellAside({
       ) : null}
     </aside>
   );
+}
+
+function useShellPageRestoration(pathname: ReturnType<typeof usePathname>) {
+  // Home and the presale catalog already own richer snapshots, including filters.
+  return useListRestoration("page:" + pathname, null, () => undefined, {
+    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
+  });
+}
+
+function shellStateAttributes(account: boolean, navigated: boolean) {
+  return { "data-account": account || undefined, "data-navigated": navigated || undefined };
 }
