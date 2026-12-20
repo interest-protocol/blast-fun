@@ -66,6 +66,17 @@ test("Home has the saved palette before hydration and chooses dark on a fresh vi
   assert.equal(boot(memory({ "blast.home.palette": "night-owl" }), 1280, "/").get("data-initial-palette"), "night-owl");
 });
 
+test("Home restores chain palettes only in the matching color scheme", () => {
+  for (const id of ["bitcoin", "ethereum", "sui", "solana"]) {
+    const light = id === "bitcoin" || id === "ethereum";
+    const saved = (scheme: string) => boot(memory({
+      "blast.theme": JSON.stringify(scheme), "blast.home.palette": id,
+    }), 390, "/").get("data-initial-palette");
+    assert.equal(saved("light"), light ? id : "daylight");
+    assert.equal(saved("dark"), light ? undefined : id);
+  }
+});
+
 test("UI-01: the theme persists per device as the prototype stores it (blast.theme, JSON), and junk uses system", () => {
   const storage = memory();
   for (const theme of ["light", "dark", "system"] as const) {

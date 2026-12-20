@@ -33,26 +33,15 @@ async function glassOf(dialog: Locator) {
   });
 }
 
-/** Search and Swap from the Main navigation: desktop Search and Swap share the glass; the phone's Search is the opaque legacy Sheet. */
+/** Main navigation opens Search and Swap on the same kit surface at both breakpoints. */
 async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: string) => Promise<void>) {
   const nav = page.getByRole("navigation", { name: mobile ? "Main" : "Primary" });
   await nav.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
-  let searchGlass: Awaited<ReturnType<typeof glassOf>> = null;
   await search.waitFor();
   await search.getByRole("option").first().waitFor();
-  if (mobile) {
-    // The phone opens Search in the legacy Sheet: an opaque card over the blurred scrim.
-    const card = await search.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
-    });
-    assert.equal(card.backdrop, "none", "the search sheet adds no blur over the blurred scrim");
-    assert.match(card.fill, /^rgb\(/, "the search sheet is an opaque card");
-  } else {
-    searchGlass = await glassOf(search);
-    assert.ok(searchGlass, "search uses the shared glass layer");
-  }
+  const searchGlass = await glassOf(search);
+  assert.ok(searchGlass, "search uses the shared glass layer");
   await shot("search");
 
   await page.keyboard.press("Escape");
@@ -67,7 +56,7 @@ async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: stri
   assert.equal(surface.ink, surface.sharedInk);
   assert.notEqual(surface.background, "rgba(0, 0, 0, 0)");
   assert.match(surface.backdrop, /blur/);
-  if (!mobile) assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
+  assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
   await shot("swap");
   await page.emulateMedia({ contrast: "more" });
   try {
@@ -93,23 +82,23 @@ for (const theme of ["light", "dark"] as const) {
       const home = page.locator(mobile ? "[data-phone-home]" : "[data-desktop-home]");
       await home.waitFor();
       await row("MOON").waitFor();
-      await page.getByRole("button", { name: mobile ? /^Your profile$/ : /^Account, active wallet:/ }).waitFor();
+      await page.getByRole("button", { name: mobile ? /^Your profile(, unread notifications)?$/ : /^Account, active wallet:/ }).waitFor();
       const resolved = await home.evaluate((element) => {
-        // Paint the shared ink and compare it with the kit text the layout actually renders.
+        // Paint the shared ink and compare it with the ticker text the list actually renders.
         const probe = document.createElement("span");
         probe.style.color = "var(--ink)";
         element.append(probe);
         const sharedInk = getComputedStyle(probe).color;
         probe.remove();
-        const kitText = element.querySelector("[data-kit]") ?? element;
+        const ticker = element.querySelector("[data-list-row] .ticker");
         return {
-          inkPainted: getComputedStyle(kitText).color === sharedInk,
+          inkPainted: ticker && getComputedStyle(ticker).color === sharedInk,
           scheme: getComputedStyle(element).colorScheme,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
       assert.equal(resolved.scheme, theme);
-      assert.ok(resolved.inkPainted, "kit text paints the shared ink");
+      assert.ok(resolved.inkPainted, "ticker text paints the shared ink");
       assert.ok(resolved.overflow <= 1, "the page stays inside the viewport");
 
       if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + ".png") });
@@ -233,7 +222,7 @@ for (const theme of ["dark", "light"] as const) {
     const menu = page.getByRole("menu", { name: "Account" });
     await menu.waitFor();
     await page.keyboard.press("Home");
-    const item = menu.getByRole("menuitemradio").first().and(page.locator(":focus"));
+    const item = menu.getByRole("menuitem").first().and(page.locator(":focus"));
     const focused = await rowOnSurface(item);
     assert.ok(focused, "a row inside the glass menu has focus");
     assert.match(focused.backdrop, /blur/);
@@ -287,5 +276,43 @@ for (const theme of ["dark", "light"] as const) {
     const solid = await glassOf(feedback);
     assert.equal(solid?.backdrop, "none");
     assert.match(solid?.background ?? "", /^rgb\(/);
+  });
+}
+
+const themes = [
+  "blast", "daylight",
+  "sui", "solana", "ethereum", "bitcoin",
+  "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember",
+];
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`Home themes keep every target still and persist a light chain on ${frame}`, async (t) => {
+    const { page } = await openHome(t, { frame, reducedMotion: true });
+    await page.locator("[data-applied-palette]").waitFor();
+    if (frame === "phone") {
+      await page.locator("[data-header-profile]:visible").click();
+      await page.getByText("Theme", { exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Theme", exact: true }).click();
+    }
+    const options = page.locator("[data-swatch]");
+    await options.first().waitFor();
+    assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute("data-swatch"))), themes);
+    const layout = () => options.evaluateAll(items => items.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+    const initial = await layout();
+    for (const id of [...themes, "bitcoin"]) {
+      await page.locator(`[data-swatch="${id}"]`).click();
+      const scheme = ["daylight", "bitcoin", "ethereum"].includes(id) ? "light" : "dark";
+      await page.locator(`[data-applied-palette="${id}"][data-theme="${scheme}"]`).waitFor();
+      assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), id);
+      assert.deepEqual(await layout(), initial, id);
+    }
+    await page.keyboard.press("Escape");
+    await options.first().waitFor({ state: "hidden" });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator('[data-initial-palette="bitcoin"][data-applied-palette="bitcoin"]').waitFor();
   });
 }

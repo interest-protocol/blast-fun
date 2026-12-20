@@ -10,6 +10,8 @@ import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colo
  * collapsed rail never flashes the default first.
  */
 
+export const LIGHT_HOME_PALETTES: readonly string[] = ["daylight", "ethereum", "bitcoin"];
+
 export type ThemeSetting = "system" | "light" | "dark";
 
 export const THEME_SETTINGS: readonly ThemeSetting[] = ["system", "light", "dark"];
@@ -177,6 +179,7 @@ function bootShellPrefs(
   root: HTMLElement,
   storage: PrefStorage | null,
   width: number,
+  lightPalettes: readonly string[],
   statusColors: Readonly<Record<"light" | "dark", string>>,
 ): void {
   const read = (key: string): unknown => {
@@ -201,8 +204,8 @@ function bootShellPrefs(
     // Home renders its saved palette before hydration. The CSS only matches known IDs.
     if (home) try {
       const palette = storage?.getItem("blast.home.palette");
-      if (!dark) root.setAttribute("data-initial-palette", "daylight");
-      else if (palette && palette !== "daylight") root.setAttribute("data-initial-palette", palette);
+      if (palette && lightPalettes.includes(palette) !== dark) root.setAttribute("data-initial-palette", palette);
+      else if (!dark) root.setAttribute("data-initial-palette", "daylight");
     } catch { /* Optional storage. */ }
     const metas = root.ownerDocument?.querySelectorAll?.('meta[name="theme-color"]') ?? [];
     for (const meta of Array.from(metas) as HTMLMetaElement[]) {
@@ -219,4 +222,4 @@ function bootShellPrefs(
 }
 
 /** The inline boot script (needs the request's CSP nonce). */
-export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(THEME_COLOR)});`;
+export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(LIGHT_HOME_PALETTES)},${JSON.stringify(THEME_COLOR)});`;
