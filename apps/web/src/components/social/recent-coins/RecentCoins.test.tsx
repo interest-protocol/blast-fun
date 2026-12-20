@@ -151,7 +151,7 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   assert.match(links[0]!.textContent ?? "", /0%/);
   assert.match(links[1]!.getAttribute("title") ?? "", /Since first price \+425\.1%/);
   assert.equal(links[1]!.querySelector("[data-short]"), null);
-  assert.match(links[2]!.getAttribute("title") ?? "", /loading/);
+  assert.match(links[2]!.getAttribute("title") ?? "", /Loading change/);
   await act(async () => { answer.resolve(market([other])); await read; });
   await waitFor(() => links[2]!.getAttribute("title")?.includes("−3.2%"), "fresh batch takes over");
   assert.match(links[1]!.getAttribute("title") ?? "", /unavailable/);

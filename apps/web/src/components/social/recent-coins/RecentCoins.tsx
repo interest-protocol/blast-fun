@@ -26,8 +26,7 @@ function Pin({ filled }: Readonly<{ filled: boolean }>) {
 
 const compactMove = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });
 
-function changeText(bps: number | null) {
-  if (bps === null) return NO_VALUE;
+function changeText(bps: number) {
   if (bps === 0) return "0%";
   if (Math.abs(bps) >= 10_000) return compactMove.format(bps / 100).replace("-", "−") + "%";
   return signPct(bps / 100);
@@ -37,21 +36,25 @@ type ChipProps = Readonly<{
   coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; hidden: boolean; remove: () => void;
 }>;
 
+function chipChange(move: RecentMove | undefined, hidden: boolean) {
+  if (hidden) return { text: HIDDEN_AMOUNT, label: "Change hidden" };
+  if (!move || move.change === null) return { text: NO_VALUE, label: "24h change unavailable" };
+  if (move.change === undefined) return { text: null, label: "Loading change" };
+  const text = changeText(move.change);
+  const period = move.since === undefined ? "24h change " : "Since first price ";
+  return { text, label: period + text, direction: priceDirection(move.change) };
+}
+
 function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
-  const { change, since } = move ?? { change: null };
   const { coinType, symbol } = coin;
-  const detail = change === undefined ? "loading" : change === null ? "unavailable" : changeText(change);
-  const short = since !== undefined && change != null && !hidden;
-  const period = short ? "Since first price " : "24h change ";
-  const title = [symbol, pinned && "Pinned first", period + (hidden ? "hidden" : detail)].filter(Boolean).join(" · ");
+  const { text, label, direction } = chipChange(move, hidden);
+  const title = [symbol, pinned && "Pinned first", label].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <Link href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>
-      <span data-direction={change == null ? undefined : priceDirection(change)}>
-        {hidden ? HIDDEN_AMOUNT : change === undefined ? <SkeletonBox className={styles.loading} /> : changeText(change)}
-      </span>
+      <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>
     </Link>
     <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
       <CloseIcon />

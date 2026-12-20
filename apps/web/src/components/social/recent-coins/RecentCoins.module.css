@@ -56,14 +56,13 @@
   font-size: .8125rem;
 }
 .pending b { max-inline-size: 8ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tabs .row { gap: .5rem; }
-.tabs .coins { gap: .75rem; }
 .tabs .chip { background: var(--board-tint-4); }
 .tabs .chip[data-current] { background: var(--toolbar-selected); }
-.tabs .chip a { padding-inline: .625rem .25rem; }
 @media (min-width: 761px) and (pointer: fine) {
   .pending { min-block-size: 2.25rem; }
-  .tabs .chip a { min-block-size: 2rem; }
+  .tabs .row { gap: .5rem; }
+  .tabs .coins { gap: .75rem; }
+  .tabs .chip a { min-block-size: 2rem; padding-inline: .625rem .25rem; }
 }
 .tabs .remove { color: var(--muted); }
 .chip a {
