@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -14,7 +15,7 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
-import { ProfileBoard, ProfileIdentity, ProfileListNote, ProfileSections, ProfileSectionTitle } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -25,6 +26,8 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
 
+import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { WalletHistory } from "./WalletHistory.tsx";
 import { WalletTrades } from "./ProfileTrades.tsx";
 
 /**
@@ -56,28 +59,31 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
   return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
 }
 
-/** The record, holdings and sales. Sales wait for the record so a failed page makes one read, not two. */
+const sections = [
+  { value: "trades", label: "Trades", id: "wallet-trades", "aria-controls": "wallet-section" },
+  { value: "holdings", label: "Holdings", id: "wallet-holdings", "aria-controls": "wallet-section" },
+  { value: "sales", label: "Sale PnL", id: "wallet-sales", "aria-controls": "wallet-section" },
+] as const;
+
 function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>) {
   const hidden = useAmountsHidden();
+  const [section, setSection] = useState<(typeof sections)[number]["value"]>("trades");
   const pnl: Loadable<SocialPnl> = page.status === "ready" ? { status: "ready", value: page.value.pnl } : page;
-  const sales = hidden ? <ProfileListNote>Amounts hidden</ProfileListNote>
-    : pnl.status === "ready" ? <WalletTrades address={address} nowMs={nowMs} /> : <ProfileListNote>Reading sales…</ProfileListNote>;
   return <div className={styles.overview}>
     <ProfileRecordCard claimable={null} hidden={hidden} own={false} ownerCallsign={address} pnl={pnl} retry={retry} wallet />
-    {page.status === "error" ? null : <>
-      <ProfileSections tabs={<ProfileSectionTitle id="wallet-holdings">Holdings</ProfileSectionTitle>} />
-      <section aria-labelledby="wallet-holdings">
-        <WalletHoldings coins={page.status === "ready" ? page.value.coins : undefined} hidden={hidden} retry={retry} />
-      </section>
-      <ProfileSections tabs={<ProfileSectionTitle id="wallet-sales">Sales</ProfileSectionTitle>} />
-      <section aria-labelledby="wallet-sales">{sales}</section>
-    </>}
+    <SegTabs items={sections} size="lg" aria-label="Wallet activity" value={section} onValueChange={setSection} />
+    <section id="wallet-section" role="tabpanel" aria-labelledby={`wallet-${section}`}>
+      {section === "holdings" && <WalletHoldings coins={page.status === "ready" ? page.value.coins : page.status === "error" ? null : undefined} hidden={hidden} retry={retry} />}
+      {section !== "holdings" && (hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : section === "trades"
+        ? <WalletHistory key={address} address={address} />
+        : <WalletTrades address={address} nowMs={nowMs} />)}
+    </section>
   </div>;
 }
 
 /**
  * `/wallet/<address>`: a wallet's profile, whoever holds it. What is on chain shows for every
- * address: its PnL in Blast coins, what it holds now, and its sales. Only a public, sharing account's
+ * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
 export function WalletView({ address, initial, nowMs }: Readonly<{ address: string; initial: WalletPageAnswer | null; nowMs: number }>) {

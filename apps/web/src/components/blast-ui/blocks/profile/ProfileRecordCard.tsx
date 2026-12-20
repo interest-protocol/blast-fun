@@ -260,7 +260,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       amount={headline(record, hidden)}
       change={returnText(record, hidden)}
       claim={claimRow}
-      label={recordLabel(own, period)}
+      label={wallet ? "Blast PnL · All time" : recordLabel(own, period)}
       second={breakdown(record, Boolean(selected), own ? worth : undefined)}
       {...recordFacts(record, { hidden, note, selected, own, wallet, owner: own ? ownerCallsign : undefined })}
     />

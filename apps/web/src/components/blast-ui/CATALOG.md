@@ -2795,6 +2795,17 @@ Vesting History: every claim and every schedule created, canceled or closed, new
 | `profile-vesting-history` | Past schedules: paid out and cancelled | both |
 | `profile-vesting-loading` | Loading: schedule rows in the real row's shape | both |
 
+### WalletFills
+
+[blocks/profile/WalletFills.tsx](blocks/profile/WalletFills.tsx) · examples [blocks/profile/WalletFills.example.tsx](blocks/profile/WalletFills.example.tsx) · `/dev/ui#blocks/profile/WalletFills`
+
+Each row is an indexed fill.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-fills` | Buys and sells with receipts | both |
+| `wallet-fills-missing` | Missing quote units and dollar price | both |
+
 ### identity-actions
 
 [blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
