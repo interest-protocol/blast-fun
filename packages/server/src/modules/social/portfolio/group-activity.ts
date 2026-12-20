@@ -56,18 +56,40 @@ function decode(scope: string, raw: string): Page {
 
 function minimum(a: bigint, b: bigint) { return a < b ? a : b; }
 
-async function read(db: ReadableDatabase, coin: string, input: GroupActivityRequest, requestKey: string): Promise<GroupActivity> {
-  const { after_checkpoint, map_checkpoint, wallets, before } = input;
-  const base = { coin_type: coin, after_checkpoint, map_checkpoint };
-  const unavailable = (gap: Gaps[number]): GroupActivity => ({
-    ...base, first_checkpoint: null, through_checkpoint: null, status: "unavailable", gaps: [gap], events: [], next: null,
-  });
+async function readCoverage(db: ReadableDatabase, coin: string) {
   const { rows: coverage } = await db.read<High>(GROUP_COVERAGE, [coin]);
   const high = coverage[0];
   if (!high) throw new SocialRouteError("not_found");
   if (coverage.length !== 1 || !high.market || !high.chain_id || !high.deployment_fingerprint || (high.presale_id && !high.presale)) {
     throw new SocialRouteError("service_unavailable");
   }
+  return { ...high, market: high.market };
+}
+
+function activityPage(
+  rows: readonly Row[], base: Pick<GroupActivity, "coin_type" | "after_checkpoint" | "map_checkpoint">,
+  scope: string, first: bigint, through: bigint, reasons: Gaps,
+): GroupActivity {
+  const visible = rows.slice(0, GROUP_ACTIVITY_PAGE);
+  if (visible.some((row) => row.action === "unknown") && !reasons.includes("unclassified_movements")) reasons.push("unclassified_movements");
+  const last = visible.at(-1);
+  const next = last?.key && rows.length > GROUP_ACTIVITY_PAGE ? encode(scope, {
+    first: String(first), through: String(through), gaps: reasons, cp: last.checkpoint, slot: last.tx_slot, key: last.key,
+  }) : null;
+
+  return groupActivitySchema.parse({
+    ...base, first_checkpoint: String(first), through_checkpoint: String(through), status: "covered", gaps: reasons,
+    events: visible.flatMap((row) => row.event ? [row.event] : []), next,
+  });
+}
+
+async function read(db: ReadableDatabase, coin: string, input: GroupActivityRequest, requestKey: string): Promise<GroupActivity> {
+  const { after_checkpoint, map_checkpoint, wallets, before } = input;
+  const base = { coin_type: coin, after_checkpoint, map_checkpoint };
+  const unavailable = (gap: Gaps[number]): GroupActivity => ({
+    ...base, first_checkpoint: null, through_checkpoint: null, status: "unavailable", gaps: [gap], events: [], next: null,
+  });
+  const high = await readCoverage(db, coin);
   if (!high.first || !high.receipts) return unavailable("receipt_coverage_missing");
 
   const scope = JSON.stringify([requestKey, high.chain_id, high.deployment_fingerprint, high.presale_id]);
@@ -102,18 +124,7 @@ async function read(db: ReadableDatabase, coin: string, input: GroupActivityRequ
     GROUP_ACTIVITY_PAGE + 1, high.chain_id, high.deployment_fingerprint, high.presale_id,
   ]);
   if (!rows.length) return unavailable("checkpoint_history_missing");
-  const visible = rows.slice(0, GROUP_ACTIVITY_PAGE);
-  const reasons = page?.gaps ?? gaps;
-  if (visible.some((row) => row.action === "unknown") && !reasons.includes("unclassified_movements")) reasons.push("unclassified_movements");
-  const last = visible.at(-1);
-  const next = last?.key && rows.length > GROUP_ACTIVITY_PAGE ? encode(scope, {
-    first: String(first), through: String(through), gaps: reasons, cp: last.checkpoint, slot: last.tx_slot, key: last.key,
-  }) : null;
-
-  return groupActivitySchema.parse({
-    ...base, first_checkpoint: String(first), through_checkpoint: String(through), status: "covered", gaps: reasons,
-    events: visible.flatMap((row) => row.event ? [row.event] : []), next,
-  });
+  return activityPage(rows, base, scope, first, through, page?.gaps ?? gaps);
 }
 
 export function createGroupActivityRoute(kit: SocialRouteKit, chain: () => ReadableDatabase) {
