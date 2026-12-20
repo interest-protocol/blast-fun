@@ -1,3 +1,4 @@
+import { visibleMarketPage } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -149,6 +150,7 @@ export type MarketTextResponse = Readonly<{ status: number; text: string }>;
 export type MarketUpstream = Readonly<{
   origin: string;
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  visible?: (url: URL) => Promise<boolean>;
   /** Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must reach. */
   readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number) => Promise<MarketTextResponse>;
 }>;
@@ -509,20 +511,19 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
     const startedMs = performance.now();
     try {
       const input = new URL(path, upstream.origin);
+      if (upstream.visible && !(await upstream.visible(input))) return upstreamFailure(404);
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(timeoutMs),
       };
-      if (upstream.readText) {
-        ({ status, text } = await upstream.readText(input, init, at));
-      } else {
-        const response = await upstream.fetch(input, init);
-        status = response.status;
+      ({ status, text } = await visibleMarketPage(route, input, async (url) => {
+        if (upstream.readText) return upstream.readText(url, init, at);
+        const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
-        text = bounded;
-      }
+        return { status: response.status, text: bounded };
+      }));
     } catch {
       metric(route, "unreachable");
       return refusal(502, "unreachable", "Market data could not be read.");

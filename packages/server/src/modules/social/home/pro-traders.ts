@@ -58,7 +58,7 @@ function redisStore(): ProSetStore {
   const redis = configuredRedis("cache");
   const namespace = runtimeConfig().publicReadNamespaces?.social;
   if (!redis || !namespace) return null;
-  const key = `${namespace}:home:pro-traders:v1`;
+  const key = `${namespace}:home:pro-traders:v2`;
   return {
     async get() {
       const raw = await redis.execute(["GET", key]);

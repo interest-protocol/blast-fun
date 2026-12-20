@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -57,7 +58,7 @@ const tradingAccountsSql = `SELECT
       CROSS JOIN LATERAL (
         SELECT a.timestamp_ms / 86400000 AS day, max(a.timestamp_ms) AS latest
         FROM chain_read_v1.activity AS a
-        WHERE a.actor = owner.address
+        WHERE a.actor = owner.address AND ${liveCoinSql("a.coin_type")}
           AND a.timestamp_ms >= greatest($5::bigint,
             ceil(extract(epoch FROM greatest(owner.linked_at, account.created_at)) * 1000)::bigint)
           AND a.timestamp_ms < $2::bigint

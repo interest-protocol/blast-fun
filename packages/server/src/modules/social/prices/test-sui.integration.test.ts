@@ -9,7 +9,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
-test("wallets value test SUI at zero while the test-market price follows SUI", { skip: !databaseUrl }, async (t) => {
+test("wallets and prices hide both test currencies and launches without deleting balances", { skip: !databaseUrl }, async (t) => {
   const database = await freshTestDatabase();
   t.after(database.drop);
   const client = new pg.Client({ connectionString: database.url });
@@ -43,22 +43,20 @@ test("wallets value test SUI at zero while the test-market price follows SUI", {
     await client.query(`INSERT INTO blast_infra_fixture.presales
       (presale_id,sale_token,quote_type,sale_symbol,sale_name,sale_icon_url,sale_decimals,quote_symbol,quote_decimals,lifecycle,start_ms,end_ms,raise_target,min_commitment,total_commitments,participants,venue,pool_id,updated_checkpoint)
       VALUES ('sale','sale-coin',$1,'SALE','Sale','https://example.test/sale.png',9,'TSUI',9,'migrated',0,1,1,1,1,1,'bluefin','pool',1)`, [CREATE_TEST_SUI_QUOTE_TYPE]);
-    const balances = new Map([[CREATE_TEST_SUI_QUOTE_TYPE, 2_000_000_000n], [otherTestSui, 3_000_000_000n], [CREATE_SUI_QUOTE_TYPE, 1_000_000_000n]]);
+    const balances = new Map([["sale-coin", 2_000_000_000n], [CREATE_TEST_SUI_QUOTE_TYPE, 2_000_000_000n], [otherTestSui, 3_000_000_000n], [CREATE_SUI_QUOTE_TYPE, 1_000_000_000n]]);
     const assertWalletValues = async () => {
       const wallet = await readWalletHoldings(db, ["wallet"]);
       const batch = (await readWalletHoldingsBatch(db, new Map([["account", ["wallet"]]]))).get("account");
       const page = await readPortfolioCoinPage(db, ["wallet"], 1, "", now);
       const sheet = await walletCoins(db, balances, now);
-      for (const [type, balance] of [[CREATE_TEST_SUI_QUOTE_TYPE, "2000000000"], [otherTestSui, "3000000000"]] as const) {
-        const holding = wallet.holdings.find((coin) => coin.coin_type === type)!;
-        const pageCoin = page.coins.find((coin) => coin.coin_type === type);
-        const sheetCoin = sheet.find((coin) => coin.coin_type === type);
-        assert.deepEqual([holding.balance, walletHoldingValue(holding, now)], [balance, "0.00"]);
-        assert.deepEqual(batch?.holdings.find((coin) => coin.coin_type === type), holding);
-        assert.deepEqual([pageCoin?.balance, pageCoin?.value_usd, pageCoin?.value_usd_exact], [balance, "0.00", "0"]);
-        assert.deepEqual([sheetCoin?.atoms, sheetCoin?.usd_price, sheetCoin?.value_usd], [balance, "0", "0.00"]);
+      for (const type of [...TEST_SUI_COIN_TYPES, "sale-coin"]) {
+        for (const rows of [wallet.holdings, batch?.holdings, page.coins, sheet]) {
+          assert.equal(rows?.some((coin) => coin.coin_type === type), false);
+        }
       }
-      for (const type of ["sale-coin", "unpriced-coin"]) {
+      assert.equal((await client.query("SELECT count(*)::int n FROM chain_read_v1.coin_balances WHERE owner='wallet'")).rows[0].n, 4);
+      {
+        const type = "unpriced-coin";
         const holding = wallet.holdings.find((coin) => coin.coin_type === type)!;
         assert.equal(walletHoldingValue(holding, now), null);
         assert.equal(page.coins.find((coin) => coin.coin_type === type)?.value_usd, null);
@@ -69,7 +67,7 @@ test("wallets value test SUI at zero while the test-market price follows SUI", {
     const testMarketPrice = async () => (await client.query(
       `SELECT usd_price::text, source FROM ${displayPricesIn("ARRAY[$1::text]")} p`, [CREATE_TEST_SUI_QUOTE_TYPE],
     )).rows;
-    assert.deepEqual(await testMarketPrice(), [{ usd_price: "3.4187", source: "test_sui_proxy" }]);
+    assert.deepEqual(await testMarketPrice(), []);
     for (const [usd, age] of [["3.4187", 121_000], ["0", 1_000], ["3.4187", -60_000]] as const) {
       await client.query("UPDATE blast_infra_fixture.prices SET usd_price=$1, as_of_ms=$2 WHERE coin_type=$3", [usd, now - age, CREATE_SUI_QUOTE_TYPE]);
       assert.deepEqual(await testMarketPrice(), []);

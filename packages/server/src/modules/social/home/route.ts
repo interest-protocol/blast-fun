@@ -130,6 +130,7 @@ export type SocialHomeRouteDependencies = Readonly<{
    * blast-infra's all-time PnL ranking (`home/account-pnl-rank.ts`).
    */
   tradersInfraRank?: boolean;
+  readTraders?: typeof readHomeTraders;
 }>;
 
 /**
@@ -319,7 +320,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const { window, ...query } = parseTradersQuery(params);
-      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
+      return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);

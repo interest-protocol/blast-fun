@@ -23,7 +23,7 @@ import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -115,12 +115,12 @@ export function catalogRequested(request: Request): boolean {
 }
 
 const catalogTypes = CREATE_QUOTES.slice(PRESALE_QUOTES.length).map((quote) => quote.quote_type);
-const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? [] : catalogTypes;
+const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? TEST_SUI_COIN_TYPES : [...catalogTypes, ...TEST_SUI_COIN_TYPES];
 
 /** Only opt-in clients with a live policy can offer catalog quotes. */
 export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null, catalog = false): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return (catalog && allowed ? CREATE_QUOTES : PRESALE_QUOTES).filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
+  return (catalog && allowed ? CREATE_QUOTES : PRESALE_QUOTES).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;

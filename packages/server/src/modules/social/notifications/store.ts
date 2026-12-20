@@ -1,3 +1,4 @@
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { z } from "zod";
 import { socialParameter } from "../route-kit/validation.ts";
 import { socialCountSchema } from "@blast/core/modules/social/contracts/primitives.ts";
@@ -59,6 +60,7 @@ const LAUNCH_COIN = `(
     FROM chain_read_v1.pools curve
     JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
     WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'
+      AND ${liveOriginSql("curve.coin_type", "curve.quote_type")}
       AND c.decimals IS NOT NULL)`;
 
 const CURVE_THROUGH = "(SELECT COALESCE(max(r.curve_read_through), 0) FROM social_notification_reads r WHERE r.account_id = $1)";

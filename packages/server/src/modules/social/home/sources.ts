@@ -1,8 +1,8 @@
+import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import pg from "pg";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
@@ -39,7 +39,7 @@ const liveCurves = (where = "", columns = "") => `SELECT lp.coin_type AS sale_to
     FROM chain_read_v1.pools lp
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=lp.coin_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=lp.quote_type
-    WHERE lp.venue='blast_curve' AND lp.lifecycle IN ('live','migration_ready')
+    WHERE lp.venue='blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")} AND lp.lifecycle IN ('live','migration_ready')
       AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type=lp.coin_type AND v.origin_kind='launch')${where}`;
 
@@ -61,10 +61,11 @@ function homeCoinSources(extraSources: string): string {
     FROM chain_read_v1.vaults v
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
-    WHERE v.origin_kind='launch' AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
+    WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     ${extraSources}
   ) c
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  WHERE ${liveCoinSql("c.sale_token")}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.tracked_pool_only,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id))`;
 }
 
@@ -177,11 +178,11 @@ export const homeNewCoinSources = (from: string, recentCurves = false) => `(SELE
     JOIN chain_read_v1.pools lp ON lp.coin_type=v.meme_type AND lp.venue='blast_curve' AND lp.created_at_ms > ${from}
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
-    WHERE v.origin_kind='launch' AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
+    WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     UNION ALL ${liveCurves(`
       AND lp.created_at_ms > ${from}`, ",lp.created_at_ms AS launched_ms")}
   ) c
-  WHERE c.quote_type IS DISTINCT FROM ${pg.escapeLiteral(CREATE_TEST_SUI_QUOTE_TYPE)}
+  WHERE ${liveCoinSql("c.sale_token")}
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id)
   ) n

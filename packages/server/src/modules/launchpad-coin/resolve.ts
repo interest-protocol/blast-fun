@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { RpcError, SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
@@ -41,10 +42,11 @@ export async function resolveCoinType(
        WHERE venue = 'blast_curve' AND coin_type = requested.coin_type
        ORDER BY pool_id LIMIT 1
      ) curve ON sale.presale_id IS NULL
-     LEFT JOIN chain_read_v1.coin_metadata metadata ON metadata.coin_type = requested.coin_type`,
+     LEFT JOIN chain_read_v1.coin_metadata metadata ON metadata.coin_type = requested.coin_type
+     WHERE ${liveCoinSql("requested.coin_type")}`,
     [coinType],
   );
-  if (!row) throw new Error("Missing coin identity query result");
+  if (!row) return { kind: "not-found", coinType };
   if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id };
   if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id };
   const curated = coreCoin(coinType);

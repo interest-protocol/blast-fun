@@ -1,4 +1,4 @@
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
@@ -14,7 +14,7 @@ export const GROUP_COVERAGE = `SELECT w.market_checkpoint::text AS market,
   WHERE s.presale_id IS NOT NULL OR (
     NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=$1)
     AND EXISTS (SELECT 1 FROM chain_read_v1.pools p WHERE p.venue='blast_curve'
-      AND p.coin_type=$1 AND p.quote_type <> '${CREATE_TEST_SUI_QUOTE_TYPE}'))
+      AND p.coin_type=$1 AND ${liveOriginSql("p.coin_type", "p.quote_type")}))
   LIMIT 2`;
 
 // $1 coin, $2 prior addresses, $3 first included checkpoint, $4 last,

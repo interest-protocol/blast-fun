@@ -3,7 +3,6 @@ import { SOCIAL_WALLET_TRADES_PATH } from "@blast/core/modules/backend-api/priva
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { WALLET_TRADE_LIMIT, walletTradesSchema, type WalletTrades } from "@blast/core/modules/social/contracts/wallet-trades.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -44,9 +43,6 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
   const pinned = page?.pinned;
   const coverage = pinned ? "max(through_checkpoint)::text FROM chain_read_v1.blast_pnl_receipt_coverage"
     : "through_checkpoint::text FROM chain_read_v1.blast_pnl_receipt_coverage LIMIT 1";
-  const publicQuote = pinned ? `AND coalesce(p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)` : "";
-  const publicCoin = pinned ? `c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND` : "";
-  const excluded = pinned ? TEST_SUI_COIN_TYPES_SQL : `'${CREATE_TEST_SUI_QUOTE_TYPE}'`;
   const { rows: [high] } = await db.read<Cut>(`SELECT market_checkpoint::text AS market,
     coalesce((SELECT ${coverage}),'0') AS receipts
     FROM chain_read_v1.watermark`);
@@ -69,18 +65,18 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
     FROM chain_read_v1.activity a
     CROSS JOIN LATERAL (
       SELECT p.sale_token AS coin_type, p.sale_symbol AS symbol, p.sale_decimals AS decimals
-      FROM ${PUBLIC_PRESALES} p WHERE p.presale_id = a.presale_id ${publicQuote}
+      FROM ${PUBLIC_PRESALES} p WHERE p.presale_id = a.presale_id
       UNION ALL
       SELECT p.sale_token, p.sale_symbol, p.sale_decimals FROM ${PUBLIC_PRESALES} p
-      WHERE a.presale_id IS NULL AND p.sale_token = a.coin_type ${publicQuote}
+      WHERE a.presale_id IS NULL AND p.sale_token = a.coin_type
       UNION ALL
       SELECT a.coin_type, NULL::text, NULL WHERE a.presale_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = a.coin_type)
         AND EXISTS (SELECT 1 FROM chain_read_v1.pools pool WHERE pool.venue = 'blast_curve'
-          AND pool.coin_type = a.coin_type AND pool.quote_type NOT IN (${excluded}))
+          AND pool.coin_type = a.coin_type AND pool.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}))
       LIMIT 1
     ) c
-    WHERE ${publicCoin} a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
+    WHERE c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
       AND a.checkpoint <= least($2::bigint, $3::bigint) AND ${WALLET_ACTIVITY}
       ${before ? `AND a.timestamp_ms <= $5::bigint AND (a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part)
         < ($5::bigint, $6::bigint, $7::bigint, $8::bigint, $9::bigint)` : ""}

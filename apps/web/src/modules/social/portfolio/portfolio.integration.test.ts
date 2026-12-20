@@ -862,7 +862,7 @@ test("mixed priced positions and claim refunds retain known subtotals in full an
   });
 });
 
-test("TEST_SUI aggregates linked wallets at zero dollars; unlinked funds never appear", { skip }, async () => {
+test("TEST_SUI stays in raw balances and is absent from linked wallets during sync", { skip }, async () => {
   await withFixture(async ({ admin, get, getCoins }) => {
     const coin = "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI";
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'TEST_SUI','TSUI',9)", [coin]);
@@ -872,29 +872,16 @@ test("TEST_SUI aggregates linked wallets at zero dollars; unlinked funds never a
       { coin_type: coin, owner: W.anon, balance: "999000000000000000", updated_checkpoint: 80001 },
     ] });
     const portfolio = await ok(await get({ authorization: KAI }));
-    const token = portfolio.coins?.find((row) => row.coin_type === coin);
-    assert.equal(token?.balance, "10000000000000000");
-    assert.equal(token?.name, "TEST_SUI");
-    assert.equal(token?.decimals, 9);
-    assert.equal(token?.value_usd, "0.00");
-    assert.equal(token?.value_usd_exact, "0");
+    assert.equal(portfolio.coins?.some((row) => row.coin_type === coin), false);
     const page = await (await getCoins({ authorization: KAI }, "?q=TSUI")).json();
-    assert.equal(page.coins[0].value_usd, "0.00");
-    assert.equal(page.coins[0].value_usd_exact, "0");
-    await admin.query("INSERT INTO blast_infra_fixture.coin_unavailable(coin_type,scope) VALUES ($1,'pool_price')", [coin]);
-    assert.equal((await ok(await get({ authorization: KAI }))).coins?.find((row) => row.coin_type === coin)?.value_usd, "0.00");
-    assert.equal((await (await getCoins({ authorization: KAI }, "?q=TSUI")).json()).coins[0].value_usd, "0.00");
-    await admin.query("DELETE FROM blast_infra_fixture.coin_unavailable WHERE coin_type=$1", [coin]);
-    assert.equal(token?.presale_id, null);
+    assert.deepEqual(page.coins, []);
     assert.equal(portfolio.wallet_sync?.status, "ready");
-    await admin.query("DELETE FROM social_account_wallets WHERE address=$1", [KAI_SECOND_WALLET]);
-    const unlinked = await ok(await get({ authorization: KAI }));
-    assert.equal(unlinked.coins?.find((row) => row.coin_type === coin)?.balance, "6000000000000000");
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM chain_read_v1.coin_balances WHERE coin_type=$1", [coin])).rows[0].n, 3);
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner=$1", [W.kai]);
     const pending = await ok(await get({ authorization: KAI }));
     assert.equal(pending.wallet_sync?.status, "syncing");
     assert.equal(pending.balances, null);
-    assert.equal(pending.coins?.find((row) => row.coin_type === coin)?.balance, "6000000000000000");
+    assert.equal(pending.coins?.some((row) => row.coin_type === coin), false);
   });
 });
 
@@ -1033,7 +1020,7 @@ test("empty wallets list no coins so the client can show its empty state", { ski
 });
 
 test("live markets exclude test-quoted launches from profiles, wallets, periods and replays", { skip }, async () => {
-  await withFixture(async ({ admin, getPnl, publicPnl }) => {
+  await withFixture(async ({ admin, getPnl, getHistory, publicPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1042,7 +1029,11 @@ test("live markets exclude test-quoted launches from profiles, wallets, periods 
     const get = (query: string) => getPnl({ authorization: NOVA }, "?" + query);
     assert.equal((await (await get("markets=live")).json()).totals.realized_usd, "45.00");
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [CREATE_TEST_SUI_QUOTE_TYPE, TRADED]);
-    assert.equal((await (await get("")).json()).totals.realized_usd, "45.00");
+    assert.equal((await (await get("")).json()).totals.realized_usd, "0.00");
+    assert.deepEqual((await (await get("replay=all")).json()).trades, []);
+    assert.deepEqual((await (await publicPnl("nova", "")).json()).assets, []);
+    const history = await (await getHistory({ authorization: NOVA })).json();
+    assert.deepEqual(history.events.map((e: { kind: string }) => e.kind), ["trade_sell", "trade_buy"]);
     for (const suffix of ["", "&card=portfolio", "&wallet=" + W.nova]) {
       const result = await (await get("markets=live" + suffix)).json();
       assert.deepEqual(result.assets, []);

@@ -164,6 +164,7 @@ type Fixture = Readonly<{
   market(query: string): Promise<Response>;
   holders(query: string): Promise<Response>;
   discussion(query: string): Promise<Response>;
+  marketBoard(query: string): Promise<Response>;
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   /** The traders route with `BLAST_HOME_TRADERS_INFRA_RANK` on. */
   tradersInfra(query?: string): Promise<Response>;
@@ -356,8 +357,12 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
         return read({ read: (...args: Parameters<typeof db.read>) => { boundedReads.count += 1; return db.read(...args); } });
       }, startBy);
     };
-    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
+    // Keep comparing the legacy ranking sources directly. The public route always uses filtered snapshots.
+    const compare: typeof readHomeTraders = (db, window, context, query) =>
+      readHomeTraders(db, window, { ...context, liveMarkets: false }, query);
+    const common = { readTraders: compare, boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
+    const marketBoard = createSocialHomeRoutes({ ...common, readTraders: readHomeTraders, kit: kitWith(true) });
     const infraBoard = createSocialHomeRoutes({ ...common, kit: kitWith(true), tradersInfraRank: true });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
@@ -383,7 +388,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       market: (query) => all.MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query) => all.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       discussion: (query) => all.DISCUSSION(get(`/api/social/home/discussion${query}`), testClient()),
-      traders: (query = "", options = {}) => (options.trades === false ? hidden : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      marketBoard: query => marketBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      traders: (query = "", options = {}) => (options.trades === false ? hidden : query.includes("markets=") ? marketBoard : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
       tradersInfra: (query = "") => infraBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
       web: autocommitReader(webPool, "social"),
       traderPnl: (clock, rows) => createTraderPnlRefresher({
@@ -1522,7 +1528,7 @@ test("Discover: the window, the sorts, the filters and the keyset page are coher
     }
   }));
 
-test("Discover counts and paginates public markets while direct lookup still finds test markets", { skip }, () =>
+test("Discovery and direct lookups both exclude test markets", { skip }, () =>
   withFixture(async ({ admin, coins, discover, now }) => {
     const testSale = hex("7e57");
     await seedChainRead(admin, {
@@ -1538,7 +1544,7 @@ test("Discover counts and paginates public markets while direct lookup still fin
     ]);
     assert.ok(first.next_cursor);
     const byId = await ok<HomeCoinsByIds>(await coins(`?presale=${testSale}`), "home-coins-page");
-    assert.deepEqual(symbols(byId.coins), ["TEST"]);
+    assert.deepEqual(symbols(byId.coins), []);
   }));
 
 test("Discover: public and the same for every caller; trades hidden leave only presale kinds", { skip }, () =>
@@ -1683,8 +1689,8 @@ test("Traders: the window's most recently active named accounts are the candidat
     console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
 
-test("Traders: live markets exclude a test-only account even when the previous ranking still has it", { skip }, () =>
-  withFixture(async ({ admin, traders, traderPnl, now }) => {
+test("Traders: default and explicit scopes exclude test markets even when the previous ranking still has them", { skip }, () =>
+  withFixture(async ({ admin, traders, marketBoard, traderPnl, now }) => {
     await seedChainRead(admin, {
       activity: [buy(W.mayaA, QUIET, 1, now - 60_000)],
       coin_balances: [{ coin_type: coinOf(P.quiet, "QUIET"), owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
@@ -1712,7 +1718,10 @@ test("Traders: live markets exclude a test-only account even when the previous r
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
     clock += 1000;
     await refresher.tick();
-    assert.equal((await read("")).total, 1);
+    for (const suffix of ["", "&markets=live"]) {
+      const result = await marketBoard("?search=@maya" + suffix);
+      assert.equal((await result.json()).total, 0);
+    }
     assert.equal((await read("&markets=live")).total, 0);
     assert.equal((await traders("?markets=wrong")).status, 400);
   }));

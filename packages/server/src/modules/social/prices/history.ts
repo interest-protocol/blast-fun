@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
@@ -60,6 +61,7 @@ function priceFiguresSql(native: boolean): string {
   FROM unnest($1::text[]) WITH ORDINALITY AS k(coin_type, ord)
   LEFT JOIN ${chainPriceOf("k.coin_type")} p ON TRUE
   LEFT JOIN LATERAL (${priceAtCutoff("k.coin_type", "$2::bigint")}) open_24h ON TRUE
+  WHERE ${liveCoinSql("k.coin_type")}
   ORDER BY k.ord`;
 }
 
@@ -174,7 +176,7 @@ export async function readPriceHistories(
   const figures = new Map(figureRows.map((row) => [coins[row.ord - 1]!, row]));
 
   const plans = keys.map((key) => windowPlan(window, key, clockMs, points, options.interval));
-  const planned = keys.flatMap((key, index) => (plans[index] ? [{ index, key, plan: plans[index]! }] : []));
+  const planned = keys.flatMap((key, index) => (plans[index] && figures.has(key.coinType) ? [{ index, key, plan: plans[index]! }] : []));
   const series = new Map<number, PricePoint[]>();
   if (planned.length) {
     const rows = (await db.read<SeriesRow>(PRICE_SERIES_SQL, [
@@ -226,7 +228,7 @@ export async function readPriceHistories(
     }];
   });
   const usdByKey = new Map(usdHistories.map((history) => [history.presale_id ?? history.coin_type, history]));
-  const unpriced = keys.filter((key) => key.presaleId !== null && !usdByKey.get(key.presaleId)?.price_usd);
+  const unpriced = keys.filter((key) => figures.has(key.coinType) && key.presaleId !== null && !usdByKey.get(key.presaleId)?.price_usd);
   const quotes = await readPoolQuotes(db, unpriced, options);
   return keys.flatMap((key, index) => {
     const usd = usdByKey.get(key.presaleId ?? key.coinType);

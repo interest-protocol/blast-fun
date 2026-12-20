@@ -25,7 +25,7 @@ import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledge
 import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
-import { readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, readLiveMarketTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { readLiveProfitableTraders, readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, readLiveMarketTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { accountPnlRankReadFailed, boardInfraFallback, isAccountPnlRankFailure } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 
 /**
@@ -287,8 +287,8 @@ export async function readInfraProTraders(db: ReadableDatabase, limit: number, n
 async function selectRankedTraders(reads: RankingReads, ranked: RankedTradersPage, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
   // board's default view only, and read only when the day's set is due.
-  if (!context.liveMarkets && window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
-    void noteLeaderboard(() => reads.profitable(context.portfolios.db, PRO_TRADERS, context.nowMs), context.nowMs);
+  if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
+    void noteLeaderboard(() => (context.liveMarkets ? readLiveProfitableTraders : reads.profitable)(context.portfolios.db, PRO_TRADERS, context.nowMs), context.nowMs);
   }
   const ids = ranked.rows.map((row) => row.account_id);
   const people = ids.length ? await step("people", () => readPeople(context.portfolios.db, ids)) : { identities: new Map(), followers: new Map() };
