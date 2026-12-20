@@ -13,7 +13,7 @@ import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { discoverQuery } from "./home-client";
-import { isHomeRankQuery, type HomeRankRow } from "./use-home-rank";
+import { isHomeRankQuery, useHomeRank, type HomeRankRow } from "./use-home-rank";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { installLiveSocket, liveTicket, LIVE_TICKET_PATH } from "../../../../test/fixtures/lib/live-socket.testing.ts";
@@ -552,6 +552,73 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
   assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "a gateway window change restores the HTTP list");
   await act(() => socket.emit("home_rank", frame));
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "the matching revision can restore the ranking");
+});
+
+test("filtered Trending keeps HTTP membership and total across a legacy rank replay", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const flag = process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+  process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const live = installLiveSocket();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    assert.ok(String(input).endsWith(LIVE_TICKET_PATH));
+    return liveTicket();
+  });
+  t.after(async () => {
+    await act(() => root.unmount());
+    live.restore();
+    if (flag === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+    else process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+  });
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", presales: true, hideZeroTrades: true };
+  const market = (id: string, count: number | null): HomeCoin => ({
+    ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: "TOKEN" + id,
+    dex_swaps: { scope: "cetus_bluefin", count, market_checkpoint: 2, to_ms: 20 },
+  });
+  const paid = market("1", 0);
+  const partial = market("2", null);
+  const idle = market("3", 0);
+  const page: HomeCoinsPage = { coins: [paid, partial], total: 2, page: 1, pages: 1, next_cursor: null, window: "24h",
+    clock_ms: 20, as_of: { checkpoint: 2, timestamp_ms: 20, lag_ms: 0 } };
+  const row = (base: HomeCoin): HomeRankRow => ({
+    key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
+    icon_url: null, score: 0, volume_usd: null, volume_complete: false, volume_below_cent: false, volume_source: "dex_volume",
+    activity_events: 0, participants: 0, trade_scope: base === partial ? null : "cetus_bluefin",
+    trades: base === partial ? null : 0, traders: base === partial ? null : 0,
+  });
+  const frame: HomeRankSnapshot = { kind: "home_trending_24h", revision: 1, rows: [idle, partial, paid].map(row),
+    total: 3, clock_ms: 22, dex_clock_ms: 22, presale_checkpoint: 2, market_checkpoint: 2 };
+  function Rank({ answer }: { answer?: HomeCoinsPage }) {
+    const { projection, retainedProjection } = useHomeRank(query, true, answer);
+    const rank = projection ?? retainedProjection;
+    return <output>{rank ? [rank.total, ...rank.coins.map(entry => entry.symbol)].join(",") : "HTTP"}</output>;
+  }
+  await act(() => root.render(<Rank />));
+  const socket = await waitFor(() => live.sockets[0], "the 24h socket");
+  const replay = (source: typeof socket) => {
+    source.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
+      network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 22, observed_ms: 22, lag_ms: 0,
+    } });
+    const set = source.sets().at(-1);
+    assert.ok(set);
+    source.emit("set", { seq: set.seq, ok: true, held: set });
+    source.emit("home_rank", frame);
+  };
+  await act(() => replay(socket));
+  assert.equal(host.textContent, "HTTP", "rank-only rows cannot bypass the filtered read");
+  await act(() => root.render(<Rank answer={page} />));
+  assert.equal(host.textContent, "2,TOKEN2,TOKEN1", "unknown coverage and a paid zero survive, an off-page zero does not");
+  await act(() => socket.drop());
+  await act(() => root.render(<Rank answer={{ ...page, coins: [partial], total: 1 }} />));
+  assert.equal(host.textContent, "1,TOKEN2", "retained rank also follows the new HTTP page");
+  const next = await waitFor(() => live.sockets[1], "the reconnected 24h socket");
+  await act(() => replay(next));
+  assert.equal(host.textContent, "1,TOKEN2", "an old snapshot cannot bring a removed placement back");
+  await act(() => root.render(<Rank answer={{ ...page, clock_ms: 23 }} />));
+  assert.equal(host.textContent, "HTTP", "a newer server order takes over");
 });
 
 test("Home applies full rank snapshots on its existing socket, holding order through interaction and quietly catching up", async t => {

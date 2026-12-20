@@ -55,6 +55,26 @@ test("the server's Trending read is each tree's first page, under the key its ow
   assert.equal(client.getQueryData(discoverQuery(trendingQuery("1h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey), undefined);
 });
 
+test("the 24h trade opt-in has separate phone, desktop and legacy cache entries", () => {
+  const request = (limit: number, enabled: boolean) => trendingQuery("24h", "trending", limit, enabled);
+  const opted = request(12, true);
+  const current = request(12, false);
+  assert.deepEqual(trendingSeedQuery("24h", "trending"), current, "activation waits for paid placements on the origin");
+  const rows = Array.from({ length: 12 }, (_, i) => coin(i));
+  const client = hydrated({ trending: { query: opted, page: page(rows, 14) }, posts: null }, AT);
+  for (const limit of [10, 12]) {
+    const key = discoverQuery(request(limit, true), true).queryKey;
+    assert.match(key[4], /[?&]hide_zero_trades=1(?:&|$)/);
+    assert.match(key[4], /[?&]dex_swaps=1(?:&|$)/);
+    assert.equal(client.getQueryData<HomeCoinsPage>(key)?.total, 14);
+    assert.equal(client.getQueryData<HomeCoinsPage>(key)?.coins.length, limit);
+    assert.equal(client.getQueryData(discoverQuery(request(limit, false), true).queryKey), undefined);
+  }
+  for (const sort of ["marketCap", "newest"]) assert.deepEqual(trendingQuery("24h", sort, 12, true), trendingQuery("24h", sort, 12, false));
+  assert.deepEqual(trendingQuery("1h", "trending", 12, true), trendingQuery("1h", "trending", 12, false));
+  client.clear();
+});
+
 test("each tree drops test coins from its own rows, as its browser read does", () => {
   // A test coin at row 11 is past the phone's ten rows: only the desktop drops it.
   const rows = Array.from({ length: 12 }, (_, index) => coin(index, index === 10 ? CREATE_TEST_SUI_QUOTE_TYPE : SUI));

@@ -19,11 +19,17 @@ export function isHomeRankQuery(query: HomeQuery): query is HomeQuery & Readonly
 }
 
 /** Only ranking and its aggregates come from the snapshot. Price and trade routes still belong to the full read. */
-export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null) {
+export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null, hideZeroTrades = false) {
   // The publisher renews an unchanged rank without issuing a revision. HTTP's clock can advance independently.
   if (!snapshot) return null;
+  // The v2 socket has no placement marker and reports the total before the HTTP filter.
+  // Until the full page confirms a row, even a replayed rank cannot claim a filtered slot.
+  const filtered = hideZeroTrades && snapshot.kind === homeRankKind("24h");
+  if (filtered && (!page || page.window !== "24h" || snapshot.clock_ms < page.clock_ms)) return null;
   const byKey = new Map(page?.coins.map(coin => [homeCoinKey(coin), coin]));
-  const coins: readonly HomeListCoin[] = snapshot.rows.map(metrics => {
+  const rows = filtered ? snapshot.rows.filter(row => byKey.get(row.key)?.coin_type === row.coin_type) : snapshot.rows;
+  const total = filtered && page ? page.total : snapshot.total;
+  const coins: readonly HomeListCoin[] = rows.map(metrics => {
     const coin = byKey.get(metrics.key);
     if (coin && coin.coin_type === metrics.coin_type && coin.lifecycle === metrics.lifecycle && coin.venue === metrics.venue) return { ...coin, metrics };
     return {
@@ -34,7 +40,7 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
   });
   return {
     coins, clockMs: snapshot.clock_ms, dexClockMs: snapshot.dex_clock_ms, marketCheckpoint: snapshot.market_checkpoint,
-    total: snapshot.total, pages: Math.max(1, Math.ceil(snapshot.total / 10)),
+    total, pages: Math.max(1, Math.ceil(total / 10)),
   };
 }
 
@@ -68,7 +74,7 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     return () => stream?.stop();
   }, [enabled, kind]);
   const snapshot = enabled && latest?.snapshot.kind === kind ? latest.snapshot : null;
-  const available = useMemo(() => projectHomeRank(page, snapshot), [page, snapshot]);
+  const available = useMemo(() => projectHomeRank(page, snapshot, query.hideZeroTrades), [page, snapshot, query.hideZeroTrades]);
   const projection = latest?.confirmed ? available : null;
   const retainedProjection = latest?.confirmed ? null : available;
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;

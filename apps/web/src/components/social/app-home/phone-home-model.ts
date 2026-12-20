@@ -266,10 +266,16 @@ export function trendingSort(sort: string): string {
   return Object.hasOwn(TRENDING_ORDER, sort) ? sort : "trending";
 }
 
+// Keep off until the dev HTTP origin and its seed apply the same paid-placement exceptions.
+export const HIDE_ZERO_TRADES_24H = false;
+
 /** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
-export function trendingQuery(window: TrendingWindow, sort: string, limit: number): HomeQuery {
-  // Include live traded curves and presales that have not started trading.
-  return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit, presales: true };
+export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {
+  const order = TRENDING_ORDER[trendingSort(sort)]!;
+  return {
+    ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true,
+    ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
+  };
 }
 
 /**

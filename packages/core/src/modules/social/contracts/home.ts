@@ -489,6 +489,8 @@ export type HomeQuery = Readonly<{
   ranked?: boolean;
   /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on Trending's sorts only (`isTrendingSort`), so other orders keep one URL. */
   presales?: boolean;
+  /** 24h Trending with dex_swaps=1 can omit markets with a confirmed zero trade count. */
+  hideZeroTrades?: true;
 }>;
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
 export type HomeV1Query = HomeQuery & Readonly<{ window: HomeV1Window }>;
@@ -537,6 +539,8 @@ function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
   if (query.knownDeployer) params.set("known_deployer", "1");
   if (query.presales && isTrendingSort(query.sort ?? HOME_DEFAULT_SORT))
     params.set(HOME_PRESALES_PARAM, "1");
+  if (query.hideZeroTrades && query.window === "24h" && query.stage === "all" && query.sort === "trending")
+    params.set("hide_zero_trades", "1");
 }
 
 /** The page, cursor and `ranked` flag, last in `socialHomePath`'s order. */
