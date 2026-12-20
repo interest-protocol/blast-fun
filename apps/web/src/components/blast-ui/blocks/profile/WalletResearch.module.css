@@ -1,6 +1,6 @@
 .summary, .positions, .cards, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-.card, .entry { padding: 1rem; background: var(--card); border-radius: var(--rd-l); }
-.summary b, .summary strong, .positions strong, .positions b, .card b, .card strong, .entry strong { color: var(--ink); }
+button.card.card { display: grid; height: auto; gap: .5rem; justify-items: start; padding: 1rem; background: var(--card); border-radius: var(--rd-l); }
+.summary b, .summary strong, .positions strong, .positions b, .card b, .card strong { color: var(--ink); }
 .summary [data-tone="up"], .positions [data-tone="up"], .card [data-tone="up"] { color: var(--up); }
 .summary [data-tone="down"], .positions [data-tone="down"], .card [data-tone="down"] { color: var(--down); }
 .line, .split { display: flex; gap: .25rem .75rem; align-items: center; flex-wrap: wrap; }
@@ -16,10 +16,10 @@
 .columns > :first-child { text-align: left; }
 .positions a { min-height: 2.75rem; }
 .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-.card, .entry { display: grid; gap: .5rem; overflow-wrap: anywhere; color: var(--muted); }
+.card { display: grid; gap: .5rem; overflow-wrap: anywhere; color: var(--muted); }
 .card > b { font-size: 1.5rem; line-height: 2rem; }
-.entry a { min-height: 2.75rem; color: var(--ink); display: flex; align-items: center; }
-.card:hover, .positions a:hover, .entry:hover { background: var(--raised); }
+
+button.card.card:hover, .positions a:hover { background: var(--raised); }
 .extra { margin-block-start: .75rem; color: var(--muted); font-size: .875rem; }
 @container profile (width < 24rem) {
   .tabs.tabs [role="tab"] { font-size: .8125rem; }
@@ -36,10 +36,8 @@
 .summary .facts { color: var(--muted); }
 .proof, .routeActions { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .proof { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
-.coverage[open] { flex-basis: 100%; padding-bottom: .5rem; }
-.coverage summary { cursor: pointer; min-height: 2.75rem; padding-block: .75rem; }
-.coverage summary:hover { color: var(--ink); }
-.routeActions { padding-bottom: .5rem; }
+.proof { min-height: 2.75rem; }
+.routeTools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-bottom: .5rem; }
 .routeActions [role="status"]:empty { display: none; }
 
 .record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .5rem; }
@@ -66,3 +64,13 @@
   .chart { flex: 1 1 7rem; min-width: 0; padding: 0; }
   .chart svg { height: 2.5rem; }
 }
+
+/* Short tabs retain enough page height for the selected tab to stay under the pointer. */
+.panel { min-width: 0; min-height: calc(100svh - 9rem); }
+button.card { text-align: left; cursor: pointer; font: inherit; border: 0; color: var(--muted); }
+.card .asset { font-size: .9375rem; }
+.card .asset > [data-coin-mark] { width: 1.75rem; height: 1.75rem; }
+.card:focus-visible { outline: .125rem solid var(--ink); }
+.launches { display: grid; gap: 1.5rem; min-width: 0; }
+.launches h3 { font-size: 1rem; line-height: 1.5rem; margin: .5rem 0; }
+.empty { display: grid; place-items: center; min-height: 6rem; margin: 0; color: var(--muted); font-size: .9375rem; }

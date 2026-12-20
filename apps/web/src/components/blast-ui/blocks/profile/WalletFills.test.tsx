@@ -1,4 +1,4 @@
-import { JSDOM } from "jsdom";
+import { installTestDom, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { receiptCoins } from "./receipt-coins.ts";
@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { ReceiptList, RoutedFills, WalletFills } from "./WalletFills.tsx";
+const dom = installTestDom();
+const { ReceiptList, RoutedFills, WalletFills } = await import("./WalletFills.tsx");
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -135,13 +136,12 @@ test("filtering by type preserves sibling fills, separates lookalikes and omits 
 });
 
 test("a missing coin clears its filter and older range before it returns", async t => {
-  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true, url: "https://blast.test" });
-  Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  const mount = document.querySelector("main")!;
+  const mount = document.body.appendChild(document.createElement("main"));
+  mount.setAttribute("data-blast-ui", "");
   const root = createRoot(mount);
   t.after(() => {
     act(() => root.unmount());
-    dom.window.close();
+    mount.remove();
   });
   const rows = Array.from({ length: 101 }, (_, i) => ({ ...routed, digest: String(i).padStart(44, "B") }));
   const render = async (many: boolean) => act(async () => root.render(
@@ -153,12 +153,23 @@ test("a missing coin clears its filter and older range before it returns", async
     field.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   });
   await render(true);
-  await choose(0, BLAST_V1_COINS[0].coinType);
-  await choose(1, "100");
+  const picker = mount.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  await act(async () => {
+    picker.dispatchEvent(testEvent("pointerdown", { button: 0, pointerType: "mouse" }));
+    picker.dispatchEvent(testEvent("mousedown", { button: 0 }));
+    picker.focus();
+    picker.dispatchEvent(testEvent("pointerup", { button: 0, pointerType: "mouse" }));
+    picker.dispatchEvent(testEvent("mouseup", { button: 0 }));
+    picker.dispatchEvent(testEvent("click", { button: 0, detail: 1 }));
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(row => row.textContent?.includes(BLAST_V1_COINS[0].symbol));
+  assert.ok(item);
+  assert.ok(item.querySelector('svg[role="img"]'));
+  await act(async () => item.click());
+  await choose(0, "100");
   assert.equal(mount.querySelectorAll("li details").length, 1);
   await render(false);
   await render(true);
-  const [filter, range] = mount.querySelectorAll("select");
-  assert.equal(filter?.value, "");
-  assert.equal(range?.value, "0");
+  assert.equal(mount.querySelector('button[aria-haspopup="menu"]')?.textContent, "All coins");
+  assert.equal(mount.querySelector("select")?.value, "0");
 });

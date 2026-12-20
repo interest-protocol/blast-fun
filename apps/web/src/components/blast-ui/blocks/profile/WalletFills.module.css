@@ -36,10 +36,21 @@
 .filters { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
 .filters > span { min-width: 0; max-width: 14rem; }
 .wrap > [data-ui-select] { margin-bottom: .5rem; }
-.filters select { max-width: 100%; text-overflow: ellipsis; }
+
 @container (width < 27rem) {
   .filters > span { flex: 1; }
-  .filters select[data-ui-size] { font-size: .8125rem; width: 100%; }
+
   .summary .coin b { font-size: .8125rem; }
   .summary { font-size: .75rem; }
 }
+
+button.pick.pick { display: flex; align-items: center; gap: .5rem; padding: 0 .75rem; min-height: 2.75rem; min-width: 0; max-width: 14rem; border-radius: var(--rd-m); background: var(--raised); color: var(--ink); cursor: pointer; font-size: .875rem; font-weight: 600; }
+.pick > svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.pick > span:not([data-coin-mark]) { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.menu.menu.menu { position: absolute; top: calc(100% + .5rem); right: 0; width: min(16rem, 82vw); display: flex; flex-direction: column; gap: 0; padding: .25rem; border-radius: var(--rd-l);
+  max-height: min(24rem, 60svh, var(--available-height)); overflow-y: auto; overscroll-behavior: contain; }
+.menu [role="menuitem"] { min-height: 2.75rem; }
+.menu .item.item > :global(.mm-end) { display: inline-flex; flex: none; align-items: center; gap: .25rem; width: auto; height: auto; font-size: .8125rem; }
+.menu .item.item > :global(.mm-end) svg { width: .875rem; height: .875rem; }
+.item.item { font-variant-numeric: tabular-nums; }
+.item > span { overflow-wrap: anywhere; }

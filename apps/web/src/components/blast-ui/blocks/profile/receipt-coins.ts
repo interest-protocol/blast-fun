@@ -3,7 +3,7 @@ import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/c
 import type { receiptTimeline } from "./wallet-research.ts";
 
 type Groups = ReturnType<typeof receiptTimeline>;
-type Coin = { type: string; label: string; receipts: Groups };
+type Coin = { type: string; symbol: string; label: string; receipts: Groups };
 
 function canonical(type: string) {
   try { return normalizeStructTag(type); } catch { return type; }
@@ -22,9 +22,8 @@ export function receiptCoins(groups: Groups) {
     let coin = coins.get(type);
     if (!coin) {
       const known = coreCoin(type);
-      const short = type.split("::")[0]!.slice(-6);
-      const label = known?.symbol ?? ((ticker?.trim().slice(0, 20) || "Unlisted") + " · …" + short);
-      coin = { type, label, receipts: [] };
+      const symbol = known?.symbol ?? (ticker?.trim().slice(0, 20) || "Unlisted");
+      coin = { type, symbol, label: symbol, receipts: [] };
       coins.set(type, coin);
     }
     if (coin.receipts.at(-1) !== group) coin.receipts.push(group);
@@ -40,8 +39,15 @@ export function receiptCoins(groups: Groups) {
     }
   }
   // Different Move types can even share an abbreviated package and ticker.
+  const symbols = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { symbol } of coins.values()) {
+    if (symbols.has(symbol)) duplicates.add(symbol);
+    symbols.add(symbol);
+  }
   const counts = new Map<string, number>();
   for (const coin of coins.values()) {
+    if (duplicates.has(coin.symbol) || coin.symbol === "Unlisted") coin.label += " · …" + coin.type.split("::")[0]!.slice(-6);
     const n = (counts.get(coin.label) ?? 0) + 1;
     counts.set(coin.label, n);
     if (n > 1) coin.label += " (" + n + ")";

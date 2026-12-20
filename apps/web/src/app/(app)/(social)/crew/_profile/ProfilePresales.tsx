@@ -57,7 +57,7 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   </>;
 }
 
-function Created() {
+export function Created() {
   const me = useMePresales();
   return <CreatedPresalesList presales={me.status === "ready" ? { status: "ready", value: me.value.created } : me} onRetry={me.retry} />;
 }
