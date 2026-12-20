@@ -76,6 +76,7 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
       const query = trendingQuery(window, sort, 12);
       const url = new URL(discoverQuery(query, true).queryKey[4], seed);
       assert.equal(url.searchParams.get("community_only"), "1");
+      assert.equal(url.searchParams.get("minute_change"), window === "1m" ? "1" : null);
     }
   }
   const rows = Array.from({ length: 12 }, (_, i) => coin(i));

@@ -266,6 +266,7 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
   const order = TRENDING_ORDER[trendingSort(sort)]!;
   return {
     ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
+    ...(window === "1m" && { minuteChange: true }),
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };
 }

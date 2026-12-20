@@ -394,7 +394,17 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
   };
 }
 
-/** The move over the picked window: the stream's, else the read's 1 h baseline, else the 24 h move labelled 24h. */
+/** The read's close must still be the displayed price and inside the rolling minute. */
+function minuteMove(row: AppHomeCoin, figures: Figures, live: LiveInputs) {
+  const close = row.price_as_of_ms;
+  const end = Math.max(row.activity.to_ms, live.nowMs ?? 0);
+  if (row.activity.window !== "1m" || close === null || close <= end - 60_000 || close > row.activity.to_ms) return null;
+  if (figures.priceUsd === null || figures.priceUsd !== row.price_usd) return null;
+  if (!row.live_inputs && live.price && live.price.as_of_ms > close && live.price.usd_price !== row.price_usd) return null;
+  return row.mobile_market?.change_1m_bps;
+}
+
+/** The move over the picked window: the stream's, else the read's minute or hour comparison, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
@@ -402,6 +412,8 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
+  const minute = window === "1m" ? minuteMove(row, figures, live) : null;
+  if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
   if (window === "1h" && hourIsCurrent) {
