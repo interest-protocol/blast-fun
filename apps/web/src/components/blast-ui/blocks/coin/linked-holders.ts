@@ -1,3 +1,4 @@
+import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
@@ -17,6 +18,7 @@ export type LinkedState = "ok" | "watch" | "risk";
 
 /** The links read as a screen hands it to the blocks: the answer, or where it stands. */
 export type LinksRead = Readonly<{
+  distributions?: Readonly<{ coin: string; active?: boolean; snapshot: CoinDistributions | null; failed: boolean; pending: boolean; retry: () => void }>;
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
   /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
   uncovered?: boolean;

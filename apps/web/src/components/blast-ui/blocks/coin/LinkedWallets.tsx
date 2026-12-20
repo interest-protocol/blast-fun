@@ -11,9 +11,14 @@ import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/c
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { DistributionMap } from "./DistributionMap.tsx";
+import sourceStyles from "./DistributionMap.module.css";
+import { share } from "./distribution-model.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { bundleAnswered, linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
+
+const ZERO = 0n;
 
 /**
  * Where a coin page shows its possibly linked wallets: a Checks row that opens the map, the map
@@ -22,6 +27,44 @@ import styles from "./LinkedHolders.module.css";
  */
 
 function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
+  const sources = read.distributions;
+  if (!sources) return <Ownership read={read} units={units} />;
+  return <MapViews key={sources.coin} sources={sources} read={read} units={units} />;
+}
+
+type MapProps = Readonly<{
+  read: LinksRead; units: LinkedUnits; sources: NonNullable<LinksRead["distributions"]>;
+}>;
+
+function DistributionBody({ read, units, sources }: MapProps) {
+  const { snapshot, pending, failed, retry } = sources;
+  if (snapshot) return <>
+    {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Retry</KitButton></div>}
+    <DistributionMap namesActive={sources.active} snapshot={snapshot} units={units} dev={read.dev ?? null} />
+  </>;
+  if (failed) return <EmptyState role="alert" title="Distribution history couldn’t load" action={<KitButton onClick={retry}>Retry</KitButton>} />;
+  if (pending) return <SkeletonRegion label="Loading distributions"><SkeletonText>Distribution history</SkeletonText></SkeletonRegion>;
+  return <EmptyState title="Distribution history is unavailable for this coin" />;
+}
+
+function MapViews({ read, units, sources }: MapProps) {
+  const [choice, change] = useState<"links" | "sources" | null>(null);
+  const view = choice ?? (read.uncovered ? "sources" : "links");
+  const { snapshot, failed } = sources;
+  const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, ZERO) ?? ZERO;
+  return <div className={sourceStyles.frame}>
+    <div className={sourceStyles.switch}>
+      <Seg aria-label="Wallet evidence" value={view} onValueChange={change} size="sm"
+        items={[{ value: "links", label: "Links" }, { value: "sources", label: "Distributions" }]} />
+      {view === "links" && snapshot && snapshot.positions.length > 0 && !failed &&
+        <span className={sourceStyles.summary}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
+    </div>
+    {view === "links" ? <Ownership read={read} units={units} />
+      : <DistributionBody read={read} units={units} sources={sources} />}
+  </div>;
+}
+
+function Ownership({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
   if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
   if (read.uncovered) return <EmptyState title="Possibly linked wallets aren’t available for this coin yet" />;
   if (read.failed) {
@@ -54,8 +97,8 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
   return <KitSheet open={held ?? own} onOpenChange={onOpenChange ?? setOwn}>
     {trigger}
     {phone
-      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title="Possibly linked wallets" />{body}</KitSheetPopup>
-      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title="Possibly linked wallets" />{body}</KitDialogPopup>}
+      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title={read.distributions ? "Wallet map" : "Possibly linked wallets"} />{body}</KitSheetPopup>
+      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title={read.distributions ? "Wallet map" : "Possibly linked wallets"} />{body}</KitDialogPopup>}
   </KitSheet>;
 }
 
@@ -99,12 +142,15 @@ const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
  * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
  * headline never scrolls away inside the card; the list's scroll position starts over after a look.
  */
-export function HoldersMapSwitch({ view, onView, read, units, children }: Readonly<{
-  view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
+export function HoldersMapSwitch({ view, onView, read, units, children, balances }: Readonly<{
+  balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
 }>) {
+  const sample = read.distributions;
+  const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
+    !sample.failed && !sample.pending && !sample.snapshot;
   return <>
     <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
-    {view === "map" ? <div className={styles.holdersBody} data-holders-map=""><LinksBody read={read} units={units} /></div> : null}
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
     <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
   </>;
 }

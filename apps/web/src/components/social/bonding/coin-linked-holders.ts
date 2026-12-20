@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { readCoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { readCoinLinks, type CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
 import type { V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
@@ -80,10 +81,30 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     retry: false,
     refetchInterval: (query) => (enabled && poll ? pollInterval(LINKS_MS, query) : false),
   }, useAppQueryClient());
+  // Only an open map needs the independent distribution sample. Never use it to grade ownership.
+  const sample = useQuery({
+    enabled: mapShown && Boolean(coinType),
+    queryKey: ["blast", "public", "coin-distributions", expected?.network ?? null, coinType] as const,
+    queryFn: async () => {
+      const result = await readCoinDistributions(coinType, dependencies);
+      if (result.status !== "unavailable") {
+        if (result.data.kind === "answer") return result.data.value;
+        if (result.data.httpStatus === 404 && result.data.error.code === "not_found") return null;
+      }
+      throw new Error("Distribution history unavailable");
+    },
+    staleTime: LINKS_MS,
+    retry: false,
+    refetchInterval: query => mapShown && coinType ? pollInterval(LINKS_MS, query) : false,
+  }, useAppQueryClient());
+  const distributions = mapShown || sample.data !== undefined ? {
+    coin: coinType, active: mapShown, snapshot: sample.data ?? null, failed: sample.isError, pending: sample.isPending,
+    retry: () => void sample.refetch(),
+  } : undefined;
   const dev = canonicalAddress(creator);
   const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { distributions, links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**
