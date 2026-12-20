@@ -126,7 +126,7 @@ function useChartReadout() {
   const candleTrade = useContext(ChartTradeContext)?.placement === "candle";
   const showPrint = candleTrade && !phone;
   const contextFrom = useContext(EarlierCandlesFrom);
-  return { phone, candleTrade, showPrint, contextFrom, readoutFrom: phone ? undefined : contextFrom };
+  return { phone, showPrint, contextFrom, readoutFrom: phone ? undefined : contextFrom };
 }
 
 function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
@@ -149,7 +149,7 @@ function chartSpacing({ phone, hasMarkers, volumePane, priceHeight, showReadout,
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
-  const { phone, candleTrade, showPrint, contextFrom, readoutFrom } = useChartReadout();
+  const { phone, showPrint, contextFrom, readoutFrom } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
@@ -571,7 +571,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           foot={(legendFoot ?? priceHeight) - 4} axis={priceAxis ?? 64} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
-      {phone && <PhoneChartSummary bars={bars} from={contextFrom} trade={candleTrade} />}
+      {phone && earlierCandles(bars, contextFrom)}
     </div>
     </MarkerUnitsContext>
   );
@@ -815,17 +815,6 @@ function CandleReadout({ bar, interval, previous, latest, precision, marketCap, 
     <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
-}
-
-/** Preserve the history warning and live trade announcement outside the phone plot. */
-function PhoneChartSummary({ bars, from, trade }: Readonly<{ bars: readonly Bar[]; from?: number; trade: boolean }>) {
-  const touchAudio = useTouchAudioDevice();
-  const context = earlierCandles(bars, from);
-  if (!context && !trade) return null;
-  return <div className={styles.phoneSummary}>
-    {context}
-    {trade && <ChartLastTrade placement="candle" showAge playSound={touchAudio} />}
-  </div>;
 }
 
 /** Historical volume stays available on inspection without reading as current activity. */

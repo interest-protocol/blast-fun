@@ -153,16 +153,4 @@
   opacity: .65;
 }
 
-.phoneSummary, .phoneSummary [data-chart-last-trade] {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .375rem;
-  font-size: .8125rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.phoneSummary { justify-content: space-between; padding-inline: .5rem; }
-.phoneSummary [data-chart-last-trade] > span:first-child { position: absolute; clip-path: inset(50%); }
-.phoneSummary [data-solid-activity] { font-size: inherit; }
-.phoneSummary:not(:has([data-earlier-candles], time)), :global(dialog) .phoneSummary { display: none; }
+:global(dialog) .readout[data-earlier-candles] { display: none; }

@@ -15,7 +15,9 @@ export function CurveSplitVisit({ children }: Readonly<{ children: ReactNode }>)
 }
 
 export function CurveSplit({ coinType, curve, children }: Readonly<{ coinType?: string; curve: CurveRisk; children: ReactNode }>) {
-  const { gap, warning } = curve;
+  const { gap, warning, caps } = curve;
+  // A flagged price drop stays visible even when the supply also changes.
+  const change = gap?.state ? gap : caps?.change ?? gap;
   const visit = use(Visit);
   const identity = coinType ? "coin-curve-split:" + coinType : null;
   const [open, setOpen] = useState(false);
@@ -32,8 +34,8 @@ export function CurveSplit({ coinType, curve, children }: Readonly<{ coinType?: 
       {warning && warning !== gap && <span className={styles.curveGap} data-state={warning.state}>
         {warning.label} <strong>{warning.value}</strong>
       </span>}
-      {gap && <span className={styles.curveGap} data-state={gap.state} data-decrease={gap.decrease || undefined}>
-        {gap.label} <strong>{gap.value}</strong>
+      {change && <span className={styles.curveGap} data-state={change.state} data-decrease={change.decrease || undefined}>
+        {change.label} <strong>{change.value}</strong>
       </span>}
     </DisclosureSummary>
     {children}
