@@ -33,26 +33,15 @@ async function glassOf(dialog: Locator) {
   });
 }
 
-/** Search and Swap from the Main navigation: desktop Search and Swap share the glass; the phone's Search is the opaque legacy Sheet. */
+/** Main navigation opens Search and Swap on the same kit surface at both breakpoints. */
 async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: string) => Promise<void>) {
   const nav = page.getByRole("navigation", { name: mobile ? "Main" : "Primary" });
   await nav.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
-  let searchGlass: Awaited<ReturnType<typeof glassOf>> = null;
   await search.waitFor();
   await search.getByRole("option").first().waitFor();
-  if (mobile) {
-    // The phone opens Search in the legacy Sheet: an opaque card over the blurred scrim.
-    const card = await search.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
-    });
-    assert.equal(card.backdrop, "none", "the search sheet adds no blur over the blurred scrim");
-    assert.match(card.fill, /^rgb\(/, "the search sheet is an opaque card");
-  } else {
-    searchGlass = await glassOf(search);
-    assert.ok(searchGlass, "search uses the shared glass layer");
-  }
+  const searchGlass = await glassOf(search);
+  assert.ok(searchGlass, "search uses the shared glass layer");
   await shot("search");
 
   await page.keyboard.press("Escape");
@@ -67,7 +56,7 @@ async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: stri
   assert.equal(surface.ink, surface.sharedInk);
   assert.notEqual(surface.background, "rgba(0, 0, 0, 0)");
   assert.match(surface.backdrop, /blur/);
-  if (!mobile) assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
+  assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
   await shot("swap");
   await page.emulateMedia({ contrast: "more" });
   try {
