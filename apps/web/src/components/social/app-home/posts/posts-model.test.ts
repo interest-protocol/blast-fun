@@ -125,3 +125,19 @@ test("only consecutive automatic trades of the same sale fold, in the chosen ord
   assert.deepEqual(open[0]?.moreTrades, { count: 1, buys: 1, open: true });
   assert.equal(open[1], rows[1]?.view);
 });
+
+test("a long run splits into independently expandable groups without losing fills", () => {
+  const rows = Array.from({ length: 83 }, (_, n) => post(feedItem({
+    kind: n % 2 ? "trade_sell" : "trade_buy", why: null, entry_id: `a:${n + 1}:1:0:0`,
+  })));
+  const closed = groupTrades(rows, new Set());
+  assert.deepEqual(closed.map(row => row.moreTrades), [
+    { count: 39, buys: 20, open: false },
+    { count: 39, buys: 20, open: false },
+    { count: 2, buys: 2, open: false },
+  ]);
+  const ids = rows.map(row => row.view.id);
+  const expanded = (indexes: number[]) => groupTrades(rows, new Set(indexes.map(i => ids[i]!))).map(row => row.id);
+  assert.deepEqual(expanded([40]), [ids[0], ...ids.slice(40, 81)]);
+  assert.deepEqual(expanded([0, 40, 80]), ids);
+});

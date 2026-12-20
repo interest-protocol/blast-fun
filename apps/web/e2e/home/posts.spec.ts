@@ -239,6 +239,27 @@ test("desktop: Shift-click on a post opens the amount picker without signing", a
 });
 
 for (const frame of FRAMES) {
+  test(`${frame}: Theses scrolls through five pages of the same coin to the next post`, async t => {
+    const cursors: string[] = [];
+    const newest = Date.now();
+    const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
+      if (cursor) cursors.push(cursor);
+      const offset = Number(cursor ?? 0);
+      if (offset >= 100) return { ...page, items: page.items.slice(1).map((item, i) => ({ ...item, occurred_at_ms: newest - (100 + i) * 1000 })), next_cursor: null };
+      const first = page.items[0]!;
+      const items = Array.from({ length: 20 }, (_, i) => ({
+        ...first, entry_id: `a:${2000 - offset - i}:1:0:0`, occurred_at_ms: newest - (offset + i) * 1000,
+      }));
+      return { ...page, items, next_cursor: String(offset + items.length) };
+    });
+    assert.ok(posts);
+    await posts.post(AUG_POST).waitFor();
+    assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: "Show 39 more trades for $MOON" }).count(), 2);
+    assert.equal((await posts.ids()).length, 5);
+  });
+
   test(`${frame}: consecutive trades fold across pages and expand in place`, async (t) => {
     const cursors: string[] = [];
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
