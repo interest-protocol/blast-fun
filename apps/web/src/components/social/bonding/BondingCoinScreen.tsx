@@ -22,6 +22,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
+import { CurveSplitVisit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
@@ -1631,6 +1632,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
+    <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
     <CoinPositionProvider>
@@ -1659,6 +1661,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     </CoinPositionProvider>
     </WalletTradesProvider>
     </BondPreview>
+    </CurveSplitVisit>
   </div></CoinOpenedAtProvider>;
 }
 

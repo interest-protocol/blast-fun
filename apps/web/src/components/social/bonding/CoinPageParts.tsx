@@ -11,6 +11,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
+import { CurveSplit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
@@ -390,15 +391,14 @@ import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/
 
 export type CheckState = RiskState;
 
-function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"]> }>) {
+function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckStats["curve"]>; coinType?: string }>) {
   const { facts, allocations, prices, quote } = curve;
   const gap = curve.gap;
   return <div className={styles.curveChecks}>
     {gap && <dl className={styles.checkRows}><div data-state={gap.state}>
       <dt>Est. price change at graduation</dt><dd>{gap.value}</dd>
     </div></dl>}
-    <details>
-      <summary>Curve &amp; graduation split</summary>
+    <CurveSplit key={coinType} coinType={coinType}>
       <dl className={styles.checkRows}>
         <div><dt>Virtual liquidity</dt><dd>{curve.virtual} {quote}</dd></div>
         <div><dt>Raised / target</dt><dd>{curve.raised} / {curve.target} {quote}</dd></div>
@@ -418,7 +418,7 @@ function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
       {curve.incomplete && <p>Some launch terms are unavailable.</p>}
-    </details>
+    </CurveSplit>
   </div>;
 }
 
@@ -459,7 +459,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
       {level && checks.curve ? <CheckVerdict panelReason={reason} verdict={{ state: level, checks: verdictFacts(checks, bundle) }} />
         : level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
-    {checks.curve && <CurveChecks curve={checks.curve} />}
+    {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
