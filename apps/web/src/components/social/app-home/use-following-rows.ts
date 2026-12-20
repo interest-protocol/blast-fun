@@ -121,22 +121,29 @@ function useAccountRetry(signedIn: boolean, pending: boolean, enabled: boolean) 
   return { missing: signedIn && !pending && !enabled, reading, message: account.message, retry: async () => account.refresh() };
 }
 
-/**
- * The coins the traders you follow bought over `window`, every page up to the cap: the list ranks them
- * in the browser, so it shows them once the whole set is in.
- */
+/** Keep both hooks mounted but read only the selected account list. */
 export function useFollowingRows(window: HomeV1Window, myCoins = false) {
-  const { viewer, enabled, read, data } = useFollowingPages(window, !myCoins);
+  const pages = useFollowingPages(window, !myCoins);
+  const { viewer, enabled, read, data } = pages;
   const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, myCoins ? viewer.callsign !== null : enabled);
   const saved = useSavedRows(window, myCoins && viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
   const swept = useSwept(`${viewer.callsign}:${window}`, followingSettled(data?.pages, read.isError));
   // A followed account that only sold a coin is no reason to show it under "bought".
   const bought = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).filter(boughtByFollows), [data]);
-  const { all, ready } = useMarketRows(bought, swept && !myCoins, window);
+  const market = useMarketRows(bought, swept && !myCoins, window);
   if (myCoins) return {
     ...saved, callsign: viewer.callsign, unread: false, pending: false, retryMore: undefined, error: null,
     ...(account.missing && { state: "failed" as const, failed: true, fetching: account.reading, refetch: account.retry }),
   };
+  return traderList(pages, market, account);
+}
+
+/** A partial trader read keeps its rows and retries only the page it missed. */
+function traderList(
+  { viewer, enabled, read, data }: ReturnType<typeof useFollowingPages>,
+  { all, ready }: ReturnType<typeof useMarketRows>,
+  account: ReturnType<typeof useAccountRetry>,
+) {
   const readFailed = enabled && read.isError;
   const failed = account.missing || readFailed;
   return {

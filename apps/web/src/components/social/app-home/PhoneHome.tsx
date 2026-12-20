@@ -65,7 +65,8 @@ import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
 import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
-import { useFollowingRows, useSignedOut } from "./use-following-rows";
+import { useFollowingRows } from "./use-following-rows";
+import { useTrendingFilters } from "./use-trending-filters";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
@@ -454,27 +455,13 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   </PhoneScreen></FeedLive>;
 }
 
-/** Both personal lists use market windows. The user's full Trending choice stays saved. */
-function usePersonalFilters(home: HomeController) {
-  const signedOut = useSignedOut();
-  const signIn = useOpenSignIn();
-  const following = home.following && !signedOut;
-  const myCoins = home.myCoins && !signedOut;
-  const personal = following || myCoins;
-  const shown = personal ? followingWindow(home.trendingWindow) : home.trendingWindow;
-  const controls = <TrendingBar
-    following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!following) }}
-    myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={signedOut ? signIn : () => home.setMyCoins(!myCoins)} />}
-    onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={personal ? FOLLOWING_UNAVAILABLE : undefined} />;
-  return { personal, shown, controls, listKey: myCoins ? "mine" : "traders" };
-}
-
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
  * Following chip on, the same list holds only the coins the traders you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
-  const { personal, shown, controls, listKey } = usePersonalFilters(home);
+  const { personal, shown, chips } = useTrendingFilters(home);
+  const { following, myCoins, signedOut, onFollowing, onMyCoins } = chips;
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
@@ -492,8 +479,11 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    {controls}
-    {personal ? <FollowedList key={listKey} {...list} /> : <TrendingList {...list} live={live} />}
+    <TrendingBar
+      following={{ on: following, signedOut, onPress: onFollowing }}
+      myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={onMyCoins} />}
+      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={personal ? FOLLOWING_UNAVAILABLE : undefined} />
+    {personal ? <FollowedList key={myCoins ? "mine" : "traders"} {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }
 
