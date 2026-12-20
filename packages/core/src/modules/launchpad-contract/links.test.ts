@@ -210,3 +210,14 @@ test("slice 2 edges: generic coins, a pair linked in two coins, sums past u64, u
   assert.ok(links.links.some((link) => link.amount === 1n << 70n));
   assert.equal(links.inflows[0]!.amount, 1n << 70n);
 });
+
+test("wallet-only evidence is distinct from a presale with no history", () => {
+  const snapshot = two();
+  Object.assign(snapshot.coverage, { balance_history: "none", wallet_evidence: true, changes_per_holder: 0 });
+  assert.equal(parseCoinLinks(TWO_COIN, snapshot).balanceHistory, "snapshot");
+  snapshot.coverage.balance_history = "full";
+  assert.throws(() => parseCoinLinks(TWO_COIN, snapshot), ContractViolation);
+  snapshot.coverage.balance_history = "none";
+  delete snapshot.coverage.wallet_evidence;
+  assert.equal(parseCoinLinks(TWO_COIN, snapshot).balanceHistory, "none");
+});
