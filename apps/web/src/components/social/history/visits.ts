@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef } from "react";
-import { HISTORY_API, historySchema, likesSchema, savedSchema, type Visit, type HistoryAction } from "@blast/core/web/contracts/history.ts";
+import { HISTORY_API, HISTORY_LIKES_WITH_ARTWORK, historySchema, likesSchema, savedSchema, type Visit, type HistoryAction } from "@blast/core/web/contracts/history.ts";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -63,7 +63,7 @@ export async function readVisits(user: Owner, signal: AbortSignal) {
 
 export async function readLikes(user: Owner, signal: AbortSignal) {
   if (user.owner === "guest") return [];
-  const result = await callSocialApi({ ...user, signal }, HISTORY_API + "/likes", { method: "GET" }, likesSchema);
+  const result = await callSocialApi({ ...user, signal }, HISTORY_LIKES_WITH_ARTWORK, { method: "GET" }, likesSchema);
   if (result.status !== "ok" || result.body.owner !== user.owner) throw new Error("Likes unavailable");
   return result.body.likes;
 }

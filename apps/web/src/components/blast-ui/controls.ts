@@ -13,8 +13,10 @@ type Display = {
   top: boolean;
   setFocus: (focus: boolean) => void;
   setTop: (open: boolean) => void;
-  rankings: ReactNode;
+  tape: boolean;
+  setTape: (tape: boolean) => void;
 };
+export type DisplaySettings = Pick<Display, "open" | "setOpen" | "focus" | "setFocus">;
 export const HomeDisplay = createContext<Display | null>(null);
 
 /** Shell controls displayed alongside Home’s trading controls on desktop. */

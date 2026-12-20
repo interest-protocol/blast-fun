@@ -1,6 +1,5 @@
 "use client";
 
-import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { DisplayMenu } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { TabOrder } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -22,9 +21,7 @@ export default function BoardSettings({ panel, close, walletReady }: Readonly<{
     keys: prefs.keys, tabOrder: prefs.tabs, onChange: (keys) => saveDesktopPrefs({ keys }),
     hidden: walletReady ? ["blast"] : ["blast", "pay"], open: true, onOpenChange,
   }} />;
-  return <HomeDisplay value={{ ...density, open: true, setOpen: onOpenChange, top: false, setTop() {}, rankings: null }}>
-    <DisplayMenu phone={phone}>
-      {!phone && <TabOrder tabs={prefs.tabs} {...tabOrderControls(prefs)} />}
-    </DisplayMenu>
-  </HomeDisplay>;
+  return <DisplayMenu phone={phone} settings={{ ...density, open: true, setOpen: onOpenChange }}>
+    {!phone && <TabOrder tabs={prefs.tabs} {...tabOrderControls(prefs)} />}
+  </DisplayMenu>;
 }

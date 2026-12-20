@@ -117,13 +117,61 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
   return current;
 }
 
+/** A wallet or receipt can identify a transaction after several fills have landed. */
+function sameTradeGroup(a: HomeTradeIdentity, b: HomeTradeIdentity) {
+  return a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin)
+    && a.id.split(":", 2).join(":") === b.id.split(":", 2).join(":");
+}
+
+/** Keep the last ten distinct fills, including multiple fills in one React batch.
+ * A late receipt can refine or remove a previous entry without bumping it to the front. */
+export function recordTapeTrade(
+  rows: readonly HomeTickerTrade[], identity: HomeTradeIdentity, mine: HomeOwnTrade,
+  observe: (current: HomeTickerTrade | null) => HomeTickerTrade | null,
+): readonly HomeTickerTrade[] {
+  const index = rows.findIndex((row) => sameHomeTrade(row, identity));
+  const current = rows[index] ?? null;
+  const next = tapeTrade(mine, current, observe(current));
+  if (next === current) return rows;
+  if (!next) return rows.filter((_, i) => i !== index);
+  const others = current ? rows.filter((_, i) => i !== index) : rows;
+  const before = others.findIndex((row) => compareEventCursors(next.position ?? next.id, row.position ?? row.id) > 0);
+  if (before < 0 && others.length >= 10) return rows;
+  const ordered = others.slice();
+  ordered.splice(before < 0 ? ordered.length : before, 0, next);
+  return ordered.slice(0, 10);
+}
+
+/** Apply the same trader correction to the header and every retained fill of the trade. */
+function updateHomeTape(
+  { setTrade, setRecent, mine }: HomeTradeHistory, identity: HomeTradeIdentity,
+  incoming: HomeTickerTrade | null, { trader, venue, own }: ReturnType<typeof noteHomeTrade>,
+) {
+  const sibling = (fill: HomeTickerTrade) => sameTradeGroup(fill, identity);
+  if (own || mine({ actor: trader })) {
+    setTrade((current) => current && sibling(current) ? null : current);
+    setRecent?.((rows) => rows.some(sibling) ? rows.filter((fill) => !sibling(fill)) : rows);
+    return;
+  }
+  const identify = (fill: HomeTickerTrade) => trader && !fill.actor && sibling(fill) ? { ...fill, actor: trader } : fill;
+  const observe = (current: HomeTickerTrade | null) => {
+    const matching = current && sameHomeTrade(current, identity);
+    const observed = incoming ?? (matching ? { ...current, actor: trader, venue } : null);
+    return latestHomeTickerTrade(current && identify(current), observed);
+  };
+  setTrade(observe);
+  setRecent?.((rows) => recordTapeTrade(
+    trader && rows.some((fill) => !fill.actor && sibling(fill)) ? rows.map(identify) : rows, identity, mine, observe,
+  ));
+}
+
 type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
 const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
 
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
 /** Whether this trade is one of the viewer's own, by the wallets the account reports. */
-export type HomeOwnTrade = (trade: HomeTickerTrade | null) => boolean;
+export type HomeOwnTrade = (trade: Pick<HomeTickerTrade, "actor"> | null) => boolean;
 
 /**
  * `value` as a copy of the tape may hold it, beside the `current` trade that copy shows. The viewer's own
@@ -143,7 +191,8 @@ export function tapeTrade(mine: HomeOwnTrade, current: HomeTickerTrade | null, v
  * moment it is known to be the viewer's own, and one the feed never names is caught by its receipt
  * (`own-trades.ts`). `own` is for tests: every surface uses the account's wallets.
  */
-export function useHomeTradeHistory(own?: ReadonlySet<string>) {
+export function useHomeTradeHistory(own?: ReadonlySet<string>, { keepTape = false } = {}) {
+  const [recent, setRecent] = useState<readonly HomeTickerTrade[]>([]);
   const account = useOwnWallets();
   const wallets = own ?? account;
   const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
@@ -157,6 +206,7 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   if (judged !== mine) {
     setJudged(() => mine);
     if (mine(latest)) setLatest(null);
+    if (recent.some(mine)) setRecent(recent.filter((row) => !mine(row)));
   }
   const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
     setLatest((current) => tapeTrade(mine, current, typeof next === "function" ? next(current) : next));
@@ -193,7 +243,7 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups };
+  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups, recent, setRecent: keepTape ? setRecent : null };
 }
 
 export type HomeBoardInput = Readonly<{
@@ -391,7 +441,8 @@ export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean)
  */
 export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, history?: HomeTradeHistory, tickerOnly = false) {
   const localHistory = useHomeTradeHistory();
-  const { latestTrade, setTrade, seen, groups } = history ?? localHistory;
+  const tapeHistory = history ?? localHistory;
+  const { latestTrade, seen, groups } = tapeHistory;
   const [state, setState] = useState(NO_POPS);
   const { returns } = useTapeNames();
   const shownPops = useMemo(() => {
@@ -434,7 +485,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     indexed?: boolean;
   }>) => {
     const key = homeCoinKey(row);
-    const { id, actorOnly, trader, venue: tradeVenue, pop, own } = noteHomeTrade({ seen, groups }, key, {
+    const noted = noteHomeTrade({ seen, groups }, key, {
       cursor, side, quoteKey: coinKey(quoteType) ?? "", venue, actor, physical,
       // Asked only for a trade new to this tab: the receipt names no wallet, so it is matched by the coin
       // and side the viewer just traded. Its answer is kept with the transaction, so every later part of
@@ -442,6 +493,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       claimOwn: (tx) => takeOwnTrade(row.coin_type, side, tx),
     });
 
+    const { id, actorOnly, trader, venue: tradeVenue, pop } = noted;
     const quote = tradeQuote(quoteType, swap);
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical && indexed ? cursor : undefined;
@@ -452,11 +504,9 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (!own && homeTickerCoin(row.coin_type) && (tickerTrade || trader || tradeVenue)) setTrade((current) => {
-      const matching = current !== null && sameHomeTrade(current, { id, side, coin: row });
-      const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
-      return latestHomeTickerTrade(current, observed);
-    });
+    if (homeTickerCoin(row.coin_type) && (noted.own || tickerTrade || trader || tradeVenue)) {
+      updateHomeTape(tapeHistory, { id, side, coin: row }, tickerTrade, noted);
+    }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
     if (!pop || tickerOnly || modalOpen()) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;

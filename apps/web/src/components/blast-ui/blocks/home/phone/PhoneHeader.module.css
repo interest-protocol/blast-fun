@@ -95,8 +95,8 @@
   overflow: hidden;
 }
 .account > span[data-header-wallet] { display: grid; }
-/* Sign in occupies the balance slot even when the address slot is empty. */
-[data-blast-ui] .bar.bar .account > [data-header-sign-in] { margin-inline-start: auto; }
+/* Sign in and Retry stay in the balance slot when the address is absent. */
+[data-blast-ui] .bar.bar .account > :only-child { margin-inline-start: auto; }
 
 /* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
 [data-blast-ui] .bar.bar .account > :last-child {

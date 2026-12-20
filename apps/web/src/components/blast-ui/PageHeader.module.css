@@ -7,7 +7,7 @@
   padding: var(--page-title-top, 1.5rem) 0 var(--page-title-gap, 1rem);
 }
 
-/* System board: page titles are the display face at 36/650, -.04em, line-height 1.05. */
+/* Tool titles use the display face on a 40px line. */
 .phead h1 {
   margin: 0;
   font-family: var(--display);

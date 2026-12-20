@@ -54,7 +54,8 @@ function recordHeader() {
         launch,
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        wallet: box("[data-header-wallet]"),
+        // Home's phone ticker leaves a single portfolio slot in the account group.
+        wallet: box("[data-shell-topbar][data-tape] [data-header-account] > :last-child") ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
         signIn,
@@ -398,23 +399,45 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });
 
+test("Notifications: Retry and the phone portfolio share one slot", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/notifications", signedIn: true, reducedMotion: true });
+  const portfolio = page.getByRole("button", { name: /^Portfolio/ }).filter({ visible: true }).first();
+  await portfolio.waitFor();
+  const settled = await portfolio.boundingBox();
+  await page.route("**/api/social/me", (route) => route.fulfill({
+    status: 503,
+    json: { error: { code: "service_unavailable" } },
+  }), { times: 1 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const retry = page.getByRole("button", { name: "Retry loading account" });
+  await retry.waitFor();
+  assertBox(await retry.boundingBox(), settled, "Retry account");
+  await retry.click();
+  await portfolio.waitFor();
+  assertBox(await portfolio.boundingBox(), settled, "Portfolio after retry");
+});
+
 test("Home: keyboard menus restore focus and a long wallet label stays in its slot", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true, reducedMotion: true });
   await page.evaluate(recordHeader);
   const settled = await settledFrame(page);
-  // Hover and keyboard focus open the rail, so the Launch tile only widens: it keeps its place and height.
+  const rail = page.locator("[data-shell-rail]:visible");
+  const railBox = await rail.boundingBox();
+  assert.equal(railBox?.width, 64);
   const launch = page.locator("[data-header-launch]:visible");
-  const heldInPlace = (actual: Box | null, description: string) => {
-    assert.ok(actual && settled.launch, description + ": both boxes must exist");
-    for (const key of ["x", "y", "height"] as const) assert.ok(Math.abs(actual[key] - settled.launch[key]) <= 1, `${description} ${key}: ${actual[key]} vs ${settled.launch[key]}`);
-    assert.ok(actual.width >= settled.launch.width - 1, description + " width");
-  };
+  const home = rail.getByRole("link", { name: "Home", exact: true });
+  await home.hover();
+  await nextPaint(page);
+  assertBox(await rail.boundingBox(), railBox, "Rail on hover");
   await launch.hover();
   await nextPaint(page);
-  heldInPlace(await launch.boundingBox(), "Launch on hover");
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on hover");
   await page.keyboard.press("Tab");
+  await home.focus();
+  await nextPaint(page);
+  assertBox(await rail.boundingBox(), railBox, "Rail on keyboard focus");
   await launch.focus();
-  heldInPlace(await launch.boundingBox(), "Launch on keyboard focus");
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on keyboard focus");
 
   const wallet = page.locator("button[data-header-wallet]:visible");
   await wallet.and(page.locator(account)).waitFor();

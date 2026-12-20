@@ -142,8 +142,9 @@ test("Display away from Home updates only density, preserving the route and late
   try {
     tab.dom.window.history.replaceState(null, "", "/vesting?tab=following");
     await act(async () => root.render(<Display />));
-    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", view: "grid" });
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", view: "grid", tape: true });
     await act(async () => setFocus(true));
+    assert.equal(tab.stored().tape, true);
     assert.deepEqual([tab.stored().focus, tab.stored().tab, tab.stored().view], [true, "trending", "grid"]);
     assert.equal(tab.dom.window.location.pathname + tab.dom.window.location.search, "/vesting?tab=following");
   } finally {

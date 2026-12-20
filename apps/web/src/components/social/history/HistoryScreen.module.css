@@ -9,21 +9,13 @@
   .page [data-page-head] > :last-child { display: flex; align-items: center; min-height: 44px; }
 }
 .device { margin: 0 0 .75rem; color: var(--muted); font-size: .8125rem; }
-.entry, .clear { display: flex; align-items: center; gap: .75rem; }
-.entry {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 4.25rem;
-  color: inherit;
-  text-decoration: none;
-  border-radius: var(--rd-s);
-}
+.clear { display: flex; align-items: center; gap: .75rem; }
 .clear { margin-top: 1rem; justify-content: center; flex-wrap: wrap; font-size: .875rem; }
 @media (max-width: 760px) {
   .page .search { font-size: 1rem; }
   .page .tabs { gap: .375rem; margin-bottom: .75rem; }
   .page .tabs [role="tab"] { flex: 1 0 auto; }
-  .entry, .clear { gap: .5rem; }
+  .clear { gap: .5rem; }
 }
 
 .observed { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; }
