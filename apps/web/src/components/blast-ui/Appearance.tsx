@@ -1,6 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useSyncExternalStore, useState, type ReactNode } from "react";
+import Image from "next/image";
+import { HelmetMark, SunIcon } from "./Icons.tsx";
+import { CheckIcon } from "./kit/icons.tsx";
+import { LIGHT_HOME_PALETTES } from "./prefs.ts";
 import { HomeAppearanceMenu, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
@@ -8,11 +12,54 @@ import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
 import { applyTheme, useIsDark, usePhoneLayout } from "./use-shell-prefs";
 import styles from "./HomeAppearance.module.css";
 
-const choices = [
-  ["blast", "Blast"], ["dracula", "Dracula"], ["night-owl", "Night Owl"], ["cobalt2", "Cobalt2"],
-  ["tokyo-night", "Tokyo Night"], ["one-dark", "One Dark"], ["monokai", "Monokai"],
-  ["solarized-dark", "Solarized Dark"], ["ember", "Ember"], ["daylight", "Daylight"],
+const groups = [
+  { title: "Blast", columns: 3, choices: [
+    ["blast", "Blast Original"], ["daylight", "Daylight"], ["classic", "Blast Classic", "classic-helmet.svg"],
+  ] },
+  { title: "Chains", columns: 4, choices: [
+    ["sui", "Sui", "coins/sui.svg"], ["solana", "Solana", "chains/solana.svg"],
+    ["ethereum", "Ethereum", "coins/eth.svg"], ["bitcoin", "Bitcoin", "coins/btc.png"],
+  ] },
+  { title: "Coding classics", columns: 2, choices: [
+    ["dracula", "Dracula"], ["night-owl", "Night Owl"], ["cobalt2", "Cobalt2"],
+    ["tokyo-night", "Tokyo Night"], ["one-dark", "One Dark"], ["monokai", "Monokai"],
+    ["solarized-dark", "Solarized Dark"], ["ember", "Ember"],
+  ] },
 ] as const;
+
+function PaletteMark({ id, src }: { id: string; src?: string }) {
+  if (id === "blast") return <HelmetMark />;
+  if (id === "daylight") return <SunIcon />;
+  if (src) return <Image alt="" width={28} height={28} src={`/blast-ui/${src}`} unoptimized />;
+  return <span className={styles.scale}><i /><i /><i /><i /></span>;
+}
+
+function PaletteOptions({ current, choose }: { current: string; choose: (id: string) => void }) {
+  return <div className={styles.options}>
+    {groups.map(({ title, columns, choices }) => (
+      <section key={title} aria-label={title}>
+        <h3>{title}</h3>
+        <div className={styles.grid} data-columns={columns}>
+          {choices.map(([id, name, src]) => (
+            <KitButton key={id} size="lg" variant="text" data-swatch={id}
+              aria-pressed={current === id} onClick={() => choose(id)}>
+              <span className={styles.mark} aria-hidden="true"><PaletteMark id={id} src={src} /></span>
+              {name}
+              {current === id && <span className={styles.check}><CheckIcon /></span>}
+            </KitButton>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>;
+}
+
+function currentPalette(palette: string | null, dark: boolean) {
+  if (palette === null) return "boot";
+  if (LIGHT_HOME_PALETTES.includes(palette) === !dark) return palette;
+  return dark ? "blast" : "daylight";
+}
+
 const steps = [
   ["Choose your colors", "Choose Theme in the dock or profile menu to try a palette."],
   ["Choose your density", "Open Display in your profile or Home settings. Standard shows charts and trade counts. Focus fits more coins on screen."],
@@ -30,7 +77,7 @@ function watchPalette(update: () => void) {
 function savedPalette() {
   try {
     const saved = localStorage.getItem(key);
-    if (saved && choices.some(([id]) => id === saved)) return saved;
+    if (saved && groups.some(group => group.choices.some(([id]) => id === saved))) return saved;
   } catch { /* Storage is optional. */ }
   return "blast";
 }
@@ -42,7 +89,7 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const palette = override ?? saved;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [step, setStep] = useState(0);
-  const current = palette === null ? "boot" : dark ? (palette === "daylight" ? "blast" : palette) : "daylight";
+  const current = currentPalette(palette, dark);
   useLayoutEffect(() => {
     if (!active || current === "boot") return;
     const root = document.querySelector<HTMLElement>("[data-blast-ui]");
@@ -53,7 +100,7 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
-    applyTheme(id === "daylight" ? "light" : "dark");
+    applyTheme(LIGHT_HOME_PALETTES.includes(id) ? "light" : "dark");
   };
   const phone = usePhoneLayout();
   const title = panel === "guide" ? "Home guide" : "Theme";
@@ -70,21 +117,17 @@ export function HomeAppearance({ active, children }: { active: boolean; children
                 {step === steps.length - 1 ? "Done" : "Next"}
               </KitButton>
             </div>
-          </div> : <div className={styles.options}>
-            {choices.map(([id, name]) => <KitButton key={id} size="lg" variant={current === id ? "default" : "text"}
-              aria-pressed={current === id} onClick={() => choose(id)}>
-              <span aria-hidden="true" data-swatch={id} />{name}
-            </KitButton>)}
-          </div>;
+          </div> : <PaletteOptions current={current} choose={choose} />;
+  const pickerClass = panel === "theme" ? styles.picker : undefined;
   const modal = { open: panel !== null, onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
   return <HomeAppearanceMenu value={active ? (next) => { setStep(0); setPanel(next); } : null}>
     {children}
     {active && <>
       <span hidden data-home-palette={current} />
       {phone ? <KitSheet {...modal}>
-        <KitSheetPopup><KitSheetHeader title={title} />{content}</KitSheetPopup>
+        <KitSheetPopup className={pickerClass}><KitSheetHeader title={title} />{content}</KitSheetPopup>
       </KitSheet> : <KitDialog {...modal}>
-        <KitDialogPopup solid>
+        <KitDialogPopup solid className={pickerClass}>
           <KitDialogHeader title={title} />
           {content}
         </KitDialogPopup>

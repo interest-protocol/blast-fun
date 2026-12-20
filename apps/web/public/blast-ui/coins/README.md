@@ -31,3 +31,6 @@ covers a drawing, never the trademark it depicts.
 Prefer current, usable issuer images so rebrands can propagate automatically. For a hosted mark,
 record the source above and set the coin’s `logoUrl` in `core-coins.ts`. The app and
 `coinShareLogo` both use that path.
+
+- `btc.png` — Bitcoin.org’s [Bitcoin mark](https://bitcoin.org/img/icons/logo_ios.png).
+- `../classic-helmet.svg` — original [Blast V1](https://github.com/interest-protocol/blast.fun/tree/7031ce3f04bfb5b2264ce90b8f280b821eab792d) helmet, with white foreground on black.
