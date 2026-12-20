@@ -170,6 +170,10 @@ test("balance bubbles separate grouped profiles from addresses without invented 
   assert.match(profile.querySelector("svg title")?.textContent ?? "", /Member · 2.5%/);
   assert.equal(profile.querySelector('a')?.getAttribute("href"), "/@member");
   assert.doesNotMatch(profile.body.innerHTML, /\/wallet\//);
+  const large = inspect([{ ...wallet, share_bps: 1489 }]);
+  assert.match(large.querySelector("svg title")?.textContent ?? "", /14\.8%/);
+  assert.match(large.querySelector("option")?.textContent ?? "", /14\.8%/);
+  assert.equal(large.querySelector("dl > div:last-child dd")?.textContent, "14.8%");
   const direct = inspect([{ ...wallet, share_bps: null }]);
   assert.equal(direct.querySelector('a')?.getAttribute("href"), "/wallet/" + address(5));
   assert.doesNotMatch(direct.body.textContent!, /0%/);

@@ -130,7 +130,7 @@ test("every row keeps a share cell, a value cell and a live line, whatever is mi
   const stamps = rowsOf(container).map((row) => row.querySelector<HTMLElement>(".stamp")!);
   assert.deepEqual(stamps.map((stamp) => [...stamp.querySelectorAll("span")].filter((cell) => !cell.children.length).map(text)), [
     ["Position when posted:", "1.2%", "$4.3K", "Still holds"],
-    ["Position when posted:", "12%", "$43K", "Added 38% since"],
+    ["Position when posted:", "12.4%", "$43K", "Added 38% since"],
     ["Position when posted:", "0.08%", "", "Sold 40% since"],
     ["Position when posted:", "0.1%", "$458", "Exited"],
     ["Position when posted:", "Position private", ""],
