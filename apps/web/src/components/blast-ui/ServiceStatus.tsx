@@ -2,7 +2,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { Button } from "./Button";
@@ -36,7 +36,7 @@ function serviceIndicator(warning: string | null, pending: boolean, fresh: Healt
   return { label: "Services online", tone: "healthy" };
 }
 
-function useServiceHealth(prices?: PriceStatus) {
+export function useServiceHealth(prices?: PriceStatus) {
   const health = useHealthRead();
   const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
   const warning = priceWarning(prices);
@@ -47,25 +47,33 @@ function useServiceHealth(prices?: PriceStatus) {
   const impact = connections ? impactLine(fresh?.backend ?? null, fresh?.sui.status ?? null)
     : denied ? "Access required. Reload the page to sign in." : "We can’t check right now.";
 
-  return { health, denied, warning, pending, ...indicator, connections, impact };
+  return {
+    prices, denied, warning, pending, ...indicator, connections, impact,
+    refreshing: health.isFetching, refresh: () => { void health.refetch(); },
+  };
 }
+
+export type ServiceHealthView = ReturnType<typeof useServiceHealth>;
 
 type StatusProps = Readonly<{
   mobile?: boolean;
   navigation?: boolean;
   corner?: boolean;
-  prices?: PriceStatus;
   popupId?: string;
 }>;
 
-/** Home's always-visible dot combines the board's price feed with the shared services check. */
-export function ServiceStatus({ mobile = false, navigation = false, corner = false, prices, popupId }: StatusProps) {
+export function ServiceStatus({ prices, ...props }: StatusProps & { prices?: PriceStatus }) {
+  const status = useServiceHealth(prices);
+  return <ServiceStatusButton {...props} status={status} />;
+}
+
+/** The phone header and Profile share a single health subscription. */
+export function ServiceStatusButton({ mobile = false, navigation = false, corner = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
   const container = usePortalContainer();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const status = useServiceHealth(prices);
-  const { warning, pending, label, tone } = status;
+  const { warning, pending, label, tone, prices } = status;
 
   if (!navigation && !corner && tone !== "degraded" && !open && !focused) return null;
 
@@ -84,7 +92,10 @@ export function ServiceStatus({ mobile = false, navigation = false, corner = fal
               return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-more-navigation]"))
                 .find((button) => button.getClientRects().length > 0) ?? true;
             }}>
-              <StatusDetails status={status} prices={prices} />
+              <Popover.Title className={styles.title}>Service status</Popover.Title>
+              <StatusDetails status={status}>
+                <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
+              </StatusDetails>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
@@ -101,10 +112,9 @@ function placeClass(navigation: boolean, corner: boolean, mobile: boolean): stri
   return styles.desktop;
 }
 
-function StatusDetails({ status, prices }: Readonly<{ status: ReturnType<typeof useServiceHealth>; prices?: PriceStatus }>) {
-  const { label, warning, connections, impact, denied, health } = status;
+export function StatusDetails({ status, children }: Readonly<{ status: ServiceHealthView; children?: ReactNode }>) {
+  const { label, warning, connections, impact, denied, prices, refreshing, refresh } = status;
   return <>
-    <Popover.Title className={styles.title}>Service status</Popover.Title>
     <p className={styles.summary} role={warning ? undefined : "status"}>{label}</p>
     {connections || prices ? <dl className={styles.facts}>
       {prices && <div><dt>Prices</dt><dd className={warning ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
@@ -117,13 +127,13 @@ function StatusDetails({ status, prices }: Readonly<{ status: ReturnType<typeof 
     {impact ? <p className={styles.impact}>{impact}</p> : null}
     <div className={styles.actions}>
       {denied ? <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>
-        : <Button size="sm" loading={health.isFetching} loadingLabel="Refreshing service status" onClick={() => { void health.refetch(); }}>Refresh</Button>}
-      <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
+        : <Button size="sm" loading={refreshing} loadingLabel="Refreshing service status" onClick={refresh}>Refresh</Button>}
+      {children}
     </div>
   </>;
 }
 
-function StatusIcon({ pending, tone, corner }: Readonly<{ pending: boolean; tone: string; corner: boolean }>) {
+export function StatusIcon({ pending, tone, corner }: Readonly<{ pending: boolean; tone: string; corner: boolean }>) {
   if (pending) return <SkeletonBox className={styles.iconSkeleton} round />;
   // In the corner a "?" would sit beside the Hotkeys "?" key cap, so an unknown state is a plain hollow ring there.
   const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: corner ? "" : "?" };

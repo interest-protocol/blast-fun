@@ -6,8 +6,8 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
 import { phoneWallet, quickBuySheetView } from "./phone-home-model";
-import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
-import { priceWarning, type PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { ServiceStatusButton, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
+import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
@@ -41,6 +41,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   children?: ReactNode;
 }>) {
   const { lead } = useHeaderExtras();
+  const service = useServiceHealth(priceStatus);
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
@@ -62,9 +63,9 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
       lead={lead} ticker={ticker}
       onRetryAccount={retry ? account.refresh : undefined}
       status={current === "home" ? <>
-        <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : priceWarning(priceStatus)}</span>
-        <ServiceStatus mobile prices={priceStatus} />
-      </> : <ServiceStatus corner prices={priceStatus} />}
+        <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : service.warning}</span>
+        <ServiceStatusButton mobile status={service} />
+      </> : <ServiceStatusButton corner status={service} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
@@ -76,6 +77,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
       <PhoneTabBar
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
+          service={service}
           portfolio={ticker && wallet ? { wallet, onWallet: showWallet } : undefined}
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}

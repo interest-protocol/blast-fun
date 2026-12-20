@@ -8,6 +8,7 @@
  */
 import { type ReactNode, useEffect, useState } from "react";
 
+import { online } from "../../../example-service-health.ts";
 import type { PhoneLane } from "./coin.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample } from "./example-phone-lists.tsx";
@@ -88,7 +89,8 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
         profile={profile ?? (
-          <PhoneProfileMenu container={frame} notificationsHref="#notifications" onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" unread />
+          <PhoneProfileMenu container={frame} notificationsHref="#notifications" onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" unread
+            service={online} />
         )}
         searchHref="#search"
         swapOpen={swapOpen}

@@ -29,6 +29,7 @@ import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
 import qrCode from "#web/components/blast-ui/QrCode.example.tsx";
 import routeFeedback from "#web/components/blast-ui/RouteFeedback.example.tsx";
+import serviceStatus from "#web/components/blast-ui/ServiceStatus.example.tsx";
 import sheet from "#web/components/blast-ui/Sheet.example.tsx";
 import telegramPanel from "#web/components/blast-ui/TelegramPanel.example.tsx";
 import ticker from "#web/components/blast-ui/Ticker.example.tsx";
@@ -265,6 +266,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),
   ...withSource(qrCode, { component: "QrCode", path: "src/components/blast-ui/QrCode.tsx", layer: 2 }),
   ...withSource(routeFeedback, { component: "RouteFeedback", path: "src/components/blast-ui/RouteFeedback.tsx", layer: 2 }),
+  ...withSource(serviceStatus, { component: "ServiceStatus", path: "src/components/blast-ui/ServiceStatus.tsx", layer: 2 }),
   ...withSource(sheet, { component: "Sheet", path: "src/components/blast-ui/Sheet.tsx", layer: 2 }),
   ...withSource(telegramPanel, { component: "TelegramPanel", path: "src/components/blast-ui/TelegramPanel.tsx", layer: 2 }),
   ...withSource(ticker, { component: "Ticker", path: "src/components/blast-ui/Ticker.tsx", layer: 2 }),
