@@ -1,4 +1,4 @@
-import { uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
+import { routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -32,4 +32,25 @@ test("older swap pages cannot repeat a receipt already shown", () => {
   const first = { address, scope: "single_router_receipts" as const, trades: [trade], skipped: 0, next: null };
   const older = { ...trade, digest: "B".repeat(44) };
   assert.deepEqual(uniqueReceipts([first, { ...first, trades: [] }, { ...first, trades: [trade, older] }]), [trade, older]);
+});
+
+test("route coverage follows the cursor across empty pages, overlaps and the exclusive lower bound", () => {
+  const address = "0x" + "1".repeat(64);
+  const coin = { coin_type: address + "::a::A", atoms: "1" };
+  const time = Date.UTC(2026, 1, 10);
+  const row = { payer: address, recipient: "0x" + "0".repeat(64), input: coin, output: coin, digest: "A".repeat(44),
+    checkpoint: 17, timestamp: new Date(time).toISOString(), net_gas_mist: "1" };
+  const first = { address, scope: "single_router_receipts" as const, trades: [row], skipped: 0, next: "a" };
+  const empty = { ...first, trades: [], skipped: 25, next: "b" };
+  const older = { ...row, timestamp: new Date(time - 1).toISOString(), digest: "B".repeat(44) };
+  const pages = [first, empty, { ...first, trades: [row, older], next: "c" }];
+  assert.equal(routedWindow([first, empty], time - 1).more, true);
+  assert.deepEqual(routedWindow(pages, time - 1, time, "17"), {
+    trades: [row], skipped: 26, external: 1, checked: 28, stalled: false, reachedStart: true, more: false,
+  });
+  assert.equal(routedWindow(pages, null, time, "16").trades.length, 0);
+  assert.equal(routedWindow(pages, null, time - 1).trades.length, 1);
+  assert.equal(routedWindow([...pages, first]).stalled, true);
+  assert.equal(routedWindow([...pages, first]).more, false);
+  assert.equal(routedWindow([{ ...first, trades: [{ ...row, recipient: address }] }]).external, 0);
 });
