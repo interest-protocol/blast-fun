@@ -1,5 +1,5 @@
 import { loadFonts } from "../../social-card-fonts.ts";
-import { prepareCoinIcon } from "../../social-card-icon.ts";
+import { prepareCardAvatar, prepareCoinIcon } from "../../social-card-icon.ts";
 import { recordArt } from "./pnl-art.ts";
 import { drawCardPng } from "./pnl-card.ts";
 import type { PnlReplay } from "./pnl-replay.ts";
@@ -14,7 +14,7 @@ const PNG_SCALE = 6;
 export async function exportableReplay(replay: PnlReplay): Promise<Readonly<{ replay: PnlReplay; fonts: string[] | undefined }>> {
   const [fonts, avatar, coin, marks] = await Promise.all([
     loadFonts(),
-    prepareCoinIcon(replay.avatar, 72 * PNG_SCALE),
+    prepareCardAvatar(replay.avatar, 72 * PNG_SCALE),
     replay.coin?.icon ? prepareCoinIcon(replay.coin.icon, 28 * PNG_SCALE) : undefined,
     Promise.all(replay.marks.map(async mark => mark.icon ? { ...mark, icon: (await prepareCoinIcon(mark.icon)) ?? null } : mark)),
   ]);

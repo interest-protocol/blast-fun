@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { hashKey, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -76,12 +76,14 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={1} />}</div>
     {history.isFetching && <span role="status">Loading replay…</span>}
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
-    {attributed && <ExportActions owner={!!owner} key={[owner, label, t.position, replay.note, replay.avatar, resolving, history.dataUpdatedAt].join("/")} replay={replay} url={shareUrl}
+    {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, !!resolving || history.isFetching])} initialReplay={replay} url={shareUrl}
       video={video} pending={!!resolving || history.isFetching} />}
   </div>;
 }
 
-function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+function ExportActions({ owner, initialReplay, url, video, pending }: Readonly<{ owner: boolean; initialReplay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+  // Keyed by the receipt contents. Equal board refreshes and format switches must keep both file URLs alive.
+  const [replay] = useState(initialReplay);
   const [attempt, retry] = useState(0);
   const filename = "blast-trade-" + replay.callsign.replace(/[^a-z0-9_-]/gi, "_") + ".png";
   const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), filename);
