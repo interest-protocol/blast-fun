@@ -15,11 +15,15 @@ export function CoinLoading() {
       <SkeletonRegion label="Opening coin">
         <div className={styles.layout}>
           <div className={styles.market}>
-            <div className={pending.identity}>
-              <SkeletonBox className={pending.logo} round />
-              <SkeletonBox className={pending.name} />
+            <div className={styles.marketChart}>
+              <div className={styles.terminalHeader}>
+                <SkeletonBox className={pending.logo} round />
+                <SkeletonBox className={pending.name} />
+                <SkeletonBox className={pending.metadata} />
+                <SkeletonBox className={pending.price} />
+              </div>
+              <SkeletonBox className={pending.chart} />
             </div>
-            <SkeletonBox className={pending.chart} />
             <SkeletonBox className={pending.activity} />
           </div>
           <div className={styles.aside}>
@@ -39,7 +43,7 @@ export function TradeLoading() {
 /** Hold the Checks card's place while its first read is on its way. */
 export function ChecksLoading() {
   return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
-    <div className={styles.checksHead}><h2 id="coin-checks">Checks</h2></div>
+    <h2 className={styles.riskTitle} id="coin-checks">Risk</h2>
     <SkeletonRegion label="Loading checks"><SkeletonBox className={pending.checks} /></SkeletonRegion>
   </section>;
 }

@@ -48,6 +48,7 @@
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
+.controls[inert] { opacity: .5; }
 .controls + button { flex-shrink: 0; }
 .controls .definition span { color: var(--ink-2); }
 
@@ -64,3 +65,13 @@
 .sign[data-side="line"] { color: var(--muted); }
 .size { margin: 0 var(--row-inset) .25rem; }
 .footer { display: flex; justify-content: space-between; gap: .5rem; padding-block-start: .5rem; }
+
+@media (hover: hover) and (pointer: fine) {
+  .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); padding-inline: .75rem; }
+  .controls { max-block-size: min(52dvh, 23rem); }
+  .controls h3:not(:first-child) { margin-block-start: .5rem; }
+  .controls :is(.choice, .choice label, .sign) { min-block-size: 2rem; block-size: 2rem; }
+  .controls .choice { padding-inline: .5rem; }
+  .controls .size { margin-inline: .5rem; }
+  .controls .signs, .controls .key { grid-template-columns: repeat(2, 1.75rem); }
+}

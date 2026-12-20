@@ -352,7 +352,7 @@ async function checkPhoneChart(row: Locator) {
     row.getByRole("button", { name: /buy/i }).boundingBox(),
   ]);
   assert.ok(main && chart && buy);
-  assert.ok(main.x + main.width <= chart.x && chart.x + chart.width <= buy.x, "chart between the coin details and Quick Buy");
+  assert.ok(main.x <= chart.x && chart.x + chart.width <= buy.x, "inline chart stays clear of Quick Buy");
 }
 
 /** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
@@ -859,6 +859,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {
     const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await home.row("MOON").waitFor();
     await home.live();
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
@@ -868,9 +869,13 @@ for (const frame of FRAMES) {
     const coinName = (name: string) => tab.getByRole("link", { name: new RegExp(name) }).first();
     const first = () => list.first().locator("a[href^='/coin/']").first().ariaSnapshot();
     await coinName("Paper Moon").waitFor();
+    // The viewport loads a second page. A rank predating that read is stale.
+    await list.nth(frame === "phone" ? 10 : 12).waitFor({ state: "attached" });
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
-    const liquidity = tab.locator('[title="Cetus pool liquidity: $90K"]');
+    const liquidity = tab.locator(frame === "phone"
+      ? 'a[aria-description*="Cetus pool liquidity: $90K"]'
+      : '[title="Cetus pool liquidity: $90K"]');
     if (frame === "desktop") {
       // The compact table deliberately drops liquidity and sparklines below 1300px of table width.
       await liquidity.waitFor({ state: "attached" });
@@ -922,17 +927,21 @@ for (const frame of FRAMES) {
     assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "0", usd_complete: true } });
     await shortVolume.waitFor({ state: "detached" });
-    await stub.rank(["MOON"]);
-    await coinName("August").waitFor({ state: "detached" });
+    // The 24h zero-trade filter trusts HTTP for eligibility and total. A short or empty
+    // unfiltered socket list can reorder eligible coins but cannot add or remove any.
+    const eligible = await list.count();
+    await stub.rank(["AUG"]);
+    await eventually(async () => (await first())?.includes("August") ?? false, "a partial rank moves August up");
+    assert.equal(await list.count(), eligible);
     await stub.rank([]);
-    await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
+    await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "an empty rank restores HTTP order");
+    assert.equal(await list.count(), eligible);
     assert.equal((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length, readsBefore);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await stub.rank(["COMET", "MOON"]);
-    await eventually(async () => (await first())?.includes("Comet") ?? false, "the socket-ranked coin enters in first place");
+    await stub.rank(["COMET", "AUG", "MOON"]);
+    await eventually(async () => (await first())?.includes("August") ?? false, "only the first eligible coin moves up");
+    assert.equal(await coinName("Comet").count(), 0, "a socket-only coin cannot bypass the 24h filter");
     await coinName("Paper Moon").waitFor();
-    await eventually(async () => (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore,
-      "the guarded HTTP refresh follows the new socket-ranked coin");
     if (frame === "phone") {
       await home.page.getByRole("radio", { name: "1 hour", exact: true }).click();
       await coinName("August").waitFor();
@@ -1058,17 +1067,31 @@ for (const frame of FRAMES) {
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
-      const slot = await lastSale.boundingBox();
+      const slotBounds = async () => {
+        const box = await home.page.locator("[data-home-live-trade]").boundingBox();
+        assert.ok(box);
+        return [box.x, box.y, box.width, box.height].map(Math.round);
+      };
+      const slot = await slotBounds();
       const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
-      assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
-      assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
-      assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
+      await lastSale.waitFor({ state: "hidden" });
+      const movers = home.page.getByRole("list", { name: /Coins moving/ });
+      await movers.waitFor();
+      const quoteFits = await movers.evaluate(strip => {
+        const first = strip.querySelector("li a");
+        const change = first?.querySelector(".num")?.getBoundingClientRect();
+        const tile = first?.querySelector(".k-tile")?.getBoundingClientRect();
+        return change && tile && change.width > 0 && tile.width > 0 && tile.width === tile.height
+          && change.right <= strip.getBoundingClientRect().right + 1;
+      });
+      assert.ok(quoteFits, "the first mover has a square icon and its whole percentage fits at 320px");
+      assert.deepEqual(await slotBounds(), slot, "the market returns in the same slot");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
-      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
-      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the kept trade survives a tab switch and the tabs stay put");
+      await movers.waitFor();
+      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the tabs stay put");
       await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
       await home.row("AUG").waitFor();
       await home.live();
@@ -1116,11 +1139,10 @@ for (const frame of FRAMES) {
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
-    if (frame === "desktop") await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
-    if (frame === "desktop") assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
-    else assert.ok(await lastBuy.isVisible(), "the phone keeps the last buy after changing lists");
+    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {

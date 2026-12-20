@@ -1,3 +1,4 @@
+import { isCommunityMarket } from "../community-trending.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { optionalSource } from "../optional-source.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
@@ -54,19 +55,20 @@ LEFT JOIN holders h ON h.coin_key = k.coin_key) market`;
 
 const ratio = (coin: HappeningCoin) => coin.buyers_24h === null || coin.holders === null ? -1 : coin.holders > 0 ? coin.buyers_24h / coin.holders : 0;
 
-export function rankTopCoins(coins: readonly HappeningCoin[]): TopCoins {
+export function rankTopCoins(coins: readonly HappeningCoin[], communityOnly = false): TopCoins {
+  const trending = communityOnly ? coins.filter(coin => isCommunityMarket(coin.coin_type)) : [...coins];
   return {
-    trending: [...coins].sort((a, b) => ratio(b) - ratio(a) || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
+    trending: trending.sort((a, b) => ratio(b) - ratio(a) || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
     gainers: coins.filter((coin) => coin.change_24h_bps !== null && coin.change_24h_bps > 0)
       .sort((a, b) => b.change_24h_bps! - a.change_24h_bps! || a.coin_type.localeCompare(b.coin_type)).slice(0, VIEWER_STATE_MAX_IDS),
   };
 }
 
-export function readTopCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number): Promise<TopCoins | null> {
-  return optionalSource("top_coins", () => readRankedCoins(db, clockMs, nowMs, marketCheckpoint), null);
+export function readTopCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number, communityOnly = false): Promise<TopCoins | null> {
+  return optionalSource("top_coins", () => readRankedCoins(db, clockMs, nowMs, marketCheckpoint, communityOnly), null);
 }
 
-async function readRankedCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number): Promise<TopCoins> {
+async function readRankedCoins(db: ReadableDatabase, clockMs: number, nowMs: number, marketCheckpoint: number, communityOnly: boolean): Promise<TopCoins> {
   const { rows } = await db.read<Omit<HappeningCoin, "change_24h_bps"> & { price_24h_usd: string | null }>(TOP_COINS_SQL, [clockMs, nowMs, marketCheckpoint]);
-  return rankTopCoins(rows.map(({ price_24h_usd, verified_team, ...coin }) => ({ ...coin, ...(verified_team ? { verified_team } : {}), change_24h_bps: changeBps(coin.price_usd, price_24h_usd) })));
+  return rankTopCoins(rows.map(({ price_24h_usd, verified_team, ...coin }) => ({ ...coin, ...(verified_team ? { verified_team } : {}), change_24h_bps: changeBps(coin.price_usd, price_24h_usd) })), communityOnly);
 }

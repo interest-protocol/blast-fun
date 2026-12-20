@@ -110,7 +110,7 @@ test("the shared chart leads, history is open, and participants get an allocatio
   assert.match(html, /role="alert">Your position could not load/);
   const doc = JSDOM.fragment(html);
   assert.ok(doc.querySelector("[data-coin-chart-header] [data-coin-identity]"));
-  assert.equal(doc.querySelectorAll("[data-blast-star]").length, 1, "a listed presale has only the coin header star");
+  assert.equal(doc.querySelectorAll("[data-blast-star]").length, 0, "a listed presale uses the same star-free coin header");
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
   assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
   // Supply leads, as on a curve coin: the supply, then its split as a ring; the sale's record is the next tab.

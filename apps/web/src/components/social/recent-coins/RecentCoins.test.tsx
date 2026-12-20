@@ -28,8 +28,8 @@ test("stale or removed observations clear the move, and a fresh zero stays zero"
   const clock = 500_000;
   assert.equal(dayMove(row, null, clock, clock), null);
   const young = { ...row, change_24h_from_ms: clock - 100 };
-  assert.equal(dayMove(young, undefined, clock, clock), null);
-  assert.equal(dayMove(young, { coin_type: first.coinType, usd_price: "2", as_of_ms: clock }, clock, clock), null);
+  assert.equal(dayMove(young, undefined, clock, clock), -320);
+  assert.equal(dayMove(young, { coin_type: first.coinType, usd_price: "2", as_of_ms: clock }, clock, clock), -320);
   assert.equal(dayMove(row, undefined, 0, clock), null);
   const retained = { ...row, retainedMarketAsOf: clock - 1 };
   assert.equal(dayMove(retained, undefined, clock, clock), null);
@@ -53,9 +53,9 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
     window.localStorage.removeItem(key);
     window.localStorage.removeItem(historyKey(secondUser)!);
   });
-  const page = (coin: typeof first, user = firstUser, move = 840) => <StrictMode>
+  const page = (coin: typeof first, user = firstUser, move = 840, tabs = false) => <StrictMode>
     <QueryProvider client={client}><SocialAccountContext value={user}>
-      <CoinPageRanges value={{ "24h": move }}><RecentCoins {...coin} /></CoinPageRanges>
+      <CoinPageRanges value={{ "24h": move }}><RecentCoins {...coin} tabs={tabs} /></CoinPageRanges>
     </SocialAccountContext></QueryProvider>
   </StrictMode>;
   assert.match(renderToString(page(first)), /data-recent-coins/);
@@ -87,12 +87,60 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
       as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
     });
   });
-  await waitFor(() => host.querySelector('[aria-current="page"]')?.getAttribute("aria-label")?.includes("24h change unavailable"),
-    "the current chip hides the shorter return");
+  await waitFor(() => host.querySelector('[aria-current="page"]')?.getAttribute("aria-label")?.includes("Since first price −3.2%"),
+    "the current chip labels the shorter return");
   await act(async () => button("Remove ONE").click());
   assert.equal(host.querySelector("nav"), null);
   await act(async () => root.render(page(first, secondUser)));
   assert.equal(host.querySelector("nav"), null);
   assert.deepEqual(parseRecents(window.localStorage.getItem(key)).coins, [second]);
+  // The terminal keeps a direct destination visible from the first visit.
+  await act(async () => root.render(page(first, secondUser, 840, true)));
+  assert.equal(host.querySelector('nav a[aria-current="page"]')?.getAttribute("href"), "/presale/" + first.presaleId);
+  assert.equal(host.querySelectorAll("nav li").length, 1);
+  await act(async () => button("Remove ONE").click());
+  assert.equal(host.querySelector("nav"), null);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("History freezes the first quote on mount, then resets it on the next visit only", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const scope = historyKey(guest)!;
+  const user = { owner: "guest", scope, getAccessToken: async () => null };
+  const { readVisits, saveHistory } = await import("../history/visits.ts");
+  const { sinceVisit } = await import("../history/history.ts");
+  const root = createRoot(document.createElement("div"));
+  const quote = (price: string) => client.setQueryData(coinsByIdsQuery([second.coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...row, coin_type: second.coinType, presale_id: null, price_usd: price, price_as_of_ms: Date.now() }],
+    missing: [], window: "24h", clock_ms: Date.now(), as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+  });
+  const page = () => <StrictMode><QueryProvider client={client}><SocialAccountContext value={guest}>
+    <RecentCoins {...second} />
+  </SocialAccountContext></QueryProvider></StrictMode>;
+  const baseline = async () => {
+    const visits = await readVisits(user, new AbortController().signal);
+    assert.equal(visits.length, 1);
+    const visit = visits[0]!.visit;
+    assert.equal(visit.kind, "coin");
+    return visit.price;
+  };
+  try {
+    quote("1");
+    await act(async () => root.render(page()));
+    assert.equal(await baseline(), "1");
+    await act(async () => { quote("5"); root.render(page()); });
+    assert.equal(sinceVisit("5", await baseline())?.text, "+400%");
+    await act(async () => root.render(null));
+    await act(async () => root.render(page()));
+    assert.equal(await baseline(), "5");
+    await saveHistory(user, Promise.resolve({ action: "clear" }));
+    assert.deepEqual(await readVisits(user, new AbortController().signal), []);
+    assert.deepEqual(parseRecents(window.localStorage.getItem(scope)).coins, []);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    window.localStorage.removeItem(scope);
+    window.localStorage.removeItem("blast.history.v1/guest");
+  }
 });

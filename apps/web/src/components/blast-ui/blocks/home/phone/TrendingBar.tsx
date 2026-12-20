@@ -16,7 +16,7 @@ export type TrendingBarProps = Readonly<{
   onTimeframe: (timeframe: TrendingTimeframe) => void;
   /** The timeframes offered, in this order; every one by default. */
   timeframes?: readonly TrendingTimeframe[];
-  /** Timeframes shown but not pickable (the Following filter has no such window); they keep their place. */
+  /** Windows omitted while a personal filter is active. */
   unavailable?: readonly TrendingTimeframe[];
   /** Which coins rank: every coin, Blast launches only, or other Sui coins. Without `onScope` the control is left out. */
   scope?: TrendingScope;
@@ -44,10 +44,7 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
 export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following, myCoins }: TrendingBarProps) {
   const shown = timeframes ? new Set(timeframes) : null;
   const off = new Set(unavailable);
-  const offered = shown ? TIMEFRAMES.filter((item) => shown.has(item.value)) : TIMEFRAMES;
-  const items = offered.map((item) => (off.has(item.value)
-    ? { ...item, disabled: true, "aria-label": `${item["aria-label"]}, not with ${myCoins && !following?.on ? "My coins" : "Following"}` }
-    : item));
+  const items = TIMEFRAMES.filter(({ value }) => (!shown || shown.has(value)) && !off.has(value));
   const bar = (
     <div className="tr-bar">
       <Seg aria-label="Timeframe" className={clsx(kitSlots.trendingTimeframe, controls.control)} items={items} onValueChange={onTimeframe} value={timeframe} />

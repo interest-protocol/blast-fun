@@ -3,6 +3,7 @@
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
+import { useCardSell } from "../portfolio/PortfolioSell.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
@@ -20,6 +21,7 @@ import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
  */
 export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   const { author } = post;
+  const sell = useCardSell(post.coin?.name ?? "", post.quickSell, false);
   return (
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
@@ -31,10 +33,11 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
       well={post.coin ? <CoinWell coin={post.coin} frame="phone" /> : null}
       lead={<TradeDisclosure handlers={handlers} post={post} />}
       actions={<PhoneActions handlers={handlers} post={post} />}
-      buy={post.quickBuy ? (
+      buy={post.quickBuy ? <>
+        {sell}
         <QuickBuy coinMark amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post"
           label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
-      ) : null}
+      </> : null}
       after={post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
     />
   );

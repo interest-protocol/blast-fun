@@ -1,7 +1,7 @@
 "use client";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
@@ -9,7 +9,7 @@ import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatusButton, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
-import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
+import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
@@ -30,6 +30,12 @@ import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-port
 import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
+function useAccountRetry(viewer: ReturnType<typeof useSocialViewer>) {
+  const account = useSocialAccount();
+  const retry = viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && account.status === "error";
+  return retry ? account.refresh : undefined;
+}
+
 /** Home lends its live figures and lane pill. All pages use the same controls. */
 export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
   current: "home" | "launch" | null;
@@ -44,12 +50,12 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const service = useServiceHealth(priceStatus);
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
+  const profile = useRef<PhoneProfileActions>(null);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
   const switchingWallet = useAccountSwitchPending();
-  const account = useSocialAccount();
-  const retry = viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && account.status === "error";
+  const retry = useAccountRetry(viewer);
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletSheetOpen();
@@ -61,7 +67,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   return <>
     <PhoneHeader
       lead={lead} ticker={ticker}
-      onRetryAccount={retry ? account.refresh : undefined}
+      onRetryAccount={retry}
       status={current === "home" ? <>
         <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : service.warning}</span>
         <ServiceStatusButton mobile status={service} />
@@ -78,6 +84,8 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
           service={service}
+          actionsRef={profile}
+          wallets={ticker ? <HomeWalletSwitcher activeWallet={activeWallet} closeProfile={() => profile.current?.close()} /> : null}
           portfolio={ticker && wallet ? { wallet, onWallet: showWallet } : undefined}
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}

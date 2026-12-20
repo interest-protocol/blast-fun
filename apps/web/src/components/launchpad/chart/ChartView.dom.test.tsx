@@ -571,6 +571,15 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(dev.getAttribute("aria-checked"), "true");
     await act(async () => dev.click());
     assert.equal(window.localStorage.getItem(preference), "hidden");
+    const eye = () => Array.from(panel.querySelectorAll("button")).find(button => button.textContent?.includes("overlays"))!;
+    assert.equal(eye().textContent, "Hide overlays");
+    await act(async () => eye().click());
+    assert.equal(eye().textContent, "Show overlays");
+    assert.ok(dev.closest("[inert]"));
+    await act(async () => eye().click());
+    assert.equal(dev.closest("[inert]"), null);
+    assert.equal(dev.getAttribute("aria-checked"), "false", "showing overlays preserves individual choices");
+    assert.equal(window.localStorage.getItem(preference), "hidden");
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
@@ -625,10 +634,12 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   }
 });
 
-test("a phone chart starts with every trader layer off, so the candles lead", async (t) => {
+test("phone overlays start off, allow individual lines and reset to bare candles", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { AllTimeHigh } = await import("./use-all-time-high.ts");
+  const { GraduationLevel } = await import("../../charts/kline/key-levels.ts");
   const controls = { interval: "5m", range: "all" } as const;
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
@@ -636,20 +647,29 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
+        <AllTimeHigh value="2"><GraduationLevel value={{ price: "3", target: null }}>
         <ChartView compact keepContext
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+        </GraduationLevel></AllTimeHigh>
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale"]) {
+    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale", "Your trades", "Quote high", "Graduation"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
+    const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;
+    await act(async () => graduation.click());
+    assert.equal(graduation.getAttribute("aria-checked"), "true");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.key-graduation"), "shown");
+    const reset = [...panel.querySelectorAll("button")].find(button => button.textContent === "Reset")!;
+    await act(async () => reset.click());
+    assert.equal(graduation.getAttribute("aria-checked"), "false");
     const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;
     const shown: string[] = [];
     for (let row = display.nextElementSibling; row && row.tagName !== "H3"; row = row.nextElementSibling) {
@@ -661,6 +681,9 @@ test("a phone chart starts with every trader layer off, so the candles lead", as
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    for (const key of ["own-trades", "key-ath", "key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
+      window.localStorage.removeItem("blast.coin-chart." + key);
+    }
   }
 });
 

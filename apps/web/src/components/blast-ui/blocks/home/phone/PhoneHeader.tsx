@@ -64,8 +64,8 @@ export function PhoneHeader({ homeHref, lead, ticker, wallet, walletSwitcher, st
           <PendingWallet switching={switchingWallet} compact={Boolean(ticker)} />
         ) : wallet ? (
           <>
-            {walletSwitcher}
-            {!ticker && <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />}
+            {!ticker && walletSwitcher}
+            <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
           </>
         ) : (
           <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
@@ -79,13 +79,17 @@ export function PhoneHeader({ homeHref, lead, ticker, wallet, walletSwitcher, st
 
 function PendingWallet({ switching, compact }: Readonly<{ switching: boolean; compact: boolean }>) {
   const preview = useWalletPreview();
+  if (compact) return <span>
+    <HeaderWalletSkeleton />
+    <PendingStatus label={switching ? "Switching wallets" : "Loading portfolio"} />
+  </span>;
   return (
     <>
       <span data-header-wallet="loading" data-switch-address={preview.address}>
         <HeaderWalletSkeleton text={preview.label} />
         <PendingStatus label={switching ? "Switching wallets" : "Loading wallet"} />
       </span>
-      {!compact && <HeaderWalletSkeleton />}
+      <HeaderWalletSkeleton />
     </>
   );
 }

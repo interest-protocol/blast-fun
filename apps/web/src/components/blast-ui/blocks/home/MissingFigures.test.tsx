@@ -948,7 +948,7 @@ test("Trending keeps trend, cap and change together, labels the real period and 
   assert.match(launch!.textContent!, /Graduated/);
 });
 
-test("phone Trending adds rank, window and stage while Launches retains its sparkline", async (t) => {
+test("phone Trending keeps rank, window and stage in the Launches row", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -965,18 +965,18 @@ test("phone Trending adds rank, window and stage while Launches retains its spar
   </>));
   const [full, pending, ordinary] = container.querySelectorAll(".m-qbw");
   assert.match(full!.textContent!, /#7/);
-  assert.match(full!.textContent!, /Vol 24h \$1.7K/);
+  assert.match(full!.textContent!, /\$1.7K/);
   assert.match(full!.textContent!, /Bonding 48%/);
-  assert.equal(full!.querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "43");
+  assert.match(full!.textContent!, /43 holders/);
   assert.equal(full!.querySelectorAll(".k-spark").length, 1);
   assert.match(pending!.textContent!, /#8/);
   assert.doesNotMatch(pending!.textContent!, /Bonding|Graduated|Vol 24h/);
-  assert.equal(pending!.querySelector("button,.k-spark"), null);
+  assert.equal(pending!.querySelector(".k-qbuy,.k-spark"), null);
   assert.equal(ordinary!.querySelectorAll(".k-spark").length, 1);
   assert.doesNotMatch(ordinary!.textContent!, /#7/);
 });
 
-test("the Trending activity strip opens the same coin, with one tab stop and independent actions", async (t) => {
+test("Trending has a single coin link with inline signals and independent actions", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -994,12 +994,10 @@ test("the Trending activity strip opens the same coin, with one tab stop and ind
   for (const lane of ["new", "graduated"] as const) {
     await render(lane, "1h", "$100");
     const link = container.querySelector<HTMLAnchorElement>(".k-row a[href]")!;
-    const strip = container.querySelector(".k-spark")!.closest("a")!;
-    assert.equal(strip.href, link.href);
-    assert.equal(strip.tabIndex, -1);
+    assert.equal(container.querySelectorAll("a[href]").length, 1);
     assert.equal(link.tabIndex, 0);
-    assert.equal(strip.querySelector("button"), null);
-    assert.ok(strip.querySelector("[data-holder-count]"));
+    assert.ok(container.querySelector(".k-row [data-signals] .k-spark"));
+    assert.equal(link.querySelector("button"), null);
     const name = link.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
     assert.match(name, /\$100 traded over 1h/);
     assert.match(name, /43 holders/);
@@ -1009,9 +1007,9 @@ test("the Trending activity strip opens the same coin, with one tab stop and ind
     assert.equal(buy.closest("a"), null);
     await act(() => buy.click());
     await render(lane, "1h", "$200");
-    assert.ok(strip.querySelector("strong .rl"), "a live update rolls");
+    assert.match(container.textContent!, /\$200 traded over 1h/);
     await render(lane, "5m", "$300");
-    assert.equal(strip.querySelector("strong .rl"), null, "changing windows is not a trade");
+    assert.match(container.textContent!, /\$300 traded over 5m/);
   }
   assert.equal(buys, 2);
 });

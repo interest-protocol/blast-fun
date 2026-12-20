@@ -375,8 +375,7 @@
   }
 }
 /*
- * Use the available phone height after the header, coin identity, controls,
- * return tiles and trade dock. The shared navigation includes the bottom safe area.
+ * Fill the space between the header and the trade dock. The shared navigation includes the bottom safe area.
  * The live measurement replaces this initial estimate after layout.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
  * never resizes the chart. On the coin page the return tiles follow the plot.
@@ -396,10 +395,11 @@
   }
 }
 @media (max-width: 760px) {
-  /* The room the coin page's header, toolbar, return tiles and Trade dock take, until the dock replaces the server's
-     trade column and is measured. A page with no trading has neither. */
-  :global([data-coin-page]:has(#coin-trade):not([data-sale-page])) .chart[data-compact-chart] {
-    --coin-chart-dock-chrome: calc(18rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
+  /* Reserve the header and fixed trade bar until both have been measured.
+     Returns, the last trade and chart controls scroll below the plot. */
+  :global([data-coin-page]:not([data-sale-page]):has(#coin-trade, [data-coin-trade-dock])) .chart[data-compact-chart]:not(dialog *) {
+    --coin-chart-dock-chrome: calc(12rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome) - .5rem) - 428px);
   }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
      phone row's 36 px in its place, blank like the loading row. */
@@ -410,12 +410,7 @@
     overflow: hidden;
     visibility: hidden;
   }
-  /* On short phones keep the two-line return tiles above the fixed Trade dock. */
-  .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 220px; }
-  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    /* The chart is the hero: the plot runs down to the return tiles just above Trade, and the
-       market figures (24h volume, Buyers, Holders) are one scroll below. */
-    /* Reserve an initial height before the trade bar and preceding rows are measured. */
+  :global([data-sale-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     --coin-chart-dock-chrome: calc(22.25rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
 }
@@ -487,7 +482,7 @@
   :global([data-coin-page]) .compactTools[data-range-tools] .intervalPicker { flex: none; }
   /* If the controls ever outgrow the line, the row wraps rather than clip its start. */
   :global([data-coin-page]) .compactTools[data-range-tools] {
-    flex: 0 1 auto;
+    flex: 1 1 100%;
     gap: .5rem;
     align-items: center;
     flex-wrap: wrap;
@@ -524,7 +519,7 @@
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
   .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
   /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
-  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: 0; }
+  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: auto; }
   .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
 }
 .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] {
@@ -646,4 +641,48 @@
 @media (prefers-reduced-motion: no-preference) {
   .plotSkeleton { animation: plot-wait .9s ease-in-out infinite alternate; }
   @keyframes plot-wait { from { opacity: 1; } to { opacity: .65; } }
+}
+
+/* In a narrow coin terminal, the plot leads. Its optional controls sit next to their trigger below it. */
+.chart:has(.compactHead[data-coin-panel]) { position: relative; }
+@media (761px <= width <= 1024px) {
+  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart]:has([data-coin-panel]):not(dialog *) {
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, 20rem) - .5rem) - 26rem);
+  }
+}
+.chart .compactHead[data-coin-panel] h2 { display: none; }
+.chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  inline-size: 100%;
+  gap: .375rem;
+  margin: 0;
+  overflow: visible;
+}
+.chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] > * {
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  min-block-size: 44px;
+}
+:global([data-blast-ui]) .chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] :is(.phoneTraders, .timeframe)[data-ui-disclosure] {
+  inline-size: 100%;
+  block-size: 44px;
+  min-block-size: 44px;
+  justify-content: center;
+  font-size: .875rem;
+}
+.chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] {
+  background: var(--toolbar-selected);
+  border-radius: var(--rd-m);
+  color: var(--ink);
+  padding-inline: .625rem;
+}
+.chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: inline-flex; }
+.chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: none; }
+.fullChart .chart .compactHead[data-coin-panel] { padding-inline: .5rem; }
+.fullChart .chart:has([data-coin-panel]) .plotStage { --full-chart-chrome: 10.5rem; }
+@media (min-width: 600px) {
+  .chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fullChart .chart:has([data-coin-panel]) .plotStage { --full-chart-chrome: 8rem; }
 }

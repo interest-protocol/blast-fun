@@ -265,7 +265,8 @@ test("the bands and their words, on the edges", () => {
   assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% · soldThe dev holds 0% and has sold");
   assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% · hasn\u2019t soldThe dev holds 5.1% and has never sold");
   const held = paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 3_480, sold: true }, net_usd: null } });
-  assert.equal(held.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent, "High risk · dev holds 34.8%");
+  assert.equal(verdictOf(held), "High risk");
+  assert.match(checkRow(held, "Dev") ?? "", /DevHolds 34\.8% · sold/);
 });
 
 // A check with no figure is not shown (Jose's risk rules): a sale's coin has no launcher to measure,

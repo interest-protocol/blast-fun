@@ -28,13 +28,13 @@ function filteredOrder(page: HomeCoinsPage, ranked: readonly HomeListCoin[]): re
 }
 
 /** Only ranking and its aggregates come from the snapshot. Price and trade routes still belong to the full read. */
-export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null, hideZeroTrades = false) {
+export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null, filtered = false) {
   // The publisher renews an unchanged rank without issuing a revision. HTTP's clock can advance independently.
   if (!snapshot) return null;
   // The v2 socket has no eligibility flag and reports the total before the HTTP filter.
   // Until the full page confirms a row, even a replayed rank cannot claim a filtered slot.
-  const filtered = hideZeroTrades && snapshot.kind === homeRankKind("24h");
-  if (filtered && (!page || page.window !== "24h" || snapshot.clock_ms < page.clock_ms)) return null;
+  if (filtered && (!page || (page.window !== "1h" && page.window !== "24h")
+    || snapshot.kind !== homeRankKind(page.window) || snapshot.clock_ms < page.clock_ms)) return null;
   const byKey = new Map(page?.coins.map(coin => [homeCoinKey(coin), coin]));
   const rows = filtered ? snapshot.rows.filter(row => byKey.get(row.key)?.coin_type === row.coin_type) : snapshot.rows;
   const total = filtered && page ? page.total : snapshot.total;
@@ -84,7 +84,8 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     return () => stream?.stop();
   }, [enabled, kind]);
   const snapshot = enabled && latest?.snapshot.kind === kind ? latest.snapshot : null;
-  const available = useMemo(() => projectHomeRank(page, snapshot, query.hideZeroTrades), [page, snapshot, query.hideZeroTrades]);
+  const filtered = query.communityOnly || query.hideZeroTrades;
+  const available = useMemo(() => projectHomeRank(page, snapshot, filtered), [page, snapshot, filtered]);
   const projection = latest?.confirmed ? available : null;
   const retainedProjection = latest?.confirmed ? null : available;
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { DisplayMenu, TopToggle } from "../Display.tsx";
+import { DisplayMenu } from "../Display.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -73,7 +73,6 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
         ) : null}
       </div>
       <div className={styles.secondary}>
-        {personal && <TopToggle />}
         {personal}
         {filter?.handle ? (
           <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><FiltersIcon /></IconButton>} />

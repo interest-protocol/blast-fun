@@ -5,6 +5,7 @@
   text-align: start;
 }
 
+.preview { display: var(--address-preview, inline); }
 .addressStart { display: var(--address-start-display, inline); }
 
 .value {

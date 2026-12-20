@@ -46,6 +46,7 @@
 
 /* Leave room for the bottom bar on short landscape screens. */
 [data-blast-ui] .place :global(.m-pm) {
+  width: min(20rem, calc(100% - 1.5rem));
   max-height: calc(100% - 5.5rem - env(safe-area-inset-top, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;

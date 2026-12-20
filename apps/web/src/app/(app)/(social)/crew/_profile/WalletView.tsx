@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -176,6 +177,7 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
  */
 export function WalletView({ address, initial, nowMs }: Readonly<{ address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
   const enabled = useHydrated();
+  useRecordVisit({ kind: "wallet", key: address });
   const query = useQuery({
     ...walletPageQuery(address),
     enabled,

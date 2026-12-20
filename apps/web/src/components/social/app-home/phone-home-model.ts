@@ -203,15 +203,7 @@ export function quickBuyEnough(route: HomeBuyRoute, held: string | undefined, wa
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
 export type RowBuy = Readonly<{ route: HomeBuyRoute; curveQuoteType?: string; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
-/**
- * The Launches rows' and cards' Sell needs the held coins: the full holdings read, as desktop Home
- * loads it. It runs only while a trader has the Launches tab showing.
- */
-export function launchHoldings(trading: boolean, home: Readonly<{ tab: string }>): boolean {
-  return trading && home.tab === "launches";
-}
-
-/** A Launches row or card offers Sell when its coin trades on the curve or a pool. */
+/** A Home row or card offers Sell when its coin trades on the curve or a pool. */
 export function rowSell(buy: RowBuy | null): boolean {
   return buy?.route === "curve" || buy?.route === "swap";
 }
@@ -273,7 +265,7 @@ export const HIDE_ZERO_TRADES_24H = true;
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {
   const order = TRENDING_ORDER[trendingSort(sort)]!;
   return {
-    ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true,
+    ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };
 }

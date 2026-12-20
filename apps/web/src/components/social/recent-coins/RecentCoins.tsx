@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
@@ -32,19 +33,21 @@ function changeText(bps: number | null) {
 }
 
 type ChipProps = Readonly<{
-  coin: RecentCoin; current: boolean; pinned: boolean; change: number | null; hidden: boolean; remove: () => void;
+  coin: RecentCoin; current: boolean; pinned: boolean; change: number | null; since?: number; hidden: boolean; remove: () => void;
 }>;
 
-function CoinChip({ coin, current, pinned, change, hidden, remove }: ChipProps) {
+function CoinChip({ coin, current, pinned, change, since, hidden, remove }: ChipProps) {
   const { coinType, symbol } = coin;
   const move = change === null ? "unavailable" : changeText(change);
-  const title = [symbol, pinned && "Pinned", "24h change " + (hidden ? "hidden" : move)].filter(Boolean).join(" · ");
+  const short = since !== undefined && change !== null && !hidden;
+  const period = short ? "Since first price " : "24h change ";
+  const title = [symbol, pinned && "Pinned first", period + (hidden ? "hidden" : move)].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <Link href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>
-      <span data-direction={change === null ? undefined : priceDirection(change)}>{hidden ? HIDDEN_AMOUNT : changeText(change)}</span>
+      <span data-short={short || undefined} data-direction={change === null ? undefined : priceDirection(change)}>{hidden ? HIDDEN_AMOUNT : changeText(change)}</span>
     </Link>
     <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
       <CloseIcon />
@@ -62,7 +65,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
   const { amountsHidden } = useShellPrefs();
   const moves = useRecentMoves(history.coins, coin.coinType, amountsHidden);
   const pinned = history.pin === coin.coinType;
-  const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol;
+  const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   useEffect(() => {
     const node = list.current;
     if (!node) return;
@@ -73,6 +76,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(node);
+    for (const chip of node.children) observer?.observe(chip);
     node.addEventListener("scroll", measure);
     const frame = window.requestAnimationFrame(measure);
     return () => {
@@ -89,7 +93,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
       }}><Pin filled={pinned} /></IconButton>
     <ul className={styles.coins} ref={list}>
       {history.coins.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
-        hidden={amountsHidden} pinned={item.coinType === history.pin} change={moves.get(item.coinType) ?? null}
+        hidden={amountsHidden} pinned={item.coinType === history.pin} change={moves.get(item.coinType)?.change ?? null} since={moves.get(item.coinType)?.since}
         remove={() => {
           pin.current?.focus({ preventScroll: true });
           setError(!apply({ kind: "remove", type: item.coinType }));
@@ -104,19 +108,30 @@ function CoinRail({ coin, history, apply }: RailProps) {
   </nav>;
 }
 
-function SavedCoins({ scope, coin }: Readonly<{ scope: string; coin: RecentCoin }>) {
+// Show the current coin while the browser resolves the viewer and their saved visits.
+function CurrentCoin({ coin }: Readonly<{ coin: RecentCoin }>) {
+  return <div className={styles.pending} aria-hidden="true">
+    <CoinMark coin={{ ...coin, key: coin.coinType }} size={18} showInitial />
+    <b dir="auto">{coin.symbol}</b>
+  </div>;
+}
+
+function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: RecentCoin; tabs: boolean }>) {
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
-  if (!history || history.coins.length < 2) return null;
+  if (!history) return tabs ? <CurrentCoin coin={coin} /> : null;
+  if (history.coins.length < (tabs ? 1 : 2)) return null;
   return <CoinRail coin={coin} history={history} apply={store.apply} />;
 }
 
-export function RecentCoins(props: CoinVisit) {
+export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boolean }) {
   const account = useContext(SocialAccountContext);
   const viewer = useSocialViewer();
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
-  return <div className={styles.slot} data-recent-coins="">
-    {scope && coin && <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} />}
+  useRecordVisit(coin);
+  return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins="">
+    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
+      : tabs && coin && <CurrentCoin coin={coin} />}
   </div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useQuery } from "@tanstack/react-query";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -77,6 +78,7 @@ export function ProfileView({
   }, [client, profile]);
   const account = useSocialAccount();
   const { own, pending } = useProfileOwnership(profile.callsign);
+  useRecordVisit(pending || own ? null : { kind: "profile", key: profile.callsign });
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);

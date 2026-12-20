@@ -48,10 +48,10 @@ test("a missing or tiny denominator cannot create a zero exposure claim", () => 
   assert.equal(share(1n, 200_000n), "<0.01%");
 });
 
-test("the selected recipient has checkpoint evidence when no digest is available", () => {
+test("the selected recipient omits checkpoint metadata", () => {
   const doc = render(sample);
   assert.match(doc.body.textContent!, /3% held by 6 recipients/);
-  assert.match(doc.body.textContent!, /Checkpoint 5, slot 2/);
+  assert.doesNotMatch(doc.body.textContent!, /Checkpoint|slot 2/);
   assert.match(doc.body.textContent!, /Excluded 0.3%/);
   assert.equal(doc.querySelectorAll('select[aria-label="Recipient"] option').length, 7);
   assert.equal(doc.querySelectorAll("svg g[data-empty]").length, 1);
@@ -59,7 +59,7 @@ test("the selected recipient has checkpoint evidence when no digest is available
 
 test("presales with missing history and bounded samples with no hits are distinct", () => {
   const empty = { ...sample, sources: [], positions: [] };
-  assert.match(render(empty).body.textContent!, /No distributions found in the sampled history/);
+  assert.match(render(empty).body.textContent!, /No distributions in the sampled history/);
   const uncovered = { ...empty, coverage: { ...sample.coverage, status: "unavailable" as const } };
   assert.match(render(uncovered).body.textContent!, /unavailable/);
   assert.doesNotMatch(render(uncovered).body.textContent!, /0%/);

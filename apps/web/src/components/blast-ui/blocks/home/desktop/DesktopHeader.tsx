@@ -297,14 +297,15 @@ export function PendingWalletRow() {
 }
 
 /** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
-export function WalletDisclosure({ count, label, mark, children, defaultOpen = false }: Readonly<{
+export function WalletDisclosure({ count, label, mark, children, collapsed, defaultOpen = false }: Readonly<{
   count: number;
   label: string;
   mark: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  collapsed?: boolean;
 }>) {
-  const short = count <= 3;
+  const short = !collapsed && count <= 3;
   // A late linked session can grow an open list. Keep its focused row mounted until the menu closes.
   const [expanded, setExpanded] = useState(short || defaultOpen);
   return <>

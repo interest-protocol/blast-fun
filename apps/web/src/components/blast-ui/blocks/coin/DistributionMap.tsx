@@ -123,10 +123,9 @@ function NamedWallet({ address, dev, enabled = true }: Readonly<{ address: strin
 function TransferRow({ entry, supply, showSender }: Readonly<{ entry: Receipt; supply: bigint; showSender: boolean }>) {
   const { transfer, amount, sender } = entry;
   const href = useExplorerUrl("tx", transfer.digest);
-  const proof = `Checkpoint ${transfer.checkpoint}, slot ${transfer.txSlot}`;
   return <li>
     <span>{showSender && <span title={sender}>{shortAddress(sender)} · </span>}{localDay(transfer.timestampMs)}
-      {href ? <a href={href} target="_blank" rel="noreferrer" title={proof}>View transaction</a> : <small>{proof}</small>}
+      {href ? <a href={href} target="_blank" rel="noreferrer">View transaction</a> : null}
     </span>
     <b>{share(amount, supply)}</b>
   </li>;
@@ -159,15 +158,6 @@ function Inspect({ snapshot, units, dev, namesActive, rows, selected, onChange }
   </div>;
 }
 
-function sampleLimit(reason: string | null) {
-  switch (reason) {
-    case "candidate_limit": return "Some possible transfers fell outside the scan limit.";
-    case "transaction_limit": return "Some transactions had too many balance changes to check in full.";
-    case "result_limit": return "More distributions were found than can be displayed.";
-    default: return null;
-  }
-}
-
 function Services({ rows, supply, dev }: Readonly<{
   rows: ReturnType<typeof distributionView>["services"]; supply: bigint; dev: string | null;
 }>) {
@@ -183,18 +173,6 @@ function Services({ rows, supply, dev }: Readonly<{
           entry={entry} supply={supply} showSender />)}
       </ul>
     </div>)}
-  </details>;
-}
-
-function Coverage({ snapshot, zero }: Readonly<{ snapshot: CoinDistributions; zero: bigint }>) {
-  const scope = snapshot.coverage;
-  return <details className={styles.coverage}>
-    <summary>{scope.status === "partial" ? "Partial history" : "Sampled history"} · {countWords(scope.holdersChecked, "holder", "holders")} checked</summary>
-    {sampleLimit(scope.reason) && <p>{sampleLimit(scope.reason)}</p>}
-    <p>Up to {scope.changesPerHolder} changes per holder. Only verified sends to five or more eligible recipients are shown. Other distributions can be missing.</p>
-    {scope.firstCheckpoint !== null && scope.lastCheckpoint !== null && <p>Sampled checkpoints {scope.firstCheckpoint}–{scope.lastCheckpoint}.</p>}
-    <p>Balances at checkpoint {snapshot.checkpoint} · {localDay(snapshot.timestampMs)}. Each address counts once. All percentages use launch supply. Holdings may include other buys and transfers. An empty balance does not prove a sale.</p>
-    {zero > ZERO && <p>Excluded {share(zero, snapshot.originalSupply)} sent to reserved addresses.</p>}
   </details>;
 }
 
@@ -219,18 +197,16 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
   if (active && !view.sources.length) return <div role="status">
     This source is missing from the new sample. <KitButton onClick={() => setSource("")}>Show all sources</KitButton>
   </div>;
-  if (!view.recipients.length) return <>
-    <p>No distributions found in the sampled history.</p>
-    <Coverage snapshot={snapshot} zero={ZERO} />
-  </>;
+  if (!view.recipients.length) return <EmptyState title={snapshot.coverage.status === "partial"
+    ? "No distributions in the partial history" : "No distributions in the sampled history"} />;
   const sourceRow = view.sources.length === 1 ? view.sources[0] : null;
   const whole = snapshot.originalSupply;
   return <div className={styles.view}>
     <div className={styles.heading}>
       <p><b>{share(view.held, whole)}</b> held by {countWords(view.holders, "recipient", "recipients")}</p>
       <p className={styles.muted}>{share(view.received, whole)} of launch supply sent to {view.recipients.length} wallets · {countWords(view.repeat, "repeat recipient", "repeat recipients")}</p>
-      <p className={styles.muted}>{snapshot.coverage.status === "partial" ? "Partial history" : "Sampled history"} · {localDay(snapshot.timestampMs)} · Checkpoint {snapshot.checkpoint}</p>
-      <p className={styles.muted}>A common sender alone cannot establish shared ownership.</p>
+      <p className={styles.muted}>{snapshot.coverage.status === "partial" ? "Partial history" : "Sampled history"} · {localDay(snapshot.timestampMs)}</p>
+      {view.zero > ZERO && <p className={styles.muted}>Excluded {share(view.zero, whole)} sent to reserved addresses</p>}
     </div>
     {snapshot.sources.length > 1 && <SelectField aria-label="Distribution source" value={active} onChange={e => setSource(e.target.value)}>
       <option value="">All {snapshot.sources.length} sources · unique wallets</option>
@@ -241,7 +217,6 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
     </div>}
     <Services rows={view.services} supply={whole} dev={dev} />
     <DistributionDetails key={active} view={view} snapshot={snapshot} units={units} dev={dev} namesActive={namesActive} />
-    <Coverage snapshot={snapshot} zero={view.zero} />
   </div>;
 }
 

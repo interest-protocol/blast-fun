@@ -992,6 +992,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 | `schedule-symbols` | Schedule states and amounts | both |
 | `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
+| `history-icon` | Browsing history | both |
 | `airdrop-icon` | Parachute with a crate | both |
 
 ## Layer 3: blocks
@@ -1601,7 +1602,7 @@ The market cap stays in USD.
 
 [blocks/coin/SellBurnTag.tsx](blocks/coin/SellBurnTag.tsx) · examples [blocks/coin/SellBurnTag.example.tsx](blocks/coin/SellBurnTag.example.tsx) · `/dev/ui#blocks/coin/SellBurnTag`
 
-A curve coin's sell burn beside its ticker: a neutral tag with an outline flame (the pink HOT pill means trading fast, not this), whose press opens the rule and what sells have set aside.
+Keep the rate and explanation available from the flame beside the ticker.
 
 | Example | Title | Frame |
 | --- | --- | --- |
