@@ -1,8 +1,9 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialPresalePerson } from "@blast/core/web/contracts/presales.ts";
 import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { INDEXED_POOL_COINS, indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -57,7 +58,7 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
 export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
-export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
+export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; marketCap?: string; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
 export function isVerifiedCommunity(coinType: string | undefined): boolean {
   const coin = coinType ? indexedPoolCoin(coinType) : undefined;
@@ -110,6 +111,31 @@ function searchIdentity(coin: SocialTradeCoin) {
   return { name, symbol };
 }
 
+/** One batch for off-board matches. Pre-catalog pools are exact, single-id reads. */
+export function listedMarketBatches(listed: readonly SearchCoinListing[]): string[][] {
+  const ordinary = new Set<string>();
+  const exact = new Set<string>();
+  for (const coin of listed) {
+    const pool = indexedPoolCoin(coin.coinType);
+    if (pool && "trackingStartedAtMs" in pool && !coin.presaleId) exact.add(coin.coinType);
+    else ordinary.add(coin.presaleId ?? coin.coinType);
+  }
+  return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
+}
+
+export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
+
+/** Search can show only a current, exact match. Shared Home reads can keep an
+ * earlier price on a partial response, even when its timestamp is unknown. */
+export function matchesListing(coin: Pick<SearchCoin, "coinType" | "presaleId">, market: SearchMarket): boolean {
+  return !("retainedMarketAsOf" in market) && market.coin_type === coin.coinType && market.presale_id === coin.presaleId;
+}
+
+export function searchMarketCap(market: SearchMarket | null): string | null {
+  const raw = market?.mobile_market?.market_cap_usd;
+  return raw && Number(raw) > 0 ? readableUsdWhole(raw) : null;
+}
+
 /** What a listed coin's price read is asked by: its sale, or SUI's coin type. */
 export const coinPriceAsk = (coin: SearchCoinListing) =>
   coin.presaleId ? ({ kind: "presale", id: coin.presaleId } as const) : ({ kind: "coin", id: coin.coinType } as const);
@@ -124,14 +150,15 @@ const usdNumber = (value: string | null | undefined): number | null => {
 const shownMove = (pct: number | null): number | null => (pct === null || Math.abs(pct) < 0.005 ? null : pct);
 
 /**
- * The listed coins with their figures: the price is the coins route's (at
- * most 120 s old), else the prices read's; the move is R3-20's
- * `change_24h_bps`. `prices[i]` is `coins[i]`'s read (undefined while it
- * reads, null without one): nothing is drawn in.
+ * Prefer the coins route's unit price (at most 120 s old). The matching
+ * market or history supplies a fallback price and 24-hour move. Only
+ * market details can supply the cap. Omit unknown figures.
  */
-export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonly (SocialPriceHistory | null | undefined)[]): SearchCoin[] {
+export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonly (SearchMarket | null | undefined)[]): SearchCoin[] {
   return coins.map((coin, index) => {
-    const read = prices[index] ?? null;
+    const answer = prices[index];
+    const read = answer && matchesListing(coin, answer) ? answer : null;
+    const marketCap = searchMarketCap(read);
     return {
       key: coin.key,
       coinType: coin.coinType,
@@ -139,6 +166,7 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
       symbol: coin.symbol,
       iconUrl: coin.iconUrl,
       presaleId: coin.presaleId,
+      ...(marketCap && { marketCap }),
       price: usdNumber(coin.usdPrice) ?? usdNumber(read?.price_usd),
       changePct: shownMove(bpsToPct(read?.change_24h_bps ?? null)),
       ...(coin.launchId && { launchId: coin.launchId }),

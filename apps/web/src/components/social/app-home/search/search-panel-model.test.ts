@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { listedMarketBatches } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
   coinSearchQuery,
+  listedCoinRow,
   homeCoinMatches,
   homeCoinRow,
   hotCards,
@@ -222,4 +224,25 @@ test("a full Sui address opens a public wallet without an account or a saved rec
   for (const text of ["0x3c", "kai", `0x${"zz".repeat(32)}`, `${address}::coin::COIN`, `@${address}`, `$${address}`]) {
     assert.deepEqual(panelGroups({ ...input, topic: "all", raw: text }), [], text);
   }
+});
+
+test("two JOEYs use their own market cap or no figure, never the other coin or the unit price", () => {
+  const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
+  const second = "0x" + "cd".repeat(32) + "::joey::JOEY";
+  const joey = { coinType, key: coinType, symbol: "JOEY", name: "Joey", price: 0.00000152, iconUrl: null, presaleId: null, changePct: null };
+  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150 };
+  const row = listedCoinRow(joey, "/coin/one", market);
+  assert.match(row.label, /market cap.*16.*7.*over 24h/);
+  assert.doesNotMatch(row.label, /0\.00000152/);
+  assert.equal(listedCoinRow({ ...joey, coinType: second }, "/coin/two", market).figures, undefined);
+  assert.equal(listedCoinRow({ ...joey, presaleId: second }, "/coin/two", market).figures, undefined);
+  assert.equal(listedCoinRow(joey, "/coin/one").figures, undefined);
+  for (const retainedMarketAsOf of [null, 1000]) {
+    const held = { ...market, retainedMarketAsOf };
+    assert.equal(listedCoinRow(joey, "/coin/one", held).figures, undefined);
+  }
+  const listed = { ...joey, usdPrice: "0.00000152" };
+  const sale = "0x" + "de".repeat(32);
+  assert.deepEqual(listedMarketBatches([listed, listed, { ...listed, coinType: second, presaleId: sale }]), [[coinType, sale]]);
+  assert.deepEqual(listedMarketBatches([]), []);
 });
