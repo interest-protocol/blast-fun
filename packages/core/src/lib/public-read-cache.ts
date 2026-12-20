@@ -59,7 +59,12 @@ function verifiedPayloads() {
  * began rather than after it was stored, so no reader gets one older than
  * `ttlMs`; a read slower than `ttlMs` is then not shared.
  */
-export type PublicReadCacheOptions = Readonly<{ waitMs?: number; expireFromReadStart?: boolean }>;
+export type PublicReadCacheOptions = Readonly<{
+  waitMs?: number;
+  expireFromReadStart?: boolean;
+  /** Only immutable, content-addressed snapshots under this prefix may outlive the ten-second freshness limit. */
+  snapshotPrefix?: string;
+}>;
 
 /** Public JSON only. Authorization, quotas and feature gates run before calling this. */
 export function createPublicReadCache(redis: RedisCommands, namespace: string, signingKey: string, options: PublicReadCacheOptions = {}) {
@@ -146,8 +151,9 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
 
   async function read<T>(inputKey: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     if (ttlMs === 0) return load();
-    if (!z.number().int().min(1).max(10_000).safeParse(ttlMs).success) {
-      throw new TypeError("Public cache TTL must be at most ten seconds.");
+    const maxMs = options.snapshotPrefix && inputKey.startsWith(options.snapshotPrefix) ? 300_000 : 10_000;
+    if (!z.number().int().min(1).max(maxMs).safeParse(ttlMs).success) {
+      throw new TypeError(`Public cache TTL must be at most ${maxMs} ms.`);
     }
     const digest = createHash("sha256").update(inputKey).digest("hex");
     const key = `${namespace}:public:v2:{${digest}}`;

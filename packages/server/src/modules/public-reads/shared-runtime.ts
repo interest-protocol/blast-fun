@@ -15,7 +15,7 @@ import type { PublicReadScope } from "@blast/server/modules/public-reads/namespa
  * ten seconds after that read. Other scopes keep the defaults.
  */
 export const PUBLIC_READ_OPTIONS: Readonly<Partial<Record<PublicReadScope, PublicReadCacheOptions>>> = {
-  social: { waitMs: 3_000, expireFromReadStart: true },
+  social: { waitMs: 3_000, expireFromReadStart: true, snapshotPrefix: "home.trending:" },
 };
 
 /**
