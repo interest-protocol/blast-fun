@@ -128,7 +128,7 @@
   align-items: center;
   gap: .375rem;
   position: absolute;
-  inset-inline-end: min(-.625rem, calc(var(--print-x) - 13rem));
+  inset-inline-end: -.625rem;
   padding: .25rem .5rem;
   background: linear-gradient(var(--wash), var(--wash)), var(--card);
   border-radius: var(--rd-m);
@@ -136,6 +136,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--muted);
+}
+/* Only a measured candle has a pixel position relative to the plot. */
+.print[data-attached] > [data-chart-last-trade] {
+  inset-inline-end: min(-.625rem, calc(var(--print-x) - 13rem));
 }
 .print [data-chart-last-trade] > span:first-child { position: absolute; clip-path: inset(50%); }
 .print [data-solid-activity] { padding: 0; background: transparent; font-size: inherit; }
