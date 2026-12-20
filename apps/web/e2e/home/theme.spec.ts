@@ -309,6 +309,13 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.locator(`[data-applied-palette="${id}"][data-theme="${scheme}"]`).waitFor();
       assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), id);
       assert.deepEqual(await layout(), initial, id);
+      if (frame === "desktop" && (id === "blast" || id === "daylight")) {
+        const other = page.locator(id === "blast" ? '[data-swatch="daylight"]' : '[data-swatch="blast"]');
+        const labelColor = () => other.evaluate(tile => getComputedStyle(tile).color);
+        const resting = await labelColor();
+        await other.hover();
+        assert.equal(await labelColor(), resting, `Hover keeps the opposite tile readable on ${id}`);
+      }
     }
     await page.keyboard.press("Escape");
     await options.first().waitFor({ state: "hidden" });
