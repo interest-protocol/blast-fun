@@ -93,6 +93,27 @@
 }
 @media (max-width: 760px), (pointer: coarse) {
   .row button { min-block-size: 44px; min-inline-size: 44px; }
-  .chip a { min-block-size: 44px; gap: .25rem; font-size: .75rem; }
-  .chip b { max-inline-size: 6ch; }
+  /* Show two complete destinations before the rail scrolls. Leave both
+     the link and its separate remove control at touch size. */
+  .chip a {
+    display: grid;
+    grid-template-columns: 1.125rem 7ch;
+    grid-template-rows: 1fr 1fr;
+    column-gap: .25rem;
+    row-gap: 0;
+    min-block-size: 44px;
+    font-size: .75rem;
+    line-height: 1.25;
+    position: relative;
+  }
+  .chip a > :first-child { grid-row: 1 / -1; }
+  .chip a > svg {
+    position: absolute;
+    inset-inline-start: 1rem;
+    inset-block-end: .25rem;
+    background: var(--card);
+    border-radius: 50%;
+  }
+  .chip b { align-self: end; max-inline-size: 7ch; }
+  .chip a > span:last-child { align-self: start; text-align: start; }
 }
