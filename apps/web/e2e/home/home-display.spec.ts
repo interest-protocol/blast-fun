@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome } from "../lib/home.ts";
+import { openHome, stub } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -191,4 +191,51 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   await page.getByRole("button", { name: /My coins/ }).first().click();
   await times.getByRole("radio", { name: "1 minute", exact: true }).waitFor({ state: "detached" });
   assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
+});
+
+test("desktop: the strip opens smoothly, shows real fills and remembers the hidden tape", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: false });
+  await row("MOON").first().waitFor();
+  await live();
+  const top = page.getByRole("button", { name: "Top 10", exact: true });
+  const toggle = page.getByRole("button", { name: "Trades", exact: true });
+  const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
+  const tape = page.getByRole("navigation", { name: "Recent trades" });
+  const mode = page.getByRole("radio", { name: "Trade tape" });
+  const portfolio = page.locator('button[data-header-balance="ready"]:visible');
+  await portfolio.locator(":scope > svg:visible").waitFor({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const start = await top.boundingBox();
+  await top.click();
+  await rankings.getByRole("link").nth(9).waitFor();
+  await mode.click();
+  await tape.getByText("Waiting for trades…").waitFor();
+  assert.equal(await rankings.count(), 0);
+  assert.deepEqual(await toggle.boundingBox(), start);
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  const buy = tape.getByRole("link", { name: /bought MOON · 5 SUI/ });
+  await buy.waitFor();
+  await buy.hover();
+  const held = await buy.boundingBox();
+  await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
+  await tape.getByRole("link", { name: /sold PICO · 7 SUI/ }).waitFor();
+  assert.deepEqual(await buy.boundingBox(), held, "a fill cannot move the hovered trade");
+  await toggle.hover();
+  await tape.getByRole("link").first().filter({ hasText: "PICO" }).waitFor();
+  for (const sui of [8, 9, 10, 11]) await stub.emitTrade({ symbol: "MOON", side: "buy", sui });
+  const newest = tape.getByRole("link", { name: /bought MOON · 11 SUI/ });
+  await newest.waitFor();
+  assert.equal(await tape.evaluate((node) => node.scrollLeft), 0, "new fills stay visible as the tape overflows");
+  await toggle.click();
+  await tape.waitFor({ state: "detached" });
+  await page.reload();
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await tape.count(), 0);
+  await toggle.click();
+  await tape.waitFor();
+  await mode.press("ArrowLeft");
+  await rankings.getByRole("link").nth(9).waitFor();
+  await top.click();
+  await rankings.waitFor({ state: "detached" });
 });

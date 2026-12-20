@@ -11,7 +11,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PieIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
@@ -187,6 +187,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
           className={clsx("k-chip num", styles.pill, toolbar.action)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
           <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
+          <PanelRightIcon className={styles.drawerIcon} />
         </Dialog.Trigger>
       </HoverTip>
       <Dialog.Portal container={container} ref={focusModal}>

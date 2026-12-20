@@ -1,11 +1,17 @@
 "use client";
 
-import { useState, useRef } from "react";
+import clsx from "clsx";
+import { useState, useRef, type Ref } from "react";
+import { TopChoice } from "#web/components/blast-ui/blocks/home/Display.tsx";
+import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
+import { useTapeNames } from "../buy-alerts/tape-names.ts";
+import { tickerTrade } from "./phone-home-model.ts";
+import type { HomeTickerTrade } from "./use-home-board.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, tickerAmount } from "#web/lib/market-format.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -20,23 +26,41 @@ import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
-export function HomeRankings({ trading, window, nowMs }: { nowMs: number; trading: boolean; window: HomeTrendingWindow }) {
-  const page = useTrendingPage(window, "trending", HOME_PAGE_MAX, true, trading);
-  // A rank-only entry has no launch identity yet. Never renumber the coins behind it.
-  const pending = page.compact.length > 0;
-  const leaders = pending ? [] : page.rows.filter(isLaunch).slice(0, 10);
-  const strip = useRef<HTMLDivElement>(null);
+type Rankings = Readonly<{ nowMs: number; trading: boolean; window: HomeTrendingWindow }>;
+type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
+
+export function HomeStrip({ tape, trades, ...ranking }: Rankings & Readonly<{ tape: boolean; trades: readonly HomeTickerTrade[] }>) {
+  const strip = useRef<HTMLElement>(null);
   const step = (direction: number) => {
     const node = strip.current;
     if (node) node.scrollBy({ left: direction * node.clientWidth });
   };
+  const list = tape ? "trades" : "rankings";
+  return <div className={styles.rankings}>
+    <div className={styles.rankHeader} data-trade-count={tape ? trades.length : undefined}>
+      <TopChoice />
+      <span>{tape ? "UTC" : "Trending · " + ranking.window}</span>
+      {(!tape || trades.length > 2) && <>
+        <IconButton aria-label={"Previous " + list} onClick={() => step(-1)}><PreviousIcon /></IconButton>
+        <IconButton aria-label={"Next " + list} onClick={() => step(1)}><NextIcon /></IconButton>
+      </>}
+    </div>
+    {tape ? <TradeTape strip={strip} trades={trades} /> : <HomeRankings strip={strip} {...ranking} />}
+  </div>;
+}
+
+export function HomeRankings({ trading, window, nowMs, strip }: Rankings & Strip) {
+  const page = useTrendingPage(window, "trending", HOME_PAGE_MAX, true, trading);
+  // A rank-only entry has no launch identity yet. Never renumber the coins behind it.
+  const pending = page.compact.length > 0;
+  const leaders = pending ? [] : page.rows.filter(isLaunch).slice(0, 10);
   const latest = { leaders, promoted: page.promoted, ranks: page.sourceRanks, window };
   const [held, setHeld] = useState<typeof latest | null>(null);
   const shown = held?.window === window ? held : latest;
   const hold = () => {
     if (leaders.length) setHeld(shown);
   };
-  return <nav className={styles.rankings} aria-label="Top 10 trending coins"
+  return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
@@ -45,12 +69,6 @@ export function HomeRankings({ trading, window, nowMs }: { nowMs: number; tradin
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setHeld(null);
     }}>
-    <div className={styles.rankHeader}>
-      <strong>Trending · Top 10 <span>· {window}</span></strong>
-      <IconButton aria-label="Previous rankings" onClick={() => step(-1)}><PreviousIcon /></IconButton>
-      <IconButton aria-label="Next rankings" onClick={() => step(1)}><NextIcon /></IconButton>
-    </div>
-    <div ref={strip} className={styles.rankStrip}>
       <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
         {shown.leaders.map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin}
           rank={shown.ranks?.get(homeCoinKey(coin)) ?? i + 1} />)}
@@ -58,7 +76,6 @@ export function HomeRankings({ trading, window, nowMs }: { nowMs: number; tradin
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
         : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
-    </div>
   </nav>;
 }
 
@@ -86,4 +103,35 @@ function Leader({ coin, rank }: { coin: AppHomeCoin; rank: number }) {
     </IntentLink>
     {paid && <PaidMark />}
   </span>;
+}
+
+function tradeKey(trade: HomeTickerTrade) {
+  return `${homeCoinKey(trade.coin)}:${trade.side}:${trade.id}`;
+}
+
+function TradeTape({ strip, trades }: Strip & Readonly<{ trades: readonly HomeTickerTrade[] }>) {
+  const names = useTapeNames();
+  const { rows, inactive, controls } = useRankHold(trades, tradeKey, "tape");
+  return <nav aria-label="Recent trades" ref={strip} className={clsx(styles.rankStrip, styles.tape)} {...controls}>
+    {!rows.length && <span role="status">Waiting for trades…</span>}
+    {rows.map((row) => {
+      const key = tradeKey(row);
+      const trade = tickerTrade(row, names);
+      if (!trade || inactive.has(key)) return <span key={key} className={styles.rankItem} inert />;
+      const { who, verb, coin, amount, pay, details } = trade;
+      const full = tickerAmount(amount, pay, "detail");
+      const value = full.length <= 14 ? full : tickerAmount(amount, pay, "compact");
+      const time = new Date(row.atMs).toISOString();
+      const label = `${who.name} ${verb} ${coin.symbol} · ${full} · ${details}`;
+      return <span className={styles.rankItem} key={key} data-list-row={key}>
+        <IntentLink className={styles.trade} href={coin.href} title={label} aria-label={label}>
+          <Tile size="sm" symbol={coin.symbol} toneKey={coin.toneKey} src={coin.logo} face decorative />
+          <span className={styles.tradeDetails}>
+            <span><b dir="auto"><Ticker bare symbol={coin.symbol} /></b><time dateTime={time}>{time.slice(11, 19)}</time></span>
+            <span><bdi>{who.name}</bdi><span className={row.side === "buy" ? styles.inflow : styles.outflow}>{verb} {value}</span></span>
+          </span>
+        </IntentLink>
+      </span>;
+    })}
+  </nav>;
 }

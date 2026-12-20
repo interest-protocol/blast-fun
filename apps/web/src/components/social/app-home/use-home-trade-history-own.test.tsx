@@ -127,8 +127,10 @@ const cue = (over: Record<string, unknown> = {}) => ({
 /** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
 async function mountLive(own?: ReadonlySet<string>) {
   let live!: ReturnType<typeof useHomeTrades>;
+  let history!: History;
   function Board() {
-    live = useHomeTrades([coin], true, useHomeTradeHistory(own));
+    history = useHomeTradeHistory(own, { keepTape: true });
+    live = useHomeTrades([coin], true, history);
     return null;
   }
   const container = document.createElement("div");
@@ -136,6 +138,7 @@ async function mountLive(own?: ReadonlySet<string>) {
   const root = createRoot(container);
   await act(async () => root.render(<Board />));
   return {
+    get recent() { return history.recent; },
     get latest() { return live.state.latestTrade; },
     get pops() { return live.state.pops.size; },
     get pop() { return live.state.pops.values().next().value; },
@@ -334,5 +337,25 @@ test("a big coin everybody knows never takes the ticker, though its row still po
     assert.equal(board.state.latestTrade, null, "but the ticker waits for a coin worth noticing");
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+test("the desktop tape keeps ten distinct fills in event order and retracts a late own fill", async () => {
+  forgetOwnTrades();
+  const home = await mountLive(MINE);
+  try {
+    for (const n of [50, 52, 51, 53, 54, 55, 56, 57, 58, 59, 60, 61]) {
+      await home.trade(cue({ cursor: `${n}:1:0:0` }));
+    }
+    await home.trade(cue({ cursor: "60:1:0:0", actor: OTHER_ADDRESS }));
+    assert.equal(home.recent.length, 10);
+    assert.deepEqual(home.recent.map((fill) => fill.id.split(":")[0]), ["61","60","59","58","57","56","55","54","53","52"]);
+    assert.equal(home.recent[1]?.actor, OTHER_ADDRESS);
+    await home.trade(cue({ cursor: "58:1:0:0", actor: MINE_ADDRESS }));
+    assert.equal(home.recent.length, 9);
+    assert.ok(!home.recent.some((fill) => fill.id === "58:1:0:0"));
+    assert.equal(home.latest?.id, "61:1:0:0");
+  } finally {
+    await home.close();
   }
 });
