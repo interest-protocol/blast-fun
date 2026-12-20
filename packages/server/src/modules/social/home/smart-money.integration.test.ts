@@ -73,6 +73,9 @@ test(
       await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle='migrated'");
       const page = await read();
       assert.equal(page.wallets[0].wallet, null);
+      assert.equal(page.publicWallets, undefined);
+      assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
+      assert.equal((await read("callsign=maya&outcome=all&before=" + page.next)).publicWallets, undefined);
       assert.equal(page.wallets[0].callsign, "maya");
       assert.equal(page.wallets[0].smart, true);
       // Every wallet with positive net is listed, best first; only a named one carries a callsign.
@@ -144,10 +147,13 @@ test(
           const fromSnapshot = (q: string) => readSmartMoney(stale, primary, parseSmartMoney(new URLSearchParams(q)));
           const both = await fromSnapshot("callsign=maya");
           assert.equal(both.wallets.length, 2);
+          const publicWallets = async () => (await fromSnapshot("callsign=maya&outcome=all")).publicWallets;
+          assert.deepEqual(await publicWallets(), [activityWallets.public, activityWallets.private].sort());
           assert.ok(both.next?.endsWith(",900:2:0:0"));
           await moveWallet("private");
           const partial = await fromSnapshot("callsign=maya");
           assert.equal(partial.wallets.length, 1);
+          assert.deepEqual(await publicWallets(), [activityWallets.public]);
           assert.equal(partial.trades.length, 29);
           assert.equal(partial.next, null);
           const named = (rows: readonly { callsign: string | null }[]) => rows.filter((row) => row.callsign !== null).length;
@@ -156,6 +162,7 @@ test(
           const sale = await fromSnapshot("positions=900:2:0:0");
           assert.deepEqual(sale.trades.map((trade) => [trade.wallet, trade.callsign]), [[activityWallets.private, null]]);
           await admin.query("UPDATE social_accounts SET portfolio_public=false");
+          assert.deepEqual(await publicWallets(), []);
           assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
           const revoked = await fromSnapshot("callsign=maya");
           assert.deepEqual([revoked.wallets, revoked.trades, revoked.next], [[], [], null]);

@@ -36,6 +36,8 @@ export type SmartMoneyFill = {
 export type SmartMoneyPage = {
   asOfMs: number;
   checkpoint: string;
+  /** Publicly attributed trading wallets on the first all-outcomes profile page only. */
+  publicWallets?: string[];
   wallets: SmartMoneyScore[];
   trades: SmartMoneyFill[];
   next: string | null;
