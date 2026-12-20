@@ -27,3 +27,18 @@ test("unknown daily marks break the line and remain unknown in the table", () =>
     daily={["0.00", "2.00", null, "-1.00"]} start={1700000000000} hidden={false} failed={false} pnl={PROFILE_PNL} />);
   assert.match(full, /<details[\s\S]*Daily PnL[\s\S]*−\$1.00/);
 });
+
+test("only the lifetime estimate sums complete coin rows and names the omissions", () => {
+  const unknown = { ...PROFILE_PNL.assets[1]!, realized_usd: null, total_usd: null };
+  const pnl = { ...PROFILE_PNL, assets: [PROFILE_PNL.assets[0]!, unknown], history_complete: false,
+    totals: { total_usd: null, realized_usd: null, unrealized_usd: null } };
+  const props = { period: "all" as const, change() {}, failed: false, retry() {}, hidden: false, pnl };
+  const page = renderToStaticMarkup(<WalletSummary {...props} />);
+  assert.match(page, /≈.*\+\$80\.00/s);
+  assert.match(page, /\+\$120\.00.*−\$40\.00.*Skips LUMN/s);
+  assert.doesNotMatch(page, /Partial history|Daily PnL/);
+  for (const other of [{ hidden: true }, { period: "1m" as const }, { period: "1w" as const },
+    { pnl: { ...pnl, assets: [unknown] } }, { pnl: { ...pnl, wallet_sync: { ...pnl.wallet_sync, status: "stale" as const } } }]) {
+    assert.doesNotMatch(renderToStaticMarkup(<WalletSummary {...props} {...other} />), /≈|Skips|\$/);
+  }
+});

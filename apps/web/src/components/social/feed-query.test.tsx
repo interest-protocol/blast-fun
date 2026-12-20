@@ -93,6 +93,10 @@ async function mount(node: ReactNode, again = false) {
   await settle();
   return {
     container,
+    update: async (next: ReactNode) => {
+      await act(async () => root.render(withQueryClient(client, <PathnameContext value="/">{next}</PathnameContext>)));
+      await settle();
+    },
     unmount: async () => {
       await act(async () => root.unmount());
       await settle();
@@ -289,7 +293,7 @@ test("a profile revisit remembers the selected tab and its answered empty result
 const wallet = "0x" + "e".repeat(64);
 const profileNode = (callsign: string, publicTrading: boolean) => <ProfileTabs
   callsign={callsign} publicTrading={publicTrading} trades={{ hidden: false, pnl: { status: "none" } }}
-  record={<span>Account overview</span>} holdings={null} nowMs={FIXTURE_NOW} own={false} preview
+  record={() => <span>Account overview</span>} holdings={null} nowMs={FIXTURE_NOW} own={false} preview
 />;
 const salesPage = (callsign: string) => ({
   wallets: [{ wallet: null, callsign, buys: 1, sells: 0, wins: 0, losses: 0 }], trades: [], publicWallets: [wallet], next: null,
@@ -387,6 +391,50 @@ test("profile keeps navigation during wallet checks and drops a revoked address 
     assert.match(container.textContent!, /Account overview/);
     assert.deepEqual(Array.from(picker.options, item => item.value), ["", wallet]);
     assert.doesNotMatch(container.textContent!, /Blast PnL/);
+  } finally {
+    await unmount();
+  }
+});
+
+test("a public account keeps its priced PnL and pins single-address receipts to the profile cutoff", async () => {
+  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const account = { ...PROFILE_PNL, history_complete: false, totals: { total_usd: null, realized_usd: null, unrealized_usd: null } };
+  const partial = { ...account, assets: account.assets.slice(0, 1), wallet_sync: { ...account.wallet_sync, checkpoint: "9" } };
+  const screen = (checkpoint?: string) => <ProfileTabs callsign="record" publicTrading preview own={false} holdings={null}
+    nowMs={FIXTURE_NOW} trades={{ hidden: false, pnl: checkpoint ? { status: "ready",
+      value: { ...account, wallet_sync: { ...account.wallet_sync, checkpoint } } } : { status: "error" } }}
+    record={snapshot => <span>Profile estimate {snapshot.status === "ready" && snapshot.value.wallet_sync.checkpoint}</span>} />;
+  const { container, unmount, update } = await mount(screen());
+  try {
+    await answer(/smart-money/, json(salesPage("record")));
+    await answer(/wallets/, json({ address: wallet, callsign: "record", coins: [], pnl: partial }));
+    const picker = container.querySelector("select")!;
+    assert.equal(picker.value, wallet);
+    await update(screen("10"));
+    assert.equal(picker.value, "");
+    assert.match(container.textContent!, /Profile estimate/);
+    assert.match(container.textContent!, /Trades for this wallet only/);
+    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=10")));
+    await press(container, "+ Swaps");
+    await update(screen("10"));
+    assert.doesNotMatch(container.textContent!, /Show latest/);
+    await update(screen("11"));
+    assert.match(container.textContent!, /Profile estimate 10/);
+    assert.ok(!requests.some(url => url.includes(wallet + "/trades?through=11")));
+    await press(container, "Show latest");
+    assert.match(container.textContent!, /Profile estimate 11/);
+    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=11")));
+    await act(async () => {
+      picker.value = wallet;
+      picker.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    assert.doesNotMatch(container.textContent!, /Profile estimate|Partial history/);
+    assert.match(container.textContent!, /≈.*\+\$80\.00/);
+    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=9")));
+    await act(async () => { client.setQueryData(queryKeys.profiles.read("record", "sales"), { ...salesPage("record"), publicWallets: [] }); });
+    await settle();
+    assert.match(container.textContent!, /Profile estimate/);
+    assert.doesNotMatch(container.textContent!, /Trades for this wallet|Blast PnL/);
   } finally {
     await unmount();
   }

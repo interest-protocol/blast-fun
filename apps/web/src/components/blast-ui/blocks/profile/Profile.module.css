@@ -339,3 +339,14 @@ label.epAv { cursor: pointer; }
 
 .publicValue { display: grid; gap: .5rem; padding: 1rem; background: var(--card); border-radius: var(--rd-l); font: 700 2.5rem/2.75rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .publicValue > span { font-family: var(--font); font-size: 1rem; font-weight: 600; line-height: 1.25rem; color: var(--muted); }
+
+@container profile (width < 46rem) {
+  [data-profile-board] .share.share { width: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding-inline: 0; }
+  [data-profile-board] .share [data-label] { display: none; }
+  [data-profile-board] .follow.follow { min-width: 5.5rem; padding-inline: .5rem; font-size: .8125rem; }
+}
+
+@container profile (width < 46rem) {
+  [data-profile-board] .exit.exit { min-height: 2.75rem; padding-inline: .5rem; font-size: .8125rem; }
+  [role="tabpanel"] > .crewCard { margin-bottom: .75rem; }
+}

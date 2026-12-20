@@ -8,7 +8,7 @@ import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
-import { pnlFigure } from "./pnl-model.ts";
+import { pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
 import { ProfileListNote } from "./ProfileBoard.tsx";
 import styles from "./WalletResearch.module.css";
 
@@ -70,16 +70,22 @@ function readyTotals(pnl: RecordProps["pnl"]) {
 }
 
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
-  const totals = readyTotals(pnl);
+  const estimate = period === "all" && pnl && !failed ? pricedTotals(pnl) : null;
+  const totals = estimate?.totals ?? readyTotals(pnl);
   if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
   return <>
-    <div className={styles.headline}><Figure value={totals.total_usd} /></div>
+    <div className={styles.performance}>
+      <div className={styles.headline}>
+        {estimate && <span role="img" aria-label="Estimated">≈ </span>}<Figure value={totals.total_usd} />
+      </div>
+      {period !== "all" && start != null && !!daily?.length && <WalletChart daily={daily} start={start} />}
+    </div>
     <div className={styles.split}>
       <span>Realized <Figure value={totals.realized_usd} /></span>
       <span>{period === "all" ? "Unrealized" : "Unrealized Δ"} <Figure value={totals.unrealized_usd} /></span>
     </div>
+    {estimate && <span className={styles.exclusions}>{skipNote(estimate.excluded)}</span>}
     {totals.total_usd === null && <span role="status">{coverage(pnl)}</span>}
-    {period !== "all" && start != null && !!daily?.length && <WalletChart daily={daily} start={start} />}
   </>;
 }
 
@@ -92,6 +98,7 @@ function RecordDetails({ address, period, pnl, retry, daily, start, hidden }: Re
       <KitButton size="sm" variant="text" onClick={retry}>Refresh</KitButton>
     </div>
     {address && <CopyAddress inline value={address} name="Copy wallet address" copyLabel="Copy wallet address" />}
+    {!hidden && pnl && !pnl.history_complete && <div>Some trades or costs are missing.</div>}
     <div>{period === "all" ? "Since launch." : "Δ is the change in unrealized PnL."} Indexed Blast coins only.</div>
     <div>Gas and routed swaps excluded. Settlements include recorded fees. Fee total unavailable.</div>
     {!hidden && readyTotals(pnl) && start != null && daily?.length ? <div>

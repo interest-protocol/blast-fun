@@ -177,11 +177,11 @@ function VisitorPreview({ callsign, nowMs, exit }: Readonly<{ callsign: string; 
   const publicData = useVisitorRecord(callsign, !!profile);
   const hidden = useAmountsHidden();
   return <>
-    <KitButton className={toolbar.action} size="sm" variant="line" onClick={exit}>Exit preview</KitButton>
+    {!profile && <KitButton className={toolbar.action} size="sm" variant="line" onClick={exit}>Exit preview</KitButton>}
     {identity.isPending ? <PendingPanel label="Reading public profile" /> : null}
     {identity.isError ? <KitButton size="sm" onClick={() => void identity.refetch()}>Retry public profile</KitButton> : null}
     {profile ? <SocialViewerProvider signedIn={false}><ProfileScreen profile={profile} nowMs={nowMs} data={{
-      own: false, preview: true, hidden, ...publicData,
+      own: false, preview: true, onPreview: exit, hidden, ...publicData,
     }} onEdit={exit} onShare={(sheet) => shareProfile(callsign, profile.display_name, sheet)} /></SocialViewerProvider> : null}
   </>;
 }

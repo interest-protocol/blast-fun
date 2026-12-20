@@ -14,7 +14,7 @@ import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/prof
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
 
-import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
+import { clearHistory, joinHistory, reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
 import { WalletRouteLoader } from "./WalletRouteLoader.tsx";
 
 const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Swaps", "aria-label": "Blast + routed swaps" }] as const;
@@ -48,7 +48,14 @@ function useReceipts({ address, cut }: Props, combined: boolean) {
     networkMode: "always",
     queryFn: async ({ pageParam, signal }) => {
       if (cut) await reserveHistoryRead(starts.current, signal);
-      return fetchRoutedTrades(address, pageParam, signal, cut);
+      try {
+        const page = await fetchRoutedTrades(address, pageParam, signal, cut);
+        signal.throwIfAborted();
+        return joinHistory(client, pageParam, page);
+      } catch (error) {
+        if (hidden(error)) clearHistory(client);
+        throw error;
+      }
     },
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
