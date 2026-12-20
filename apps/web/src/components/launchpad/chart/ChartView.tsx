@@ -1,4 +1,5 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
@@ -746,14 +747,15 @@ function useKeyLevels(view: ChartViewControls) {
   return { lines, shown, switches };
 }
 
-function ExpandChartButton({ expanded, trigger, toggle }: Readonly<{
+function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
+  phone: boolean;
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void;
 }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
   if (compact) return <KitButton className={styles.fullScreenAction} ref={trigger} size="lg" aria-haspopup="dialog" onClick={toggle}>
     {expanded ? "Exit full screen" : "Full screen"}
   </KitButton>;
-  return <IconButton ref={trigger} tone="matte" size="sm" className={styles.expand}
+  return <IconButton ref={trigger} size="sm" tone={phone ? "matte" : "muted"} className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -845,7 +847,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
         <PageChartTools page={pageRanges} phone={phone} indicators={indicators}
-          expand={<ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
+          expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
           <ChartTradersToggle visible={visible} setVisible={setVisible} view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
             size={minTrade} own={own} keyLevels={keyLevels} />
@@ -872,7 +874,7 @@ function PageChartTools({ page, phone, indicators, expand, children }: Readonly<
   if (!page) return children;
   if (compact) return <><PriceCurrencySelect />{expand}{children}</>;
   if (phone) return <><PriceCurrencySelect size="sm" mark />{expand}{children}</>;
-  return <><PriceCurrencySelect size="sm" mark /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
+  return <><PriceCurrencySelect size="sm" mark="plain" /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
 }
 
 /** What the chart draws besides the candles, as the toolbar's menus set it. */
@@ -893,8 +895,10 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   if (ranges && phone) return <PhoneChartFilters view={view} />;
   // A coin page on desktop: one thin row, every choice one click. The range lives in the return tiles under the plot.
   if (ranges) return <>
-    {view.livePreset && <KitButton size="sm" className={toolbar.filter} aria-pressed={view.controls.range === "live"}
-      aria-label="Live, last 5 minutes" onClick={() => { if (view.controls.range !== "live") view.onControls(LIVE_CHART_CONTROLS); }}>Live</KitButton>}
+    {view.livePreset && <HoverTip say="Last 5 minutes" hint="1-second candles">
+      <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={view.controls.range === "live"}
+        aria-label="Live, last 5 minutes" onClick={() => { if (view.controls.range !== "live") view.onControls(LIVE_CHART_CONTROLS); }}>Live</KitButton>
+    </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
     {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
@@ -1141,7 +1145,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
 function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartControls; onControls: (next: ChartControls, exact?: boolean) => void }>) {
   const live = controls.range === "live";
   const shown = new Set<string>(rangeIntervals(controls.range));
-  return <SelectField aria-label="Candle interval" data-interval-menu="" className={styles.intervalSelect} size="sm" variant="toolbar" value={live ? "" : controls.interval}
+  return <SelectField aria-label="Candle interval" data-interval-menu="" className={styles.intervalSelect} size="sm" variant="inline" value={live ? "" : controls.interval}
     onChange={(event) => {
       const interval = CHART_INTERVALS.find(choice => choice === event.currentTarget.value);
       if (interval) onControls(live ? { range: "all", interval } : { ...controls, interval }, true);

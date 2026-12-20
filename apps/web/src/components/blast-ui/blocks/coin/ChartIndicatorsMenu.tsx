@@ -21,7 +21,7 @@ export type IndicatorChoice = Readonly<{ on: readonly ChartIndicatorId[]; toggle
 export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: IndicatorChoice; className?: string }>) {
   const count = choice.on.length;
   return <KitPopover>
-    <KitPopoverTrigger render={<IconButton tone="matte" size="sm" dot={count > 0} className={className} title="Indicators"
+    <KitPopoverTrigger render={<IconButton tone="muted" size="sm" dot={count > 0} className={className} title="Indicators"
       aria-label={count ? `Indicators, ${count} on` : "Indicators"}><ChartLineIcon /></IconButton>} />
     <KitPopoverPanel beside title="Indicators">
       <div className={styles.controls}>

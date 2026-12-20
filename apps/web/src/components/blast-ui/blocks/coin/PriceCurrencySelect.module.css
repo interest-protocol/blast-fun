@@ -25,6 +25,11 @@
   font-weight: 650;
   line-height: 1;
 }
+.plain { color: var(--muted); }
+.plain .dollar { background: transparent; color: inherit; font-size: .875rem; }
+@media (hover: hover) and (pointer: fine) {
+  .plain:hover { color: var(--ink); }
+}
 /* A finger gets 44 px: the select reaches 4 px past the 36 px face, above and below, as the kit's `.hit` does. */
 @media (pointer: coarse) {
   .markSelect { inset-block: -4px; }
