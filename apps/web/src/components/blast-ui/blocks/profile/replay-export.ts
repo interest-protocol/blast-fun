@@ -11,14 +11,15 @@ const MARGIN = 36;
 
 /** An SVG drawn into a canvas loads nothing: swap each picture for a data URL (or drop it for the initial). */
 export async function exportableReplay(replay: PnlReplay): Promise<Readonly<{ replay: PnlReplay; fonts: string[] | undefined }>> {
-  const [fonts, coin, marks] = await Promise.all([
+  const [fonts, avatar, coin, marks] = await Promise.all([
     loadFonts(),
+    prepareCoinIcon(replay.avatar),
     replay.coin?.icon ? prepareCoinIcon(replay.coin.icon) : undefined,
     Promise.all(replay.marks.map(async mark => mark.icon ? { ...mark, icon: (await prepareCoinIcon(mark.icon)) ?? null } : mark)),
   ]);
   return {
     fonts,
-    replay: { ...replay, avatar: null, marks, coin: replay.coin ? { ...replay.coin, icon: coin ?? null } : undefined },
+    replay: { ...replay, avatar: avatar ?? null, marks, coin: replay.coin ? { ...replay.coin, icon: coin ?? null } : undefined },
   };
 }
 

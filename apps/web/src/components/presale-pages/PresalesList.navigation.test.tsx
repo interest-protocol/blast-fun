@@ -186,7 +186,7 @@ for (const [status, sort, scope] of [["live", "backed", "all"], ["upcoming", "in
     assert.equal(new URLSearchParams(window.location.search).get("sort"), sort);
     assert.equal(new URLSearchParams(window.location.search).get("scope") ?? "all", scope);
     assert.equal([...ui.container.querySelectorAll('[aria-label="Result layout"] button')].find((button) => button.textContent === "List")?.getAttribute("aria-pressed"), "true");
-    assert.equal(ui.container.querySelector('button[aria-label^="Filters,"]')?.getAttribute("aria-label"), `Filters, ${{ backed: "Most backers", interest: "Most interested", best: "Best since launch" }[sort]}${scope === "watch" ? ", Watchlist" : ""}`);
+    assert.equal(ui.container.querySelector('button[aria-label^="Filters,"]')?.getAttribute("aria-label"), `Filters, ${{ backed: "Most backers", interest: "Most interested", best: "Best since launch" }[sort]}${scope === "watch" ? ", Following" : ""}`);
     await ui.restore(calendarPath);
     await ui.expect(() => assert.equal(ui.pressed("View"), "Calendar"), "the Calendar view");
     await ui.restore(browsePath);

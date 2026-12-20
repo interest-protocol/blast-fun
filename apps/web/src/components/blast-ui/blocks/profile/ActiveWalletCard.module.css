@@ -33,8 +33,8 @@
 .worth { grid-area: worth; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.75rem; row-gap: 0.25rem; min-width: 0; }
 .value {
   font-family: var(--display);
-  font-size: 2.5rem;
-  line-height: 2.75rem;
+  font-size: 3rem;
+  line-height: 3.25rem;
   font-weight: 700;
   letter-spacing: -0.03125rem;
   color: var(--ink);
@@ -49,12 +49,12 @@
 .todayLabel { color: var(--muted); font-weight: 500; }
 
 /* Comparable buckets share one grid, so SUI, USDC and coins line up whatever is missing. */
-.holdings { grid-area: holdings; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.75rem 1rem; max-width: 34rem; margin: 0; }
+.holdings { grid-area: holdings; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem .5rem; margin: 0; }
 .holding { min-width: 0; }
-.holding dt { font-size: 0.8125rem; line-height: 1rem; color: var(--muted); }
+.holding dt { display: flex; align-items: center; min-height: 1.25rem; font-size: .9375rem; line-height: 1rem; color: var(--muted); }
 .holding dd { margin: 0.125rem 0 0; display: flex; flex-direction: column; min-width: 0; font-variant-numeric: tabular-nums; }
-.holding dd b { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.holding dd span { font-size: 0.8125rem; line-height: 1rem; color: var(--muted); overflow-wrap: anywhere; }
+.holding dd b { font-size: 1.25rem; line-height: 1.5rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.holding dd span { font-size: .9375rem; line-height: 1rem; color: var(--muted); overflow-wrap: anywhere; }
 
 .eye { align-self: center; margin-inline-start: -0.5rem; color: var(--muted); }
 
@@ -62,6 +62,6 @@
   /* On a phone the value leads; the actions follow what the wallet holds. */
   .card { grid-template-columns: minmax(0, 1fr); grid-template-areas: "who" "worth" "holdings" "actions"; }
   .actions > * { flex: 1 1 0; }
-  .value { font-size: 2rem; line-height: 2.5rem; }
+  .value { font-size: 2.5rem; line-height: 2.75rem; }
   .value[data-empty] { min-height: 2.5rem; }
 }

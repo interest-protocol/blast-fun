@@ -24,7 +24,7 @@ import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "#web/co
 import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
-const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Saved" }] as const;
+const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Following" }] as const;
 
 /** View-only backings: every linked wallet, or one that isn't active. */
 function OtherBackings({ nowMs, wallet }: Readonly<{ nowMs: number; wallet?: string }>) {
@@ -66,6 +66,7 @@ function RecordList({ preview, callsign, nowMs, own }: Readonly<{ preview?: bool
   const me = useMePresales(!preview, true);
   const calls = useProfileCalls(callsign, null);
   const hidden = useAmountsHidden();
+  if (!own && calls.status === "ready" && !calls.value.calls.length) return <div className={styles.profilePair}>No presales</div>;
   return <>
     {calls.status === "ready" ? <div className={styles.profilePair}>
       {trackTiles(calls.value.track_record).map(tile => <span key={tile.label}>{tile.label} <b>{tile.value}</b></span>)}

@@ -154,7 +154,7 @@ export class WatchlistStore {
     }
     this.confirmedRows = result.status === "ok"
       ? { status: "ready", items: result.body.items, total: result.body.total }
-      : { ...this.confirmedRows, status: "error", errorMessage: diagnosticMessage(publicErrorCopy(result.code, "Your watchlist could not load. Try again."), result) };
+      : { ...this.confirmedRows, status: "error", errorMessage: diagnosticMessage(publicErrorCopy(result.code, "Followed coins could not load. Try again."), result) };
     this.set({ rows: this.confirmedRows });
   }
 

@@ -11,7 +11,9 @@ import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
+import { KitDialogHeader } from "../../../kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../../kit/KitSheet.tsx";
+import { usePhoneLayout } from "../../../use-shell-prefs.ts";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { capNumber } from "../dollar-text.ts";
@@ -23,6 +25,7 @@ import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 export type DesktopSearchProps = Readonly<{
+  opener?: HTMLElement | null;
   query: string;
   onQueryChange: (query: string) => void;
   open: boolean;
@@ -37,11 +40,12 @@ export type DesktopSearchProps = Readonly<{
 }>;
 
 /** Home's Search launcher and centered results dialog. */
-export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
+export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
+  const phone = usePhoneLayout();
   const input = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const from = useRef<HTMLElement | null>(null);
+  const from = useRef<HTMLElement | null>(opener ?? null);
   const changeOpen = (next: boolean) => {
     if (next && !open) {
       from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -67,14 +71,14 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
   }, [hotkey]);
 
   return (
-    <KitDialog open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
+    <KitSheet open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
       const field = input.current;
       if (next && field && !field.closest('[role="dialog"]')?.contains(document.activeElement)) {
         field.focus({ preventScroll: true });
       }
       onOpenChangeComplete?.(next);
     }}>
-      <KitDialogTrigger
+      {opener === undefined && <KitSheetTrigger
         aria-keyshortcuts={hotkey}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
@@ -82,14 +86,14 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       >
         <SearchIcon />
         <span>Search coins, people</span>
-      </KitDialogTrigger>
-      <KitDialogPopup
+      </KitSheetTrigger>}
+      <KitSheetPopup
         className={styles.searchDialog}
         finalFocus={() => from.current?.isConnected ? from.current : trigger.current}
         initialFocus={input}
-        wide
+        formLayout={phone ? "sheet" : "wideDialog"}
       >
-        <KitDialogHeader title="Search" />
+        {phone ? <KitSheetHeader title="Search" /> : <KitDialogHeader title="Search" />}
         <FieldBox element="div" size="md" surface="toolbar">
           <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
           <FieldBoxInput
@@ -103,7 +107,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             id={inputId}
             onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
             onKeyDown={onKeyDown}
-            placeholder="Search coins, people and theses"
+            placeholder={phone ? "Search" : "Search coins, people and theses"}
             ref={input}
             role={listId ? "combobox" : undefined}
             spellCheck={false}
@@ -112,8 +116,8 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
           <PasteChip size="xs" target={input} value={query} />
         </FieldBox>
         {children}
-      </KitDialogPopup>
-    </KitDialog>
+      </KitSheetPopup>
+    </KitSheet>
   );
 }
 

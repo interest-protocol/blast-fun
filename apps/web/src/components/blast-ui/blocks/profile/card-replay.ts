@@ -48,7 +48,7 @@ function portfolioReplay(card: PnlCard, read: ReplayRead | null, nowMs: number):
   } else return null;
   if (line.length < 2) return null;
   return {
-    kind: "portfolio", callsign: card.callsign, endMs: line.at(-1)!.at,
+    kind: "portfolio", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)!.at,
     status: card.wallet ? "Wallet" : card.days ? card.days + " days" : "All time",
     line: settle(line, total, true), marks, total, returnText: card.returnText ?? null,
     ...(card.note === undefined ? {} : { approximate: true, note: card.note }),
@@ -66,7 +66,7 @@ function tradeReplay(card: PnlCard, read: ReplayRead | null): PnlReplay | null {
   if (line.length < 2) return null;
   const closed = asset.tracked_balance === "0";
   return {
-    kind: "trade", callsign: card.callsign, endMs: line.at(-1)!.at,
+    kind: "trade", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)!.at,
     status: closed ? "Closed" : "Open",
     coin: { symbol: asset.symbol.replace(/^\$/, ""), icon: asset.icon_url },
     line: settle(line, card.figures.total_usd!, false),

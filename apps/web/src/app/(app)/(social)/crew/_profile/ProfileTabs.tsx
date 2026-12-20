@@ -26,7 +26,7 @@ const TABS = [
   { value: "presales", label: "Presales", id: "profile-tab-presales", "aria-controls": PANEL },
   { value: "posts", label: "Theses", id: "profile-tab-posts", "aria-controls": PANEL },
 ] as const;
-type TradeScope = Readonly<{ pnl: Loadable<SocialPnl>; hidden: boolean }>;
+type TradeScope = Readonly<{ avatar?: string | null; pnl: Loadable<SocialPnl>; hidden: boolean }>;
 export type ProfileTab = (typeof TABS)[number]["value"];
 
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */

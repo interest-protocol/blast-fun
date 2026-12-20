@@ -271,15 +271,15 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   const rows: WatchlistRow[] = [open, pending, rowOfSummary(summary(4, { name: "Cobalt", phase: "funded" }))];
   const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Watchlist 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
+  assert.match(text, /Following 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
   assert.match(html, /aria-label="Notify me for Sable"/);
   assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
   // Empty and visitor states keep the short status, without a count. Errors retain retry.
-  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Watchlist<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"[^>]*><p[^>]*>No saved presales<\/p>/);
-  assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No saved presales/);
+  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Following<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"[^>]*><p[^>]*>No followed presales<\/p>/);
+  assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No followed presales/);
   // The title says it; no sentence repeating what a watchlist is for (Jose, 2026-12-18).
   const empty = renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="ready" total={0} />);
-  assert.match(empty, /No saved presales.*Browse presales/);
+  assert.match(empty, /No followed presales.*Browse presales/);
   assert.doesNotMatch(empty, /Save a presale/);
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="error" total={0} />), /couldn’t load.*Try again/);
 });
@@ -293,7 +293,7 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   const changes = new Map([[id(6), 1820], [id(7), -305]]);
   const html = renderToStaticMarkup(<WatchlistCardView changes={changes} items={[pending, open, unpriced, coin, falling]} nowMs={NOW} status="ready" total={5} />);
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Watchlist 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
+  assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
   assert.match(html, /<span class="up">\+18\.2%<\/span>/);
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
   assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);

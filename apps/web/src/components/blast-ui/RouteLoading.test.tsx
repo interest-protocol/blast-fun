@@ -97,8 +97,8 @@ test("the watchlist uses its row skeleton while loading and shows its empty stat
       <WatchlistCardView items={[]} total={0} status={status} nowMs={0} />,
     );
   assert.equal([...at("loading").matchAll(/class="lrow"/g)].length, 3);
-  assert.doesNotMatch(at("loading"), /No saved presales/);
-  assert.match(at("ready"), /No saved presales/);
+  assert.doesNotMatch(at("loading"), /No followed presales/);
+  assert.match(at("ready"), /No followed presales/);
 });
 
 test("thesis loading has the real back header and one thesis, with no fabricated balances", () => {

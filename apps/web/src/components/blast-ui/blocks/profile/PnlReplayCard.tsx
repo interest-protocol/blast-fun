@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
@@ -12,10 +12,10 @@ import { smooth } from "./pnl-chart.ts";
 import { replayFrame, valueAt, type PnlReplay, type ReplayFrame, type ReplayMark } from "./pnl-replay.ts";
 import styles from "./PnlReplayCard.module.css";
 
-/** The card is drawn once at 360 × 472 and scales with its box, so the exported PNG is this same picture. */
+/** The card is drawn once at 360 × 456 and scales with its box, so the exported PNG is this same picture. */
 export const REPLAY_W = 360;
 export const REPLAY_H = 456;
-const PLOT = { left: 18, right: 282, top: 92, bottom: 220 } as const;
+const PLOT = { left: 18, right: 282, top: 102, bottom: 220 } as const;
 const TAG_X = 290;
 const PANEL = { x: 12, y: 262, w: 336, h: 132 } as const;
 const FOOT = 410;
@@ -25,7 +25,14 @@ const NOTE_Y = 84;
 /** One replay, start to end, at 1×. */
 export const REPLAY_MS = 4200;
 
-const date = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+function tick(ms: number, intraday: boolean) {
+  return intraday ? new Date(ms).toISOString().slice(11, 16)
+    : new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function fitText(text: string, room: number, max: number) {
+  return Math.min(max, room / Math.max(1, [...text].reduce((n, c) => n + (/[MW@%]/.test(c) ? 1.07 : .77), 0)));
+}
 
 function scale(replay: PnlReplay) {
   const values = replay.line.map(p => p.value);
@@ -57,9 +64,10 @@ function Avatar({ replay, clip }: Readonly<{ replay: PnlReplay; clip: string }>)
 function Identity({ replay, ids }: Readonly<{ replay: PnlReplay; ids: Ids }>) {
   const chip = 12 * 0.62 * replay.status.length + 18;
   const label = replay.coin ? "$" + replay.coin.symbol.replace(/^\$/, "") : "Portfolio";
+  const name = replay.sale?.identity ?? "@" + replay.callsign;
   return <g>
     <Avatar replay={replay} clip={ids.avatar} />
-    <text x="72" y="40" fontSize="17" fontWeight="800" letterSpacing="-.01em">@{replay.callsign}</text>
+    <text x="72" y="40" fontSize={fitText(name, 153, 17)} fontWeight="800" letterSpacing="-.01em">{name}</text>
     <rect x="72" y="49" width={chip} height="20" rx="10" fill={pnlPaint.tile} />
     <text x={72 + chip / 2} y="63" fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.label}>{replay.status}</text>
     {replay.coin ? <>
@@ -67,15 +75,15 @@ function Identity({ replay, ids }: Readonly<{ replay: PnlReplay; ids: Ids }>) {
       {replay.coin.icon
         ? <image href={replay.coin.icon} x="312" y="30" width="28" height="28" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${ids.coin})`} />
         : <text x="326" y="49" fontSize="13" fontWeight="800" textAnchor="middle">{[...label.slice(1)][0]?.toUpperCase()}</text>}
-      <text x="304" y="50" fontSize="17" fontWeight="800" textAnchor="end" letterSpacing="-.01em">{label}</text>
+      <text x="304" y="50" fontSize={fitText(label, 72, 17)} fontWeight="800" textAnchor="end" letterSpacing="-.01em">{label}</text>
     </> : <text x="340" y="50" fontSize="17" fontWeight="800" textAnchor="end" letterSpacing="-.01em">{label}</text>}
   </g>;
 }
 
-function Mark({ mark, x, y, kind, index }: Readonly<{ mark: ReplayMark; x: number; y: number; kind: PnlReplay["kind"]; index: number }>) {
+function Mark({ mark, x, y, kind }: Readonly<{ mark: ReplayMark; x: number; y: number; kind: PnlReplay["kind"]; }>) {
   const sell = mark.side === "sell";
   const fill = sell ? pnlPaint.loss : pnlPaint.gain;
-  const clip = `pnl-replay-mark-${index}`;
+  const clip = useId();
   return <g className={styles.mark}>
     <line x1={x} x2={x} y1={y + 11} y2={PLOT.bottom + 6} stroke={pnlPaint.ink} strokeOpacity=".22" strokeDasharray="2 4" />
     <circle cx={x} cy={y} r="11" fill={pnlPaint.canvas} />
@@ -96,14 +104,15 @@ function Chart({ replay, frame, ids, burst }: Readonly<{ replay: PnlReplay; fram
   const s = scale(replay);
   const points = replay.line.map(p => [Math.round(s.x(p.at) * 100) / 100, Math.round(s.y(p.value) * 100) / 100] as const);
   const d = smooth(points.map(p => [p[0], p[1]]));
-  const color = toneColor(frame.tone);
+  const color = replay.sale ? pnlPaint.pink : toneColor(frame.tone);
   const headX = PLOT.left + (PLOT.right - PLOT.left) * frame.x;
   const headY = s.y(frame.value);
   const tagY = Math.min(PLOT.bottom - 6, Math.max(PLOT.top + 6, headY));
-  const tagW = Math.max(52, 12 * 0.6 * frame.tag.length + 16);
+  const tagW = Math.min(66, Math.max(52, 12 * 0.6 * frame.tag.length + 16));
   const zero = replay.kind === "portfolio" ? s.y(0) : null;
   const first = replay.line[0]!.at;
   const last = replay.line.at(-1)!.at;
+  const intraday = last - first < 86_400_000;
   return <g>
     <defs>
       <clipPath id={ids.plot}><rect x="0" y="0" width={headX + 0.5} height={REPLAY_H} /></clipPath>
@@ -117,7 +126,7 @@ function Chart({ replay, frame, ids, burst }: Readonly<{ replay: PnlReplay; fram
       <path d={`${d}L${points.at(-1)![0]} ${PLOT.bottom + 8}L${points[0]![0]} ${PLOT.bottom + 8}Z`} fill={`url(#${ids.area})`} />
       <path className={styles.line} d={d} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </g>
-    {replay.marks.slice(0, frame.shown).map((mark, i) => <Mark key={mark.at + mark.side + i} index={i} kind={replay.kind} mark={mark} x={s.x(mark.at)} y={s.y(valueAt(replay.line, mark.at))} />)}
+    {replay.marks.slice(0, frame.shown).map((mark, i) => <Mark key={mark.at + mark.side + i} kind={replay.kind} mark={mark} x={s.x(mark.at)} y={s.y(valueAt(replay.line, mark.at))} />)}
     <line x1={headX + 8} x2={TAG_X} y1={headY} y2={tagY} stroke={color} strokeOpacity=".55" strokeDasharray="3 4" />
     <circle className={styles.halo} cx={headX} cy={headY} r="10" fill={color} fillOpacity=".3" />
     <circle cx={headX} cy={headY} r="5" fill={color} stroke={pnlPaint.canvas} strokeWidth="2" />
@@ -128,11 +137,31 @@ function Chart({ replay, frame, ids, burst }: Readonly<{ replay: PnlReplay; fram
       </g>)}
     </g> : null}
     <rect x={TAG_X} y={tagY - 11} width={tagW} height="22" rx="6" fill={color} />
-    <text x={TAG_X + tagW / 2} y={tagY + 4.5} fontSize="12" fontWeight="800" textAnchor="middle" fill={pnlPaint.canvas}>{frame.tag}</text>
-    <text x={PLOT.left} y="244" fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{date(first)}</text>
-    <text x={(PLOT.left + PLOT.right) / 2} y="244" fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.subtle}>{date((first + last) / 2)}</text>
-    <text x={PLOT.right} y="244" fontSize="12" fontWeight="700" textAnchor="end" fill={pnlPaint.subtle}>{date(last)}</text>
+    <text x={TAG_X + tagW / 2} y={tagY + 4.5} fontSize={fitText(frame.tag, tagW - 8, 12)} fontWeight="800" textAnchor="middle" fill={pnlPaint.canvas}>{frame.tag}</text>
+    <text x={PLOT.left} y="244" fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{tick(first, intraday)}</text>
+    <text x={(PLOT.left + PLOT.right) / 2} y="244" fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.subtle}>{intraday ? "UTC" : tick((first + last) / 2, false)}</text>
+    <text x={PLOT.right} y="244" fontSize="12" fontWeight="700" textAnchor="end" fill={pnlPaint.subtle}>{tick(last, intraday)}</text>
   </g>;
+}
+
+/** Two receipt amounts on the same scale, when there is no price history to plot. */
+function ReceiptBars({ replay, frame }: Readonly<{ replay: PnlReplay; frame: ReplayFrame }>) {
+  if (!replay.sale) return null;
+  const { cost, proceeds } = replay.sale;
+  const largest = Math.max(cost, proceeds);
+  const bars = [cost, proceeds];
+  return <g>{bars.map((amount, index) => {
+    const y = 131 + index * 64;
+    const fill = index ? toneColor(frame.tone) : pnlPaint.label;
+    const progress = Math.max(0, Math.min(1, frame.x * 2 - index));
+    const [label, value] = replay.facts[index]!;
+    return <g key={label}>
+      <text x="20" y={y} fontSize="14" fontWeight="700" fill={pnlPaint.label}>{label}</text>
+      <text x="340" y={y} fontSize={fitText(value, 224, 18)} textAnchor="end" fontWeight="800">{value}</text>
+      <rect x="20" y={y + 10} width="320" height="14" rx="7" fill={pnlPaint.tile} />
+      {largest > 0 && <rect x="20" y={y + 10} width={320 * (amount / largest) * progress} height="14" rx="7" fill={fill} />}
+    </g>;
+  })}</g>;
 }
 
 /** Inter 900 italic runs about a tenth wider than the share card's advance table at these sizes. */
@@ -143,39 +172,27 @@ const figureWidth = (text: string) => width(text) - 0.35 * (text.split("\u00a0")
 function Figures({ replay, frame, burst }: Readonly<{ replay: PnlReplay; frame: ReplayFrame; burst?: number }>) {
   const color = toneColor(frame.tone);
   const cx = REPLAY_W / 2;
-  const pill = frame.pct ? 13 * 0.64 * frame.pct.length + 20 : 0;
+  const pill = frame.pct ? Math.min(150, 13 * 0.72 * frame.pct.length + 20) : 0;
   const room = PANEL.w - 40 - (pill ? pill + 12 : 0);
   const size = Math.min(40, Math.floor(room / Math.max(1, figureWidth(frame.pnl) * ITALIC)));
   const number = figureWidth(frame.pnl) * ITALIC * size;
   const row = number + (pill ? pill + 12 : 0);
   const left = cx - row / 2;
-  const figure = useRef<SVGTextElement>(null);
-  const pillBox = useRef<SVGRectElement>(null);
-  const pillText = useRef<SVGTextElement>(null);
-  // The estimate above is what a PNG gets. On screen, centre on the measured width so the row never drifts.
-  useLayoutEffect(() => {
-    const measured = figure.current?.getComputedTextLength();
-    if (!measured || !figure.current) return;
-    const x = cx - (measured + (pill ? pill + 12 : 0)) / 2;
-    figure.current.setAttribute("x", String(x));
-    pillBox.current?.setAttribute("x", String(x + measured + 12));
-    pillText.current?.setAttribute("x", String(x + measured + 12 + pill / 2));
-  });
   const columns = replay.facts.slice(0, 3);
   const col = PANEL.w / columns.length;
   const top = PANEL.y;
   return <g>
     <rect x={PANEL.x} y={top} width={PANEL.w} height={PANEL.h} rx="16" fill={pnlPaint.tile} />
-    <text ref={figure} key={burst} className={burst ? styles.landed : styles.figure} x={left} y={top + 50} fontSize={size} fontWeight="900" fontStyle="italic" letterSpacing="-.03em" fill={color}>{frame.pnl}</text>
+    <text textLength={number} lengthAdjust="spacingAndGlyphs" key={burst} className={burst ? styles.landed : styles.figure} x={left} y={top + 50} fontSize={size} fontWeight="900" fontStyle="italic" letterSpacing="-.03em" fill={color}>{frame.pnl}</text>
     {frame.pct ? <>
-      <rect ref={pillBox} x={left + number + 12} y={top + 50 - 21} width={pill} height="26" rx="13" fill={color} fillOpacity=".16" />
-      <text ref={pillText} x={left + number + 12 + pill / 2} y={top + 50 - 3} fontSize="13" fontWeight="800" textAnchor="middle" fill={color}>{frame.pct}</text>
+      <rect x={left + number + 12} y={top + 50 - 21} width={pill} height="26" rx="13" fill={color} fillOpacity=".16" />
+      <text x={left + number + 12 + pill / 2} y={top + 50 - 3} fontSize={fitText(frame.pct, pill - 12, 13)} fontWeight="800" textAnchor="middle" fill={color}>{frame.pct}</text>
     </> : null}
     <line x1={PANEL.x + 14} x2={PANEL.x + PANEL.w - 14} y1={top + 72} y2={top + 72} stroke={pnlPaint.ink} strokeOpacity=".08" />
     {columns.map(([name, value], i) => <g key={name}>
       {i ? <line x1={PANEL.x + col * i} x2={PANEL.x + col * i} y1={top + 84} y2={top + 118} stroke={pnlPaint.ink} strokeOpacity=".08" /> : null}
       <text x={PANEL.x + col * (i + .5)} y={top + 95} fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.subtle}>{name}</text>
-      <text x={PANEL.x + col * (i + .5)} y={top + 116} fontSize="15" fontWeight="800" textAnchor="middle">{i === columns.length - 1 && replay.kind === "trade" ? frame.tag : value}</text>
+      <text x={PANEL.x + col * (i + .5)} y={top + 116} fontSize={fitText(i === columns.length - 1 && replay.kind === "trade" ? frame.tag : value, col - 8, 15)} fontWeight="800" textAnchor="middle">{i === columns.length - 1 && replay.kind === "trade" ? frame.tag : value}</text>
     </g>)}
   </g>;
 }
@@ -185,7 +202,7 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
     <path d={`M0 ${FOOT}h${REPLAY_W}v${REPLAY_H - FOOT - 20}a20 20 0 0 1-20 20H20A20 20 0 0 1 0 ${REPLAY_H - 20}Z`} fill={pnlPaint.washEnd} />
     {/* The Blast lockup (pink helmet, white wordmark) from the share art, 21px tall. */}
     <g transform={`translate(20 ${FOOT + 12}) scale(.5) translate(-44 -44)`} dangerouslySetInnerHTML={{ __html: LOCKUP }} />
-    <text x="340" y={FOOT + 20} fontSize="12" fontWeight="700" textAnchor="end" fill={pnlPaint.subtle}>Trade with @{replay.callsign}</text>
+    <text x="340" y={FOOT + 20} fontSize={replay.sale ? 12 : fitText("Trade with @" + replay.callsign, 208, 12)} fontWeight="700" textAnchor="end" fill={pnlPaint.subtle}>{replay.sale ? new Date(replay.endMs).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "Trade with @" + replay.callsign}</text>
     <text x="340" y={FOOT + 36} fontSize="12" fontWeight="800" textAnchor="end" fill={pnlPaint.pink}>blast.fun</text>
   </g>;
 }
@@ -197,7 +214,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
   const frame = replayFrame(replay, progress);
   return <svg xmlns="http://www.w3.org/2000/svg" className={styles.art} viewBox={`0 0 ${REPLAY_W} ${REPLAY_H}`} width={REPLAY_W} height={REPLAY_H}
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img"
-    aria-label={`@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}`}>
+    aria-label={replay.sale?.description ?? `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}`}>
     <defs>
       {/* The PNG and video embed their fonts: an SVG drawn into a canvas loads nothing, and no page class reaches it. */}
       {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
@@ -211,8 +228,9 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
     {/* A quiet dot grid behind the line: depth without lines that compete with it. */}
     <rect x="0" y="78" width={REPLAY_W} height="174" fill={`url(#${id}d)`} />
     <Identity replay={replay} ids={ids} />
-    {replay.note ? <text x={PLOT.left} y={NOTE_Y} fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{replay.note}</text> : null}
-    <Chart replay={replay} frame={frame} ids={ids} burst={burst} />
+    {replay.note ? <text x={PLOT.left} y={NOTE_Y} fontSize={fitText(replay.note, 324, 12)} fontWeight="700" fill={pnlPaint.subtle}>{replay.note}</text> : null}
+    {replay.line.length > 1 ? <Chart replay={replay} frame={frame} ids={ids} burst={burst} /> :
+      <ReceiptBars replay={replay} frame={frame} />}
     <Figures replay={replay} frame={frame} burst={burst} />
     <Footer replay={replay} />
   </svg>;
@@ -221,7 +239,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
 /** The share card's own Inter cuts, so the screen and the PNG match. Added once through the font API. */
 let replayFonts: Promise<unknown> | undefined;
 function loadReplayFonts() {
-  if (replayFonts) return;
+  if (replayFonts || typeof FontFace === "undefined") return;
   replayFonts = Promise.all(([["700", "normal"], ["800", "normal"], ["900", "italic"]] as const).map(([weight, style]) => {
     const face = new FontFace("Inter", `url(/social/inter/${weight}.woff2) format("woff2")`, { weight, style, display: "swap" });
     document.fonts.add(face);
@@ -232,6 +250,7 @@ function loadReplayFonts() {
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
+    if (typeof matchMedia === "undefined") return;
     const query = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setReduced(query.matches);
     update();

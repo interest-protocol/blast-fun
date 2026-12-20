@@ -54,3 +54,18 @@ test("a wallet's sales are read by address and accepted only for that address, n
     await assert.rejects(read(), /Unexpected sales/);
   }
 });
+
+test("only the first public account page accepts a unique list of valid wallets", async t => {
+  const signal = new AbortController().signal;
+  let publicWallets = [WALLET];
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    wallets: [{ wallet: null, callsign: "kai" }, { wallet: null, callsign: "kai" }], trades: [], publicWallets, next: null,
+  }));
+  assert.deepEqual((await profileSales("kai", null, signal)).publicWallets, [WALLET]);
+  await assert.rejects(profileSales("kai", "more", signal), /Unexpected profile wallets/);
+  await assert.rejects(walletSales(WALLET, null, signal), /Unexpected profile wallets/);
+  for (const invalid of [[WALLET, WALLET], ["0x1"]]) {
+    publicWallets = invalid;
+    await assert.rejects(profileSales("kai", null, signal), /Unexpected profile wallets/);
+  }
+});

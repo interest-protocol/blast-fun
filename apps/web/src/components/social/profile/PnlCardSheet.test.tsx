@@ -142,4 +142,15 @@ test("sharing and cancellation always use the current card", async (t) => {
   assert.equal(popup.closed, true);
   assert.match(status.textContent!, /Card link could not be prepared/);
   assert.ok(container.querySelector("a[download]"), "a failed upload preserves the card download");
+
+  const requests: string[] = [];
+  globalThis.fetch = async path => { requests.push(String(path)); return new Response(null, { status: 404 }); };
+  await act(async () => root.render(<PnlCardSheet publicOnly avatar="/profile.jpg" card={{ ...gain, callsign: "mira" }} onClose={() => {}} />));
+  assert.equal(container.querySelector("a[download]")?.getAttribute("download"), "blast-pnl-mira.png");
+  assert.doesNotMatch(container.textContent!, /Share|Your PnL/);
+  const svg = decodeURIComponent(decoded.at(-1)!);
+  assert.match(svg, /@mira/);
+  assert.match(svg, /data:image\/png;base64,aGVsbG8=/);
+  assert.doesNotMatch(svg, /@nova/);
+  assert.ok(requests.every(path => !path.includes("/api/social/me/")), "a guest card never requests the viewer's replay");
 });

@@ -11,16 +11,11 @@
   width: 1.25rem;
   height: 1.25rem;
 }
-.page footer,
 .count,
 .labels,
 .page small {
   font-size: 0.8125rem;
   color: var(--muted);
-}
-.page footer {
-  padding: 1.5rem 0 2.5rem;
-  text-align: center;
 }
 .main h1 {
   margin-bottom: 0.25rem;
@@ -1142,11 +1137,11 @@
   width: 100%;
   gap: 1rem;
 }
-.tradeCard > svg {
+.artFit {
   display: block;
   width: 100%;
   height: auto;
-  max-width: max(11.25rem, calc((100dvh - 15.5rem) * 10 / 7));
+  max-width: clamp(15rem, calc((100dvh - 18rem) * .789), 22.5rem);
   justify-self: center;
   overflow: hidden;
   border-radius: var(--rd-l);
@@ -1156,6 +1151,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
+.exportActions > :only-child,
 .exportActions .shareImage {
   grid-column: 1 / -1;
 }

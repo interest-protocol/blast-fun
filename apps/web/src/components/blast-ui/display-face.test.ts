@@ -43,6 +43,7 @@ const ROLES = [
   // record headline, 40/700 at -.5px -- the one hero figure on the page, so it keeps tabular figures.
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".name", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".big", { weight: "700", spacing: "-.5px", tabular: true }],
+  ["components/blast-ui/blocks/profile/Profile.module.css", ".publicValue", { weight: "700", spacing: null, tabular: true }],
   ["components/blast-ui/blocks/profile/TradeResults.module.css", ".amount b", CARD_FIGURE],
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],

@@ -110,7 +110,7 @@ test("the owner's closed coin shows its figures on the row and can make a coin c
   assert.ok(lumn.querySelector('[aria-label="Coin card for LUMN"]'));
 });
 
-test("only the owner gets coin cards", async (t) => {
+test("coin cards require an attributed profile", async (t) => {
   const visitor = await closedResults(t);
   assert.equal(coinRow(visitor, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
 });
@@ -122,18 +122,18 @@ test("one unknown coin no longer hides the Card on the coins whose figures are k
   const unknown = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
   const sheet = await openResults(await mount(<AssetResults assets={[known, unknown]} owner="kai" />, t));
   assert.ok(coinRow(sheet, known.symbol)!.querySelector(`[aria-label="Coin card for ${known.symbol}"]`));
-  assert.equal(coinRow(sheet, unknown.symbol)!.querySelector('[aria-label^="Coin card"]'), null);
+  assert.equal(coinRow(sheet, unknown.symbol), undefined);
 });
 
-test("coin results keep verified zeroes and show a dash for unknown amounts", async (t) => {
+test("coin results keep verified zeroes and omit unpriced positions", async (t) => {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
+  const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00", basis_usd: null };
   const uncertain = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
   const sheet = await openResults(await mount(<AssetResults assets={[asset, uncertain]} owner="kai" />, t));
   const kstl = coinRow(sheet, "KSTL")!;
   assert.ok(kstl.querySelector('[aria-label="Realized $0.00"]'), "a verified zero stays a zero");
-  assert.ok(kstl.querySelector('[aria-label="Unrealized —"]'), "an unknown amount keeps its column with a dash");
+  assert.equal(coinRow(sheet, uncertain.symbol), undefined);
   assert.equal(sheet.querySelector('[aria-label^="Coin card"]'), null, "a coin with an unknown figure gets no card");
   await act(async () => button(sheet, /^Open$/)!.click());
   assert.equal(coinRow(sheet, "LUMN"), undefined);

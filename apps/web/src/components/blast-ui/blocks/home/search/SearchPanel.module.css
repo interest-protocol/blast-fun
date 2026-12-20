@@ -27,3 +27,23 @@
   max-block-size: none;
   scrollbar-gutter: stable;
 }
+
+/* The kit's search result rows and keyboard legend are desktop-only. */
+@media (max-width: 760px) {
+  .panel :global(.sr-ft), .panel :global(.k-key) { display: none; }
+  .panel .results { overflow-y: auto; overscroll-behavior: contain; }
+  .panel :global(.sr-gh) { padding: .5rem; color: var(--muted); font-size: .8125rem; }
+  .panel :global(.sr-r) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+    padding: .5rem;
+    border-radius: var(--rd-m);
+  }
+  .panel :global(.sr-r)[aria-selected="true"] { background: var(--board-tint-8); }
+  .panel :global(.sr-m), .panel :global(.sr-v) { display: grid; min-width: 0; gap: .25rem; font-size: .9375rem; }
+  .panel :global(.sr-v) { text-align: end; }
+  .panel :global(.sr-n), .panel :global(.sr-s) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel :global(.sr-s), .panel :global(.sr-ago) { color: var(--muted); font-size: .8125rem; }
+}

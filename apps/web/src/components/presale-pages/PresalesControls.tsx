@@ -200,11 +200,11 @@ function PresaleDiscoveryToolbar({ status, sort, watchlist, scope = "all", onSco
   const sorts = discoverySorts(status, scope);
   const sortLabel = sorts.find(([value]) => value === sort)?.[1] ?? sorts[0][1];
   const active = scope !== "all" || sort !== sorts[0][0] || (phone && layout === "list");
-  return <FilterMenu active={active} label={`Filters, ${sortLabel}${scope === "watch" ? ", Watchlist" : ""}`}>
+  return <FilterMenu active={active} label={`Filters, ${sortLabel}${scope === "watch" ? ", Following" : ""}`}>
     {showResultControls ? <label>Sort<SelectField aria-label="Sort" disabled={!onChoose} onChange={event => onChoose?.(status, event.target.value)} value={sort}>
       {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </SelectField></label> : null}
-    {watchlist ? <Button aria-pressed={scope === "watch"} disabled={!onScope} onClick={event => onScope?.(scope === "watch" ? "all" : "watch", event)}><StarIcon />Watchlist only</Button> : null}
+    {watchlist ? <Button aria-pressed={scope === "watch"} disabled={!onScope} onClick={event => onScope?.(scope === "watch" ? "all" : "watch", event)}><StarIcon />Following only</Button> : null}
     {phone && showResultControls ? <label>Result layout<SelectField aria-label="Result layout" disabled={!onLayout} value={layout} onChange={event => onLayout?.(event.target.value as PresaleResultLayout)}>
       <option value="cards">Cards</option><option value="list">List</option>
     </SelectField></label> : null}

@@ -60,8 +60,6 @@ const surface = "k-card " + fade.surface;
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
 const BASIS = "All time: realized + unrealized across linked wallets";
-const FOOTER =
-  "PnL, all time: realized + unrealized across linked wallets on Blast coins, in USD · Updates every minute";
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;
@@ -863,7 +861,6 @@ export function Leaderboard({
           {...{ podium, selected, select, warm, loadAccount }}
           retry={again}
         />
-        <footer>{FOOTER}</footer>
       </div>
     </div>
   );

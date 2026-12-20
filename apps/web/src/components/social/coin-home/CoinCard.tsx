@@ -102,7 +102,7 @@ function CoinActions({ coin, nowMs, trading, watchlist }: Pick<CoinCardProps, "n
   const route = coin && trading ? homeBuyRoute(coin, nowMs) : null;
   return <span className={styles.rowActions} role="cell">
     {coin && route ? <RowBuy coin={coin} route={route} /> : null}
-    {coin && watchlist ? <RemoveSavedCoin coin={coin} /> : null}
+    {coin && watchlist ? <UnfollowCoin coin={coin} /> : null}
   </span>;
 }
 
@@ -179,9 +179,9 @@ function RowBuy({ coin, route }: Readonly<{ coin: HomeCoin; route: HomeBuyRoute 
   return <Button aria-haspopup="dialog" aria-label={`Buy ${coin.symbol}`} onClick={startBuy} size="sm" variant="primary">Buy</Button>;
 }
 
-function RemoveSavedCoin({ coin }: Readonly<{ coin: HomeCoin }>) {
+function UnfollowCoin({ coin }: Readonly<{ coin: HomeCoin }>) {
   const star = useWatchStar({ presale_id: homeCoinKey(coin), name: coin.name });
-  const label = `Remove ${coin.symbol} from your watchlist`;
+  const label = `Unfollow ${coin.symbol}`;
   return (
     <IconButton aria-label={label} onClick={() => {
       homeAnalytics.watchlistAction(homeCoinKey(coin), !star.on);
