@@ -14,7 +14,7 @@ import styles from "./PriceCurrencySelect.module.css";
  * menu still names each unit in full, and the hover title names the chosen one. The native select lies unseen over the
  * face, so the platform still owns the picker; on a coarse pointer it reaches 4 px past the 36 px face for a 44 px tap.
  */
-export function PriceCurrencySelect({ size = "md", mark = false }: Readonly<{ size?: "sm" | "md"; mark?: boolean }> = {}) {
+export function PriceCurrencySelect({ size = "md", mark = false }: Readonly<{ size?: "sm" | "md"; mark?: boolean | "plain" }> = {}) {
   const display = useCoinPriceCurrency();
   if (!display?.quoteType) return null;
   const select = <SelectField aria-label="Price currency" data-price-currency="" size={size} variant="toolbar"
@@ -24,7 +24,7 @@ export function PriceCurrencySelect({ size = "md", mark = false }: Readonly<{ si
     <option value="quote">{display.quoteSymbol}</option>
   </SelectField>;
   if (!mark) return select;
-  return <span className={clsx(styles.mark, toolbar.action)} data-currency-mark="">
+  return <span className={clsx(styles.mark, mark === "plain" ? styles.plain : toolbar.action)} data-currency-mark="">
     {select}
     <span className={styles.face} aria-hidden="true">
       {display.currency === "usd" ? <span className={styles.dollar}>$</span>

@@ -1242,7 +1242,7 @@
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
   .page[data-coin-page] .headerPrice .marketPrice {
     flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem;
-    font-variant-numeric: tabular-nums; border-block-start: 1px solid var(--board-tint-8); padding-block-start: .5rem;
+    font-variant-numeric: tabular-nums; padding-block-start: .5rem;
   }
   .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
   /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */

@@ -515,6 +515,33 @@
     .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 5.5rem; }
   }
 }
+/* On desktop the chart is the toolbar surface. Keep the kit's sliding selection and hit areas. */
+.compactTools[data-range-tools]:not([data-phone-tools]) :is([role="radiogroup"], :global(.k-thumb)) {
+  background: transparent;
+  box-shadow: none;
+}
+.compactTools[data-range-tools] .livePreset:not(:hover, [aria-pressed="true"]) { color: var(--muted); }
+.compactHead .compactTools[data-range-tools] .livePreset[aria-pressed="true"] {
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+.compactTools[data-range-tools] .livePreset[aria-pressed="true"]::before,
+.compactTools[data-range-tools]:not([data-phone-tools]) :global(.k-thumb)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  margin-inline: auto;
+  inline-size: 1.25rem;
+  block-size: .125rem;
+  border-radius: var(--rd-m);
+  background: var(--pink-text);
+}
+.compactTools[data-range-tools] .livePreset[aria-pressed="true"]::before {
+  inset-block: auto .25rem;
+  opacity: 1;
+}
 .intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
   .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
