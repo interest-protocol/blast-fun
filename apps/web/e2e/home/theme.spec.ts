@@ -295,12 +295,29 @@ async function checkThemeControls(page: Page, options: Locator, id: string) {
   const fills = await options.evaluateAll(tiles => tiles.map(tile => getComputedStyle(tile).backgroundColor));
   assert.equal(new Set(fills).size, 1, `All picker tiles share a background on ${id}`);
 
-  const tabs = page.locator('[role="tablist"][aria-label="Home lists"] [role="tab"][aria-selected="false"]:visible');
-  const plain = await tabs.evaluateAll(items => items.length > 0 && items.every(item => {
+  const list = page.locator('[role="tablist"][aria-label="Home lists"]:visible');
+  const inactive = list.locator('[role="tab"][aria-selected="false"]');
+  const plain = await inactive.evaluateAll(items => items.length > 0 && items.every(item => {
     const style = getComputedStyle(item);
     return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.boxShadow === "none";
   }));
   assert.ok(plain, `Inactive Home tabs have no separate button fills or outlines on ${id}`);
+
+  const active = list.locator('[role="tab"][aria-selected="true"]');
+  const matches = await active.evaluate(tab => {
+    const fill = getComputedStyle(tab).backgroundColor;
+    if (matchMedia("(max-width: 760px)").matches) {
+      const line = tab.querySelector('span[aria-hidden="true"]');
+      return fill === "rgba(0, 0, 0, 0)" && !!line?.getClientRects().length;
+    }
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--ink-tint-10)";
+    tab.append(probe);
+    const neutral = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return fill === neutral;
+  });
+  assert.ok(matches, `Home selection keeps its desktop segment or mobile underline on ${id}`);
 }
 
 for (const frame of ["desktop", "phone"] as const) {
