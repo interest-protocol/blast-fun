@@ -84,6 +84,6 @@ function Leader({ coin, rank }: { coin: AppHomeCoin; rank: number }) {
         </span>
       </span>
     </IntentLink>
-    {paid && <span className={styles.rankPaid}><PaidMark /></span>}
+    {paid && <PaidMark />}
   </span>;
 }

@@ -90,8 +90,8 @@
 .dock .preset.preset { padding:0 0 0 .75rem; height:2.25rem; margin-inline-start:auto; gap:.5rem; }
 .preset b { padding:0 .75rem; height:2.25rem; border-radius: var(--rd-toolbar); background: var(--ink-tint-10); font-weight:550; }
 .preset b, .cash span { color:var(--ink); }
-.dock .cash.cash { gap:.75rem; padding:0 .375rem; height:2.25rem; font:inherit; }
-.quickLabel { display:inline-flex; align-items:center; gap:.375rem; }
+.dock .cash.cash { gap:.75rem; padding:0 .5rem; height:2.25rem; font:inherit; }
+.quickLabel { display:inline-flex; align-items:center; gap:.5rem; }
 .quickLabel svg { color:var(--pink); }
 
 .page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--card); }
