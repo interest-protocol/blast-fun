@@ -52,5 +52,5 @@ export function routedWindow(pages: readonly RoutedTrades[], start?: number | nu
     return (end == null || time <= end) && (through === undefined || BigInt(trade.checkpoint) <= through);
   });
   const external = trades.filter(trade => trade.recipient !== trade.payer).length;
-  return { trades, external, checked, skipped, stalled, reachedStart, more: !!last && !stalled && !reachedStart };
+  return { trades, external, checked, skipped, outside: swaps.length - trades.length, stalled, reachedStart, more: !!last && !stalled && !reachedStart };
 }

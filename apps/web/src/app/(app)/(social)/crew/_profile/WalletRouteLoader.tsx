@@ -70,7 +70,7 @@ export function WalletRouteLoader({ pages, busy, failed, start, end, next, cance
       </>}
     </div>
     <div className={styles.note} role="status">
-      {running && `Checking older swaps · ${pages.length} pages loaded`}
+      {running && `Checking older swaps · Page ${pages.length}`}
       {!running && (failed || status === "failed") && "Couldn’t load older swaps. Your previous receipts are still here."}
       {!running && !failed && status === "paused" && "Paused · Loaded receipts kept"}
       {status === "limit" && canLoad && `${ROUTE_PAGE_CAP} pages checked this run. More swaps available.`}

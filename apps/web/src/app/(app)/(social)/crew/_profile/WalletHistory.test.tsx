@@ -46,7 +46,7 @@ test("route coverage follows the cursor across empty pages, overlaps and the exc
   const pages = [first, empty, { ...first, trades: [row, older], next: "c" }];
   assert.equal(routedWindow([first, empty], time - 1).more, true);
   assert.deepEqual(routedWindow(pages, time - 1, time, "17"), {
-    trades: [row], skipped: 26, external: 1, checked: 28, stalled: false, reachedStart: true, more: false,
+    trades: [row], skipped: 26, external: 1, checked: 28, outside: 1, stalled: false, reachedStart: true, more: false,
   });
   assert.equal(routedWindow(pages, null, time, "16").trades.length, 0);
   assert.equal(routedWindow(pages, null, time - 1).trades.length, 1);

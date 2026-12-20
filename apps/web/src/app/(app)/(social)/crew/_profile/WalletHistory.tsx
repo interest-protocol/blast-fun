@@ -96,7 +96,7 @@ function RouteCoverage({ routed }: Readonly<{ routed: ReturnType<typeof routedWi
   if (!routed.checked && !routed.stalled) return null;
   return <div className={research.note}>
     <div>{routed.trades.length} routed · {routed.external} delivered elsewhere</div>
-    <div>{routed.checked} events checked · {routed.skipped} skipped</div>
+    <div>{routed.checked} events checked · {routed.skipped} skipped{routed.outside > 0 && ` · ${routed.outside} outside cutoff`}</div>
     {routed.stalled && <div>History incomplete. The last page repeated.</div>}
     {routed.reachedStart && <div>Reached the start of this period.</div>}
   </div>;
