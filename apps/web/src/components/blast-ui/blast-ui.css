@@ -1883,6 +1883,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #aa143d;
 
   & .lane-col h3 { color: #21399d; }
+  & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 }
 
 [data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c {
