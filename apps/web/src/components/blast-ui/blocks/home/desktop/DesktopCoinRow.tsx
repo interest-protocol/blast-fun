@@ -210,8 +210,8 @@ function FlowDetails({ activity }: Pick<DesktopCoin, "activity">) {
       <span>Sells <b className={styles.sells}>{activity.tradeSides.sells}</b></span>
     </div> : activity?.trades && <div>Trades<b>{activity.trades.text}</b></div>}
     {activity?.flow && <div>
-      <span>Bought <b className={styles.buys}>{activity.flow.bought}</b></span>
-      <span>Sold <b className={styles.sells}>{activity.flow.sold}</b></span>
+      {activity.flow.bought && <span>Bought <b className={styles.buys}>{activity.flow.bought}</b></span>}
+      {activity.flow.sold && <span>Sold <b className={styles.sells}>{activity.flow.sold}</b></span>}
     </div>}
   </>;
 }
@@ -224,7 +224,8 @@ function previewDescription(coin: DesktopCoin, pop: DesktopCoinRowProps["pop"]) 
     stats?.top10?.say,
     stats?.dev?.say,
     activity?.largest && `Largest wallet at snapshot ${activity.largest}`,
-    activity?.flow && `Bought ${activity.flow.bought}, sold ${activity.flow.sold}`,
+    activity?.flow?.bought && `Bought ${activity.flow.bought}`,
+    activity?.flow?.sold && `Sold ${activity.flow.sold}`,
   ].filter(Boolean).join(". ");
 }
 

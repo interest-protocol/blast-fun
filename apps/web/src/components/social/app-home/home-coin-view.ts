@@ -493,7 +493,7 @@ function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinAc
   return {
     ...(largest != null && { largest: `${largest / 100}%` }),
     ...(activity.window === window && activity.scope === "pool" && (bought || sold) && {
-      flow: { bought: bought ?? "—", sold: sold ?? "—" },
+      flow: { bought, sold },
     }),
   };
 }
