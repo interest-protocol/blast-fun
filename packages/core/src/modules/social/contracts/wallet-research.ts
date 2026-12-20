@@ -7,7 +7,7 @@ export const walletIntervalSchema = z.strictObject({
   address: socialAddressSchema,
   period: z.enum(["1w", "1m"]),
   start_ms: z.number().int().nonnegative().nullable(),
-  pnl: socialPnlSchema,
+  pnl: socialPnlSchema.extend({ period: z.enum(["1w", "1m"]) }),
   daily_usd: z.array(pnlFiguresSchema.shape.total_usd).max(31),
 });
 export type WalletInterval = z.infer<typeof walletIntervalSchema>;

@@ -50,7 +50,7 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
 type RecordProps = Readonly<{
   period: ResearchPeriod;
   change: (period: ResearchPeriod) => void;
-  pnl?: SocialPnl;
+  pnl?: Omit<SocialPnl, "period">;
   daily?: readonly (string | null)[];
   start?: number | null;
   hidden: boolean;
@@ -58,7 +58,7 @@ type RecordProps = Readonly<{
   retry: () => void;
 }>;
 
-function coverage(pnl: SocialPnl | undefined) {
+function coverage(pnl: Omit<SocialPnl, "period"> | undefined) {
   if (!pnl) return "Reading history…";
   if (pnl.wallet_sync.status === "syncing") return "Updating history";
   if (pnl.wallet_sync.status === "stale") return "History delayed";
@@ -93,7 +93,7 @@ export function WalletSummary({ period, change, pnl, daily, start, hidden, faile
   </section>;
 }
 
-export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: SocialPnl; cards: boolean; period: ResearchPeriod }>) {
+export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: Omit<SocialPnl, "period">; cards: boolean; period: ResearchPeriod }>) {
   const rows = cards ? pnl.assets.filter(asset => asset.total_usd !== null) : pnl.assets;
   if (!rows.length) return <ProfileListNote>{cards ? "No priced results for cards." : "No tracked Blast positions."}</ProfileListNote>;
   return <div className={cards ? styles.cards : styles.positions}>

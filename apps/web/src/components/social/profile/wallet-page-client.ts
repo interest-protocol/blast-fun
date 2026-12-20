@@ -29,7 +29,7 @@ export function walletPageQuery(address: string) {
 export async function fetchWalletInterval(address: string, period: "1w" | "1m", signal: AbortSignal) {
   return unwrapApiResult(await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "?research=" + period, { method: "GET" },
-    walletIntervalSchema.refine(value => value.address === address && value.period === period
+    walletIntervalSchema.refine(value => value.address === address && value.period === period && value.pnl.period === period
       && (!value.daily_usd.length || (value.daily_usd.length === (period === "1w" ? 8 : 31)
         && value.daily_usd.at(-1) === value.pnl.totals.total_usd)))));
 }
