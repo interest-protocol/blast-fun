@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import controls from "../../../kit/Toolbar.module.css";
@@ -22,6 +23,7 @@ export type TrendingBarProps = Readonly<{
   onScope?: (scope: TrendingScope) => void;
   /** Home's Following filter, beside the timeframe; left out, the bar shows the timeframe alone. */
   following?: FollowingChipProps;
+  myCoins?: ReactNode;
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
@@ -39,12 +41,12 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
 ];
 
 /** Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter. */
-export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following }: TrendingBarProps) {
+export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following, myCoins }: TrendingBarProps) {
   const shown = timeframes ? new Set(timeframes) : null;
   const off = new Set(unavailable);
   const offered = shown ? TIMEFRAMES.filter((item) => shown.has(item.value)) : TIMEFRAMES;
   const items = offered.map((item) => (off.has(item.value)
-    ? { ...item, disabled: true, "aria-label": `${item["aria-label"]}, not with Following` }
+    ? { ...item, disabled: true, "aria-label": `${item["aria-label"]}, not with ${myCoins && !following?.on ? "My coins" : "Following"}` }
     : item));
   const bar = (
     <div className="tr-bar">
@@ -53,5 +55,9 @@ export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = 
     </div>
   );
   // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.
+  if (following && myCoins) return <div className={styles.row}>
+    {bar}
+    <div className={styles.personal}><FollowingChip {...following} />{myCoins}</div>
+  </div>;
   return following ? <div className={styles.row}>{bar}<FollowingChip {...following} iconOnly /></div> : bar;
 }

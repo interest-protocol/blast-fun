@@ -1,5 +1,9 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { SelectField } from "../../kit/FormFields.tsx";
+import type { receiptTimeline } from "./wallet-research.ts";
 import type { RoutedTrade } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -30,7 +34,7 @@ function dollars(raw: string | null) {
   return value.n > 0n && text === "0.00" ? "<$0.01" : "$" + text;
 }
 
-function FillRow({ fill }: Readonly<{ fill: Fill }>) {
+function FillRow({ fill, address }: Readonly<{ fill: Fill; address?: string }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, fill.digest);
   const date = new Date(Number(fill.timestamp_ms));
@@ -58,7 +62,9 @@ function FillRow({ fill }: Readonly<{ fill: Fill }>) {
         <span>{fill.settlement === "wallet" ? "Wallet amount" : "Gross trade amount"} · {fill.venue ? venueName(fill.venue) : "Venue unknown"}</span>
         <div>{buy ? "Bought" : "Sold"} <b>{quantity(fill.coin_atoms, fill.decimals, true)} {fill.symbol}</b></div>
         <div>{buy ? "Paid" : "Received"} <b>{quantity(fill.quote_atoms, fill.quote_decimals, true)} {quote}</b></div>
-        {fill.usd_value === null && <span>USD price unavailable at trade time.</span>}
+        {fill.usd_value === null ? <span>USD price unavailable at trade time.</span> : <span>Execution value · ${fill.usd_value}</span>}
+        {address && <CopyAddress value={address} label="Trader" copyLabel="Copy trader address" inline />}
+        <span>Payer and recipient unverified · Fees unavailable</span>
         <IntentLink href={coinPagePath(fill.coin_type)}>View {fill.symbol}</IntentLink>
       </div>
     </details>
@@ -91,7 +97,7 @@ function assetName(asset: Asset) {
 }
 
 const zero = "0x" + "0".repeat(64);
-function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
+function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedTrade; embedded?: boolean }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, trade.digest);
   const { payer, recipient, input, output, timestamp } = trade;
@@ -101,8 +107,7 @@ function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
   const gas = trade.net_gas_mist;
   const rebate = gas.startsWith("-");
   const side = input.coin_type === SUI_POOL_QUOTE.coinType ? "Buy" : output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
-  return <li className={styles.row}>
-    <details>
+  const detail = <details>
       <summary className={styles.routed}>
         <span className={styles.coin}>
           <b>{side} {symbol(side === "Sell" ? input : output)}</b>
@@ -118,15 +123,21 @@ function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
         <div>Paid <b>{units(input, true)}</b></div>
         <div>{direct ? "Received" : "Delivered"} <b>{units(output, true)}</b></div>
         <div>{rebate ? "Net rebate" : "Net gas"} <b>{quantity(rebate ? gas.slice(1) : gas, 9, true)} SUI</b></div>
-        <span>Payer · {payer}</span>
+        <span>Trading fee unavailable</span>
+        <CopyAddress value={payer} label="Payer" copyLabel="Copy payer address" inline />
         {direct ? <span>This wallet received the output.</span> : <>
-          {recipient === zero ? <span>Destination · 0x0</span> : <IntentLink href={walletPagePath(recipient)}>Destination · {recipient}</IntentLink>}
+          {recipient === zero ? <span>Destination · 0x0</span> : <>
+            <CopyAddress value={recipient} label="Destination" copyLabel="Copy destination address" inline />
+            <IntentLink href={walletPagePath(recipient)}>View recipient</IntentLink>
+          </>}
           <span>The payer received none of the output.</span>
         </>}
         <div className={styles.pair}>{assetName(input)} → {assetName(output)}</div>
-        <span>Checkpoint {groupDigits(String(trade.checkpoint))}</span>
       </div>
-    </details>
+    </details>;
+  if (embedded) return detail;
+  return <li className={styles.row}>
+    {detail}
     {url && <TransactionLink href={url} label={`View ${side} receipt at ${exact}`} />}
   </li>;
 }
@@ -135,5 +146,46 @@ export function RoutedFills({ trades }: Readonly<{ trades: readonly RoutedTrade[
   return <div className={styles.wrap}>
     <div className={styles.head}><span>Trade · UTC</span><span>Paid · Destination</span></div>
     <ul className={styles.list}>{trades.map((trade) => <RoutedRow key={trade.digest} trade={trade} />)}</ul>
+  </div>;
+}
+
+type Groups = ReturnType<typeof receiptTimeline>;
+const RANGE = 100;
+
+function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offset: number; change: (offset: number) => void }>) {
+  return <SelectField aria-label="Loaded receipt range in UTC" size="lg" value={offset} onChange={event => change(Number(event.target.value))}>
+    {Array.from({ length: Math.ceil(groups.length / RANGE) }, (_, index) => {
+      const first = index * RANGE;
+      const last = Math.min(first + RANGE, groups.length);
+      const date = new Date(groups[first]!.time).toJSON()?.slice(0, 10);
+      return <option key={first} value={first}>{first + 1}–{last} · {date ? date + " UTC" : "Time unavailable"}</option>;
+    })}
+  </SelectField>;
+}
+
+/** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
+export function ReceiptList({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
+  const [offset, setOffset] = useState(0);
+  const start = offset < groups.length ? offset : 0;
+  const top = useRef<HTMLDivElement>(null);
+  const ranges = groups.length > RANGE;
+  return <div className={styles.wrap} ref={top}>
+    {ranges && <RangePicker groups={groups} offset={start} change={setOffset} />}
+    <div className={styles.head}><span>Trade · UTC</span><span>Amount · Receipt</span></div>
+    <ul className={styles.list}>{groups.slice(start, start + RANGE).map(group =>
+      <li key={group.digest} className={styles.receipt}>
+        <ul className={styles.list}>
+          {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} />)}
+          {group.route && !group.fills.length && <RoutedRow trade={group.route} />}
+        </ul>
+        {group.route && group.fills.length > 0 && <div className={styles.proof}>
+          Same receipt · Route details
+          <RoutedRow trade={group.route} embedded />
+        </div>}
+      </li>)}</ul>
+    {ranges && <RangePicker groups={groups} offset={start} change={next => {
+      setOffset(next);
+      top.current?.scrollIntoView({ block: "start" });
+    }} />}
   </div>;
 }

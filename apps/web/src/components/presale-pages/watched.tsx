@@ -3,6 +3,7 @@
 import { useCallback, useMemo, type ComponentProps } from "react";
 
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { isTestQuoteType } from "#web/lib/test-launches.ts";
 import { useWatchStar, useWatchlistSnapshot } from "#web/components/social/watchlist/Watchlist.tsx";
 import { fetchWatchlistPage } from "#web/components/social/watchlist/watchlist-client.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -15,7 +16,7 @@ import { inStatus } from "./watched-model";
 
 export function WatchedSalePage(props: Omit<ComponentProps<typeof SalePage>, "watch">) {
   const presale = props.detail.presale;
-  const star = useWatchStar(presale);
+  const star = useWatchStar(presale, isTestQuoteType(presale.quote_type));
   return <SalePage {...props} watch={star} />;
 }
 

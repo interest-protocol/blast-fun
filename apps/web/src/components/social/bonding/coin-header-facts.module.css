@@ -1,0 +1,12 @@
+.high {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: .25em;
+}

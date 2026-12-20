@@ -4,11 +4,14 @@ import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
-export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal) {
-  const page = before ? "?before=" + encodeURIComponent(before) : "";
+export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string) {
+  const params = new URLSearchParams();
+  if (cut) params.set("through", cut);
+  if (before) params.set("before", before);
+  const page = params.size ? "?" + params.toString() : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
-    walletTradesSchema.refine((value) => value.address === address && (!value.next || value.next.startsWith(address + "."))));
+    walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + "."))));
   return unwrapApiResult(result);
 }
 
@@ -28,4 +31,26 @@ export function uniqueReceipts(pages: readonly RoutedTrades[]) {
     seen.add(trade.digest);
     return true;
   });
+}
+
+/** A page can consist entirely of skipped events. Only a dated receipt proves we
+ * reached the start of the selected period. A repeated cursor proves a gap. */
+export function routedWindow(pages: readonly RoutedTrades[], start?: number | null, end?: number | null, cut?: string) {
+  const swaps = uniqueReceipts(pages);
+  const last = pages.at(-1)?.next;
+  const stalled = !!last && pages.slice(0, -1).some(page => page.next === last);
+  const checked = pages.reduce((n, page) => n + page.trades.length + page.skipped, 0);
+  const skipped = checked - swaps.length;
+  const through = cut ? BigInt(cut) : undefined;
+  let reachedStart = false;
+  const trades = swaps.filter(trade => {
+    const time = Date.parse(trade.timestamp);
+    if (start != null && time <= start) {
+      reachedStart = true;
+      return false;
+    }
+    return (end == null || time <= end) && (through === undefined || BigInt(trade.checkpoint) <= through);
+  });
+  const external = trades.filter(trade => trade.recipient !== trade.payer).length;
+  return { trades, external, checked, skipped, outside: swaps.length - trades.length, stalled, reachedStart, more: !!last && !stalled && !reachedStart };
 }

@@ -1,41 +1,32 @@
-import type { ReactNode } from "react";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
-import { poolPrices } from "#web/components/charts/candle-data.ts";
-import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { useRaiseAllTimeHigh, useSharedAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
+import { useRaiseAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { CoinCapFigure, type MarketFact } from "./CoinPageParts.tsx";
 import { HEADER_FACT_LABELS } from "./coin-market-facts.ts";
+import styles from "./coin-header-facts.module.css";
 
-type AthUnits = Readonly<{ memeDecimals: number; quoteDecimals: number }>;
+type RecordedHigh = NonNullable<HomeCoin["recorded_high"]>;
 
-/**
- * The all-time high on the header's own scale: the highest price the coin has traded at times the supply in
- * circulation now, so it compares directly with the cap beside it. A live price above it raises the shared high, which
- * the chart's ATH line reads too, so the two never disagree.
- */
-function useAthFigure(coinType: string | null, units: AthUnits | null, price: string | null | undefined, charted: boolean): ReactNode | null | undefined {
-  const lifetime = useSharedAllTimeHigh(coinType);
-  useRaiseAllTimeHigh(coinType, price);
-  const capRate = useMarketCapRate();
-  // The chart of a coin with a curve always reads it, so its place is held until then: the figures sit at the header's
-  // end, and a late one would push them all aside. Any other page may never read it, so it has no ATH.
-  if (lifetime === undefined && charted) return undefined;
-  if (lifetime == null || !units || capRate == null) return null;
-  return <CoinCapFigure cap={poolPrices(units.memeDecimals, units.quoteDecimals, capRate).price(lifetime)} tradeId={null} />;
+/** The indexer fixes the cap at trade time. The chart separately tracks the high in quote units. */
+function HighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
+  const at = new Date(high.at_ms).toISOString().slice(0, 19).replace("T", " ");
+  const note = `Highest recorded market cap after an indexed trade. ${at} UTC.${high.all_stamped ? "" : " Some trades have no USD price."}`;
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.high} openOnHover aria-description={note}>
+      <CoinCapFigure cap={high.usd} tradeId={null} />
+      {!high.all_stamped && <span aria-hidden="true">*</span>}
+    </KitPopoverTrigger>
+    <KitPopoverNote side="bottom">{note}</KitPopoverNote>
+  </KitPopover>;
 }
 
-/**
- * Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin header: the same row,
- * in the same order, on every page that shows a coin with a market (a coin page and a graduated presale alike).
- * `facts` are the page's own market facts; this keeps the header's and adds the ATH.
- */
-export function CoinHeaderFactRow({ facts, coinType, units, price, charted, tradeId }: Readonly<{
-  facts: readonly MarketFact[]; coinType: string | null; units: AthUnits | null; price: string | null | undefined; charted: boolean; tradeId: string | null;
+export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Readonly<{
+  facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
 }>) {
+  useRaiseAllTimeHigh(coinType, price);
   const shown = facts.filter((fact) => HEADER_FACT_LABELS.has(fact.label))
-    // Holders keeps the row's shortcut to the Holders tab.
     .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
-  const ath = useAthFigure(coinType, units, price, charted);
-  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "ATH", value: ath }]} />;
+  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: high && <HighFigure high={high} /> }]} />;
 }

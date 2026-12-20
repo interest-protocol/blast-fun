@@ -1,8 +1,9 @@
+import { loadedGas, receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { RoutedFills, WalletFills } from "./WalletFills.tsx";
+import { ReceiptList, RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -47,7 +48,7 @@ test("an external delivery shows the payer, actual destination and full receipt 
   assert.match(page, /The payer received none/);
   assert.match(page, /2026-01-01 00:00:00.123 UTC/);
   assert.match(page, /0.0001 SUI/);
-  assert.match(page, /9,000,000/);
+  assert.match(page, /Copy payer address/);
   assert.match(page, /target="_blank"/);
   assert.doesNotMatch(page, /burn|PnL|profit/i);
 });
@@ -71,4 +72,28 @@ test("an unlisted token cannot borrow the SUI label", () => {
   assert.match(page, /Buy Unlisted · 0x1111/);
   assert.doesNotMatch(page, /Buy SUI/);
   assert.ok(page.includes(imitation));
+});
+
+test("overlap adds route evidence once without hiding sibling fills", () => {
+  const groups = receiptTimeline([buy, buy, { ...buy, id: "2" }], [routed, routed, {
+    ...routed, digest: "B".repeat(44), timestamp: "2026-01-02T00:00:00.000Z",
+  }]);
+  assert.equal(groups.length, 2);
+  assert.equal(loadedGas(groups), "Net gas · 0.0002 SUI across 2 routed receipts");
+  assert.equal(groups[0]?.digest, "B".repeat(44));
+  assert.deepEqual(groups[1]?.fills.map(fill => fill.id), ["1", "2"]);
+  const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
+  assert.equal(page.match(/Route details/g)?.length, 1);
+  assert.equal(page.match(/Bought/g)?.length, 2);
+  assert.equal(page.match(/Delivered/g)?.length, 2);
+});
+
+test("deep receipt history bounds rendered rows and keeps the oldest range reachable", () => {
+  const routes = Array.from({ length: 205 }, (_, i) => ({
+    ...routed, digest: String(i).padStart(44, "A"), timestamp: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+  }));
+  const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], routes)} address={routed.payer} />);
+  assert.equal(page.match(/The payer received none/g)?.length, 100);
+  assert.match(page, /201–205 · 2025-12-31 UTC/);
+  assert.match(page, /1–100 · 2026-01-01 UTC/);
 });

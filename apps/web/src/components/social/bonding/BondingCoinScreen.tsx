@@ -1,5 +1,7 @@
 "use client";
 
+import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
+
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
@@ -206,6 +208,7 @@ function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; ha
 function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
+    quoteType={identity.quoteType}
     coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || details?.iconUrl || null, round: false }}
     name={identity.name ?? identity.symbol}
     symbol={identity.symbol}
@@ -377,14 +380,14 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
-function CoinHeaderFacts({ view, stats, streamed, graduated, units, price, tradeId }: Readonly<{
+function CoinHeaderFacts({ view, stats, streamed, graduated, price, tradeId }: Readonly<{
   view: View; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; graduated: boolean;
-  units: PriceUnits | null; price: string | null | undefined; tradeId: string | null;
+  price: string | null | undefined; tradeId: string | null;
 }>) {
   const coinType = view.identity.coinType;
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
   const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null);
-  return <CoinHeaderFactRow facts={facts} coinType={coinType} units={units} price={price} charted={view.curve !== null} tradeId={tradeId} />;
+  return <CoinHeaderFactRow facts={facts} coinType={coinType} price={price} high={market.recordedHigh} tradeId={tradeId} />;
 }
 
 /** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
@@ -770,7 +773,11 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
   return <>
     <PageBack header />
     <CoinPageWallet />
-    {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
+    {!compact && <>
+      <Identity page={page} view={view} details={details} verified={verified} compact={false} />
+      {page.confirmed && <RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol}
+        iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
+    </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
@@ -882,7 +889,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} risk={risk} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
+          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
@@ -1000,6 +1007,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
+    recentCoins={<RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1140,6 +1148,7 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
 function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
+    recordedHigh: coin?.recorded_high,
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
     /**
      * Wallets that bought in the window, not buys: ten buys by one wallet is one buyer.
@@ -1527,7 +1536,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
-                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+                recentCoins={<RecentCoins coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
+                identity={<CoinIdentityHeader quoteType={quote.coinType} coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
