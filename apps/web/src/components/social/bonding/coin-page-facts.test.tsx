@@ -180,7 +180,7 @@ test("a coin still on its curve draws the progress block, not the market row", (
 // On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
 test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212ATH\u2014No figure", "ATH holds its place until the chart's read answers");
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high\u2014No figure", "The high keeps its place when the trade history is missing");
   assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
 });
 
@@ -276,4 +276,15 @@ test("a check with no figure draws no row, and the level stands on the rest", ()
   assert.equal(verdictOf(doc), "Low risk");
   const empty = paint({ top_holders: { holders: [], share_bps: null }, trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
   assert.equal(checkRow(empty, "Largest holder"), undefined);
+});
+
+test("USD high keeps the historical cap and explains gaps independently of the current quote", () => {
+  for (const complete of [true, false]) {
+    const doc = paint({ recorded_high: { usd: "41000", at_ms: Date.UTC(2026, 11, 12, 10, 4, 8), all_stamped: complete } });
+    const high = doc.querySelector('[data-market-fact="USD high"] button')!;
+    assert.equal(high.textContent, complete ? "$41K" : "$41K*");
+    const note = high.getAttribute("aria-description")!;
+    assert.match(note, /2026-12-12 10:04:08 UTC/);
+    assert.equal(note.includes("Some trades have no USD price"), !complete);
+  }
 });

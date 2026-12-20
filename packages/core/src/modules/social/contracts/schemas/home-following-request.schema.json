@@ -830,6 +830,28 @@
             "reserves_as_of_ms"
           ],
           "additionalProperties": false
+        },
+        "recorded_high": {
+          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "at_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "all_stamped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "usd",
+            "at_ms",
+            "all_stamped"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

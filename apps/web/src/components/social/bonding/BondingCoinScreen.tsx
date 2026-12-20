@@ -377,14 +377,14 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
-function CoinHeaderFacts({ view, stats, streamed, graduated, units, price, tradeId }: Readonly<{
+function CoinHeaderFacts({ view, stats, streamed, graduated, price, tradeId }: Readonly<{
   view: View; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; graduated: boolean;
-  units: PriceUnits | null; price: string | null | undefined; tradeId: string | null;
+  price: string | null | undefined; tradeId: string | null;
 }>) {
   const coinType = view.identity.coinType;
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
   const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null);
-  return <CoinHeaderFactRow facts={facts} coinType={coinType} units={units} price={price} charted={view.curve !== null} tradeId={tradeId} />;
+  return <CoinHeaderFactRow facts={facts} coinType={coinType} price={price} high={market.recordedHigh} tradeId={tradeId} />;
 }
 
 /** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
@@ -882,7 +882,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} risk={risk} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} units={units} price={price?.price} tradeId={tradeId} /> : null}
+          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
@@ -1140,6 +1140,7 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
 function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
+    recordedHigh: coin?.recorded_high,
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
     /**
      * Wallets that bought in the window, not buys: ten buys by one wallet is one buyer.
