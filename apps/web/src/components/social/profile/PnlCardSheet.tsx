@@ -3,7 +3,9 @@
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import Image from "next/image";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -52,7 +54,9 @@ function CardPreview({ card, failed, image, replay }: Readonly<{ card: PnlCard; 
   if (replay) return <div className={styles.pnlReplayFit}><PnlReplayCard replay={replay} /></div>;
   if (replay === undefined) return <div className={styles.pnlReplayFit}><div aria-busy className={styles.pnlReplaySlot}><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Loading your trades" /></div></div>;
   return <div aria-busy={!image && !failed} className={styles.pnlCardCanvas}>
-    {image ? <Image alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} unoptimized width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
+    {/* A browser-only object URL. It never goes to the image optimizer. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {image ? <img alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
   </div>;
 }
 
@@ -71,21 +75,20 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly, onClo
 
 /** Only the visible profile figures. The replay and publishing endpoints belong to the signed-in viewer. */
 function PublicCardSheet({ card, onClose }: CardProps) {
-  const heading = useId();
+  const phone = usePhoneLayout();
   const [open, setOpen] = useState(true);
   const [attempt, retry] = useState(0);
   const filename = "blast-pnl-" + card.callsign + ".png";
   const { image, failed } = usePnlCardImage(card, null, filename + "#" + attempt, filename);
-  const close = () => setOpen(false);
-  return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
-    <SheetClose onClick={close} />
-    <SheetHeading id={heading} title={"@" + card.callsign + " · PnL card"} lead={cardLabel(card)} />
-    <CardPreview card={card} failed={failed} image={image} replay={null} />
-    <SheetCta className={styles.pnlCardActions}>
+  const title = "@" + card.callsign + " · PnL card";
+  return <KitSheet open={open} onOpenChange={setOpen} onOpenChangeComplete={next => { if (!next) onClose(); }}>
+    <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
+      {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
+      <CardPreview card={card} failed={failed} image={image} replay={null} />
       {image && <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>}
       {failed && <KitButton variant="line" onClick={() => retry(n => n + 1)}>Retry card</KitButton>}
-    </SheetCta>
-  </Sheet>;
+    </KitSheetPopup>
+  </KitSheet>;
 }
 
 function OwnerCardSheet({ card, onClose }: CardProps) {
