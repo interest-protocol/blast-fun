@@ -1,7 +1,6 @@
 "use client";
 
-import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
-import paidStyles from "../PaidMark.module.css";
+import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -220,11 +219,11 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   const pending = row.detailsPending ?? false;
   const { coin } = row;
   const notable = coin.standout;
-  const paid = usePaidCoin(coin.key);
+  const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
-    <div className={clsx("tr-r", paid && paidStyles.edge)} data-tr={coin.symbol} role="row">
+    <div className="tr-r" data-tr={coin.symbol} role="row">
       <TradeFlash pop={row.pop} />
-      <span className="tr-c0 num" role="cell"><span>{row.rank}</span>{paid && <PaidMark />}</span>
+      <span className="tr-c0 num" role="cell"><span>{rank}</span>{paid && <PaidMark />}</span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap}>

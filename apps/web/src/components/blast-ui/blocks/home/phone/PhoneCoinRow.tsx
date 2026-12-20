@@ -1,7 +1,6 @@
 "use client";
 
-import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
-import paidStyles from "../PaidMark.module.css";
+import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
 
 import { RowSignals } from "../RowSignals.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
@@ -76,8 +75,8 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   const wrap = useRef<HTMLDivElement>(null);
   useConfirmedBuy(wrap, bought);
   const factsId = useId();
-  const paid = usePaidCoin(coin.key);
-  const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank: trending?.rank, factsId: trending ? factsId : undefined };
+  const { paid, rank } = useTrendingPosition(coin.key, trending?.rank);
+  const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
@@ -92,7 +91,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap, paid && paidStyles.edge)} data-trending={trending ? "" : undefined} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-trending={trending ? "" : undefined} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={clsx(styles.actions, tradeStyles.phoneActions)} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}

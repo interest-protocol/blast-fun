@@ -86,7 +86,7 @@ export function CoinPromotion({ coinKey, quoteType, quoteSymbol }: Readonly<{
       {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
       <div className={styles.body}>
         <strong>Promotion sales are closed.</strong>
-        <p>Paid spots run from #2 to #5. A gold star marks promoted coins. First place is always earned.</p>
+        <p>Promoted coins show a Paid label in spots #2 to #5. First place is always earned.</p>
         {open && <PromotionRead coinKey={coinKey} />}
       </div>
     </KitSheetPopup>

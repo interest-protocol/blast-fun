@@ -65,12 +65,13 @@ export function promotionExpiries(sort: string, page: readonly PromotionRow[], r
 }>[] | undefined) {
   const until = new Map<string, number>();
   if (sort !== "trending") return until;
+  // The first seat is organic, even on a malformed or mixed-version response.
   if (rank) {
-    for (const { metrics } of rank) {
+    for (const { metrics } of rank.slice(1)) {
       if (metrics?.promoted_until_ms) until.set(metrics.key, metrics.promoted_until_ms);
     }
   } else {
-    for (const coin of page) {
+    for (const coin of page.slice(1)) {
       if (coin.promoted_until_ms) until.set(homeCoinKey(coin), coin.promoted_until_ms);
     }
   }
@@ -123,7 +124,11 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   const entries = useMemo(() => shownRank && compact.length > 0
     ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, shownRank.total, limit) : rows,
   [compact, limit, shownRank, ranked, rows]);
+  // Filtering and interaction holds only change where we draw an entry.
+  // Its rank and disclosure must still refer to the same unfiltered order.
+  const sourceRanks = useMemo(() => sort === "trending"
+    ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, sort]);
   const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
   return { ...page, loading: page.loading && shownRank === null, more: live && more,
-    rows, entries, compact, shownRank, promoted, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
+    rows, entries, compact, shownRank, promoted, sourceRanks, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
 }

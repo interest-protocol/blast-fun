@@ -408,7 +408,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const ordered = trendingRows(kept, shownSort, figure);
   return <>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
-    <PaidTrending until={page.promoted} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
+    <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
       <TrendingList board={board} ctx={ctx} observe={observe} empty={
         page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
           : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}

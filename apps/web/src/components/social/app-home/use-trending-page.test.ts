@@ -134,4 +134,6 @@ test("paid disclosures come only from the read that supplied the displayed rank"
   assert.deepEqual([...promotionExpiries("trending", page, rank)], [["new", 4_000]]);
   assert.deepEqual([...promotionExpiries("trending", page, [])], []);
   assert.deepEqual([...promotionExpiries("volume", page, rank)], []);
+  assert.deepEqual([...promotionExpiries("trending", [launch, old], undefined)], [], "the first HTTP row is never paid");
+  assert.deepEqual([...promotionExpiries("trending", page, [...rank].reverse())], [], "nor is the first streamed row");
 });

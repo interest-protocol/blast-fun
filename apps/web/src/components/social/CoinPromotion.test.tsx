@@ -28,6 +28,7 @@ test("Promote only reads after a tap, stays closed even with an offer and drops 
   });
   const client = createTestQueryClient();
   const host = document.createElement("div");
+  host.setAttribute("data-blast-ui", "");
   document.body.append(host);
   const root = createRoot(host);
   t.after(async () => { await act(() => root.unmount()); client.clear(); host.remove(); });

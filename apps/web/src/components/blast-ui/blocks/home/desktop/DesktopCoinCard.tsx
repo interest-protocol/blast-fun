@@ -1,7 +1,6 @@
 "use client";
 
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
-import paidStyles from "../PaidMark.module.css";
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
@@ -81,7 +80,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived, paid && paidStyles.edge)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
       <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>

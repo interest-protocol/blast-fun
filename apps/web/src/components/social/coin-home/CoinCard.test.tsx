@@ -736,3 +736,42 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   await waitFor(() => compactLaunch.querySelector("[data-solid-activity]")?.textContent?.includes("Buy"), "a newly ranked launch shows its confirmed buy before HTTP hydration", 3_000);
   assert.equal(reads, 0, "joining, receiving, reordering and reconnecting cause no per-rank HTTP read");
 });
+
+test("the held Top 10 keeps its matching disclosures until release", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { HomeRankings } = await import("../app-home/HomeRankings.tsx");
+  const { settleQueries } = await import("#web/lib/query/test-client.ts");
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); host.remove(); client.clear(); });
+  const now = Date.now();
+  const alpha = { ...coin, symbol: "ALPHA" };
+  const beta = { ...coin, symbol: "BETA", coin_type: "0x2::fixture::OTHER" };
+  const page = (leader: HomeCoin, paid: HomeCoin): HomeCoinsPage => ({
+    coins: [leader, { ...paid, promoted_until_ms: now + 60_000 }], total: 2, page: 1, pages: 1, next_cursor: null,
+    window: "24h", clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
+  });
+  const key = trendingPageOptions("24h", "trending", 10).queryKey;
+  let current = page(alpha, beta);
+  t.mock.method(globalThis, "fetch", async () => Response.json(current));
+  client.setQueryData(key, current);
+  await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
+    <HomeRankings window="24h" trading={false} nowMs={now} />
+  </QueryProvider></AppRouterContext>));
+  const strip = host.querySelector("nav")!;
+  const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
+  assert.match(paidLine(), /#2.*BETA/);
+  await act(() => strip.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await act(async () => {
+    current = page(beta, alpha);
+    client.setQueryData(key, current);
+    await settleQueries(client);
+  });
+  assert.match(paidLine(), /#2.*BETA/, "the held leader cannot inherit a live paid mark");
+  await act(() => strip.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: host })));
+  assert.match(paidLine(), /#2.*ALPHA/);
+});

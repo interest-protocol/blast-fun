@@ -512,7 +512,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
-    <PaidTrending until={page.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
+    <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(nowMs, page.promotionClock)}>
       <ListCard
         settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
         empty={page.failed ? "Trending did not load" : null}
