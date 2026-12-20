@@ -266,8 +266,8 @@ export function trendingSort(sort: string): string {
   return Object.hasOwn(TRENDING_ORDER, sort) ? sort : "trending";
 }
 
-// Keep off until the dev HTTP origin and its seed apply the same paid-placement exceptions.
-export const HIDE_ZERO_TRADES_24H = false;
+// The daily publisher seed and browser read share server-side eligibility.
+export const HIDE_ZERO_TRADES_24H = true;
 
 /** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {

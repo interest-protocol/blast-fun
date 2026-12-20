@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { hydrate, InfiniteQueryObserver, QueryClient, QueryObserver, type DehydratedState, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
+import { isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 
@@ -58,8 +59,17 @@ test("the server's Trending read is each tree's first page, under the key its ow
 test("the 24h trade opt-in has separate phone, desktop and legacy cache entries", () => {
   const request = (limit: number, enabled: boolean) => trendingQuery("24h", "trending", limit, enabled);
   const opted = request(12, true);
-  const current = request(12, false);
-  assert.deepEqual(trendingSeedQuery("24h", "trending"), current, "activation waits for paid placements on the origin");
+  assert.deepEqual(trendingSeedQuery("24h", "trending"), opted);
+  const seed = new URL(discoverQuery(opted, true).queryKey[4], "https://dev.blast.fun");
+  assert.equal(isLiveTrendingSeed(seed, false, true), true);
+  assert.equal(isLiveTrendingSeed(seed), false);
+  for (const limit of [10, 12, 20, 22, 50]) {
+    const query = trendingQuery("24h", "trending", limit);
+    assert.deepEqual(query, request(limit, true));
+    const url = new URL(discoverQuery(query, true).queryKey[4], seed);
+    assert.equal(isLiveTrendingSeed(url, false, true), limit === 12);
+    assert.deepEqual(url.searchParams.getAll("hide_zero_trades"), ["1"]);
+  }
   const rows = Array.from({ length: 12 }, (_, i) => coin(i));
   const client = hydrated({ trending: { query: opted, page: page(rows, 14) }, posts: null }, AT);
   for (const limit of [10, 12]) {
@@ -70,8 +80,8 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
     assert.equal(client.getQueryData<HomeCoinsPage>(key)?.coins.length, limit);
     assert.equal(client.getQueryData(discoverQuery(request(limit, false), true).queryKey), undefined);
   }
-  for (const sort of ["marketCap", "newest"]) assert.deepEqual(trendingQuery("24h", sort, 12, true), trendingQuery("24h", sort, 12, false));
-  assert.deepEqual(trendingQuery("1h", "trending", 12, true), trendingQuery("1h", "trending", 12, false));
+  for (const sort of ["marketCap", "newest"]) assert.deepEqual(trendingQuery("24h", sort, 12), trendingQuery("24h", sort, 12, false));
+  assert.deepEqual(trendingQuery("1h", "trending", 12), trendingQuery("1h", "trending", 12, false));
   client.clear();
 });
 
