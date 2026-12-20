@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { SignalGlyph, type SignalName } from "./wallet-concepts.tsx";
-import { describeTag } from "./wallet-tags.ts";
+import { TraderTag } from "./wallet-concepts.tsx";
+import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
@@ -42,8 +42,8 @@ function Signal({ mark, onInspect, wallet }: Readonly<{ mark: SignalMark; onInsp
     <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
       aria-label={label}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
-      <SignalGlyph name={primary.group} others={groups.slice(1)} side={both ? "both" : primary.side} />
-      {groups.length === 1 && fills.length > 1 && <span aria-hidden="true">+</span>}
+      <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={both ? "both" : primary.side} />
+      {groups.length === 1 && fills.length > 1 && <b aria-hidden="true">+</b>}
     </KitPopoverTrigger>
     <KitPopoverNote label={trades.join(", ")}>
       <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>
@@ -73,7 +73,7 @@ function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wal
     if (!rows.length) return null;
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
-      <strong><SignalGlyph name={name} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
+      <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
       <span className={styles.hint}>{GROUP_HINTS[name]}</span>
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>

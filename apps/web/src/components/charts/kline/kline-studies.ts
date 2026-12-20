@@ -1,4 +1,4 @@
-import { keyLevelName, keyLevelsPinned, registerLevelStudy } from "./level-study.ts";
+import { KEY_CHIP_PAD, KEY_NAME_INSET, keyChipRows, keyLevelName, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -7,11 +7,8 @@ import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from ".
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_KEY_LEVEL = "blastKeyLevel";
-/**
- * A key level's words: its name over the plot and its value on the price axis, in the axis's own format; how many
- * other key levels lie further out above and below it; and every key level's value, to count the names pinned at each edge.
- */
-export type KeyLevelText = Readonly<{ label: string; value: string; beyond?: Readonly<{ above: number; below: number }>; levels?: readonly number[] }>;
+/** The plotted levels and the index of the chip this overlay draws. */
+export type KeyLevelText = Readonly<{ label: string; value: string; index: number; levels: readonly number[] }>;
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: keep enough precision for the last-price mark to agree with nearby ticks. */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
@@ -21,6 +18,19 @@ export const BLAST_USD_PRICE_AXIS = "blastUsdPrice";
 function plainText(chart: Chart) {
   const { color, family } = chart.getStyles().yAxis.tickText;
   return { color, family, size: 11, backgroundColor: "transparent", borderSize: 0, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0 };
+}
+
+/** A key level's chip, on the name and the axis alike: the price axis's own chip colours, 11px semibold, 16px tall. */
+function chipText(chart: Chart) {
+  const styles = chart.getStyles();
+  return { ...plainText(chart), weight: 600, color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color,
+    paddingLeft: KEY_CHIP_PAD, paddingRight: KEY_CHIP_PAD, paddingTop: 2, paddingBottom: 2, borderRadius: 0 };
+}
+
+/** Where a key level's chips go, counting the other levels pinned at each edge. */
+function keyLevelChip(y: number, height: number, text: KeyLevelText, yAxis: { convertToPixel: (value: number) => number } | null | undefined) {
+  const rows = yAxis && keyChipRows(text.levels.map(value => yAxis.convertToPixel(value)), height);
+  return keyLevelName(y, height, text, rows?.[text.index]);
 }
 
 let registered = false;
@@ -103,9 +113,10 @@ export function registerStudies() {
     },
   });
 
-  // A reference price (ATH, graduation, your entry): a quiet dashed line, its name at the plot's left edge and its
-  // value on the price axis. Overlays never widen the price scale, so a level outside the view is named at the edge
-  // it lies beyond, with an arrow, instead of squeezing the candles to fit it.
+  // A reference price (ATH, graduation, your entry): a quiet dashed line, and two chips that read as one at the plot's
+  // right edge: its name against its value on the price axis. Overlays never widen the price scale, so a level outside
+  // the view is pinned to the edge it lies beyond, with an arrow, instead of squeezing the candles to fit it. The chips
+  // keep clear of the bar readout in the top left corner, which covered the names when they sat there.
   registerOverlay<KeyLevelText>({
     name: BLAST_KEY_LEVEL,
     totalStep: 2,
@@ -116,21 +127,20 @@ export function registerStudies() {
       const y = coordinates[0]?.y;
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
+      const at = keyLevelChip(y, bounding.height, text, yAxis);
+      const name = { type: "text", attrs: { x: bounding.width - KEY_NAME_INSET, y: at.y, text: at.text, align: "right", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
+      if (at.pinned) return [name];
       const { color } = chart.getStyles().yAxis.tickText;
-      const inside = y >= 0 && y <= bounding.height;
-      const pinned = yAxis && text.levels ? keyLevelsPinned(text.levels.map(value => yAxis.convertToPixel(value)), bounding.height) : undefined;
-      const name = { type: "text", attrs: { x: 4, ...keyLevelName(y, bounding.height, text, text.beyond, pinned), align: "left" }, styles: { ...plainText(chart), size: 10 }, ignoreEvent: true };
-      if (!inside) return [name];
       return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];
     },
     createYAxisFigures: ({ chart, overlay, coordinates, bounding, yAxis }) => {
       const y = coordinates[0]?.y;
       const text = overlay.extendData;
-      if (y === undefined || !text || y < 0 || y > bounding.height) return [];
-      const styles = chart.getStyles();
+      if (y === undefined || !text) return [];
+      const at = keyLevelChip(y, bounding.height, text, yAxis);
       const fromZero = yAxis?.isFromZero() ?? false;
-      return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y, text: text.value, align: fromZero ? "left" : "right", baseline: "middle" },
-        styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 3, paddingRight: 3, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
+      return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y: at.y, text: at.value, align: fromZero ? "left" : "right", baseline: "middle" },
+        styles: { ...chipText(chart), paddingLeft: 3, paddingRight: 3 }, ignoreEvent: true }];
     },
   });
 
@@ -154,7 +164,7 @@ export function registerStudies() {
       const styles = chart.getStyles();
       const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
       if (at === null) return [];
-      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 2 }, ignoreEvent: true }];
+      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
     },
   });
 }

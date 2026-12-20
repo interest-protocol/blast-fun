@@ -40,7 +40,7 @@ import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
-import { entryPrice, GraduationLevel, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
+import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
 import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -727,7 +727,10 @@ function useMinTradeChoice(): MinTradeChoice {
 function useKeyLevels(view: ChartViewControls) {
   const coin = useContext(ChartCoin);
   const ath = useContext(AllTimeHigh);
-  const graduation = useContext(GraduationLevel);
+  // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
+  const graduationLevel = useContext(GraduationLevel);
+  const graduation = graduationLevel?.price ?? null;
+  const graduationTarget = graduationLevel?.target ?? null;
   // The position card's own record: the line shows only what the card can show.
   const { asset } = useHolderPosition(view.keepContext ? coin : null);
   const entry = entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
@@ -739,9 +742,9 @@ function useKeyLevels(view: ChartViewControls) {
   const [athOn, graduationOn, entryOn] = [switches.ath.on, switches.graduation.on, switches.entry.on];
   const shown = useMemo(() => [
     athOn && ath !== null && { id: "ath" as const, price: ath },
-    graduationOn && graduation !== null && { id: "graduation" as const, price: graduation },
+    graduationOn && graduation !== null && { id: "graduation" as const, price: graduation, note: graduationNote(graduationTarget) },
     entryOn && entry !== null && { id: "entry" as const, price: entry },
-  ].filter(level => level !== false), [ath, graduation, entry, athOn, graduationOn, entryOn]);
+  ].filter(level => level !== false), [ath, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
   return { lines, shown, switches };
 }
 

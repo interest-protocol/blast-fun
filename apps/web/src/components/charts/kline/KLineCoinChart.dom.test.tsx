@@ -203,11 +203,12 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   await show("Whale");
   const button = container.querySelector('[aria-label^="Smart Money · Buy"]');
   assert.match(button?.getAttribute("aria-label") ?? "", /^Smart Money · Buy · .+, Whale · Sell$/);
-  const sell = () => container.querySelector('[data-signal="Smart Money"] [stroke="var(--coin-chart-down)"]');
-  assert.equal(sell(), null);
-  assert.ok(container.querySelector('circle[data-signal="Whale"]'));
+  // One tag: the side ring is Smart Money's own; the Whale fill adds its corner tag, never its sell to the ring.
+  const tag = () => button?.querySelector("[data-trade-side]");
+  assert.equal(tag()?.getAttribute("data-trade-side"), "buy");
+  assert.ok(tag()?.querySelector('[data-wallet-label="whale"]'));
   await show("Smart Money");
-  assert.ok(sell());
+  assert.equal(container.querySelector("[data-trade-side]")?.getAttribute("data-trade-side"), "both");
 });
 
 test("the legend stands on the foot it is given, short of the price axis, and Show all clears the size filter", async t => {

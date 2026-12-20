@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entryPrice, graduationPrice, highestPrice } from "./key-levels.ts";
+import { entryPrice, graduationNote, graduationPrice, highestPrice } from "./key-levels.ts";
+
+test("graduation shows the same quote target as the bonding bar and omits an unknown target", () => {
+  assert.equal(graduationNote("1,420 SUI"), "1,420 SUI raised");
+  assert.equal(graduationNote(null), undefined);
+});
 
 test("the graduation price is the curve's quote side over the coins left when the raise completes", () => {
   // k = 1,000 × (100 + 0) = 100,000. At the 300 target the quote side is 400 and 250 coins are left: 400/250 = 1.6.

@@ -84,28 +84,30 @@ test("the labels separate at identical levels without moving the price or clampi
   assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
 });
 
-test("a key level's name is blocked space, so an average's label starts after it on the same row", () => {
+test("a key level's name chip is blocked space at the plot's right edge, so an average's label keeps clear of it", () => {
   const names = [{ value: 100, label: "ATH", text: "$21K" }, { value: 50, label: "Your entry", text: "$8.6K" }];
   const pixel = (value: number) => 300 - value * 2;
-  const boxes = keyNameBoxes(names, pixel, 300, text => text.length * 6);
-  // ATH's line at y 100: its name sits just over it, from the left edge.
-  assert.deepEqual(boxes[0], { top: 85, bottom: 97, right: 22 });
-  const blocked = nameBlocks(boxes, 95);
-  assert.ok(Math.max(...blocked) === 22 && Math.min(...blocked) === 0);
-  assert.ok(labelStart(400, 90, blocked, 4) > 22, "the label starts past the name");
+  const boxes = keyNameBoxes(names, pixel, 300, 400, text => text.length * 6);
+  // ATH's line at y 100: its chip rides the line, against the price axis.
+  assert.deepEqual(boxes[0], { top: 92, bottom: 108, left: 370, right: 398 });
+  const close = keyNameBoxes([...names, { value: 99, label: "Graduation", text: "$21K" }], pixel, 300, 400, text => text.length * 6);
+  assert.ok(close[2].top > close[0].bottom, "nearby on-screen chips stay distinct");
+  const blocked = nameBlocks(boxes, 100);
+  assert.ok(Math.min(...blocked) === 370 && Math.max(...blocked) === 398);
+  assert.ok(labelStart(400, 90, blocked, 4) + 90 < 370, "the label ends before the chip");
   assert.deepEqual(nameBlocks(boxes, 150), [], "a label on another row is not blocked");
-  // A level beyond the view is named at the edge with its value; that whole text is the box.
-  assert.equal(keyLevelName(-10, 300, { label: "ATH", value: "$21K" }).text, "ATH $21K ↑");
-  assert.deepEqual(keyNameBoxes([{ value: 200, label: "ATH", text: "$21K" }], pixel, 300, text => text.length * 6)[0], { top: 4, bottom: 16, right: 4 + 60 });
+  // A level beyond the view is pinned at the edge; the arrow rides its value on the axis, the name stays the name.
+  assert.deepEqual(keyLevelName(-10, 300, { label: "Graduation · 1,420 SUI raised", value: "$15.7K" }),
+    { y: 10, text: "Graduation · 1,420 SUI raised", value: "$15.7K ↑", pinned: true });
   // Two levels past the top edge stack, the higher one on top, instead of drawing over each other.
-  const above = keyNameBoxes([{ value: 200, label: "Graduates", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }], pixel, 300, text => text.length * 6);
-  assert.deepEqual(above.map(box => box.top), [17, 4]);
+  const above = keyNameBoxes([{ value: 200, label: "Graduation", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }], pixel, 300, 400, text => text.length * 6);
+  assert.deepEqual(above.map(box => box.top), [20, 2]);
   // Two equal levels below the view stack too: the first listed takes the edge row.
-  const below = keyNameBoxes([{ value: -10, label: "Start", text: "$1K" }, { value: -10, label: "Your entry", text: "$1K" }, { value: 60, label: "Graduates", text: "$9K" }], pixel, 300, text => text.length * 6);
-  assert.deepEqual(below.slice(0, 2).map(box => box.bottom), [296, 283]);
-  // A level on screen near the top drops its name under its line, clear of the two pinned rows (they end at 30).
-  const crowded = keyNameBoxes([{ value: 200, label: "Graduates", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }, { value: 130, label: "Your entry", text: "$20K" }], pixel, 300, text => text.length * 6);
-  assert.deepEqual(crowded[2], { top: 43, bottom: 55, right: 4 + 60 });
+  const below = keyNameBoxes([{ value: -10, label: "Start", text: "$1K" }, { value: -10, label: "Your entry", text: "$1K" }, { value: 60, label: "Graduation", text: "$9K" }], pixel, 300, 400, text => text.length * 6);
+  assert.deepEqual(below.slice(0, 2).map(box => box.bottom), [298, 280]);
+  // A level on screen near the top keeps its chip clear of the two pinned rows (they end at 36).
+  const crowded = keyNameBoxes([{ value: 200, label: "Graduation", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }, { value: 130, label: "Your entry", text: "$20K" }], pixel, 300, 400, text => text.length * 6);
+  assert.deepEqual(crowded[2], { top: 38, bottom: 54, left: 398 - 60 - 10, right: 398 });
 });
 
 test("averages lead the display: on until the viewer turns them off", async () => {

@@ -302,7 +302,7 @@
 }
 @container (min-width: 33rem) {
   .tradeColumns, .tradeViewport[data-market-table] .tradeRow {
-    grid-template-columns: minmax(2rem, 11%) minmax(2rem, 12%) minmax(0, 1fr) minmax(3.5rem, 18%) 6.75rem 2.75rem;
+    grid-template-columns: clamp(2.75rem, 8%, 5rem) clamp(2.75rem, 9%, 6rem) minmax(0, 1fr) minmax(3.5rem, 18%) 6.75rem 2.75rem;
   }
   .tradeViewport .tradeSummary [data-ui-chevron] { justify-self: end; margin-inline-end: 1rem; }
 }
@@ -527,6 +527,22 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeIdentity :is(.traderFace, .defaultAvatar) { display: none; }
   .tradeSummary .tradeValue { grid-column: 1 / 5; }
 }
+/* The full table brings its columns back at 33rem. Keep the last four digits visible there too. */
+@container coin-activity (width < 21rem) or (33rem <= width < 38rem) {
+  .tradeWallet[data-wallet-only] { --address-start-display: none; }
+}
 @container coin-activity (width < 21rem) {
   .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
+}
+
+/* An avatar that wears its wallet tag: the face is the box the tag's top right corner hangs off (wallet-concepts.tsx). */
+.faceTag { position: relative; display: grid; place-items: center; border-radius: 50%; }
+/* The tag's name beside the trader, its icon being on the avatar: icons with words, never a second icon. */
+.tagWords { color: var(--ink-2); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+
+/* A narrow tape drops the avatar. Keep the same icons available on the label trigger instead. */
+.tagWords + .walletIcons { display: none; }
+@container coin-activity (width < 24rem) {
+  .tagWords { display: none; }
+  .tagWords + .walletIcons { display: inline-flex; }
 }

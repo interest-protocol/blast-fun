@@ -10,6 +10,10 @@ import { smartMoneyRule } from "./smart-money-rule.ts";
  */
 export type WalletTag = "deployer" | "whale" | "sniper" | "smart-money";
 
+/** The chart's signal groups, each a concept. */
+export type SignalName = "Dev" | "Smart Money" | "Whale";
+export const SIGNAL_CONCEPTS: Readonly<Record<SignalName, WalletTag>> = { Dev: "deployer", "Smart Money": "smart-money", Whale: "whale" };
+
 export const WALLET_TAG_NAMES: Readonly<Record<WalletTag, string>> = {
   deployer: "Dev",
   whale: "Whale",
