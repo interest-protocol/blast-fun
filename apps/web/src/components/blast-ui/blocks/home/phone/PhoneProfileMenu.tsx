@@ -2,7 +2,10 @@
 
 import { KitMenuItem } from "../../../kit/KitPopover.tsx";
 import { HomeAppearanceMenu } from "../../../Appearance.tsx";
-import { BookIcon, SunIcon } from "../../../Icons.tsx";
+import { Delta } from "../../../kit/Delta.tsx";
+import { walletLabel, type PhoneWallet } from "./PhoneHeader.tsx";
+import { HomeDisplay } from "../Display.tsx";
+import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -27,6 +30,7 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
+  portfolio?: { wallet: PhoneWallet; onWallet: () => void };
   profileHref?: string;
   /** The notifications page; the menu carries its row, which the phone header's bell left to it. */
   notificationsHref?: string;
@@ -50,7 +54,8 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /** Keep sound available to guests without exposing private profile links. */
-export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ portfolio, viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+  const display = useContext(HomeDisplay);
   const appearance = useContext(HomeAppearanceMenu);
   const root = usePortalContainer();
   const identityId = useId();
@@ -72,6 +77,12 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
             {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
+            {portfolio && <KitMenuItem aria-haspopup="dialog" aria-label={walletLabel(portfolio.wallet)}
+              className="m-pm-i" onClick={portfolio.onWallet}>
+              <span className="t">Portfolio</span>
+              <strong className="num">{portfolio.wallet.value ?? "—"}{portfolio.wallet.hasUnpricedAssets ? "*" : null}</strong>
+              {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
+            </KitMenuItem>}
             {onSignIn ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
                 <PersonGlyph size={20} />
@@ -81,6 +92,9 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
+            {display && <KitMenuItem className="m-pm-i" onClick={() => display.setOpen(true)}>
+              <EyeIcon /><span className="t">Display</span>
+            </KitMenuItem>}
             {appearance && <>
               <KitMenuItem className="m-pm-i" onClick={() => appearance("theme")}>
                 <SunIcon /><span className="t">Theme</span>

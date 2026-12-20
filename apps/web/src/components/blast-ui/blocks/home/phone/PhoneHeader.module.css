@@ -128,3 +128,36 @@
 [data-blast-ui] .bar.bar .account > [data-long-pair] :is(:global(.mp-v), :global(.mp-d)) {
   font-size: 0.75rem;
 }
+
+/* The tape owns the space between the logo and the wallet switcher.
+   The profile menu carries the value, daily move and portfolio action. */
+[data-blast-ui] .bar.bar[data-tape] { gap: .25rem; }
+[data-blast-ui] .bar[data-tape] .account {
+  flex: 0 0 5.5rem;
+  inline-size: 5.5rem;
+}
+[data-blast-ui] .bar[data-tape] .account > [data-header-wallet] {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-inline: .375rem;
+}
+@media (width < 380px) {
+  [data-blast-ui] .bar[data-tape] .account:is([data-header-account="signed-in"], [data-header-account="loading"]) {
+    flex-basis: 44px;
+    inline-size: 44px;
+  }
+  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] {
+    justify-content: center;
+    gap: 0;
+  }
+  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] > :not([data-ui-leading]) { display:none; }
+  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] > [data-ui-leading] { display:inline-flex; }
+}
+
+[data-blast-ui] .bar.bar[data-tape] .account > [data-header-sign-in] {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  justify-content: center;
+}
+[data-blast-ui] .bar[data-tape] .account > [data-header-sign-in] > :global(.mp-v) { min-width: 0; }

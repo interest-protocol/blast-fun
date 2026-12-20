@@ -161,8 +161,8 @@
 [data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
 [data-desktop-home] .tile { inline-size:2.6875rem; justify-content:center; }
 [data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }
-[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:var(--rd-toolbar); font-size:.8125rem; }
-[data-desktop-home] .tile :global(.lr-rsvg) { width:2.5rem; height:2.5rem; }
+[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:20%; font-size:.8125rem; }
+[data-desktop-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 [data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
 @container (width < 22rem) {
   [data-desktop-home] .row:global(.lr2) { gap:.25rem; }

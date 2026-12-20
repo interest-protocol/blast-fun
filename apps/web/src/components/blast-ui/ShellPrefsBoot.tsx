@@ -50,7 +50,7 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     }
     for (const root of roots) {
       if (root.hasAttribute("data-theme-setting")) continue;
-      for (const [name, value] of Object.entries(shellPrefAttributes(readShellPrefs(storage, window.innerWidth)))) {
+      for (const [name, value] of Object.entries(shellPrefAttributes(readShellPrefs(storage, window.innerWidth, window.location.pathname)))) {
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
       }

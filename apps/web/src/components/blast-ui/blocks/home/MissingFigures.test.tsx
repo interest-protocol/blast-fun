@@ -832,6 +832,19 @@ test("a pinned phone row keeps Sell space through a holdings refresh without kee
   assert.ok(sell());
 });
 
+test("the expanded phone grid distinguishes zero holders from an unavailable count", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  for (const holders of [0, null]) {
+    await act(async () => root.render(
+      <PhoneCoinCard expanded coin={{ ...BOARD_NEW[0]!, holders }} quickBuy={null} onQuickBuy={() => {}} />
+    ));
+    assert.ok(container.textContent?.includes(holders === null ? "HoldersUnavailable" : "Holders0"));
+  }
+});
+
 test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);

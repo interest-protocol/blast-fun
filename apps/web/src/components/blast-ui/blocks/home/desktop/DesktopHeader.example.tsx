@@ -1,3 +1,4 @@
+import { GuestSettings } from "./DesktopHeader.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
@@ -143,7 +144,7 @@ const examples: KitExample[] = [
     title: "Home frame, signed out",
     frame: "desktop",
     height: 900,
-    render: () => <HomeFrameExample who="guest" />,
+    render: () => <><HomeFrameExample who="guest" /><GuestSettings /></>,
   },
   {
     id: "desktop-home-frame-portfolio",

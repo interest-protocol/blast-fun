@@ -73,14 +73,14 @@ function isTheme(value: unknown): value is ThemeSetting {
  * defaults; the rail's default is collapsed when `viewportWidth` is under
  * 1400 (a first visit), and the stored choice wins after that.
  */
-export function readShellPrefs(storage: PrefStorage | null, viewportWidth: number): ShellPrefs {
+export function readShellPrefs(storage: PrefStorage | null, viewportWidth: number, pathname = ""): ShellPrefs {
   const theme = stored(storage, SHELL_PREF_KEYS.theme);
   const railMini = stored(storage, SHELL_PREF_KEYS.railMini);
   const asideCollapsed = stored(storage, SHELL_PREF_KEYS.asideCollapsed);
   const amountsHidden = stored(storage, SHELL_PREF_KEYS.amountsHidden);
   const recapPinned = stored(storage, SHELL_PREF_KEYS.recapPinned);
   return {
-    theme: isTheme(theme) ? theme : "system",
+    theme: isTheme(theme) ? theme : pathname === "/" ? "dark" : DEFAULT_SHELL_PREFS.theme,
     railMini: typeof railMini === "boolean" ? railMini : viewportWidth < RAIL_MINI_BELOW_PX,
     asideCollapsed: asideCollapsed === true,
     amountsHidden: amountsHidden === true,
@@ -118,7 +118,7 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
 export function shellPrefsFromAttributes(read: (name: string) => string | null): ShellPrefs {
   const theme = read("data-theme-setting");
   return {
-    theme: isTheme(theme) ? theme : "system",
+    theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     railMini: read("data-rail") === "mini",
     asideCollapsed: read("data-aside") === "collapsed",
     amountsHidden: read("data-amounts") === "hidden",
@@ -188,7 +188,8 @@ function bootShellPrefs(
     }
   };
   const theme = read("blast.theme");
-  const setting = theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
+  const home = root.ownerDocument?.location?.pathname === "/";
+  const setting = theme === "light" || theme === "dark" || theme === "system" ? theme : home ? "dark" : "system";
   const rail = read("blast.railMini");
   if (setting === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", setting);
@@ -197,6 +198,12 @@ function bootShellPrefs(
     // The status bar follows the theme from the first paint too (`syncThemeColor`).
     const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const dark = setting === "dark" || (setting === "system" && scheme?.matches === true);
+    // Home renders its saved palette before hydration. The CSS only matches known IDs.
+    if (home) try {
+      const palette = storage?.getItem("blast.home.palette");
+      if (!dark) root.setAttribute("data-initial-palette", "daylight");
+      else if (palette && palette !== "daylight") root.setAttribute("data-initial-palette", palette);
+    } catch { /* Optional storage. */ }
     const metas = root.ownerDocument?.querySelectorAll?.('meta[name="theme-color"]') ?? [];
     for (const meta of Array.from(metas) as HTMLMetaElement[]) {
       if (meta.dataset.blastThemeColor === undefined) meta.dataset.blastThemeColor = meta.content;

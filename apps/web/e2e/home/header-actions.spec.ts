@@ -119,12 +119,12 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.reload({ waitUntil: "load" });
     await page.locator('[data-home-board="ready"]').waitFor({ state: "attached" });
     const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
-    const boardLaunch = page.locator((frame === "desktop" ? "[data-shell-rail]" : boardSelector) + " [data-header-launch]");
+    const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
     const states = await page.evaluate(async (selector) => {
       const board = document.querySelector(selector);
-      const launch = document.querySelector(selector === "[data-desktop-home]" ? "[data-shell-rail] [data-header-launch]" : "[data-phone-home] [data-header-launch]");
+      const launch = board?.querySelector("[data-header-launch]");
       if (!board || !launch) throw new Error("Missing the Home board or its Launch control");
       const sample = async (target: Element, placeholder: Node, stage: () => void) => {
         stage();

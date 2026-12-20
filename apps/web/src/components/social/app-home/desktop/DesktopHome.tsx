@@ -2,13 +2,14 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
+import dockStyles from "#web/components/blast-ui/HomeDock.module.css";
 import Link from "next/link";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 
-import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
+import { HomeDisplay, TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 /*
  * Home on a desktop (761 px and wider): the board below the shared header, including
@@ -20,14 +21,15 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { GuestSettings } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { HomeDockTools, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
@@ -110,12 +112,12 @@ function useWalletSheet() {
     if (walletReady) return () => closeWallet("drawer");
   }, [walletReady]);
 
-  return { walletReady, sheetOpen, setSheetOpen };
+  return { accountState, walletReady, sheetOpen, setSheetOpen };
 }
 
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const { walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
+  const { accountState, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -164,9 +166,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const moneyPending = !walletReady || portfolio.state.status === "loading";
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
+  const display = useContext(HomeDisplay);
+  const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
     keys, home, moneyPending, sheet: !moneyPending && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    onDisplay: openDisplay,
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
@@ -198,6 +203,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,
+    onDisplay: openDisplay,
+    displayKey: keys.actions.display,
     onHotkeys: openHotkeys,
     money,
     soundKey: keys.actions.sound,
@@ -240,11 +247,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
+      <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
     </div>
     <div className={styles.column}>
       <div className={clsx("gut", styles.gut)}>
         <h1 className="vh">Home</h1>
+        {launches && <TopCoins />}
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
@@ -262,7 +270,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               }}
             />
           </div>
-          {launches && <TopCoins />}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
@@ -308,6 +315,7 @@ type HomeKeysInput = Readonly<{
   moneyPending: boolean;
   onPortfolio: () => void;
   onSwap: () => void;
+  onDisplay: () => void;
   onHelp: () => void;
 }>;
 
@@ -326,7 +334,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onDisplay, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const [said, setSaid] = useState("");
   const act = (action: HomeAction): string | null => {
@@ -352,6 +360,7 @@ function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onH
       case "view":
         home.setView(home.view === "list" ? "grid" : "list");
         return home.view === "list" ? "Grid" : "List";
+      case "display": onDisplay(); return "Display";
       case "help": onHelp(); return "Hotkeys";
       default: return null;
     }
@@ -409,7 +418,8 @@ function PayMark({ pay }: { pay: keyof typeof PAY_COIN_ICON }) {
   return <img alt="" src={PAY_COIN_ICON[pay]} width={14} height={14} />;
 }
 
-function HomeDock({ balances, ready, onPreset, launchKey, suiPrice }: {
+function HomeDock({ guest, balances, ready, onPreset, launchKey, suiPrice }: {
+  guest: boolean;
   suiPrice?: number | null;
   balances: ReturnType<typeof usePayBalances>;
   ready: boolean;
@@ -419,16 +429,18 @@ function HomeDock({ balances, ready, onPreset, launchKey, suiPrice }: {
   const [quick] = usePresetPrefs();
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
-  return <footer className={styles.dock}>
-    <Link href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
+  const tools = useContext(HomeDockTools);
+  return <footer className={clsx(styles.dock, dockStyles.dock)} aria-label="Trading dock">
+    <Link href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
+    <div className={styles.dockTools}>{tools}{guest && <GuestSettings />}</div>
     {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 &&
       <span className={styles.quote}>SUI <b>${suiPrice.toFixed(4)}</b></span>}
     {ready && <>
       <KitButton variant="text" type="button" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>
-        Quick Buy <b>{amountsHidden ? "•••" : quick.amount} <PayMark pay={pay} /> {pay} ⌃</b>
+        <span className={styles.quickLabel}>Quick Buy</span> <b>{amountsHidden ? "•••" : quick.amount} <PayMark pay={pay} /> {pay} ⌃</b>
       </KitButton>
       {balances && !amountsHidden && <span className={styles.cash}>
-        Available
+        <span className={styles.available}>Available</span>
         {(["SUI", "USDC"] as const).map((token) => <span key={token}>
           <PayMark pay={token} />
           {token === "SUI" ? headerToken(balances.sui, 9) : headerToken(balances.usdc, 6)} {token}

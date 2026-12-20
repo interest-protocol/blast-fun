@@ -247,15 +247,14 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   const feedLive = useFeedLive();
   return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
-    <PhoneFrame current="home" onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
+    <PhoneFrame current="home" ticker={<div className={styles.tape}>{ticker}</div>} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
       <section className={styles.section} ref={section}>
+        {personalControls && <TopCoins />}
         <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
         <PhoneTabs personal={personalControls}
           filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
           tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
         />
-        {personalControls && <TopCoins />}
-        <div className={styles.tape}>{ticker}</div>
         {children}
       </section>
       {sheet}
@@ -306,7 +305,7 @@ function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quic
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
-    ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
+    ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
 }
 

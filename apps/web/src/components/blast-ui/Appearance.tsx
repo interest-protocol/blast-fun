@@ -13,11 +13,11 @@ const choices = [
   ["solarized-dark", "Solarized Dark"], ["ember", "Ember"], ["daylight", "Daylight"],
 ] as const;
 const steps = [
-  ["Choose your colors", "Open Theme in your profile. Choose a palette to preview it on Home."],
-  ["Choose your density", "Open Display with the eye icon. Standard shows charts and trade counts. Focus fits more coins on screen."],
+  ["Choose your colors", "Choose Theme in the dock or profile menu to try a palette."],
+  ["Choose your density", "Open Display in your profile or Home settings. Standard shows charts and trade counts. Focus fits more coins on screen."],
   ["Find your coins", "Positions shows coins you hold. Following shows coins from traders you follow. Select both to narrow the list."],
-  ["Set Quick Buy", "Open Quick Buy Settings in your profile. Check the amount, currency and slippage before trading. Buy can request a signature immediately."],
-  ["Check your portfolio", "Select your balance to see holdings and recent changes. Open a position for more details."],
+  ["Set Quick Buy", "Sign in and open Quick Buy Settings in your profile. Check the amount, currency and slippage before trading. Buy can request a signature immediately."],
+  ["Check your portfolio", "Once signed in, select your balance on desktop or open Portfolio in your profile on mobile."],
 ] as const;
 const key = "blast.home.palette";
 type Panel = "theme" | "guide";
@@ -38,16 +38,16 @@ function savedPalette() {
 
 export function HomeAppearance({ active, children }: { active: boolean; children: ReactNode }) {
   const dark = useIsDark();
-  const saved = useSyncExternalStore(watchPalette, savedPalette, () => "blast");
+  const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [step, setStep] = useState(0);
-  const current = dark ? (palette === "daylight" ? "blast" : palette) : "daylight";
+  const current = palette === null ? "boot" : dark ? (palette === "daylight" ? "blast" : palette) : "daylight";
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
-    if (dark === (id === "daylight")) applyTheme(id === "daylight" ? "light" : "dark");
+    applyTheme(id === "daylight" ? "light" : "dark");
   };
   const phone = usePhoneLayout();
   const title = panel === "guide" ? "Home guide" : "Theme";

@@ -84,21 +84,9 @@
   overflow-clip-margin: .5rem;
 }
 
-.dock {
-  position:fixed; z-index:25; inset:auto var(--home-gutter-right) .75rem calc(var(--rail) + .75rem + var(--home-gutter-left));
-  display:flex; align-items:center; gap:1.25rem; padding:.375rem;
-  border-radius: var(--rd-toolbar); background:linear-gradient(var(--ink-tint-6), transparent 48%),var(--raised);
-  box-shadow:inset 0 0 0 1px var(--ink-tint-10), 0 1.75rem 0 1rem var(--bg);
-  color:var(--ink-2); font-size:.8125rem; font-weight:500;
-}
-[data-blast-ui] .dock .launch, .dock .preset, .cash, .cash span, .preset b {
+.dock .preset, .cash, .cash span, .preset b {
   display:flex; align-items:center; gap:.375rem; white-space:nowrap;
 }
-[data-blast-ui] .dock .launch {
-  height:2.25rem; padding:0 .875rem; border-radius: var(--rd-toolbar); color:var(--on-pink);
-  background:var(--pink-ink); font-weight:650; gap:.625rem;
-}
-.launch span { font-size:1.125rem; }
 .dock .preset.preset { padding:0; height:2.25rem; margin-inline-start:auto; gap:.625rem; }
 .preset b { padding:0 .75rem; height:2.25rem; border-radius: var(--rd-toolbar); background: var(--ink-tint-10); font-weight:550; }
 .preset b, .cash span { color:var(--ink); }
@@ -112,3 +100,41 @@
 @media (width < 1040px) { .quote { display:none; } }
 
 :global(html):has(.dock) { scroll-padding-bottom:5rem; }
+
+.page .body :global(.hp-list) { background:var(--card); border-radius:var(--rd-board); }
+.page .body :global(.tr-ctl) { padding-inline:.625rem; gap:.75rem; }
+
+.dockTools, .dockTools [data-desktop-corner] {
+  display:flex;
+  align-items:center;
+  gap:.125rem;
+  position:static;
+  color:var(--ink-2);
+}
+.dockTools { flex-shrink:0; }
+@media (width < 1280px) {
+  .dock { gap:.625rem; }
+  .dockTools, .dockTools [data-desktop-corner] { gap:0; }
+  .cash { gap:.5rem; }
+}
+@media (width < 1160px) {
+  .dock .quote { display:none; }
+}
+
+/* The same four links stay in More at every width. */
+.dockTools [data-desktop-corner] a { display:none; }
+.dock .preset.preset { flex-shrink:0; }
+@media (width < 940px) {
+  .dock .cash > .available, .quickLabel {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+}
+@media (width < 860px) {
+  .dock { gap:.375rem; }
+  .dock .cash { flex-direction:column; align-items:start; gap:0; line-height:1rem; }
+  .dock .preset b { padding:0 .375rem; }
+}

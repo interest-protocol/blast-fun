@@ -267,8 +267,8 @@ for (const theme of ["dark", "light"] as const) {
 
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
-    const rail = page.getByRole("navigation", { name: "Primary" });
-    await rail.getByRole("button", { name: "Hotkeys" }).click();
+    const dock = page.locator('footer[aria-label="Trading dock"]');
+    await dock.getByRole("button", { name: "Hotkeys" }).click();
     const hotkeys = page.getByRole("dialog", { name: "Hotkeys" });
     await settled(hotkeys);
     const reference = await glassOf(hotkeys);
@@ -277,7 +277,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.keyboard.press("Escape");
     await hotkeys.waitFor({ state: "hidden" });
 
-    await rail.getByRole("button", { name: "Send feedback" }).click();
+    await dock.getByRole("button", { name: "Send feedback" }).click();
     const feedback = page.getByRole("dialog", { name: "Send feedback" });
     await settled(feedback);
     assert.deepEqual(await glassOf(feedback), reference);

@@ -48,3 +48,8 @@
 }
 [data-phone-home] .bar:not(:has(.view)) { flex:1; min-width:0; }
 [data-phone-home] .bar:not(:has(.view)) + .secondary { margin-top:0; }
+
+[data-phone-home] .bar .view[role=radiogroup] { gap:0; }
+[data-phone-home] .bar .view [role=radio] { padding:0 10px; border-radius:var(--rd-toolbar); }
+[data-phone-home] .bar .view [role=radio] svg { width:1rem; height:1rem; }
+[data-phone-home] .bar:not(:has(.view)) + .secondary:empty { display:none; }

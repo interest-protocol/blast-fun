@@ -74,6 +74,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [prefs, update] = useHomePrefs(initialPrefs);
   // Snapshot only list choices. Positions and Following are URL-backed, and
   // wallet data, balances and financial presets never enter browser history.
@@ -95,6 +96,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <HomeDisplay value={{
+      open: displayOpen, setOpen: setDisplayOpen,
       focus: Boolean(prefs.focus), top: Boolean(prefs.top),
       setFocus: (focus) => update((now) => ({ ...now, focus })),
       setTop: (top) => update((now) => ({ ...now, top })),

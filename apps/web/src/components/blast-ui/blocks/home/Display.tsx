@@ -3,13 +3,14 @@
 import { KitButton } from "../../kit/KitButton.tsx";
 
 import { createContext, use, type ReactNode } from "react";
-import { EyeIcon } from "../../Icons.tsx";
-import { IconButton } from "../../kit/IconButton.tsx";
-import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import styles from "./Display.module.css";
 
 type Display = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
   focus: boolean;
   top: boolean;
   setFocus: (focus: boolean) => void;
@@ -32,18 +33,24 @@ export function TopCoins() {
   return display?.top ? display.rankings : null;
 }
 
-export function DisplayMenu({ children }: { children?: ReactNode }) {
+export function DisplayMenu({ children, phone = false }: { children?: ReactNode; phone?: boolean }) {
   const display = use(HomeDisplay);
   if (!display) return children;
-  return <KitPopover>
-    <KitPopoverTrigger render={<IconButton aria-label="Display" title="Display" tone="muted" className={styles.eye}><EyeIcon /></IconButton>} />
-    <KitPopoverPanel title="Display">
-      <div className={styles.panel}>
+  const panel = (
+    <div className={styles.panel}>
       <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
         items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />
       <p>{display.focus ? "Compact rows with key figures" : "Charts and trade counts when available"}</p>
       {children && <div className={styles.order}>Tab order {children}</div>}
-      </div>
-    </KitPopoverPanel>
-  </KitPopover>;
+    </div>
+  );
+  return phone ? (
+    <KitSheet open={display.open} onOpenChange={display.setOpen}>
+      <KitSheetPopup><KitSheetHeader title="Display" />{panel}</KitSheetPopup>
+    </KitSheet>
+  ) : (
+    <KitDialog open={display.open} onOpenChange={display.setOpen}>
+      <KitDialogPopup solid><KitDialogHeader title="Display" />{panel}</KitDialogPopup>
+    </KitDialog>
+  );
 }

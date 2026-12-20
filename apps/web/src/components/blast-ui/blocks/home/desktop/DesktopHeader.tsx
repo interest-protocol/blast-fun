@@ -1,7 +1,10 @@
 "use client";
 
 import { HomeAppearanceMenu } from "../../../Appearance.tsx";
-import { BookIcon, SunIcon } from "../../../Icons.tsx";
+import { KeyboardIcon } from "./desktop-icons.tsx";
+import { keyShortcuts } from "./hotkeys.ts";
+import { useHeaderExtras } from "../../../header-extras.tsx";
+import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -203,11 +206,36 @@ function DesktopAccountFace() {
   );
 }
 
+function HomeSettings() {
+  const appearance = useContext(HomeAppearanceMenu);
+  const { onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
+  return <>
+    {onDisplay && <KitMenuItem icon={<EyeIcon />} aria-keyshortcuts={displayKey && keyShortcuts(displayKey)} onClick={onDisplay}>
+      Display <span aria-hidden="true" className={styles.shortcut}>{displayKey}</span>
+    </KitMenuItem>}
+    {appearance && <KitMenuItem icon={<SunIcon />} onClick={() => appearance("theme")}>Theme</KitMenuItem>}
+    {onHotkeys && <KitMenuItem icon={<KeyboardIcon />} aria-keyshortcuts={railKeys && keyShortcuts(railKeys.help)} onClick={onHotkeys}>
+      Keyboard shortcuts <span aria-hidden="true" className={styles.shortcut}>{railKeys?.help}</span>
+    </KitMenuItem>}
+    {appearance && <KitMenuItem icon={<BookIcon />} onClick={() => appearance("guide")}>Home guide</KitMenuItem>}
+  </>;
+}
+
+export function GuestSettings() {
+  const appearance = useContext(HomeAppearanceMenu);
+  if (!appearance) return null;
+  return <KitMenu>
+    <KitMenuTrigger render={<KitButton size="sm" variant="text" aria-label="Home settings" title="Home settings" />}>•••</KitMenuTrigger>
+    <KitMenuPopup aria-label="Home settings" className={clsx(kitSlots.accountMenu, styles.panel)}>
+      <HomeSettings />
+    </KitMenuPopup>
+  </KitMenu>;
+}
+
 export function DesktopAccountMenu({ wallet, children }: Readonly<{
   wallet?: Readonly<{ label: string; description: string; title: string }>;
   children: (close: () => void) => ReactNode;
 }>) {
-  const appearance = useContext(HomeAppearanceMenu);
   const account = useContext(DesktopAccount);
   const profile = useContext(ProfileAnchor);
   const id = useId();
@@ -240,10 +268,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         {account.menu.map((item) => (
           <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} onNavigate={profileSectionNavigate(item.href)} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
         ))}
-        {appearance && <>
-          <KitMenuItem icon={<SunIcon />} onClick={() => appearance("theme")}>Theme</KitMenuItem>
-          <KitMenuItem icon={<BookIcon />} onClick={() => appearance("guide")}>Home guide</KitMenuItem>
-        </>}
+        <HomeSettings />
         {account.onQuickBuySettings ? (
           <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
         ) : null}

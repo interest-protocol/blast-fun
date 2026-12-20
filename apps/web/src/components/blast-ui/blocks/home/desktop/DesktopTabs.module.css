@@ -109,3 +109,7 @@
 [data-blast-ui] .toolbar:global(.hm-lhd)::before {
   inset-inline:calc(-1 * var(--home-gutter-left)) calc(-1 * var(--home-gutter-right));
 }
+
+[data-blast-ui] .toolbar .actions :global(.hm-view) { height:2.5rem; gap:0; }
+[data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:2.125rem; border-radius:var(--rd-inset); }
+[data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }

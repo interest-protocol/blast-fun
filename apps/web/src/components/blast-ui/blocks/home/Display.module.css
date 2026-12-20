@@ -6,12 +6,11 @@
 }
 [data-blast-ui] .toggle:is(:hover,[aria-expanded=true]) { color:var(--ink); background:var(--ink-tint-10); }
 .toggle[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
-[data-blast-ui] .panel { display:grid; gap:.75rem; padding:.25rem 0; }
+[data-blast-ui] .panel { display:grid; gap:.75rem; padding:1rem; }
 .panel p { font-size:.8125rem; color:var(--ink-2); margin:0; }
 @media (max-width:760px) {
   [data-blast-ui] .toggle.toggle { flex:1; padding-inline:0; width:auto; min-width:0; height:44px; font-size:.75rem; }
   .toggle svg { display:none; }
-  [data-blast-ui] .eye.eye { width:44px; height:44px; }
 }
 .order { display:flex; align-items:center; justify-content:space-between; }
 [data-phone-home] .toggle.toggle.toggle { flex:1 1 0; min-width:0; width:auto; padding-inline:0; }

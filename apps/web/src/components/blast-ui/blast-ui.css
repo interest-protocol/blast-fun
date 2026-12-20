@@ -1375,7 +1375,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 /* Home palette tokens from the approved Home artifact. Scoped to the active route, including portals. */
 [data-swatch="blast"] { --swatch:#ff509e; }
 [data-swatch="dracula"] { --swatch:#bd93f9; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="dracula"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="dracula"]),
+[data-blast-ui][data-initial-palette="dracula"]:has([data-home-palette="boot"]) {
   --pink: #bd93f9;
   --on-pink: #1e1f29;
   --pink-ink: #bd93f9;
@@ -1397,7 +1398,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #494d65;
 }
 [data-swatch="night-owl"] { --swatch:#82d9fa; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="night-owl"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="night-owl"]),
+[data-blast-ui][data-initial-palette="night-owl"]:has([data-home-palette="boot"]) {
   --pink: #82d9fa;
   --on-pink: #011627;
   --pink-ink: #82d9fa;
@@ -1419,7 +1421,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #224969;
 }
 [data-swatch="cobalt2"] { --swatch:#ffc600; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="cobalt2"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="cobalt2"]),
+[data-blast-ui][data-initial-palette="cobalt2"]:has([data-home-palette="boot"]) {
   --pink: #ffc600;
   --on-pink: #122738;
   --pink-ink: #ffc600;
@@ -1441,7 +1444,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #2b5877;
 }
 [data-swatch="tokyo-night"] { --swatch:#829fff; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="tokyo-night"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="tokyo-night"]),
+[data-blast-ui][data-initial-palette="tokyo-night"]:has([data-home-palette="boot"]) {
   --pink: #829fff;
   --on-pink: #16161e;
   --pink-ink: #829fff;
@@ -1463,7 +1467,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #394263;
 }
 [data-swatch="one-dark"] { --swatch:#e5c07b; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="one-dark"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="one-dark"]),
+[data-blast-ui][data-initial-palette="one-dark"]:has([data-home-palette="boot"]) {
   --pink: #e5c07b;
   --on-pink: #21252b;
   --pink-ink: #e5c07b;
@@ -1485,7 +1490,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #464e5f;
 }
 [data-swatch="monokai"] { --swatch:#a6e22e; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="monokai"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="monokai"]),
+[data-blast-ui][data-initial-palette="monokai"]:has([data-home-palette="boot"]) {
   --pink: #a6e22e;
   --on-pink: #1e1f1b;
   --pink-ink: #a6e22e;
@@ -1507,7 +1513,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #4b4d43;
 }
 [data-swatch="solarized-dark"] { --swatch:#40c2b9; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="solarized-dark"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="solarized-dark"]),
+[data-blast-ui][data-initial-palette="solarized-dark"]:has([data-home-palette="boot"]) {
   --pink: #40c2b9;
   --on-pink: #002b36;
   --pink-ink: #40c2b9;
@@ -1529,7 +1536,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #205866;
 }
 [data-swatch="ember"] { --swatch:#ffab73; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="ember"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="ember"]),
+[data-blast-ui][data-initial-palette="ember"]:has([data-home-palette="boot"]) {
   --pink: #ffab73;
   --on-pink: #151210;
   --pink-ink: #ffab73;
@@ -1551,7 +1559,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair-2: #463b35;
 }
 [data-swatch="daylight"] { --swatch:#3b55c6; }
-[data-blast-ui][data-blast-ui]:has([data-home-palette="daylight"]) {
+[data-blast-ui][data-blast-ui]:has([data-home-palette="daylight"]),
+[data-blast-ui][data-initial-palette="daylight"]:has([data-home-palette="boot"]) {
   --pink: #3b55c6;
   --on-pink: #ffffff;
   --pink-ink: #3b55c6;
@@ -1567,4 +1576,100 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --track: #e0e5f0;
   --ink: #192035;
   --ink-2: #34415a;
+}
+
+/* Shared Home glass. All three floating controls use the same material.
+   Keep the opaque base for increased contrast and reduced transparency. */
+[data-blast-ui] {
+  --home-glass-fill: var(--raised);
+  --home-glass-filter: none;
+  --home-glass-edge: inset 0 0 0 1px var(--hair-2);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    [data-blast-ui] {
+      --home-glass-fill: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.035) 36%, rgba(255,255,255,.05)),
+        rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .78);
+      --home-glass-filter: blur(40px) saturate(180%);
+      --home-glass-edge: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(var(--tint-rgb),.07),
+        0 28px 64px -24px rgba(0,0,0,calc(.85 * var(--c-sh,1))), 0 2px 6px rgba(0,0,0,calc(.3 * var(--c-sh,1)));
+    }
+  }
+}
+
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
+  box-shadow: none;
+  border: none;
+  background: transparent;
+  padding-inline: 0;
+  font-size: 0;
+  gap: 0;
+}
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) svg {
+  width: .875rem;
+  height: .875rem;
+}
+[data-blast-ui]:has([data-home-palette]) :is(.am, .m-pm).k-glass-thick {
+  background: var(--home-glass-fill);
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
+}
+
+/* All accent controls, including ported kit controls, inherit the active palette. */
+[data-blast-ui]:has([data-home-palette]) {
+  --home-accent: var(--pink-ink);
+  --control-action-glow: color-mix(in srgb, var(--home-accent) 35%, transparent);
+  --action: var(--home-accent);
+  --action-fill: var(--home-accent);
+  --action-press: var(--pink-press);
+  --on-action: var(--home-on-accent);
+  --home-on-accent: var(--on-pink);
+  --pink-accent: var(--home-accent);
+  --pink-soft: color-mix(in srgb, var(--home-accent) 12%, transparent);
+  --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
+  --pink-press: color-mix(in srgb, var(--home-accent) 90%, var(--ink));
+  --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
+  --pink-glow-35: color-mix(in srgb, var(--home-accent) 35%, transparent);
+  --c-bg-rgb: var(--bg-rgb);
+  --c-pink-ink: var(--home-accent);
+  --c-pink-text: var(--pink-text);
+  --c-pink-line: var(--pink-line);
+}
+[data-blast-ui]:has([data-home-palette]) .k-btn.pri,
+[data-blast-ui]:has([data-home-palette]) [data-header-sign-in] {
+  background: var(--home-accent);
+  color: var(--home-on-accent);
+}
+[data-blast-ui]:has([data-home-palette]) .k-btn.pri .k-key { color:inherit; }
+
+[data-blast-ui]:has([data-home-palette]) :is([data-header-sign-in], [data-header-launch], .k-btn.pri):focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 2px;
+}
+[data-blast-ui]:has([data-home-palette]) :is([data-header-sign-in], .k-btn.pri, [data-header-launch]):active {
+  filter: brightness(.94);
+}
+[data-blast-ui]:has([data-home-palette]:not([data-home-palette="blast"])) .lr-rsvg:not([data-t="4"]) .fl {
+  stroke: var(--home-accent);
+  animation-name: none;
+  filter: none;
+}
+[data-blast-ui]:has([data-home-palette]) header a[aria-label="Blast home"] svg path {
+  fill: var(--pink);
+}
+[data-blast-ui]:has([data-home-palette]) .k-vb {
+  background-color: var(--pink);
+}
+
+[data-blast-ui]:has([data-home-palette]) .tab-ln-c {
+  box-shadow: var(--control-action-inset), 0 0 0 4px var(--bg), 0 10px 22px -8px var(--control-action-glow);
+}
+[data-blast-ui]:has([data-home-palette]:not([data-home-palette="blast"])) {
+  --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
+  --c-selection: var(--thumb);
+  --seg-track: var(--track);
+  --c-seg-track: var(--track);
+  --field: var(--card);
+  --chip: var(--raised);
 }

@@ -122,7 +122,7 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: the price dot stays tappable beside the wallet on a narrow screen", async (t) => {
+test("phone: the price dot stays tappable in the bottom dock on a narrow screen", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
   await page.setViewportSize({ width: 320, height: 640 });
   await row("MOON").waitFor();
@@ -133,7 +133,9 @@ test("phone: the price dot stays tappable beside the wallet on a narrow screen",
   const button = await dot.boundingBox();
   const account = await header.locator('[data-header-account="signed-in"]').boundingBox();
   assert.ok(logo && button && account && button.width >= 44 && button.height >= 44);
-  assert.ok(logo.x + logo.width <= button.x && button.x + button.width <= account.x);
+  const dock = await page.locator("[data-shell-tabbar]:visible").boundingBox();
+  assert.ok(dock && button.x + button.width <= dock.x && button.y >= dock.y && button.y + button.height <= dock.y + dock.height);
+  assert.ok(logo.x + logo.width <= account.x);
   assert.ok(account.x + account.width <= 320);
   await dot.tap();
   const panel = page.getByRole("dialog");

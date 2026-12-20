@@ -48,7 +48,7 @@ export type PhoneTabsProps = Readonly<{
   /** List or grid; null hides the toggle (only Launches has a grid), keeping its space. */
   view: "list" | "grid" | null;
   onView?: (view: "list" | "grid") => void;
-  /** The filter button; null leaves its space empty (a list with nothing to filter). */
+  /** The filter button; null hides it (a list with nothing to filter). */
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
   /** The row is pinned under the header. */
@@ -70,15 +70,13 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
               { value: "list", label: null, "aria-label": "Show as list", icon: <ListIcon /> },
               { value: "grid", label: null, "aria-label": "Show as grid", icon: <GridIcon /> },
             ]} />
-        ) : (
-          <span aria-hidden="true" className="mn-sp" />
-        )}
+        ) : null}
       </div>
       <div className={styles.secondary}>
         {personal && <TopToggle />}
         {personal}
         {filter?.handle ? (
-          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="sm"><FiltersIcon /></IconButton>} />
+          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><FiltersIcon /></IconButton>} />
         ) : filter ? (
           <IconButton
             aria-expanded={filter.open}
@@ -87,14 +85,12 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
             className={kitSlots.filterButton}
             dot={filter.on}
             onClick={onFilter}
-            size="sm"
+            size="md" hit
           >
             {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
           </IconButton>
-        ) : (
-          <span aria-hidden="true" className="mn-sp" />
-        )}
-        <DisplayMenu />
+        ) : null}
+        <DisplayMenu phone />
       </div>
     </div>
   );

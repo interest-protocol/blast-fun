@@ -495,17 +495,21 @@ test("phone: the bell shows the dot while notifications are unread", async (t) =
 
 test("phone: the wallet pill opens the wallet and reprices after holdings load", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
-  const pill = home.page.locator("header.bar .mp");
-  await home.page.waitForFunction(() => /\$\d/.test(document.querySelector("header.bar .mp")?.textContent ?? ""), null, { timeout: 20_000 });
-  assert.equal(await pill.getAttribute("aria-expanded"), "false");
+  const profile = home.page.locator("button[data-header-profile]:visible");
+  await profile.click();
+  const pill = home.page.getByRole("menuitem", { name: /^Portfolio / });
+  await pill.filter({ hasText: /\$\d/ }).waitFor();
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-sym").filter({ hasText: /^MOON$/ }).waitFor();
-  assert.equal(await pill.getAttribute("aria-expanded"), "true");
+  await pill.waitFor({ state: "hidden" });
 
   await home.live({ scope: "home_lanes" });
   await stub.tick({ symbol: "MOON", cap: 18_800 });
   await wallet.locator(".wl-v").filter({ hasText: "$581.32" }).waitFor();
+  await home.page.keyboard.press("Escape");
+  await wallet.waitFor({ state: "hidden" });
+  await profile.click();
   await pill.filter({ hasText: "$581" }).waitFor();
 });
 

@@ -29,7 +29,27 @@ for (const frame of ["desktop", "phone"] as const) {
     await live({ scope: "home_lanes" });
     await check(72);
     assert.equal(await rankings.count(), 0);
-    await page.getByRole("button", { name: "Display", exact: true }).click();
+    const profile = page.locator("button[data-header-profile]:visible").first();
+    assert.equal(await page.getByRole("button", { name: "Display", exact: true }).count(), 0);
+    await profile.click();
+    const shortcuts = page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true });
+    const display = page.getByRole("menuitem", { name: "Display", exact: true });
+    await display.waitFor();
+    if (frame === "desktop") {
+      assert.equal(await display.getAttribute("aria-keyshortcuts"), "D");
+      await shortcuts.click();
+      const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+      await guide.getByRole("button", { name: "Display hotkey, D. Change" }).waitFor();
+      await page.keyboard.press("Escape");
+      await guide.waitFor({ state: "hidden" });
+      await page.keyboard.press("d");
+      await page.getByRole("radio", { name: "Standard", checked: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await profile.click();
+    } else {
+      assert.equal(await shortcuts.count(), 0);
+    }
+    await display.click();
     await page.getByRole("radio", { name: "Focus", exact: true }).click();
     await page.keyboard.press("Escape");
     await check(64);
