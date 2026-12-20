@@ -22,6 +22,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
+import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
@@ -542,7 +543,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     { key: "pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps, tone: "pool" as const },
     { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps, tone: "blast" as const },
     ...recipients.map(row => ({ key: row.key, bps: row.memeBps, tone: "other" as const,
-      label: <CopyAddress inline value={row.recipient.destination} name={shortId(row.recipient.destination)} copyLabel="Copy recipient address" /> })),
+      label: <RecipientAddress address={row.recipient.destination} /> })),
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
@@ -702,7 +703,7 @@ function LaunchFeeRoutes({ view, share }: Readonly<{ view: View; share: bigint |
     <dl className={styles.facts}>
       {routes.map(({ destination, bps }) => (
         destination.kind === "Address" ? <div key={destination.address}>
-          <dt><CopyAddress value={destination.address} inline copyLabel="Copy fee recipient address" /></dt>
+          <dt><RecipientAddress address={destination.address} fee /></dt>
           <dd>{bpsPercent(bps)}</dd>
         </div> : <Fact key={destination.kind} label={feeRouteLabel(destination)}>
           {bpsPercent(bps)}
