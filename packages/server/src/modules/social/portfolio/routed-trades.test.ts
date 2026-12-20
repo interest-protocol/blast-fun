@@ -236,3 +236,53 @@ test("packing cached pages stops on an overlapping digest or cyclic cursor", asy
     await assert.rejects(read(address, params));
   }
 });
+
+function replica(rows: unknown[]) {
+  return () => ({ read: async (sql: string, values?: readonly unknown[]) => {
+    assert.match(sql, /chain_read_v1\.wallet_route_history/);
+    assert.deepEqual(values, [address, 42, 901]);
+    return { rows } as never;
+  } });
+}
+
+test("completed intervals keep skipped rows, deduplicate receipts and stop before the archive anchor", async () => {
+  const valid = { checkpoint: "42", floor_cp: "20", proof: tx() };
+  const database = replica([valid, valid, { ...valid, proof: { ...tx(), effects: { ...tx().effects, status: "FAILURE" } } }, { ...valid, checkpoint: "20" }]);
+  const read = historyReader(async () => assert.fail("unexpected archive read"), "", undefined, Date.now, database);
+  const page = await read(address, new URLSearchParams("history=50&before=" + address + ".42"));
+  assert.equal(page.trades.length, 1);
+  assert.equal(page.trades[0]?.recipient, zero);
+  assert.equal(page.skipped, 2);
+  assert.equal(page.next, address + ".20");
+});
+
+test("checkpoint splits, missing ranges, replica failure and opaque cursors return to the archive", async () => {
+  const valid = { checkpoint: "42", floor_cp: "0", proof: tx() };
+  const block = result(tx()).data.events;
+  block.pageInfo.hasPreviousPage = false;
+  const cases = [
+    replica([]), replica([{ ...valid, proof: null }]), replica([{ ...valid, checkpoint: "41" }]), replica([{ ...valid, floor_cp: "20" }]),
+    replica(Array(901).fill(valid)), () => { throw new Error("replica unavailable"); },
+  ];
+  for (const database of cases) {
+    let calls = 0;
+    const read = historyReader(async () => {
+      calls++;
+      return { data: { checkpoint: { sequenceNumber: 50 }, p0: block, tail: { nodes: [] } } };
+    }, "", undefined, Date.now, database);
+    for (const suffix of ["", "&before=" + address + ".42", "&before=" + address + ".42.QQ=="]) {
+      assert.equal((await read(address, new URLSearchParams("history=50" + suffix))).trades.length, 1);
+    }
+    assert.equal(calls, 3);
+  }
+});
+
+test("an overflowing checkpoint is served entirely by the next page", async () => {
+  const row = { checkpoint: "42", floor_cp: "0", proof: tx() };
+  const database = replica([row, ...Array(900).fill({ ...row, checkpoint: "41" })]);
+  const read = historyReader(async () => assert.fail("unexpected archive read"), "", undefined, Date.now, database);
+  const page = await read(address, new URLSearchParams("history=50&before=" + address + ".42"));
+  assert.equal(page.next, address + ".41");
+  assert.equal(page.trades.length, 1);
+  assert.equal(page.skipped, 0);
+});

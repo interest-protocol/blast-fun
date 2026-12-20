@@ -1,3 +1,4 @@
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { z } from "zod";
 import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
@@ -95,8 +96,8 @@ export function archiveReader(limit: number, now = Date.now, client: Pick<SuiGra
   };
 }
 
-export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPage, shared?: SharedPublicRead) {
-  const history = historyReader(fetchPage, fields, shared);
+export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPage, shared?: SharedPublicRead, database?: () => ReadableDatabase) {
+  const history = historyReader(fetchPage, fields, shared, Date.now, database);
   const cache = createReadCache<RoutedTrades>(SHARED_READ_TTL_MS, 128);
   return kit.route(
     { name: "GET /api/social/wallets/{address}/routed-trades", auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
