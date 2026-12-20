@@ -1,0 +1,99 @@
+{
+  "provenance": {
+    "network": "mainnet",
+    "deployment_fingerprint": "5d2f2a4be1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c",
+    "checkpoint": 326274009,
+    "timestamp_ms": 1790235061218,
+    "observed_ms": 1790235061630,
+    "lag_ms": 412
+  },
+  "coin": "0x3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c3f1e8b2c::froggy::FROGGY",
+  "checkpoint": 326274009,
+  "timestamp_ms": 1790235061218,
+  "original_supply": "1000000000000000",
+  "live_supply": "1000000000000000",
+  "coverage": {
+    "status": "bounded",
+    "reason": null,
+    "holders_checked": 4,
+    "changes_per_holder": 64,
+    "first_checkpoint": 326274000,
+    "last_checkpoint": 326274009
+  },
+  "sources": [
+    {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000009",
+      "balance": "0",
+      "transfers": [
+        {
+          "checkpoint": 326274000,
+          "tx_slot": 2,
+          "timestamp_ms": 1790235058218,
+          "digest": null,
+          "zero_address_amount": "0",
+          "recipients": [
+            {
+              "address": "0x000000000000000000000000000000000000000000000000000000000000000a",
+              "amount": "2000000000000"
+            },
+            {
+              "address": "0x000000000000000000000000000000000000000000000000000000000000000b",
+              "amount": "2000000000000"
+            },
+            {
+              "address": "0x000000000000000000000000000000000000000000000000000000000000000c",
+              "amount": "2000000000000"
+            },
+            {
+              "address": "0x000000000000000000000000000000000000000000000000000000000000000d",
+              "amount": "2000000000000"
+            },
+            {
+              "address": "0x000000000000000000000000000000000000000000000000000000000000000e",
+              "amount": "2000000000000"
+            },
+            {
+              "address": "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f",
+              "amount": "2000000000000"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "positions": [
+    {
+      "address": "0x000000000000000000000000000000000000000000000000000000000000000a",
+      "balance": "0",
+      "service": null
+    },
+    {
+      "address": "0x000000000000000000000000000000000000000000000000000000000000000b",
+      "balance": "2000000000000",
+      "service": null
+    },
+    {
+      "address": "0x000000000000000000000000000000000000000000000000000000000000000c",
+      "balance": "2000000000000",
+      "service": null
+    },
+    {
+      "address": "0x000000000000000000000000000000000000000000000000000000000000000d",
+      "balance": "2000000000000",
+      "service": null
+    },
+    {
+      "address": "0x000000000000000000000000000000000000000000000000000000000000000e",
+      "balance": "2000000000000",
+      "service": null
+    },
+    {
+      "address": "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f",
+      "balance": "2000000000000",
+      "service": {
+        "kind": "router",
+        "name": "Aggregator partner fee"
+      }
+    }
+  ]
+}
