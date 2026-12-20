@@ -126,12 +126,14 @@ export const SUI_POOL_QUOTE: PoolQuote = { coinType: SUI_COIN_TYPE, symbol: "SUI
 export const USDC_POOL_QUOTE: PoolQuote = { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 };
 
 /**
- * Majors priced in USDC from several allowlisted pools (blast-infra PR 1.3, pool report 2026-11-25):
- * Cetus USDC/SUI 0.05% and Bluefin SUI/USDC 0.175%. The first pool is the chart's; trades come from all.
+ * USDC-quoted markets. The first pool supplies the chart, every pool supplies trades.
  * Kept out of INDEXED_POOL_COINS, which lists the SUI-paired community pools that Home and FDV read.
  */
 type MajorPoolKey = `cetus:0x${string}` | `bluefin:0x${string}`;
 const MAJOR_POOL_KEYS: ReadonlyMap<string, readonly [MajorPoolKey, ...MajorPoolKey[]]> = new Map([
+  [coreBySymbol("hashiBTC").coinType, [
+    "bluefin:0x268a83d767880fb3dee32da288437f063e0d51f486f546bc3aeb28c046873049",
+  ]],
   [SUI_COIN_TYPE, [
     "cetus:0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
     "bluefin:0x15dbcac854b1fc68fc9467dbd9ab34270447aabd8cc0e04a5864d95ccb86b74a",

@@ -3,6 +3,18 @@ import test from "node:test";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS, indexedPoolCoin, isStandalonePool } from "./core-coins.ts";
 
+test("Hashi BTC opens its USDC-quoted Bluefin market outside the SUI pool list", () => {
+  const type = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
+  const page = indexedPoolCoin(type);
+  assert.ok(page);
+  assert.equal(page.decimals, 8);
+  assert.equal(page.quote.coinType, USDC_COIN_TYPE);
+  assert.equal(page.quote.decimals, 6);
+  assert.equal(page.poolKey, "bluefin:0x268a83d767880fb3dee32da288437f063e0d51f486f546bc3aeb28c046873049");
+  assert.ok(isStandalonePool(page.poolKey));
+  assert.equal(page.major, true);
+});
+
 test("SUI's page prices in USDC across its two allowlisted pools; community pools stay SUI-paired", () => {
   const sui = indexedPoolCoin("0x2::sui::SUI");
   assert.equal(sui?.quote.coinType, USDC_COIN_TYPE);

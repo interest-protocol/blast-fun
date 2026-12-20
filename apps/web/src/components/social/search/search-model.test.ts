@@ -35,6 +35,14 @@ const ANSWER: SocialSearchResponse = {
   as_of: AS_OF,
 };
 
+test("Hashi BTC opens from typed search without a Trending row", () => {
+  const coinType = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
+  const api = { coin_type: coinType, name: "Hashi BTC", symbol: "hashiBTC", decimals: 8, presale_id: null, icon_url: null, usd_price: null };
+  const coins = pricedCoins(listedCoins("hashi", [api]), []);
+  const [row] = searchGroups("hashi", null, [], null, coins)[0]!.rows;
+  assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+});
+
 test("a tracked coin opens from exact search before the API catalog catches up", () => {
   const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
   for (const term of ["$FAITH", "faith", coinType]) {
