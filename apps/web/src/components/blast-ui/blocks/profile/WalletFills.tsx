@@ -124,6 +124,12 @@ function destinationLabel(trade: RoutedReceipt) {
   return recipient === zero ? "To 0x0" : "To " + recipient.slice(0, 6) + "…" + recipient.slice(-4);
 }
 
+function routedSide({ recipient, input, output }: RoutedReceipt) {
+  if (recipient === null) return "Route";
+  if (input.coin_type === SUI_POOL_QUOTE.coinType) return "Buy";
+  return output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
+}
+
 function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedReceipt; embedded?: boolean }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, trade.digest);
@@ -132,7 +138,7 @@ function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedReceipt;
   const exact = timestamp.replace("T", " ").replace("Z", " UTC");
   const gas = trade.net_gas_mist;
   const rebate = gas.startsWith("-");
-  const side = recipient === null ? "Route" : input.coin_type === SUI_POOL_QUOTE.coinType ? "Buy" : output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
+  const side = routedSide(trade);
   const detail = <details>
       <summary className={styles.routed}>
         <span className={styles.coin}>
