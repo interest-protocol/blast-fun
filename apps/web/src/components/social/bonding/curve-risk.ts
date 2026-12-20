@@ -1,5 +1,5 @@
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
-import { divideExact, exactText } from "@blast/core/lib/exact-amount.ts";
+import { atLeastPow10, divideExact, exactAtoms, exactText, groupedExact, numShortExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
 import { significantPrice } from "#web/components/launchpad/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
@@ -16,6 +16,8 @@ export type CurveRisk = Readonly<{
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
   allocations: readonly Allocation[];
+  remaining?: string;
+  exact?: Readonly<Record<"virtual" | "raised" | "target", string | undefined>>;
   virtual: string;
   raised: string;
   target: string;
@@ -36,6 +38,12 @@ type CurveInput = Readonly<{
   launcher: string | null;
 }>;
 
+/** Hundredths of a multiple. Keep the two-place detail until the number needs a suffix. */
+function multiple(hundredths: bigint) {
+  const ratio = { n: hundredths, scale: 2 };
+  return atLeastPow10(ratio, 4) ? shortFloorExact(ratio) : groupedExact(ratio, 2);
+}
+
 /** Compare like units. A new coin with its first tiny buy must not trigger a verdict. */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
   if (virtual <= 0n || target <= 0n) return null;
@@ -43,8 +51,7 @@ export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null
   const normal = target * BigInt(LAUNCH_CURVE_SHAPE.virtual);
   const [big, small] = actual >= normal ? [actual, normal] : [normal, actual];
   const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
-  const ratio = Number(big * 100n / small) / 100;
-  const value = ratio.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "×";
+  const value = multiple(big * 100n / small) + "×";
   return { label: "Virtual liquidity", value: actual >= normal ? value + " default" : "1/" + value.slice(0, -1) + " default", state };
 }
 
@@ -155,7 +162,7 @@ function reserveFacts({ virtual, target, raised }: CurveInput) {
   if (shape) facts.push(shape);
   if (virtual && raised && raised > 0n) {
     const ratio = virtual * 100n / raised;
-    facts.push({ label: "Virtual ÷ raised", value: ratio ? (Number(ratio) / 100).toLocaleString("en-US") + "×" : "<0.01×" });
+    facts.push({ label: "Virtual ÷ raised", value: ratio ? multiple(ratio) + "×" : "<0.01×" });
   }
   return facts;
 }
@@ -167,7 +174,22 @@ export function curveRisk(input: CurveInput): CurveRisk {
   const facts = [...reserveFacts(input), ...(estimate ? [estimate.gap] : []), ...split, ...burnFacts(input.burns)];
   const severity: RiskState[] = ["extreme", "risk", "watch"];
   const warning = severity.map(level => facts.find(fact => fact.state === level)).find(Boolean);
-  const display = (n: bigint | null) => n === null ? "—" : amount(n);
+  const display = (n: bigint | null, filling = false) => {
+    const value = exactAtoms(n, input.quoteDecimals);
+    if (!value || n === null) return "—";
+    if (!atLeastPow10(value, 3)) return amount(n);
+    return filling ? shortFloorExact(value) : numShortExact(value);
+  };
+  const full = (n: bigint | null) => {
+    const value = exactAtoms(n, input.quoteDecimals);
+    return value ? groupedExact(value, value.scale) : undefined;
+  };
+  const filling = raised !== null && target !== null && raised < target;
+  const goal = display(target);
+  const collected = display(raised, filling);
+  // Two close amounts can still print alike. Never imply that the target has been reached.
+  const remaining = filling && collected === goal && goal !== "—" ? display(target - raised) : undefined;
   return { incomplete: !plan || !estimate, warning, prices: estimate?.prices, gap: estimate?.gap, facts, allocations,
-    quote, virtual: display(virtual), raised: display(raised), target: display(target) };
+    quote, virtual: display(virtual), raised: collected, target: goal, remaining,
+    exact: { virtual: full(virtual), raised: full(raised), target: full(target) } };
 }

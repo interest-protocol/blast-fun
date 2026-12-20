@@ -91,3 +91,33 @@ test("the launch object alone exposes a deep pool discount even at default virtu
   assert.equal(curve.incomplete, false);
   assert.equal(curveRisk({ ...input, plan: { ...allocation, lpMemeBps: 0n }, economics: null }).incomplete, true);
 });
+
+test("the graduation figures compact large quotes, retain the exact amounts and never round an unfinished raise up", () => {
+  const virtual = 16_000_000n * unit;
+  const target = 6_900_000n * unit;
+  const data = curveRisk({ ...input, virtual, target, raised: 5_013_061_690_000_000n });
+  assert.equal(data.virtual, "16M");
+  assert.equal(data.target, "6.9M");
+  assert.equal(data.raised, "5.01M");
+  assert.equal(data.exact?.raised, "5,013,061.69");
+  assert.equal(curveRisk({ ...input, target, raised: target - 1n }).raised, "6.89M");
+  assert.equal(curveRisk({ ...input, target, raised: target }).raised, "6.9M");
+  const close = curveRisk({ ...input, target: 6_904_000n * unit, raised: 6_901_000n * unit });
+  assert.equal(close.raised, "6.9M");
+  assert.equal(close.target, "6.9M");
+  assert.equal(close.remaining, "3K");
+  const tiny = curveRisk({ ...input, amount: n => n === 1n ? "0.000000001" : "1", target: unit + 1n, raised: unit });
+  assert.equal(tiny.raised, "1");
+  assert.equal(tiny.remaining, "0.000000001");
+  assert.equal(curveRisk({ ...input, target, raised: target }).remaining, undefined);
+  assert.equal(curveRisk({ ...input, virtual, quoteDecimals: null }).virtual, "—");
+});
+
+test("an early buy keeps very large reserve multiples readable without changing the risk band", () => {
+  const early = curveRisk(input);
+  assert.equal(early.facts.find(fact => fact.label === "Virtual ÷ raised")?.value, "600B×");
+  assert.equal(early.warning, undefined);
+  const large = shapeCheck(600_000n * unit, 17n * unit);
+  assert.equal(large?.value, "100K× default");
+  assert.equal(large?.state, "extreme");
+});
