@@ -286,6 +286,7 @@ const themes = [
 ];
 
 const homeCanvases: Record<string, string> = {
+  blast: "rgb(0, 0, 0)",
   daylight: "rgb(239, 242, 248)",
   ethereum: "rgb(187, 200, 255)",
 };

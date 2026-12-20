@@ -154,6 +154,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Give authored text room without adding space to trade-only entries. */
+:is([data-desktop-home], [data-phone-home]) .body {
+  margin-block-start: .25rem;
+  line-height: 1.5rem;
+}
+
 /* A feed shows three lines until the thesis is open. */
 .clamp {
   display: -webkit-box;

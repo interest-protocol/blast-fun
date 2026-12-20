@@ -17,7 +17,7 @@
 .lists { padding-top: 8px; }
 .body { margin-top: 1rem; min-width: 0; }
 
-.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--card); }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
@@ -94,7 +94,7 @@
 .quickLabel { display:inline-flex; align-items:center; gap:.5rem; }
 .quickLabel svg { color:var(--pink); }
 
-.page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--card); }
+.page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--home-board-fill, var(--card)); }
 
 .quote { display:inline-flex; gap:.25rem; font-variant-numeric:tabular-nums; color:var(--muted); }
 .quote b { font-weight:550; color:var(--ink); }
@@ -116,7 +116,7 @@
   }
 }
 
-.page .body :global(.hp-list) { background:var(--card); border-radius:var(--rd-board); }
+.page .body :global(.hp-list) { background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
 .page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }
 
 .dockTools, .dockTools [data-desktop-corner] {

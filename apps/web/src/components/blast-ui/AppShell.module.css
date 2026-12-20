@@ -1080,9 +1080,9 @@
     height: calc(100dvh - 1.5rem);
     padding-block: 1.5rem .5rem;
     gap: .125rem;
-    background: var(--home-glass-fill);
+    background: var(--home-rail-fill, var(--home-glass-fill));
     border-radius: var(--rd-toolbar);
-    box-shadow: var(--home-glass-edge);
+    box-shadow: var(--home-rail-edge, var(--home-glass-edge));
     -webkit-backdrop-filter: var(--home-glass-filter);
     backdrop-filter: var(--home-glass-filter);
     color: var(--ink-2);

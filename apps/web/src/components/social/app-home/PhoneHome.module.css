@@ -99,7 +99,7 @@
 .screen { --shell-header-height:48px; }
 .screen .section { margin-top:0; --phone-gutter:.75rem; --card-pin:48px; }
 .screen .lanes :global(.k-card.list) {
-  background:var(--card); padding:0.25rem; border-radius: var(--rd-board); box-shadow:inset 0 0 0 1px var(--ink-tint-6);
+  background:var(--home-board-fill, var(--card)); padding:0.25rem; border-radius: var(--rd-board); box-shadow:inset 0 0 0 1px var(--ink-tint-6);
 }
 .screen .deferredRow { block-size:var(--launch-height); }
 .screen :global(.mn-lanes), .screen :global([data-shell-tabbar]) { border-radius: var(--rd-toolbar); }
@@ -135,5 +135,5 @@
 }
 [data-phone-home] .over :global(.tab-ln-c) { border-radius:var(--rd-toolbar); }
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
-.screen :global(.hp-list) { margin-top:.75rem; padding-block:0; background:var(--card); border-radius:var(--rd-board); }
+.screen :global(.hp-list) { margin-top:.75rem; padding-block:0; background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
 .screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }
