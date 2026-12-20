@@ -1,13 +1,8 @@
 "use client";
 
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
-import { type ServiceHealthView, ServiceStatusButton, StatusDetails, StatusIcon } from "./ServiceStatus.tsx";
-
-export const online: ServiceHealthView = {
-  label: "Services online", tone: "healthy", pending: false, warning: null, prices: "Live",
-  connections: { you: "85 ms", backend: "12 ms", sui: "44 ms" }, impact: null, denied: false,
-  refreshing: false, refresh: () => undefined,
-};
+import { ServiceStatusButton, StatusDetails, StatusIcon } from "./ServiceStatus.tsx";
+import { online } from "./example-service-health.ts";
 
 export function ServiceSheetExample() {
   return <KitSheet defaultOpen>
