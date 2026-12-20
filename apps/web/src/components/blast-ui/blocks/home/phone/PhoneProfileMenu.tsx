@@ -5,7 +5,7 @@ import { KitMenuItem } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { walletLabel } from "./wallet-label.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
-import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
+import { BookIcon, EyeIcon, InfoIcon, SunIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -77,14 +77,7 @@ export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, noti
         <Menu.Backdrop className={clsx("m-pm-scrim", scrimStyles.menuScrim)} />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
-            {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
-            {portfolio && <PortfolioItem {...portfolio} />}
-            {onSignIn ? (
-              <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
-                <PersonGlyph size={20} />
-                <span className="t">Sign in</span>
-              </Menu.Item>
-            ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+            <ProfileEntry identityId={identityId} onSignIn={onSignIn} portfolio={portfolio} profileHref={profileHref} viewer={viewer} />
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
@@ -94,8 +87,9 @@ export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, noti
               <span className="t">Sound</span>
             </Menu.Item>
             {service && <KitMenuItem aria-haspopup="dialog" aria-label={`Service status: ${service.label}`} className="m-pm-i" onClick={() => setSheet("service")}>
-              <StatusIcon pending={service.pending} tone={service.tone} corner={false} />
+              <InfoIcon />
               <span className="t">Service status</span>
+              <StatusIcon pending={service.pending} tone={service.tone} corner={false} />
             </KitMenuItem>}
           </Menu.Popup>
         </Menu.Positioner>
@@ -108,6 +102,19 @@ export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, noti
         <StatusDetails status={service} />
       </KitSheetPopup>
     </KitSheet>}
+  </>;
+}
+
+function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: Pick<PhoneProfileMenuProps, "onSignIn" | "portfolio" | "profileHref" | "viewer"> & { identityId: string }) {
+  return <>
+    {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
+    {portfolio && <PortfolioItem {...portfolio} />}
+    {onSignIn ? (
+      <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
+        <PersonGlyph size={20} />
+        <span className="t">Sign in</span>
+      </Menu.Item>
+    ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
   </>;
 }
 

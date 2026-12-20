@@ -8,7 +8,7 @@
  */
 import { type ReactNode, useEffect, useState } from "react";
 
-import { online } from "../../../ServiceStatus.example.tsx";
+import { online } from "../../../ServiceStatus.example.client.tsx";
 import type { PhoneLane } from "./coin.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample } from "./example-phone-lists.tsx";
