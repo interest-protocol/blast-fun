@@ -119,7 +119,7 @@ function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
     queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
     enabled: period !== "all" && !hidden,
-    retry: false, staleTime: 60_000, refetchOnWindowFocus: false,
+    retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());
   const wallet = page.status === "ready" ? page.value : undefined;
   const slice = period !== "all" && interval.isSuccess ? interval.data : undefined;
@@ -131,7 +131,7 @@ function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
     <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
     <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
       <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
-        pin={() => setPinned(pinned ?? wallet?.pnl)} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
+        pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
     </section>
   </div>;
 }
