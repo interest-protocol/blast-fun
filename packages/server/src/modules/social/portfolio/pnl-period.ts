@@ -4,8 +4,7 @@ import type { PeriodPnl, PeriodPnlEstimate } from "@blast/core/modules/social/co
 import { atomsToUsdExact } from "@blast/core/modules/social/portfolio/read.ts";
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
-import { sum, lifetimePnl, pnlAssetIds, readPnlAssets, usd, type PnlAssetMetadata } from "./pnl.ts";
-import { readPnlLedger } from "./pnl-ledger.ts";
+import { sum, lifetimePnl, readPnlBook, usd, type PnlAssetMetadata } from "./pnl.ts";
 import { readWalletHoldings, walletHoldingExactValue, type WalletHoldings } from "./wallet-holdings.ts";
 
 const DAY = 86_400_000;
@@ -234,10 +233,10 @@ export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger
 }
 
 /** `estimate` adds the field only for a caller that asked; the default response is unchanged. */
-export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly string[], now: number, period: PeriodPnl["period"], estimate = false) {
+export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly string[], now: number, period: PeriodPnl["period"], estimate = false, liveMarkets = false) {
   const wallet = await readWalletHoldings(db, addresses);
-  const ledger = await readPnlLedger(db, addresses, wallet);
-  const { estimate: approximate, ...result } = await periodResult(db, ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), now, period);
+  const { ledger, metadata: assets } = await readPnlBook(db, addresses, wallet, liveMarkets);
+  const { estimate: approximate, ...result } = await periodResult(db, ledger, wallet, assets, now, period);
   return estimate ? { ...result, estimate: approximate } : result;
 }
 

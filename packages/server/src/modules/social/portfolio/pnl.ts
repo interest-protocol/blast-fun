@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWallet } from "@blast/core/modules/social/contracts/me.ts";
 import type { CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -7,7 +8,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import { coinBasisFigures, costBasisBook, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
-type AssetMetadata = Readonly<{ presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
+type AssetMetadata = Readonly<{ quote_type?: string | null; presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
 const UNKNOWN: PnlFigures = Object.freeze({ realized_usd: null, unrealized_usd: null, total_usd: null });
 const USD_UNIT = 10n ** 18n;
@@ -142,6 +143,26 @@ function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, tracked: b
   return ledger.uncoveredAssets ? balance === tracked : balance >= tracked;
 }
 
+/** Only a known test coin or its original launch quote can exclude a market.
+ * Keep unknown launches in the ledger so incomplete history still fails reconciliation. */
+export function pnlMarkets(ledger: CostBasisLedger, metadata: readonly PnlAssetMetadata[]) {
+  const hidden = new Set<string>();
+  for (const item of metadata) {
+    const id = item.launch_id ?? item.presale_id;
+    if (id && (TEST_SUI_COIN_TYPES.includes(item.coin_type) || (item.quote_type && TEST_SUI_COIN_TYPES.includes(item.quote_type)))) hidden.add(id);
+  }
+  if (!hidden.size) return { ledger, metadata };
+  const visible = (id: string) => !hidden.has(id);
+  return {
+    metadata: metadata.filter(item => visible(item.launch_id ?? item.presale_id!)),
+    ledger: {
+      ...ledger, rows: ledger.rows.filter(row => visible(row.asset_id)),
+      heldAssets: ledger.heldAssets?.filter(visible),
+      uncoveredAssets: ledger.uncoveredAssets && new Set([...ledger.uncoveredAssets].filter(visible)),
+    },
+  };
+}
+
 /** Pure accounting shared by the owner and opt-in profile reads. */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, detail: PnlDetail = "summary"): SocialPnl {
   const trades = detail === "wallet" ? walletTrades() : null;
@@ -189,13 +210,20 @@ export function pnlAssetIds(ledger: CostBasisLedger): readonly string[] {
 /** The Blast launches' coin identities, for the assets a ledger names (Home's traders read the same). */
 export async function readPnlAssets(db: ReadableDatabase, ids: readonly string[]): Promise<readonly PnlAssetMetadata[]> {
   if (ids.length === 0) return [];
-  return (await db.read<AssetMetadata>(`SELECT presale_id, launch_id, coin_type, symbol, icon_url, decimals::int
+  return (await db.read<AssetMetadata>(`SELECT presale_id, launch_id, coin_type, symbol, icon_url, decimals::int, quote_type
     FROM ${BLAST_LAUNCH_COINS} c WHERE asset_id = ANY($1::text[]) ORDER BY coin_type`, [ids])).rows;
 }
 
-export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, detail: PnlDetail = "summary"): Promise<SocialPnl> {
+/** Both account scopes use the same receipt cut and a single metadata read. */
+export async function readPnlBook(db: ReadableDatabase, addresses: readonly string[], wallet: WalletHoldings, liveMarkets: boolean) {
+  const ledger = await readPnlLedger(db, addresses, wallet);
+  const metadata = await readPnlAssets(db, pnlAssetIds(ledger));
+  return liveMarkets ? pnlMarkets(ledger, metadata) : { ledger, metadata };
+}
+
+export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, detail: PnlDetail = "summary", liveMarkets = false): Promise<SocialPnl> {
   const addresses = wallets.map((wallet) => wallet.address);
   const wallet = await readWalletHoldings(db, addresses);
-  const ledger = await readPnlLedger(db, addresses, wallet);
-  return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs, detail);
+  const { ledger, metadata } = await readPnlBook(db, addresses, wallet, liveMarkets);
+  return lifetimePnl(ledger, wallet, metadata, nowMs, detail);
 }
