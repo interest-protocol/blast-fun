@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { KitDefs } from "../../kit/icons-coin.tsx";
 import { PaidTrending } from "./PaidMark.tsx";
 import { DesktopTrending } from "./desktop/DesktopTrending.tsx";
@@ -27,7 +28,7 @@ const desktop = [BOARD_TRENDING[0]!, BOARD_TRENDING[2]!, BOARD_TRENDING[3]!]
 const phone = [BOARD_GRADUATING[0]!, BOARD_GRADUATING[2]!, BOARD_GRADUATING[1]!];
 
 export function PaidDesktopRows() {
-  return <div className={`tr ${styles.table}`}>
+  return <div className={clsx("tr", styles.table)}>
     <KitDefs />
     <PaidTrending {...placements(desktop.map(({ coin }) => coin.key))}>
       <DesktopTrending label="Trending coins, 1 hour" timeframe="1h" other="24h" liquidity={false}
