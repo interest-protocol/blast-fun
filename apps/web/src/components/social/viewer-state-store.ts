@@ -1,6 +1,5 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import { rememberRocket } from "./history/device.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialFollowTarget } from "@blast/core/web/contracts/follows.ts";
@@ -27,7 +26,6 @@ export type ViewerStateStoreDependencies = Readonly<{
    */
   client: QueryClient;
   /** Who the answers belong to (the callsign), part of every key. */
-  accountId?: string | null;
   scope?: string;
 }>;
 
@@ -311,11 +309,6 @@ export class ViewerStateStore {
       fetch: this.#dependencies.fetch,
     });
     if (signal.aborted) return result;
-    const owner = this.#dependencies.accountId;
-    if (owner && reaction === "rocket" && result.status === "ok" && this.#reactionWrites.get(entryId) === sequence) {
-      rememberRocket(owner, entryId, on);
-      void this.#client.invalidateQueries({ queryKey: [...queryKeys.me.history(owner), "likes"] });
-    }
     if (result.status !== "ok" && this.#reactionWrites.get(entryId) === sequence) {
       if (before === undefined) this.#reactions.delete(entryId);
       else this.#reactions.set(entryId, before);

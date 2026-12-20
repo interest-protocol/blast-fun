@@ -30,7 +30,6 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, recentPath } from "../recent-coins/recent-coins.ts";
 import { historyQuote, sinceVisit } from "./history.ts";
 import { readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
-import { syncHistory } from "./device.ts";
 import styles from "./HistoryScreen.module.css";
 
 const tabs = [
@@ -216,8 +215,7 @@ export function HistoryScreen() {
     action={<KitButton onClick={() => account.refresh()}>Retry</KitButton>} />;
   return <section className={styles.page}>
     <h1>History</h1>
-    {user && (!syncHistory || user.owner === "guest") && (tab !== "likes" || user.owner !== "guest") &&
-      <p className={styles.device}>{tab === "likes" ? "Last 5 likes on this device" : "Saved on this device"}</p>}
+    {user?.owner === "guest" && tab !== "likes" && <p className={styles.device}>Saved on this device</p>}
     <div className={styles.tools}>
       <Seg aria-label="History" items={tabs} size="lg" value={tab} onValueChange={setTab} />
       <TextField type="search" aria-label="Search history" value={search} placeholder="Search history"

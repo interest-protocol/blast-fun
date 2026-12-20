@@ -97,7 +97,6 @@ export function SocialViewerProvider({
       <ViewerStateProvider
         active={signedIn && !sessionPending}
         getAccessToken={getAccessToken}
-        accountId={accountId}
         resetKey={viewerStoreKey(signedIn, accountId ?? callsign, sessionIdentity)}
       >
         <ViewerScopeContext value={captureScope}>{children}</ViewerScopeContext>

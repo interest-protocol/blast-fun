@@ -27,12 +27,11 @@ const subscribeNothing = () => () => undefined;
 export function ViewerStateProvider({
   getAccessToken,
   active = true,
-  accountId,
   resetKey = "",
   children,
-}: Readonly<{ getAccessToken?: AccessTokenSource; active?: boolean; accountId?: string | null; resetKey?: string; children: ReactNode }>) {
+}: Readonly<{ getAccessToken?: AccessTokenSource; active?: boolean; resetKey?: string; children: ReactNode }>) {
   const client = useAppQueryClient();
-  const make = () => new ViewerStateStore({ getAccessToken: getAccessToken ?? NO_TOKEN, client, accountId, scope: resetKey });
+  const make = () => new ViewerStateStore({ getAccessToken: getAccessToken ?? NO_TOKEN, client, scope: resetKey });
   const [held, setHeld] = useState(() => ({ key: resetKey, store: make() }));
   // Another viewer: replace the store during render (React's derived-state pattern), keeping the tree.
   if (held.key !== resetKey) setHeld({ key: resetKey, store: make() });

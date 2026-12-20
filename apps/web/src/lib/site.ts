@@ -5,11 +5,6 @@ import { LANDING_THEME_COLOR } from "./site-theme-colors.generated.ts";
 // A literal `process.env.NEXT_PUBLIC_*` read: Next inlines it into client and server bundles alike.
 export const SITE_ORIGIN = normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL);
 
-/** Enable once migration 0225 and the private history API are live. */
-export function isHistorySyncEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_BLAST_HISTORY_SYNC === "true";
-}
-
 /** Public build-time opt-in for Home rankings. */
 export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";

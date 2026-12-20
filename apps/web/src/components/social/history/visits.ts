@@ -12,9 +12,8 @@ import { callSocialApi, type TokenSource } from "../social-api.ts";
 import { historyKey, parseRecents, updateRecents, type RecentCoin } from "../recent-coins/recent-coins.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { guestRecords, historyQuote, updateHistory } from "./history.ts";
-import { deviceLikes, syncHistory } from "./device.ts";
 
-const deviceKey = (owner: string) => "blast.history.v1/" + owner;
+const GUEST = "blast.history.v1/guest";
 const noToken = async () => null;
 type Owner = { owner: string; scope: string; getAccessToken: TokenSource };
 export function useHistoryOwner() {
@@ -33,9 +32,9 @@ let pending = Promise.resolve();
 export function saveHistory(user: Owner, action: Promise<HistoryAction>) {
   const write = pending.then(async () => {
     const change = await action;
-    if (user.owner === "guest" || !syncHistory) {
-      const current = guestRecords(readBrowserStorage("local", deviceKey(user.owner)));
-      return writeBrowserStorage("local", deviceKey(user.owner), JSON.stringify(updateHistory(current, change, Date.now())));
+    if (user.owner === "guest") {
+      const current = guestRecords(readBrowserStorage("local", GUEST));
+      return writeBrowserStorage("local", GUEST, JSON.stringify(updateHistory(current, change, Date.now())));
     }
     const result = await callSocialApi(user, HISTORY_API, { method: "POST", body: { owner: user.owner, change } }, savedSchema);
     return result.status === "ok";
@@ -43,12 +42,6 @@ export function saveHistory(user: Owner, action: Promise<HistoryAction>) {
   const synced = write.then(async ok => {
     const change = await action;
     if (ok && change.action !== "visit") {
-      // A rollout reversal must not restore visits removed during sync.
-      if (syncHistory && user.owner !== "guest") {
-        const key = deviceKey(user.owner);
-        const local = guestRecords(readBrowserStorage("local", key));
-        if (local.length) writeBrowserStorage("local", key, JSON.stringify(updateHistory(local, change, Date.now())));
-      }
       const rail = parseRecents(readBrowserStorage("local", user.scope));
       const next = change.action === "clear" ? { coins: [], pin: null }
         : updateRecents(rail, { kind: "remove", type: change.key });
@@ -62,7 +55,7 @@ export function saveHistory(user: Owner, action: Promise<HistoryAction>) {
 
 export async function readVisits(user: Owner, signal: AbortSignal) {
   await pending;
-  if (user.owner === "guest" || !syncHistory) return guestRecords(readBrowserStorage("local", deviceKey(user.owner)));
+  if (user.owner === "guest") return guestRecords(readBrowserStorage("local", GUEST));
   const result = await callSocialApi({ ...user, signal }, HISTORY_API, { method: "GET" }, historySchema);
   if (result.status !== "ok" || result.body.owner !== user.owner) throw new Error("History unavailable");
   return result.body.records;
@@ -70,7 +63,6 @@ export async function readVisits(user: Owner, signal: AbortSignal) {
 
 export async function readLikes(user: Owner, signal: AbortSignal) {
   if (user.owner === "guest") return [];
-  if (!syncHistory) return deviceLikes(user.owner, user.getAccessToken, signal);
   const result = await callSocialApi({ ...user, signal }, HISTORY_API + "/likes", { method: "GET" }, likesSchema);
   if (result.status !== "ok" || result.body.owner !== user.owner) throw new Error("Likes unavailable");
   return result.body.likes;
