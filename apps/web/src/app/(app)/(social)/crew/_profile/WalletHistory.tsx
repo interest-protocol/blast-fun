@@ -9,7 +9,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
@@ -100,16 +100,16 @@ export function WalletHistory(props: Props) {
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   return <>
     <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={value => { props.pin?.(); setSource(value); }} />
-    {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}
+    {combined && <ProfileListNote inline>One Sui router · Routes add evidence only. They don’t change Blast PnL.</ProfileListNote>}
     <ReceiptStatus {...queries} />
     {groups.length > 0 ? <>
-      <p className={research.note}>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</p>
+      <ProfileListNote inline>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</ProfileListNote>
       {combined && <p className={research.note}>{loadedGas(groups)}</p>}
       <ReceiptList groups={groups} address={address} />
     </> : loaded && <p className={research.note}>
       {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
     </p>}
-    {skipped > 0 && <p className={research.note}>{skipped} unmatched or duplicate events skipped.</p>}
+    {skipped > 0 && <ProfileListNote inline>{skipped} unmatched or duplicate events skipped.</ProfileListNote>}
     <OlderReceipts pin={props.pin} {...queries} more={more} older={older} />
   </>;
 }
