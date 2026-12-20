@@ -1,0 +1,119 @@
+import { z } from "zod";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
+import { ContractViolation, contractValue, countSchema, unsignedAtomicSchema } from "./decimal.ts";
+import { parseInfraProvenance } from "./provenance.ts";
+import type { RoutedRead } from "./read.ts";
+import { readV1, type V1Answer } from "./v1.ts";
+
+/** A historical credit. A recipient's current balance need not be the same coins. */
+export type DistributionRecipient = Readonly<{ address: string; amount: bigint }>;
+export type DistributionPosition = Readonly<{ address: string; balance: bigint }>;
+export type DistributionTransfer = Readonly<{
+  checkpoint: number; txSlot: number; timestampMs: number; digest: string | null;
+  zeroAddressAmount: bigint; recipients: readonly DistributionRecipient[];
+}>;
+export type DistributionSource = DistributionPosition & Readonly<{ transfers: readonly DistributionTransfer[] }>;
+export type CoinDistributions = Readonly<{
+  coin: string; checkpoint: number; timestampMs: number;
+  originalSupply: bigint; liveSupply: bigint | null;
+  coverage: Readonly<{
+    status: "bounded" | "partial" | "unavailable"; reason: string | null;
+    holdersChecked: number; changesPerHolder: number; firstCheckpoint: number | null; lastCheckpoint: number | null;
+  }>;
+  sources: readonly DistributionSource[];
+  /** One balance per distinct recipient, even across senders. Never add overlapping group balances. */
+  positions: readonly DistributionPosition[];
+}>;
+
+const MAX_TRANSFERS = 32;
+const MAX_RECIPIENTS = 512;
+const address = z.string().regex(SUI_OBJECT_ID_PATTERN).refine(value => !/^0x0+$/.test(value));
+const atoms = unsignedAtomicSchema.max(20).transform(value => BigInt(value)).pipe(z.bigint().max((1n << 64n) - 1n));
+const position = z.object({ address, balance: atoms });
+const transfer = z.object({
+  checkpoint: countSchema, tx_slot: countSchema, timestamp_ms: countSchema,
+  digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/).nullable(),
+  zero_address_amount: atoms,
+  recipients: z.array(z.object({ address, amount: atoms.refine(value => value > 0n) })).min(5).max(MAX_RECIPIENTS),
+});
+const response = z.object({
+  coin: z.string().regex(COIN_TYPE), checkpoint: countSchema, timestamp_ms: countSchema,
+  provenance: z.unknown(), original_supply: atoms, live_supply: atoms.nullable(),
+  coverage: z.object({
+    status: z.enum(["bounded", "partial", "unavailable"]), reason: z.string().min(1).max(128).nullable(),
+    holders_checked: countSchema.max(200), changes_per_holder: countSchema.max(64),
+    first_checkpoint: countSchema.nullable(), last_checkpoint: countSchema.nullable(),
+  }),
+  sources: z.array(position.extend({ transfers: z.array(transfer).min(1).max(MAX_TRANSFERS) })).max(MAX_TRANSFERS),
+  positions: z.array(position).max(MAX_RECIPIENTS),
+});
+
+/** A single snapshot of distribution evidence. This read never joins wallets into ownership groups. */
+export function parseCoinDistributions(coinType: string, body: unknown): CoinDistributions {
+  const answer = contractValue(response, body, "distributions", "invalid distribution evidence");
+  const provenance = parseInfraProvenance(answer.provenance);
+  if (answer.coin !== coinType) throw new ContractViolation("coin", "must be the requested coin");
+  if (answer.checkpoint !== provenance.checkpoint || answer.timestamp_ms !== provenance.timestampMs) {
+    throw new ContractViolation("checkpoint", "must match the snapshot provenance");
+  }
+  const { status, reason, holders_checked: holdersChecked, changes_per_holder: changesPerHolder,
+    first_checkpoint: firstCheckpoint, last_checkpoint: lastCheckpoint } = answer.coverage;
+  if ((firstCheckpoint === null) !== (lastCheckpoint === null) ||
+    (firstCheckpoint !== null && lastCheckpoint !== null && (firstCheckpoint > lastCheckpoint || lastCheckpoint > answer.checkpoint))) {
+    throw new ContractViolation("coverage", "invalid sampled checkpoint range");
+  }
+  if (status === "unavailable" && (answer.sources.length || answer.positions.length || answer.live_supply !== null)) {
+    throw new ContractViolation("coverage", "unavailable history cannot report distributions or live supply");
+  }
+
+  const balances = new Map(answer.positions.map(row => [row.address, row.balance]));
+  if (balances.size !== answer.positions.length) throw new ContractViolation("positions", "duplicate wallet");
+  const wallets = new Set<string>();
+  const senders = new Set<string>();
+  const transactions = new Set<string>();
+  let credits = 0;
+  const sources = answer.sources.map(({ address, balance, transfers }): DistributionSource => {
+    if (senders.has(address) || (balances.has(address) && balances.get(address) !== balance)) {
+      throw new ContractViolation("sources", "duplicate sender or inconsistent balance");
+    }
+    senders.add(address);
+    return { address, balance, transfers: transfers.map((item): DistributionTransfer => {
+      const key = `${item.checkpoint}/${item.tx_slot}`;
+      credits += item.recipients.length;
+      if (transactions.has(key) || transactions.size >= MAX_TRANSFERS || credits > MAX_RECIPIENTS) {
+        throw new ContractViolation("transfers", "duplicate transaction or exceeded the response bounds");
+      }
+      transactions.add(key);
+      if (item.checkpoint > answer.checkpoint || item.timestamp_ms > answer.timestamp_ms) {
+        throw new ContractViolation("transfers", "must precede or equal the snapshot");
+      }
+      const recipients = new Set<string>();
+      for (const recipient of item.recipients) {
+        if (recipient.address === address || recipients.has(recipient.address) || !balances.has(recipient.address)) {
+          throw new ContractViolation("recipients", "must be distinct from sender and each other and have a position");
+        }
+        recipients.add(recipient.address);
+        wallets.add(recipient.address);
+      }
+      return { checkpoint: item.checkpoint, txSlot: item.tx_slot, timestampMs: item.timestamp_ms,
+        digest: item.digest, zeroAddressAmount: item.zero_address_amount, recipients: item.recipients };
+    }) };
+  });
+  if (wallets.size !== balances.size) throw new ContractViolation("positions", "must cover exactly the recipients");
+  return {
+    coin: coinType, checkpoint: answer.checkpoint, timestampMs: answer.timestamp_ms,
+    originalSupply: answer.original_supply, liveSupply: answer.live_supply,
+    coverage: { status, reason, holdersChecked, changesPerHolder, firstCheckpoint, lastCheckpoint },
+    sources, positions: answer.positions,
+  };
+}
+
+export function coinDistributionsPath(coinType: string): string {
+  if (!COIN_TYPE.test(coinType)) throw new Error("coin_type must be a canonical coin type");
+  return `/v1/coins/${coinType}/distributions`;
+}
+
+export function readCoinDistributions(coinType: string, dependencies: MarketDataDependencies): Promise<RoutedRead<V1Answer<CoinDistributions>>> {
+  return readV1("market", coinDistributionsPath(coinType), body => parseCoinDistributions(coinType, body), dependencies);
+}
