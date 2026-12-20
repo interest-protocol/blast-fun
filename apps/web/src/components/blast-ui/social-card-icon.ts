@@ -1,3 +1,5 @@
+import { avatarImageSources } from "./avatar-source.ts";
+
 async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
@@ -35,4 +37,15 @@ export async function prepareCoinIcon(source: string | null | undefined, maxSize
   } catch {
     return undefined;
   }
+}
+
+/** The stored X URL can be a 48 px thumbnail. Try the same originals as the profile before falling back to it. */
+export async function prepareCardAvatar(source: string | null | undefined, size: number): Promise<string | undefined> {
+  if (!source) return undefined;
+  const candidates = new Set([...avatarImageSources(source), source]);
+  for (const candidate of candidates) {
+    const photo = await prepareCoinIcon(candidate, size);
+    if (photo) return photo;
+  }
+  return undefined;
 }

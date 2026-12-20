@@ -1,7 +1,7 @@
 "use client";
 
-import { useContext, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { memo, useContext, useMemo, useState } from "react";
+import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -81,7 +81,8 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
   </div>;
 }
 
-function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+// A board refresh recreates the player and sale. Keep a ready download alive when its contents haven't changed.
+const ExportActions = memo(function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
   const [attempt, retry] = useState(0);
   const filename = "blast-trade-" + replay.callsign.replace(/[^a-z0-9_-]/gi, "_") + ".png";
   const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), filename);
@@ -94,7 +95,7 @@ function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner:
       {owner && <OwnerActions replay={replay} url={url} file={file} />}
     </div>
   </>;
-}
+}, (prev, next) => replaceEqualDeep(prev, next) === prev);
 
 function DownloadButton({ download, failed, retry }: Readonly<{ download: CardImage | null; failed: boolean; retry: () => void }>) {
   if (failed) return <KitButton onClick={retry}>Retry export</KitButton>;

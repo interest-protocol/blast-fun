@@ -1,4 +1,4 @@
-import { prepareCoinIcon } from "../../social-card-icon.ts";
+import { prepareCardAvatar, prepareCoinIcon } from "../../social-card-icon.ts";
 import { loadFonts, fontCss } from "../../social-card-fonts.ts";
 import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import type { PnlAsset, PnlFigures } from "@blast/core/web/contracts/pnl.ts";
@@ -89,7 +89,7 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?:
 
 export async function pnlCardPng(card: PnlCard): Promise<Blob> {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
-  const [fonts, coinIcon, avatar] = await Promise.all([loadFonts(), prepareCoinIcon(card.asset?.icon_url, 160), prepareCoinIcon(card.avatar, 336)]);
+  const [fonts, coinIcon, avatar] = await Promise.all([loadFonts(), prepareCoinIcon(card.asset?.icon_url, 160), prepareCardAvatar(card.avatar, 336)]);
   const svg = pnlCardSvg(card, { fonts, coinIcon, avatar, scale: 3 });
   return drawCardPng(svg, 3600, 2025);
 }

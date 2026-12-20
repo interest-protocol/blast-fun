@@ -71,6 +71,22 @@ function recordExports(t: TestContext) {
   return { decoded, sizes };
 }
 
+test("card photos prefer the original X image and fall back to the stored thumbnail only when needed", async t => {
+  const { prepareCardAvatar } = await import("#web/components/blast-ui/social-card-icon.ts");
+  const { decoded } = recordExports(t);
+  const base = "https://pbs.twimg.com/profile_images/123/photo";
+  const stored = base + "_normal.jpg";
+  assert.ok(await prepareCardAvatar(stored, 432));
+  assert.deepEqual(decoded, [base + ".jpg"]);
+  decoded.length = 0;
+  t.mock.method(Image.prototype, "decode", async function(this: HTMLImageElement) {
+    decoded.push(this.src);
+    if (this.src !== stored) throw new Error("Missing photo");
+  });
+  assert.ok(await prepareCardAvatar(stored, 432));
+  assert.deepEqual(decoded, [base + ".jpg", base + "_400x400.jpg", stored]);
+});
+
 test("replay PNG rasterizes the full portrait at download resolution without resizing the preview", async t => {
   const { replayPng } = await import("#web/components/blast-ui/blocks/profile/replay-export.ts");
   const { decoded, sizes } = recordExports(t);
