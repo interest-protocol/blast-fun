@@ -112,3 +112,12 @@ test("the graduation figures compact large quotes, retain the exact amounts and 
   assert.equal(curveRisk({ ...input, target, raised: target }).remaining, undefined);
   assert.equal(curveRisk({ ...input, virtual, quoteDecimals: null }).virtual, "—");
 });
+
+test("an early buy keeps very large reserve multiples readable without changing the risk band", () => {
+  const early = curveRisk(input);
+  assert.equal(early.facts.find(fact => fact.label === "Virtual ÷ raised")?.value, "600B×");
+  assert.equal(early.warning, undefined);
+  const large = shapeCheck(600_000n * unit, 17n * unit);
+  assert.equal(large?.value, "100K× default");
+  assert.equal(large?.state, "extreme");
+});

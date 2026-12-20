@@ -38,6 +38,12 @@ type CurveInput = Readonly<{
   launcher: string | null;
 }>;
 
+/** Hundredths of a multiple. Keep the two-place detail until the number needs a suffix. */
+function multiple(hundredths: bigint) {
+  const ratio = { n: hundredths, scale: 2 };
+  return atLeastPow10(ratio, 4) ? shortFloorExact(ratio) : groupedExact(ratio, 2);
+}
+
 /** Compare like units. A new coin with its first tiny buy must not trigger a verdict. */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
   if (virtual <= 0n || target <= 0n) return null;
@@ -45,8 +51,7 @@ export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null
   const normal = target * BigInt(LAUNCH_CURVE_SHAPE.virtual);
   const [big, small] = actual >= normal ? [actual, normal] : [normal, actual];
   const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
-  const ratio = Number(big * 100n / small) / 100;
-  const value = ratio.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "×";
+  const value = multiple(big * 100n / small) + "×";
   return { label: "Virtual liquidity", value: actual >= normal ? value + " default" : "1/" + value.slice(0, -1) + " default", state };
 }
 
@@ -157,7 +162,7 @@ function reserveFacts({ virtual, target, raised }: CurveInput) {
   if (shape) facts.push(shape);
   if (virtual && raised && raised > 0n) {
     const ratio = virtual * 100n / raised;
-    facts.push({ label: "Virtual ÷ raised", value: ratio ? (Number(ratio) / 100).toLocaleString("en-US") + "×" : "<0.01×" });
+    facts.push({ label: "Virtual ÷ raised", value: ratio ? multiple(ratio) + "×" : "<0.01×" });
   }
   return facts;
 }
