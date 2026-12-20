@@ -154,7 +154,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
-    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }));
+    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, hideZeroTrades: true }));
     state.cookie = saved({ tab: "following" });
     const following = await Home({});
     assert.equal(opened.size, 2, "the saved tab loads its seed helpers");
@@ -173,7 +173,10 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // (the same order), presales and traded curves included. The phone's ten come from it.
     state.cookie = saved({ tab: "trending", trendingWindow: "24h", sort: "volume" });
     await Home({});
-    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }))]);
+    assert.deepEqual(state.requests.splice(0), [trendingSeed], "the saved 24h page filters confirmed zero-trade rows");
+    state.cookie = saved({ tab: "trending", trendingWindow: "1h" });
+    await Home({});
+    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "1h", sort: "trending", limit: 12, presales: true }))], "the 1h page stays unfiltered");
 
     state.cookie = saved({ tab: "posts" });
     await Home({});
