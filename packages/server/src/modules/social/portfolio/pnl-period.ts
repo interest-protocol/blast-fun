@@ -1,9 +1,10 @@
+import { publicWalletBook } from "./public-wallet-book.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PeriodPnl, PeriodPnlEstimate } from "@blast/core/modules/social/contracts/pnl.ts";
 import { atomsToUsdExact } from "@blast/core/modules/social/portfolio/read.ts";
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
-import { lifetimePnl, pnlAssetIds, readPnlAssets, usd, type PnlAssetMetadata } from "./pnl.ts";
+import { sum, lifetimePnl, pnlAssetIds, readPnlAssets, usd, type PnlAssetMetadata } from "./pnl.ts";
 import { readPnlLedger } from "./pnl-ledger.ts";
 import { readWalletHoldings, walletHoldingExactValue, type WalletHoldings } from "./wallet-holdings.ts";
 
@@ -238,4 +239,50 @@ export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly st
   const ledger = await readPnlLedger(db, addresses, wallet);
   const { estimate: approximate, ...result } = await periodResult(db, ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), now, period);
   return estimate ? { ...result, estimate: approximate } : result;
+}
+
+/** One wallet, one book. Sum displayed cents so every row reconciles, including rounding. */
+export async function walletInterval(db: ReadableDatabase, address: string, period: PeriodPnl["period"], now: number) {
+  const { ledger, assets, lifetime } = await publicWalletBook(db, address, now);
+  const days = period === "1w" ? 7 : 30;
+  const end = lifetime.wallet_sync.as_of_ms;
+  const unknown = { total_usd: null, realized_usd: null, unrealized_usd: null };
+  const cut = lifetime.wallet_sync.checkpoint;
+  const invalidTime = ledger.rows.some(row => !Number.isSafeInteger(Number(row.timestamp_ms)) ||
+    Number(row.timestamp_ms) > (end ?? 0));
+  const incomplete = invalidTime || ledger.rows.some(row => row.kind === "trade_unresolved"
+    || (row.kind === "trade_buy" && row.coin_amount === null));
+  if (!cut || !end || incomplete || lifetime.wallet_sync.status !== "ready" || !lifetime.history_complete || !lifetime.assets.length) {
+    return { address, period, start_ms: end ? end - days * DAY : null, daily_usd: [],
+      pnl: { ...lifetime, period, history_complete: lifetime.history_complete && !incomplete, totals: unknown, assets: lifetime.assets.map(asset => ({ ...asset, ...unknown })) } };
+  }
+  const start = end - days * DAY;
+  // Include the close in the historical mark batch even when current prices are newer.
+  const snapshot = { ...ledger, observation: { checkpoint: cut, as_of_ms: end } };
+  const { samples, gains, moved, known } = samplesOf(snapshot, assets, start, days);
+  const { values, valueOf } = await marksOf(db, samples, days);
+  const opening = gainsAt(samples[0]!, valueOf);
+  const closing = gainsAt(samples[days]!, valueOf);
+  const positions = lifetime.assets.map(asset => {
+    const id = asset.launch_id ?? asset.presale_id!;
+    const before = !opening ? null : opening.has(id) ? opening.get(id)! : 0n;
+    const after = !closing ? null : closing.has(id) ? closing.get(id)! : 0n;
+    const gain = gains.has(id) ? gains.get(id)! : 0n;
+    const realized = gain === null ? null : usd(gain);
+    const change = before === null || after === null || moved.has(id) ? null : usd(after - before);
+    return { ...asset, realized_usd: realized, unrealized_usd: change, total_usd: sum([realized, change]) };
+  });
+  const totals = {
+    realized_usd: sum(positions.map(asset => asset.realized_usd)),
+    unrealized_usd: sum(positions.map(asset => asset.unrealized_usd)),
+    total_usd: sum(positions.map(asset => asset.total_usd)),
+  };
+  const initial = values[0] == null ? null : values[0] - samples[0]!.basis;
+  const daily = samples.slice(0, days).map((point, index) => {
+    const mark = values[index];
+    return !known || mark == null || initial === null || point.realized === null
+      ? null : usd(mark - point.basis - initial + point.realized);
+  });
+  return { address, period, start_ms: start, daily_usd: [...daily, totals.total_usd],
+    pnl: { ...lifetime, period, assets: positions, totals } };
 }

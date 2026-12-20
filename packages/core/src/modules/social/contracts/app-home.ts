@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { MIGRATOR_POOL_KEY, POOL_KEY } from "../../launchpad-contract/venues.ts";
+import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, homeIntegerSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
+import { poolLiquiditySchema, homeActivitySchema, homeCoinSchema, homeIntegerSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -126,12 +126,7 @@ export const appHomeActivitySchema = homeActivitySchema;
 
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
-  pool_liquidity: z.strictObject({
-    chain: z.literal("sui"),
-    pool_key: z.string().regex(MIGRATOR_POOL_KEY),
-    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
-    reserves_as_of_ms: feedItemDefinitions.millis,
-  }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable."),
+  pool_liquidity: poolLiquiditySchema,
   holder_observation: z.strictObject({
     holders: homeIntegerSchema.nonnegative().nullable(),
     market_checkpoint: homeIntegerSchema.nonnegative(),

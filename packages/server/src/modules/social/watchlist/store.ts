@@ -1,3 +1,4 @@
+import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
 import type {
   ModuleTransaction,
@@ -228,6 +229,7 @@ const STANDALONE_COIN_EXISTS_SQL = `
 
 /** A curated pool coin with its own coin page; majors such as SUI are not starred. */
 function isWatchablePoolCoin(key: string): boolean {
+  if (key === exactPool?.coinType) return true;
   const coin = indexedPoolCoin(key);
   return coin?.coinType === key && !coin.major;
 }

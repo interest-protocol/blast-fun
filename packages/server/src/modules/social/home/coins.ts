@@ -1,3 +1,5 @@
+import { readRecordedHigh } from "./recorded-high.ts";
+import { observedHomePrice, readCoinLiquidity } from "./pool-liquidity.ts";
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
@@ -543,12 +545,7 @@ export function participantsBySale(grouped: readonly GroupedRow[], sides: readon
   return result;
 }
 
-/** Display the last observation with its timestamp. Pool prices are event-driven, not a heartbeat. */
-export function observedHomePrice(price: string | null, asOfMs: string | null, nowMs: number): Readonly<{ price: string; asOfMs: number }> | null {
-  if (price === null || asOfMs === null) return null;
-  const at = Number(asOfMs);
-  return Number.isFinite(at) && at > 0 && at <= nowMs && /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(price) ? { price, asOfMs: at } : null;
-}
+export { observedHomePrice };
 
 type MobileMarketInputs = Readonly<{
   presale_id: string | null;
@@ -924,6 +921,8 @@ export type HomeReadContext = Readonly<{
   signal?: AbortSignal;
   holderLimit?: number;
   includeMobileMarket?: boolean;
+  includePoolLiquidity?: boolean;
+  includeRecordedHigh?: boolean;
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
   includeDexVolume?: boolean;
@@ -1486,8 +1485,17 @@ export async function readHomeCoinsByIds(
     const row = facts.get(id);
     return row ? [candidateOf(row, counts.get(id), span)] : [];
   });
-  const coins = await step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context }));
   const tradesVisible = kinds.includes("trade_buy") && kinds.includes("trade_sell");
+  const highCoin = context.includeRecordedHigh && tradesVisible && found.length === 1 ? found[0]?.facts : undefined;
+  const [rows, liquidity, high] = await Promise.all([
+    step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context })),
+    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds) : undefined,
+    highCoin && !highCoin.tracked_pool_only ? readRecordedHigh(db, highCoin.coin_type, bounds) : undefined,
+  ]);
+  const coins = rows.map((row) => {
+    const coin = liquidity ? liquidity(row) : row;
+    return high && coin.coin_type === highCoin?.coin_type ? { ...coin, recorded_high: high } : coin;
+  });
   const poolVolumes = Object.fromEntries(coins.map((coin) => {
     const sourceId = coin.presale_id ?? coin.coin_type;
     if (!tradesVisible || facts.get(sourceId)?.tracked_pool_only) return [coin.coin_type, null];
