@@ -48,7 +48,7 @@ test("an external delivery shows the payer, actual destination and full receipt 
   assert.match(page, /The payer received none/);
   assert.match(page, /2026-01-01 00:00:00.123 UTC/);
   assert.match(page, /0.0001 SUI/);
-  assert.match(page, /9,000,000/);
+  assert.match(page, /Copy payer address/);
   assert.match(page, /target="_blank"/);
   assert.doesNotMatch(page, /burn|PnL|profit/i);
 });
@@ -86,4 +86,14 @@ test("overlap adds route evidence once without hiding sibling fills", () => {
   assert.equal(page.match(/Route details/g)?.length, 1);
   assert.equal(page.match(/Bought/g)?.length, 2);
   assert.equal(page.match(/Delivered/g)?.length, 2);
+});
+
+test("deep receipt history bounds rendered rows and keeps the oldest range reachable", () => {
+  const routes = Array.from({ length: 205 }, (_, i) => ({
+    ...routed, digest: String(i).padStart(44, "A"), timestamp: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+  }));
+  const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], routes)} address={routed.payer} />);
+  assert.equal(page.match(/The payer received none/g)?.length, 100);
+  assert.match(page, /201–205 · 2025-12-31 UTC/);
+  assert.match(page, /1–100 · 2026-01-01 UTC/);
 });

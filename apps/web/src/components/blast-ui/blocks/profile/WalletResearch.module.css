@@ -28,3 +28,5 @@
 }
 .note { margin: 0; padding-block: .5rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
 .plot { min-height: 7.75rem; }
+.routeActions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.routeActions button { min-height: 2.75rem; }
