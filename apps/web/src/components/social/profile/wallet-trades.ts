@@ -5,7 +5,10 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
 export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string) {
-  const page = before ? "?before=" + encodeURIComponent(before) : cut ? "?through=" + cut : "";
+  const params = new URLSearchParams();
+  if (cut) params.set("through", cut);
+  if (before) params.set("before", before);
+  const page = params.size ? "?" + params.toString() : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
     walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + "."))));
