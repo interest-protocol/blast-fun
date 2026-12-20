@@ -1,5 +1,7 @@
 "use client";
 
+import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
+
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
@@ -772,7 +774,11 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
   return <>
     <PageBack header />
     <CoinPageWallet />
-    {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
+    {!compact && <>
+      <Identity page={page} view={view} details={details} verified={verified} compact={false} />
+      {page.confirmed && <RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol}
+        iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
+    </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
@@ -948,9 +954,7 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
   return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
 
-function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Readonly<{
-  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null;
-}>) {
+function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const launcher = launchWallet(page);
   const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
   // Only an account's first caps claim can establish the X recipient.
@@ -958,6 +962,13 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
   const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
   const separate = launcher && launcher !== claimant;
+  return { callsign, assigned, paid, separate };
+}
+
+function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null;
+}>) {
+  const { callsign, assigned, paid, separate } = useCreatorCredit(page, view, details, expected);
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
@@ -1004,6 +1015,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
+    recentCoins={<RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1501,6 +1513,10 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps) {
   } : {};
 }
 
+function legacyPriceCursor(price: ReturnType<typeof useChartPriceRead>) {
+  return price?.price != null && !price.quiet ? price.cursor : null;
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
@@ -1535,8 +1551,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
+                recentCoins={<RecentCoins coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader quoteType={quote.coinType} coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
+                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: legacyPriceCursor(price),
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}

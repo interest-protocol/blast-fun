@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { SelectField } from "../../kit/FormFields.tsx";
 import type { receiptTimeline } from "./wallet-research.ts";
 import type { RoutedTrade } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -60,7 +63,7 @@ function FillRow({ fill, address }: Readonly<{ fill: Fill; address?: string }>) 
         <div>{buy ? "Bought" : "Sold"} <b>{quantity(fill.coin_atoms, fill.decimals, true)} {fill.symbol}</b></div>
         <div>{buy ? "Paid" : "Received"} <b>{quantity(fill.quote_atoms, fill.quote_decimals, true)} {quote}</b></div>
         {fill.usd_value === null ? <span>USD price unavailable at trade time.</span> : <span>Execution value · ${fill.usd_value}</span>}
-        {address && <span>Trader · {address}</span>}
+        {address && <CopyAddress value={address} label="Trader" copyLabel="Copy trader address" inline />}
         <span>Payer and recipient unverified · Fees unavailable</span>
         <IntentLink href={coinPagePath(fill.coin_type)}>View {fill.symbol}</IntentLink>
       </div>
@@ -121,13 +124,15 @@ function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedTrade; e
         <div>{direct ? "Received" : "Delivered"} <b>{units(output, true)}</b></div>
         <div>{rebate ? "Net rebate" : "Net gas"} <b>{quantity(rebate ? gas.slice(1) : gas, 9, true)} SUI</b></div>
         <span>Trading fee unavailable</span>
-        <span>Payer · {payer}</span>
+        <CopyAddress value={payer} label="Payer" copyLabel="Copy payer address" inline />
         {direct ? <span>This wallet received the output.</span> : <>
-          {recipient === zero ? <span>Destination · 0x0</span> : <IntentLink href={walletPagePath(recipient)}>Destination · {recipient}</IntentLink>}
+          {recipient === zero ? <span>Destination · 0x0</span> : <>
+            <CopyAddress value={recipient} label="Destination" copyLabel="Copy destination address" inline />
+            <IntentLink href={walletPagePath(recipient)}>View recipient</IntentLink>
+          </>}
           <span>The payer received none of the output.</span>
         </>}
         <div className={styles.pair}>{assetName(input)} → {assetName(output)}</div>
-        <span>Checkpoint {groupDigits(String(trade.checkpoint))}</span>
       </div>
     </details>;
   if (embedded) return detail;
@@ -144,10 +149,30 @@ export function RoutedFills({ trades }: Readonly<{ trades: readonly RoutedTrade[
   </div>;
 }
 
-export function ReceiptList({ address, groups }: Readonly<{ address: string; groups: ReturnType<typeof receiptTimeline> }>) {
-  return <div className={styles.wrap}>
+type Groups = ReturnType<typeof receiptTimeline>;
+const RANGE = 100;
+
+function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offset: number; change: (offset: number) => void }>) {
+  return <SelectField aria-label="Loaded receipt range in UTC" size="lg" value={offset} onChange={event => change(Number(event.target.value))}>
+    {Array.from({ length: Math.ceil(groups.length / RANGE) }, (_, index) => {
+      const first = index * RANGE;
+      const last = Math.min(first + RANGE, groups.length);
+      const date = new Date(groups[first]!.time).toJSON()?.slice(0, 10);
+      return <option key={first} value={first}>{first + 1}–{last} · {date ? date + " UTC" : "Time unavailable"}</option>;
+    })}
+  </SelectField>;
+}
+
+/** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
+export function ReceiptList({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
+  const [offset, setOffset] = useState(0);
+  const start = offset < groups.length ? offset : 0;
+  const top = useRef<HTMLDivElement>(null);
+  const ranges = groups.length > RANGE;
+  return <div className={styles.wrap} ref={top}>
+    {ranges && <RangePicker groups={groups} offset={start} change={setOffset} />}
     <div className={styles.head}><span>Trade · UTC</span><span>Amount · Receipt</span></div>
-    <ul className={styles.list}>{groups.map(group =>
+    <ul className={styles.list}>{groups.slice(start, start + RANGE).map(group =>
       <li key={group.digest} className={styles.receipt}>
         <ul className={styles.list}>
           {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} />)}
@@ -158,5 +183,9 @@ export function ReceiptList({ address, groups }: Readonly<{ address: string; gro
           <RoutedRow trade={group.route} embedded />
         </div>}
       </li>)}</ul>
+    {ranges && <RangePicker groups={groups} offset={start} change={next => {
+      setOffset(next);
+      top.current?.scrollIntoView({ block: "start" });
+    }} />}
   </div>;
 }

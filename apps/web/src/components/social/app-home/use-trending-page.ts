@@ -78,6 +78,11 @@ export function promotionExpiries(sort: string, page: readonly PromotionRow[], r
   return until;
 }
 
+function newerTrendingRank(sort: string, data: HomeCoinsPage | undefined, retainedProjection: ReturnType<typeof useHomeRank>["retainedProjection"]) {
+  return sort === "trending" && retainedProjection
+    && (data === undefined || data.clock_ms < retainedProjection.clockMs) ? retainedProjection : null;
+}
+
 export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
   const client = useAppQueryClient();
   const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
@@ -89,8 +94,7 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.
   const rankQuery = useMemo(() => trendingQuery(window, sort, HOME_PAGE_DEFAULT), [window, sort]);
   const { projection, retainedProjection, motionVersion } = useHomeRank(rankQuery, live && trading, data);
-  const retainedRank = sort === "trending" && retainedProjection
-    && (data === undefined || data.clock_ms < retainedProjection.clockMs) ? retainedProjection : null;
+  const retainedRank = newerTrendingRank(sort, data, retainedProjection);
   const rank = projection ?? retainedRank;
   const ranked = useMemo(() => rank?.coins.map(homeCoinKey) ?? [], [rank]);
   const rankMetrics = useMemo(() => {
