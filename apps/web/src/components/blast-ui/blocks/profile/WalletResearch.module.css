@@ -1,0 +1,30 @@
+.summary, .positions, .cards, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.summary, .card, .entry { padding: 1rem; background: var(--card); border-radius: var(--rd-l); }
+.summary b, .summary strong, .positions strong, .positions b, .card b, .card strong, .entry strong { color: var(--ink); }
+.summary [data-tone="up"], .positions [data-tone="up"], .card [data-tone="up"] { color: var(--up); }
+.summary [data-tone="down"], .positions [data-tone="down"], .card [data-tone="down"] { color: var(--down); }
+.line, .split { display: flex; gap: .25rem .75rem; align-items: center; flex-wrap: wrap; }
+.line { justify-content: space-between; }
+.headline { font-size: 2rem; line-height: 2.5rem; overflow-wrap: anywhere; }
+.summary summary, .extra summary { cursor: pointer; min-height: 2.75rem; padding-block: .75rem; }
+.summary button, .summary [role="radio"] { min-height: 2.75rem; min-width: 2.75rem; }
+.summary summary:hover, .extra summary:hover { color: var(--ink); }
+.chart svg { display: block; width: 100%; height: 5rem; color: var(--ink); overflow: visible; }
+.tabs.tabs { gap: .5rem; justify-content: space-between; overflow-x: auto; min-height: 2.75rem; }
+.tabs.tabs [role="tab"] { min-width: 2.75rem; font-size: .9375rem; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr)); gap: .25rem; text-align: right; align-items: center; overflow-wrap: anywhere; }
+.columns > :first-child { text-align: left; }
+.positions a { min-height: 2.75rem; }
+.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.card, .entry { display: grid; gap: .5rem; overflow-wrap: anywhere; color: var(--muted); }
+.card > b { font-size: 1.5rem; line-height: 2rem; }
+.entry a { min-height: 2.75rem; color: var(--ink); display: flex; align-items: center; }
+.card:hover, .positions a:hover, .entry:hover { background: var(--raised); }
+.extra { margin-block-start: .75rem; color: var(--muted); font-size: .875rem; }
+@container profile (width < 24rem) {
+  .tabs.tabs [role="tab"] { font-size: .8125rem; }
+  .summary { padding: .75rem; }
+  .columns { font-size: .75rem; grid-template-columns: minmax(0, 1fr) 1fr 1.25fr 1fr; }
+}
+.note { margin: 0; padding-block: .5rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.plot { min-height: 7.75rem; }

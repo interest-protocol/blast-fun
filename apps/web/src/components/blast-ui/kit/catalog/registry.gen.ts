@@ -215,6 +215,7 @@ import blocksProfileTradeResults from "#web/components/blast-ui/blocks/profile/T
 import blocksProfileVestingHistoryList from "#web/components/blast-ui/blocks/profile/VestingHistoryList.example.tsx";
 import blocksProfileVestingRecord from "#web/components/blast-ui/blocks/profile/VestingRecord.example.tsx";
 import blocksProfileWalletFills from "#web/components/blast-ui/blocks/profile/WalletFills.example.tsx";
+import blocksProfileWalletResearch from "#web/components/blast-ui/blocks/profile/WalletResearch.example.tsx";
 import blocksProfileIdentityActions from "#web/components/blast-ui/blocks/profile/identity-actions.example.tsx";
 import blocksVestingCoinFacts from "#web/components/blast-ui/blocks/vesting/CoinFacts.example.tsx";
 import blocksVestingCoinVesting from "#web/components/blast-ui/blocks/vesting/CoinVesting.example.tsx";
@@ -450,6 +451,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileVestingHistoryList, { component: "VestingHistoryList", path: "src/components/blast-ui/blocks/profile/VestingHistoryList.tsx", layer: 3 }),
   ...withSource(blocksProfileVestingRecord, { component: "VestingRecord", path: "src/components/blast-ui/blocks/profile/VestingRecord.tsx", layer: 3 }),
   ...withSource(blocksProfileWalletFills, { component: "WalletFills", path: "src/components/blast-ui/blocks/profile/WalletFills.tsx", layer: 3 }),
+  ...withSource(blocksProfileWalletResearch, { component: "WalletResearch", path: "src/components/blast-ui/blocks/profile/WalletResearch.tsx", layer: 3 }),
   ...withSource(blocksProfileIdentityActions, { component: "identity-actions", path: "src/components/blast-ui/blocks/profile/identity-actions.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinFacts, { component: "CoinFacts", path: "src/components/blast-ui/blocks/vesting/CoinFacts.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinVesting, { component: "CoinVesting", path: "src/components/blast-ui/blocks/vesting/CoinVesting.tsx", layer: 3 }),

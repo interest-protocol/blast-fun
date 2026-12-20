@@ -177,6 +177,7 @@ test("JustOneSui shows its on-chain description and project links with the share
     <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} verifiedCommunity />,
   )));
   await act(async () => settleQueries(client));
+  assert.equal(container.querySelectorAll("[data-blast-star]").length, 1);
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");
@@ -431,6 +432,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...sui} legacy={false} chart={<ChartTrades />} trade={<div>Swap form</div>} />,
   )));
+  assert.equal(container.querySelector("[data-blast-star]"), null, "major coins stay off the watchlist");
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];

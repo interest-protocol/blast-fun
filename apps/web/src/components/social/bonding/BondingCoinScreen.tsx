@@ -208,6 +208,7 @@ function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; ha
 function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
+    quoteType={identity.quoteType}
     coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || details?.iconUrl || null, round: false }}
     name={identity.name ?? identity.symbol}
     symbol={identity.symbol}
@@ -1535,7 +1536,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
-                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+                identity={<CoinIdentityHeader quoteType={quote.coinType} coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}

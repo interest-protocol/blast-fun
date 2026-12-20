@@ -390,6 +390,22 @@ test("stale venue data is marked delayed without losing the graduated view", () 
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
 });
 
+test("the chart header and its fallback each have one coin star, never a new follow for test launches", () => {
+  for (const state of ["live", "migrated"] as const) {
+    const page = coinScreenFixture(state);
+    assert.ok(page.curve.state === "available");
+    const curve = page.curve.data;
+    const testPage: CoinPage = { ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } };
+    for (const charted of [true, false]) {
+      const stars = (source: CoinPage) => JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted))).querySelectorAll("[data-blast-star]");
+      const regular = stars(page);
+      assert.equal(regular.length, 1);
+      assert.equal(regular[0]?.getAttribute("aria-label"), "Follow coin");
+      assert.equal(stars(testPage).length, 0);
+    }
+  }
+});
+
 test("test quote amounts use the same TSUI display alias after graduation", () => {
   const page = coinScreenFixture();
   assert.ok(page.curve.state === "available");

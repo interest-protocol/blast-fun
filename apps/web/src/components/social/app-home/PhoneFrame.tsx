@@ -7,7 +7,7 @@ import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-
 import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
 import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
-import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { priceWarning, type PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
@@ -61,7 +61,10 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     <PhoneHeader
       lead={lead} ticker={ticker}
       onRetryAccount={retry ? account.refresh : undefined}
-      status={current === "home" ? null : <ServiceStatus corner prices={priceStatus} />}
+      status={current === "home" ? <>
+        <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : priceWarning(priceStatus)}</span>
+        <ServiceStatus mobile prices={priceStatus} />
+      </> : <ServiceStatus corner prices={priceStatus} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
@@ -69,9 +72,6 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     />
     {children}
     <div className={styles.over} ref={setOver}>
-      {current === "home" && <div className={styles.dockStatus}>
-        <ServiceStatus corner prices={priceStatus} />
-      </div>}
       {pill}
       <PhoneTabBar
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}

@@ -29,7 +29,7 @@ export function readProfileFromBackend(callsign: string): Promise<SocialProfile 
 
 /** A wallet's profile answer, checked against the contract; null when the backend answers otherwise. */
 export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
-  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address), signal));
+  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address) + "?research=page", signal));
   return parsed.success && parsed.data.address === address ? parsed.data : null;
 }
 

@@ -44,9 +44,8 @@ import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useOpenSignIn } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
-import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
@@ -55,7 +54,7 @@ import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
-import { useSignedOut } from "../use-following-rows";
+import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
@@ -146,17 +145,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
   const [feedback, setFeedback] = useState(false);
 
-  const signIn = useOpenSignIn();
-  const signedOut = useSignedOut();
-  // Signed out, the chip is off whatever was saved; pressing it signs in.
-  const following = home.following && !signedOut;
-  // A changed Following filter starts the list again from its first rows, as a new filter does.
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
-  const setFollowing = (on: boolean) => {
-    home.setFollowing(on);
-    restartTrending();
-  };
-  const onFollowing = () => signedOut ? signIn() : setFollowing(!home.following);
+  const { signIn, shown, chips } = useTrendingFilters(home, restartTrending);
   const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
@@ -233,7 +223,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
    */
   const tabsRowFilters = () => {
     if (tab === "trending") {
-      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={following ? followingWindow(timeframe) : timeframe} />;
+      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={shown} />;
     }
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
@@ -284,8 +274,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   */}
                 <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
                 {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
-                  : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
-                    onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
+                  : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
+                    onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>
               </div>}
           </div>

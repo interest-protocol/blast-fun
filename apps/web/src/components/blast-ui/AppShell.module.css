@@ -68,10 +68,6 @@
     pointer-events: none;
   }
   .homeFallbackTabs > nav { pointer-events: auto; }
-  .shell .homeFallbackTabs[data-pending-home] > nav[data-shell-tabbar] {
-    left:calc(2.75rem + 1rem);
-    column-gap:clamp(0.125rem, calc(5vw - 1rem), 0.5rem);
-  }
 }
 
 /*
