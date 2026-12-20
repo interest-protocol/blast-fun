@@ -279,6 +279,11 @@ export const homeCoinSchema = z.strictObject({
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
   pool_key: z.string().regex(POOL_KEY).nullable().optional().describe("The current market's subscription key. Discover returns it with live_metrics=1."),
+  recorded_high: z.strictObject({
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    at_ms: feedItemDefinitions.millis,
+    all_stamped: z.boolean(),
+  }).optional().describe("Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations."),
   pool_liquidity: z.strictObject({
     chain: z.literal("sui"),
     pool_key: z.string().regex(MIGRATOR_POOL_KEY),

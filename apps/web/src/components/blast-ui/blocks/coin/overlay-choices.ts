@@ -11,10 +11,10 @@ export type MinTradeChoice = Readonly<{ value: MinTradeSize; set: (value: MinTra
 /** Reference lines across the plot. */
 export type KeyLevelId = "ath" | "graduation" | "entry";
 export const KEY_LEVEL_IDS = ["ath", "graduation", "entry"] as const satisfies readonly KeyLevelId[];
-export const KEY_LEVEL_LABELS: Record<KeyLevelId, string> = { ath: "ATH", graduation: "Graduation", entry: "Your entry" };
+export const KEY_LEVEL_LABELS: Record<KeyLevelId, string> = { ath: "Quote high", graduation: "Graduation", entry: "Your entry" };
 /** Each line's switch in the Overlays menu, and what it means. */
 export const KEY_LEVEL_HINTS: Record<KeyLevelId, string> = {
-  ath: "Highest price this coin has traded at, from its full daily history.",
+  ath: "Highest price in the quote coin from daily candles. The chart converts it at the current rate.",
   graduation: "Where the bonding curve completes and the coin moves to its pool, projected from the curve's reserves now.",
   entry: "Your average cost, from the same record as your position card.",
 };

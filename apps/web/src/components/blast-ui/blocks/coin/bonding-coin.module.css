@@ -1242,7 +1242,7 @@
   /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */
   .page[data-coin-page] .headerPrice .marketPrice .quote { min-inline-size: 4.5rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { min-inline-size: 4rem; }
-  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="ATH"] { min-inline-size: 3rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { min-inline-size: 3rem; }
   /* Label over value; a 24h move, where a page passes one, sits beside the value. */
   .page[data-coin-page] .headerPrice .quote {
     display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
