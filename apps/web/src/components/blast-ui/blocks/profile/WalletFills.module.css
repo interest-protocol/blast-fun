@@ -56,3 +56,5 @@
   .routed { font-size: .75rem; gap: .25rem; }
   .routed b { font-size: .8125rem; }
 }
+.receipt { content-visibility: auto; contain-intrinsic-block-size: auto 3.75rem; }
+.proof { padding-inline: .5rem; color: var(--muted); font-size: .8125rem; background: var(--raised); border-radius: var(--rd-m); }

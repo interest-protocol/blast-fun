@@ -1,6 +1,7 @@
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { RoutedFills, WalletFills } from "./WalletFills.tsx";
+import { receiptTimeline } from "./wallet-research.ts";
+import { ReceiptList, RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -17,6 +18,8 @@ const routed = {
 };
 
 const examples: KitExample[] = [
+  { id: "wallet-receipt", title: "Two fills, one receipt", frame: "both", height: 360,
+    render: () => <ReceiptList address={routed.payer} groups={receiptTimeline([buy, { ...buy, id: "2" }], [routed])} /> },
   { id: "wallet-fills-routed", title: "Routed swaps and destinations", frame: "both", height: 480,
     render: () => <RoutedFills trades={[routed,
       { ...routed, digest: "B".repeat(44), recipient: routed.payer, output: { coin_type: buy.coin_type, atoms: "10000" } },

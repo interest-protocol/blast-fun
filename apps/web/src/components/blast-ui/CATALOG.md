@@ -2839,9 +2839,20 @@ Each row is an indexed fill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-receipt` | Two fills, one receipt | both |
 | `wallet-fills-routed` | Routed swaps and destinations | both |
 | `wallet-fills` | Buys and sells with receipts | both |
 | `wallet-fills-missing` | Missing quote units and dollar price | both |
+
+### WalletResearch
+
+[blocks/profile/WalletResearch.tsx](blocks/profile/WalletResearch.tsx) · examples [blocks/profile/WalletResearch.example.tsx](blocks/profile/WalletResearch.example.tsx) · `/dev/ui#blocks/profile/WalletResearch`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-summary` | One week of Blast trades | both |
+| `wallet-chart` | Missing daily price | both |
+| `wallet-results` | Results by coin | both |
 
 ### identity-actions
 
