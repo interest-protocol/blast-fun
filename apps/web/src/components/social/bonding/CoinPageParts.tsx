@@ -407,6 +407,7 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
           </dd></div>;
         })}
       </dl>
+      {curve.remaining && <p className={styles.curveRemaining}>{curve.remaining} {quote} left to raise</p>}
       <dl className={styles.curveFacts}>
         {facts.filter(fact => fact !== curve.gap).map(fact => <div key={fact.label} data-state={fact.state}>
           <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt>

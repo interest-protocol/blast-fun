@@ -102,6 +102,13 @@ test("the graduation figures compact large quotes, retain the exact amounts and 
   assert.equal(data.exact?.raised, "5,013,061.69");
   assert.equal(curveRisk({ ...input, target, raised: target - 1n }).raised, "6.89M");
   assert.equal(curveRisk({ ...input, target, raised: target }).raised, "6.9M");
-  assert.equal(curveRisk({ ...input, target: target + 2n, raised: target + 1n }).raised, "<6.9M");
+  const close = curveRisk({ ...input, target: 6_904_000n * unit, raised: 6_901_000n * unit });
+  assert.equal(close.raised, "6.9M");
+  assert.equal(close.target, "6.9M");
+  assert.equal(close.remaining, "3K");
+  const tiny = curveRisk({ ...input, amount: n => n === 1n ? "0.000000001" : "1", target: unit + 1n, raised: unit });
+  assert.equal(tiny.raised, "1");
+  assert.equal(tiny.remaining, "0.000000001");
+  assert.equal(curveRisk({ ...input, target, raised: target }).remaining, undefined);
   assert.equal(curveRisk({ ...input, virtual, quoteDecimals: null }).virtual, "—");
 });

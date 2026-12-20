@@ -16,6 +16,7 @@ export type CurveRisk = Readonly<{
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
   allocations: readonly Allocation[];
+  remaining?: string;
   exact?: Readonly<Record<"virtual" | "raised" | "target", string | undefined>>;
   virtual: string;
   raised: string;
@@ -182,8 +183,8 @@ export function curveRisk(input: CurveInput): CurveRisk {
   const goal = display(target);
   const collected = display(raised, filling);
   // Two close amounts can still print alike. Never imply that the target has been reached.
-  const progress = filling && collected === goal && goal !== "—" ? "<" + goal : collected;
+  const remaining = filling && collected === goal && goal !== "—" ? display(target - raised) : undefined;
   return { incomplete: !plan || !estimate, warning, prices: estimate?.prices, gap: estimate?.gap, facts, allocations,
-    quote, virtual: display(virtual), raised: progress, target: goal,
+    quote, virtual: display(virtual), raised: collected, target: goal, remaining,
     exact: { virtual: full(virtual), raised: full(raised), target: full(target) } };
 }

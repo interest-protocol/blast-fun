@@ -229,4 +229,7 @@ test("the graduation split and Extreme risk render without a holder response", (
   assert.equal(doc.querySelector('button[aria-label*="1,899,999 SUI"]')?.textContent, "1.9M");
   assert.match(doc.querySelector("details")!.textContent!, /Sell burn2%/);
   assert.equal(doc.querySelector("tbody tr")!.textContent, "Pool10%98.5%");
+  const close = { ...curve, raised: "6.9M", target: "6.9M", remaining: "3K" };
+  const page = renderToStaticMarkup(<ChecksPanel stats={{ curve: close, unread: true }} />);
+  assert.match(page, /3K SUI left to raise/);
 });
