@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
-import { AirdropIcon, HistoryIcon, LockIcon } from "./kit/icons.tsx";
-import { AIRDROP_PATH, HISTORY_PATH, VESTING_PATH, type ShellNavKey } from "./nav.ts";
+import { AirdropIcon, LockIcon } from "./kit/icons.tsx";
+import { AIRDROP_PATH, VESTING_PATH, type ShellNavKey } from "./nav.ts";
 
 export type MoreTool = Readonly<{ item: ShellNavKey; href: string; label: string; Icon: ComponentType<{ className?: string }> }>;
 
@@ -10,7 +10,6 @@ export type MoreTool = Readonly<{ item: ShellNavKey; href: string; label: string
  * these, in this order, so a new tool is one row here (Jose, 2026-12-18).
  */
 export const MORE_TOOLS: readonly MoreTool[] = [
-  { item: "history", href: HISTORY_PATH, label: "History", Icon: HistoryIcon },
   { item: "vesting", href: VESTING_PATH, label: "Vesting", Icon: LockIcon },
   { item: "airdrop", href: AIRDROP_PATH, label: "Airdrop", Icon: AirdropIcon },
 ];

@@ -111,6 +111,15 @@ async function settle(): Promise<void> {
   await frames();
 }
 
+test("Home More offers Vesting and Airdrop without a duplicate History shortcut", async t => {
+  await mount(t);
+  await press(document.querySelector('button[aria-label="More"]') as TestElement);
+  const links = document.querySelectorAll('[role="menu"] a[href^="/"]');
+  assert.deepEqual([...links].map(link => link.getAttribute("href")), ["/vesting", "/airdrop"]);
+  await key("Escape");
+  await settle();
+});
+
 for (const [name, id] of [
   ["account", ACCOUNT_MENU_ID],
 ] as const) {

@@ -24,12 +24,20 @@ for (const embedded of [true, false]) {
     const root = createRoot(host);
     t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
     const requests: string[] = [];
+    const at = Date.now() - 65 * 60_000;
+    const address = "0x" + "b".repeat(64);
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       requests.push(url);
       if (url === "/api/social/me/history") return Response.json({ scope: "blast_activity", events: [], next: null });
-      if (url.endsWith("/likes")) return Response.json({ owner, likes: [] });
-      return Response.json({ owner, records: [{ at: Date.now(), visit: { kind: "profile", key: "trader" } }] });
+      if (url.endsWith("/likes?artwork=1")) return Response.json({ owner, likes: embedded ? [] : [
+        { at, id: "m:abc", author: "kai", text: "Breakout", symbol: "QSUI",
+          artwork: { presaleId: address, coinType: address + "::coin::QSUI", iconUrl: "https://i.blast.test/qsui.png" } },
+        { at, id: "a:xyz", author: null, text: "", symbol: null },
+      ] });
+      return Response.json({ owner, records: [
+        { at, visit: { kind: "profile", key: "trader" } }, { at, visit: { kind: "wallet", key: address } },
+      ] });
     });
     await act(async () => root.render(<QueryProvider client={client}>
       <SocialViewerProvider signedIn callsign="kai" accountId={owner}>
@@ -44,10 +52,27 @@ for (const embedded of [true, false]) {
     assert.deepEqual(requests, [embedded ? "/api/social/me/history" : "/api/social/me/browsing-history"]);
     await act(async () => tabs[1]!.click());
     await waitFor(() => host.textContent?.includes("@trader"), "profile visit", 4000);
+    const wallet = host.querySelector('a[href="/wallet/' + address + '"]')!;
+    assert.equal(wallet.getAttribute("title"), address);
+    assert.equal(wallet.querySelector("time")?.textContent, "1h");
+    assert.equal(wallet.querySelector("strong")?.textContent, "Wallet");
+    assert.equal(host.querySelector('a[href="/@trader"] strong')?.textContent, "Profile");
+    assert.equal(host.querySelectorAll("h2").length, 1);
     assert.ok(host.querySelector('input[type="search"]'));
     assert.doesNotMatch(host.textContent!, /Export CSV/);
     await act(async () => tabs[2]!.click());
-    await waitFor(() => host.textContent?.includes("No likes yet"), "liked entries", 4000);
+    await waitFor(() => host.textContent?.includes(embedded ? "No likes yet" : "Breakout"), "liked entries", 4000);
+    if (!embedded) {
+      const post = host.querySelector('a[href="/p/m-abc"]')!;
+      assert.equal(post.querySelector("b")?.textContent, "Breakout");
+      assert.equal(post.querySelector("time")?.textContent, "1h");
+      assert.match(post.textContent!, /@kai/);
+      assert.equal(post.querySelector("strong")?.textContent, "");
+      assert.equal(post.querySelector('[role="img"]')?.getAttribute("aria-label"), "$QSUI");
+      assert.equal(post.querySelector("[data-coin-mark] img")?.getAttribute("src"), "https://i.blast.test/qsui.png");
+      assert.equal(host.querySelector('a[href="/p/a-xyz"] strong')?.textContent, "—");
+      assert.equal(host.querySelector('button[aria-label^="Remove"]'), null);
+    }
     await act(async () => tabs[3]!.click());
     await waitFor(() => host.textContent?.includes("No activity yet"), "transactions", 4000);
     assert.match(host.textContent!, /Export CSV/);
