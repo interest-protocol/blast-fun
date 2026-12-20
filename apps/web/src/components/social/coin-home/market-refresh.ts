@@ -42,6 +42,13 @@ export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: num
   return nowMs < marketRetryAfterAt(query);
 }
 
+type SourceTime = { as_of?: { timestamp_ms?: number }; clock_ms?: number };
+
+function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
+  const snapshot = page as (SourceTime & { row_clocks?: Record<string, SourceTime> }) | undefined;
+  return snapshot?.row_clocks?.[homeCoinKey(coin)] ?? snapshot;
+}
+
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
 export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
   const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as HomeCoin[] : [];
@@ -51,8 +58,7 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     if (coin.lifecycle !== "migrated" || coin.price_usd !== null || !before || before.coin_type !== coin.coin_type || before.price_as_of_ms === null) return coin;
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
-    const priorPage = old as { as_of?: { timestamp_ms?: number } };
-    const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : priorPage.as_of?.timestamp_ms;
+    const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : sourceTime(old, coin)?.as_of?.timestamp_ms;
     const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
@@ -86,9 +92,6 @@ export const TRADER_STATS_HOLD_MS = 60_000;
 /** The server clock of the page a held row's `trader_stats` came from (`keepTraderStats`); absent on a row that carries its own. */
 export type HeldTraderStats = Readonly<{ traderStatsAsOfMs?: number }>;
 
-const clockOf = (page: unknown): number | null =>
-  page && typeof page === "object" && "clock_ms" in page && typeof page.clock_ms === "number" ? page.clock_ms : null;
-
 /**
  * Keep each coin's last-known `trader_stats` through a refresh that lacks them, while they are at most
  * `TRADER_STATS_HOLD_MS` older than the new page: their age is the server clock (`clock_ms`) of the page they came
@@ -102,11 +105,13 @@ const clockOf = (page: unknown): number | null =>
 export function keepTraderStats<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
   const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as (HomeCoin & HeldTraderStats)[] : [];
   const byId = new Map(previous.flatMap((coin) => coin.trader_stats ? [[homeCoinKey(coin), coin] as const] : []));
-  const [oldClock, nextClock] = [clockOf(old), clockOf(next)];
-  if (byId.size === 0 || oldClock === null || nextClock === null) return next;
+  if (byId.size === 0) return next;
   return { ...next, coins: next.coins.map((coin) => {
     const before = coin.trader_stats ? undefined : byId.get(homeCoinKey(coin));
     if (!before?.trader_stats || before.coin_type !== coin.coin_type || before.activity.window !== coin.activity.window) return coin;
+    const oldClock = sourceTime(old, coin)?.clock_ms;
+    const nextClock = sourceTime(next, coin)?.clock_ms;
+    if (typeof oldClock !== "number" || typeof nextClock !== "number") return coin;
     const asOfMs = before.traderStatsAsOfMs ?? oldClock;
     if (nextClock - asOfMs > TRADER_STATS_HOLD_MS) return coin;
     const stats = before.trader_stats;
