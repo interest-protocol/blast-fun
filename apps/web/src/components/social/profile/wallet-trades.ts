@@ -1,4 +1,4 @@
-import { routedTradesSchema, type RoutedTrades } from "@blast/core/web/contracts/routed-trades.ts";
+import { routedHistorySchema, routedTradesSchema, type ReceiptPage } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
@@ -15,7 +15,18 @@ export async function fetchWalletTrades(address: string, before: string | null, 
   return unwrapApiResult(result);
 }
 
-export async function fetchRoutedTrades(address: string, before: string | null, signal: AbortSignal) {
+export async function fetchRoutedTrades(address: string, before: string | null, signal: AbortSignal, cut?: string): Promise<ReceiptPage> {
+  if (cut) {
+    const params = new URLSearchParams({ history: cut });
+    if (before) params.set("before", before);
+    const upper = Number(before?.split(".")[1] ?? cut);
+    const result = await callSocialApi({ getAccessToken: async () => null, signal },
+      socialWalletPagePath(address) + "/routed-trades?" + params, { method: "GET" },
+      routedHistorySchema.refine(value => value.address === address && value.through === upper && upper <= Number(cut)
+        && value.trades.every(t => t.payer === address && t.checkpoint <= upper)
+        && (!value.next || (value.next !== before && value.next.startsWith(address + ".") && Number(value.next.split(".")[1]) <= upper))));
+    return unwrapApiResult(result);
+  }
   const page = before ? "?before=" + encodeURIComponent(before) : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/routed-trades" + page, { method: "GET" },
@@ -24,7 +35,7 @@ export async function fetchRoutedTrades(address: string, before: string | null, 
   return unwrapApiResult(result);
 }
 
-export function uniqueReceipts(pages: readonly RoutedTrades[]) {
+export function uniqueReceipts(pages: readonly ReceiptPage[]) {
   const seen = new Set<string>();
   return pages.flatMap(page => page.trades).filter(trade => {
     if (seen.has(trade.digest)) return false;
@@ -35,7 +46,7 @@ export function uniqueReceipts(pages: readonly RoutedTrades[]) {
 
 /** A page can consist entirely of skipped events. Only a dated receipt proves we
  * reached the start of the selected period. A repeated cursor proves a gap. */
-export function routedWindow(pages: readonly RoutedTrades[], start?: number | null, end?: number | null, cut?: string) {
+export function routedWindow(pages: readonly ReceiptPage[], start?: number | null, end?: number | null, cut?: string) {
   const swaps = uniqueReceipts(pages);
   const last = pages.at(-1)?.next;
   const stalled = !!last && pages.slice(0, -1).some(page => page.next === last);
@@ -51,6 +62,8 @@ export function routedWindow(pages: readonly RoutedTrades[], start?: number | nu
     }
     return (end == null || time <= end) && (through === undefined || BigInt(trade.checkpoint) <= through);
   });
-  const external = trades.filter(trade => trade.recipient !== trade.payer).length;
-  return { trades, external, checked, skipped, outside: swaps.length - trades.length, stalled, reachedStart, more: !!last && !stalled && !reachedStart };
+  const external = trades.filter(trade => trade.recipient !== null && trade.recipient !== trade.payer).length;
+  const unknown = trades.filter(trade => trade.recipient === null).length;
+  const extra = trades.filter(trade => "evidence" in trade && trade.evidence === "extra_credit").length;
+  return { trades, external, unknown, extra, checked, skipped, outside: swaps.length - trades.length, stalled, reachedStart, more: !!last && !stalled && !reachedStart };
 }

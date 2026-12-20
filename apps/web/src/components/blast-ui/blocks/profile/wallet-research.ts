@@ -1,5 +1,5 @@
 import { exactAtoms, exactText } from "@blast/core/web/exact-amount.ts";
-import type { RoutedTrade } from "@blast/core/web/contracts/routed-trades.ts";
+import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 
 type Fill = WalletTrades["trades"][number];
@@ -9,8 +9,8 @@ export function utc(ms: number | null) {
 }
 
 /** One receipt can prove several fills. Keep its route as evidence, never as an extra fill. */
-export function receiptTimeline(fills: readonly Fill[], routes: readonly RoutedTrade[]) {
-  const groups = new Map<string, { digest: string; time: number; fills: Fill[]; route?: RoutedTrade }>();
+export function receiptTimeline(fills: readonly Fill[], routes: readonly RoutedReceipt[]) {
+  const groups = new Map<string, { digest: string; time: number; fills: Fill[]; route?: RoutedReceipt }>();
   const seen = new Set<string>();
   for (const fill of fills) {
     if (seen.has(fill.id)) continue;

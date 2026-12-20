@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -14,6 +14,7 @@ import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/prof
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
 
+import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
 import { WalletRouteLoader } from "./WalletRouteLoader.tsx";
 
 const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Routed swaps" }] as const;
@@ -38,13 +39,17 @@ function useReceipts({ address, cut }: Props, combined: boolean) {
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
   const routeKey = [...queryKeys.wallets.read(address, "routed-trades"), cut ?? "latest"];
+  const starts = useRef<number[]>([]);
   const routes = useInfiniteQuery({
     ...paging,
     enabled: combined,
     queryKey: routeKey,
     refetchOnMount: false,
     networkMode: "always",
-    queryFn: ({ pageParam, signal }) => fetchRoutedTrades(address, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      if (cut) await reserveHistoryRead(starts.current, signal);
+      return fetchRoutedTrades(address, pageParam, signal, cut);
+    },
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
   const cancel = () => { void client.cancelQueries({ queryKey: routeKey, exact: true }); };
@@ -88,7 +93,7 @@ function RoutePages({ queries, scope }: Readonly<{ queries: Sources; scope: Prop
     return undefined;
   }
   return <WalletRouteLoader key={[scope.address, scope.cut, scope.start, scope.end].join(".")}
-    pages={routes.data?.pages ?? []} start={scope.start} end={scope.end}
+    pin={scope.pin} pages={routes.data?.pages ?? []} start={scope.start} end={scope.end}
     busy={routes.isFetching} failed={routes.isFetchNextPageError} next={next} cancel={queries.cancel} />;
 }
 
@@ -96,6 +101,7 @@ function RouteCoverage({ routed }: Readonly<{ routed: ReturnType<typeof routedWi
   if (!routed.checked && !routed.stalled) return null;
   return <div className={research.note}>
     <div>{routed.trades.length} routed · {routed.external} delivered elsewhere</div>
+    {(routed.unknown > 0 || routed.extra > 0) && <div>{routed.unknown} recipient unknown · {routed.extra} with extra credits</div>}
     <div>{routed.checked} events checked · {routed.skipped} skipped{routed.outside > 0 && ` · ${routed.outside} outside cutoff`}</div>
     {routed.stalled && <div>History incomplete. The last page repeated.</div>}
     {routed.reachedStart && <div>Reached the start of this period.</div>}

@@ -97,3 +97,16 @@ test("deep receipt history bounds rendered rows and keeps the oldest range reach
   assert.match(page, /201–205 · 2025-12-31 UTC/);
   assert.match(page, /1–100 · 2026-01-01 UTC/);
 });
+
+test("a router output without a balance credit never implies a transfer or a position", () => {
+  const partial = { ...routed, recipient: null, evidence: "output_unconfirmed" as const };
+  const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], [partial])} address={routed.payer} />);
+  assert.match(page, /Recipient unknown/);
+  assert.match(page, /Router output/);
+  assert.doesNotMatch(page, /Delivered|Received|To 0x0|The payer received|To this wallet|View recipient/);
+  const extra = { ...routed, evidence: "extra_credit" as const, extra_credit: { ...routed.input, atoms: "200" }, paid_atoms: routed.input.atoms, extra_recipient: routed.recipient };
+  const details = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], [extra])} address={routed.payer} />);
+  assert.match(details, /To 0x0 · Extra credit/);
+  assert.match(details, /0.0000002 SUI/);
+  assert.match(details, /Trading fee unavailable/);
+});
