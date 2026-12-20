@@ -162,7 +162,8 @@ test("clicking the creator byline copies the full wallet behind a SuiNS name", a
   await act(async () => byline.click());
   assert.deepEqual(copies, [page.coin.data.creator]);
   assert.equal(button.getAttribute("aria-label"), "Copied");
-  const tag = container.querySelector<HTMLButtonElement>('[data-coin-actions] button[aria-label^="Coin "]');
+  const tag = container.querySelector<HTMLButtonElement>('[data-coin-actions] button[aria-label$="Copy full coin address"]');
+  assert.equal(container.querySelector("[data-coin-actions] [popovertarget]"), null);
   assert.ok(tag);
   await act(async () => tag.click());
   assert.deepEqual(copies, [page.coin.data.creator, page.coin.data.coinType]);
@@ -390,7 +391,7 @@ test("stale venue data is marked delayed without losing the graduated view", () 
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
 });
 
-test("the chart header and its fallback each have one coin star, never a new follow for test launches", () => {
+test("the coin header and its fallback omit the watchlist star for regular and test launches", () => {
   for (const state of ["live", "migrated"] as const) {
     const page = coinScreenFixture(state);
     assert.ok(page.curve.state === "available");
@@ -398,9 +399,7 @@ test("the chart header and its fallback each have one coin star, never a new fol
     const testPage: CoinPage = { ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } };
     for (const charted of [true, false]) {
       const stars = (source: CoinPage) => JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted))).querySelectorAll("[data-blast-star]");
-      const regular = stars(page);
-      assert.equal(regular.length, 1);
-      assert.equal(regular[0]?.getAttribute("aria-label"), "Follow coin");
+      assert.equal(stars(page).length, 0);
       assert.equal(stars(testPage).length, 0);
     }
   }

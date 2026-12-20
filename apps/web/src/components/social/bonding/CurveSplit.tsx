@@ -14,7 +14,8 @@ export function CurveSplitVisit({ children }: Readonly<{ children: ReactNode }>)
   return <Visit value={visit}>{children}</Visit>;
 }
 
-export function CurveSplit({ coinType, gap, children }: Readonly<{ coinType?: string; gap?: CurveRisk["gap"]; children: ReactNode }>) {
+export function CurveSplit({ coinType, curve, children }: Readonly<{ coinType?: string; curve: CurveRisk; children: ReactNode }>) {
+  const { gap, warning } = curve;
   const visit = use(Visit);
   const identity = coinType ? "coin-curve-split:" + coinType : null;
   const [open, setOpen] = useState(false);
@@ -27,9 +28,12 @@ export function CurveSplit({ coinType, gap, children }: Readonly<{ coinType?: st
     setOpen(next);
   }}>
     <DisclosureSummary>
-      <span className={styles.curveTitle}>Curve &amp; graduation split</span>
-      {gap && <span className={styles.curveGap} data-state={gap.state}>
-        Est. price change <strong>{gap.value}</strong>
+      <span className={styles.curveTitle}>At graduation</span>
+      {warning && warning !== gap && <span className={styles.curveGap} data-state={warning.state}>
+        {warning.label} <strong>{warning.value}</strong>
+      </span>}
+      {gap && <span className={styles.curveGap} data-state={gap.state} data-decrease={gap.decrease || undefined}>
+        {gap.label} <strong>{gap.value}</strong>
       </span>}
     </DisclosureSummary>
     {children}

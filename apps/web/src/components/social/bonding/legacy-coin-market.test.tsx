@@ -177,7 +177,7 @@ test("JustOneSui shows its on-chain description and project links with the share
     <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} verifiedCommunity />,
   )));
   await act(async () => settleQueries(client));
-  assert.equal(container.querySelectorAll("[data-blast-star]").length, 1);
+  assert.equal(container.querySelectorAll("[data-blast-star]").length, 0);
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");

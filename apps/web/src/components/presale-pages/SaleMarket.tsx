@@ -50,7 +50,7 @@ import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
-import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "#web/components/social/bonding/coin-market-facts.ts";
@@ -326,7 +326,7 @@ type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode; recentCoi
 /** `facts` are the pool's market facts, so the desktop header can show the coin page's Liquidity, volume, Holders and ATH. */
 type TerminalContent = CoinHeader & Readonly<{
   overview: ReactNode; activity: ReactNode;
-  /** The facts the desktop header shows, or null on a phone, where they stay under the chart. */
+  /** The facts the desktop header shows, or null on a narrow screen, where they stay under the chart. */
   facts: readonly MarketFact[] | null; tradeId: string | null; recordedHigh?: HomeCoin["recorded_high"];
 }>;
 
@@ -353,9 +353,9 @@ function SaleOverview({ coin, market, marketLoading, live, loading, volume, venu
   />;
 }
 
-/** As on a coin page: the header carries the facts when there is a terminal header and the screen is not a phone. */
-function headerFactsShown(header: CoinHeader | undefined, chart: unknown, phone: boolean) {
-  return header !== undefined && chart !== undefined && !phone;
+/** As on a coin page: the header carries the facts when there is a terminal header and the header has room. */
+function headerFactsShown(header: CoinHeader | undefined, chart: unknown, narrow: boolean) {
+  return header !== undefined && chart !== undefined && !narrow;
 }
 
 export function SaleMarketView({
@@ -405,7 +405,8 @@ export function SaleMarketView({
   const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
   const phone = usePhoneLayout();
   const poolFacts = poolMarketFacts({ coin, market, live, volume: volumeFigure(coin, live, volume, loading), phone });
-  const inHeader = headerFactsShown(header, chart, phone);
+  const narrow = useNarrowCoin();
+  const inHeader = headerFactsShown(header, chart, narrow);
   const overview = header ? <PoolOverview coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
     : <SaleOverview coin={coin} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null

@@ -3,10 +3,15 @@
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type IndicatorCreateTooltipDataSourceParams, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
@@ -99,7 +104,9 @@ export type KLineCoinChartProps = Readonly<{
  * Coin charts keep one row over the candles for the bar under the pointer, so reading a candle never covers one.
  * Low, high and last are on the price axis, so no summary sits on the plot.
  */
-function readoutLayout(showReadout: boolean) {
+function readoutLayout(showReadout: boolean, showPrint: boolean) {
+  // Clear the graduation label and the trade pill before placing trader bubbles.
+  if (showPrint) return { bubbleInset: 56, readoutSpace: 56 };
   if (!showReadout) return { readoutSpace: 12, bubbleInset: 0 };
   return { bubbleInset: 28, readoutSpace: 32 };
 }
@@ -114,8 +121,35 @@ function useFloorVolume(mobile: boolean) {
   return mobile || coinPage || stacked;
 }
 
+function useChartReadout() {
+  const phone = usePhoneLayout();
+  const candleTrade = useContext(ChartTradeContext)?.placement === "candle";
+  const showPrint = candleTrade && !phone;
+  const contextFrom = useContext(EarlierCandlesFrom);
+  return { phone, candleTrade, showPrint, contextFrom, readoutFrom: phone ? undefined : contextFrom };
+}
+
+function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
+  const precision = pricePrecision(bars, marketCap ? 0 : 2);
+  const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
+  return { precision, axisName };
+}
+
+function chartSpacing({ phone, hasMarkers, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
+  phone: boolean; hasMarkers: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
+}>) {
+  // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
+  // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
+  const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
+  const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
+  // A bare phone chart only needs clearance for the high and low labels.
+  const traderRoom = hasMarkers ? bubbleHeadroom(BUBBLE_SIZE) : phone ? 10 : 0;
+  return { floor, readoutSpace, bubbleInset, traderRoom };
+}
+
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+  const { phone, candleTrade, showPrint, contextFrom, readoutFrom } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
@@ -126,6 +160,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     hovered: signal<number | null>(null),
     /** The crosshair's y on the price pane, for the level whose name shows; null when it goes. */
     pointerY: signal<number | null>(null),
+    print: signal<PrintAnchor | null>(null),
     away: signal<number | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
   }));
@@ -137,8 +172,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const capRate = useMarketCapRate();
   const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, capRate: capRate ?? null }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, capRate]);
   const minTrade = useContext(MinTrade);
-  const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
+  const { precision, axisName } = chartScale(bars, marketCap, dollar);
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
@@ -184,6 +219,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // Adding the volume pane can shrink the price axis after the host's
     // resize callback. Measure the settled axis before reserving readout space.
     const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
+    if (showPrint) {
+      // Only a traded bar can carry a print. A flat gap candle has no execution.
+      const last = visible.findLast(bar => bar.volume > 0);
+      const point = last && current.convertToPixel({ timestamp: last.timestamp, value: last.high }, { paneId: "candle_pane" }) as { x: number; y: number };
+      view.print.set(last && point && Number.isFinite(point.x) && Number.isFinite(point.y)
+        ? { timestamp: last.timestamp, x: point.x, y: point.y } : null);
+    }
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
@@ -380,13 +422,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { unsubscribe(); chart.current?.resize(); };
   }, [stepping, indicators, view]);
 
-  // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
-  // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
-  const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
-  const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   const showReadout = coinTrades === null;
-  const { readoutSpace, bubbleInset } = readoutLayout(showReadout);
-  const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
+  const { floor, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
+    phone, hasMarkers, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
+  });
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
@@ -519,8 +558,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
-        <Floats hovered={view.hovered} />
+        <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        {!phone && <Floats hovered={view.hovered} />}
+        {showPrint && <CandlePrint interval={interval} anchor={view.print} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         <SignalLayer store={signalStore} />
@@ -531,6 +571,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           foot={(legendFoot ?? priceHeight) - 4} axis={priceAxis ?? 64} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
+      {phone && <PhoneChartSummary bars={bars} from={contextFrom} trade={candleTrade} />}
     </div>
     </MarkerUnitsContext>
   );
@@ -704,6 +745,28 @@ function signal<T>(initial: T): Signal<T> {
 }
 const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe, value.get, value.get);
 
+type PrintAnchor = Readonly<{ timestamp: number; x: number; y: number }>;
+
+/** Keep the live announcement mounted while the crosshair or an older window owns the plot. */
+function CandlePrint({ interval, anchor, hovered, away }: Readonly<{
+  interval: CandleInterval; anchor: Signal<PrintAnchor | null>; hovered: Signal<number | null>; away: Signal<number | null>;
+}>) {
+  const hydrated = useHydrated();
+  const point = useSignal(anchor);
+  const reading = useSignal(hovered);
+  const offset = useSignal(away);
+  const touchAudio = useTouchAudioDevice();
+  return <ChartLastTrade placement="candle" showAge playSound={touchAudio} renderMarker={(at, content) => {
+    const attached = point && at != null && candleBucketStart(interval, at) === point.timestamp;
+    const hidden = reading !== null || offset !== null || at == null;
+    return <div className={styles.print} hidden={hidden} data-attached={attached || undefined}
+      style={hydrated ? { "--print-x": attached ? point.x + "px" : "calc(100% - 5rem)",
+        "--print-line": (attached ? Math.max(0, Math.min(42, point.y - 62)) : 0) + "px" } as CSSProperties : undefined}>
+      {content}
+    </div>;
+  }} />;
+}
+
 /** The floating trades, out of the way while a bar is being read. */
 function Floats({ hovered }: Readonly<{ hovered: Signal<number | null> }>) {
   return <TradeFloats hidden={useSignal(hovered) !== null} />;
@@ -720,12 +783,12 @@ function barAt(chart: Chart, x: number): number | null {
  * zone, open, high, low, close, the change from the bar before, and its volume. The region stays so keyboard steps
  * are heard; with nothing inspected it holds only the earlier-candles note, so the price axis carries last, high and low.
  */
-function Readout({ bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+function Readout({ contextFrom, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
   bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+  contextFrom?: number;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
-  const contextFrom = useContext(EarlierCandlesFrom);
   const at = useSignal(hovered);
   const index = at === null ? -1 : bars.findIndex((bar) => bar.timestamp === at);
   const bar = index < 0 ? undefined : bars[index];
@@ -752,6 +815,17 @@ function CandleReadout({ bar, interval, previous, latest, precision, marketCap, 
     <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
+}
+
+/** Preserve the history warning and live trade announcement outside the phone plot. */
+function PhoneChartSummary({ bars, from, trade }: Readonly<{ bars: readonly Bar[]; from?: number; trade: boolean }>) {
+  const touchAudio = useTouchAudioDevice();
+  const context = earlierCandles(bars, from);
+  if (!context && !trade) return null;
+  return <div className={styles.phoneSummary}>
+    {context}
+    {trade && <ChartLastTrade placement="candle" showAge playSound={touchAudio} />}
+  </div>;
 }
 
 /** Historical volume stays available on inspection without reading as current activity. */

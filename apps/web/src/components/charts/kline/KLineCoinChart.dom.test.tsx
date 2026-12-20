@@ -28,6 +28,27 @@ function history(corrected = false): DrawnSeries[] {
   } }];
 }
 
+test("on phones the history note and latest trade follow the plot", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const { EarlierCandlesFrom } = await import("./chart-coin.ts");
+  const { ChartTradeContext } = await import("../../launchpad/chart/chart-trade-context.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const trade = { cursor: "10:0:1:0", timestampMs: NOW, side: "buy", quoteAmount: 1_000_000_000n } as const;
+  await act(async () => root.render(<EarlierCandlesFrom value={NOW}>
+    <ChartTradeContext value={{ trade, poolKey: null, receivedAt: null, decimals: 9, symbol: "SUI", placement: "candle" }}>
+      <KLineCoinChart sources={history()} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartTradeContext>
+  </EarlierCandlesFrom>));
+  const plot = container.querySelector("[data-kline-plot]")!;
+  for (const selector of ["[data-earlier-candles]", "[data-chart-last-trade]"]) {
+    const item = container.querySelector(selector);
+    assert.ok(item && (plot.compareDocumentPosition(item) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING), selector);
+  }
+});
+
 test("quiet history opens on actual activity and corrections preserve an inspected timestamp and zoom", async (t) => {
   t.mock.method(Date, "now", () => NOW);
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);

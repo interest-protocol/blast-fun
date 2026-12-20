@@ -37,7 +37,6 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
 }>) {
   const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
   const saved = useChartPreference("large-trades");
-  const [focus, setFocus] = useState<string | null>(null);
   const savedAverages = useChartPreference("average-levels");
   const [show, setShow] = useState<boolean>();
   // Older switches displayed lines automatically. Keep that choice until the first display edit.
@@ -68,7 +67,7 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
     };
   }
   const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle) }, marks };
-  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages, focus, setFocus } : null;
+  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

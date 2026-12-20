@@ -10,7 +10,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## First read
 
-**Design for a one-second read.** Follow the [shared direction](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+**Design for a one-second read.** Apply the [Blast frontend rules](../../AGENTS.md#frontend-design)
+from the first layout through the final subtraction pass. Follow the
+[shared direction](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
 for hierarchy, real-time feedback and Blast’s voice. Check what changed, why it
 matters and what the trader can do on both phone and desktop.
 
@@ -40,7 +42,8 @@ template to copy:
   until the next one starts. Locked content can still be searched, scrolled
   and copied. A blocked action says why and leads to the fix.
 - **Less text.** No subtitle that explains the obvious, no label that repeats
-  a placeholder. Secondary facts go behind a tap.
+  a placeholder. Put secondary facts a short scroll away or behind a
+  clearly labeled control.
 
 Before the PR, show desktop and 390px phone with realistic data, empty and
 full, beside Create vesting, and confirm alignment and that nothing shifts.
