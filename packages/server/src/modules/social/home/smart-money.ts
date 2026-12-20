@@ -234,10 +234,17 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
     return [{ ...rest, wallet: query.mode === "profile" ? null : wallet, callsign: identity.callsign, avatarUrl: identity.avatarUrl }];
   }
   const wallets = page.wallets.flatMap(visible);
+  // Only release current, primary-confirmed names. Never attach an address to
+  // an individual account sale or to a leaderboard entry.
+  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
+  const publicWallets = profile ? page.wallets
+    .filter(row => identities.get(row.wallet)?.callsign === query.callsign)
+    .map(row => row.wallet) : undefined;
   return {
     asOfMs: Number(page.asOfMs),
     checkpoint: page.checkpoint,
     wallets,
+    ...(publicWallets ? { publicWallets } : {}),
     trades: page.trades.flatMap(visible),
     // A profile cursor can identify a sale by a wallet just unlinked on the primary.
     next: query.mode === "chart" || wallets.length === page.wallets.length ? page.next : null,
