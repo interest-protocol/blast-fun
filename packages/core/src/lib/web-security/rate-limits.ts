@@ -145,6 +145,7 @@ export const LAUNCHPAD_MARKET_RATE_BUCKETS = [
   "launchpad_market_coin",
   "launchpad_market_holders",
   "launchpad_market_links",
+  "launchpad_market_distributions",
   "launchpad_market_activity",
   "launchpad_market_pool",
   "launchpad_market_candles",
@@ -664,6 +665,7 @@ const LAUNCHPAD_MARKET_RATE_POLICIES: Readonly<Record<LaunchpadMarketRateBucket,
   launchpad_market_holders: launchpadMarketPolicy("launchpad_market_holders", 240, 60),
   // Linked holders: read on opening a coin and once a minute while Checks or the map is in view.
   launchpad_market_links: launchpadMarketPolicy("launchpad_market_links", 240, 60),
+  launchpad_market_distributions: launchpadMarketPolicy("launchpad_market_distributions", 240, 60),
   launchpad_market_activity: launchpadMarketPolicy("launchpad_market_activity", 240, 60),
   // A hint reads the curve once per tab (Activity's flow and the page's figures share it) and, after migration, the venue pool.
   launchpad_market_pool: launchpadMarketPolicy("launchpad_market_pool", 480, 60),

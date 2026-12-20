@@ -38,6 +38,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
  * | `GET /coins/{coin_type}/links`                | `/v1/coins/{coin_type}/links`              | `launchpad_market_links`    |
+ * | `GET /coins/{coin_type}/distributions`        | `/v1/coins/{coin_type}/distributions`      | `launchpad_market_distributions` |
  * | `GET /launches/{launch_id}/activity`          | `/v1/launches/{launch_id}/activity`        | `launchpad_market_activity` |
  * | `GET /pools/{blast_curve, cetus or bluefin}/{pool_id}` | `/v1/pools/{venue}/{pool_id}`     | `launchpad_market_pool`     |
  * | `GET /pools/{venue}/{pool_id}/candles`        | `/v1/pools/{venue}/{pool_id}/candles`      | `launchpad_market_candles`  |
@@ -104,6 +105,7 @@ export type MarketRouteName =
   | "coin"
   | "holders"
   | "links"
+  | "distributions"
   | "activity"
   | "pool"
   | "candles"
@@ -124,6 +126,7 @@ export const MARKET_ROUTE_BUCKETS: Readonly<Record<MarketRouteName, LaunchpadMar
   coin: "launchpad_market_coin",
   holders: "launchpad_market_holders",
   links: "launchpad_market_links",
+  distributions: "launchpad_market_distributions",
   activity: "launchpad_market_activity",
   pool: "launchpad_market_pool",
   candles: "launchpad_market_candles",
@@ -356,6 +359,10 @@ export function marketLinksPath(coinType: string): string {
   return `${marketCoinPath(coinType)}/links`;
 }
 
+export function marketDistributionsPath(coinType: string): string {
+  return `${marketCoinPath(coinType)}/distributions`;
+}
+
 export function marketHoldersPath(coinType: string, limitValue: string | undefined, cursor: string | undefined): string {
   const path = marketCoinPath(coinType);
   const limit = number(limitValue, LIMIT, "limit") ?? 25;
@@ -375,6 +382,7 @@ function coinRoute(coinType: string, sub: string | undefined, params: URLSearchP
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
   if (sub === "links") return { route: "links", path: () => (query(params, []), marketLinksPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
+  if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
     route: "holders",

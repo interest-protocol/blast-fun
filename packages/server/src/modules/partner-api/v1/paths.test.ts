@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PRESALE_PROOF_PATH } from "@blast/core/modules/backend-api/private/presale-contracts.ts";
-import { DAILY_STATS_READ, FIRST_PARTY_WEB_PATHS, firstPartyReadRoute, partnerEndpointBucket, partnerV1Route, PRESALE_PROOF_READ, webPath } from "@blast/server/modules/partner-api/v1/paths.ts";
+import { DAILY_STATS_READ, FIRST_PARTY_WEB_PATHS, firstPartyEndpointBucket, firstPartyReadRoute, partnerEndpointBucket, partnerV1Route, PRESALE_PROOF_READ, webPath } from "@blast/server/modules/partner-api/v1/paths.ts";
 
 const PATH = "/api/v1/presales";
 const ID = `0x${"a".repeat(64)}`;
@@ -56,4 +56,13 @@ test("the bulk CSV has no first-party route and uses a dedicated partner budget"
   assert.equal(partnerV1Route(csv)?.name, "presale_allowlist_csv");
   assert.equal(partnerEndpointBucket(csv), "presale_allowlist_csv");
   assert.equal(firstPartyReadRoute(csv), null);
+});
+
+test("coin distributions are first-party only and use a separate budget", () => {
+  const coin = `${ID}%3A%3Acoin%3A%3ACOIN`;
+  const path = `/api/v1/market/coins/${coin}/distributions`;
+  assert.equal(partnerV1Route(path), null);
+  assert.equal(partnerEndpointBucket(path), null);
+  assert.deepEqual(firstPartyReadRoute(path), { name: "market", sourcePath: `/api/launchpad/market/coins/${coin}/distributions` });
+  assert.equal(firstPartyEndpointBucket(path), "launchpad_market_distributions");
 });
