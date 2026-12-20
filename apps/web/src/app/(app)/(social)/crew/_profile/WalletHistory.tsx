@@ -123,13 +123,21 @@ export function WalletHistory(props: Props) {
     <ReceiptStatus {...queries} />
     {combined && <RouteCoverage routed={routed} />}
     {older && <RoutePages queries={queries} scope={props} />}
-    {groups.length > 0 ? <>
-      <ProfileListNote inline>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</ProfileListNote>
-      {combined && <p className={research.note}>{loadedGas(groups)}</p>}
-      <ReceiptList key={source} groups={groups} address={address} />
-    </> : loaded && <p className={research.note}>
-      {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
-    </p>}
+    <LoadedReceipts address={address} groups={groups} combined={combined} more={more || older} loaded={loaded} />
     {more && <OlderTrades direct={direct} pin={props.pin} />}
+  </>;
+}
+
+
+function LoadedReceipts({ address, groups, more, loaded, combined }: Readonly<{
+  address: string; groups: ReturnType<typeof receiptTimeline>; more: boolean; loaded: boolean; combined: boolean;
+}>) {
+  if (!groups.length) return loaded ? <p className={research.note}>
+    {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
+  </p> : null;
+  return <>
+    <ProfileListNote inline>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more ? " · More history available" : ""}</ProfileListNote>
+    {combined && <p className={research.note}>{loadedGas(groups)}</p>}
+    <ReceiptList key={combined ? "combined" : "blast"} groups={groups} address={address} />
   </>;
 }
