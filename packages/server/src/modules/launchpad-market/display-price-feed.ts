@@ -102,8 +102,9 @@ type Subscriber = {
   send: (frame: DisplayPriceFrame) => void;
   status: (ready: readonly string[]) => void;
   missing: string;
-  last: Map<string, DisplayPrice | null>;
-  retry: Set<string>;
+  // Only a subscription change forgets the ordering baseline. A removal or failed read
+  // changes delivery state so even an identical price is sent again on recovery.
+  last: Map<string, { price: DisplayPrice | undefined; state: "delivered" | "removed" | "retry" }>;
 };
 /** One subscriber's handle: `update` changes its coins in place, so kept coins are not sent again. */
 export type DisplayPriceSubscription = Readonly<{
@@ -151,7 +152,7 @@ export class DisplayPriceFeed {
 
   subscribe(coins: readonly string[], send: Subscriber["send"], status: Subscriber["status"]): DisplayPriceSubscription | undefined {
     if (!coins.length || !this.admits(coins)) return;
-    const subscriber: Subscriber = { coins, send, status, missing: "", last: new Map(), retry: new Set() };
+    const subscriber: Subscriber = { coins, send, status, missing: "", last: new Map() };
     this.#subscribers.add(subscriber);
     this.#schedule();
     return {
@@ -167,10 +168,7 @@ export class DisplayPriceFeed {
       // The caller checked `admits` for the added coins; a dropped coin is sent again if it returns.
       update: (next) => {
         subscriber.coins = next;
-        for (const coin of subscriber.last.keys()) if (!next.includes(coin)) {
-          subscriber.last.delete(coin);
-          subscriber.retry.delete(coin);
-        }
+        for (const coin of subscriber.last.keys()) if (!next.includes(coin)) subscriber.last.delete(coin);
       },
     };
   }
@@ -197,28 +195,28 @@ export class DisplayPriceFeed {
     current: ReadonlyMap<string, DisplayPrice>,
     progressed: boolean,
   ): void {
-    const { coins, send, last, retry } = subscriber;
+    const { coins, send, last } = subscriber;
     const removed: string[] = [];
     const changed = coins.flatMap((coin) => {
       // A subscription can change during the read. An unrequested coin is not a removal.
       if (!requested.has(coin)) return [];
       const price = current.get(coin);
-      const previous = last.get(coin);
+      const entry = last.get(coin);
+      const previous = entry?.price;
       if (!price) {
-        if (previous !== null) removed.push(coin);
-        retry.delete(coin);
-        last.set(coin, null);
+        if (entry?.state === "removed") return [];
+        removed.push(coin);
+        last.set(coin, { price: previous, state: "removed" });
         return [];
       }
       // A peg can yield to an older Pyth mark only at a later checkpoint with a deadline.
       if (previous && price.as_of_ms < previous.as_of_ms && (!progressed || price.fresh_until_ms === undefined)) return [];
-      const resend = retry.delete(coin);
-      if (!resend && previous && !priceChanged(previous, price)) return [];
-      last.set(coin, price);
+      if (entry?.state === "delivered" && previous && !priceChanged(previous, price)) return [];
+      last.set(coin, { price, state: "delivered" });
       return [price];
     });
     if (coins.every((coin) => requested.has(coin))) {
-      this.#coverage(subscriber, (coin) => !!last.get(coin) && !retry.has(coin));
+      this.#coverage(subscriber, (coin) => last.get(coin)?.state === "delivered");
     }
     // At most 20 coin types of 320 ASCII characters, separate from the price chunk budget.
     if (removed.length) send({ ...frame, prices: [], removed });
@@ -229,7 +227,7 @@ export class DisplayPriceFeed {
     for (const subscriber of this.#subscribers) {
       // The tab may expire any row during an outage. Resend each on recovery
       // without losing the source-time ordering of its last accepted observation.
-      for (const [coin, price] of subscriber.last) if (price) subscriber.retry.add(coin);
+      for (const entry of subscriber.last.values()) if (entry.state === "delivered") entry.state = "retry";
       this.#coverage(subscriber, () => false);
     }
   }
