@@ -1,8 +1,9 @@
+import { receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { ReceiptList, receiptTimeline, RoutedFills, WalletFills } from "./WalletFills.tsx";
+import { ReceiptList, RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",

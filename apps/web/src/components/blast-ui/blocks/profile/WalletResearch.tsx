@@ -5,16 +5,13 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
+import { utc } from "./wallet-research.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import { ProfileListNote } from "./ProfileBoard.tsx";
 import styles from "./WalletResearch.module.css";
 
 const periods = [{ value: "1w", label: "7D" }, { value: "1m", label: "30D" }, { value: "all", label: "All" }] as const;
 export type ResearchPeriod = (typeof periods)[number]["value"];
-
-export function utc(ms: number | null) {
-  return ms === null ? "Time unavailable" : new Date(ms).toISOString().slice(0, 19).replace("T", " ") + " UTC";
-}
 
 function Figure({ value }: Readonly<{ value?: string | null }>) {
   const figure = pnlFigure(value ?? null);
@@ -67,21 +64,26 @@ function coverage(pnl: Omit<SocialPnl, "period"> | undefined) {
   return pnl.totals.total_usd === null ? "Missing cost or price" : "Indexed Blast coins only";
 }
 
-export function WalletSummary({ period, change, pnl, daily, start, hidden, failed, retry }: RecordProps) {
+function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
   const totals = pnl?.history_complete && pnl.wallet_sync.status === "ready" && pnl.assets.length ? pnl.totals : null;
-  return <section className={styles.summary} aria-label="Trading record">
-    <div className={styles.line}>
-      <strong>Blast PnL · USD</strong>
-      <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
-    </div>
-    {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <>
+  return <>
       <div className={styles.headline}><Figure value={totals?.total_usd} /></div>
       <div className={styles.split}>
         <span>Realized <Figure value={totals?.realized_usd} /></span>
         <span>{period === "all" ? "Unrealized" : "Unrealized change"} <Figure value={totals?.unrealized_usd} /></span>
       </div>
       {period !== "all" && <div className={styles.plot}>{start != null && daily?.length ? <WalletChart daily={daily} start={start} /> : <p className={styles.note}>{pnl || failed ? "No daily PnL available" : "Loading daily PnL…" }</p>}</div>}
-    </>}
+  </>;
+}
+
+export function WalletSummary(props: RecordProps) {
+  const { period, change, hidden, failed, pnl, retry } = props;
+  return <section className={styles.summary} aria-label="Trading record">
+    <div className={styles.line}>
+      <strong>Blast PnL · USD</strong>
+      <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
+    </div>
+    {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
     <div className={styles.line}>
       <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>
       <KitButton size="sm" variant="text" onClick={retry}>{failed ? "Try again" : "Refresh"}</KitButton>
@@ -97,7 +99,7 @@ export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: Omit<Socia
   const rows = cards ? pnl.assets.filter(asset => asset.total_usd !== null) : pnl.assets;
   if (!rows.length) return <ProfileListNote>{cards ? "No priced results for cards." : "No tracked Blast positions."}</ProfileListNote>;
   return <div className={cards ? styles.cards : styles.positions}>
-    {!cards && <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Unrealized" : "Open Δ"}</span><span>PnL</span></div>}
+    {!cards && <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>}
     {rows.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)}
       className={cards ? styles.card : styles.columns}>
       <strong>{asset.symbol}</strong>

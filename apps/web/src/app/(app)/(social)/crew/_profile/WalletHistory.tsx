@@ -10,7 +10,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ReceiptList, receiptTimeline } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
+import { receiptTimeline } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
+import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 
 const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Routed swaps" }] as const;
@@ -25,9 +26,7 @@ const paging = {
 
 type Props = Readonly<{ address: string; cut?: string; start?: number | null; end?: number | null }>;
 
-export function WalletHistory({ address, cut, start, end }: Props) {
-  const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
-  const combined = source === "combined";
+function useReceipts({ address, cut }: Props, combined: boolean) {
   const client = useAppQueryClient();
   const key = queryKeys.wallets.read(address, "trades");
   const direct = useInfiniteQuery({
@@ -39,13 +38,16 @@ export function WalletHistory({ address, cut, start, end }: Props) {
   const routes = useInfiniteQuery({
     ...paging,
     enabled: combined,
-    queryKey: queryKeys.wallets.read(address, "routed-trades"),
+    queryKey: [...queryKeys.wallets.read(address, "routed-trades"), cut ?? "latest"],
     queryFn: ({ pageParam, signal }) => fetchRoutedTrades(address, pageParam, signal),
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
-  if ([direct.error, combined && routes.error].some(error => error instanceof PublicError && error.httpStatus === 404)) {
-    return <p className={research.note}>Trade history unavailable.</p>;
-  }
+  return { direct, routes, combined };
+}
+
+type Sources = ReturnType<typeof useReceipts>;
+
+function receiptWindow({ direct, routes, combined }: Sources, { start, end, cut }: Props) {
   const pages = combined ? routes.data?.pages ?? [] : [];
   const skipped = pages.reduce((count, page) => count + page.skipped, 0);
   const fills = direct.data?.pages.flatMap(page => page.trades) ?? [];
@@ -56,19 +58,20 @@ export function WalletHistory({ address, cut, start, end }: Props) {
   const more = direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
   const older = combined && routes.hasNextPage;
   const waiting = direct.isPending || (combined && routes.isPending);
+  return { groups, more, older, waiting, skipped };
+}
+
+function ReceiptStatus({ direct, routes, combined }: Sources) {
+  const waiting = direct.isPending || (combined && routes.isPending);
   return <>
-    <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={setSource} />
-    {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}
     {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
     {direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
     {combined && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
-    {groups.length > 0 ? <>
-      <p className={research.note}>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</p>
-      <ReceiptList groups={groups} address={address} />
-    </> : !waiting && direct.data && (!combined || routes.data) && <p className={research.note}>
-      {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
-    </p>}
-    {skipped > 0 && <p className={research.note}>{skipped} unmatched or duplicate events skipped.</p>}
+  </>;
+}
+
+function OlderReceipts({ direct, routes, more, older }: Sources & { more: boolean; older: boolean }) {
+  return <>
     {more && <ProfileListEnd>
       <KitButton size="sm" disabled={direct.isFetching} onClick={() => void direct.fetchNextPage()}>
         {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
@@ -79,5 +82,30 @@ export function WalletHistory({ address, cut, start, end }: Props) {
         {routes.isFetchNextPageError ? "Retry older swaps" : routes.isFetchingNextPage ? "Checking…" : "Older swaps"}
       </KitButton>
     </ProfileListEnd>}
+  </>;
+}
+
+export function WalletHistory(props: Props) {
+  const { address } = props;
+  const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
+  const queries = useReceipts(props, source === "combined");
+  const { direct, routes, combined } = queries;
+  if ([direct.error, combined && routes.error].some(error => error instanceof PublicError && error.httpStatus === 404)) {
+    return <p className={research.note}>Trade history unavailable.</p>;
+  }
+  const { groups, more, older, waiting, skipped } = receiptWindow(queries, props);
+  const loaded = !waiting && direct.data && (!combined || routes.data);
+  return <>
+    <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={setSource} />
+    {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}
+    <ReceiptStatus {...queries} />
+    {groups.length > 0 ? <>
+      <p className={research.note}>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</p>
+      <ReceiptList groups={groups} address={address} />
+    </> : loaded && <p className={research.note}>
+      {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
+    </p>}
+    {skipped > 0 && <p className={research.note}>{skipped} unmatched or duplicate events skipped.</p>}
+    <OlderReceipts {...queries} more={more} older={older} />
   </>;
 }

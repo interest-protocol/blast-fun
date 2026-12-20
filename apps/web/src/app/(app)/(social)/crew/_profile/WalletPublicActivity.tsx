@@ -6,11 +6,10 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { utc } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import { utc } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import styles from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
-import { fetchProfileCalls } from "#web/components/social/profile/profile-client.ts";
+import { profileCallsQuery } from "#web/components/social/queries.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { ProfileTheses } from "./ProfileTabs.tsx";
@@ -35,8 +34,7 @@ export function WalletLaunches({ address }: Readonly<{ address: string }>) {
 
 export function WalletCalls({ callsign, nowMs }: Readonly<{ callsign: string; nowMs: number }>) {
   const result = useQuery({
-    queryKey: queryKeys.profiles.read(callsign, "wallet-calls"),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchProfileCalls(callsign, signal)),
+    ...profileCallsQuery(callsign),
     retry: false, gcTime: 0,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry calls</KitButton>;

@@ -25,6 +25,8 @@ import { useAmountsHidden } from "#web/components/social/profile/use-profile-dat
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
 
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
@@ -65,7 +67,43 @@ const sections = ["trades", "positions", "cards", "launches", "calls"] as const;
 type Section = (typeof sections)[number];
 const names = { trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
 
-function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>) {
+type RecordProps = Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
+type PanelProps = RecordProps & Readonly<{
+  section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
+  start?: number | null; failed: boolean; hidden: boolean;
+}>;
+
+function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start, period, failed }: PanelProps) {
+  if (section === "launches") return <WalletLaunches address={address} />;
+  if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
+  const wallet = page.status === "ready" ? page.value : undefined;
+  if (section === "calls") {
+    if (!wallet) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
+    if (!wallet.callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
+    return <WalletCalls key={wallet.callsign} callsign={wallet.callsign} nowMs={nowMs} />;
+  }
+  if (section === "trades") return <TradePanel address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
+  const coins = page.status === "error" ? null : wallet?.coins;
+  return <>
+    {pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
+    {section === "positions" && <details className={research.extra}>
+      <summary>Current holdings · Separate from PnL</summary>
+      <WalletHoldings coins={coins} hidden={hidden} retry={retry} />
+    </details>}
+  </>;
+}
+
+function TradePanel({ address, nowMs, period, pnl, start, failed }: Pick<PanelProps, "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
+  if (!pnl && !failed) return <ProfileListNote>Reading trade period…</ProfileListNote>;
+  if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
+  return <>
+    {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
+    <WalletHistory address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
+    {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
+  </>;
+}
+
+function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
   const hidden = useAmountsHidden();
   const [section, setSection] = useState<Section>("trades");
   const [period, setPeriod] = useState<ResearchPeriod>("all");
@@ -84,21 +122,8 @@ function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: strin
       start={slice?.start_ms} daily={slice?.daily_usd} retry={period === "all" ? retry : () => void interval.refetch()} />
     <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
     <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
-      {section === "launches" ? <WalletLaunches address={address} /> : hidden ? <ProfileListNote>Amounts hidden</ProfileListNote>
-        : section === "calls" ? wallet?.callsign ? <WalletCalls key={wallet.callsign} callsign={wallet.callsign} nowMs={nowMs} />
-          : <ProfileListNote>{wallet ? "No public account for this wallet." : "Public account unavailable."}</ProfileListNote>
-        : <>
-          {section === "trades" && (pnl || (period === "all" && failed)) && <>
-            {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
-            <WalletHistory address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={slice?.start_ms} end={pnl?.wallet_sync.as_of_ms} />
-          </>}
-          {section !== "trades" && pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
-          {section === "positions" && <details className={research.extra}>
-            <summary>Current holdings · Separate from PnL</summary>
-            <WalletHoldings coins={wallet ? wallet.coins : page.status === "error" ? null : undefined} hidden={hidden} retry={retry} />
-          </details>}
-          {section === "trades" && period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
-        </>}
+      <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
+        start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
     </section>
   </div>;
 }
