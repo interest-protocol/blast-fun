@@ -9,7 +9,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
@@ -17,7 +17,7 @@ import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/compone
 import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
 import { WalletRouteLoader } from "./WalletRouteLoader.tsx";
 
-const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Routed swaps" }] as const;
+const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Swaps", "aria-label": "Blast + routed swaps" }] as const;
 const paging = {
   initialPageParam: null as string | null,
   retry: false,
@@ -27,7 +27,7 @@ const paging = {
   refetchOnReconnect: false,
 };
 
-type Props = Readonly<{ pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
+type Props = Readonly<{ icons?: ReadonlyMap<string, string | null>; pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
 
 function useReceipts({ address, cut }: Props, combined: boolean) {
   const client = useAppQueryClient();
@@ -97,14 +97,20 @@ function RoutePages({ queries, scope }: Readonly<{ queries: Sources; scope: Prop
     busy={routes.isFetching} failed={routes.isFetchNextPageError} next={next} cancel={queries.cancel} />;
 }
 
-function RouteCoverage({ routed }: Readonly<{ routed: ReturnType<typeof routedWindow> }>) {
-  if (!routed.checked && !routed.stalled) return null;
-  return <div className={research.note}>
-    <div>{routed.trades.length} routed · {routed.external} delivered elsewhere</div>
-    {(routed.unknown > 0 || routed.extra > 0) && <div>{routed.unknown} recipient unknown · {routed.extra} with extra credits</div>}
-    <div>{routed.checked} events checked · {routed.skipped} skipped{routed.outside > 0 && ` · ${routed.outside} outside cutoff`}</div>
-    {routed.stalled && <div>History incomplete. The last page repeated.</div>}
-    {routed.reachedStart && <div>Reached the start of this period.</div>}
+function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>, "routed" | "groups">) {
+  const count = routed.trades.length;
+  return <div className={research.proof}>
+    <details className={research.coverage}>
+      <summary>Swaps excluded from PnL</summary>
+      <div>{count.toLocaleString("en-US")} routed · One router · Excluded from holdings</div>
+      <div>{routed.external} delivered elsewhere · {routed.unknown} recipient unknown</div>
+      {routed.extra > 0 && <div>{routed.extra} with extra credits</div>}
+      <div>{routed.checked} checked · {routed.skipped} skipped · {routed.outside} outside cutoff</div>
+      <div>{loadedGas(groups)}</div>
+    </details>
+    {routed.stalled && <span>History incomplete</span>}
+    {routed.skipped > 0 && <span>{routed.skipped} skipped</span>}
+    {routed.reachedStart && <span>Start reached</span>}
   </div>;
 }
 
@@ -116,34 +122,39 @@ function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin:
   </ProfileListEnd>;
 }
 
+function ReceiptCount({ total, more }: Readonly<{ total: number; more: boolean }>) {
+  if (!total) return null;
+  return <span className={research.note}>
+    {total.toLocaleString("en-US")}{more ? "+" : ""} {total === 1 ? "receipt" : "receipts"}
+  </span>;
+}
+
+function EmptyReceipts({ combined, more, routed }: Readonly<{
+  combined: boolean; more: boolean; routed: ReturnType<typeof routedWindow>;
+}>) {
+  if (more) return <p className={research.note}>No matches yet</p>;
+  if (combined && (routed.stalled || routed.skipped > 0)) return <p className={research.note}>No matches in verified receipts</p>;
+  return <p className={research.note}>{combined ? "No matching receipts." : "No Blast trades this period."}</p>;
+}
+
 export function WalletHistory(props: Props) {
   const { address } = props;
   const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
   const queries = useReceipts(props, source === "combined");
   const { direct, routes, combined } = queries;
   const { groups, more, older, waiting, routed } = receiptWindow(queries, props);
+  const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   return <>
-    <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={value => { props.pin?.(); setSource(value); }} />
-    {combined && <ProfileListNote inline>One Sui router · Excluded from holdings and PnL.</ProfileListNote>}
+    <div className={research.line}>
+      <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={value => { props.pin?.(); setSource(value); }} />
+      {loaded && <ReceiptCount total={groups.length} more={more || older} />}
+    </div>
     <ReceiptStatus {...queries} />
-    {combined && <RouteCoverage routed={routed} />}
+    {combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}
     {older && <RoutePages queries={queries} scope={props} />}
-    <LoadedReceipts address={address} groups={groups} combined={combined} more={more || older} loaded={loaded} />
+    {groups.length > 0 && <ReceiptList key={listKey} icons={props.icons} groups={groups} address={address} />}
+    {loaded && !groups.length && <EmptyReceipts combined={combined} more={more || older} routed={routed} />}
     {more && <OlderTrades direct={direct} pin={props.pin} />}
-  </>;
-}
-
-
-function LoadedReceipts({ address, groups, more, loaded, combined }: Readonly<{
-  address: string; groups: ReturnType<typeof receiptTimeline>; more: boolean; loaded: boolean; combined: boolean;
-}>) {
-  if (!groups.length) return loaded ? <p className={research.note}>
-    {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
-  </p> : null;
-  return <>
-    <ProfileListNote inline>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more ? " · More history available" : ""}</ProfileListNote>
-    {combined && <p className={research.note}>{loadedGas(groups)}</p>}
-    <ReceiptList key={combined ? "combined" : "blast"} groups={groups} address={address} />
   </>;
 }

@@ -1,3 +1,6 @@
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { receiptCoins } from "./receipt-coins.ts";
 import { loadedGas, receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
@@ -70,7 +73,7 @@ test("direct receipts, other wallets and unknown tokens show distinct units and 
 test("an unlisted token cannot borrow the SUI label", () => {
   const imitation = routed.payer + "::sui::SUI";
   const page = renderToStaticMarkup(<RoutedFills trades={[{ ...routed, output: { coin_type: imitation, atoms: "1" } }]} />);
-  assert.match(page, /Buy Unlisted · 0x1111/);
+  assert.match(page.replace(/<[^>]*>/g, ""), /Buy Unlisted · 0x1111/);
   assert.doesNotMatch(page, /Buy SUI/);
   assert.ok(page.includes(imitation));
 });
@@ -95,8 +98,8 @@ test("deep receipt history bounds rendered rows and keeps the oldest range reach
   }));
   const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], routes)} address={routed.payer} />);
   assert.equal(page.match(/The payer received none/g)?.length, 100);
-  assert.match(page, /201–205 · 2025-12-31 UTC/);
-  assert.match(page, /1–100 · 2026-01-01 UTC/);
+  assert.match(page, /2025-12-31 UTC">201–205 · 31 Dec/);
+  assert.match(page, /2026-01-01 UTC"[^>]*>1–100 · 1 Jan/);
 });
 
 test("a router output without a balance credit never implies a transfer or a position", () => {
@@ -128,5 +131,34 @@ test("filtering by type preserves sibling fills, separates lookalikes and omits 
   }
   const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
   assert.match(page, /Filter loaded receipts by coin/);
-  assert.match(page, /All coins · 1/);
+  assert.match(page, /All coins/);
+});
+
+test("a missing coin clears its filter and older range before it returns", async t => {
+  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true, url: "https://blast.test" });
+  Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const mount = document.querySelector("main")!;
+  const root = createRoot(mount);
+  t.after(() => {
+    act(() => root.unmount());
+    dom.window.close();
+  });
+  const rows = Array.from({ length: 101 }, (_, i) => ({ ...routed, digest: String(i).padStart(44, "B") }));
+  const render = async (many: boolean) => act(async () => root.render(
+    <ReceiptList groups={receiptTimeline([buy], many ? rows : [])} address={routed.payer} />,
+  ));
+  const choose = async (index: number, value: string) => act(async () => {
+    const field = mount.querySelectorAll("select")[index]!;
+    field.value = value;
+    field.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  await render(true);
+  await choose(0, BLAST_V1_COINS[0].coinType);
+  await choose(1, "100");
+  assert.equal(mount.querySelectorAll("li details").length, 1);
+  await render(false);
+  await render(true);
+  const [filter, range] = mount.querySelectorAll("select");
+  assert.equal(filter?.value, "");
+  assert.equal(range?.value, "0");
 });

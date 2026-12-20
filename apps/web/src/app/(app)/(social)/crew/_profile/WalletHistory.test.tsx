@@ -54,3 +54,16 @@ test("route coverage follows the cursor across empty pages, overlaps and the exc
   assert.equal(routedWindow([...pages, first]).more, false);
   assert.equal(routedWindow([{ ...first, trades: [{ ...row, recipient: address }] }]).external, 0);
 });
+
+test("an empty page with a cursor is not a finished history", () => {
+  const client = createTestQueryClient();
+  const address = "0x" + "1".repeat(64);
+  const queryKey = queryKeys.wallets.read(address, "trades");
+  const render = (next: string | null) => {
+    client.setQueryData(queryKey, { pages: [{ trades: [], next }], pageParams: [null] });
+    return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
+  };
+  assert.match(render("older"), /No matches yet/);
+  assert.match(render(null), /No Blast trades this period/);
+  client.clear();
+});

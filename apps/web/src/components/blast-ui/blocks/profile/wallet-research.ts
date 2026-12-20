@@ -4,6 +4,12 @@ import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 
 type Fill = WalletTrades["trades"][number];
 
+const shortDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+export function receiptDay(ms: number) {
+  return shortDay.format(ms);
+}
+
 export function utc(ms: number | null) {
   return ms === null ? "Time unavailable" : new Date(ms).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 }

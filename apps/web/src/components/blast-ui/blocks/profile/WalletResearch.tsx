@@ -3,9 +3,10 @@
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { utc } from "./wallet-research.ts";
+import { receiptDay, utc } from "./wallet-research.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import { ProfileListNote } from "./ProfileBoard.tsx";
 import styles from "./WalletResearch.module.css";
@@ -20,27 +21,24 @@ function Figure({ value }: Readonly<{ value?: string | null }>) {
 
 export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string | null)[]; start: number }>) {
   const known = daily.flatMap(value => value === null ? [] : [Number(value)]);
-  if (known.length < 2) return <p className={styles.note}>Too few daily prices to draw PnL.</p>;
+  if (known.length < 2) return <span className={styles.note}>Daily PnL unavailable</span>;
   const high = Math.max(0, ...known);
   const low = Math.min(0, ...known);
   const x = (index: number) => index * 300 / (daily.length - 1);
   const y = (value: number) => high === low ? 32 : 4 + 56 * (high - value) / (high - low);
   const path = daily.map((value, i) => value === null ? "" : (daily[i - 1] == null ? "M" : "L") + x(i) + " " + y(Number(value))).join(" ");
-  return <div className={styles.chart}>
+  const last = daily.at(-1);
+  const tone = last == null ? undefined : pnlFigure(last).tone;
+  return <div className={styles.chart} data-tone={tone}>
     <svg role="img" aria-label="Daily cumulative Blast PnL in USD" viewBox="0 0 300 64" preserveAspectRatio="none">
       <path d={`M0 ${y(0)} H300`} stroke="var(--muted)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
-      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       {daily.map((value, i) => value === null ? null :
-        <circle key={start + i * 86_400_000} cx={x(i)} cy={y(Number(value))} r="1.5" fill="currentColor">
+        <circle key={start + i * 86_400_000} cx={x(i)} cy={y(Number(value))} r={i === daily.length - 1 ? 2 : 1} fill="currentColor">
           <title>{utc(start + i * 86_400_000) + " · " + pnlFigure(value).text}</title>
         </circle>)}
     </svg>
-    <details>
-      <summary>{utc(start).slice(0, 10)} · Daily PnL{daily.includes(null) ? " · Gaps" : ""}</summary>
-      {daily.map((value, i) => <div className={styles.line} key={start + i * 86_400_000}>
-        {utc(start + i * 86_400_000)} <Figure value={value} />
-      </div>)}
-    </details>
+    {daily.includes(null) && <span className={styles.note}>Gaps in daily PnL</span>}
   </div>;
 }
 
@@ -64,35 +62,53 @@ function coverage(pnl: Omit<SocialPnl, "period"> | undefined) {
   return pnl.totals.total_usd === null ? "Missing cost or price" : "Indexed Blast coins only";
 }
 
+function readyTotals(pnl: RecordProps["pnl"]) {
+  if (!pnl?.history_complete || pnl.wallet_sync.status !== "ready" || !pnl.assets.length) return null;
+  return pnl.totals;
+}
+
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
-  const totals = pnl?.history_complete && pnl.wallet_sync.status === "ready" && pnl.assets.length ? pnl.totals : null;
+  const totals = readyTotals(pnl);
+  if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
   return <>
-      <div className={styles.headline}><Figure value={totals?.total_usd} /></div>
-      <div className={styles.split}>
-        <span>Realized <Figure value={totals?.realized_usd} /></span>
-        <span>{period === "all" ? "Unrealized" : "Unrealized change"} <Figure value={totals?.unrealized_usd} /></span>
-      </div>
-      {period !== "all" && <div className={styles.plot}>{start != null && daily?.length ? <WalletChart daily={daily} start={start} /> : <p className={styles.note}>{pnl || failed ? "No daily PnL available" : "Loading daily PnL…" }</p>}</div>}
+    <div className={styles.headline}><Figure value={totals.total_usd} /></div>
+    <div className={styles.split}>
+      <span>Realized <Figure value={totals.realized_usd} /></span>
+      <span>{period === "all" ? "Unrealized" : "Unrealized Δ"} <Figure value={totals.unrealized_usd} /></span>
+    </div>
+    {totals.total_usd === null && <span role="status">{coverage(pnl)}</span>}
+    {period !== "all" && start != null && !!daily?.length && <WalletChart daily={daily} start={start} />}
   </>;
 }
 
+function RecordDetails({ period, pnl, retry, daily, start, hidden }: RecordProps) {
+  const time = pnl?.wallet_sync.as_of_ms;
+  return <details className={styles.facts}>
+    <summary>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</summary>
+    <div className={styles.line}>
+      <span>{time ? utc(time) : "Cutoff unavailable"}</span>
+      <KitButton size="sm" variant="text" onClick={retry}>Refresh</KitButton>
+    </div>
+    <div>{period === "all" ? "Since launch." : "Δ is the change in unrealized PnL."} Indexed Blast coins only.</div>
+    <div>Gas and routed swaps excluded. Settlements include recorded fees. Fee total unavailable.</div>
+    {!hidden && readyTotals(pnl) && start != null && daily?.length ? <div>
+      <strong>Daily PnL</strong>
+      {daily.map((value, i) => <div className={styles.line} key={start + i * 86_400_000}>
+        {utc(start + i * 86_400_000)} <Figure value={value} />
+      </div>)}
+    </div> : null}
+  </details>;
+}
+
 export function WalletSummary(props: RecordProps) {
-  const { period, change, hidden, failed, pnl, retry } = props;
+  const { period, change, hidden, failed, retry } = props;
   return <section className={styles.summary} aria-label="Trading record">
     <div className={styles.line}>
       <strong>Blast PnL · USD</strong>
       <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
     </div>
     {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
-    <div className={styles.line}>
-      <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>
-      <KitButton size="sm" variant="text" onClick={retry}>{failed ? "Try again" : "Refresh"}</KitButton>
-    </div>
-    <details>
-      <summary>{pnl?.wallet_sync.as_of_ms ? utc(pnl.wallet_sync.as_of_ms) : "Cutoff unavailable"} · Fees</summary>
-      {pnl?.wallet_sync.checkpoint && <>Indexed through checkpoint {pnl.wallet_sync.checkpoint}. </>}
-      {period === "all" ? "Since launch." : "Realized profit plus the change in open profit."} Gas excluded. Settlement amounts include fees where recorded. No separate trading fee total. Missing costs and prices stay unknown. Routed receipts and current balances are separate.
-    </details>
+    {failed ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
   </section>;
 }
 
@@ -103,7 +119,10 @@ export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: Omit<Socia
     {!cards && <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>}
     {rows.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)}
       className={cards ? styles.card : styles.columns}>
-      <strong>{asset.symbol}</strong>
+      <strong className={styles.asset}>
+        <CoinMark size={28} showInitial coin={{ key: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />
+        <span>{asset.symbol}</span>
+      </strong>
       {cards && <span>{period === "all" ? "Since launch" : period === "1w" ? "7 days" : "30 days"} · USD</span>}
       {!cards && <><Figure value={asset.realized_usd} /><Figure value={asset.unrealized_usd} /></>}
       <Figure value={asset.total_usd} />
