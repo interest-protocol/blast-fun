@@ -1766,6 +1766,18 @@ Independent filters for coins in this wallet and recent buys by followed traders
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
+### PaidMark
+
+[blocks/home/PaidMark.tsx](blocks/home/PaidMark.tsx) · examples [blocks/home/PaidMark.example.tsx](blocks/home/PaidMark.example.tsx) · `/dev/ui#blocks/home/PaidMark`
+
+A sibling of the stretched link.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `paid-mark` | Tap Paid to explain the placement | both |
+| `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
+| `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
+
 ### PresaleTag
 
 [blocks/home/PresaleTag.tsx](blocks/home/PresaleTag.tsx) · examples [blocks/home/PresaleTag.example.tsx](blocks/home/PresaleTag.example.tsx) · `/dev/ui#blocks/home/PresaleTag`
@@ -2839,9 +2851,20 @@ Each row is an indexed fill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-receipt` | Two fills, one receipt | both |
 | `wallet-fills-routed` | Routed swaps and destinations | both |
 | `wallet-fills` | Buys and sells with receipts | both |
 | `wallet-fills-missing` | Missing quote units and dollar price | both |
+
+### WalletResearch
+
+[blocks/profile/WalletResearch.tsx](blocks/profile/WalletResearch.tsx) · examples [blocks/profile/WalletResearch.example.tsx](blocks/profile/WalletResearch.example.tsx) · `/dev/ui#blocks/profile/WalletResearch`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-summary` | One week of Blast trades | both |
+| `wallet-chart` | Missing daily price | both |
+| `wallet-results` | Results by coin | both |
 
 ### identity-actions
 

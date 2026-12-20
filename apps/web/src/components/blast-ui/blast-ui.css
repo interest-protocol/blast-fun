@@ -1582,6 +1582,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 /* Shared Home glass. All three floating controls use the same material.
    Keep the opaque base for increased contrast and reduced transparency. */
 [data-blast-ui] {
+  --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
+  --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
+      rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
+  --home-phone-tabs-mask: linear-gradient(rgb(0 0 0 / 90%), rgb(0 0 0 / 35%) 55%, transparent);
+  --home-phone-dock-mask: linear-gradient(to top, var(--mask-opaque), rgb(0 0 0 / 88%) 45%, rgb(0 0 0 / 72%) 91%, transparent);
   --home-glass-fill: var(--raised);
   --home-glass-filter: none;
   --home-glass-edge: inset 0 0 0 1px var(--hair-2);
@@ -1673,4 +1678,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-seg-track: var(--track);
   --field: var(--card);
   --chip: var(--raised);
+  --glass-ground: var(--card);
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  --toolbar-selected: var(--thumb);
 }

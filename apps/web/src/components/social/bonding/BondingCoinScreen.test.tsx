@@ -324,8 +324,8 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // and Liquidity are gone entirely, being figures this state can never produce rather than ones
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
-  // The curve's own history still answers for its high, so ATH holds its place too.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212ATH\u2014No figure");
+  // The high stays empty without an indexed USD observation.
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high\u2014No figure");
   assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
@@ -388,6 +388,22 @@ test("stale venue data is marked delayed without losing the graduated view", () 
   const doc = render({ ...page, venue: { ...page.venue, state: "stale", reason: "lagging" } });
   assert.match(doc.body.textContent!, /Market data is delayed/);
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
+});
+
+test("the chart header and its fallback each have one coin star, never a new follow for test launches", () => {
+  for (const state of ["live", "migrated"] as const) {
+    const page = coinScreenFixture(state);
+    assert.ok(page.curve.state === "available");
+    const curve = page.curve.data;
+    const testPage: CoinPage = { ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } };
+    for (const charted of [true, false]) {
+      const stars = (source: CoinPage) => JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted))).querySelectorAll("[data-blast-star]");
+      const regular = stars(page);
+      assert.equal(regular.length, 1);
+      assert.equal(regular[0]?.getAttribute("aria-label"), "Follow coin");
+      assert.equal(stars(testPage).length, 0);
+    }
+  }
 });
 
 test("test quote amounts use the same TSUI display alias after graduation", () => {

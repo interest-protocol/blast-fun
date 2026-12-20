@@ -122,7 +122,7 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: the price dot stays tappable in the bottom dock on a narrow screen", async (t) => {
+test("phone: price warnings stay tappable in the header without moving the five dock targets", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
   await page.setViewportSize({ width: 320, height: 640 });
   await row("MOON").waitFor();
@@ -133,15 +133,31 @@ test("phone: the price dot stays tappable in the bottom dock on a narrow screen"
   const button = await dot.boundingBox();
   const account = await header.locator('[data-header-account="signed-in"]').boundingBox();
   assert.ok(logo && button && account && button.width >= 44 && button.height >= 44);
-  const dock = await page.locator("[data-shell-tabbar]:visible").boundingBox();
-  assert.ok(dock && button.x + button.width <= dock.x && button.y >= dock.y && button.y + button.height <= dock.y + dock.height);
-  assert.ok(logo.x + logo.width <= account.x);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const targets = () => nav.locator(":scope > a, :scope > button").evaluateAll(items => items.map(item => {
+    const { x, y, width, height } = item.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+  const before = await targets();
+  assert.equal(before.length, 5);
+  assert.ok(before.every(target => target.width >= 44 && target.height >= 44));
+  const launch = await nav.getByRole("link", { name: "Launch a coin" }).boundingBox();
+  assert.ok(launch && Math.abs(launch.x + launch.width / 2 - 160) < 1);
+  assert.equal(await header.getByRole("button", { name: /Prices may be delayed/ }).count(), 1);
+  assert.ok(logo.x + logo.width <= button.x && button.x + button.width <= account.x);
   assert.ok(account.x + account.width <= 320);
   await dot.tap();
   const panel = page.getByRole("dialog");
   await panel.getByText("Syncing · Prices may be delayed").waitFor();
   const box = await panel.boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 320);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await nav.getByRole("link", { name: "Home" }).focus();
+  await stub.laneMode("full");
+  await dot.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+  assert.deepEqual(await targets(), before);
 });
 
 test("phone: fenced pools need actual prices before the recovery notice", async (t) => {
@@ -593,7 +609,9 @@ for (const frame of FRAMES) {
     await livePrices(home.page).waitFor();
     await home.page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
-    await home.page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
+    const online = home.page.getByRole("button", { name: "Service status: Services online" });
+    if (frame === "phone") await online.waitFor({ state: "hidden" });
+    else await online.locator('[data-tone="healthy"]').waitFor();
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);

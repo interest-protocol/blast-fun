@@ -42,8 +42,9 @@ import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRo
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
+import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "../MyCoins";
 import { useFollowingRows } from "../use-following-rows";
-import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
+import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
 import type { LaunchSelection } from "../LaunchFilters";
 import { useFilteredLaunches } from "../use-filtered-launches";
 import styles from "./DesktopHome.module.css";
@@ -363,9 +364,11 @@ type TrendingProps = DesktopListContext & TabListing & Readonly<{
  * Trending: the timeframe and the Following chip over the list. With the chip off, the Home read's
  * coins; on, only the coins the traders you follow bought. Both draw the same table and grid.
  */
-export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onAll, live, ...props }: TrendingProps & Readonly<{
+export function TrendingPanel({ following, myCoins, signedOut, onFollowing, onMyCoins, onWindow, onAll, live, ...props }: TrendingProps & Readonly<{
   /** The Following chip is on (and the viewer is not signed out). */
   following: boolean;
+  myCoins: boolean;
+  onMyCoins: () => void;
   signedOut: boolean;
   /** The chip's press: on or off, or sign-in when signed out. */
   onFollowing: () => void;
@@ -374,18 +377,19 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
   onAll: () => void;
 }>) {
   // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
-  const shown = following ? followingWindow(props.window) : props.window;
-  const unavailable = new Set<TrendingWindow>(following ? FOLLOWING_UNAVAILABLE : []);
+  const shown = following || myCoins ? followingWindow(props.window) : props.window;
+  const unavailable = new Set<TrendingWindow>(following || myCoins ? FOLLOWING_UNAVAILABLE : []);
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" className={controls.control} fit onValueChange={onWindow} value={shown}
         items={TRENDING_WINDOWS.map((frame) => {
           const off = unavailable.has(frame);
-          return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
+          return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with ${myCoins ? "My coins" : "Following"}` : SPOKEN_WINDOW[frame], disabled: off };
         })} />
       <FollowingChip on={following} onPress={onFollowing} signedOut={signedOut} />
+      <MyCoinsChip on={myCoins} onPress={onMyCoins} signedOut={signedOut} />
     </div>
-    {following ? <FollowedCoins {...props} window={shown} onAll={onAll} /> : <AllTrending {...props} live={live} />}
+    {following || myCoins ? <FollowedCoins key={myCoins ? "mine" : "traders"} {...props} window={shown} onAll={onAll} /> : <AllTrending {...props} live={live} />}
   </div>;
 }
 
@@ -432,7 +436,9 @@ function sortableHeaders<T>(rows: readonly T[], figure: (row: T, by: string) => 
 function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onMore, onAll, ...ctx }: Omit<TrendingProps, "live"> & Readonly<{ onAll: () => void }>) {
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const want = shownRows("trending", presses);
-  const read = useFollowingRows(followingWindow(window));
+  const mine = ctx.home.myCoins;
+  const read = useFollowingRows(followingWindow(window), mine);
+  const name = mine ? "My coins" : "Following";
   const { figuresOf, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs: ctx.nowMs, tradeHistory });
   const kept = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
   const figure = (row: (typeof kept)[number], by: string) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs);
@@ -440,14 +446,15 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const ordered = followedOrder(kept, shownSort, figure);
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
-    {empty ? <FollowingEmpty onAll={onAll} why={empty} window={followingWindow(window)} />
+    {mine && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
+    {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} window={followingWindow(window)} />
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
-        ? <EmptyState compact role="alert" title={<FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
-        label={`Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
-        rankGroup={JSON.stringify(["following", read.callsign, window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
+        ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
+        label={mine ? name : `Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
+        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />
-    <Retry key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
+    <Retry key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
   </>;
 }
 

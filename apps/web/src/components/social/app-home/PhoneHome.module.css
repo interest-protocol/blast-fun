@@ -61,6 +61,17 @@
   background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-68));
 }
 
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .screen .over::before {
+    height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    mask-image: var(--home-phone-dock-mask);
+  }
+  .screen .over:has(> :global(.m-sub))::before {
+    height: calc(9rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .over > *,
 .over :global(*) {
   pointer-events: auto;
@@ -122,24 +133,3 @@
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
 .screen :global(.hp-list) { margin-top:-.5rem; padding-block:0; background:var(--card); border-radius:var(--rd-board); }
 .screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }
-
-/* Keep the five navigation targets and the health popover independent. */
-.screen .dockStatus {
-  position:absolute;
-  bottom:0.75rem;
-  inset-inline-start:0.75rem;
-  height:3.75rem;
-  width:44px;
-  display:grid;
-  place-items:center;
-  z-index:41;
-  border-radius:var(--rd-toolbar);
-  background:var(--home-glass-fill);
-  box-shadow:var(--home-glass-edge);
-  -webkit-backdrop-filter:var(--home-glass-filter);
-  backdrop-filter:var(--home-glass-filter);
-}
-[data-phone-home] .over .dockStatus ~ :global([data-shell-tabbar]) {
-  left:calc(2.75rem + 1rem);
-  column-gap:clamp(0.125rem, calc(5vw - 1rem), 0.5rem);
-}

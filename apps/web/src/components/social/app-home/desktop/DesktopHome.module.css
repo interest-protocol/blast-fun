@@ -100,6 +100,20 @@
 
 :global(html):has(.dock) { scroll-padding-bottom:5rem; }
 
+/* Behind the fixed dock, above the rows. Leave the dock's glass and hit targets intact. */
+@media (width > 760px) and (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .page::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0 calc(var(--rail) + .75rem);
+    z-index: 24;
+    height: 4.75rem;
+    pointer-events: none;
+    background: var(--bg);
+    mask-image: var(--home-dock-mask);
+  }
+}
+
 .page .body :global(.hp-list) { background:var(--card); border-radius:var(--rd-board); }
 .page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }
 
