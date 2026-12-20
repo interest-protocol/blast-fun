@@ -98,7 +98,8 @@ function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
   const direct = payer === recipient;
   const to = recipient === zero ? "0x0" : recipient.slice(0, 6) + "…" + recipient.slice(-4);
   const exact = timestamp.replace("T", " ").replace("Z", " UTC");
-  const gas = BigInt(trade.net_gas_mist);
+  const gas = trade.net_gas_mist;
+  const rebate = gas.startsWith("-");
   const side = input.coin_type === SUI_POOL_QUOTE.coinType ? "Buy" : output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
   return <li className={styles.row}>
     <details>
@@ -116,7 +117,7 @@ function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
         <time dateTime={timestamp}>{exact}</time>
         <div>Paid <b>{units(input, true)}</b></div>
         <div>{direct ? "Received" : "Delivered"} <b>{units(output, true)}</b></div>
-        <div>{gas < 0n ? "Net rebate" : "Net gas"} <b>{quantity(String(gas < 0n ? -gas : gas), 9, true)} SUI</b></div>
+        <div>{rebate ? "Net rebate" : "Net gas"} <b>{quantity(rebate ? gas.slice(1) : gas, 9, true)} SUI</b></div>
         <span>Payer · {payer}</span>
         {direct ? <span>This wallet received the output.</span> : <>
           {recipient === zero ? <span>Destination · 0x0</span> : <IntentLink href={walletPagePath(recipient)}>Destination · {recipient}</IntentLink>}
