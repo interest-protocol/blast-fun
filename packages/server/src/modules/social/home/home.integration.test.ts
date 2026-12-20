@@ -1189,11 +1189,34 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
     assert.equal(quietDex?.traders, 0);
     assert.deepEqual(quietDex?.trade_sides, { buys: 0, sells: 0 });
+    // The rank feed and an ordinary request keep their idle tail. The HTTP opt-in
+    // removes only covered zero counts before pagination, even on a shared base.
+    const cached = discoverInstance({ caches: {
+      discover: createReadCache<HomeCoinsPage>(10_000, 8, () => now),
+      discoverBase: createReadCache<HomeDiscoverBase>(10_000, 2, () => now),
+    } });
+    const dailyQuery = "?sort=trending&presales=1&dex_swaps=1&ranked=1";
+    const readDay = async (suffix: string) => ok<HomeCoinsPage>(await cached(dailyQuery + suffix), "home-coins-page");
+    const legacy = await readDay("&limit=50");
+    assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
+    const filtered = await readDay("&limit=50&hide_zero_trades=1");
+    assert.ok(filtered.total < legacy.total);
+    assert.ok(filtered.coins.every(coin => coin.dex_swaps?.count !== 0));
+    assert.equal(filtered.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, 3);
+    const first = await readDay("&limit=2&hide_zero_trades=1");
+    assert.equal(first.pages, Math.ceil(filtered.total / 2));
+    assert.equal(first.ranked, filtered.ranked);
+    assert.ok(first.next_cursor);
+    const nextFiltered = await readDay(`&limit=2&hide_zero_trades=1&cursor=${encodeURIComponent(first.next_cursor)}`);
+    assert.deepEqual(symbols([...first.coins, ...nextFiltered.coins]), symbols(filtered.coins.slice(0, 4)));
+    assert.deepEqual(await readDay("&limit=50"), legacy);
     // Fails if the swap count reads the last hour: a swap two hours back is inside Home's 24 hours.
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [one.coinType, now - 2 * HOUR, marketCheckpoint]);
     assert.equal((await shadow()).rows.find(row => row.coin_type === one.coinType)?.trades, 4);
     await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1 AND timestamp_ms=$2", [one.coinType, now - 2 * HOUR]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
+    const shortRead = await ok<HomeCoinsPage>(await discover(dailyQuery + "&limit=50&hide_zero_trades=1"), "home-coins-page");
+    assert.equal(shortRead.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, null, "incomplete coverage stays unknown");
     const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
     assert.equal(incomplete?.trade_sides, undefined);

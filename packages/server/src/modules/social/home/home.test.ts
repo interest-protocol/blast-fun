@@ -297,6 +297,19 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   }
 });
 
+test("only a day of Trending with swap counts can opt out of zero trades", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  const optIn = "hide_zero_trades=1&dex_swaps=1";
+  for (const sort of ["trending", "relevant"]) assert.equal(parse(`${optIn}&sort=${sort}`).hideZeroTrades, true);
+  for (const suffix of ["&window=1h", "&stage=graduated", "&sort=market_cap"]) {
+    assert.deepEqual(parse(optIn + suffix), parse("dex_swaps=1" + suffix));
+  }
+  assert.deepEqual(parse("hide_zero_trades=1"), HOME_DEFAULT_QUERY);
+  assert.deepEqual(parse("hide_zero_trades=0&dex_swaps=1"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("hide_zero_trades=yes"), invalid);
+  assert.throws(() => parse(`${optIn}&hide_zero_trades=1`), invalid);
+});
+
 test("FDV: price × supply ÷ 10^decimals to two places, exact; null without a price or supply", () => {
   assert.equal(fdvOf("0.0789", "1000000000000000000", 9), "78900000.00");
   assert.equal(fdvOf("2", "1500000000", 9), "3.00");

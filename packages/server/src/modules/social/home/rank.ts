@@ -7,6 +7,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import {
   HOME_AGE_MS,
   HOME_DEFAULT_QUERY,
+  HOME_DEX_SWAPS_PARAM,
   HOME_PAGE_LAST,
   HOME_PAGE_MAX,
   HOME_MIN_PARTICIPANTS_MAX,
@@ -15,6 +16,7 @@ import {
   isHomeSort,
   isHomeStage,
   isHomeTrendingWindow,
+  isTrendingSort,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
@@ -571,7 +573,7 @@ function parsePage(raw: string | null): number {
 }
 
 /** `1` or `0`, absent meaning `0`; anything else refused. */
-function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked"): boolean {
+function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked" | "hide_zero_trades"): boolean {
   socialParameter(z.enum(["1", "0"]).nullable(), raw, parameter);
   return raw === "1";
 }
@@ -583,13 +585,16 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
   return raw;
 }
 
+/** HTTP-only opt-in. The shared rank feed keeps its existing idle tail and total. */
+export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true }>;
+
 /**
  * The Discover query (contract in `contracts/home.ts`): each parameter at
  * most once, absent means its default, anything else `invalid_parameter`
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeQuery {
+export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
@@ -597,10 +602,15 @@ export function parseHomeQuery(params: URLSearchParams): HomeQuery {
   // Every order takes Trending's windows: its tab sorts by market cap and age too, and one window's read is shared by every sort.
   const window = parseChoice<HomeTrendingWindow>(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeTrendingWindow, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
+  const stage = parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage");
+  // Only filter on a count the request already asks to display. The opt-in alone adds no DEX read.
+  const hideZeroTrades = parseFlag(single(params, "hide_zero_trades"), "hide_zero_trades")
+    && window === "24h" && stage === "all" && isTrendingSort(sort) && params.get(HOME_DEX_SWAPS_PARAM) === "1";
   return {
     window,
     sort,
-    stage: parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage"),
+    stage,
+    ...(hideZeroTrades ? { hideZeroTrades: true } : {}),
     minParticipants: parseMinParticipants(single(params, "min_participants")),
     age: parseChoice(single(params, "age"), HOME_DEFAULT_QUERY.age, isHomeAge, "age"),
     tradable: parseFlag(single(params, "tradable"), "tradable"),
