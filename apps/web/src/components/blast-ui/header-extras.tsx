@@ -25,6 +25,8 @@ export type HeaderExtras = Readonly<{
   portfolioKey?: string;
   /** Opens the board's Hotkeys sheet from the rail; absent where there is no board. */
   onHotkeys?: () => void;
+  onDisplay?: () => void;
+  displayKey?: string;
   /** Home's money (balance pill, drawer and ⚡ Preset); the shell draws its own on every other page. */
   money?: ReactNode;
   /** A page's back link. */
@@ -61,12 +63,12 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, hint = null, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey } = extras;
+  const { buy, hint = null, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey });
+    publish({ buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey });
     return () => publish(null);
-  }, [publish, buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey]);
+  }, [publish, buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey]);
 }
 
 /** Lends the shell's header this page's back link, and takes it back when the page goes. */

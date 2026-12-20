@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
+import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
+
 /*
  * The one desktop header, on every page inside `(app)`.
  *
@@ -99,7 +103,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
       accountFailure={accountFailure}
       buy={extras.buy}
       hint={extras.hint}
-      lead={extras.lead}
+      lead={home ? <Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link> : extras.lead}
       money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}

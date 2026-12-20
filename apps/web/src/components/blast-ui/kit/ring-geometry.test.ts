@@ -67,12 +67,12 @@ test("the ring corner is the tile's corner plus the same offset on every side", 
   }
 });
 
-test("only a hairline of background shows between the tile and the ring", () => {
+test("the inner edge of the progress stroke touches the artwork", () => {
   for (const form of FORMS) {
     const { tile, corner, box, stroke } = sizesOf(form);
     const { inset } = shapeOf(ringPath(box, tile, corner, stroke));
     const gap = (box - inset * 2 - tile) / 2 - stroke / 2;
-    assert.ok(gap > 0 && gap <= 1, `${form.name}: gap of ${gap}px should be over 0 and at most 1`);
+    assert.equal(gap, 0, form.name);
   }
 });
 

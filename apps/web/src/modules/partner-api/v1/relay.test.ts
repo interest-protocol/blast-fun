@@ -21,6 +21,11 @@ const routes: ReadonlyArray<readonly [string, string, string]> = [
   ["launchpad/search", "../../../app/api/launchpad/search/route.ts", "search"],
   [`launchpad/wallets/0x${"a".repeat(64)}/launches`, "../../../app/api/launchpad/wallets/[address]/launches/route.ts", `wallets/0x${"a".repeat(64)}/launches`],
   ["launchpad/market/status", "../../../app/api/launchpad/market/status/route.ts", "market/status"],
+  [
+    `launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
+    "../../../app/api/launchpad/market/coins/[coinType]/distributions/route.ts",
+    `market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
+  ],
   ["launchpad/market/creator-claims", "../../../app/api/launchpad/market/creator-claims/route.ts", "market/creator-claims"],
   ...["cetus", "bluefin"].map((venue) => [`launchpad/market/pools/${venue}/0x${"a".repeat(64)}`, "../../../app/api/launchpad/market/pools/[venue]/[poolId]/route.ts", `market/pools/${venue}/0x${"a".repeat(64)}`] as const),
 ];

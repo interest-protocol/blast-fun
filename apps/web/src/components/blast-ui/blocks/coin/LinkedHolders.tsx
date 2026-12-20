@@ -4,7 +4,8 @@ import { forceCollide, forceLink, forceSimulation, type SimulationLinkDatum, typ
 import { hierarchy, pack } from "d3-hierarchy";
 import { select } from "d3-selection";
 import "d3-transition";
-import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
+import { mapZoom, MAX_ZOOM, MIN_ZOOM, PANS, SIZE } from "./wallet-map-zoom.ts";
+import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -56,7 +57,6 @@ const linkKey = (link: HolderLink) => `${link.kind}:${link.coinType}:${link.from
 // Layout: the circle pack seeds every position; linked wallets then settle on springs for a fixed
 // number of ticks (no running simulation), and wallets placed by an earlier answer stay put.
 
-const SIZE = 100;
 /** The marble's light, from the highlight to the rim. */
 const MARBLE_STOPS = [["0%", "hot"], ["14%", "light"], ["52%", "base"], ["88%", "deep"], ["100%", "rim"]] as const;
 const TICKS = 150;
@@ -201,34 +201,26 @@ function freshBetween(before: CoinLinks | null, after: CoinLinks): Fresh {
 }
 
 /** Zoom limits: out to half the fit (the scene centres itself), in to six times. */
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 6;
-/** Zoomed in enough that one finger pans the map instead of scrolling the page. */
-const PANS = 1.05;
 /** A gesture ending this close to the fit snaps back to it, so the page scrolls over the map again. */
 const SNAP = 0.08;
 /** The strong ease-out (`--ease-std`) as a function, for the zoom buttons' transition. */
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Zoom and pan for the map. The wheel zooms only with Ctrl or Cmd (a trackpad pinch sends Ctrl), so
- * the page still scrolls over it; one finger pans only once zoomed in, so a phone sheet still scrolls.
- */
-function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
-  /** `byUser` is false for the buttons' own transitions, which have no pointer or wheel behind them. */
-  zoomed: () => boolean; onGesture: (on: boolean, byUser: boolean) => void; onZoom: (transform: ZoomTransform) => void;
-}>): ZoomBehavior<SVGSVGElement, unknown> {
-  return d3Zoom<SVGSVGElement, unknown>().scaleExtent([MIN_ZOOM, MAX_ZOOM]).translateExtent([[0, 0], [SIZE, SIZE]])
-    .filter((event: MouseEvent & TouchEvent & WheelEvent) => {
-      if (event.type === "dblclick") return false; // the map's own double-click resets instead
-      if (event.type === "wheel") return event.ctrlKey || event.metaKey;
-      if (event.type.startsWith("touch")) return event.touches.length > 1 || zoomed();
-      return !event.button;
-    })
-    .on("start", (event: { sourceEvent: unknown }) => onGesture(true, event.sourceEvent != null))
-    .on("end", (event: { sourceEvent: unknown }) => onGesture(false, event.sourceEvent != null))
-    .on("zoom", (event: { transform: ZoomTransform }) => onZoom(event.transform));
+export function WalletLighting({ markers }: Readonly<{ markers: string }>) {
+  return <>
+        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
+          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
+        </radialGradient>
+        <radialGradient id={`${markers}-glint`}>
+          <stop offset="0%" className={styles.stop} data-tone="glint" />
+          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
+        </radialGradient>
+        <radialGradient id={`${markers}-shadow`}>
+          <stop offset="0%" className={styles.stop} data-tone="shadow" />
+          <stop offset="100%" className={styles.stop} data-tone="clear" />
+        </radialGradient>
+  </>;
 }
 
 function BubbleMap({ links, placed, series, names, dev, selectedCluster, selectedWallet, selectedMembers, fresh, onSelect, onBusy }: Readonly<{
@@ -385,17 +377,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
         </marker>)}
         {/* Each wallet is a marble: a soft key light up and to the left, the hue at the body, a
             deep core shade and a faint rim where the well's light bounces back. */}
-        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
-          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
-        </radialGradient>
-        <radialGradient id={`${markers}-glint`}>
-          <stop offset="0%" className={styles.stop} data-tone="glint" />
-          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
-        </radialGradient>
-        <radialGradient id={`${markers}-shadow`}>
-          <stop offset="0%" className={styles.stop} data-tone="shadow" />
-          <stop offset="100%" className={styles.stop} data-tone="clear" />
-        </radialGradient>
+        <WalletLighting markers={markers} />
       </defs>
       <g ref={scene}>
         {/* Contact shadows first, so they show only in the gaps: the marbles rest on the well. */}
@@ -571,7 +553,7 @@ function Proof({ first, last, count }: Readonly<{ first: LinkProof; last: LinkPr
 }
 
 /** A wallet by its SuiNS name or short address, opening its Blast wallet page (as the Holders list does). */
-function WalletName({ address, names, dev, copy = false }: Readonly<{
+export function WalletName({ address, names, dev, copy = false }: Readonly<{
   address: string; names: ReadonlyMap<string, string>; dev: string | null; copy?: boolean;
 }>) {
   const name = names.get(address);

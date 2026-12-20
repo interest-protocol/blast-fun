@@ -6,7 +6,7 @@ export function presaleQuickBuyText(
 ): string {
   const presale = name ? `the ${name} presale` : "the presale";
   if (!amount) return `Set an amount to join ${presale}`;
-  if (enough) return `Join ${presale} with ${amount} ${coin}`;
+  if (enough) return `Buy ${amount} ${coin} · Review ${presale}`;
   const join = name ? `join ${presale}` : "join";
   return `Top up ${coin} to ${join} with ${amount} ${coin}`;
 }

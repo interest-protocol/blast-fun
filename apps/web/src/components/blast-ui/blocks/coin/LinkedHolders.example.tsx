@@ -1,11 +1,19 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { LinkedHolders } from "./LinkedHolders.tsx";
+import { LinkedHolders, WalletLighting, WalletName } from "./LinkedHolders.tsx";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 
 /** A fixed read time, so the server and client renders agree. */
 const READ_AT = 1_790_235_049_218;
 
 const examples: KitExample[] = [
+  { id: "linked-holders-identity", title: "Wallet name, developer tag and copy control", frame: "both", render: () => <>
+    <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">
+      <defs><WalletLighting markers="identity-sample" /></defs>
+      <circle cx="16" cy="16" r="15" fill="currentColor" />
+      <circle cx="16" cy="16" r="15" fill="url(#identity-sample-shade)" />
+    </svg>
+    <WalletName address={LINKED_DEV} dev={LINKED_DEV} names={LINKED_NAMES} copy />
+  </> },
   { id: "linked-holders-clusters", title: "Three clusters of possibly linked wallets", frame: "both", render: () => <LinkedHolders links={linksFixture([[0, 3, 7, 11], [1, 4, 19], [6, 30]])} units={LINKED_UNITS} updatedAt={READ_AT} names={LINKED_NAMES} dev={LINKED_DEV} /> },
   { id: "linked-holders-small", title: "One small cluster", frame: "both", render: () => <LinkedHolders links={linksFixture([[40, 55]])} units={LINKED_UNITS} /> },
   { id: "linked-holders-evidence", title: "Groups, weaker ties, services, funders and transfers in", frame: "both", render: () => <LinkedHolders links={evidenceFixture()} units={LINKED_UNITS} updatedAt={READ_AT} names={LINKED_NAMES} dev={LINKED_DEV} /> },

@@ -327,7 +327,7 @@ type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode }>;
 type TerminalContent = CoinHeader & Readonly<{
   overview: ReactNode; activity: ReactNode;
   /** The facts the desktop header shows, or null on a phone, where they stay under the chart. */
-  facts: readonly MarketFact[] | null; tradeId: string | null;
+  facts: readonly MarketFact[] | null; tradeId: string | null; recordedHigh?: HomeCoin["recorded_high"];
 }>;
 
 function fdvFigure(fdv: string | null | undefined, loading: boolean) {
@@ -412,7 +412,7 @@ export function SaleMarketView({
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
-  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: inHeader ? poolFacts : null, tradeId });
+  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: inHeader ? poolFacts : null, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}
@@ -699,9 +699,7 @@ function SaleChartCard({ market, symbol, move, activity, showCurrency, children,
 /** The coin page's header facts on a graduated presale's desktop header: Liquidity, the day's volume, Holders and ATH. */
 function SaleHeaderFacts({ content, market, price }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null }>) {
   if (!content.facts) return null;
-  // A tracked pool's chart reads the lifetime high, so ATH holds its place until then instead of pushing the row aside.
-  return <CoinHeaderFactRow facts={content.facts} coinType={market?.coin_type ?? null} price={price} charted={chartedPoolKey(market?.pool) !== null} tradeId={content.tradeId}
-    units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }} />;
+  return <CoinHeaderFactRow facts={content.facts} coinType={market?.coin_type ?? null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
 
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{

@@ -53,7 +53,7 @@ const PINK = /var\(--(pink(-soft|-soft-2|-text|-line|-ink)?|action)\)|#ff4c98|#d
 const BOARD_RADII = /^(0\.125|0\.1875|0\.25|0\.3125|0\.375|0\.4375|0\.5|0\.5625|0\.625|0\.6875|0\.75|0\.8125|0\.875|0\.9375|1|1\.0625|1\.125|1\.25|1\.375|1\.5|1\.625)rem$/;
 // The V2 kit's own radius roles (`--rd-*`, set on `[data-blast-ui]` by the generated kit.css), with an
 // optional board-radius fallback for a module rendered outside the kit root.
-const KIT_ROLE = new RegExp(`^var\\(--rd-(xs|s|m|l|f)(,\\s*${BOARD_RADII.source.slice(1, -1)})?\\)$`);
+const KIT_ROLE = new RegExp(`^var\\(--rd-(xs|s|m|l|f|board|toolbar|inset|display)(,\\s*${BOARD_RADII.source.slice(1, -1)})?\\)$`);
 const ROLE_SAFE = { test: (part) => BOARD_RADII.test(part) || KIT_ROLE.test(part) || /^(0|[1-4]px|999px|62\.4375rem|50%|inherit|var\(--r-[a-z-]+\)|calc\(.*\))$/.test(part) };
 
 async function modules() {
@@ -75,6 +75,15 @@ test('selected, current and pressed states are never pink (only ledgered legacy 
     if (count > allowed) over.push(`${file}: ${count} > ${allowed}`);
   }
   assert.deepEqual(over, []);
+});
+
+test('Home corner roles stay on the shared design scale', async () => {
+  const tokens = await readFile(new URL('components/blast-ui/blast-ui.css', SOURCE), 'utf8');
+  for (const [role, size] of Object.entries({ board: 22, toolbar: 10, inset: 7, display: 15 })) {
+    const value = tokens.match(new RegExp(`--rd-${role}:\\s*([.0-9]+)rem;`))?.[1];
+    assert.equal(Number(value) * 16, size, role);
+    assert.ok(BOARD_RADII.test(`${Number(value)}rem`), role);
+  }
 });
 
 test('corners use the shared radius roles (only ledgered legacy remains)', async () => {

@@ -271,7 +271,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   const seen = container.querySelector(".k-row-main .k-row-sub")!.cloneNode(true) as Element;
   for (const spoken of seen.querySelectorAll(".vh")) spoken.remove();
   const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
-  assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
+  assert.equal(container.querySelector('[data-signals] [aria-label="3 buys and 0 sells"]')?.textContent, "3");
   assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
@@ -365,7 +365,10 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   const wideCoin = { ...priced, age: busy.age, holders: busy.holders, holderChange: busy.holderChange, activity: busy.activity };
   await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
-  for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+  assert.ok(wide.includes("Liq $12.4K"));
+  const pair = container.querySelector("[data-signals] [role=img]")!;
+  assert.match(pair.getAttribute("aria-label")!, /19 buys.*8 sells/);
+  assert.deepEqual([...pair.children].map((node) => node.textContent), ["19", "8"]);
   // The count is the narrow line's stand-in for the pair. Showing both would say one thing twice.
   assert.ok(!wide.includes("27 trades"), `the wide row keeps the pair and not its total, got "${wide}"`);
 });
@@ -829,6 +832,21 @@ test("a pinned phone row keeps Sell space through a holdings refresh without kee
   assert.ok(sell());
 });
 
+test("the expanded phone grid distinguishes zero holders from an unavailable count", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  for (const holders of [0, null]) {
+    await act(async () => root.render(
+      <PhoneCoinCard expanded coin={{ ...BOARD_NEW[0]!, holders, activity: undefined }} quickBuy={null} onQuickBuy={() => {}} />
+    ));
+    assert.equal(container.textContent?.includes("Holders"), holders !== null);
+    if (holders === 0) assert.ok(container.textContent?.includes("Holders0"));
+    assert.doesNotMatch(container.textContent ?? "", /Buy \/ Sell|Vol |Unavailable/);
+  }
+});
+
 test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -926,7 +944,7 @@ test("Trending keeps trend, cap and change together, labels the real period and 
   assert.match(launch!.textContent!, /Graduated/);
 });
 
-test("phone Trending shows the held rank, real window and stage without adding figures to other lists", async (t) => {
+test("phone Trending adds rank, window and stage while Launches retains its sparkline", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -950,7 +968,7 @@ test("phone Trending shows the held rank, real window and stage without adding f
   assert.match(pending!.textContent!, /#8/);
   assert.doesNotMatch(pending!.textContent!, /Bonding|Graduated|Vol 24h/);
   assert.equal(pending!.querySelector("button,.k-spark"), null);
-  assert.equal(ordinary!.querySelector(".k-spark"), null);
+  assert.equal(ordinary!.querySelectorAll(".k-spark").length, 1);
   assert.doesNotMatch(ordinary!.textContent!, /#7/);
 });
 
@@ -992,4 +1010,72 @@ test("the Trending activity strip opens the same coin, with one tab stop and ind
     assert.equal(strip.querySelector("strong .rl"), null, "changing windows is not a trade");
   }
   assert.equal(buys, 2);
+});
+
+test("Paid opens its own explanation on Trending rows and cards, then expires without moving the trade action", async (t) => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const [organic, paid] = [BOARD_TRENDING[0]!, BOARD_TRENDING[1]!];
+  const shared = { onQuickBuy: () => assert.fail("a paid disclosure must not buy"), quickBuy: null };
+  const end = Date.now() + 60_000;
+  const render = (nowMs: number) => act(async () => root.render(<>
+    <PaidTrending nowMs={nowMs} until={new Map([[paid.coin.key, end]])}>
+      <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity rows={[organic, paid]}
+        sort={null} onSort={() => {}} onQuickBuy={shared.onQuickBuy} />
+      <DesktopCoinCard coin={paid.coin} {...shared} />
+      <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 2, blast: true }} {...shared} />
+      <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, key: paid.coin.key }} lane="graduated" trending={{ rank: 2, blast: false }} {...shared} />
+    </PaidTrending>
+    <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
+  </>));
+  await render(end - 60_000);
+  const selector = 'button[aria-label="Paid"]';
+  const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
+  assert.equal(marks.length, 4);
+  assert.ok(marks.every((mark) => mark.textContent === "Paid"));
+  assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
+  assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
+  assert.ok(marks.every((mark) => !mark.closest("a")));
+  await act(() => marks[2]!.click());
+  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid to promote"]'), "paid promotion explanation");
+  assert.match(popup.textContent!, /First place is always earned/);
+  await render(end);
+  assert.equal(container.querySelector(selector), null);
+});
+
+test("filtering out the leader or holding a slot keeps the paid coin's source rank", async (t) => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const first = BOARD_TRENDING[0]!;
+  const second = BOARD_TRENDING[1]!;
+  const nowMs = Date.now();
+  const end = nowMs + 60_000;
+  const render = (leader: typeof first, paid: typeof first, filtered: boolean) => act(async () => {
+    const rows = (filtered ? [paid] : [leader, paid]).map((row, i) => ({ ...row, rank: i + 1 }));
+    root.render(<PaidTrending until={new Map([[paid.coin.key, end]])} nowMs={nowMs}
+      sourceRanks={new Map([[leader.coin.key, 1], [paid.coin.key, 2]])}>
+      <DesktopTrending label="Trending coins" timeframe="1h" other="24h" rows={rows}
+        liquidity={false} sort={null} onSort={() => {}} onQuickBuy={() => {}} />
+      <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 1, blast: true }}
+        quickBuy={null} onQuickBuy={() => {}} />
+    </PaidTrending>);
+  });
+  const ranks = () => [...container.querySelectorAll(".tr-c0")].map((cell) => cell.textContent);
+  await render(first, second, true);
+  assert.deepEqual(ranks(), ["2Paid"], "the first filtered row retains its unfiltered rank");
+  assert.match(container.querySelector(".m-qbw")!.textContent!, /#2/);
+  assert.ok(container.querySelector('.m-qbw button[aria-label="Paid"]'));
+  await render(first, second, false);
+  const held = container.querySelector("[data-list-row]")!;
+  await act(() => held.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await render(second, first, false);
+  assert.equal(container.querySelector("[data-list-row]"), held);
+  assert.deepEqual(ranks(), ["2Paid", "1"], "a stationary click target is not a stationary rank");
 });

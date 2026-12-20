@@ -76,7 +76,7 @@ export const queryKeys = {
 
   /** Wallet pages (`/wallet/{address}`): the page's read and its sales, by address. */
   wallets: {
-    read: (address: string, path: "page" | "sales") => [ROOT, "public", "wallets", address, path] as const,
+    read: (address: string, path: "page" | "sales" | "trades" | "routed-trades" | "launches" | "1w" | "1m") => [ROOT, "public", "wallets", address, path] as const,
   },
 
   /** `GET /api/social/search?q=`: by the normalised term. */
@@ -146,6 +146,7 @@ export const queryKeys = {
 
   /* ---- The viewer's own reads (private, no-store) ---- */
   me: {
+    promotions: (viewer: string | null, session?: string) => [ROOT, "me", "promotions", viewer, session] as const,
     competitionRank: (slug: string, viewer: string | null) => [ROOT, "me", "competitions", "rank", slug, viewer] as const,
     invitees: (callsign: string) => [ROOT, "me", "invitees", callsign] as const,
     referralLink: (callsign: string) => [ROOT, "me", "referrals", callsign, "link"] as const,

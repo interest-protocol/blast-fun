@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Tooltip, TooltipSurface } from "../Tooltip.tsx";
 import styles from "./HoverTip.module.css";
@@ -13,8 +13,10 @@ export type HoverTipWords = Readonly<{ say: string; hint?: string }>;
  * shell's tooltip group sets the delay. The trigger already speaks the same words (its label), so
  * the tip is for the eyes only.
  */
-export function HoverTip({ say, hint, children, open, onOpenChange, belowQuote, inPanel }: HoverTipWords & Readonly<{
+export function HoverTip({ say, hint, detail, children, open, onOpenChange, belowQuote, inPanel }: HoverTipWords & Readonly<{
   children: ReactElement;
+  /** A multi-line preview beside its trigger. Leave the row and its actions uncovered. */
+  detail?: ReactNode;
   /** Drive it yourself, to keep it open on a press; left out, it answers hover and focus alone. */
   open?: boolean;
   belowQuote?: boolean;
@@ -22,6 +24,13 @@ export function HoverTip({ say, hint, children, open, onOpenChange, belowQuote, 
   inPanel?: boolean;
   onOpenChange?: (open: boolean, why: Readonly<{ reason: string | undefined }>) => void;
 }>) {
+  if (detail) return <Tooltip.Root open={open} onOpenChange={onOpenChange}>
+    <Tooltip.Trigger render={children} />
+    <TooltipSurface positioner={{ side: "right", align: "center", sideOffset: 8, collisionPadding: 12, className: styles.previewLayer }}
+      popup={{ className: styles.preview }}>
+      {detail}
+    </TooltipSurface>
+  </Tooltip.Root>;
   return (
     <Tooltip.Root onOpenChange={onOpenChange} open={open}>
       <Tooltip.Trigger render={children} />

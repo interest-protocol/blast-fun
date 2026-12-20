@@ -70,6 +70,7 @@ let layoutMotionTimer: ReturnType<typeof setTimeout> | undefined;
 export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
   writeShellPref(storage(), name, value);
   const root = blastUiRoot();
+  if (name === "theme") root?.setAttribute("data-theme-selected", "");
   // Inside a view transition the columns morph as snapshots (blast-ui.css), so the grid itself never animates.
   let snapshots = false;
   const apply = () => {

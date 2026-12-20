@@ -130,7 +130,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   // With nothing typed the strip carries Home's coins; the Trending rows stand down so they are not drawn twice.
   const hot = useMemo(() => hotCards(term, topic, coins), [term, topic, coins]);
   const groups = panelGroups({
-    term,
+    raw,
     topic,
     recents: livePicks(picks, coins.map(homeCoinRow)),
     coins: [...homeRows, ...foundRows],

@@ -8,6 +8,7 @@ import { encodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { creatorClaimsCursor, walletHolderRewardsCursor, walletLaunchesCursor } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import {
   createMarketRoutes,
+  LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
   MARKET_ROUTE_BUCKETS,
   SETTLED_CANDLES_CACHE_CONTROL,
@@ -116,6 +117,18 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
   }
   assert.deepEqual(Object.values(MARKET_ROUTE_BUCKETS).sort(), [...LAUNCHPAD_MARKET_RATE_BUCKETS].sort());
   for (const bucket of LAUNCHPAD_MARKET_RATE_BUCKETS) assert.equal(DEFAULT_RATE_POLICIES[bucket].subjectScope, "ip", bucket);
+});
+
+test("distribution reads have their own budget and share the linked holders cache lifetime", async () => {
+  const blast = infra();
+  const counts = limiter();
+  const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port });
+  const path = `/coins/${COIN}/distributions`;
+  const response = await routes.handle(get(path), testClient());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), LINKS_CACHE_CONTROL);
+  assert.deepEqual(counts.counted, [{ bucket: "launchpad_market_distributions", ip: "203.0.113.7" }]);
+  assert.deepEqual(blast.seen, [{ path: `/v1${path}`, key: TEST_BLAST_INFRA_KEY }]);
 });
 
 test("complete reader selection preserves classified activity admission exactly once and refuses before transport when exhausted", async () => {

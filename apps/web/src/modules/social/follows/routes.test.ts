@@ -24,7 +24,13 @@ test("T-009-AC-2 (AC-034): the follow routes take a callsign or a presale id, ne
   // the static `me/wallets/session` (opens a wallet the caller already linked; the address travels in the body),
   // and the public `wallets/:address` (a wallet page: chain figures only for an address no account holds;
   // a held address answers its public callsign or `portfolio_private`, never the account behind it).
+  // The trade feed contains indexed public fills only and does not resolve an account.
+  assert.ok(routes.includes("wallets/:address/trades"));
+  await assertApiAllow(`/api/social/wallets/0x${"ab".repeat(32)}/trades`, "GET, HEAD, OPTIONS");
+  assert.ok(routes.includes("wallets/:address/routed-trades"));
+  await assertApiAllow(`/api/social/wallets/0x${"ab".repeat(32)}/routed-trades`, "GET, HEAD, OPTIONS");
   for (const path of routes) {
+    if (path === "wallets/:address/routed-trades" || path === "wallets/:address/trades") continue;
     if (path === "me/wallets" || path === "me/wallets/challenge" || path === "me/wallets/session" || path === "me/wallet" || path === "me/following/wallets" || path === "wallets/:address") continue;
     assert.doesNotMatch(path, /address|wallet/i, path);
   }

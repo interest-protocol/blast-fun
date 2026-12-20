@@ -285,3 +285,62 @@
 @container phone-coin (width < 18rem) {
   .trendingFacts { grid-template-columns: 1fr 1fr; white-space: normal; }
 }
+
+/* The standalone two-line variant has no space for the board's third line. */
+.row .copy, .row [data-signals] { display:none; }
+[data-phone-home] .row .copy, [data-phone-home] .row [data-signals] { display:flex; }
+[data-density="focus"] [data-phone-home] .row [data-signals] { display:none; }
+
+[data-phone-home] .wrap:not([data-trending]) > .row:global(.k-row) {
+  flex:1 1 100%; block-size:var(--launch-height); padding:.25rem;
+  align-items:flex-start; gap:.5rem; border-radius: var(--rd-toolbar);
+}
+[data-phone-home] .wrap:not([data-trending]) .row :global(.k-row-main) {
+  min-width:0; flex:1 1 0; margin-inline-end:7rem; display:block;
+}
+[data-phone-home] .wrap:not([data-trending]) .row .figures:global(.lr-end) {
+  position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
+  align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
+}
+[data-phone-home] .wrap:not([data-trending]) .actions {
+  position:absolute; bottom:0; right:.25rem; padding:0; z-index:2;
+  grid-template-columns: minmax(44px, 3.9375rem) minmax(4.5rem, auto);
+}
+[data-phone-home] .wrap:not([data-trending]) .row .tile {
+  zoom:1; width:2.5rem; height:2.5rem; justify-content:center; align-items:center;
+}
+[data-phone-home] .row .tile :global(.k-tile) { --k-s:2rem; --k-r:20%; width:2rem; height:2rem; }
+[data-phone-home] .row .verified { left:0; right:auto; }
+[data-phone-home] .row .copy { position:relative; z-index:2; width:1.5rem; height:1.5rem; padding:0; color:var(--muted); }
+[data-density="focus"] .wrap:not([data-trending]) .actions { bottom:0; }
+[data-density="focus"] .wrap:not([data-trending]) .row .figures:global(.lr-end) { top:.0625rem; }
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap:not([data-trending]) .actions { grid-template-columns:44px minmax(4rem,auto); }
+  [data-phone-home] .wrap:not([data-trending]) .row :global(.k-row-main) { margin-inline-end:6rem; }
+}
+[data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
+[data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
+  display:flex; align-items:center; justify-content:center; flex:0 0 2rem; width:2rem; height:2rem; margin:0; position:relative;
+}
+[data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
+
+/* Never crop the tail of a long ticker. Let it use the chart line. */
+[data-phone-home] .wrap:not([data-trending]) .row :global(.lr-l1):has([data-long]) {
+  height:auto;
+  align-items:flex-start;
+}
+[data-phone-home] .wrap:not([data-trending]) .row :global(.lr-tk)[data-long] :global(.ticker) {
+  font-size:.75rem;
+  line-height:1rem;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+[data-phone-home] .wrap:not([data-trending]) .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
+
+[data-phone-home] .wrap:not([data-trending]) .row :global(.lr-l1) { height:1.5rem; }
+[data-phone-home] .wrap:not([data-trending]) .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+[data-phone-home] .wrap:not([data-trending]) .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
+[data-phone-home] .wrap:not([data-trending]) .tile { transform:translateX(1px); }
+[data-phone-home] .wrap:not([data-trending]) .row .tile :global(.k-tile) { flex-shrink:0; }
+
+[data-phone-home] .tile :global(.lr-ring > .lr-rsvg) { width:125%; height:125%; inset:-12.5%; }

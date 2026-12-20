@@ -65,6 +65,7 @@ function frameOnlyShares(latest: LiveCoinStats | null): TraderHealth {
  * these differently, so each page builds its own source; the card is the same.
  */
 export type CheckSource = Readonly<{
+  curve?: CheckStats["curve"];
   coin: HomeCoin;
   /**
    * The wallet that called launch, and its account's callsign once known. Largest holder leaves the
@@ -237,7 +238,7 @@ function unread(health: TraderHealth): boolean {
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
-export function checkStatsOf({ coin, streamed, latest, devHealth, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
+export function checkStatsOf({ curve, coin, streamed, latest, devHealth, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
   const merged = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
   const read = { ...merged, ...devTradesOf(latest, devHealth, merged) };
   // A frame that measured a share has holder data even when the row's list came back empty.
@@ -249,6 +250,7 @@ export function checkStatsOf({ coin, streamed, latest, devHealth, liquidityUsd, 
   const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity });
   return {
     ...stats,
+    ...(curve && { curve }),
     dev: devCheck(health),
     largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),
     top25: top25Stat(health),

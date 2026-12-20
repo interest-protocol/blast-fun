@@ -6,6 +6,7 @@ import { atCheckpoint, BEHIND_RETRY_MS, BROWSER_V1_ORIGIN, browserMarketDependen
 test("a /v1 read becomes this app's same-origin market route, with its query; nothing else is fetched", () => {
   assert.equal(MARKET_ROUTE_PREFIX, "/api/launchpad/market");
   assert.equal(marketRoute(`${BROWSER_V1_ORIGIN}/v1/status`), "/api/launchpad/market/status");
+  assert.equal(marketRoute(`${BROWSER_V1_ORIGIN}/v1/coins/coin/distributions`), "/api/launchpad/market/coins/coin/distributions");
   assert.equal(
     marketRoute(new URL(`${BROWSER_V1_ORIGIN}/v1/coins/0x${"a".repeat(64)}::coin::COIN/holders?view=snapshot&limit=25`)),
     `/api/launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/holders?view=snapshot&limit=25`,

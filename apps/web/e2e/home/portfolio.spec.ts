@@ -95,12 +95,40 @@ test("desktop: the total and today's change show; the total button and P open th
   await eventuallyFocused(home.page, '[data-header-balance="ready"]');
 });
 
+test("desktop: profile and portfolio use the selected palette together", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  const total = totalButton(page);
+  await total.waitFor({ timeout: 20_000 });
+  const profile = page.locator("button[data-header-profile]:visible");
+  const color = (button: Locator) => button.evaluate(el => getComputedStyle(el).backgroundColor);
+  const fills = new Set<string>();
+  const drawerFills = new Set<string>();
+  for (const theme of ["Dracula", "Night Owl", "Daylight"]) {
+    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await page.getByRole("button", { name: theme, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.mouse.move(0, 0);
+    await assertEventually(async () => {
+      const fill = await color(total);
+      return !fills.has(fill) && fill === await color(profile);
+    }, theme + " on both account buttons");
+    fills.add(await color(total));
+    await openSheet(page);
+    const drawer = sheet(page);
+    const background = await color(drawer);
+    assert.ok(!drawerFills.has(background), theme + " on the portfolio drawer");
+    drawerFills.add(background);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+  }
+});
+
 test("desktop: wallet actions wait for a verified wallet identity", async (t) => {
   const identity = Promise.withResolvers<void>();
   t.after(() => identity.resolve());
   const home = await openHome(t, { frame: "desktop", signedIn: true, holdWalletIdentity: identity.promise });
   const { page } = home;
-  await home.live();
+  await home.live({ scope: "home_lanes" });
 
   const balance = page.locator('[data-header-balance="loading"]');
   await balance.waitFor();
@@ -126,7 +154,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   assert.equal(await money.locator("button").count(), 2);
   const ready = await geometry();
   assert.deepEqual(ready.slice(1), pending.slice(1), "wallet fills its skeleton exactly");
-  assert.equal(pending[0].width, 240);
+  assert.equal(pending[0].width, 204);
   for (const edge of ["right", "top", "bottom"]) {
     assert.equal(ready[0][edge], pending[0][edge], `only the balance's left edge can change (${edge})`);
   }
@@ -202,14 +230,14 @@ test("desktop: the Sui holding keeps its placeholder while loading and uses a mo
   assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
 });
 
-test("desktop: no coins yet explains where holdings appear", async (t) => {
+test("desktop: wallet without holdings shows the empty state", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);
   await home.page.reload({ waitUntil: "domcontentloaded" });
   const balance = home.page.locator('[data-header-balance="empty"]');
   assert.equal(await balance.locator("[data-total]").innerText({ timeout: 20_000 }), "$0");
   await balance.click();
-  await sheet(home.page).locator(".pf-list").getByText("Your first buy lands here.").waitFor({ timeout: 10_000 });
+  await sheet(home.page).locator(".pf-list").getByText("No coins yet", { exact: true }).waitFor({ timeout: 10_000 });
   await sheet(home.page).getByRole("button", { name: "Deposit", exact: true }).click();
   await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
 });

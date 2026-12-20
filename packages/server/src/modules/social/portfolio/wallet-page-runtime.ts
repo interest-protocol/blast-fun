@@ -1,3 +1,7 @@
+import { archiveReader, createRoutedTradesRoute } from "./routed-trades.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
+import { createWalletTradesRoute } from "./wallet-trades.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
@@ -16,4 +20,14 @@ export function socialWalletPageRoute(): ReturnType<typeof createSocialWalletPag
       chain: socialPublicPortfolioDatabase,
       fullnode: () => socialMainnetClient("social.coins-fullnode").core,
     }));
+}
+
+export function socialWalletTradesRoute(): ReturnType<typeof createWalletTradesRoute> {
+  return processSingleton("social.wallet-trades-route", () =>
+    createWalletTradesRoute(sharedSocialRouteKit(), socialPublicPortfolioDatabase));
+}
+
+export function socialRoutedTradesRoute(): ReturnType<typeof createRoutedTradesRoute> {
+  return processSingleton("social.routed-trades-route", () =>
+    createRoutedTradesRoute(sharedSocialRouteKit(), archiveReader(runtimeConfig().routedTradeLimit), publicReadCache("social")));
 }

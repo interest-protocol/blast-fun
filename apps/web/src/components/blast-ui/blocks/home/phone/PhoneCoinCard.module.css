@@ -148,3 +148,72 @@
 @media (hover: none) and (pointer: coarse) {
   .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
+
+/* Home grid keeps metrics in fixed slots. The link still covers the card. */
+[data-phone-home] .card:global(.lg-cw) {
+  display:flex;
+  flex-direction:column;
+  padding:.25rem;
+  border-radius:var(--rd-display);
+  min-width:0;
+  container-type:inline-size;
+}
+[data-phone-home] .card > :global(.lg-card) { gap:0; flex:0 0 auto; }
+[data-phone-home] .card .img { border-radius:var(--rd-inset); }
+[data-phone-home] .card .identity {
+  margin-top:.25rem;
+  font-size:.8125rem;
+  min-height:1.25rem;
+}
+.symbol {
+  display:block;
+  line-height:2.75rem;
+  padding-inline:var(--card-pad) 2rem;
+  color:var(--muted);
+  font-size:.8125rem;
+  overflow-wrap:anywhere;
+}
+[data-phone-home] .card .copy {
+  position:absolute;
+  right:.25rem;
+  top:calc(100cqw + 2rem);
+  z-index:2;
+  width:2rem;
+  height:2.5rem;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  color:var(--muted);
+}
+.activity {
+  pointer-events:none;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  border-top:1px solid var(--hair);
+  margin:.5rem .125rem 0;
+  padding:.5rem 0;
+  gap:.25rem;
+  text-transform:uppercase;
+  color:var(--muted);
+  font-size:.6875rem;
+  line-height:1rem;
+}
+.activity > span { min-block-size:2.25rem; }
+.activity strong { display:block; min-height:1.25rem; line-height:1.25rem; font-size:.8125rem; font-weight:550; color:var(--ink); }
+.buys { color:var(--up); }
+.sells { color:var(--down); }
+[data-phone-home] .card > .actions {
+  position:relative;
+  inset:auto;
+  inline-size:100%;
+  aspect-ratio:auto;
+  margin-top:auto;
+  padding:0;
+  min-block-size:44px;
+  flex-direction:row-reverse;
+  justify-content:flex-start;
+  align-content:center;
+  gap:.25rem;
+}
+[data-phone-home] .card > .actions > * { min-width:0; max-width:100%; }
+[data-phone-home] .card .copy svg { width:.8125rem; height:.8125rem; }

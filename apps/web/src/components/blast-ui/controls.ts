@@ -1,0 +1,20 @@
+"use client";
+
+import { createContext, type ReactNode } from "react";
+
+export type Panel = "theme" | "guide";
+export const HomeAppearanceMenu = createContext<((panel: Panel) => void) | null>(null);
+
+type Display = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  focus: boolean;
+  top: boolean;
+  setFocus: (focus: boolean) => void;
+  setTop: (open: boolean) => void;
+  rankings: ReactNode;
+};
+export const HomeDisplay = createContext<Display | null>(null);
+
+/** Shell controls displayed alongside Home’s trading controls on desktop. */
+export const HomeDockTools = createContext<ReactNode>(null);

@@ -56,6 +56,28 @@ export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(row
     .slice(0, Math.min(total, limit));
 }
 
+type PromotionRow = Parameters<typeof homeCoinKey>[0] & Readonly<{ promoted_until_ms?: number }>;
+
+/** The source that chose the order owns its paid disclosures, too. Never carry
+ * an old HTTP promotion over a rank snapshot that no longer includes it. */
+export function promotionExpiries(sort: string, page: readonly PromotionRow[], rank: readonly Readonly<{
+  metrics?: Readonly<{ key: string; promoted_until_ms?: number }>;
+}>[] | undefined) {
+  const until = new Map<string, number>();
+  if (sort !== "trending") return until;
+  // The first seat is organic, even on a malformed or mixed-version response.
+  if (rank) {
+    for (const { metrics } of rank.slice(1)) {
+      if (metrics?.promoted_until_ms) until.set(metrics.key, metrics.promoted_until_ms);
+    }
+  } else {
+    for (const coin of page.slice(1)) {
+      if (coin.promoted_until_ms) until.set(homeCoinKey(coin), coin.promoted_until_ms);
+    }
+  }
+  return until;
+}
+
 export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
   const client = useAppQueryClient();
   const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
@@ -92,6 +114,8 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
     return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
   }, [data, rank, ranked]);
   const shownRank = sort === "trending" ? rank : null;
+  const promoted = useMemo(() => promotionExpiries(sort, data?.coins ?? [], shownRank?.coins), [data, shownRank, sort]);
+  const promotionClock = Math.max(shownRank?.clockMs ?? 0, data?.clock_ms ?? 0);
   const compact = useMemo(() => shownRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
       if ("activity" in coin) return [];
       return [{ ...coin, window }];
@@ -100,7 +124,11 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   const entries = useMemo(() => shownRank && compact.length > 0
     ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, shownRank.total, limit) : rows,
   [compact, limit, shownRank, ranked, rows]);
+  // Filtering and interaction holds only change where we draw an entry.
+  // Its rank and disclosure must still refer to the same unfiltered order.
+  const sourceRanks = useMemo(() => sort === "trending"
+    ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, sort]);
   const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
   return { ...page, loading: page.loading && shownRank === null, more: live && more,
-    rows, entries, compact, shownRank, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
+    rows, entries, compact, shownRank, promoted, sourceRanks, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
 }

@@ -7,7 +7,7 @@ import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-
 import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
 import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
-import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { priceWarning, type PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
@@ -31,8 +31,9 @@ import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
 /** Home lends its live figures and lane pill. All pages use the same controls. */
-export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
+export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
   current: "home" | "launch" | null;
+  ticker?: ReactNode;
   priceStatus?: PriceStatus;
   onSwap: () => void;
   portfolio: PortfolioSummaryState;
@@ -51,18 +52,23 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletSheetOpen();
+  const wallet = accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null;
+  const showWallet = () => { if (!switchingWallet) openWallet(); };
   const unread = useUnreadNotifications().count > 0;
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
-      lead={lead}
+      lead={lead} ticker={ticker}
       onRetryAccount={retry ? account.refresh : undefined}
-      status={<ServiceStatus corner prices={priceStatus} />}
-      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
+      status={current === "home" ? <>
+        <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : priceWarning(priceStatus)}</span>
+        <ServiceStatus mobile prices={priceStatus} />
+      </> : <ServiceStatus corner prices={priceStatus} />}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-      wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
+      wallet={wallet} walletOpen={walletOpen}
     />
     {children}
     <div className={styles.over} ref={setOver}>
@@ -70,6 +76,7 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
       <PhoneTabBar
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
+          portfolio={ticker && wallet ? { wallet, onWallet: showWallet } : undefined}
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}
           onQuickBuySettings={() => run("openQuickBuy")}

@@ -72,9 +72,11 @@
   [data-blast-ui] .toolbar[data-personal] { --tabs-min: 17.75rem; --search-min: 2.5rem; }
 }
 
-@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors: none) {
   [data-blast-ui] .toolbar:global(.hm-lhd)::before {
-    background:var(--ground-fade-68);
+    background: var(--bg);
+    bottom: -.75rem;
+    mask-image: var(--home-toolbar-mask);
   }
 }
 @media (min-width:761px) and (max-width:1000px) {
@@ -86,3 +88,30 @@
   [data-blast-ui] .toolbar:global(.hm-lhd), [data-blast-ui] .toolbar .actions { gap: .25rem; }
   [data-blast-ui] .toolbar[data-personal] { --tabs-min: 15rem; }
 }
+
+[data-blast-ui] .toolbar:global(.hm-lhd) { gap:.5rem; justify-content:space-between; }
+[data-blast-ui] .toolbar[data-personal] .tabs,
+[data-blast-ui] .toolbar .tabs {
+  display:flex; flex:0 1 35%; gap:0; max-width:32.5rem; min-width:16rem;
+  background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); margin-right:auto;
+}
+[data-blast-ui] .toolbar .tabs [role="tab"] {
+  flex:1; min-width:0; height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); font-size:.8125rem; padding:0; border-radius: var(--rd-inset);
+}
+[data-blast-ui] .toolbar .tabs [aria-selected="true"] {
+  background:var(--ink-tint-10); box-shadow:inset 0 0 0 1px var(--ink-tint-10);
+}
+.toolbar .tabs [aria-selected="true"] span[aria-hidden="true"] { display:none; }
+[data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 1 20.7%; max-width:20rem; margin-left:auto; border-radius: var(--rd-toolbar); }
+.toolbar .slot { display:none; }
+@media (max-width:1219px) {
+  [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
+  [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}
+[data-blast-ui] .toolbar:global(.hm-lhd)::before {
+  inset-inline:calc(-1 * var(--home-gutter-left)) calc(-1 * var(--home-gutter-right));
+}
+
+[data-blast-ui] .toolbar .actions :global(.hm-view) { height:var(--toolbar-control-height); gap:0; }
+[data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); border-radius:var(--rd-inset); }
+[data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }

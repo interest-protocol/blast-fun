@@ -33,6 +33,27 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* Reserve Buy beside the name and Sell beside the byline, even while
+     hidden. Hover and focus change opacity only, never the tap targets.
+     Two 24px buttons and the 4px gap fit the existing 56px row. */
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] {
+    --quick-trade-height: 1.5rem;
+    margin-inline-start: auto;
+  }
+
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] > [data-compact] {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + .25rem);
+    inline-size: 2.75rem;
+    block-size: var(--quick-trade-height);
+  }
+
+  .coinTitle:has(.buyDock[data-sell]) + .coinSub {
+    min-block-size: 1.75rem;
+    margin-inline-end: 3rem;
+  }
 }
 
 @media (pointer: coarse) {

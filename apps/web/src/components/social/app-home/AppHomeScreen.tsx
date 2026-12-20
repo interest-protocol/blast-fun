@@ -1,5 +1,8 @@
 "use client";
 
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
+import { HomeRankings } from "./HomeRankings.tsx";
+
 import { initialNavigation } from "#web/lib/first-tap.ts";
 import { Activity, Suspense, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
@@ -71,6 +74,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [prefs, update] = useHomePrefs(initialPrefs);
   // Snapshot only list choices. Positions and Following are URL-backed, and
   // wallet data, balances and financial presets never enter browser history.
@@ -91,7 +95,14 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
-    <div className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
+    <HomeDisplay value={{
+      open: displayOpen, setOpen: setDisplayOpen,
+      focus: Boolean(prefs.focus), top: Boolean(prefs.top),
+      setFocus: (focus) => update((now) => ({ ...now, focus })),
+      setTop: (top) => update((now) => ({ ...now, top })),
+      rankings: <HomeRankings nowMs={nowMs} window={prefs.trendingWindow} trading={trading} />,
+    }}>
+    <div data-density={prefs.focus ? "focus" : "standard"} className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
       <div className={styles.phoneTree}>
         {onPhone === false ? null : (
           <Activity mode="visible">
@@ -105,6 +116,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
         {phoneOnly ? <Suspense fallback={<WidePending />}>{desktop}</Suspense> : desktop}
       </div>
     </div>
+    </HomeDisplay>
   </HomeQuickBuy>;
 }
 

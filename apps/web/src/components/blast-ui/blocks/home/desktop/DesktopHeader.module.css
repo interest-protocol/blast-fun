@@ -1,4 +1,7 @@
 .bar { position: sticky; top: 0; z-index: 20; }
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  [data-home-header] .bar:global(.bar)::before { background: var(--bg-tint-94); }
+}
 /*
  * Three tracks: an empty gutter, the live buy pill, then money and you. Both gutters are `1fr`, so
  * grid sizes them alike and the pill sits in the middle of the bar, not in the room left over beside
@@ -184,4 +187,18 @@
   [data-blast-ui] .live .who,
   [data-blast-ui] .live :global(.tk-av) { display: none; }
   [data-blast-ui] .live .ticker:global(.tk) { padding-inline: 0.5rem; }
+}
+
+[data-home-header] .lead a { display:inline-flex; align-items:center; height:44px; color:var(--pink); }
+[data-home-header] .lead svg { width:2rem; height:1.5rem; }
+[data-home-header] .bar .in { padding-top:.5rem; }
+
+.shortcut {
+  margin-inline-start: auto;
+  padding: .125rem .25rem;
+  color: var(--ink-2);
+  background: var(--ink-tint-6);
+  border-radius: var(--rd-s);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
 }

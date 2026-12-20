@@ -1,0 +1,89 @@
+import { loadedGas, receiptTimeline } from "./wallet-research.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { ReceiptList, RoutedFills, WalletFills } from "./WalletFills.tsx";
+
+const buy = {
+  id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
+  coin_type: "0x" + "1".repeat(64) + "::test::TEST", symbol: "TEST", coin_atoms: "16000000000000001", decimals: 9,
+  quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, quote_atoms: "48589509",
+  usd_value: "0.001", venue: null, settlement: "wallet",
+} as const;
+
+test("multiple fills sharing a receipt keep their sides, exact amounts and UTC timestamp", () => {
+  const page = renderToStaticMarkup(<WalletFills trades={[buy, { ...buy, id: "2", kind: "trade_sell", settlement: "gross" }]} />);
+  assert.equal(page.split("<details>").length, 3);
+  assert.match(page, /2026-01-01 00:00:00.123 UTC/);
+  assert.match(page, /16,000,000.000000001 TEST/);
+  assert.match(page, /0.048589509 SUI/);
+  assert.match(page, /&lt;\$0.01/);
+  assert.match(page, /Bought/);
+  assert.match(page, /Sold/);
+  assert.match(page, /Gross trade amount/);
+  assert.equal(page.match(/target="_blank"/g)?.length, 2);
+});
+
+test("unknown units and missing historical prices never render as zeros", () => {
+  const fill = { ...buy, quote_decimals: null, usd_value: null, timestamp_ms: "9".repeat(30) };
+  const page = renderToStaticMarkup(<WalletFills trades={[fill]} />);
+  assert.match(page, /48,589,509 atoms/);
+  assert.match(page, /USD price unavailable/);
+  assert.match(page, /Time unavailable/);
+  assert.doesNotMatch(page, /\$0.00|NaN|Invalid Date/);
+});
+
+const routed = {
+  digest: "A".repeat(44), timestamp: "2026-01-01T00:00:00.123Z", payer: "0x" + "1".repeat(64),
+  recipient: "0x" + "0".repeat(64), checkpoint: 9000000, net_gas_mist: "100000",
+  input: { coin_type: SUI_POOL_QUOTE.coinType, atoms: "48589509" },
+  output: { coin_type: BLAST_V1_COINS[0].coinType, atoms: "106451341031" },
+};
+test("an external delivery shows the payer, actual destination and full receipt without a profit figure", () => {
+  const page = renderToStaticMarkup(<RoutedFills trades={[routed]} />);
+  assert.match(page, /To 0x0/);
+  assert.match(page, /0.048589509 SUI/);
+  assert.match(page, /106.451341031/);
+  assert.match(page, /The payer received none/);
+  assert.match(page, /2026-01-01 00:00:00.123 UTC/);
+  assert.match(page, /0.0001 SUI/);
+  assert.match(page, /9,000,000/);
+  assert.match(page, /target="_blank"/);
+  assert.doesNotMatch(page, /burn|PnL|profit/i);
+});
+
+test("direct receipts, other wallets and unknown tokens show distinct units and destinations", () => {
+  const other = "0x" + "2".repeat(64);
+  const page = renderToStaticMarkup(<RoutedFills trades={[
+    { ...routed, recipient: routed.payer, net_gas_mist: "-1000" },
+    { ...routed, digest: "B".repeat(44), recipient: other, output: { coin_type: buy.coin_type, atoms: "9007199254740993" } },
+  ]} />);
+  assert.match(page, /To this wallet/);
+  assert.match(page, /Net rebate/);
+  assert.match(page, /9,007,199,254,740,993 atoms/);
+  assert.ok(page.includes("/wallet/" + other));
+  assert.ok(page.includes(buy.coin_type));
+});
+
+test("an unlisted token cannot borrow the SUI label", () => {
+  const imitation = routed.payer + "::sui::SUI";
+  const page = renderToStaticMarkup(<RoutedFills trades={[{ ...routed, output: { coin_type: imitation, atoms: "1" } }]} />);
+  assert.match(page, /Buy Unlisted · 0x1111/);
+  assert.doesNotMatch(page, /Buy SUI/);
+  assert.ok(page.includes(imitation));
+});
+
+test("overlap adds route evidence once without hiding sibling fills", () => {
+  const groups = receiptTimeline([buy, buy, { ...buy, id: "2" }], [routed, routed, {
+    ...routed, digest: "B".repeat(44), timestamp: "2026-01-02T00:00:00.000Z",
+  }]);
+  assert.equal(groups.length, 2);
+  assert.equal(loadedGas(groups), "Net gas · 0.0002 SUI across 2 routed receipts");
+  assert.equal(groups[0]?.digest, "B".repeat(44));
+  assert.deepEqual(groups[1]?.fills.map(fill => fill.id), ["1", "2"]);
+  const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
+  assert.equal(page.match(/Route details/g)?.length, 1);
+  assert.equal(page.match(/Bought/g)?.length, 2);
+  assert.equal(page.match(/Delivered/g)?.length, 2);
+});

@@ -235,3 +235,24 @@
   [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
   [data-blast-ui] .phoneActions :global(.m-qb [data-row]) { gap: .125rem; }
 }
+
+[data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) { color:var(--up); }
+[data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
+  background:var(--up-soft); box-shadow:inset 0 0 0 1px var(--buy-edge); inset-block:.5rem;
+}
+[data-phone-home] .phoneActions.phoneActions :global(.k-btn[data-card]) { color:var(--down); }
+[data-phone-home] .phoneActions.phoneActions :global(.k-btn[data-card])::before {
+  background:var(--down-soft); box-shadow:inset 0 0 0 1px var(--sell-edge); inset-block:.5rem;
+}
+
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy):not([data-unavailable]) {
+  color:var(--up); background:var(--up-soft); box-shadow:inset 0 0 0 1px var(--buy-edge);
+}
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
+  color:var(--down); background:var(--down-soft); box-shadow:inset 0 0 0 1px var(--sell-edge);
+}
+[data-density=focus] .dock > :global(.k-qbo.row.lr-qbo) { bottom:.25rem; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-desktop-home] .dock:is(:hover,:focus-within) :global(.lr-end) { animation: quote-in var(--t1) var(--ease-std); }
+}
+@keyframes quote-in { from { transform:translateY(.375rem); } }

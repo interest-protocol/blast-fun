@@ -122,7 +122,7 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: the price dot stays tappable beside the wallet on a narrow screen", async (t) => {
+test("phone: price warnings stay tappable in the header without moving the five dock targets", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
   await page.setViewportSize({ width: 320, height: 640 });
   await row("MOON").waitFor();
@@ -133,6 +133,17 @@ test("phone: the price dot stays tappable beside the wallet on a narrow screen",
   const button = await dot.boundingBox();
   const account = await header.locator('[data-header-account="signed-in"]').boundingBox();
   assert.ok(logo && button && account && button.width >= 44 && button.height >= 44);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const targets = () => nav.locator(":scope > a, :scope > button").evaluateAll(items => items.map(item => {
+    const { x, y, width, height } = item.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+  const before = await targets();
+  assert.equal(before.length, 5);
+  assert.ok(before.every(target => target.width >= 44 && target.height >= 44));
+  const launch = await nav.getByRole("link", { name: "Launch a coin" }).boundingBox();
+  assert.ok(launch && Math.abs(launch.x + launch.width / 2 - 160) < 1);
+  assert.equal(await header.getByRole("button", { name: /Prices may be delayed/ }).count(), 1);
   assert.ok(logo.x + logo.width <= button.x && button.x + button.width <= account.x);
   assert.ok(account.x + account.width <= 320);
   await dot.tap();
@@ -140,6 +151,13 @@ test("phone: the price dot stays tappable beside the wallet on a narrow screen",
   await panel.getByText("Syncing · Prices may be delayed").waitFor();
   const box = await panel.boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 320);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await nav.getByRole("link", { name: "Home" }).focus();
+  await stub.laneMode("full");
+  await dot.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+  assert.deepEqual(await targets(), before);
 });
 
 test("phone: fenced pools need actual prices before the recovery notice", async (t) => {
@@ -247,7 +265,8 @@ test("phone: opening a coin keeps Home visible with only a progress line", async
 test("desktop: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop" });
   await page.setViewportSize({ width: 1024, height: 560 });
-  const link = row("HALO").locator('a[href^="/coin/"]').first();
+  // Use a row fully above the fixed dock so the browser does not scroll again on click.
+  const link = row("MOON").locator('a[href^="/coin/"]').first();
   await link.waitFor();
   await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
   assert.equal(await page.evaluate(() => window.scrollY), 48);
@@ -459,9 +478,11 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame });
     await showRow(home.page, frame, "AUG");
     const august = home.row("AUG");
-    const split = august.locator('[title="21 buys and 7 sells in the last 24 hours"]');
+    const split = august.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" });
     await split.waitFor();
-    assert.match(await split.innerText(), /21 buys · 7 sells/);
+    assert.deepEqual(await split.locator("span").allTextContents(), ["21", "7"]);
+    const colors = await split.locator("span").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));
+    assert.notEqual(colors[0], colors[1]);
   });
 
   for (const following of [0, 4]) {
@@ -588,7 +609,9 @@ for (const frame of FRAMES) {
     await livePrices(home.page).waitFor();
     await home.page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
-    await home.page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
+    const online = home.page.getByRole("button", { name: "Service status: Services online" });
+    if (frame === "phone") await online.waitFor({ state: "hidden" });
+    else await online.locator('[data-tone="healthy"]').waitFor();
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
@@ -1172,7 +1195,7 @@ for (const frame of FRAMES) {
     }
     await waitForToast(home.page, /Loading your Blast wallet/);
     if (frame === "phone") {
-      await home.page.getByRole("button", { name: "Show as grid" }).click();
+      await home.page.getByRole("radio", { name: "Show as grid" }).click();
       await home.row("MOON").and(home.page.locator(".lg-cw")).waitFor();
       assert.ok(await buy.getAttribute("aria-describedby"));
       await home.page.locator("[data-sonner-toast]").filter({ hasText: /Loading your Blast wallet/ }).waitFor({ state: "hidden" });
@@ -1339,11 +1362,11 @@ test("phone: grid and list switch the Launches view", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.live({ scope: "home:new" });
   await home.row("MOON").waitFor();
-  await home.page.getByRole("button", { name: "Show as grid" }).click();
+  await home.page.getByRole("radio", { name: "Show as grid" }).click();
   await home.page.locator(".lg-cw").first().waitFor();
   await home.row("MOON").waitFor();
   await checkLiveMoon(home);
-  await home.page.getByRole("button", { name: "Show as list" }).click();
+  await home.page.getByRole("radio", { name: "Show as list" }).click();
   await home.page.locator(".m-qbw").first().waitFor();
   assert.equal(await home.page.locator(".lg-cw").filter({ visible: true }).count(), 0);
   await checkLiveMoon(home);

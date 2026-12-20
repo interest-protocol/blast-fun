@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 
 import {
@@ -17,6 +18,18 @@ import { notifyShellPrefs } from "./use-shell-prefs";
 
 const noSubscription = () => () => undefined;
 
+function applyInitialPrefs(root: HTMLElement, prefs: ReturnType<typeof readShellPrefs>) {
+  const initialized = root.hasAttribute("data-theme-setting");
+  // The app layout survives navigation. Only the implicit theme changes across routes.
+  if (initialized && (root.hasAttribute("data-theme-selected") || root.getAttribute("data-theme-setting") === prefs.theme)) return false;
+  for (const [name, value] of Object.entries(shellPrefAttributes(prefs))) {
+    if (initialized && name !== "data-theme" && name !== "data-theme-setting") continue;
+    if (value === null) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
+  return true;
+}
+
 /**
  * Puts the device's preferences on the page root before it paints. In the
  * server's HTML that is an inline script (with the CSP nonce) that runs as
@@ -27,6 +40,7 @@ const noSubscription = () => () => undefined;
 export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
   useLayoutEffect(installMotionMode, []);
   const motion = useMotionMode();
+  const onHome = usePathname() === "/";
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     document.addEventListener("visibilitychange", cancelCoinMotion);
@@ -48,13 +62,9 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     } catch {
       // Private browsing keeps the current page's choice in memory.
     }
+    const prefs = readShellPrefs(storage, window.innerWidth, window.location.pathname);
     for (const root of roots) {
-      if (root.hasAttribute("data-theme-setting")) continue;
-      for (const [name, value] of Object.entries(shellPrefAttributes(readShellPrefs(storage, window.innerWidth)))) {
-        if (value === null) root.removeAttribute(name);
-        else root.setAttribute(name, value);
-      }
-      changed = true;
+      if (applyInitialPrefs(root, prefs)) changed = true;
     }
     if (changed) notifyShellPrefs();
 
@@ -68,7 +78,7 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     };
     width.addEventListener("change", updateRail);
     return () => width.removeEventListener("change", updateRail);
-  }, []);
+  }, [onHome]);
   /*
    * The phone's status bar follows the theme (`FEATURE-MAP-R3.md` §1): the
    * inline script already set it for the first paint, and this keeps it in
@@ -88,7 +98,7 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
       scheme.removeEventListener("change", apply);
       restoreThemeColor(document);
     };
-  }, []);
+  }, [onHome]);
   useEffect(() => {
     const keyboard = () => { document.documentElement.dataset.blastInput = "keyboard"; };
     const pointer = () => { document.documentElement.dataset.blastInput = "pointer"; };

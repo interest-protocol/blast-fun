@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { openHome } from "../lib/home.ts";
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
+    const { page, row, live } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
+    const check = async (expected: number) => {
+      for (const width of frame === "phone" ? [320, 390] : [1054, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await row("MOON").waitFor();
+        await page.locator(`[data-density="${expected === 72 ? "standard" : "focus"}"]`).waitFor({ state: "attached" });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        // A streamed fallback can detach on reload. Collect the entire sample in one frame.
+        const sample = await page.waitForFunction(({ phone, height }) => {
+          const selector = phone ? "[data-phone-home] [data-list-row]" : ".lane-col .k-qb";
+          const heights = [...document.querySelectorAll(selector)].slice(0, 6).map((item) => item.getBoundingClientRect().height);
+          return heights[0] === height ? heights : null;
+        }, { phone: frame === "phone", height: expected });
+        const heights = await sample.jsonValue();
+        assert.ok(heights);
+        assert.ok(heights.length >= 3, `missing rows at ${width}px`);
+        assert.deepEqual([...new Set(heights)], [expected], `row heights at ${width}px`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        // Measure the rendered paths, including CSS scaling and the actual stroke on each form.
+        const tiles = await page.locator("[data-coin-tile]:visible").evaluateAll((items) => items.map((item) => {
+          const logo = item.querySelector(".k-tile")!.getBoundingClientRect();
+          const badge = item.querySelector("[data-coin-check]")?.getBoundingClientRect();
+          const track = item.querySelector<SVGPathElement>(".lr-rsvg .tr");
+          const gaps = [];
+          if (track) {
+            const path = track.getBoundingClientRect();
+            const half = parseFloat(getComputedStyle(track).strokeWidth) * track.getScreenCTM()!.a / 2;
+            gaps.push(logo.left - path.left - half, logo.top - path.top - half,
+              path.right - logo.right - half, path.bottom - logo.bottom - half);
+          }
+          return { gaps, badge: badge && badge.right > logo.left && badge.top < logo.bottom &&
+            badge.left < logo.left + logo.width / 2 && badge.bottom > logo.top + logo.height / 2 };
+        }));
+        assert.ok(tiles.some(({ gaps }) => gaps.length), `missing progress at ${width}px`);
+        assert.ok(tiles.some(({ badge }) => badge !== undefined), `missing verification at ${width}px`);
+        for (const { gaps, badge } of tiles) {
+          assert.ok(gaps.every((gap) => Math.abs(gap) < 0.1), `progress at ${width}px: ${gaps}`);
+          assert.notEqual(badge, false, `detached check at ${width}px`);
+        }
+      }
+    };
+    await live({ scope: "home_lanes" });
+    await check(72);
+    assert.equal(await rankings.count(), 0);
+    const profile = page.locator("button[data-header-profile]:visible").first();
+    assert.equal(await page.getByRole("button", { name: "Display", exact: true }).count(), 0);
+    await profile.click();
+    const shortcuts = page.getByRole("menuitem", { name: "Keyboard shortcuts", exact: true });
+    const display = page.getByRole("menuitem", { name: "Display", exact: true });
+    await display.waitFor();
+    if (frame === "desktop") {
+      assert.equal(await display.getAttribute("aria-keyshortcuts"), "D");
+      await shortcuts.click();
+      const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+      await guide.getByRole("button", { name: "Display hotkey, D. Change" }).waitFor();
+      await page.keyboard.press("Escape");
+      await guide.waitFor({ state: "hidden" });
+      await page.keyboard.press("d");
+      await page.getByRole("radio", { name: "Standard", checked: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await profile.click();
+    } else {
+      assert.equal(await shortcuts.count(), 0);
+    }
+    await display.click();
+    await page.getByRole("radio", { name: "Focus", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await check(64);
+    await page.reload();
+    await live({ scope: "home_lanes" });
+    await check(64);
+    const toggle = page.getByRole("button", { name: "Top 10", exact: true });
+    await page.evaluate(() => window.scrollTo(0, 340));
+    await toggle.click();
+    await rankings.getByRole("link").nth(9).waitFor();
+    assert.equal(await rankings.getByRole("link").count(), 10);
+    const strip = (await rankings.boundingBox())!;
+    assert.ok(strip.y >= (frame === "phone" ? 48 : 64) && strip.y + strip.height <= (await toggle.boundingBox())!.y,
+      `Top 10 opens between header and toolbar at ${strip.y}px`);
+    await toggle.click();
+    await rankings.waitFor({ state: "detached" });
+  });
+}
+
+test("phone: wide Trending tiles keep their ring and grid progress stays with its artwork", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await page.setViewportSize({ width: 440, height: 900 });
+  await row("MOON").first().waitFor();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const rings = page.locator("[data-coin-tile] .lr-ring:has(.lr-rsvg):visible");
+  await rings.first().waitFor();
+  const boxes = await rings.evaluateAll((items) => items.map((item) => {
+    const logo = item.querySelector(".k-tile")!.getBoundingClientRect();
+    const svg = item.querySelector(".lr-rsvg")!.getBoundingClientRect();
+    return { logo: logo.width, inner: svg.width * 32 / 40,
+      x: svg.left + svg.width / 2 - logo.left - logo.width / 2,
+      y: svg.top + svg.height / 2 - logo.top - logo.height / 2 };
+  }));
+  for (const { logo, inner, x, y } of boxes) {
+    assert.ok(Math.abs(logo - inner) < 0.1 && Math.abs(x) < 0.1 && Math.abs(y) < 0.1, JSON.stringify({ logo, inner, x, y }));
+  }
+  await page.getByRole("tab", { name: "Launches", exact: true }).click();
+  await page.getByRole("radio", { name: "Show as grid", exact: true }).click();
+  const bars = page.locator(".lg-cw progress:visible");
+  await bars.first().waitFor();
+  const gaps = await bars.evaluateAll((items) => items.map((bar) => {
+    const art = bar.closest(".lg-cw")!.querySelector(".lg-img")!.getBoundingClientRect();
+    const progress = bar.getBoundingClientRect();
+    return progress.left >= art.left - 1 && progress.right <= art.right + 1 &&
+      progress.top >= art.bottom && progress.top - art.bottom <= 16;
+  }));
+  assert.ok(gaps.every(Boolean), "each progress bar sits directly below its artwork");
+});

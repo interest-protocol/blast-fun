@@ -177,6 +177,7 @@ test("JustOneSui shows its on-chain description and project links with the share
     <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} verifiedCommunity />,
   )));
   await act(async () => settleQueries(client));
+  assert.equal(container.querySelectorAll("[data-blast-star]").length, 1);
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");
@@ -431,6 +432,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...sui} legacy={false} chart={<ChartTrades />} trade={<div>Swap form</div>} />,
   )));
+  assert.equal(container.querySelector("[data-blast-star]"), null, "major coins stay off the watchlist");
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
@@ -887,7 +889,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("a direct V1 or ecosystem link has no return destination and only V1 reads Graduated", async (t) => {
+test("a direct pool link has no return destination and only V1 shows Graduated and a holder map", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -906,6 +908,10 @@ test("a direct V1 or ecosystem link has no return destination and only V1 reads 
     await act(async () => root.render(withQueryClient(client, screen)));
     assert.equal(container.querySelector("[data-page-return]"), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
+    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
+    await act(async () => holders.click());
+    const views = container.querySelector('[aria-label="Holders view"]');
+    assert.equal(views?.textContent ?? null, kind === "V1" ? "ListMap" : null);
     await act(async () => root.unmount());
     client.clear();
   }

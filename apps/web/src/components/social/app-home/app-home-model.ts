@@ -72,6 +72,8 @@ export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}
 const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
 
 export type AppHomePrefs = Readonly<{
+  focus?: boolean;
+  top?: boolean;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -92,6 +94,8 @@ export type AppHomePrefs = Readonly<{
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
   /** Trending's Following chip: only the coins the traders you follow bought, on both boards and both views. */
   following: boolean;
+  /** Only the choice of list is saved on the device. Membership belongs to the account. */
+  myCoins?: boolean;
 }>;
 
 /**
@@ -210,7 +214,7 @@ export function isFollowingLink(param: (key: (typeof FOLLOWING_LINK_KEYS)[number
 
 /** Prefs as an old Following link opens them: Trending with the Following chip on. */
 export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
-  return { ...prefs, tab: "trending", following: true };
+  return { ...prefs, tab: "trending", following: true, myCoins: false };
 }
 
 /** The cookie back as choices; anything unreadable is the default, never an error. */
@@ -226,6 +230,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   if (typeof raw !== "object" || raw === null) return APP_HOME_DEFAULT_PREFS;
   const prefs = raw as Record<string, unknown>;
   return {
+    ...(prefs.focus === true && { focus: true }),
+    ...(prefs.top === true && { top: true }),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -236,6 +242,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
     following: prefs.following === true || prefs.tab === "following",
+    ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
   };
 }
 
@@ -276,9 +283,11 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
   return encodeURIComponent(JSON.stringify({
+    ...(prefs.focus && { focus: true }),
+    ...(prefs.top && { top: true }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
-    ...(prefs.following ? { following: true } : {}),
+    ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
   }));
 }
 

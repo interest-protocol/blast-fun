@@ -13,6 +13,8 @@ import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useRef, useState } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { holdersText } from "../holder-count-text.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -23,9 +25,11 @@ import { changeTrend } from "../card-figures.ts";
 import { missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
+import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinCard.module.css";
 
 export type PhoneCoinCardProps = Readonly<{
+  expanded?: boolean;
   coin: PhoneCoin;
   /** The screen's one quick-buy amount; null hides Quick Buy on the pay coin's own card. */
   quickBuy: PhoneQuickBuy | null;
@@ -47,7 +51,7 @@ export type PhoneCoinCardProps = Readonly<{
  * Launches' picture grid is a discovery surface: square artwork, name and age,
  * market cap and change, and bonding progress while a curve is filling.
  */
-export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
+export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
@@ -70,20 +74,37 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
           {coin.hot ? <span className="vh">, hot</span> : null}
           {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
         </span>
+        {expanded && <span className={styles.symbol}>{coin.symbol}</span>}
         {explained ? null : headline}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
-      {explained ? <div className={clsx(styles.explained, enter === undefined || !explainedAtEntry ? "" : clsx("k-new", styles.enter))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
+      {explained ? <div className={clsx(styles.explained, entryAnimation(enter, explainedAtEntry))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
-      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
+      {expanded && <CardActivity coin={coin} />}
+      <CardActions expanded={expanded} busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
     </div>
   );
 }
 
+function CardActivity({ coin }: { coin: PhoneCoin }) {
+  const { tradeSides, volume } = coin.activity ?? {};
+  return <>
+    {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
+    <div className={styles.activity}>
+      <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
+      <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+      <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
+        <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
+      </strong></>}</span>
+    </div>
+  </>;
+}
+
 /** Quick buy and (for a holder) Sell over the picture's corner, outside the link. */
-function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
+function CardActions({ expanded, coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
+  expanded?: boolean;
   coin: PhoneCoin;
   quickBuy: PhoneQuickBuy | null;
   sell: ReturnType<typeof useCardSell>;
@@ -92,10 +113,10 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
 }>) {
   if (!quickBuy && !sell) return null;
   return (
-    <span className={styles.actions}>
+    <span className={clsx(styles.actions, expanded && tradeStyles.phoneActions)}>
       {quickBuy ? (
-        <QuickBuy form="phone-card" amount={quickBuy.amount} coin={quickBuy.coin}
-          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough && !quickBuy.routes} signs={quickBuy.signs} verb={coin.presale ? "put" : "buy"}
+        <QuickBuy form={expanded ? "phone" : "phone-card"} amount={quickBuy.amount} coin={quickBuy.coin}
+          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough && !quickBuy.routes} signs={quickBuy.signs} presale={Boolean(coin.presale)}
           label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin)} />
       ) : null}
       {sell ? <span className={styles.sell}>{sell}</span> : null}
@@ -130,4 +151,8 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   return `, ${parts.join(", ")}`;
+}
+
+function entryAnimation(enter: number | undefined, atEntry: boolean) {
+  return enter === undefined || !atEntry ? "" : clsx("k-new", styles.enter);
 }

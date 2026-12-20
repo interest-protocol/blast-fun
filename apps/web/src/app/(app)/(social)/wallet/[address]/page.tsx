@@ -7,7 +7,6 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { requestNow } from "#web/app/(app)/(social)/crew/[callsign]/profile-reads.ts";
 import { WalletView } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
-import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 type Params = Promise<{ address: string }>;
@@ -28,11 +27,8 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
 const SERVER_READ_MS = 3_000;
 
 /**
- * `/wallet/<address>`: a wallet's profile. A wallet belongs to a profile, so an address a public
- * account names (and whose portfolio it shows) opens that account's profile, which shows the
- * account's figures across all its wallets. Any other address gets the profile layout with its
- * on-chain data. The read (`GET /api/social/wallets/{address}`) is made here and handed to the
- * browser; if it fails or takes longer than `SERVER_READ_MS`, the browser makes it.
+ * Keep this page scoped to the requested address. A public account is linked
+ * in the byline so its other wallets never change the meaning of this history.
  */
 export default async function WalletPage({ params }: Readonly<{ params: Params }>) {
   const { address: raw } = await params;
@@ -41,6 +37,5 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   if (address !== raw) redirect(walletPagePath(address));
   await connection();
   const initial = await readWalletPageFromBackend(address, AbortSignal.timeout(SERVER_READ_MS)).catch(() => null);
-  if (initial?.callsign) redirect(profilePath(initial.callsign));
   return <WalletView address={address} initial={initial} nowMs={requestNow()} />;
 }

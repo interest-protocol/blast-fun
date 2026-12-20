@@ -209,3 +209,27 @@ test("Top 10's label states that service wallets are left out only when the read
   assert.equal(panel(CLEAN, largest(900)).querySelector('[data-check="largest"] dt')?.textContent, "Largest holder");
   assert.equal(row(panel({ ...CLEAN, top10Bps: 2_200 }), "Top 10"), "Top 1022%Top 10 holders own 22%");
 });
+
+test("the graduation split and Extreme risk render without a holder response", () => {
+  const warning = { label: "Virtual liquidity", value: "5,383× default", state: "extreme" } as const;
+  const gap = { label: "Est. pool vs curve", value: "−99.87%", state: "extreme" } as const;
+  const curve = {
+    warning, gap, facts: [warning, gap, { label: "Sell burn", value: "2%" }], virtual: "1.9M",
+    exact: { virtual: "1,899,999", raised: undefined, target: undefined },
+    raised: "144.13", target: "1,000", quote: "SUI", incomplete: false,
+    allocations: [{ id: "Pool", name: "Pool", tokens: "10%", quote: "98.5%" }],
+  };
+  const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={{ curve, unread: true }} />)).window.document;
+  assert.equal(verdict(doc), "Extreme risk");
+  assert.match(doc.querySelector('button[data-check-verdict="panel"]')!.getAttribute("aria-label")!, /Sell burn 2%/);
+  const summary = doc.querySelector("details > summary")!;
+  assert.match(summary.textContent!, /Curve & graduation split/);
+  assert.match(summary.textContent!, /−99.87%/);
+  assert.ok(summary.querySelector("[data-ui-chevron]"));
+  assert.equal(doc.querySelector('button[aria-label*="1,899,999 SUI"]')?.textContent, "1.9M");
+  assert.match(doc.querySelector("details")!.textContent!, /Sell burn2%/);
+  assert.equal(doc.querySelector("tbody tr")!.textContent, "Pool10%98.5%");
+  const close = { ...curve, raised: "6.9M", target: "6.9M", remaining: "3K" };
+  const page = renderToStaticMarkup(<ChecksPanel stats={{ curve: close, unread: true }} />);
+  assert.match(page, /3K SUI left to raise/);
+});

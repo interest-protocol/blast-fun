@@ -28,8 +28,13 @@ export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DES
   if (typeof raw !== "object" || raw === null) return board;
   const { actions, tabs } = raw as Record<string, unknown>;
   if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return board;
-  const a = actions as Record<string, unknown>;
+  const a = { ...actions } as Record<string, unknown>;
   const t = tabs as Record<string, unknown>;
+  // Older saved layouts may already use D. Preserve the reader's bindings.
+  if (!("display" in a)) {
+    const used = new Set([...Object.values(a), ...Object.values(t)]);
+    a.display = Array.from("DFVABCDEFGHIJKLMNOPQRSTUVWXYZ").find((key) => !used.has(key));
+  }
   const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
   if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return board;
   const saved: HomeHotkeys = {

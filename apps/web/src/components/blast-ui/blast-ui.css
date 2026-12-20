@@ -18,7 +18,11 @@
  * kit.css defines the same five in the board's px on `[data-blast-ui]`; `:where()` has no specificity, so where the
  * kit is loaded its values win whatever the stylesheet order. Pills and circles use 62.4375rem or 50%.
  */
-:where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem; }
+:where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem;
+  --rd-board: 1.375rem; --rd-toolbar: .625rem; --rd-inset: .4375rem; --rd-display: .9375rem;
+  --tab-inset: calc(var(--rd-toolbar) - var(--rd-inset));
+  --buy-edge: color-mix(in srgb, var(--up) 20%, transparent);
+  --sell-edge: color-mix(in srgb, var(--down) 20%, transparent); }
 
 [data-blast-ui] {
   color-scheme: light;
@@ -1367,4 +1371,315 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-seg-track: #151519;
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
+}
+
+/* Home palette tokens from the approved Home artifact. Scoped to the active route, including portals. */
+[data-swatch="blast"] { --swatch:#ff509e; }
+[data-swatch="dracula"] { --swatch:#bd93f9; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], :has([data-home-palette="dracula"])),
+[data-blast-ui][data-initial-palette="dracula"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #bd93f9;
+  --on-pink: #1e1f29;
+  --pink-ink: #bd93f9;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(189,147,249,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #1e1f29;
+  --bg-rgb: 30,31,41;
+  --glass-rgb: 48,50,64;
+  --card: #282a36;
+  --raised: #303240;
+  --track: #393b4e;
+  --ink: #f8f8f2;
+  --ink-2: #e1e1ef;
+  --muted: #bcc1dc;
+  --faint: #bcc1dc;
+  --hair: #393b4e;
+  --hair-2: #494d65;
+}
+[data-swatch="night-owl"] { --swatch:#82d9fa; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="night-owl"], :has([data-home-palette="night-owl"])),
+[data-blast-ui][data-initial-palette="night-owl"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #82d9fa;
+  --on-pink: #011627;
+  --pink-ink: #82d9fa;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(130,217,250,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #011627;
+  --bg-rgb: 1,22,39;
+  --glass-rgb: 12,41,67;
+  --card: #071f35;
+  --raised: #0c2943;
+  --track: #12334f;
+  --ink: #e5f4ff;
+  --ink-2: #c6e4f8;
+  --muted: #a1c3de;
+  --faint: #a1c3de;
+  --hair: #12334f;
+  --hair-2: #224969;
+}
+[data-swatch="cobalt2"] { --swatch:#ffc600; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="cobalt2"], :has([data-home-palette="cobalt2"])),
+[data-blast-ui][data-initial-palette="cobalt2"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #ffc600;
+  --on-pink: #122738;
+  --pink-ink: #ffc600;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(255,198,0,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #122738;
+  --bg-rgb: 18,39,56;
+  --glass-rgb: 27,61,86;
+  --card: #193549;
+  --raised: #1b3d56;
+  --track: #1f4662;
+  --ink: #ffffff;
+  --ink-2: #d2ecff;
+  --muted: #b1d1e6;
+  --faint: #b1d1e6;
+  --hair: #1f4662;
+  --hair-2: #2b5877;
+}
+[data-swatch="tokyo-night"] { --swatch:#829fff; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="tokyo-night"], :has([data-home-palette="tokyo-night"])),
+[data-blast-ui][data-initial-palette="tokyo-night"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #829fff;
+  --on-pink: #16161e;
+  --pink-ink: #829fff;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(130,159,255,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #16161e;
+  --bg-rgb: 22,22,30;
+  --glass-rgb: 34,36,54;
+  --card: #1a1b26;
+  --raised: #222436;
+  --track: #292d43;
+  --ink: #d3deff;
+  --ink-2: #becdf8;
+  --muted: #aab8dc;
+  --faint: #aab8dc;
+  --hair: #292d43;
+  --hair-2: #394263;
+}
+[data-swatch="one-dark"] { --swatch:#e5c07b; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="one-dark"], :has([data-home-palette="one-dark"])),
+[data-blast-ui][data-initial-palette="one-dark"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #e5c07b;
+  --on-pink: #21252b;
+  --pink-ink: #e5c07b;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(229,192,123,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #21252b;
+  --bg-rgb: 33,37,43;
+  --glass-rgb: 44,49,60;
+  --card: #282c34;
+  --raised: #2c313c;
+  --track: #343a46;
+  --ink: #eef2f8;
+  --ink-2: #cbd1dd;
+  --muted: #b7c0cf;
+  --faint: #b7c0cf;
+  --hair: #343a46;
+  --hair-2: #464e5f;
+}
+[data-swatch="monokai"] { --swatch:#a6e22e; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="monokai"], :has([data-home-palette="monokai"])),
+[data-blast-ui][data-initial-palette="monokai"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #a6e22e;
+  --on-pink: #1e1f1b;
+  --pink-ink: #a6e22e;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(166,226,46,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #1e1f1b;
+  --bg-rgb: 30,31,27;
+  --glass-rgb: 48,49,43;
+  --card: #272822;
+  --raised: #30312b;
+  --track: #383a32;
+  --ink: #f8f8f2;
+  --ink-2: #e1e3d8;
+  --muted: #bfc1b6;
+  --faint: #bfc1b6;
+  --hair: #383a32;
+  --hair-2: #4b4d43;
+}
+[data-swatch="solarized-dark"] { --swatch:#40c2b9; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="solarized-dark"], :has([data-home-palette="solarized-dark"])),
+[data-blast-ui][data-initial-palette="solarized-dark"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #40c2b9;
+  --on-pink: #002b36;
+  --pink-ink: #40c2b9;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(64,194,185,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #002b36;
+  --bg-rgb: 0,43,54;
+  --glass-rgb: 11,62,75;
+  --card: #073642;
+  --raised: #0b3e4b;
+  --track: #104654;
+  --ink: #fdf6e3;
+  --ink-2: #eee8d5;
+  --muted: #b3c8c9;
+  --faint: #b3c8c9;
+  --hair: #104654;
+  --hair-2: #205866;
+}
+[data-swatch="ember"] { --swatch:#ffab73; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="ember"], :has([data-home-palette="ember"])),
+[data-blast-ui][data-initial-palette="ember"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #ffab73;
+  --on-pink: #151210;
+  --pink-ink: #ffab73;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(255,171,115,.33);
+  --up: #67e2a8;
+  --down: #ff8795;
+  --bg: #151210;
+  --bg-rgb: 21,18,16;
+  --glass-rgb: 41,35,32;
+  --card: #1f1b1a;
+  --raised: #292320;
+  --track: #332c29;
+  --ink: #fff5ee;
+  --ink-2: #e5d7cf;
+  --muted: #c7b5a9;
+  --faint: #c7b5a9;
+  --hair: #332c29;
+  --hair-2: #463b35;
+}
+[data-swatch="daylight"] { --swatch:#3b55c6; }
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], :has([data-home-palette="daylight"])),
+[data-blast-ui][data-initial-palette="daylight"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --pink: #3b55c6;
+  --on-pink: #ffffff;
+  --pink-ink: #3b55c6;
+  --pink-text: #3249b4;
+  --pink-line: rgba(59,85,198,.33);
+  --up: #066b40;
+  --down: #b92640;
+  --bg: #eff2f8;
+  --bg-rgb: 239,242,248;
+  --muted: #565f74;
+  --faint: #57627a;
+  --card: #fff;
+  --track: #e0e5f0;
+  --ink: #192035;
+  --ink-2: #34415a;
+}
+
+/* Shared Home glass. All three floating controls use the same material.
+   Keep the opaque base for increased contrast and reduced transparency. */
+[data-blast-ui] {
+  --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
+  --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
+      rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
+  --home-phone-tabs-mask: linear-gradient(rgb(0 0 0 / 90%), rgb(0 0 0 / 35%) 55%, transparent);
+  --home-phone-dock-mask: linear-gradient(to top, var(--mask-opaque), rgb(0 0 0 / 88%) 45%, rgb(0 0 0 / 72%) 91%, transparent);
+  --home-glass-fill: var(--raised);
+  --home-glass-filter: none;
+  --home-glass-edge: inset 0 0 0 1px var(--hair-2);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    [data-blast-ui] {
+      --home-glass-fill: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.035) 36%, rgba(255,255,255,.05)),
+        rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .78);
+      --home-glass-filter: blur(2.5rem) saturate(180%);
+      --home-glass-edge: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(var(--tint-rgb),.07),
+        0 1.75rem 4rem -1.5rem rgba(0,0,0,calc(.85 * var(--c-sh,1))), 0 0.125rem 0.375rem rgba(0,0,0,calc(.3 * var(--c-sh,1)));
+    }
+  }
+}
+
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
+  box-shadow: none;
+  border: none;
+  background: transparent;
+  padding-inline: 0;
+  font-size: 0;
+  gap: 0;
+}
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) svg {
+  width: .875rem;
+  height: .875rem;
+}
+[data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick {
+  background: var(--home-glass-fill);
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
+}
+
+/* All accent controls, including ported kit controls, inherit the active palette. */
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) {
+  --home-accent: var(--pink-ink);
+  --control-action-glow: color-mix(in srgb, var(--home-accent) 35%, transparent);
+  --action: var(--home-accent);
+  --action-fill: var(--home-accent);
+  --action-press: var(--pink-press);
+  --on-action: var(--home-on-accent);
+  --home-on-accent: var(--on-pink);
+  --pink-accent: var(--home-accent);
+  --pink-soft: color-mix(in srgb, var(--home-accent) 12%, transparent);
+  --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
+  --pink-press: color-mix(in srgb, var(--home-accent) 90%, var(--ink));
+  --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
+  --pink-glow-35: color-mix(in srgb, var(--home-accent) 35%, transparent);
+  --c-bg-rgb: var(--bg-rgb);
+  --c-pink-ink: var(--home-accent);
+  --c-pink-text: var(--pink-text);
+  --c-pink-line: var(--pink-line);
+}
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri,
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) [data-header-sign-in] {
+  background: var(--home-accent);
+  color: var(--home-on-accent);
+}
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri .k-key { color:inherit; }
+
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) :is([data-header-sign-in], [data-header-launch], .k-btn.pri):focus-visible {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: 0.125rem;
+}
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) :is([data-header-sign-in], .k-btn.pri, [data-header-launch]):active {
+  filter: brightness(.94);
+}
+[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) .lr-rsvg:not([data-t="4"]) .fl {
+  stroke: var(--home-accent);
+  animation-name: none;
+  filter: none;
+}
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) header a[aria-label="Blast home"] svg path {
+  fill: var(--pink);
+}
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-vb {
+  background-color: var(--pink);
+}
+
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c {
+  box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
+}
+[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) {
+  --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
+  --c-selection: var(--thumb);
+  --seg-track: var(--track);
+  --c-seg-track: var(--track);
+  --field: var(--card);
+  --chip: var(--raised);
+  --glass-ground: var(--card);
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  --toolbar-selected: var(--thumb);
 }

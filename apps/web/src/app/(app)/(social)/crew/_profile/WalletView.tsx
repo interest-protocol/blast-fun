@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -14,17 +15,23 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
-import { ProfileBoard, ProfileIdentity, ProfileListNote, ProfileSections, ProfileSectionTitle } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
+import { ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { WalletResults, WalletSummary, type ResearchPeriod } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
+import { fetchWalletInterval, walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { useAmountsHidden } from "#web/components/social/profile/use-profile-data.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
 
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { WalletCalls, WalletLaunches } from "./WalletPublicActivity.tsx";
+import { WalletHistory } from "./WalletHistory.tsx";
 import { WalletTrades } from "./ProfileTrades.tsx";
 
 /**
@@ -56,28 +63,90 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
   return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
 }
 
-/** The record, holdings and sales. Sales wait for the record so a failed page makes one read, not two. */
-function WalletRecord({ address, nowMs, page, retry }: Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>) {
+const sections = ["trades", "positions", "cards", "launches", "calls"] as const;
+type Section = (typeof sections)[number];
+const names = { trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
+
+type RecordProps = Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
+type PanelProps = RecordProps & Readonly<{
+  section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
+  start?: number | null; failed: boolean; hidden: boolean; pin: () => void;
+}>;
+
+function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start, period, failed, pin }: PanelProps) {
+  if (section === "launches") return <WalletLaunches address={address} />;
+  if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
+  const wallet = page.status === "ready" ? page.value : undefined;
+  if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
+  if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
+  const coins = page.status === "error" ? null : wallet?.coins;
+  return <>
+    {pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
+    {section === "positions" && <details className={research.extra}>
+      <summary>Current holdings · Separate from PnL</summary>
+      <WalletHoldings coins={coins} hidden={hidden} retry={retry} />
+    </details>}
+  </>;
+}
+
+/** Always confirm the public mapping again before opening another account's posts. */
+function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">) {
+  const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
+  if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
+  if (!page.isFetchedAfterMount || !page.data) return <ProfileListNote>Checking public account…</ProfileListNote>;
+  const { callsign } = page.data;
+  if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
+  return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
+}
+
+function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
+  if (!pnl && !failed) return <ProfileListNote>Reading trade period…</ProfileListNote>;
+  if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
+  return <>
+    {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
+    <WalletHistory pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
+    {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
+  </>;
+}
+
+function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
   const hidden = useAmountsHidden();
-  const pnl: Loadable<SocialPnl> = page.status === "ready" ? { status: "ready", value: page.value.pnl } : page;
-  const sales = hidden ? <ProfileListNote>Amounts hidden</ProfileListNote>
-    : pnl.status === "ready" ? <WalletTrades address={address} nowMs={nowMs} /> : <ProfileListNote>Reading sales…</ProfileListNote>;
+  const [section, setSection] = useState<Section>("trades");
+  const [period, setPeriod] = useState<ResearchPeriod>("all");
+  // A later public identity check must never restart an older receipt cursor.
+  const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
+  const interval = useQuery({
+    queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
+    queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
+    enabled: period !== "all" && !hidden,
+    retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  }, useAppQueryClient());
+  const wallet = page.status === "ready" ? page.value : undefined;
+  const slice = period !== "all" && interval.isSuccess ? interval.data : undefined;
+  const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
+  const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
   return <div className={styles.overview}>
-    <ProfileRecordCard claimable={null} hidden={hidden} own={false} ownerCallsign={address} pnl={pnl} retry={retry} wallet />
-    {page.status === "error" ? null : <>
-      <ProfileSections tabs={<ProfileSectionTitle id="wallet-holdings">Holdings</ProfileSectionTitle>} />
-      <section aria-labelledby="wallet-holdings">
-        <WalletHoldings coins={page.status === "ready" ? page.value.coins : undefined} hidden={hidden} retry={retry} />
-      </section>
-      <ProfileSections tabs={<ProfileSectionTitle id="wallet-sales">Sales</ProfileSectionTitle>} />
-      <section aria-labelledby="wallet-sales">{sales}</section>
-    </>}
+    <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
+      start={slice?.start_ms} daily={slice?.daily_usd} retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />
+    <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
+    <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
+      <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
+        pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
+    </section>
   </div>;
+}
+
+function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
+  const [open, setOpen] = useState(false);
+  return <details className={research.extra} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Sale PnL · Latest settled sales</summary>
+    {open && <WalletTrades address={address} nowMs={nowMs} />}
+  </details>;
 }
 
 /**
  * `/wallet/<address>`: a wallet's profile, whoever holds it. What is on chain shows for every
- * address: its PnL in Blast coins, what it holds now, and its sales. Only a public, sharing account's
+ * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
 export function WalletView({ address, initial, nowMs }: Readonly<{ address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
@@ -85,6 +154,7 @@ export function WalletView({ address, initial, nowMs }: Readonly<{ address: stri
   const query = useQuery({
     ...walletPageQuery(address),
     enabled,
+    refetchOnWindowFocus: "always",
     // The server's read, so the browser does not ask again on arrival.
     ...(initial ? { initialData: initial, initialDataUpdatedAt: nowMs } : {}),
   }, useAppQueryClient());
@@ -94,12 +164,12 @@ export function WalletView({ address, initial, nowMs }: Readonly<{ address: stri
     <ProfileBoard
       identity={<ProfileIdentity
         avatar={<AvatarBall decorative name={address} size="xl" toneKey={address} />}
-        byline={<WalletByline address={address} callsign={query.data?.callsign ?? null} />}
+        byline={<WalletByline address={address} callsign={query.isSuccess ? query.data.callsign : null} />}
         name={short}
       />}
       label={`Wallet ${short}`}
     >
-      <WalletRecord address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
+      <WalletRecord key={address} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
     </ProfileBoard>
   </>;
 }

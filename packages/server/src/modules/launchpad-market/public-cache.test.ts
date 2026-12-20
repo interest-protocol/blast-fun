@@ -158,14 +158,15 @@ test("a hint's read past the shared answer reads blast-infra again, once per che
   assert.equal(reads, 2, "viewers of one hint share that read");
 });
 
-test("linked holders share for the public cache's ceiling, which the Redis cache accepts", async () => {
+test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {
   const ttls: number[] = [];
   const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({ holders: [] }) }, async (_key, load, ttl) => {
     ttls.push(ttl);
     return load();
   });
   await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/links`);
+  await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/distributions`);
   await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/holders?view=snapshot&limit=25`);
-  assert.deepEqual(ttls, [LINKS_SHARED_MS, 5_000]);
+  assert.deepEqual(ttls, [LINKS_SHARED_MS, LINKS_SHARED_MS, 5_000]);
   assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
 });

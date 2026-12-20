@@ -1,11 +1,14 @@
 "use client";
 
+import { HomeAppearanceMenu, HomeDockTools } from "#web/components/blast-ui/controls.ts";
+import dockStyles from "./HomeDock.module.css";
+import { HomeAppearance } from "./Appearance.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -61,8 +64,11 @@ import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
+import { IconButton as DockButton } from "./kit/IconButton.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
-import { KeyboardIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
+import { MapIcon } from "./Icons.tsx";
+import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /**
@@ -251,6 +257,9 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
+      <div className={dockStyles.dock}>
+        <Link href={LAUNCH_PATH} data-header-launch="" className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
+      </div>
       <div className={styles.homeHeaderPhone} data-kit="">
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>
@@ -418,13 +427,13 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <RailLabel>Launch</RailLabel>
     </Link>
     <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.swap} aria-label="Swap" className={styles.navItem} onClick={onSwap}>
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.swap} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
       <SwapIcon />
       <RailLabel>Swap</RailLabel>
     </Button>
     <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
     <RailMore current={current} />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" title="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>
       {!keys && <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>}
@@ -434,18 +443,29 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
 
 /** The rail's More: Blast's tools (`more-tools.ts`), opening to the right; current on any tool's page. */
 function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
+  const home = useContext(HomeAppearanceMenu);
   return (
     <BlastMenu
       anchored
       className={clsx(styles.menu, styles.moreMenu)}
       label="More"
       placement={moreMenuPlacement}
-      trigger={<BlastMenuTrigger aria-label="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
+      trigger={<BlastMenuTrigger aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
         <BlastMenuLinkItem aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
           <Icon />
           {label}
+        </BlastMenuLinkItem>
+      ))}
+      {home && [
+        { href: SITE_DOCS_URL, label: "Docs", Icon: DocsIcon },
+        { href: SITE_MAP_URL, label: "How Blast works", Icon: MapIcon },
+        { href: SITE_X_URL, label: "X", Icon: XIcon },
+        { href: SITE_TELEGRAM_URL, label: "Telegram", Icon: TelegramIcon },
+      ].map(({ href, label, Icon }) => (
+        <BlastMenuLinkItem className={styles.mitem} key={href} render={<Link href={href} target="_blank" rel="noopener noreferrer" />}>
+          <Icon /> {label}<span className="sr-only">, opens in a new tab</span>
         </BlastMenuLinkItem>
       ))}
     </BlastMenu>
@@ -475,6 +495,24 @@ function RailSettings({ callsign, current, pathname }: Readonly<{ callsign: stri
 /** A rail control's name, shown beside its icon while the rail is open. The control's own `aria-label` names it. */
 function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; end?: boolean }>) {
   return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
+}
+
+function DockActions({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
+  const appearance = useContext(HomeAppearanceMenu);
+  const { onHotkeys, railKeys } = useHeaderExtras();
+  return <>
+    {onHotkeys && <DockButton aria-label="Hotkeys" title="Keyboard shortcuts" aria-haspopup="dialog"
+      aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} size="sm" tone="muted" onClick={onHotkeys}>
+      <KeyboardIcon />
+    </DockButton>}
+    <DockButton aria-label="Send feedback" title="Send feedback" aria-haspopup="dialog" size="sm" tone="muted" onClick={onFeedback}>
+      <PencilIcon />
+    </DockButton>
+    {appearance && <DockButton aria-label="Theme" title="Theme" aria-haspopup="dialog" size="sm" tone="muted" onClick={() => appearance("theme")}>
+      <MoonIcon className={styles.themeMoon} />
+      <SunIcon className={styles.themeSun} />
+    </DockButton>}
+  </>;
 }
 
 function RailTools({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
@@ -519,7 +557,7 @@ function shellHeaderViewer({
   };
 }
 
-function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
+function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean, bridge: boolean) {
   const runOr = (name: ShellActionName) => () => {
     if (home && name === "openTrade" && run("openHomeSwap")) return;
     if (home && name === "openSearch" && run("openHomeSearch")) return;
@@ -530,7 +568,8 @@ function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: bool
     if (run("openSignIn")) event.preventDefault();
   };
 
-  return { runOr, signIn };
+  const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
+  return { runOr, signIn, actions };
 }
 
 function activeNavItem(missing: boolean, override: AppShellProps["currentItem"], pathname: string | null, viewer: AppShellProps["viewer"]) {
@@ -578,10 +617,7 @@ function ShellFrame({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  // Home and the presale catalog already own richer snapshots, including filters.
-  const pageRef = useListRestoration("page:" + pathname, null, () => undefined, {
-    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
-  });
+  const pageRef = useShellPageRestoration(pathname);
   const railOpen = useRailOpen();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -630,20 +666,19 @@ function ShellFrame({
     });
   };
 
-  const { runOr, signIn } = shellActionHandlers(run, home);
-  const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
+  const { runOr, signIn, actions } = shellActionHandlers(run, home, bridge);
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
-    <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
-        <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
-          <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
+    <HomeAppearance active={home}>
+      <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
+        <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...(homeHeader ? {} : railOpen)}>
+          {!homeHeader && <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
             <RailLabel>Blast</RailLabel>
-          </Link>
+          </Link>}
           <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
-          <div className={styles.railFooter}>
+          {!homeHeader && <div className={styles.railFooter}>
             <ServiceStatus />
             <RailTools onFeedback={() => setFeedbackOpen(true)} />
             <NotificationsIconLink
@@ -655,11 +690,11 @@ function ShellFrame({
               rail
             />
             {account ? <RailSettings callsign={account.callsign} current={current} pathname={pathname} /> : null}
-          </div>
+          </div>}
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
-        <ShellChrome dock={desktopDock} header={desktopHeader} />
+        <ShellChrome dock={homeHeader ? null : desktopDock} header={desktopHeader} />
         {phoneChrome !== undefined ? (
           !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>
         ) : (
@@ -710,7 +745,19 @@ function ShellFrame({
           {banner}
           <div className={styles.view} id="view" key={pathname} ref={pageRef}>
             <CoinPageWalletContext value={phoneChrome === undefined ? <ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" /> : null}>
-              <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
+              <HomeDockTools value={homeHeader ? <>
+                {desktopDock}
+                <DockActions onFeedback={() => setFeedbackOpen(true)} />
+                <NotificationsIconLink
+                  count={unreadCount}
+                  subscribeArrivals={subscribeNotificationArrivals}
+                  current={current === "alerts"}
+                  href={notificationsHref}
+                  onAction={runOr("openNotifications")}
+                />
+              </> : null}>
+                <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
+              </HomeDockTools>
             </CoinPageWalletContext>
           </div>
         </main>
@@ -737,7 +784,7 @@ function ShellFrame({
       </AccountMenu>}
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
-    </>
+    </HomeAppearance>
   );
 }
 
@@ -806,7 +853,7 @@ function TopbarAccount({ profileRef, handle, loading, signedIn, stable, signingI
 
 function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
+    <Link aria-current={current === item ? "page" : undefined} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
       {icon}
       <RailLabel>{label}</RailLabel>
     </Link>
@@ -1003,4 +1050,15 @@ function ShellAside({
       ) : null}
     </aside>
   );
+}
+
+function useShellPageRestoration(pathname: ReturnType<typeof usePathname>) {
+  // Home and the presale catalog already own richer snapshots, including filters.
+  return useListRestoration("page:" + pathname, null, () => undefined, {
+    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
+  });
+}
+
+function shellStateAttributes(account: boolean, navigated: boolean) {
+  return { "data-account": account || undefined, "data-navigated": navigated || undefined };
 }

@@ -1,15 +1,21 @@
 "use client";
 
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CoinFollow } from "../watchlist/CoinFollow.tsx";
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
-import { useInView } from "./coin-linked-holders.ts";
+import { CurrentMap } from "./CurrentMap.tsx";
+import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
+import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
+import { CurveSplit } from "./CurveSplit.tsx";
+import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
@@ -24,10 +30,11 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { checkLabel, checkNote, judgedChecks, levelReason, type CheckStats } from "./coin-risk.ts";
+import { checkLabel, checkNote, judgedChecks, levelReason, verdictFacts, type CheckStats } from "./coin-risk.ts";
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
-import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { bundleFact, linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
@@ -47,8 +54,9 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
+export function CoinIdentityHeader({ coin, quoteType, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
+  quoteType: string | null;
   name: string | null;
   symbol: string | null;
   status: string;
@@ -61,6 +69,9 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   compact?: boolean;
   metadataInChart?: boolean;
 }>) {
+  // Presales keep their id after listing. Standalone launches and pools use the coin type.
+  const follow = coin.coinType && !indexedPoolCoin(coin.coinType)?.major
+    ? <CoinFollow coinKey={coin.key} quoteType={quoteType} name={name ?? symbol ?? "this coin"} /> : null;
   return (
     <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark detail coin={coin} size={55} /></span>
@@ -71,7 +82,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
           {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} />{trailing}</>}
         </span>}
       />
-      {actions ? <div className={styles.identityActions}>{actions}</div> : null}
+      {actions || follow ? <div className={styles.identityActions}>{actions}{follow}</div> : null}
     </div>
   );
 }
@@ -387,6 +398,48 @@ import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/
 
 export type CheckState = RiskState;
 
+function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckStats["curve"]>; coinType?: string }>) {
+  const { facts, allocations, prices, quote } = curve;
+  const amounts = [["virtual", "Virtual"], ["raised", "Raised"], ["target", "Target"]] as const;
+  return <div className={styles.curveChecks}>
+    <CurveSplit key={coinType} coinType={coinType} gap={curve.gap}>
+      <h3>Liquidity · {quote}</h3>
+      <dl className={styles.curveAmounts}>
+        {amounts.map(([key, label]) => {
+          const full = curve.exact?.[key];
+          return <div key={key}><dt>{label}</dt><dd>
+            {full && full !== curve[key]
+              ? <Explained note={`${label} · ${full} ${quote}`}>{curve[key]}</Explained>
+              : curve[key]}
+          </dd></div>;
+        })}
+      </dl>
+      {curve.remaining && <p className={styles.curveRemaining}>{curve.remaining} {quote} left to raise</p>}
+      <dl className={styles.curveFacts}>
+        {facts.filter(fact => fact !== curve.gap).map(fact => <div key={fact.label} data-state={fact.state}>
+          <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt>
+          <dd>{fact.label === "Virtual liquidity" ? fact.value.replace(/ default$/, "") : fact.value}</dd>
+        </div>)}
+      </dl>
+      {prices && <>
+        <h3>Est. price · {quote}</h3>
+        <dl className={styles.curveFacts}>
+          <div><dt>Curve close</dt><dd>{prices.end}</dd></div>
+          <div><dt>Pool open</dt><dd>{prices.open}</dd></div>
+        </dl>
+      </>}
+      {allocations.length > 0 && <table aria-label="Planned allocation">
+        <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
+        <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
+          <tr key={id}><th scope="row">{address
+            ? <RecipientAddress address={address} dev={name === "Dev"} />
+            : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
+      </table>}
+      {curve.incomplete && <p>Some launch terms are unavailable.</p>}
+    </CurveSplit>
+  </div>;
+}
+
 /**
  * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
  * of them.
@@ -414,14 +467,17 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
   const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
-  const reason = levelReason(checks, level, linked && bundleFact(linked.read));
+  const bundle = linked && bundleFact(linked.read);
+  const reason = levelReason(checks, level, bundle);
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
   return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
+      {level && checks.curve ? <CheckVerdict panelReason={reason} verdict={{ state: level, checks: verdictFacts(checks, bundle) }} />
+        : level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
+    {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
@@ -470,6 +526,21 @@ export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
 const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses", vestings: "Vestings" };
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
+type HolderMap = Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; dev: string | null;
+}>;
+
+/** Holders stays mounted across tab changes. Keep the chosen view, but stop map reads while away. */
+function HoldersWithMap({ coinType, expected, units, dev, active, children }: HolderMap & Readonly<{
+  active: boolean; children: ReactNode;
+}>) {
+  const [view, setView] = useState<HoldersView>("list");
+  const shown = active && view === "map";
+  const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}
+    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
+}
+
 /**
  * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
  * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
@@ -484,10 +555,11 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
  * on Holders, including graduated presales.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
+  holderMap?: HolderMap;
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
@@ -508,7 +580,8 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
   }
   const panels = {
-    holders, posts, top, vestings,
+    holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"}>{holders}</HoldersWithMap> : holders,
+    posts, top, vestings,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
@@ -525,7 +598,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
       {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
-        {key === "holders" && holderSummary ? holderSummary(showVestings, holders) : panels[key]}
+        {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
       </SectionBoundary></Activity>}
     </div>)}
   </section>;
