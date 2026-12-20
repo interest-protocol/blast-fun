@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { historyKey, parseRecents, recentCoin, recentPath, updateRecents } from "./recent-coins.ts";
+import { historyKey, parseRecents, recentCoin, recentMarketBatches, recentPath, updateRecents } from "./recent-coins.ts";
 
 const sale = "0x" + "e".repeat(64);
 function make(n: number) {
@@ -45,4 +45,15 @@ test("a pending or refused session never reads guest or account history", () => 
   assert.equal(historyKey({ ...guest, sessionStatus: "pending" }), null);
   assert.equal(historyKey({ ...guest, sessionStatus: "refused" }), null);
   assert.ok(historyKey({ ...guest, sessionStatus: "signed_out" }));
+});
+
+test("a third visit keeps tracked FAITH exact and JOEY in the regular market batch", () => {
+  const faith = { ...make(1), symbol: "FAITH", coinType: "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH" };
+  const joey = { ...make(2), symbol: "JOEY", coinType: "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY" };
+  const current = make(3);
+  assert.deepEqual(recentMarketBatches([current, joey, faith], current.coinType), [[joey.coinType], [faith.coinType]]);
+  const saleCoin = { ...make(4), presaleId: sale };
+  const coins = [current, faith, joey, saleCoin, faith];
+  assert.deepEqual(recentMarketBatches(coins, current.coinType), [[joey.coinType, sale].sort(), [faith.coinType]]);
+  assert.deepEqual(recentMarketBatches([faith, joey], faith.coinType), [[joey.coinType]]);
 });

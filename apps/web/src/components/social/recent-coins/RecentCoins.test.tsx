@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { historyKey, parseRecents, recentCoin } from "./recent-coins.ts";
 
 const { document, window } = installTestDom();
@@ -27,6 +27,9 @@ const row = { coin_type: first.coinType, presale_id: first.presaleId, lifecycle:
 test("stale or removed observations clear the move, and a fresh zero stays zero", () => {
   const clock = 500_000;
   assert.equal(dayMove(row, null, clock, clock), null);
+  const young = { ...row, change_24h_from_ms: clock - 100 };
+  assert.equal(dayMove(young, undefined, clock, clock), null);
+  assert.equal(dayMove(young, { coin_type: first.coinType, usd_price: "2", as_of_ms: clock }, clock, clock), null);
   assert.equal(dayMove(row, undefined, 0, clock), null);
   const retained = { ...row, retainedMarketAsOf: clock - 1 };
   assert.equal(dayMove(retained, undefined, clock, clock), null);
@@ -76,6 +79,16 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
   assert.equal(parseRecents(window.localStorage.getItem(key)).pin, second.coinType);
   await act(async () => root.render(page(second, firstUser, -320)));
   assert.match(host.querySelector('[aria-current="page"]')?.textContent ?? "", /−3.2%/);
+  const header = coinsByIdsQuery([second.coinType], "24h", undefined, "row");
+  const young = { ...row, coin_type: second.coinType, presale_id: null, change_24h_from_ms: Date.now() - 100 };
+  await act(async () => {
+    client.setQueryData(header.queryKey, {
+      coins: [young], missing: [], window: "24h", clock_ms: Date.now(),
+      as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+    });
+  });
+  await waitFor(() => host.querySelector('[aria-current="page"]')?.getAttribute("aria-label")?.includes("24h change unavailable"),
+    "the current chip hides the shorter return");
   await act(async () => button("Remove ONE").click());
   assert.equal(host.querySelector("nav"), null);
   await act(async () => root.render(page(first, secondUser)));

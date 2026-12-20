@@ -1,5 +1,6 @@
 import { coinPagePath, parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
 
@@ -31,6 +32,25 @@ export function recentCoin(value: CoinVisit): RecentCoin | null {
 
 export function recentPath(coin: RecentCoin) {
   return coin.presaleId ? presalePath(coin.presaleId) : coinPagePath(coin.coinType);
+}
+
+/** The API serves pre-catalog tracked markets by exact type only. Keep
+ * ordinary sales and launches together, irrespective of visit order. */
+export function recentMarketBatches(coins: readonly RecentCoin[], current: string): string[][] {
+  const ordinary = new Set<string>();
+  const exact = new Set<string>();
+  for (const coin of coins) {
+    if (coin.coinType === current) continue;
+    if (coin.presaleId) {
+      ordinary.add(coin.presaleId);
+      continue;
+    }
+    if (!COIN_TYPE.test(coin.coinType)) continue;
+    const pool = indexedPoolCoin(coin.coinType);
+    if (pool && "trackingStartedAtMs" in pool) exact.add(coin.coinType);
+    else ordinary.add(coin.coinType);
+  }
+  return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
 }
 
 function ordered(coins: readonly RecentCoin[], pin: string | null): Recents {
