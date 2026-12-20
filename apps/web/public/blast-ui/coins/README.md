@@ -26,11 +26,9 @@ covers a drawing, never the trademark it depicts.
   from the [Walrus brand kit](https://drive.google.com/drive/folders/1rklvwojMC0NnpkunNySqLgXizHxcmazl)
   (retrieved 2026-12-13). The full-color circle crop is resized to 512 px and encoded as WebP.
   The previous image from Noodles still showed the old pixelated W.
+- `btc.png` — Bitcoin.org’s [Bitcoin mark](https://bitcoin.org/img/icons/logo_ios.png).
 - `v1-*.jpg` — the four Blast V1 coins' own artwork, as uploaded by their creators.
 
 Prefer current, usable issuer images so rebrands can propagate automatically. For a hosted mark,
 record the source above and set the coin’s `logoUrl` in `core-coins.ts`. The app and
 `coinShareLogo` both use that path.
-
-- `btc.png` — Bitcoin.org’s [Bitcoin mark](https://bitcoin.org/img/icons/logo_ios.png).
-- `../classic-helmet.svg` — original [Blast V1](https://github.com/interest-protocol/blast.fun/tree/7031ce3f04bfb5b2264ce90b8f280b821eab792d) helmet, with white foreground on black.
