@@ -201,6 +201,11 @@ export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
   });
 }
 
+/** Same hover and focus details in the panel and on the trade dock. */
+export function verdictFacts(checks: CoinChecks | null, bundle?: CoinRiskFact | null): CoinRiskFact[] {
+  return [...(checks?.curve?.facts ?? []), ...riskFacts(checks), ...(bundle ? [bundle] : [])];
+}
+
 /**
  * A fact as the share card's narrow cell writes it. The Dev row's "Holds 34.8% · hasn't sold" would
  * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold"

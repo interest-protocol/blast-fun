@@ -24,7 +24,7 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { checkLabel, checkNote, judgedChecks, levelReason, type CheckStats } from "./coin-risk.ts";
+import { checkLabel, checkNote, judgedChecks, levelReason, verdictFacts, type CheckStats } from "./coin-risk.ts";
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
@@ -447,13 +447,14 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
   const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
-  const reason = levelReason(checks, level, linked && bundleFact(linked.read));
+  const bundle = linked && bundleFact(linked.read);
+  const reason = levelReason(checks, level, bundle);
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
   return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {level && checks.curve ? <CheckVerdict panelReason={reason} verdict={{ state: level, checks: checks.curve.facts }} />
+      {level && checks.curve ? <CheckVerdict panelReason={reason} verdict={{ state: level, checks: verdictFacts(checks, bundle) }} />
         : level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
     </div>
     {checks.curve && <CurveChecks curve={checks.curve} />}
