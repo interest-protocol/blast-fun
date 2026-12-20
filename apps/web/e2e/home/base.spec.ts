@@ -352,7 +352,7 @@ async function checkPhoneChart(row: Locator) {
     row.getByRole("button", { name: /buy/i }).boundingBox(),
   ]);
   assert.ok(main && chart && buy);
-  assert.ok(main.x + main.width <= chart.x && chart.x + chart.width <= buy.x, "chart between the coin details and Quick Buy");
+  assert.ok(main.x <= chart.x && chart.x + chart.width <= buy.x, "inline chart stays clear of Quick Buy");
 }
 
 /** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
@@ -870,7 +870,9 @@ for (const frame of FRAMES) {
     await coinName("Paper Moon").waitFor();
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
-    const liquidity = tab.locator('[title="Cetus pool liquidity: $90K"]');
+    const liquidity = tab.locator(frame === "phone"
+      ? 'a[aria-description*="Cetus pool liquidity: $90K"]'
+      : '[title="Cetus pool liquidity: $90K"]');
     if (frame === "desktop") {
       // The compact table deliberately drops liquidity and sparklines below 1300px of table width.
       await liquidity.waitFor({ state: "attached" });
@@ -1058,17 +1060,23 @@ for (const frame of FRAMES) {
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
-      const slot = await lastSale.boundingBox();
+      const slotBounds = async () => {
+        const box = await home.page.locator("[data-home-live-trade]").boundingBox();
+        assert.ok(box);
+        return [box.x, box.y, box.width, box.height].map(Math.round);
+      };
+      const slot = await slotBounds();
       const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
-      assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
-      assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
-      assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
+      await lastSale.waitFor({ state: "hidden" });
+      const movers = home.page.getByRole("list", { name: /Coins moving/ });
+      await movers.waitFor();
+      assert.deepEqual(await slotBounds(), slot, "the market returns in the same slot");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
-      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
-      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the kept trade survives a tab switch and the tabs stay put");
+      await movers.waitFor();
+      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the tabs stay put");
       await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
       await home.row("AUG").waitFor();
       await home.live();
@@ -1116,11 +1124,10 @@ for (const frame of FRAMES) {
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
-    if (frame === "desktop") await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
-    if (frame === "desktop") assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
-    else assert.ok(await lastBuy.isVisible(), "the phone keeps the last buy after changing lists");
+    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {

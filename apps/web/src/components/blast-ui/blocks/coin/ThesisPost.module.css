@@ -287,7 +287,8 @@
    drops under the evidence, so the buy never moves within it. */
 .footer {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;

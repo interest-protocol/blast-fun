@@ -61,7 +61,6 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
           const glow = n === 0 && arrival ? (arrival % 2 ? "ln-glw-a" : "ln-glw-b") : undefined;
           return (
             <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
-              <span aria-hidden="true" className="ln-dot" key="dot" />
               <span className={glow} key={glow ? arrival : "name"}>{one.name}</span>
               {dot ? (
                 <>

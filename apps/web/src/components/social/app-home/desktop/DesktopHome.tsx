@@ -149,7 +149,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
-    rowTrades: (trading && tab !== "posts"),
+    rowTrades: trading,
     filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
@@ -262,7 +262,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
               // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
+              ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
               : <div className={styles.kit} data-kit="">
                 {/*
                   * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so

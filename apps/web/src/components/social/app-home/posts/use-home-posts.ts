@@ -36,7 +36,7 @@ import { appHomeQuery } from "../app-home-client";
 import { statKey } from "../app-home-live";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView, listStandouts } from "../home-coin-view";
-import { rowBuy } from "../phone-home-model";
+import { rowBuy, rowSell } from "../phone-home-model";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
@@ -52,6 +52,7 @@ export type HomePostsInput = Readonly<{
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The screen's one-tap buy (`AppHomeScreen` owns `useQuickBuy` and renders its runner). */
   onBuy: HomeBuyPress;
+  quickSell: (row: AppHomeCoin) => NonNullable<LiveCoin["sell"]>;
   /** The screen's trade history, so a trade seen on Posts reaches the shared ticker. */
   tradeHistory?: HomeTradeHistory;
 }>;
@@ -146,11 +147,14 @@ type FeedPaging = Readonly<{
  * A feed is read a screenful at a time and scrolled fast, so its end is asked for much further out
  * than a list of coins, where a first page that ends just below the fold must not read twice.
  */
-function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
-  const more = feed.hasNextPage && !feed.isFetchNextPageError;
+function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled: boolean) {
+  const more = feed.hasNextPage;
+  const manual = stalled || feed.isFetchNextPageError || typeof IntersectionObserver === "undefined";
   const { fetchNextPage } = feed;
   const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
-  return { more, read, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, `${generation}:${shown}`, 800) };
+  const idle = more && !feed.isFetching;
+  const setMoreRow = useEndReached(idle && !manual ? read : null, `${generation}:${pages}`, 800);
+  return { more, setMoreRow, onLoadOlder: idle && manual ? read : null };
 }
 
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
@@ -159,11 +163,22 @@ function feedMessage(loaded: boolean, failed: boolean, count: number) {
 }
 
 function feedSelection(data: FeedPages) {
-  const last = data.pages.length > 1 ? data.pages.at(-1)?.page : undefined;
-  return { items: feedItems(data), lastIds: last && new Set(last.items.map((item) => item.entry_id)) };
+  // A page can merge into the previous trade group. Keep paging through that case,
+  // but stop an unchanged cursor or a run of pages adding no visible card.
+  const cursor = data.pages.at(-1)?.page.next_cursor;
+  const repeated = cursor != null && data.pageParams.includes(cursor);
+  const recent = data.pages.length > 3
+    ? new Set(data.pages.slice(-3).flatMap(({ page }) => page.items.map(item => item.entry_id)))
+    : null;
+  if (recent) {
+    for (const { page } of data.pages.slice(0, -3)) {
+      for (const item of page.items) recent.delete(item.entry_id);
+    }
+  }
+  return { items: feedItems(data), pages: data.pages.length, recent, repeated };
 }
 
-export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHistory }: HomePostsInput) {
+export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell, tradeHistory }: HomePostsInput) {
   const client = useAppQueryClient();
   const buys = useQuickBuyState(home.quickBuys);
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
@@ -216,6 +231,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
       curve: view.progress,
       ...(view.tick === undefined ? {} : { tick: view.tick }),
       standout: standouts.get(homeCoinKey(coin.row)),
+      sell: rowSell(buy) ? quickSell(coin.row) : undefined,
       buy: buy ? {
         label: quickBuyLabel(buy.pill, coin.row.name),
         disabled: !buy.pill.amount || (!buy.pill.enough && !buy.pill.routes),
@@ -259,10 +275,9 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
   const shown = groupTrades(posts, expanded);
-  // A page entirely folded into the last card leaves the sentinel in view. Avoid draining the feed.
-  const lastIds = feed.data?.lastIds;
-  const foldedPage = lastIds && !shown.some((row) => lastIds.has(row.id));
-  const { more, setMoreRow, read } = useFeedEnd(feed, items.length, generation);
+  const recent = feed.data?.recent;
+  const stalled = feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
+  const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
   const showNew = useCallback(() => {
@@ -325,9 +340,9 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
     },
     more: Boolean(more),
     moreRef: setMoreRow,
-    onLoadOlder: foldedPage && !feed.isFetching ? read : null,
+    onLoadOlder,
     loading: !loaded && feed.isFetching,
-    empty: feedMessage(loaded, failed, posts.length),
+    empty: more ? null : feedMessage(loaded, failed, posts.length),
     onRetry: failed && !loaded ? () => void refetch() : null,
     traded,
   };

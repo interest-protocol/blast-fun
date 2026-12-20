@@ -848,10 +848,11 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.setViewportSize({ width: 320, height: 844 });
-  const trigger = home.page.locator("header").getByRole("button", { name: /^Wallets, active:/ });
-  await trigger.click();
-  assert.equal(await trigger.getAttribute("title"), VIEWER.address);
-  const picker = home.page.getByRole("menu", { name: "Wallets", exact: true });
+  await home.page.locator("header[data-tape] .mp-d").waitFor();
+  assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
+  await home.page.locator("button[data-header-profile]:enabled").click();
+  const picker = home.page.getByRole("menu", { name: "Profile menu", exact: true });
+  await picker.getByRole("menuitem", { name: /Wallets/ }).click();
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
   // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.

@@ -7,7 +7,7 @@ import { walletLabel } from "./wallet-label.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
 import { BookIcon, EyeIcon, InfoIcon, SunIcon } from "../../../Icons.tsx";
 
-import { type ReactNode, useContext, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
 import { Menu } from "@base-ui/react/menu";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -32,6 +32,8 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
+  wallets?: ReactNode;
+  actionsRef?: RefObject<Menu.Root.Actions | null>;
   service?: ServiceHealthView;
   portfolio?: { wallet: PhoneWallet; onWallet: () => void };
   profileHref?: string;
@@ -57,7 +59,7 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /** Keep sound available to guests without exposing private profile links. */
-export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   const identityId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -69,7 +71,7 @@ export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, noti
     return <BoardAction surface="profileTab" aria-label={pending ? "Loading profile" : ownProfileLabel(unread)} className={styles.ball} data-header-profile="" disabled>{face}</BoardAction>;
   }
   return <>
-    <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
+    <Menu.Root actionsRef={actionsRef} onOpenChange={(next) => onOpenChange?.(next)} open={open}>
       <Menu.Trigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
       </Menu.Trigger>
@@ -78,6 +80,7 @@ export function PhoneProfileMenu({ service, portfolio, viewer, profileHref, noti
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
             <ProfileEntry identityId={identityId} onSignIn={onSignIn} portfolio={portfolio} profileHref={profileHref} viewer={viewer} />
+            {!onSignIn && wallets}
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}

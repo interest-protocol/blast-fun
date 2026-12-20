@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
@@ -237,10 +237,7 @@ test("quick buy sheet: presets are 25, 50, 75% and Max of the balance, each the 
   assert.deepEqual(presets("usdc", { sui: "0", usdc: "20000" }).map((preset) => preset.amount), ["0.005", "0.01", null, "0.02"], "a share that comes to the amount before it is not pickable, so one tap lights one chip");
 });
 
-test("phone Launches loads holdings and offers Sell on a tradable coin, in either view", () => {
-  assert.equal(launchHoldings(true, { tab: "launches" }), true);
-  assert.equal(launchHoldings(true, { tab: "trending" }), false);
-  assert.equal(launchHoldings(false, { tab: "launches" }), false);
+test("phone Home offers Sell on a tradable coin, in either view", () => {
   const buy = (route: string) => ({ route }) as unknown as Parameters<typeof rowSell>[0];
   assert.equal(rowSell(buy("curve")), true);
   assert.equal(rowSell(buy("swap")), true);

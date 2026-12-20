@@ -76,8 +76,7 @@
     padding-inline-end: 0.25rem;
   }
 
-  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)),
-  [data-blast-ui] .mover > :global(.k-tile) {
+  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) {
     display: none;
   }
 }
@@ -107,6 +106,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  flex: 1 1 0;
+  scroll-snap-type: x proximity;
   margin-block: -0.25rem;
   margin-inline: 0;
   padding-block: 0.25rem;
@@ -163,4 +164,11 @@
   [data-blast-ui] .who {
     animation: none;
   }
+}
+
+[data-blast-ui] .movers > li { flex: 0 0 100%; scroll-snap-align: start; }
+@media (width <= 23.5rem) {
+  [data-blast-ui] .quiet { gap: .25rem; }
+  [data-blast-ui] .quiet .mover { font-size: .75rem; }
+  [data-blast-ui] .quiet .mover > :global(.k-tile) { width: 1rem; height: 1rem; font-size: .75rem; }
 }

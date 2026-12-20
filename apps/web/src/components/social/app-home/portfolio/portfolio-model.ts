@@ -226,16 +226,18 @@ export type SellPlan =
   | Readonly<{ route: "swap" }>
   | Readonly<{ route: "sheet" }>;
 
-/** The Home board's row for a coin, when the board lists it. */
-export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null): AppHomeCoin | null {
-  if (!board) return null;
+/** Prefer the live board. Trending and Theses can also list coins outside it. */
+export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null, source?: AppHomeCoin): AppHomeCoin | null {
+  if (!board && !source) return null;
   const wanted = key(coinType);
   if (wanted === null) return null;
-  for (const column of Object.values(board)) {
-    const found = column.find((coin) => key(coin.coin_type) === wanted);
-    if (found) return found;
+  if (board) {
+    for (const column of Object.values(board)) {
+      const found = column.find((coin) => key(coin.coin_type) === wanted);
+      if (found) return found;
+    }
   }
-  return null;
+  return source && key(source.coin_type) === wanted ? source : null;
 }
 
 /** A board row's sell plan: its live curve, its swap, else the trade sheet. */

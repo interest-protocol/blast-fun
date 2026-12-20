@@ -114,7 +114,7 @@ export type Portfolio = Readonly<{
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
   liveMarks: readonly PortfolioCoin[];
-  quickSell: (coinType: string) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
+  quickSell: (source: string | AppHomeCoin) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -191,8 +191,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const held = (key: string) => holdingsByType.get(coinKey(key) ?? key) ?? null;
 
   /** The plan a sale uses now: the live board row when it lists the coin (it may have graduated since), else the cached read. */
-  const planNow = (coin: PortfolioCoin): SellPlan | undefined => {
-    const row = board ? boardCoin(board.board, coin.coin_type, coinKey) : null;
+  const planNow = (coin: PortfolioCoin, source?: AppHomeCoin): SellPlan | undefined => {
+    const row = boardCoin(board?.board, coin.coin_type, coinKey, source);
     if (row && board) return boardPlan(row, board.nowMs);
     return plans.get(coin.coin_type) ?? (!coin.presale_id && indexedPoolCoin(coin.coin_type) ? { route: "swap" } : undefined);
   };
@@ -206,7 +206,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     });
   });
 
-  const onSell = async (key: string, pct: PortfolioSellPct) => {
+  const onSell = async (key: string, pct: PortfolioSellPct, source?: AppHomeCoin) => {
     const coin = held(key);
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
     const scopedKey = saleKey(owner, key);
@@ -216,7 +216,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const plan = planNow(coin) ?? await resolve(coin);
+    const plan = planNow(coin, source) ?? await resolve(coin);
     if (!plan || !isCurrentViewer()) {
       clearBusy(scopedKey);
       return;
@@ -281,7 +281,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const sellSlippagePct = homeSlippage(quick.slippageBps) / 100;
   const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[quick.pay]);
 
-  const quickSell: Portfolio["quickSell"] = (coinType) => {
+  const quickSell: Portfolio["quickSell"] = source => typeof source === "string"
+    ? sellControl(source) : sellControl(source.coin_type, source);
+
+  const sellControl = (coinType: string, source?: AppHomeCoin): ReturnType<Portfolio["quickSell"]> => {
     const coin = held(coinType);
     const key = owner && coin ? saleKey(owner, coin.coin_type) : null;
     const pending = key !== null && Boolean(pendingSale(key));
@@ -303,7 +306,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       swapCoin: sheetSale(board, coin, pending),
       out: sellOut,
       slippagePct: sellSlippagePct,
-      onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct); },
+      onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct, source); },
     };
   };
 

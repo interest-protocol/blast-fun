@@ -2,6 +2,7 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
+import type { QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import type { Standouts } from "../desktop/coin.ts";
 
 /**
@@ -75,6 +76,7 @@ export type PostView = Readonly<{
   /** The share button shows its check for a moment after the link is copied. */
   shared: boolean;
   /** The one-tap buy; null hides it (no route to buy, or the pay coin's own post). */
+  quickSell?: QuickSellControl;
   quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }> | null;
   /** Additional consecutive trades for this coin, excluding the visible lead trade. */
   moreTrades?: Readonly<{ count: number; buys: number; open: boolean }>;

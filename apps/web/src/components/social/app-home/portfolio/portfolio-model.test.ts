@@ -10,6 +10,8 @@ import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/bl
 
 import {
   atomsDecimal,
+  boardCoin,
+  boardPlan,
   heldBuy,
   holdingsDemand,
   liveCoin,
@@ -288,4 +290,14 @@ test("portfolio and coin gains use the same basis on a snapshot and a live mark"
   assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
   assert.equal(coinGain({ ...small, basis_complete: false }), null);
+});
+
+test("a migrated presale holding can use its matching Trending or Theses row outside Launches", () => {
+  const migrated = { coin_type: STONE, presale_id: "sale", lifecycle: "migrated", tradable: true } as NonNullable<ReturnType<typeof boardCoin>>;
+  const key = (type: string) => type;
+  const row = boardCoin(null, STONE, key, migrated);
+  assert.ok(row);
+  assert.deepEqual(boardPlan(row, 0), { route: "swap" });
+  assert.equal(boardCoin(null, SUI_COIN_TYPE, key, migrated), null);
+  assert.equal(boardCoin(null, STONE, key), null);
 });
