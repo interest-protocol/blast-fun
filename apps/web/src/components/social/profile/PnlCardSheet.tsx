@@ -1,6 +1,6 @@
 "use client";
 
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import Image from "next/image";
@@ -9,7 +9,8 @@ import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts"
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { sharePnlCardOnX } from "./pnl-card-sharing";
-import { usePnlCardImage, usePnlReplay, type CardImage } from "./use-pnl-card-image.tsx";
+import { usePnlReplay } from "./use-pnl-replay.ts";
+import { usePnlCardImage, type CardImage } from "#web/components/blast-ui/blocks/profile/use-pnl-card-image.tsx";
 import { pnlCardDescription, type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { SHARE_H, SHARE_W } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
 import { PnlReplayCard } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
@@ -28,7 +29,7 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
   </>;
   const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
   return <>
-    <a className="btn btn-line" download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</a>
+    <KitButtonLink variant="line" prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
     {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
   </>;
 }
@@ -40,7 +41,7 @@ function CardActions({ image, video, recording, sharing, status, share, shareOnX
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
       <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
-      {video || recording ? <a className="btn btn-line" download={image.file.name} href={image.url}>PNG</a> : null}
+      {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
       <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
     </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;

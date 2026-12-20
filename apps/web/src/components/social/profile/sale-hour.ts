@@ -5,10 +5,7 @@ import { gatedFetch } from "#web/lib/api-gate-client.ts";
 
 const MINUTE = 60_000;
 
-// The candle containing the sale can include prices after it. Exclude it entirely.
-export function saleHourEnd(timestampMs: number) {
-  return Math.floor(timestampMs / MINUTE) * MINUTE;
-}
+export { saleHourEnd } from "#web/components/blast-ui/blocks/profile/sale-trace.ts";
 
 export function closesBeforeSale(rows: readonly Pick<Candle, "bucketStart" | "close">[], end: number) {
   const from = end - 60 * MINUTE;

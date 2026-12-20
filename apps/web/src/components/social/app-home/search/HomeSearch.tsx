@@ -49,7 +49,8 @@ const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
-  const [open, setOpen] = useState(!!external);
+  const [opened, setOpen] = useState<boolean>();
+  const open = opened ?? !!external;
   const [topic, setTopic] = useState<SearchTopic>("all");
   // The lit row by its group and key, so a group that arrives late does not move the highlight to another result.
   const [litId, setLitId] = useState<string | null>(null);

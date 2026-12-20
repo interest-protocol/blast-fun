@@ -33,7 +33,8 @@ const aliases = registerHooks({
     return next(specifier, context);
   },
 });
-const { TradeCard, saleReplay } = await import("./TradeCard.tsx");
+const { saleReplay } = await import("./sale-replay.ts");
+const { TradeCard } = await import("./TradeCard.tsx");
 const { TradeOwnerContext } = await import("./card-session.ts");
 test.after(() => aliases.deregister());
 

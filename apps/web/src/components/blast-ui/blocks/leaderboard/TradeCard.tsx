@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -9,14 +9,14 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
-import { saleHour, saleHourEnd } from "../../../social/profile/sale-hour.ts";
-import { usePnlCardImage } from "../../../social/profile/use-pnl-card-image.tsx";
+import { saleReplay } from "./sale-replay.ts";
+import { usePnlCardImage } from "../profile/use-pnl-card-image.tsx";
 import { PnlReplayArt, PnlReplayCard } from "../profile/PnlReplayCard.tsx";
 import { canPlay, type PnlReplay } from "../profile/pnl-replay.ts";
-import type { SalePoint } from "../profile/sale-trace.ts";
+import { saleHourEnd } from "../profile/sale-trace.ts";
 import { confirmedNameQuery } from "./name-query";
-import { useTradeOwner } from "./card-session";
-import { SCORE_LABEL, compactPnl, isAccount, money, type Owner, type Player } from "./scores";
+import { SaleHourContext, useTradeOwner } from "./card-session";
+import { isAccount, type Owner, type Player } from "./scores";
 import styles from "./Leaderboard.module.css";
 
 type Props = Readonly<{ p: Owner; t: SmartMoneyFill }>;
@@ -54,38 +54,19 @@ function useCardIdentity(wallet: string, callsignValue: string | null) {
   return { label, resolving, shorten };
 }
 
-
-/** The receipt keeps the exact realized outcome. Only observed pre-sale prices move. */
-export function saleReplay({ p, t }: Props, label: string, points: readonly SalePoint[] | null): PnlReplay {
-  const start = saleHourEnd(t.timestampMs) - 3_600_000;
-  const line = (points ?? []).map(point => ({
-    at: start + (point.minute + 1) * 60_000, value: Number(point.close), pnl: Number(t.profitUsd), pct: null,
-  }));
-  const result = money(t.profitUsd);
-  const board = isAccount(p) && p.pnlUsd != null ? SCORE_LABEL + " " + compactPnl(p.pnlUsd) : undefined;
-  const description = [label, board, "$" + t.symbol + " realized PnL " + result].filter(Boolean).join(", ");
-  const rank = p.rank > 0 ? "RANK #" + String(p.rank).padStart(2, "0") : "Sold";
-  return {
-    kind: "sale", callsign: p.callsign ?? label, avatar: p.avatarUrl, status: rank,
-    sale: { identity: label, result, description, cost: Number(t.costUsd), proceeds: Number(t.usd) },
-    coin: { symbol: t.symbol, icon: t.icon }, line, marks: [], endMs: t.timestampMs,
-    total: t.profitUsd!, returnText: t.returnPct == null ? null : (Number(t.returnPct) > 0 ? "+" : "") + Number(t.returnPct).toFixed(2) + "%",
-    note: [line.length ? "Price · 1h" : null, board].filter(Boolean).join(" · "),
-    facts: [["Cost", money(t.costUsd, false)], ["Sold", money(t.usd, false)], ["Realized", result]],
-  };
-}
-
 function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; resolving?: boolean; shareUrl: string | null }) {
   const owner = useTradeOwner(p, t);
+  const saleHour = useContext(SaleHourContext);
   const end = saleHourEnd(t.timestampMs);
   const history = useQuery({
     queryKey: queryKeys.profiles.saleHour(t.coin, end),
-    queryFn: ({ signal }) => saleHour(t.coin, end, signal),
+    queryFn: ({ signal }) => saleHour?.(t.coin, end, signal) ?? null,
+    enabled: !!saleHour,
     staleTime: Infinity, retry: false, refetchOnWindowFocus: false,
   }, useAppQueryClient());
   const [format, setFormat] = useState<"video" | "png">("video");
   const replay = useMemo(() => saleReplay({ p, t }, label, history.data ?? null), [p, t, label, history.data]);
-  const playable = !history.isPending && canPlay(replay);
+  const playable = (!saleHour || !history.isPending) && canPlay(replay);
   const video = playable && format === "video";
   return <div className={styles.tradeCard}>
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
@@ -99,7 +80,6 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
 
 function ExportActions({ replay, url, video, pending }: Readonly<{ replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
   const [attempt, retry] = useState(0);
-  const [error, setError] = useState(false);
   const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), "blast-trade.png");
   const download = video && (output.recording || output.video) ? output.video : output.image;
   const file = !pending && download ? download.file : null;
@@ -120,11 +100,19 @@ function ExportActions({ replay, url, video, pending }: Readonly<{ replay: PnlRe
           link.click();
         }}>{file ? file.type === "video/mp4" ? "Download video" : "Download PNG" : "Download"}</KitButton>}
       <KitButton onClick={post}>Post on X</KitButton>
-      {file && navigator.canShare?.({ files: [file] }) && <KitButton className={styles.shareImage} onClick={() => {
-        setError(false);
-        void navigator.share({ files: [file] }).catch(reason => setError(reason.name !== "AbortError"));
-      }}>Share</KitButton>}
+      {file && <ShareFile file={file} />}
     </div>
+  </>;
+}
+
+function ShareFile({ file }: Readonly<{ file: File }>) {
+  const [error, setError] = useState(false);
+  if (typeof navigator === "undefined" || !navigator.canShare?.({ files: [file] })) return null;
+  return <>
+    <KitButton className={styles.shareImage} onClick={() => {
+      setError(false);
+      void navigator.share({ files: [file] }).catch(reason => setError(reason.name !== "AbortError"));
+    }}>Share</KitButton>
     {error && <span role="alert">Couldn’t share. Download the card instead.</span>}
   </>;
 }

@@ -97,6 +97,7 @@ export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill;
         <span>{venueName(sale.venue)} · {exact}</span>
         <span>Cost <b>{cost ?? "—"}</b></span>
         <span>Proceeds <b>{proceeds ?? "—"}</b></span>
+        {magnitude && magnitude.length > 8 ? <span className={styles.realized}>Realized <b>{sign}{magnitude}</b></span> : null}
         <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
         {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
       </div>
