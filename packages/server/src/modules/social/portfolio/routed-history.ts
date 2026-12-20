@@ -95,12 +95,17 @@ function validateContinuation(request: RequestPage, nodes: z.infer<typeof node>[
   }
 }
 
-export function historyPage(raw: unknown, address: string, request: RequestPage): RoutedHistory {
+function verifiedRanges(raw: unknown, upper: number) {
   const data = response.safeParse(raw).data?.data;
-  if (!data || data.checkpoint.sequenceNumber < request.upper) unavailable();
-  const spans = historyWindows(request.upper);
+  if (!data || data.checkpoint.sequenceNumber < upper) unavailable();
+  const spans = historyWindows(upper);
   const prior = data.tail.nodes[0]?.transaction.effects.checkpoint.sequenceNumber;
   if (prior && prior > spans.at(-1)!.lower) unavailable();
+  return { data, spans, prior };
+}
+
+export function historyPage(raw: unknown, address: string, request: RequestPage): RoutedHistory {
+  const { data, spans, prior } = verifiedRanges(raw, request.upper);
   let next = prior ? address + "." + prior : null;
   const trades: RoutedHistory["trades"] = [];
   const seen = new Set<string>();
