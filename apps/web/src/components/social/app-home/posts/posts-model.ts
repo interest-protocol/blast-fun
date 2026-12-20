@@ -176,6 +176,10 @@ function callMultiple(sale: FeedItemPresale | null): number | null {
   return decimal(market?.multiple);
 }
 
+// A busy coin can fill many 20-trade pages. Start another card after two full
+// pages so the end of the list advances even before the next coin appears.
+const TRADES_PER_CARD = 40;
+
 /** Collapse only adjacent automatic trades in the selected order, across page boundaries. */
 export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>): PostView[] {
   const rows: PostView[] = [];
@@ -183,7 +187,8 @@ export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<st
     const first = posts[index++]!;
     const start = index;
     if (first.trade && first.presaleId) {
-      while (posts[index]?.trade && posts[index]?.presaleId === first.presaleId) index++;
+      const end = start - 1 + TRADES_PER_CARD;
+      while (index < end && posts[index]?.trade && posts[index]?.presaleId === first.presaleId) index++;
     }
     const count = index - start;
     if (!count) {
