@@ -1,3 +1,4 @@
+import { receiptCoins } from "./receipt-coins.ts";
 import { loadedGas, receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -96,4 +97,36 @@ test("deep receipt history bounds rendered rows and keeps the oldest range reach
   assert.equal(page.match(/The payer received none/g)?.length, 100);
   assert.match(page, /201–205 · 2025-12-31 UTC/);
   assert.match(page, /1–100 · 2026-01-01 UTC/);
+});
+
+test("a router output without a balance credit never implies a transfer or a position", () => {
+  const partial = { ...routed, recipient: null, evidence: "output_unconfirmed" as const };
+  const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], [partial])} address={routed.payer} />);
+  assert.match(page, /Recipient unknown/);
+  assert.match(page, /Router output/);
+  assert.doesNotMatch(page, /Delivered|Received|To 0x0|The payer received|To this wallet|View recipient/);
+  const extra = { ...routed, evidence: "extra_credit" as const, extra_credit: { ...routed.input, atoms: "200" }, paid_atoms: routed.input.atoms, extra_recipient: routed.recipient };
+  const details = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], [extra])} address={routed.payer} />);
+  assert.match(details, /To 0x0 · Extra credit/);
+  assert.match(details, /0.0000002 SUI/);
+  assert.match(details, /Trading fee unavailable/);
+});
+
+test("filtering by type preserves sibling fills, separates lookalikes and omits incidental credits", () => {
+  const sibling = { ...buy, id: "2", coin_type: buy.coin_type.replace("::test::", "::other::") };
+  const same = { ...buy, id: "3" };
+  const extra = { ...routed, digest: buy.digest, evidence: "extra_credit" as const, paid_atoms: routed.input.atoms,
+    extra_credit: { coin_type: "0x3::other::CREDIT", atoms: "1" }, extra_recipient: routed.recipient };
+  const groups = receiptTimeline([buy, sibling, same], [extra]);
+  const coins = receiptCoins(groups);
+  assert.equal(coins.size, 3);
+  assert.equal(new Set([...coins.values()].map(coin => coin.label)).size, 3);
+  for (const coin of coins.values()) {
+    assert.equal(coin.receipts.length, 1);
+    assert.deepEqual(coin.receipts[0]?.fills.map(fill => fill.id), ["1", "2", "3"]);
+    assert.ok(!coin.type.includes("CREDIT"));
+  }
+  const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
+  assert.match(page, /Filter loaded receipts by coin/);
+  assert.match(page, /All coins · 1/);
 });

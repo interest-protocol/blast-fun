@@ -28,3 +28,27 @@ export const routedTradesSchema = z.strictObject({
 });
 export type RoutedTrades = z.infer<typeof routedTradesSchema>;
 export type RoutedTrade = z.infer<typeof swap>;
+
+/** History is opt-in. The original endpoint still returns reconciled receipts only. */
+export const HISTORY_WINDOWS = 6;
+export const WINDOW_EVENTS = 50;
+export const HISTORY_BATCH = HISTORY_WINDOWS * WINDOW_EVENTS;
+export const HISTORY_RESPONSE = HISTORY_BATCH * 3;
+const receipt = z.union([
+  swap,
+  swap.extend({ recipient: z.null(), evidence: z.literal("output_unconfirmed") }),
+  swap.extend({
+    evidence: z.literal("extra_credit"), extra_credit: asset,
+    extra_recipient: socialAddressSchema, paid_atoms: asset.shape.atoms,
+  }),
+]);
+export type RoutedReceipt = z.infer<typeof receipt>;
+export const routedHistorySchema = routedTradesSchema.extend({
+  scope: z.literal("single_router_history"),
+  through: z.number().int().positive(),
+  trades: z.array(receipt).max(HISTORY_RESPONSE),
+  skipped: z.number().int().min(0).max(HISTORY_RESPONSE),
+  next: z.string().max(430).nullable(),
+}).refine(value => value.trades.length + value.skipped <= HISTORY_RESPONSE);
+export type RoutedHistory = z.infer<typeof routedHistorySchema>;
+export type ReceiptPage = RoutedTrades | RoutedHistory;

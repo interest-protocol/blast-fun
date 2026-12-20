@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RoutedTrades } from "@blast/core/web/contracts/routed-trades.ts";
+import type { ReceiptPage } from "@blast/core/web/contracts/routed-trades.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import { loadRouteHistory, reachedDate, ROUTE_PAGE_CAP } from "#web/components/social/profile/route-history.ts";
 
 type Props = Readonly<{
-  pages: readonly RoutedTrades[];
+  pages: readonly ReceiptPage[];
   busy: boolean;
   failed: boolean;
   start?: number | null;
   end?: number | null;
-  next: () => Promise<readonly RoutedTrades[] | undefined>;
+  next: () => Promise<readonly ReceiptPage[] | undefined>;
+  pin?: () => void;
   cancel: () => void;
 }>;
 const DAY_MS = 86_400_000;
@@ -27,7 +28,7 @@ function progress(status: LoadState, failed: boolean, count: number) {
   return null;
 }
 
-function useBatch({ pages, busy, next, cancel }: Props, floor: number | null) {
+function useBatch({ pages, busy, next, cancel, pin }: Props, floor: number | null) {
   const active = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<LoadState>("idle");
   function pause() {
@@ -38,12 +39,9 @@ function useBatch({ pages, busy, next, cancel }: Props, floor: number | null) {
 
   useEffect(() => {
     const interrupt = () => { if (active.current) pause(); };
-    const hide = () => { if (document.hidden) interrupt(); };
-    document.addEventListener("visibilitychange", hide);
     window.addEventListener("offline", interrupt);
     window.addEventListener("pagehide", interrupt);
     return () => {
-      document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("offline", interrupt);
       window.removeEventListener("pagehide", interrupt);
       active.current?.abort();
@@ -53,6 +51,7 @@ function useBatch({ pages, busy, next, cancel }: Props, floor: number | null) {
 
   async function load() {
     if (active.current || busy || floor == null || document.hidden) return;
+    pin?.();
     const run = new AbortController();
     active.current = run;
     run.signal.addEventListener("abort", cancel, { once: true });
@@ -65,6 +64,7 @@ function useBatch({ pages, busy, next, cancel }: Props, floor: number | null) {
   }
 
   function step() {
+    pin?.();
     setStatus("idle");
     void next();
   }
