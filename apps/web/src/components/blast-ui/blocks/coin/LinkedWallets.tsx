@@ -30,12 +30,25 @@ function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUni
   return <MapViews key={sources.coin} sources={sources} read={read} units={units} />;
 }
 
-function MapViews({ read, units, sources }: Readonly<{
+type MapProps = Readonly<{
   read: LinksRead; units: LinkedUnits; sources: NonNullable<LinksRead["distributions"]>;
-}>) {
+}>;
+
+function DistributionBody({ read, units, sources }: MapProps) {
+  const { snapshot, pending, failed, retry } = sources;
+  if (snapshot) return <>
+    {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Retry</KitButton></div>}
+    <DistributionMap namesActive={sources.active} snapshot={snapshot} units={units} dev={read.dev ?? null} />
+  </>;
+  if (failed) return <EmptyState role="alert" title="Distribution history couldn’t load" action={<KitButton onClick={retry}>Retry</KitButton>} />;
+  if (pending) return <SkeletonRegion label="Loading distributions"><SkeletonText>Distribution history</SkeletonText></SkeletonRegion>;
+  return <EmptyState title="Distribution history is unavailable for this coin" />;
+}
+
+function MapViews({ read, units, sources }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
-  const { snapshot, pending, failed, retry } = sources;
+  const { snapshot, failed } = sources;
   const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, 0n) ?? 0n;
   return <div className={sourceStyles.frame}>
     <div className={sourceStyles.switch}>
@@ -45,13 +58,7 @@ function MapViews({ read, units, sources }: Readonly<{
         <span className={sourceStyles.summary}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
     </div>
     {view === "links" ? <Ownership read={read} units={units} />
-      : snapshot ? <>
-        {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Retry</KitButton></div>}
-        <DistributionMap namesActive={sources.active} snapshot={snapshot} units={units} dev={read.dev ?? null} />
-      </>
-      : failed ? <EmptyState role="alert" title="Distribution history couldn’t load" action={<KitButton onClick={retry}>Retry</KitButton>} />
-      : pending ? <SkeletonRegion label="Loading distributions"><SkeletonText>Distribution history</SkeletonText></SkeletonRegion>
-      : <EmptyState title="Distribution history is unavailable for this coin" />}
+      : <DistributionBody read={read} units={units} sources={sources} />}
   </div>;
 }
 

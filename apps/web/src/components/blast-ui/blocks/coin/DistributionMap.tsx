@@ -16,7 +16,8 @@ import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts"
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import map from "./LinkedHolders.module.css";
-import { mapZoom, PANS, WalletLighting, WalletName } from "./LinkedHolders.tsx";
+import { mapZoom, PANS, SIZE } from "./wallet-map-zoom.ts";
+import { WalletLighting, WalletName } from "./LinkedHolders.tsx";
 import type { LinkedUnits } from "./linked-holders.ts";
 import { distributionView, share, type Receipt, type Recipient } from "./distribution-model.ts";
 import styles from "./DistributionMap.module.css";
@@ -49,7 +50,7 @@ function ZoomPlot({ children, markers }: Readonly<{ children: ReactNode; markers
         element.toggleAttribute("data-zoomed", next.k > PANS);
         element.toggleAttribute("data-off-fit", Math.abs(next.k - 1) > 0.02);
       },
-    }).extent([[0, 0], [100, 100]]);
+    }).extent([[0, 0], [SIZE, SIZE]]);
     zoom.current = behavior;
     const selection = select(element).call(behavior);
     return () => { selection.on(".zoom", null); };
@@ -61,10 +62,10 @@ function ZoomPlot({ children, markers }: Readonly<{ children: ReactNode; markers
     else zoom.current.transform(selection, zoomIdentity);
   }
   return <div className={map.well}>
-    <svg ref={svg} className={map.map} viewBox="0 0 100 100" role="img"
+    <svg ref={svg} className={map.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img"
       aria-label="Recipients by share of launch supply" onDoubleClick={() => adjust()}>
       <defs><WalletLighting markers={markers} /></defs>
-      <g ref={scene}><g transform="translate(1 1) scale(0.272222)">{children}</g></g>
+      <g ref={scene}><g transform={`translate(1 1) scale(${(SIZE - 2) / 360})`}>{children}</g></g>
     </svg>
     <div className={map.zoom}>
       <IconButton className={map.fit} aria-label="Fit the map" onClick={() => adjust()}><ReplayIcon /></IconButton>
