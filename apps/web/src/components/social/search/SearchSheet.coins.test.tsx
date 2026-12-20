@@ -113,7 +113,9 @@ for (const failure of ["failed refetch", "retained price"] as const) {
   test(`search hides a seeded cap and move after a ${failure}, then recovers`, async (t) => {
     const { queries } = await mount(t, NIMBUS, 500, "16700.00");
     const market = coinsByIdsQuery([NIMBUS.coin_type], "24h", 1, "market");
+    const refresh = { ...market, retry: false, staleTime: 0 };
     const before = queries.getQueryData(market.queryKey)!;
+    const respond = (data: typeof before) => queries.fetchQuery({ ...refresh, queryFn: async () => data });
     const coin = before.coins[0]!;
     assert.match(coinRow()?.textContent ?? "", /MC \$16\.7K/);
     // Even an extra market field left on a cached history must not supply a cap.
@@ -121,14 +123,14 @@ for (const failure of ["failed refetch", "retained price"] as const) {
     await act(async () => {
       if (failure === "failed refetch") {
         await assert.rejects(queries.fetchQuery({
-          ...market, retry: false, staleTime: 0, queryFn: async () => { throw Error("offline"); },
+          ...refresh, queryFn: async () => { throw Error("offline"); },
         }));
       } else {
         const missing = {
           ...coin, price_usd: null, price_as_of_ms: null, change_24h_bps: null,
           mobile_market: { market_cap_usd: null, change_1h_bps: null },
         };
-        queries.setQueryData(market.queryKey, { ...before, coins: [missing] });
+        await respond({ ...before, coins: [missing] });
       }
       await settleQueries(queries);
     });
@@ -137,11 +139,18 @@ for (const failure of ["failed refetch", "retained price"] as const) {
     if (failure === "retained price") assert.ok("retainedMarketAsOf" in cached);
     assert.doesNotMatch(coinRow()?.textContent ?? "", /MC |Market cap|\+5/);
     assert.match(coinRow()?.textContent ?? "", /−3\.1%/, "only the independent history move remains");
+    // Manual cache writes preserve the last failure count. Exercise a real
+    // refetch with new figures so an old cache replay cannot pass.
+    const recovered = {
+      ...coin, price_as_of_ms: 2000, change_24h_bps: 700,
+      mobile_market: { market_cap_usd: "18200.00", change_1h_bps: null },
+    };
     await act(async () => {
-      queries.setQueryData(market.queryKey, before);
+      await respond({ ...before, coins: [recovered] });
       await settleQueries(queries);
     });
-    assert.match(coinRow()?.textContent ?? "", /MC \$16\.7K.*\+5(?:\.0+)?%/);
+    assert.equal(queries.getQueryState(market.queryKey)?.fetchFailureCount, 0);
+    assert.match(coinRow()?.textContent ?? "", /MC \$18\.2K.*\+7(?:\.0+)?%/);
   });
 }
 
