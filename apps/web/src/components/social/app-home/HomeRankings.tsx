@@ -49,7 +49,8 @@ export function HomeRankings({ trading, window }: { trading: boolean; window: Ho
     </div>
     <div ref={strip} className={styles.rankStrip}>
       {(held ?? leaders).map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin} rank={i + 1} />)}
-      {!held && (page.failed ? <KitButton variant="text" type="button" onClick={() => void page.refetch()}>Retry Top 10</KitButton>
+      {!held && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
+        disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
         : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
     </div>
   </nav>;
