@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { CoinDistributions, DistributionTransfer } from "@blast/core/modules/launchpad-contract/distributions.ts";
-import { DistributionMap } from "./DistributionMap.tsx";
+import { CurrentHolderMap, DistributionMap } from "./DistributionMap.tsx";
 import { distributionView, share } from "./distribution-model.ts";
 import { HoldersMapSwitch } from "./LinkedWallets.tsx";
 
@@ -138,4 +138,39 @@ test("only the picked wallet changes, including across live refreshes", async t 
   assert.match(host.textContent!, /source is missing/);
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
   assert.match(host.textContent!, /wallet3.sui/);
+});
+
+test("the balance map waits for both explicit not-found responses", () => {
+  const sources = { coin: sample.coin, snapshot: null, pending: false, failed: false, retry() {} };
+  const missing = { links: null, updatedAt: null, failed: false, pending: false, retry() {}, uncovered: true, distributions: sources };
+  function visible(read: typeof missing) {
+    return renderToStaticMarkup(<HoldersMapSwitch view="map" onView={() => {}} units={units} read={read}
+      balances={<p>Balance sample</p>}>List</HoldersMapSwitch>).includes("Balance sample");
+  }
+  assert.ok(visible(missing));
+  assert.ok(!visible({ ...missing, failed: true }));
+  assert.ok(!visible({ ...missing, uncovered: false, pending: true }));
+  assert.ok(!visible({ ...missing, distributions: { ...sources, pending: true } }));
+  assert.ok(!visible({ ...missing, distributions: { ...sources, failed: true } }));
+});
+
+test("balance bubbles separate grouped profiles from addresses without invented links or receipts", () => {
+  const base = { balance: "80000", value_usd: null, share_bps: 250 };
+  const wallet = { ...base, actor: { type: "address", address: address(5), short: "0x5" } };
+  const person = { ...base, actor: { type: "account", callsign: "member", display_name: "Member", path: "/@member" } };
+  const router = { ...wallet, service: { name: "Router", kind: "router" } };
+  function inspect(rows: unknown[]) {
+    const doc = new JSDOM(renderToStaticMarkup(<CurrentHolderMap units={units} holders={rows as Parameters<typeof CurrentHolderMap>[0]["holders"]} />)).window.document;
+    assert.equal(doc.querySelectorAll("select option").length, 1);
+    assert.doesNotMatch(doc.body.textContent!, /Router|Received|Open receipt|linked wallets/i);
+    assert.match(doc.body.textContent!, /history is unavailable/);
+    return doc;
+  }
+  const profile = inspect([router, person]);
+  assert.equal(profile.querySelector('a')?.getAttribute("href"), "/@member");
+  assert.doesNotMatch(profile.body.innerHTML, /\/wallet\//);
+  const direct = inspect([{ ...wallet, share_bps: null }]);
+  assert.equal(direct.querySelector('a')?.getAttribute("href"), "/wallet/" + address(5));
+  assert.doesNotMatch(direct.body.textContent!, /0%/);
+  assert.match(renderToStaticMarkup(<CurrentHolderMap units={units} holders={[]} />), /No current holders/);
 });

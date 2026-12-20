@@ -10,7 +10,11 @@ import { atomsValue, countWords, localDay, shortAddress, shortQty } from "@blast
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { confirmedNameQuery } from "#web/components/blast-ui/blocks/leaderboard/name-query.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import { holderRows } from "./holders-tape.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -30,15 +34,15 @@ type Props = Readonly<{ snapshot: CoinDistributions; namesActive?: boolean; unit
 type Choice = Readonly<{ selected: string; onChange: (address: string) => void }>;
 
 /** Reserve the larger size for both views so switching measures never moves a hit target. */
-function place(rows: readonly Recipient[]) {
-  type Node = { row?: Recipient; children?: Node[]; size: number };
+function place<T extends { balance: bigint; received?: bigint }>(rows: readonly T[]) {
+  type Node = { row?: T; children?: Node[]; size: number };
   const root = hierarchy<Node>({ size: 0, children: rows.map(row => ({
-    row, size: Number(row.received > row.balance ? row.received : row.balance),
+    row, size: Number(row.received !== undefined && row.received > row.balance ? row.received : row.balance),
   })) }).sum(n => n.size).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   return pack<Node>().size([360, 360]).padding(3)(root).leaves();
 }
 
-function ZoomPlot({ children, markers }: Readonly<{ children: ReactNode; markers: string }>) {
+function ZoomPlot({ children, markers, label }: Readonly<{ children: ReactNode; markers: string; label: string }>) {
   const svg = useRef<SVGSVGElement>(null);
   const scene = useRef<SVGGElement>(null);
   const zoom = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -66,7 +70,7 @@ function ZoomPlot({ children, markers }: Readonly<{ children: ReactNode; markers
   }
   return <div className={map.well}>
     <svg ref={svg} className={map.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img"
-      aria-label="Recipients by share of launch supply" onDoubleClick={() => adjust()}>
+      aria-label={label} onDoubleClick={() => adjust()}>
       <defs><WalletLighting markers={markers} /></defs>
       <g ref={scene}><g transform={`translate(1 1) scale(${(SIZE - 2) / 360})`}>{children}</g></g>
     </svg>
@@ -86,7 +90,7 @@ function BubblePlot({ rows, selected, onChange, supply }: Choice & Readonly<{ ro
     <Seg aria-label="Bubble size" size="sm" value={basis} onValueChange={setBasis}
       items={[{ value: "balance", label: "Held" }, { value: "received", label: "Received" }]} />
     {/* The adjacent recipient selector gives every tiny bubble a keyboard and touch equivalent. */}
-    <ZoomPlot markers={markers}>
+    <ZoomPlot markers={markers} label="Recipients by share of launch supply">
       {nodes.map(({ x, y, r, data }) => {
         const row = data.row!;
         const amount = row[basis];
@@ -238,5 +242,57 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
     <Services rows={view.services} supply={whole} dev={dev} />
     <DistributionDetails key={active} view={view} snapshot={snapshot} units={units} dev={dev} namesActive={namesActive} />
     <Coverage snapshot={snapshot} zero={view.zero} />
+  </div>;
+}
+
+/** A holder can be a grouped account. Balance size is the only evidence on this view. */
+export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonly HomeHolderPosition[]; units: LinkedUnits }>) {
+  const markers = `balances-${useId().replace(/[^\w-]/g, "")}`;
+  const rows = useMemo(() => holderRows(holders, null).map((row, i) => ({
+    ...row, balance: BigInt(holders[i]!.balance),
+  })).filter(row => row.balance > ZERO && !row.service), [holders]);
+  const nodes = useMemo(() => place(rows), [rows]);
+  const [picked, pick] = useState(() => rows[0]?.key);
+  if (!rows.length) return <EmptyState title="No current holders to map" />;
+  const chosen = rows.find(row => row.key === picked);
+  return <div className={styles.frame}>
+    <div className={styles.view}>
+      <div className={styles.heading}>
+        <b>Top holders</b>
+        <p>Bubble size shows current holdings. Link and transfer history is unavailable.</p>
+        <p className={styles.muted}>{countWords(rows.length, "holder", "holders")} shown from the top {holders.length}. Labeled services are excluded. Accounts can include several wallets.</p>
+      </div>
+      <div className={styles.split}>
+        <div className={styles.plot}>
+          <ZoomPlot markers={markers} label="Top holders by current balance">
+            {nodes.map(({ x, y, r, data }) => {
+              const row = data.row!;
+              return <g key={row.key} transform={`translate(${x} ${y})`}
+                className={styles.bubble} data-active={row.key === chosen?.key || undefined} onClick={() => pick(row.key)}>
+                <title>{row.name} · {row.share ?? quantity(row.balance, units) ?? "Share unavailable"}</title>
+                <circle fill="transparent" r={r + 1} />
+                <circle className={styles.dot} r={r} />
+                <circle r={r} fill={`url(#${markers}-shade)`} />
+                {row.key === chosen?.key && <circle className={styles.ring} r={r + 1} />}
+              </g>;
+            })}
+          </ZoomPlot>
+        </div>
+        <div className={styles.inspect}>
+          <SelectField aria-label="Current holder" value={chosen?.key ?? ""} onChange={event => pick(event.target.value)}>
+            {!chosen && <option value="" disabled>Choose a holder</option>}
+            {rows.map(row => <option key={row.key} value={row.key}>#{row.rank} · {row.name} · {row.share ?? "—"}</option>)}
+          </SelectField>
+          {chosen ? <>
+            <dl className={styles.values}>
+              <div><dt>Held</dt><dd>{quantity(chosen.balance, units) ?? "—"}</dd></div>
+              <div><dt>Supply share</dt><dd>{chosen.share ?? "—"}</dd></div>
+            </dl>
+            {chosen.path ? <KitButtonLink href={chosen.path} variant="line">Open profile</KitButtonLink>
+              : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)} variant="line">Open wallet</KitButtonLink>}
+          </> : <p>The selected holder is no longer in this group.</p>}
+        </div>
+      </div>
+    </div>
   </div>;
 }

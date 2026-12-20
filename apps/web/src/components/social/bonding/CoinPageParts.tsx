@@ -4,6 +4,7 @@ import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
+import { CurrentMap } from "./CurrentMap.tsx";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
@@ -519,7 +520,8 @@ function HoldersWithMap({ coinType, expected, units, dev, active, children }: Ho
   const [view, setView] = useState<HoldersView>("list");
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
-  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
+  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}
+    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
 }
 
 /**
