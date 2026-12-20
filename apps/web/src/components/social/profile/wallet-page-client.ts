@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 
 /** `GET /api/social/wallets/{address}`, anonymous: an answer for another address fails closed. */
 export function fetchWalletPage(address: string, signal?: AbortSignal) {
-  return callSocialApi({ getAccessToken: async () => null, signal }, socialWalletPagePath(address), { method: "GET" },
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialWalletPagePath(address) + "?research=page", { method: "GET" },
     socialWalletPageSchema.refine((page) => page.address === address));
 }
 

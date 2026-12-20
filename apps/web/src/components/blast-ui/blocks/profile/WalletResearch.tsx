@@ -35,7 +35,7 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
       <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       {daily.map((value, i) => value === null ? null :
         <circle key={start + i * 86_400_000} cx={x(i)} cy={y(Number(value))} r="1.5" fill="currentColor">
-          <title>{utc(start + i * 86_400_000)} · {pnlFigure(value).text}</title>
+          <title>{utc(start + i * 86_400_000) + " · " + pnlFigure(value).text}</title>
         </circle>)}
     </svg>
     <details>
