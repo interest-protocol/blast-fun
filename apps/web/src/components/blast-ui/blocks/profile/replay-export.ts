@@ -15,7 +15,7 @@ export async function exportableReplay(replay: PnlReplay): Promise<Readonly<{ re
   const [fonts, avatar, coin, marks] = await Promise.all([
     loadFonts(),
     prepareCardAvatar(replay.avatar, 72 * PNG_SCALE),
-    replay.coin?.icon ? prepareCoinIcon(replay.coin.icon, 28 * PNG_SCALE) : undefined,
+    replay.coin?.icon ? prepareCoinIcon(replay.coin.icon, 34 * PNG_SCALE) : undefined,
     Promise.all(replay.marks.map(async mark => mark.icon ? { ...mark, icon: (await prepareCoinIcon(mark.icon)) ?? null } : mark)),
   ]);
   return {

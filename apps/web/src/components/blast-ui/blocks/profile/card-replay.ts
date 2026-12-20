@@ -64,7 +64,15 @@ function tradeReplay(card: PnlCard, read: ReplayRead | null): PnlReplay | null {
   if (caps.length < 2 || !priced.length) return null;
   const { line, invested, averageEntry } = tradeLine(caps, priced);
   if (line.length < 2) return null;
-  const closed = asset.tracked_balance === "0";
+  const selected = card.period === "Open trade" ? asset.open_trade :
+    card.period === "Last closed trade" ? asset.last_closed_trade : undefined;
+  const closed = card.period === "Last closed trade" || (card.period !== "Open trade" && asset.tracked_balance === "0");
+  // The replay read spans every purchase of this coin across linked wallets. A reopened
+  // position may have a different basis. In that case keep the selected trade's still.
+  if (selected && (selected.invested_usd !== invested.toFixed(2) ||
+    (asset.invested_usd !== undefined && selected.invested_usd !== asset.invested_usd) ||
+    (closed ? asset.tracked_balance !== "0" : !!asset.last_closed_trade))) return null;
+  const basis = selected?.invested_usd ?? asset.invested_usd;
   return {
     kind: "trade", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)!.at,
     status: closed ? "Closed" : "Open",
@@ -72,7 +80,7 @@ function tradeReplay(card: PnlCard, read: ReplayRead | null): PnlReplay | null {
     line: settle(line, card.figures.total_usd!, false),
     marks: spread(read.trades, MAX_MARKS.trade).map(t => ({ at: t.at_ms, side: t.side })),
     total: card.figures.total_usd!, returnText: card.returnText ?? null,
-    facts: [["Invested", shortDollars(invested)], ["Avg entry", averageEntry ? shortDollars(averageEntry) : "—"], [closed ? "Exit cap" : "Market cap", ""]],
+    facts: [["Invested", basis ? pnlFigure(basis).text.replace(/^\+/, "") : shortDollars(invested)], ["Avg entry", averageEntry ? shortDollars(averageEntry) : "—"], [closed ? "Exit cap" : "Market cap", ""]],
   };
 }
 

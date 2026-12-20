@@ -62,3 +62,52 @@ test("an approximate total replays as the record reads it, ≈ and the skipped c
   assert.equal(exact.approximate, undefined);
   assert.doesNotMatch(renderToStaticMarkup(<PnlReplayArt replay={exact} progress={1} />), /Skips/);
 });
+
+test("the playhead is the end of the artwork, even when seeking back from the PNG", () => {
+  const replay = cardReplay({ callsign: "nova", figures: PROFILE_PNL.totals, values: [0, 7, -170] }, null, NOW)!;
+  const draw = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
+  const start = draw(0);
+  assert.doesNotMatch(start, /polyline|Realized|Unrealized|170\.00/);
+  const end = draw(1);
+  assert.match(end, /Realized/);
+  assert.match(end, /Unrealized/);
+  assert.match(end, /−\$170\.00/);
+  for (const progress of [1, .75, .5, .25, .01]) {
+    const svg = draw(progress);
+    const points = /<polyline points="([^"]+)"/.exec(svg)![1]!.split(" ");
+    const xs = points.map(pair => Number(pair.split(",")[0]));
+    assert.equal(Math.max(...xs), 25 + progress * 310);
+    if (progress < 1) assert.doesNotMatch(svg, /Realized|Unrealized|170\.00/);
+  }
+});
+
+test("coin returns move before rounded cents change, with no future trades or final percentage", () => {
+  const replay = cardReplay({ callsign: "nova", figures: { ...asset, total_usd: "-0.01" }, asset, returnText: "−14.29%" }, {
+    replay: "coin", range: null, coin_type: asset.coin_type, start_ms: NOW - DAY, end_ms: NOW,
+    points: [{ at_ms: NOW - DAY, value_usd: 100 }, { at_ms: NOW, value_usd: 86 }],
+    trades: [trade(NOW - DAY, "buy", .07), trade(NOW, "sell", .06)],
+  }, NOW)!;
+  assert.equal(replayFrame(replay, .25).pnl, "$0.00");
+  assert.equal(replayFrame(replay, .25).tone, "down");
+  const part = renderToStaticMarkup(<PnlReplayArt replay={replay} progress={.25} />);
+  assert.match(part, />−3\.5%<\/text>/);
+  assert.doesNotMatch(part, />S<\/text>|14\.29%/);
+  const end = renderToStaticMarkup(<PnlReplayArt replay={replay} progress={1} />);
+  assert.match(end, />S<\/text>/);
+  assert.match(end, />−14\.29%<\/text>/);
+  assert.match(end, /−\$0\.01 on \$0\.07 invested/);
+});
+
+test("the last closed trade never replays a subsequent reopening as part of the same position", () => {
+  const reopened = { ...asset, invested_usd: "150.00",
+    last_closed_trade: { invested_usd: "100.00", realized_usd: "20.00" },
+    open_trade: { invested_usd: "50.00", realized_usd: "0.00" } };
+  const card = { callsign: "nova", asset: reopened, figures: reopened };
+  for (const period of ["Open trade", "Last closed trade"] as const) {
+    assert.equal(cardReplay({ ...card, period }, {
+      replay: "coin", range: null, coin_type: asset.coin_type, start_ms: NOW - 2 * DAY, end_ms: NOW,
+      points: [{ at_ms: NOW - 2 * DAY, value_usd: 100 }, { at_ms: NOW, value_usd: 140 }],
+      trades: [trade(NOW - 2 * DAY, "buy", 100), trade(NOW - DAY, "sell", 120), trade(NOW, "buy", 50)],
+    }, NOW), null);
+  }
+});

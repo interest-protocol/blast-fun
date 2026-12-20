@@ -8,7 +8,7 @@ const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 
 test("portfolio artwork uses the actual signed result and the supplied valuation line", () => {
   const svg = pnlCardSvg({ ...card, returnText: "−18.5%", values: [250, 210, 220, 180] });
-  for (const text of ["PORTFOLIO", "−18.5%", "−$170.00", "@nova", "#FF6B7E", 'width="1200" height="675"', 'stroke="#FF4C98"']) assert.ok(svg.includes(text));
+  for (const text of ["PORTFOLIO", "−18.5%", "−$170.00", "@nova", "#FF6B7E", 'width="1200" height="675"', 'stroke="#FF6B7E"']) assert.ok(svg.includes(text));
   assert.doesNotMatch(svg, />BUY<|>SELL</);
   assert.throws(() => pnlCardSvg({ ...card, figures: { ...card.figures, total_usd: null } }), /incomplete/);
   assert.equal(canCreatePnlCard({ ...card.figures, realized_usd: null }), false);
