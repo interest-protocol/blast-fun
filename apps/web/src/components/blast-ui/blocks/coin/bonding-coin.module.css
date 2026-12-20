@@ -100,6 +100,8 @@
 .riskRows dt { color: var(--muted); }
 .riskRows dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
 .curveChecks { font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.recipient { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; vertical-align: middle; }
+.legend dt:has(.recipient), .detailPanel .facts dt:has(.recipient) { flex: 1 1 0; min-inline-size: 0; }
 .curveChecks summary { cursor: pointer; font-weight: 600; padding-block: .75rem; }
 .curveChecks dd { text-align: end; overflow-wrap: anywhere; }
 .curveChecks table { table-layout: fixed; width: 100%; margin-top: .75rem; border-collapse: collapse; }
