@@ -61,6 +61,17 @@
   background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-68));
 }
 
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .screen .over::before {
+    height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    mask-image: var(--home-phone-dock-mask);
+  }
+  .screen .over:has(> :global(.m-sub))::before {
+    height: calc(9rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .over > *,
 .over :global(*) {
   pointer-events: auto;

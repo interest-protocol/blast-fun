@@ -1,4 +1,7 @@
 .bar { position: sticky; top: 0; z-index: 20; }
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  [data-home-header] .bar:global(.bar)::before { background: var(--bg-tint-94); }
+}
 /*
  * Three tracks: an empty gutter, the live buy pill, then money and you. Both gutters are `1fr`, so
  * grid sizes them alike and the pill sits in the middle of the bar, not in the room left over beside
