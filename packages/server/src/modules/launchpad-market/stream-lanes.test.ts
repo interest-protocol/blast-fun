@@ -43,7 +43,7 @@ class Socket implements RelaySocket {
   }
 }
 
-function harness() {
+function harness(prices?: ConstructorParameters<typeof MarketStreamRelay>[2]) {
   const sockets: Socket[] = [];
   let listener: ((snapshot: HomeLanesSnapshot) => void) | undefined;
   let staleness: ((stale: boolean) => void) | undefined;
@@ -51,7 +51,7 @@ function harness() {
   const relay = new MarketStreamRelay(() => {
     sockets.push(new Socket());
     return sockets.at(-1)!;
-  }, { network: "mainnet", deployment: fingerprint }, undefined, undefined, feed);
+  }, { network: "mainnet", deployment: fingerprint }, prices, undefined, feed);
   const join = () => {
     const chunks: Uint8Array[] = [];
     const result = relay.subscribe(new Request("https://frontend.test/api/launchpad/market/stream?activity=true"), {
@@ -1155,4 +1155,25 @@ test("global progress cannot mask a reader that refused every Home pool", (t) =>
   }
   assert.equal(topics(up, "subscribe").length, 2 * requested.length);
   tab.sub.stop();
+});
+
+test("a wide Home tab receives both the price clock and the lane sequence", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 50_000 });
+  const price = { coin_type: coinOf(1), usd_price: "2", as_of_ms: 40_000 };
+  const { sockets, join, hello, publish, laneUp } = harness(async () => ({ checkpoint: 9, checkpoint_ms: 49_000, prices: [price] }));
+  const tab = join();
+  t.after(() => tab.sub.stop());
+  hello(sockets[0]!);
+  tab.sub.set({ pools: [], priceCoins: [price.coin_type], presale: null, homeLanes: ["new"] });
+  publish(membership(1, [1]));
+  sockets[0]!.receive({ type: "pong", activity_checkpoint: 3 });
+  assert.deepEqual(tab.frames("heartbeat").at(-1), { lane_seq: {} }, "the lane stays live before the first price read");
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  laneUp().receive({ type: "pong", market_checkpoint: 1 });
+  t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs - 1);
+  sockets[0]!.receive({ type: "pong", activity_checkpoint: 4 });
+  assert.deepEqual(tab.frames("heartbeat").at(-1), {
+    lane_seq: { new: tab.frames("home_lane").at(-1).seq }, prices: { checkpoint: 9, checkpoint_ms: 49_000, sent_ms: 50_000 + MARKET_STREAM_BUDGET.heartbeatMs },
+  });
 });
