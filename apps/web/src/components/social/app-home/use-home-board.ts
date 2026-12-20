@@ -117,6 +117,12 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
   return current;
 }
 
+/** A wallet or receipt can identify a transaction after several fills have landed. */
+function sameTradeGroup(a: HomeTradeIdentity, b: HomeTradeIdentity) {
+  return a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin)
+    && a.id.split(":", 2).join(":") === b.id.split(":", 2).join(":");
+}
+
 /** Keep the last ten distinct fills, including multiple fills in one React batch.
  * A late receipt can refine or remove a previous entry without bumping it to the front. */
 export function recordTapeTrade(
@@ -142,7 +148,7 @@ const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
 /** Whether this trade is one of the viewer's own, by the wallets the account reports. */
-export type HomeOwnTrade = (trade: HomeTickerTrade | null) => boolean;
+export type HomeOwnTrade = (trade: Pick<HomeTickerTrade, "actor"> | null) => boolean;
 
 /**
  * `value` as a copy of the tape may hold it, beside the `current` trade that copy shows. The viewer's own
@@ -473,15 +479,24 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (!own && homeTickerCoin(row.coin_type) && (tickerTrade || trader || tradeVenue)) {
+    if (homeTickerCoin(row.coin_type) && (own || tickerTrade || trader || tradeVenue)) {
       const identity = { id, side, coin: row };
-      const observe = (current: HomeTickerTrade | null) => {
-        const matching = current && sameHomeTrade(current, identity);
-        const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
-        return latestHomeTickerTrade(current, observed);
-      };
-      setTrade(observe);
-      setRecent?.((rows) => recordTapeTrade(rows, identity, mine, observe));
+      const sibling = (fill: HomeTickerTrade) => sameTradeGroup(fill, identity);
+      if (own || (trader && mine({ actor: trader }))) {
+        setTrade((current) => current && sibling(current) ? null : current);
+        setRecent?.((rows) => rows.some(sibling) ? rows.filter((fill) => !sibling(fill)) : rows);
+      } else {
+        const identify = (fill: HomeTickerTrade) => trader && !fill.actor && sibling(fill) ? { ...fill, actor: trader } : fill;
+        const observe = (current: HomeTickerTrade | null) => {
+          const matching = current && sameHomeTrade(current, identity);
+          const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
+          return latestHomeTickerTrade(current && identify(current), observed);
+        };
+        setTrade(observe);
+        setRecent?.((rows) => recordTapeTrade(
+          trader && rows.some((fill) => !fill.actor && sibling(fill)) ? rows.map(identify) : rows, identity, mine, observe,
+        ));
+      }
     }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
     if (!pop || tickerOnly || modalOpen()) return;

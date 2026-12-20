@@ -109,10 +109,18 @@ function tradeKey(trade: HomeTickerTrade) {
   return `${homeCoinKey(trade.coin)}:${trade.side}:${trade.id}`;
 }
 
+// When a focused fill ages out, Tab should continue inside the strip.
+function retainTapeFocus(link: HTMLAnchorElement | null) {
+  if (!link) return;
+  return () => {
+    if (link === document.activeElement) link.closest("nav")?.focus({ preventScroll: true });
+  };
+}
+
 function TradeTape({ strip, trades }: Strip & Readonly<{ trades: readonly HomeTickerTrade[] }>) {
   const names = useTapeNames();
   const { rows, inactive, controls } = useRankHold(trades, tradeKey, "tape");
-  return <nav aria-label="Recent trades" ref={strip} className={clsx(styles.rankStrip, styles.tape)} {...controls}>
+  return <nav aria-label="Recent trades" tabIndex={-1} ref={strip} className={clsx(styles.rankStrip, styles.tape)} {...controls}>
     {!rows.length && <span role="status">Waiting for trades…</span>}
     {rows.map((row) => {
       const key = tradeKey(row);
@@ -124,7 +132,7 @@ function TradeTape({ strip, trades }: Strip & Readonly<{ trades: readonly HomeTi
       const time = new Date(row.atMs).toISOString();
       const label = `${who.name} ${verb} ${coin.symbol} · ${full} · ${details}`;
       return <span className={styles.rankItem} key={key} data-list-row={key}>
-        <IntentLink className={styles.trade} href={coin.href} title={label} aria-label={label}>
+        <IntentLink ref={retainTapeFocus} className={styles.trade} href={coin.href} destinationSymbol={coin.symbol} title={label} aria-label={label}>
           <Tile size="sm" symbol={coin.symbol} toneKey={coin.toneKey} src={coin.logo} face decorative />
           <span className={styles.tradeDetails}>
             <span><b dir="auto"><Ticker bare symbol={coin.symbol} /></b><time dateTime={time}>{time.slice(11, 19)}</time></span>

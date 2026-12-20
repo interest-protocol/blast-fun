@@ -226,6 +226,12 @@ test("desktop: the strip opens smoothly, shows real fills and remembers the hidd
   const newest = tape.getByRole("link", { name: /bought MOON · 11 SUI/ });
   await newest.waitFor();
   assert.equal(await tape.evaluate((node) => node.scrollLeft), 0, "new fills stay visible as the tape overflows");
+  await newest.focus();
+  for (let sui = 12; sui <= 21; sui++) await stub.emitTrade({ symbol: "PICO", side: "buy", sui });
+  await newest.waitFor({ state: "detached" });
+  assert.equal(await tape.evaluate((node) => document.activeElement === node), true, "focus survives eviction");
+  await page.keyboard.press("Tab");
+  assert.equal(await tape.getByRole("link").first().evaluate((node) => document.activeElement === node), true);
   await toggle.click();
   await tape.waitFor({ state: "detached" });
   await page.reload();

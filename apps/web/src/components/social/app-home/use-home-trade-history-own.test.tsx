@@ -359,3 +359,19 @@ test("the desktop tape keeps ten distinct fills in event order and retracts a la
     await home.close();
   }
 });
+
+test("a late wallet retracts sibling fills together and leaves other transactions alone", async () => {
+  forgetOwnTrades();
+  const home = await mountLive(MINE);
+  try {
+    await home.trade(cue({ cursor: "50:2:0:0" }));
+    await home.trade(cue({ cursor: "51:1:0:0" }));
+    await home.trade(cue({ cursor: "51:1:1:0" }));
+    assert.equal(home.recent.length, 3);
+    await home.trade(cue({ cursor: "51:1:0:0", actor: MINE_ADDRESS }));
+    assert.deepEqual(home.recent.map((fill) => fill.id), ["50:2:0:0"]);
+    assert.equal(home.latest, null);
+  } finally {
+    await home.close();
+  }
+});
