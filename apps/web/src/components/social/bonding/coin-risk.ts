@@ -230,6 +230,12 @@ export function coinRiskModel(input: Readonly<{
   const { share, checks, level } = input;
   if (!checks || !level) return null;
   const top10 = checks.rows.find((row) => row.key === "top10");
+  const cells = riskFacts(checks).filter(fact => fact.label !== CHECK_WORD.top10).map(shareCardFact);
+  if (input.bundle) cells.push(input.bundle);
+  if (checks.curve?.warning?.state === level) {
+    cells.sort((a, b) => STATE_RANK[b.state ?? "ok"] - STATE_RANK[a.state ?? "ok"]);
+    cells.unshift(checks.curve.warning);
+  }
   const facts = [
     input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
     share.cap ? { label: "Market cap", value: share.cap } : null,
@@ -246,7 +252,7 @@ export function coinRiskModel(input: Readonly<{
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     state: level,
     top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
-    checks: [...(checks.curve?.warning?.state === level ? [checks.curve.warning] : []), ...riskFacts(checks).filter((fact) => fact.label !== CHECK_WORD.top10).map(shareCardFact), ...(input.bundle ? [input.bundle] : [])],
+    checks: cells.slice(0, 4),
     facts,
   };
 }

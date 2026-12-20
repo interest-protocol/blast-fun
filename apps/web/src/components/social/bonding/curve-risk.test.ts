@@ -81,3 +81,13 @@ test("missing launch data cannot earn a Low label or hide a known issue", () => 
   assert.equal(shownVerdict(checks, "ok"), null);
   assert.equal(curveRisk({ ...input, plan: null, economics: null, virtual: 123456n * unit }).warning?.state, "extreme");
 });
+
+test("the launch object alone exposes a deep pool discount even at default virtual liquidity", () => {
+  const allocation = { ...plan, curveMemeBps: 2500n, lpMemeBps: 7250n };
+  const curve = curveRisk({ ...input, plan: allocation, economics: null });
+  assert.equal(curve.warning, curve.gap);
+  assert.equal(curve.warning?.state, "extreme");
+  assert.match(curve.gap!.value, /^−93\./);
+  assert.equal(curve.incomplete, false);
+  assert.equal(curveRisk({ ...input, plan: { ...allocation, lpMemeBps: 0n }, economics: null }).incomplete, true);
+});

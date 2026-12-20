@@ -1376,10 +1376,15 @@ function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, s
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
   const dev = useCheckDev(page, view);
   const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
-  if (!share || !coin) return null;
-  const liquidity = rowFigures(coin, checked).liquidityUsd;
+  if (!share) return null;
+  const curve = curveChecks(view, page);
+  if (!coin && !curve?.warning) return null;
+  const liquidity = coin ? rowFigures(coin, checked).liquidityUsd : null;
+  const figures: CheckStats = coin
+    ? checkStatsOf({ coin, curve, streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry })
+    : { curve, unread: true };
   return coinRiskModel({
-    share, ...judgedChecks(checkStatsOf({ coin, curve: curveChecks(view, page), streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry }), linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
+    share, ...judgedChecks(figures, linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
     liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
   });
 }

@@ -389,7 +389,7 @@ export type CheckState = RiskState;
 
 function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"]> }>) {
   const { facts, allocations, prices, quote } = curve;
-  const gap = facts.find(fact => fact.label === "Est. pool vs curve");
+  const gap = curve.gap;
   return <div className={styles.curveChecks}>
     {gap && <dl className={styles.checkRows}><div data-state={gap.state}>
       <dt>Est. price change at graduation</dt><dd>{gap.value}</dd>
@@ -409,8 +409,8 @@ function CurveChecks({ curve }: Readonly<{ curve: NonNullable<CheckStats["curve"
       </dl>
       {allocations.length > 0 && <table aria-label="Planned allocation">
         <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
-        <tbody>{allocations.map(({ name, address, tokens, quote: share, vested }, index) =>
-          <tr key={index}><th scope="row">{address
+        <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
+          <tr key={id}><th scope="row">{address
             ? <CopyValue value={address} label="recipient address" triggerLabel={`Copy ${name} address ${address}`}>{name}</CopyValue>
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
