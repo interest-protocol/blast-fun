@@ -22,7 +22,8 @@ export const GROUP_COVERAGE = `SELECT w.market_checkpoint::text AS market,
 // Restrict each member before merging, then evaluate custody only for this
 // page. The cursor advances over rejected rows too. A busy wallet cannot
 // cause an unbounded page of JSON or per-row evidence lookups.
-export const GROUP_PAGE = `WITH bounds AS MATERIALIZED (
+export const GROUP_PAGE = `SELECT page.key,page.checkpoint::text,page.tx_slot::text,page.action,page.event
+FROM (WITH bounds AS MATERIALIZED (
   SELECT lo.timestamp_ms AS start_ms, hi.timestamp_ms AS end_ms, s.presale_id
   FROM chain_read_v1.checkpoint_headers lo
   JOIN chain_read_v1.checkpoint_headers hi ON hi.checkpoint=$4
@@ -98,7 +99,7 @@ export const GROUP_PAGE = `WITH bounds AS MATERIALIZED (
   LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s ON
     (s.checkpoint,s.tx_slot,s.event_slot,s.part)=(a.checkpoint,a.tx_slot,a.event_slot,a.part)
 )
-SELECT a.key, a.checkpoint::text, a.tx_slot::text, a.action,
+SELECT a.key, a.checkpoint, a.tx_slot, a.action,
   CASE WHEN a.action LIKE 'trade_%' THEN jsonb_build_object(
     'id',a.activity_id,'kind',a.action,'wallet',a.actor,'coin_atoms',a.settled_coin::text,
     'quote_type',a.settled_quote_type,'quote_atoms',a.settled_quote::text,
@@ -112,4 +113,5 @@ SELECT a.key, a.checkpoint::text, a.tx_slot::text, a.action,
     'coin_atoms',greatest(a.sent,a.received)::text) END
   || jsonb_build_object('digest',a.digest,'checkpoint',a.checkpoint::text,'tx_slot',a.tx_slot::text,
     'timestamp_ms',a.timestamp_ms::text) AS event
-FROM bounds LEFT JOIN classified a ON true ORDER BY a.checkpoint,a.tx_slot,a.key`;
+FROM bounds LEFT JOIN classified a ON true) page
+ORDER BY page.checkpoint,page.tx_slot,page.key`;

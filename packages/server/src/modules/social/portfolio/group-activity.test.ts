@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { assertReadOnlyStatement, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { groupActivitySchema } from "@blast/core/modules/social/contracts/group-activity.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
@@ -21,6 +21,7 @@ function setup(high: Record<string, unknown> = {}, rows: unknown[] = [{ key: nul
   const calls: string[] = [];
   let visible = true;
   const chain = { async read(sql: string) {
+    assertReadOnlyStatement(sql);
     calls.push(sql);
     return { rows: sql === GROUP_COVERAGE ? [{ ...initial, ...high }] : rows };
   } } as unknown as ReadableDatabase;
