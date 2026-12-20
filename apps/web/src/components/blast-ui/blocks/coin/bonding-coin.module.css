@@ -1957,7 +1957,9 @@
       transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.2,.8,.2,1), visibility 180ms;
     }
   }
-  .actionPair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .actionPair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; }
+  /* Untracked pools and fallback charts have no toolbar to open. */
+  .marketChart:not(:has([data-compact-chart] > [data-coin-panel])) .actionPair [data-chart-tools-trigger] { display: none; }
   .chartActions .actionPair button[data-ui-disclosure] { min-block-size: 44px; font-size: .875rem; scroll-margin-block-end: 0; }
   .chartActions [data-recent-coins]:has(li:only-child), .chartActions [data-recent-coins]:not(:has(li)) { display: none; }
   .chartActions [data-recent-coins] { margin-block-start: .25rem; }

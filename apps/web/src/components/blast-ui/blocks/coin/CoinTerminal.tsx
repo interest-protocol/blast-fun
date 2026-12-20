@@ -93,7 +93,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
         <div className={styles.actionPair}>
           <DisclosureButton size="md" aria-expanded={panel === "details"}
             onClick={() => setPanel(panel === "details" ? null : "details")}>Coin details</DisclosureButton>
-          <DisclosureButton size="md" aria-expanded={panel === "tools"}
+          <DisclosureButton size="md" data-chart-tools-trigger="" aria-expanded={panel === "tools"}
             onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>
         </div>
         {history}
