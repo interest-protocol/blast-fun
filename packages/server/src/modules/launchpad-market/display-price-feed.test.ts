@@ -15,7 +15,7 @@ const longCoin = (index: number) => `0x${index.toString(16).padStart(64, "0")}::
 /** A price with every field at its limit, including the two blast-infra is about to add. */
 const longest = (index: number) => ({
   coin_type: longCoin(index), usd_price: "9".repeat(128), as_of_ms: now,
-  quote_as_of_ms: now, quote_coin_type: longCoin(index),
+  quote_as_of_ms: now, fresh_until_ms: now, quote_coin_type: longCoin(index),
 });
 /** Canonical, as blast-infra writes every coin type. */
 const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
@@ -124,4 +124,148 @@ test("a price is sent again when only its oldest link changes", async (t) => {
     { ...price, quote_as_of_ms: now - 1_000, quote_coin_type: longCoin(3) },
   ]);
   subscription.stop();
+});
+
+test("the price deadline includes its last checkpoint millisecond", async (t) => {
+  const price = { coin_type: longCoin(1), usd_price: "1", as_of_ms: now - 900, quote_coin_type: SUI, fresh_until_ms: provenance.timestamp_ms };
+  const stale = { ...price, coin_type: longCoin(2), fresh_until_ms: price.fresh_until_ms - 1 };
+  const read = reader(t, JSON.stringify({ prices: [price, stale], provenance }));
+  assert.deepEqual((await read([price.coin_type, stale.coin_type], signal())).prices, [price]);
+});
+
+test("checkpoint order covers a peg renewal, Pyth recovery with an older mark, removal and identical return", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const coin = longCoin(1);
+  const peg = { coin_type: coin, usd_price: "1", as_of_ms: now, quote_coin_type: coin, fresh_until_ms: now + 120_000 };
+  const renewed = { ...peg, fresh_until_ms: now + 121_000 };
+  const recovered = { ...peg, usd_price: "0.999", as_of_ms: now - 100, fresh_until_ms: now + 119_900 };
+  let next: DisplayPriceFrame | undefined;
+  const feed = new DisplayPriceFeed(async () => {
+    if (!next) throw new Error("offline");
+    return next;
+  });
+  const frames: DisplayPriceFrame[] = [];
+  const subscription = feed.subscribe([coin], (frame) => frames.push(frame), () => {})!;
+  t.after(() => subscription.stop());
+  const step = async (frame?: DisplayPriceFrame) => {
+    next = frame;
+    t.mock.timers.tick(60_000);
+    await new Promise(setImmediate);
+  };
+  await step({ checkpoint: 10, prices: [peg] });
+  await step({ checkpoint: 11, prices: [renewed] });
+  await step({ checkpoint: 12, prices: [recovered] });
+  await step({ checkpoint: 11, prices: [] });
+  await step({ checkpoint: 13, prices: [] });
+  await step({ checkpoint: 14, prices: [] });
+  await step({ checkpoint: 15, prices: [recovered] });
+  await step();
+  await step({ checkpoint: 16, prices: [recovered] });
+  assert.deepEqual(frames, [
+    { checkpoint: 10, prices: [peg] },
+    { checkpoint: 11, prices: [renewed] },
+    { checkpoint: 12, prices: [recovered] },
+    { checkpoint: 13, prices: [], removed: [coin] },
+    { checkpoint: 15, prices: [recovered] },
+    { checkpoint: 16, prices: [recovered] },
+  ]);
+});
+
+test("a confirmed removal hides the last price without clearing its source-time baseline", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const coin = longCoin(1);
+  const peg = { coin_type: coin, usd_price: "1", as_of_ms: now, quote_coin_type: coin, fresh_until_ms: now + 120_000 };
+  const legacy = { coin_type: coin, usd_price: "0.999", as_of_ms: now - 100, quote_coin_type: coin };
+  const pyth = { ...legacy, fresh_until_ms: now + 119_900 };
+  const reads = [
+    { checkpoint: 10, prices: [peg] },
+    { checkpoint: 11, prices: [] },
+    { checkpoint: 11, prices: [pyth] },
+    { checkpoint: 12, prices: [legacy] },
+    undefined,
+    { checkpoint: 13, prices: [] },
+    { checkpoint: 14, prices: [pyth] },
+  ];
+  const feed = new DisplayPriceFeed(async () => {
+    const next = reads.shift();
+    if (!next) throw new Error("offline");
+    return next;
+  });
+  const frames: DisplayPriceFrame[] = [];
+  const ready: (readonly string[])[] = [];
+  const subscription = feed.subscribe([coin], (frame) => frames.push(frame), (coins) => ready.push(coins))!;
+  t.after(() => subscription.stop());
+  for (let remaining = reads.length; remaining; remaining--) {
+    t.mock.timers.tick(60_000);
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(frames, [
+    { checkpoint: 10, prices: [peg] },
+    { checkpoint: 11, prices: [], removed: [coin] },
+    { checkpoint: 14, prices: [pyth] },
+  ]);
+  assert.deepEqual(ready, [[], [coin]]);
+});
+
+test("retry keeps source ordering until each coin can be sent again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = { coin_type: longCoin(1), usd_price: "1", as_of_ms: now };
+  const b = { ...a, coin_type: longCoin(2) };
+  const older = { ...a, as_of_ms: now - 1 };
+  const fallback = { ...older, fresh_until_ms: now + 120_000 };
+  const reads = [
+    { checkpoint: 10, prices: [a, b] },
+    undefined,
+    { checkpoint: 10, prices: [fallback, b] },
+    { checkpoint: 11, prices: [older, b] },
+    { checkpoint: 12, prices: [a, b] },
+    undefined,
+    { checkpoint: 13, prices: [fallback, b] },
+  ];
+  const feed = new DisplayPriceFeed(async () => {
+    const next = reads.shift();
+    if (!next) throw new Error("offline");
+    return next;
+  });
+  const frames: DisplayPriceFrame[] = [];
+  const ready: (readonly string[])[] = [];
+  const subscription = feed.subscribe([a.coin_type, b.coin_type], (frame) => frames.push(frame), (coins) => ready.push(coins))!;
+  t.after(() => subscription.stop());
+  for (let remaining = reads.length; remaining; remaining--) {
+    t.mock.timers.tick(60_000);
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(frames, [
+    { checkpoint: 10, prices: [a, b] },
+    { checkpoint: 10, prices: [b] },
+    { checkpoint: 12, prices: [a] },
+    { checkpoint: 13, prices: [fallback, b] },
+  ]);
+  assert.deepEqual(ready, [[], [b.coin_type], [a.coin_type, b.coin_type], [], [a.coin_type, b.coin_type]]);
+});
+
+test("adding a coin during a read waits for a complete answer before removing it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const coins = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, index) => longCoin(index));
+  const pending = Promise.withResolvers<DisplayPriceFrame>();
+  let first = true;
+  const feed = new DisplayPriceFeed(async () => {
+    if (!first) return { checkpoint: 11, prices: [] };
+    first = false;
+    return pending.promise;
+  });
+  const frames: DisplayPriceFrame[] = [];
+  const subscription = feed.subscribe([SUI], (frame) => frames.push(frame), () => {})!;
+  t.after(() => subscription.stop());
+  t.mock.timers.tick(1);
+  subscription.update(coins);
+  pending.resolve({ checkpoint: 10, prices: [] });
+  await new Promise(setImmediate);
+  assert.deepEqual(frames, []);
+  t.mock.timers.tick(2_000);
+  await new Promise(setImmediate);
+  const expected = { checkpoint: 11, prices: [], removed: coins };
+  assert.deepEqual(frames, [expected]);
+  assert.ok(wire(expected).length <= MARKET_STREAM_BUDGET.maxChunkBytes);
+  assert.deepEqual(displayPriceFrameSchema.parse(expected), expected);
 });

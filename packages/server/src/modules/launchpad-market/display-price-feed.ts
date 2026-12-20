@@ -88,7 +88,10 @@ export function committedDisplayPrices(expected: ExpectedDeployment): DisplayPri
       checkpoint_ms: provenance.timestampMs ?? undefined,
       prices: snapshot.prices.flatMap((item) => {
         const price = displayPriceSchema.safeParse(item);
-        return price.success && price.data.as_of_ms <= provenance.observedAt ? [price.data] : [];
+        if (!price.success || price.data.as_of_ms > provenance.observedAt) return [];
+        const deadline = price.data.fresh_until_ms;
+        if (deadline !== undefined && (provenance.timestampMs === null || provenance.timestampMs > deadline)) return [];
+        return [price.data];
       }),
     };
   };
@@ -99,7 +102,9 @@ type Subscriber = {
   send: (frame: DisplayPriceFrame) => void;
   status: (ready: readonly string[]) => void;
   missing: string;
-  last: Map<string, DisplayPrice>;
+  // Only a subscription change forgets the ordering baseline. A removal or failed read
+  // changes delivery state so even an identical price is sent again on recovery.
+  last: Map<string, { price: DisplayPrice | undefined; state: "delivered" | "removed" | "retry" }>;
 };
 /** One subscriber's handle: `update` changes its coins in place, so kept coins are not sent again. */
 export type DisplayPriceSubscription = Readonly<{
@@ -109,6 +114,12 @@ export type DisplayPriceSubscription = Readonly<{
 
 const READ_INTERVAL_MS = 1_000;
 const RETRY_INTERVAL_MS = 10_000;
+
+function priceChanged(previous: DisplayPrice, price: DisplayPrice): boolean {
+  return price.as_of_ms !== previous.as_of_ms || price.usd_price !== previous.usd_price ||
+    price.fresh_until_ms !== previous.fresh_until_ms || price.quote_as_of_ms !== previous.quote_as_of_ms ||
+    price.quote_coin_type !== previous.quote_coin_type;
+}
 
 /** The hints process reads once for all subscribed rows, and sends only changed observations. */
 export class DisplayPriceFeed {
@@ -170,11 +181,55 @@ export class DisplayPriceFeed {
     }, Math.max(0, this.#nextReadAt - performance.now()));
   }
 
-  #coverage(subscriber: Subscriber, prices: ReadonlyMap<string, DisplayPrice>): void {
-    const missing = subscriber.coins.filter((coin) => !prices.has(coin)).join(",");
+  #coverage(subscriber: Subscriber, ready: (coin: string) => boolean): void {
+    const missing = subscriber.coins.filter((coin) => !ready(coin)).join(",");
     if (missing === subscriber.missing) return;
     subscriber.missing = missing;
-    subscriber.status(subscriber.coins.filter((coin) => prices.has(coin)));
+    subscriber.status(subscriber.coins.filter(ready));
+  }
+
+  #send(
+    subscriber: Subscriber,
+    frame: DisplayPriceFrame,
+    requested: ReadonlySet<string>,
+    current: ReadonlyMap<string, DisplayPrice>,
+    progressed: boolean,
+  ): void {
+    const { coins, send, last } = subscriber;
+    const removed: string[] = [];
+    const changed = coins.flatMap((coin) => {
+      // A subscription can change during the read. An unrequested coin is not a removal.
+      if (!requested.has(coin)) return [];
+      const price = current.get(coin);
+      const entry = last.get(coin);
+      const previous = entry?.price;
+      if (!price) {
+        if (entry?.state === "removed") return [];
+        removed.push(coin);
+        last.set(coin, { price: previous, state: "removed" });
+        return [];
+      }
+      // A peg can yield to an older Pyth mark only at a later checkpoint with a deadline.
+      if (previous && price.as_of_ms < previous.as_of_ms && (!progressed || price.fresh_until_ms === undefined)) return [];
+      if (entry?.state === "delivered" && previous && !priceChanged(previous, price)) return [];
+      last.set(coin, { price, state: "delivered" });
+      return [price];
+    });
+    if (coins.every((coin) => requested.has(coin))) {
+      this.#coverage(subscriber, (coin) => last.get(coin)?.state === "delivered");
+    }
+    // At most 20 coin types of 320 ASCII characters, separate from the price chunk budget.
+    if (removed.length) send({ ...frame, prices: [], removed });
+    for (const prices of priceEvents(changed)) send({ ...frame, prices });
+  }
+
+  #markUnavailable(): void {
+    for (const subscriber of this.#subscribers) {
+      // The tab may expire any row during an outage. Resend each on recovery
+      // without losing the source-time ordering of its last accepted observation.
+      for (const entry of subscriber.last.values()) if (entry.state === "delivered") entry.state = "retry";
+      this.#coverage(subscriber, () => false);
+    }
   }
 
   async #sample(): Promise<void> {
@@ -182,34 +237,23 @@ export class DisplayPriceFeed {
     this.#read = read;
     let delay = READ_INTERVAL_MS;
     try {
-      const frame = await this.#snapshot([...this.#coins()], AbortSignal.any([
+      const requested = this.#coins();
+      const frame = await this.#snapshot([...requested], AbortSignal.any([
         read.signal,
         AbortSignal.timeout(3_000),
       ]));
       if (read.signal.aborted || frame.checkpoint < this.#checkpoint) return;
+      const progressed = frame.checkpoint > this.#checkpoint;
       this.#checkpoint = frame.checkpoint;
       this.#checkpointMs = frame.checkpoint_ms;
       const current = new Map(frame.prices.map((price) => [price.coin_type, price]));
       for (const subscriber of this.#subscribers) {
-        const { coins, send, last } = subscriber;
-        this.#coverage(subscriber, current);
-        const changed = coins.flatMap((coin) => {
-          const price = current.get(coin);
-          const previous = last.get(coin);
-          if (!price || (previous &&
-            (price.as_of_ms < previous.as_of_ms ||
-              (price.as_of_ms === previous.as_of_ms && price.usd_price === previous.usd_price &&
-                price.quote_as_of_ms === previous.quote_as_of_ms &&
-                price.quote_coin_type === previous.quote_coin_type)))) return [];
-          last.set(coin, price);
-          return [price];
-        });
-        for (const prices of priceEvents(changed)) send({ ...frame, prices });
+        this.#send(subscriber, frame, requested, current, progressed);
       }
     } catch {
       if (!read.signal.aborted) {
         delay = RETRY_INTERVAL_MS;
-        for (const subscriber of this.#subscribers) this.#coverage(subscriber, new Map());
+        this.#markUnavailable();
       }
     } finally {
       this.#read = undefined;
