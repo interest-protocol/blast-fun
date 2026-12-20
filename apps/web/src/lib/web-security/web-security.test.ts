@@ -391,6 +391,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       launchpad_market_coin: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_holders: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_links: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
+      launchpad_market_distributions: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_activity: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_pool: { scope: "ip", version: 1, windows: [{ limit: 480, windowSeconds: 60 }] },
       launchpad_market_candles: { scope: "ip", version: 1, windows: [{ limit: 480, windowSeconds: 60 }] },
