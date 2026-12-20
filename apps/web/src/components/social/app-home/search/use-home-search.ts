@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
@@ -13,12 +13,12 @@ import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
 import { feedItems, feedQuery } from "../../feed-query.ts";
 import { postView, type PostView } from "../../post/post-model.ts";
-import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
+import { useListedMarkets } from "../../search/use-listed-markets.ts";
 import { createSearchClient } from "../../search/search-client.ts";
 import { listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { coinSearchQuery, listedMarketBatches, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -114,14 +114,10 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     () => (wantCoins ? listedCoins(coinQuery, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
     [wantCoins, coinQuery, read.coins, onHome],
   );
-  const batches = useMemo(() => listedMarketBatches(listed), [listed]);
-  const markets = useQueries({ queries: batches.map(ids => ({
-    ...coinsByIdsQuery(ids, "24h", 1, "market"), enabled: open && settled,
-  })) }, queries);
-  const figures = new Map(markets.flatMap(result => (result.data?.coins ?? []).map(coin => [coin.coin_type, coin] as const)));
+  const { marketFor } = useListedMarkets(listed, open && settled);
   const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
     .flatMap(row => row.kind === "coin" && row.href
-      ? [listedCoinRow(row.coin, row.href, figures.get(row.coin.coinType ?? ""))] : []);
+      ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
 
   // Posts: the Home feed the Posts tab reads (cached for the visit), filtered here.
   const feed = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, null), select: feedItems, enabled: open && wantPosts }, queries);

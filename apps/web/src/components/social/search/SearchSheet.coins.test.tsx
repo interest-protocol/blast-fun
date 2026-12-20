@@ -17,6 +17,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { ShellActionsProvider, useShellAction, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
+const { coinsByIdsQuery } = await import("../coin-home/home-client.ts");
 const { SearchSheet } = await import("./SearchSheet");
 
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -38,7 +39,7 @@ function CoinOpener({ opened }: Readonly<{ opened: (string | undefined)[] }>) {
   return <ButtonBase data-open-search onClick={() => run("openSearch")}>Search</ButtonBase>;
 }
 
-async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | null = null) {
+async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | null = null, cap?: string) {
   const opened: (string | undefined)[] = [];
   const pushed: string[] = [];
   const destination = Promise.withResolvers<void>();
@@ -63,7 +64,14 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
   const queries = createTestQueryClient({queries: {gcTime: 60_000}});
-  queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), {presale_id: null, coin_type: coin.coin_type, price_usd: "0.0031", points: [], change_24h_bps: changeBps});
+  const quote = { presale_id: coin.presale_id, coin_type: coin.coin_type, price_usd: "0.0031", change_24h_bps: changeBps };
+  const key = coinsByIdsQuery([coin.presale_id ?? coin.coin_type], "24h", 1, "market").queryKey;
+  if (cap) {
+    queries.setQueryData([...key], { coins: [{ ...quote, mobile_market: { market_cap_usd: cap, change_1h_bps: null } }] });
+  } else {
+    queries.setQueryData([...key], { coins: [] });
+    queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), { ...quote, points: [] });
+  }
   queries.setQueryData(queryKeys.search(""), { ...ANSWER, query: "" });
   queries.setQueryData([...queryKeys.search(""), "coins"], []);
   queries.setQueryData([...queryKeys.search(coin.coin_type), "coins"], [coin]);
@@ -87,16 +95,26 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
     queries.clear();
     container.parentNode?.removeChild(container);
   });
-  return { opened, pushed, destination };
+  return { opened, pushed, destination, queries };
 }
 
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const coinRow = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.textContent.includes("NIMB · $0.0031")) ?? null;
 
+test("a pasted coin type reuses the market read for cap and move without requesting price history", async (t) => {
+  const { queries } = await mount(t, NIMBUS, 500, "16700.00");
+  assert.match(coinRow()?.textContent ?? "", /NIMB · \$0\.0031.*MC \$16\.7K.*\+5(?:\.0+)?%/);
+  const history = queries.getQueryState(queryKeys.prices.history(`coin:${NIMBUS.coin_type}`, "24h"));
+  assert.equal(history?.fetchStatus, "idle");
+  assert.equal(history?.dataUpdatedAt, 0);
+});
+
 test("a coin without a Blast page is displayed without a wallet sheet action", async (t) => {
-  const { opened, pushed } = await mount(t, NIMBUS);
+  const { opened, pushed } = await mount(t, NIMBUS, 500);
   const row = coinRow() as TestElement | null;
   assert.ok(row, "Nimbus is listed under Coins");
+  assert.match(row.textContent, /\+5(?:\.0+)?%/, "missing market rows keep the history move");
+  assert.doesNotMatch(row.textContent, /Market cap|MC /);
   assert.equal(row.tagName, "DIV");
   assert.equal(row.getAttribute("aria-disabled"), "true");
   await act(async () => row.click());
@@ -126,9 +144,9 @@ test("opening a coin keeps search over Home until the destination is ready", asy
 
 test("the marked coin option announces its identity and move independently of the publication link", async (t) => {
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
-  await mount(t, { ...NIMBUS, launch_id: hex(25), post_quantum: digest, verified_team: true }, 500);
+  await mount(t, { ...NIMBUS, launch_id: hex(25), post_quantum: digest, verified_team: true }, 500, "16700.00");
   const option = document.querySelector<HTMLElement>('[role="option"][aria-label^="Nimbus"]');
-  assert.match(option?.getAttribute("aria-label") ?? "", /Nimbus.*NIMB.*Known deployer.*Post-quantum publishing.*\+5(?:\.0+)?%/);
+  assert.match(option?.getAttribute("aria-label") ?? "", /Nimbus.*NIMB.*Market cap \$16\.7K.*Known deployer.*Post-quantum publishing.*\+5(?:\.0+)?%/);
   const helmet = document.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
   assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(helmet?.closest('[role="option"]'), null);

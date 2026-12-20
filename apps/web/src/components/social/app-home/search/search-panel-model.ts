@@ -1,6 +1,3 @@
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -10,7 +7,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { isVerifiedCommunity, searchedAddress, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
+import { isVerifiedCommunity, matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -100,25 +97,10 @@ export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeC
   return term === "" && (topic === "all" || topic === "coins") ? hotCoinCards(coins) : [];
 }
 
-/** One batch for off-board matches. Pre-catalog pools are exact, single-id reads. */
-export function listedMarketBatches(listed: readonly SearchCoinListing[]): string[][] {
-  const ordinary = new Set<string>();
-  const exact = new Set<string>();
-  for (const coin of listed) {
-    const pool = indexedPoolCoin(coin.coinType);
-    if (pool && "trackingStartedAtMs" in pool && !coin.presaleId) exact.add(coin.coinType);
-    else ordinary.add(coin.presaleId ?? coin.coinType);
-  }
-  return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
-}
-
-type SearchMarket = Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
-
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
 export function listedCoinRow(coin: SearchCoin, href: string, market?: SearchMarket): SearchPanelRow {
-  const match = market && market.coin_type === coin.coinType && market.presale_id === coin.presaleId ? market : null;
-  const raw = match?.mobile_market?.market_cap_usd;
-  const cap = raw && Number(raw) > 0 ? readableUsdWhole(raw) : null;
+  const match = market && matchesListing(coin, market) ? market : null;
+  const cap = searchMarketCap(match);
   const change = changeView(match?.change_24h_bps ?? null);
   const type = coin.coinType ?? coin.key;
   return {
@@ -132,7 +114,6 @@ export function listedCoinRow(coin: SearchCoin, href: string, market?: SearchMar
     ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
   };
 }
-
 
 export function personRow(person: Pick<SocialPresalePerson, "callsign" | "display_name" | "avatar_url">): SearchPanelRow {
   const name = person.display_name?.trim() || person.callsign;

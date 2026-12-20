@@ -12,6 +12,7 @@ import {
   RECENTS_KEY,
   coinPriceAsk,
   listedCoins,
+  listedMarketBatches,
   moveHighlight,
   noCoinMatchText,
   noCoinMatches,
@@ -43,6 +44,8 @@ test("a tracked coin opens from exact search before the API catalog catches up",
     const [row] = searchGroups(term, null, [], null, pricedCoins(listed, []))[0]!.rows;
     assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
   }
+  const mixed = [...listedCoins("faith", []), ...listedCoins("sui", [])];
+  assert.deepEqual(listedMarketBatches([...mixed, ...mixed]), [[SUI_COIN_TYPE], [coinType]]);
   const api = { coin_type: coinType, name: "FAITH", symbol: "FAITH", decimals: 9, presale_id: null, icon_url: null, usd_price: "0.001" };
   assert.deepEqual(listedCoins("faith", [api]).map((coin) => coin.usdPrice), ["0.001"]);
   assert.deepEqual(listedCoins("faith", [{ ...api, coin_type: "other" }]).map((coin) => coin.coinType), [coinType, "other"]);
@@ -163,6 +166,25 @@ const NIMBUS = tradeCoin(11, "Nimbus", "NIMB", "0.0031");
 const KESTREL = tradeCoin(12, "Kestrel", "KSTL", null);
 const history = (presaleId: string | null, coinType: string, usd: string | null, bps: number | null): SocialPriceHistory => ({
   presale_id: presaleId, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: usd, price_24h_usd: null, change_24h_bps: bps, day_open_usd: null, day_open_ms: null,
+});
+
+test("only the exact coin and sale supply a market cap and move, separate from the trade price", () => {
+  const listed = listedCoins("nim", [NIMBUS]);
+  const market = {
+    coin_type: NIMBUS.coin_type, presale_id: NIMBUS.presale_id, price_usd: "0.001", change_24h_bps: 500,
+    mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null },
+  };
+  const [row] = pricedCoins(listed, [market]);
+  assert.match(row!.marketCap ?? "", /^\$16\.7K$/);
+  assert.deepEqual([row!.price, row!.changePct], [0.0031, 5]);
+  for (const other of [{ ...market, coin_type: KESTREL.coin_type }, { ...market, presale_id: null }]) {
+    const [wrong] = pricedCoins(listed, [other]);
+    assert.deepEqual([wrong!.marketCap, wrong!.price, wrong!.changePct], [undefined, 0.0031, null]);
+  }
+  for (const cap of [null, "0.00"]) {
+    const mobile_market = { ...market.mobile_market, market_cap_usd: cap };
+    assert.equal(pricedCoins(listed, [{ ...market, mobile_market }])[0]!.marketCap, undefined);
+  }
 });
 
 test("R3-82-AC-1: typing a coin's name or ticker lists it under Coins, before Presales, with its price and 24-hour move", () => {

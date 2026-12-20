@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { listedMarketBatches } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
   coinSearchQuery,
   listedCoinRow,
-  listedMarketBatches,
   homeCoinMatches,
   homeCoinRow,
   hotCards,

@@ -40,6 +40,7 @@ import { priceQuery } from "../prices/price-client";
 import { useSocialViewer } from "../SignInGate";
 
 import { createSearchClient, exactCoinSearchTerm, type SearchClient } from "./search-client";
+import { useListedMarkets } from "./use-listed-markets.ts";
 import {
   coinPriceAsk,
   listedCoins,
@@ -127,17 +128,21 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
   return { read, loading, failed, ready, answered, coinOnly, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** The listed coins' prices and 24-hour moves (R3-20's batched, shared reads), while the sheet is open. */
-function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean): SearchCoin[] {
-  const client = useAppQueryClient();
-  const prices = useQueries(
-    { queries: coins.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: active })) },
-    client,
-  );
-  return pricedCoins(coins, prices.map((price) => price.data));
+/** Typed matches share Home search's batched market read. Keep the existing price read
+ * for untyped suggestions and coins missing from the market response. */
+function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean, typed: boolean): SearchCoin[] {
+  const { marketFor, settled } = useListedMarkets(typed ? coins : [], active);
+  const markets = coins.map(marketFor);
+  const prices = useQueries({
+    queries: coins.map((coin, index) => ({
+      ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }),
+      enabled: active && settled && !markets[index],
+    })),
+  }, useAppQueryClient());
+  return pricedCoins(coins, prices.map((price, index) => markets[index] ?? price.data));
 }
 
-/** A coin row's figures: `SYM · $price` (the price omitted when unknown) and the move, right-aligned, when known. */
+/** Unit price stays beside the ticker, separate from the market cap and move. */
 function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
@@ -146,6 +151,7 @@ function postQuantumCoinOptionLabel(coin: SearchCoin) {
   return [
     coin.name,
     coinSearchDetails(coin),
+    coin.marketCap ? `Market cap ${coin.marketCap}` : null,
     isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
@@ -167,9 +173,12 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>
-      {coin.changePct === null ? null : (
-        <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
-      )}
+      <span className={styles.figures}>
+        {coin.marketCap && <span><span className="sr-only">Market cap </span><span aria-hidden="true">MC </span>{coin.marketCap}</span>}
+        {coin.changePct === null ? null : (
+          <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
+        )}
+      </span>
     </>
   );
 }
@@ -272,7 +281,7 @@ export function SearchSheet() {
   const answer = read.answer;
   // The coins listed for the term the read was for (the last ones stay while the next are read).
   const listed = useMemo(() => listedCoins(read.term, read.coins), [read.term, read.coins]);
-  const coins = useCoinPrices(listed, ready && !peopleOnly);
+  const coins = useCoinPrices(listed, ready && !peopleOnly, read.term.trim() !== "");
   const groups = useMemo(() => {
     const matches = searchGroups(read.term, answer, recents, viewer.callsign, coins);
     if (markets) return matches.filter(group => group.id === "coins");
