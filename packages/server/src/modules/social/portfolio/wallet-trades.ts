@@ -3,6 +3,7 @@ import { SOCIAL_WALLET_TRADES_PATH } from "@blast/core/modules/backend-api/priva
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { WALLET_TRADE_LIMIT, walletTradesSchema, type WalletTrades } from "@blast/core/modules/social/contracts/wallet-trades.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
@@ -50,20 +51,22 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
       THEN coalesce(s.usd_value, ${SETTLED_AT_STAMP_USD}) ELSE a.usd_value END)::text AS usd_value,
     concat_ws(':', a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part) AS cursor
   FROM (
-    WITH eligible AS MATERIALIZED (
-      SELECT presale_id, sale_token AS coin_type, sale_symbol AS symbol, sale_decimals AS decimals FROM ${PUBLIC_PRESALES} shown
-      UNION ALL
-      SELECT NULL::text, curve.coin_type, NULL::text, NULL
-      FROM (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue = 'blast_curve') curve
-      WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = curve.coin_type)
-    ), identifiers AS MATERIALIZED (
-      SELECT e.*, key.lookup FROM eligible e
-      CROSS JOIN LATERAL unnest(array_remove(ARRAY[e.presale_id, e.coin_type], NULL)) AS key(lookup)
-    )
     SELECT a.activity_id, a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.actor,
       a.digest, a.kind, a.venue, c.coin_type, c.symbol, c.decimals, a.coin_amount, a.quote_type, a.quote_amount, a.usd_value
     FROM chain_read_v1.activity a
-    JOIN identifiers c ON c.lookup = coalesce(a.presale_id, a.coin_type)
+    CROSS JOIN LATERAL (
+      SELECT p.sale_token AS coin_type, p.sale_symbol AS symbol, p.sale_decimals AS decimals
+      FROM ${PUBLIC_PRESALES} p WHERE p.presale_id = a.presale_id
+      UNION ALL
+      SELECT p.sale_token, p.sale_symbol, p.sale_decimals FROM ${PUBLIC_PRESALES} p
+      WHERE a.presale_id IS NULL AND p.sale_token = a.coin_type
+      UNION ALL
+      SELECT a.coin_type, NULL::text, NULL WHERE a.presale_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = a.coin_type)
+        AND EXISTS (SELECT 1 FROM chain_read_v1.pools pool WHERE pool.venue = 'blast_curve'
+          AND pool.coin_type = a.coin_type AND pool.quote_type <> '${CREATE_TEST_SUI_QUOTE_TYPE}')
+      LIMIT 1
+    ) c
     WHERE a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
       AND a.checkpoint <= least($2::bigint, $3::bigint) AND ${WALLET_ACTIVITY}
       ${before ? `AND a.timestamp_ms <= $5::bigint AND (a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part)
@@ -74,7 +77,10 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
   LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s ON a.checkpoint <= $3::bigint
     AND (a.checkpoint,a.tx_slot,a.event_slot,a.part)=(s.checkpoint,s.tx_slot,s.event_slot,s.part)
   LEFT JOIN chain_read_v1.coins meta ON meta.coin_type = a.coin_type
-  LEFT JOIN chain_read_v1.coins q ON q.coin_type=coalesce(b.quote_type, s.quote_type, a.quote_type)
+  LEFT JOIN LATERAL (
+    SELECT symbol, decimals FROM chain_read_v1.coin_metadata
+    WHERE coin_type = coalesce(b.quote_type, s.quote_type, a.quote_type) OFFSET 0
+  ) q ON TRUE
   ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC`,
   [address, market, receipts, WALLET_TRADE_LIMIT + 1,
     ...(before ? [before.timestampMs, before.checkpoint, before.txSlot, before.eventSlot, before.part] : [])]);

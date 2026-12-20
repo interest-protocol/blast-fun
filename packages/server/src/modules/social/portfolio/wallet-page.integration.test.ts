@@ -15,6 +15,7 @@ import { socialWalletPageSchema, type SocialWalletPage } from "@blast/core/modul
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../../../../core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { createWalletTradesRoute } from "./wallet-trades.ts";
 import { walletTradesSchema, WALLET_TRADE_LIMIT } from "@blast/core/modules/social/contracts/wallet-trades.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
@@ -217,11 +218,14 @@ test("a sale realizes its share of the basis, and a wallet with no Blast activit
   }));
 
 test("public fills show both directions for exactly one address, without a profile or known profit", { skip }, () =>
-  withRoute(async (_, _admin, trades) => {
+  withRoute(async (_, admin, trades) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES ($1,'USDC',6) ON CONFLICT (coin_type) DO UPDATE SET symbol='USDC',decimals=6", [PORTFOLIO_COIN_TYPES.usdc]);
     const response = await trades(TRADER);
     assert.equal(response.status, 200);
     const page = walletTradesSchema.parse(await response.json());
     assert.equal(page.address, TRADER);
+    assert.equal(page.trades[0]?.quote_symbol, "USDC");
+    assert.equal(page.trades[0]?.quote_decimals, 6);
     assert.deepEqual(page.trades.map((fill) => [fill.kind, fill.timestamp_ms, fill.coin_atoms]), [
       ["trade_sell", String(NOW - 40_000), "500000000000"],
       ["trade_buy", String(NOW - 50_000), "1000000000000"],
@@ -237,7 +241,7 @@ test("public fills page tied times, pin the initial cut and reject cross-wallet 
   withRoute(async (_, admin, trades) => {
     const at = NOW - 1000;
     await seedChainRead(admin, {
-      activity: Array.from({ length: WALLET_TRADE_LIMIT + 2 }, (_, part) => ({
+      activity: Array.from({ length: WALLET_TRADE_LIMIT * 20 + 2 }, (_, part) => ({
         checkpoint: 85_001, tx_slot: 0, event_slot: 2, part, timestamp_ms: at, digest: "Wb4".padEnd(44, "1"),
         kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
         coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "1", coin_amount: "1", quote_refund: null,
@@ -251,11 +255,41 @@ test("public fills page tied times, pin the initial cut and reject cross-wallet 
     assert.ok(first.next);
     const search = "?before=" + encodeURIComponent(first.next);
     await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive = checkpoint_hi_inclusive + 10 WHERE pipeline = 'market'");
-    const second = walletTradesSchema.parse(await (await trades(QUIET, search)).json());
+    let cursor = first.next;
+    const ids = first.trades.map((fill) => fill.id);
+    for (let i = 1; i < 20; i++) {
+      const current = walletTradesSchema.parse(await (await trades(QUIET, "?before=" + encodeURIComponent(cursor))).json());
+      assert.equal(current.market_through, first.market_through);
+      assert.equal(current.trades.length, WALLET_TRADE_LIMIT);
+      ids.push(...current.trades.map((fill) => fill.id));
+      assert.ok(current.next);
+      cursor = current.next;
+    }
+    const second = walletTradesSchema.parse(await (await trades(QUIET, "?before=" + encodeURIComponent(cursor))).json());
     assert.equal(second.market_through, first.market_through);
     assert.equal(second.trades.length, 2);
     assert.equal(second.next, null);
-    assert.equal(new Set([...first.trades, ...second.trades].map((t) => t.id)).size, WALLET_TRADE_LIMIT + 2);
+    assert.equal(new Set([...ids, ...second.trades.map((t) => t.id)]).size, WALLET_TRADE_LIMIT * 20 + 2);
     assert.equal((await trades(TRADER, search)).status, 400);
     assert.equal((await trades(QUIET, search + "&before=123")).status, 400);
+  }));
+
+test("test-quote curves stay hidden even when the later fill is on a public venue", { skip }, () =>
+  withRoute(async (_, admin, trades) => {
+    const coin = (i: number) => `${hex(String(7100 + i))}::coin::COIN`;
+    for (const i of [0, 1]) {
+      await admin.query(`INSERT INTO public.pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+        VALUES ($1,'blast_curve',$2,$3,'graduated',75000,$4)`, [`blast_curve:${hex(String(8100 + i))}`, coin(i),
+        i === 0 ? PORTFOLIO_COIN_TYPES.sui : CREATE_TEST_SUI_QUOTE_TYPE, NOW - 20000]);
+    }
+    await seedChainRead(admin, {
+      activity: [0, 1].map((part) => ({
+        checkpoint: 85_001, tx_slot: 0, event_slot: 2, part, timestamp_ms: NOW - 500, digest: "Wb5".padEnd(44, "1"),
+        kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: null,
+        coin_type: coin(part), quote_type: PORTFOLIO_COIN_TYPES.sui, quote_amount: "1", coin_amount: "1", quote_refund: null,
+        usd_value: null, usd_price_as_of_ms: null, venue: "cetus", participants_after: null, total_commitments_after: null,
+      })),
+    });
+    const page = walletTradesSchema.parse(await (await trades(QUIET)).json());
+    assert.deepEqual(page.trades.map((fill) => fill.coin_type), [coin(0)]);
   }));
