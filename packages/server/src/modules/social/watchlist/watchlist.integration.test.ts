@@ -1,3 +1,4 @@
+import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -159,6 +160,25 @@ test("The watchlist keeps a starred sale but hides its multiple past 30 seconds 
       const page = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
       assert.deepEqual(page.items.map(({ presale }) => [presale.presale_id, presale.multiple]), [[id, expected]], `lag ${lag} ms`);
     }
+  }));
+
+test("Only a configured exact pool is watchable ahead of catalog publication", { skip }, () =>
+  withFixture(async ({ send }) => {
+    const coin = exactPool?.coinType ?? `0x${"b4".repeat(32)}::future::FUTURE`;
+    const path = item(encodeURIComponent(coin));
+    const saved = () => send("GET", "/api/social/me/watchlist/keys", KAI)
+      .then((response) => ok<SocialWatchlistKeys>(response, "watchlist-keys-response"));
+    const other = coin.replace(/^[^:]+/, `0x${coin.startsWith("0xb5") ? "b6".repeat(32) : "b5".repeat(32)}`);
+    await refused(await send("PUT", item(encodeURIComponent(other)), KAI), 404, "not_found");
+    if (exactPool) {
+      assert.equal((await send("PUT", path, KAI)).status, 204);
+      assert.equal((await send("PUT", path, KAI)).status, 204);
+      assert.deepEqual((await saved()).keys, [coin]);
+      assert.equal((await send("DELETE", path, KAI)).status, 204);
+    } else {
+      await refused(await send("PUT", path, KAI), 404, "not_found");
+    }
+    assert.deepEqual((await saved()).keys, []);
   }));
 
 test("A curve coin and a tracked pool coin are saved by type and stay off the sales page", { skip }, () =>
