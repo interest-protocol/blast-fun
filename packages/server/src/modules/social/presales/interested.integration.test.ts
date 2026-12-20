@@ -8,7 +8,7 @@ import type { Pool } from "pg";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, urlAs, useFixtureClock } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -75,6 +75,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const database = await freshTestDatabase();
   const { url } = database;
   const admin = createPool(url, { max: 4 });
+  await useFixtureClock(admin, NOW);
   const story = await seedPresaleStory(admin, { nowMs: NOW, crowd: 12 });
   await admin.query(advanceWatermark(70_000, 0, "market"));
   await admin.query(`UPDATE watermarks SET timestamp_ms_hi_inclusive = ${NOW} WHERE pipeline IN ('market', 'presale')`);
