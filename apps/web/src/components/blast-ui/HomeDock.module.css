@@ -1,6 +1,6 @@
 .dock {
   position:fixed; z-index:25; inset:auto var(--home-gutter-right) .75rem calc(var(--rail) + .75rem + var(--home-gutter-left));
-  display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding:.5rem;
+  display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
   border-radius: var(--rd-toolbar);
   background: var(--home-glass-fill);
   box-shadow: var(--home-glass-edge);
