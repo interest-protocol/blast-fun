@@ -938,7 +938,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, backLabel, focus
       </span>
     </div>
     <div className={styles.hero}>
-      {links.liveSupply > 0n && <p className={styles.heroFigure}>{supplyShare(holder.balance, links.liveSupply)} <span className={styles.heroUnit}>of supply</span></p>}
+      {links.liveSupply > NO_AMOUNT && <p className={styles.heroFigure}>{supplyShare(holder.balance, links.liveSupply)} <span className={styles.heroUnit}>of supply</span></p>}
       {amount !== null && amount > 0 && units.symbol ? <p className={styles.heroSub}>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></p> : null}
     </div>
     <WalletStatus links={links} holder={holder} onOpenTie={onOpenTie} />
@@ -1011,7 +1011,7 @@ function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: 
   const top = largestCluster(links);
   const history = historyLine(links);
   const subline = [
-    links.liveSupply === 0n ? "Supply unavailable" : links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
+    links.liveSupply === NO_AMOUNT ? "Supply unavailable" : links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
     unlinkedLine(links),
   ].filter(Boolean).join(" · ");
   return <div className={styles.head}>
