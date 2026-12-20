@@ -28,6 +28,7 @@ const paths = [
   "/v1/coins/0x2::sui::SUI/holders",
   // Linked holders: the writer serves no read routes, so on the writer this would 404.
   "/v1/coins/0x2::sui::SUI/links",
+  "/v1/coins/0x2::sui::SUI/distributions",
   "/v1/coins/0x2::sui::SUI/trades",
   "/v1/coins/0x2::sui::SUI/candles",
   `/v1/launches/${id}/activity?view=classified&limit=5&cursor=opaque`,
