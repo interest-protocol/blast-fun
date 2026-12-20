@@ -86,6 +86,15 @@ function windowRows(raw: unknown, span: Window, before: string | null) {
   return { nodes, next };
 }
 
+function validateContinuation(request: RequestPage, nodes: z.infer<typeof node>[]) {
+  // A dense cursor promises at least one more raw event. The tail
+  // probe additionally promises the newest remaining checkpoint.
+  if (request.before || request.continuation) {
+    const first = nodes[0];
+    if (!first || (!request.before && first.transaction.effects.checkpoint.sequenceNumber !== request.upper)) unavailable();
+  }
+}
+
 export function historyPage(raw: unknown, address: string, request: RequestPage): RoutedHistory {
   const data = response.safeParse(raw).data?.data;
   if (!data || data.checkpoint.sequenceNumber < request.upper) unavailable();
@@ -98,12 +107,7 @@ export function historyPage(raw: unknown, address: string, request: RequestPage)
   let checked = 0;
   for (const [i, span] of spans.entries()) {
     const part = windowRows(data["p" + i], span, i ? null : request.before);
-    // A dense cursor promises at least one more raw event. The tail
-    // probe additionally promises the newest remaining checkpoint.
-    if (!i && (request.before || request.continuation)) {
-      const first = part.nodes[0];
-      if (!first || (!request.before && first.transaction.effects.checkpoint.sequenceNumber !== request.upper)) unavailable();
-    }
+    if (i === 0) validateContinuation(request, part.nodes);
     checked += part.nodes.length;
     for (const { transaction } of part.nodes) {
       const row = readReceipt(transaction, address);
@@ -130,18 +134,7 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
     saved.delete(key);
     return undefined;
   }
-  return async (address: string, params: URLSearchParams) => {
-    const request = parsePage(address, params);
-    const key = (request.continuation ? "routed:mainnet:v2:" : "routed:mainnet:v2:head:") + address + "." + request.upper + (request.before ? "." + request.before : "");
-    const load = async () => historyPage(await fetch(address, request.before,
-      documentFor(historyWindows(request.upper), fields)), address, request);
-    let first = peek(key);
-    if (!first) {
-      let readAt = now();
-      first = await inflight.read(key, sharedLoad(shared, key, load, now), (_, started) => { readAt = started; });
-      if (saved.size >= CAPACITY) saved.delete(saved.keys().next().value!);
-      saved.set(key, { page: first, expires: readAt + CACHE_MS });
-    }
+  function pack(key: string, first: RoutedHistory): RoutedHistory {
     // Only append already verified, exact successor pages. Never trigger a
     // second upstream read or mutate cached answers while packing a response.
     const result = { ...first, trades: [...first.trades] };
@@ -163,5 +156,19 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
     }
     if (result.next && seen.has("routed:mainnet:v2:" + result.next)) unavailable();
     return result;
+  }
+  return async (address: string, params: URLSearchParams) => {
+    const request = parsePage(address, params);
+    const key = (request.continuation ? "routed:mainnet:v2:" : "routed:mainnet:v2:head:") + address + "." + request.upper + (request.before ? "." + request.before : "");
+    const load = async () => historyPage(await fetch(address, request.before,
+      documentFor(historyWindows(request.upper), fields)), address, request);
+    let first = peek(key);
+    if (!first) {
+      let readAt = now();
+      first = await inflight.read(key, sharedLoad(shared, key, load, now), (_, started) => { readAt = started; });
+      if (saved.size >= CAPACITY) saved.delete(saved.keys().next().value!);
+      saved.set(key, { page: first, expires: readAt + CACHE_MS });
+    }
+    return pack(key, first);
   };
 }
