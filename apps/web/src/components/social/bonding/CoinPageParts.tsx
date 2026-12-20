@@ -393,23 +393,33 @@ export type CheckState = RiskState;
 
 function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckStats["curve"]>; coinType?: string }>) {
   const { facts, allocations, prices, quote } = curve;
-  const gap = curve.gap;
+  const amounts = [["virtual", "Virtual"], ["raised", "Raised"], ["target", "Target"]] as const;
   return <div className={styles.curveChecks}>
-    {gap && <dl className={styles.checkRows}><div data-state={gap.state}>
-      <dt>Est. price change at graduation</dt><dd>{gap.value}</dd>
-    </div></dl>}
-    <CurveSplit key={coinType} coinType={coinType}>
-      <dl className={styles.checkRows}>
-        <div><dt>Virtual liquidity</dt><dd>{curve.virtual} {quote}</dd></div>
-        <div><dt>Raised / target</dt><dd>{curve.raised} / {curve.target} {quote}</dd></div>
-        {facts.filter(fact => fact !== gap).map(fact => <div key={fact.label} data-state={fact.state}>
-          <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt><dd>{fact.value}</dd>
-        </div>)}
-        {prices && <>
-          <div><dt>Est. final curve price</dt><dd>{prices.end} {quote}</dd></div>
-          <div><dt>Est. pool open</dt><dd>{prices.open} {quote}</dd></div>
-        </>}
+    <CurveSplit key={coinType} coinType={coinType} gap={curve.gap}>
+      <h3>Liquidity · {quote}</h3>
+      <dl className={styles.curveAmounts}>
+        {amounts.map(([key, label]) => {
+          const full = curve.exact?.[key];
+          return <div key={key}><dt>{label}</dt><dd>
+            {full && full !== curve[key]
+              ? <Explained note={`${label} · ${full} ${quote}`}>{curve[key]}</Explained>
+              : curve[key]}
+          </dd></div>;
+        })}
       </dl>
+      <dl className={styles.curveFacts}>
+        {facts.filter(fact => fact !== curve.gap).map(fact => <div key={fact.label} data-state={fact.state}>
+          <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt>
+          <dd>{fact.label === "Virtual liquidity" ? fact.value.replace(/ default$/, "") : fact.value}</dd>
+        </div>)}
+      </dl>
+      {prices && <>
+        <h3>Est. price · {quote}</h3>
+        <dl className={styles.curveFacts}>
+          <div><dt>Curve close</dt><dd>{prices.end}</dd></div>
+          <div><dt>Pool open</dt><dd>{prices.open}</dd></div>
+        </dl>
+      </>}
       {allocations.length > 0 && <table aria-label="Planned allocation">
         <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
         <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>

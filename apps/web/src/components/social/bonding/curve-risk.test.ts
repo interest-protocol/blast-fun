@@ -91,3 +91,17 @@ test("the launch object alone exposes a deep pool discount even at default virtu
   assert.equal(curve.incomplete, false);
   assert.equal(curveRisk({ ...input, plan: { ...allocation, lpMemeBps: 0n }, economics: null }).incomplete, true);
 });
+
+test("the graduation figures compact large quotes, retain the exact amounts and never round an unfinished raise up", () => {
+  const virtual = 16_000_000n * unit;
+  const target = 6_900_000n * unit;
+  const data = curveRisk({ ...input, virtual, target, raised: 5_013_061_690_000_000n });
+  assert.equal(data.virtual, "16M");
+  assert.equal(data.target, "6.9M");
+  assert.equal(data.raised, "5.01M");
+  assert.equal(data.exact?.raised, "5,013,061.69");
+  assert.equal(curveRisk({ ...input, target, raised: target - 1n }).raised, "6.89M");
+  assert.equal(curveRisk({ ...input, target, raised: target }).raised, "6.9M");
+  assert.equal(curveRisk({ ...input, target: target + 2n, raised: target + 1n }).raised, "<6.9M");
+  assert.equal(curveRisk({ ...input, virtual, quoteDecimals: null }).virtual, "—");
+});
