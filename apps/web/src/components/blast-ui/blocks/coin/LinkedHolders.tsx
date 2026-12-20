@@ -9,9 +9,8 @@ import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
-import { atomsValue, countWords, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
+import { atomsValue, countWords, NO_VALUE, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -26,9 +25,10 @@ import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
-  countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS,
+  allGroupsShare, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS,
   serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, type LinkedUnits,
 } from "./linked-holders.ts";
+import { share as supplyShare } from "./distribution-model.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { FROM_SNIPER } from "./wallet-tags.ts";
 import styles from "./LinkedHolders.module.css";
@@ -154,7 +154,7 @@ function groupLabels(links: CoinLinks, placed: Placed, series: ReadonlyMap<numbe
     const below = top < LABEL_ROOM;
     const x = nodes.reduce((sum, node) => sum + (node.x ?? 0), 0) / nodes.length;
     const y = below ? Math.max(...nodes.map((node) => (node.y ?? 0) + node.r)) : top;
-    return [{ anchor: cluster.members[0]!, cluster: cluster.id, share: bpsPercent(cluster.shareBps), x, y, below }];
+    return [{ anchor: cluster.members[0]!, cluster: cluster.id, share: supplyShare(cluster.balance, links.liveSupply), x, y, below }];
   });
 }
 
@@ -432,7 +432,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
       {hoveredHolder.service?.name ?? names.get(hoveredHolder.address) ?? <span className={styles.mono}>{shortAddress(hoveredHolder.address)}</span>}
       {hoveredHolder.service ? <span className={styles.badge}>{SERVICE_LABELS[hoveredHolder.service.kind]}</span> : null}
       {hoveredHolder.address === dev ? <span className={styles.badge}>DEV</span> : null}
-      <b>{bpsPercent(hoveredHolder.shareBps)}</b>
+      <b>{supplyShare(hoveredHolder.balance, links.liveSupply)}</b>
     </div> : null}
     <div ref={chips} className={styles.chips} aria-hidden="true">
       {labels.map((label) => <div key={label.anchor} className={styles.chip} data-x={label.x} data-y={label.y}
@@ -447,7 +447,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
         return <span key={node.address} className={styles.bubbleShare} hidden
           data-x={node.x} data-y={node.y} data-r={node.r} data-need={name ? Math.max(48, name.length * 7 + 12) : undefined}
           data-dim={dimmed(node.cluster, node.address) ? "" : undefined}>
-          {name ? <span className={styles.bubbleName}>{name}</span> : null}{bpsPercent(holder.shareBps)}
+          {name ? <span className={styles.bubbleName}>{name}</span> : null}{supplyShare(holder.balance, links.liveSupply)}
         </span>;
       })}
     </div>
@@ -562,10 +562,10 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
         const anchor = cluster.members[0]!;
         return <li key={anchor}>
           <BoardAction surface="plain" className={styles.row} data-anchor={anchor} onClick={() => onOpen(cluster)}
-            aria-label={`${countWords(cluster.members.length, "wallet", "wallets")}, holds ${bpsPercent(cluster.shareBps)}, sold ${soldText(cluster.soldBps)}`}>
+            aria-label={`${countWords(cluster.members.length, "wallet", "wallets")}, holds ${supplyShare(cluster.balance, links.liveSupply)}, sold ${soldText(cluster.soldBps)}`}>
             <span className={styles.swatch} data-series={series.get(cluster.id) ?? "rest"} aria-hidden="true" />
             <span className={styles.rowName}>{countWords(cluster.members.length, "wallet", "wallets")}</span>
-            <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{bpsPercent(cluster.shareBps)}</span>
+            <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{supplyShare(cluster.balance, links.liveSupply)}</span>
             <span className={styles.figure} data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldText(cluster.soldBps)}</span>
           </BoardAction>
         </li>;
@@ -601,8 +601,9 @@ function useShowMore(list: RefObject<HTMLOListElement | null>, all: boolean, fir
 }
 
 /** With nothing linked, the drawn wallets largest first: rank, who, Holds. Eight, then the rest on a press; each opens its wallet. */
-function HolderRows({ ranked, all, onAll, names, dev, returnTo, onOpen }: Readonly<{
+function HolderRows({ liveSupply, ranked, all, onAll, names, dev, returnTo, onOpen }: Readonly<{
   /** The drawn wallets, largest first, with their rank among the top holders (`rankedHolders`). */
+  liveSupply: bigint;
   ranked: readonly RankedHolder[];
   /** Every wallet shown (held above, so Back from a wallet keeps the list as it was). */
   all: boolean; onAll: () => void;
@@ -625,14 +626,14 @@ function HolderRows({ ranked, all, onAll, names, dev, returnTo, onOpen }: Readon
         const label = name ?? shortAddress(holder.address);
         return <li key={holder.address}>
           <BoardAction surface="plain" className={styles.tieRow} data-wallet={holder.address} onClick={() => onOpen(holder)}
-            aria-label={`Number ${rank}, ${label}${holder.service ? `, ${SERVICE_LABELS[holder.service.kind]}` : ""}${holder.address === dev ? ", dev" : ""}, holds ${bpsPercent(holder.shareBps)}`}>
+            aria-label={`Number ${rank}, ${label}${holder.service ? `, ${SERVICE_LABELS[holder.service.kind]}` : ""}${holder.address === dev ? ", dev" : ""}, holds ${supplyShare(holder.balance, liveSupply)}`}>
             <span className={styles.holderName}>
               <span className={styles.rank}>#{rank}</span>
               <span className={styles.rowName} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
               {holder.service ? <span className={styles.badge}>{SERVICE_LABELS[holder.service.kind]}</span> : null}
               {holder.address === dev ? <span className={styles.badge}>DEV</span> : null}
             </span>
-            <span className={styles.figure}>{bpsPercent(holder.shareBps)}</span>
+            <span className={styles.figure}>{supplyShare(holder.balance, liveSupply)}</span>
           </BoardAction>
         </li>;
       })}
@@ -663,7 +664,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
       <span className={styles.rowName}>{countWords(cluster.members.length, "wallet", "wallets")}, possibly one owner</span>
     </div>
     <dl className={styles.facts}>
-      <div><dt>Holds</dt><dd data-new={fresh.held.has(anchor) ? "" : undefined}>{bpsPercent(cluster.shareBps)}</dd></div>
+      <div><dt>Holds</dt><dd data-new={fresh.held.has(anchor) ? "" : undefined}>{supplyShare(cluster.balance, links.liveSupply)}</dd></div>
       <div><dt>Bought</dt><dd>{bought !== null && bought > 0 ? <>{shortQty(bought)}&nbsp;<span className="ticker">${units.symbol}</span></> : "\u2014"}</dd></div>
       <div><dt>Sold</dt><dd data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldFact(cluster.soldBps)}</dd></div>
     </dl>
@@ -674,7 +675,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
         {members.map((holder) => <li key={holder.address}>
           <WalletName address={holder.address} names={names} dev={dev} copy />
           <span className={styles.badgeSlot}>{holder.bundled ? <FromSniper /> : null}</span>
-          <span className={styles.share}>{bpsPercent(holder.shareBps)}</span>
+          <span className={styles.share}>{supplyShare(holder.balance, links.liveSupply)}</span>
         </li>)}
       </ul>
       : <>
@@ -782,15 +783,14 @@ function FromSniper() {
 }
 
 /** One wallet in a weaker tie: its name, a From sniper tag and its share. */
-function TieMember({ member, holder, names, dev }: Readonly<{
-  member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
+function TieMember({ liveSupply, member, holder, names, dev }: Readonly<{
+  liveSupply: bigint; member: string; holder: LinkedHolder | undefined; names: ReadonlyMap<string, string>; dev: string | null;
 }>) {
   const bundled = holder !== undefined && holder.bundled;
-  const share = holder === undefined ? NO_AMOUNT : holder.shareBps;
   return <li>
     <WalletName address={member} names={names} dev={dev} copy />
     <span className={styles.badgeSlot}>{bundled ? <FromSniper /> : null}</span>
-    <span className={styles.share}>{bpsPercent(share)}</span>
+    <span className={styles.share}>{holder ? supplyShare(holder.balance, liveSupply) : NO_VALUE}</span>
   </li>;
 }
 
@@ -809,10 +809,10 @@ function MediumDetail({ links, group, units, names, dev, focusBack, onBack }: Re
     </div>
     <p className={styles.relation}>{relationSentence(group, names, dev, moved)}</p>
     <dl className={styles.facts}>
-      <div><dt>Holds</dt><dd>{bpsPercent(group.shareBps)}</dd></div>
+      <div><dt>Holds</dt><dd>{supplyShare(group.balance, links.liveSupply)}</dd></div>
     </dl>
     <ul className={styles.members} aria-label="Wallets">
-      {group.members.map((member) => <TieMember key={member} member={member} holder={holders.get(member)} names={names} dev={dev} />)}
+      {group.members.map((member) => <TieMember liveSupply={links.liveSupply} key={member} member={member} holder={holders.get(member)} names={names} dev={dev} />)}
     </ul>
     {group.proofs.length > 0 ? <section className={styles.part} aria-label="Transfers">
       <h4 className={styles.partHead}>{group.proofs.length >= 10 ? "Examples" : "Transfers"}</h4>
@@ -853,9 +853,9 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
     {groups.length > 0 ? <ol ref={list} className={styles.clusters} aria-label="Weaker ties">
       {shown.map((group) => <li key={mediumKey(group)}>
         <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
-          aria-label={`${RELATION_LABELS[group.relation]}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${bpsPercent(group.shareBps)}`}>
+          aria-label={`${RELATION_LABELS[group.relation]}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
           <span className={styles.rowName}>{RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
-          <span className={styles.figure}>{bpsPercent(group.shareBps)}</span>
+          <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
         </BoardAction>
       </li>)}
     </ol> : null}
@@ -897,7 +897,7 @@ function WalletStatus({ links, holder, onOpenTie }: Readonly<{
     {ties.map((group) => <li key={mediumKey(group)}>
       <BoardAction surface="plain" className={styles.tieRow} onClick={() => onOpenTie(group)}>
         <span className={styles.rowName}>Weaker tie · {RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
-        <span className={styles.figure}>{bpsPercent(group.shareBps)}</span>
+        <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
       </BoardAction>
     </li>)}
   </ul>;
@@ -937,7 +937,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, backLabel, focus
       </span>
     </div>
     <div className={styles.hero}>
-      <p className={styles.heroFigure}>{bpsPercent(holder.shareBps)} <span className={styles.heroUnit}>of supply</span></p>
+      <p className={styles.heroFigure}>{supplyShare(holder.balance, links.liveSupply)} <span className={styles.heroUnit}>of supply</span></p>
       {amount !== null && amount > 0 && units.symbol ? <p className={styles.heroSub}>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></p> : null}
     </div>
     <WalletStatus links={links} holder={holder} onOpenTie={onOpenTie} />
@@ -1010,12 +1010,12 @@ function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: 
   const top = largestCluster(links);
   const history = historyLine(links);
   const subline = [
-    links.clusters.length > 1 ? `${links.clusters.length} groups hold ${bpsPercent(links.linkedShareBps)} in all` : null,
+    links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
     unlinkedLine(links),
   ].filter(Boolean).join(" · ");
   return <div className={styles.head}>
     {top
-      ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(links)}>{bpsPercent(top.shareBps)}</b> of supply</p>
+      ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(links)}>{supplyShare(top.balance, links.liveSupply)}</b> of supply</p>
       : <p className={styles.headline}>{linkedHeadline(links)}</p>}
     {subline ? <p className={styles.subline}>{subline}</p> : null}
     {history ? <p className={styles.history}>{history}</p> : null}
@@ -1053,7 +1053,7 @@ function SidePanel({ links, ranked, allHolders, onAllHolders, series, units, nam
   if (links.clusters.length === 0 && !ties) {
     // Nothing linked: the wallets themselves, largest first, so the side reads at once and the keyboard has a way in.
     if (ranked.length === 0) return <EmptyState icon={<MapIcon />} title="No holders yet" />;
-    return <HolderRows ranked={ranked} all={allHolders} onAll={onAllHolders} names={names} dev={dev} returnTo={returnTo}
+    return <HolderRows liveSupply={links.liveSupply} ranked={ranked} all={allHolders} onAll={onAllHolders} names={names} dev={dev} returnTo={returnTo}
       onOpen={(holder) => onSelect({ kind: "wallet", address: holder.address })} />;
   }
   const groups = <ClusterRows links={links} series={series} fresh={fresh} returnTo={returnTo}

@@ -145,3 +145,13 @@ test("every service kind has a short label and a status", () => {
     assert.doesNotMatch(status, /wallet wallet/);
   }
 });
+
+test("tiny holdings stay distinct from zero for wallets and combined groups", () => {
+  assert.equal(linkedHeadline(links([cluster(1, 0n)])), "Possibly one owner holds 0% of supply");
+  const dust = links([cluster(1, 21n), cluster(2, 1n)]);
+  assert.equal(linkedHeadline({ ...dust, liveSupply: 0n }), "Possibly one owner holds — of supply; 2 groups hold — in all");
+  assert.equal(linkedHeadline(dust), "Possibly one owner holds <0.01% of supply; 2 groups hold <0.01% in all");
+  const noGroups = links([]);
+  assert.equal(unlinkedLine({ ...noGroups, holders: noGroups.holders.slice(0, 2) }), "2 top holders hold <0.01%, the largest <0.01%");
+  assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Possibly one owner holds 0.01% of supply");
+});
