@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
 import { openHome, stub } from "../lib/home.ts";
 
@@ -244,4 +245,39 @@ test("desktop: the strip opens smoothly, shows real fills and remembers the hidd
   await rankings.getByRole("link").nth(9).waitFor();
   await top.click();
   await rankings.waitFor({ state: "detached" });
+});
+
+test("desktop: daily Top 10 stays sequential, pauses and wraps back to first", async t => {
+  const { page, row, live, setReducedMotion } = await openHome(t, {
+    frame: "desktop",
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ trendingWindow: "1m" })) },
+  });
+  await row("MOON").waitFor();
+  await live({ scope: "home_lanes" });
+  const daily = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/social/home" && url.searchParams.get("community_only") === "1"
+      && url.searchParams.get("hide_zero_trades") === "1" && (url.searchParams.get("window") ?? "24h") === "24h"
+      && (url.searchParams.get("limit") ?? "10") === "10";
+  });
+  await page.getByRole("button", { name: "Top 10", exact: true }).click();
+  await daily;
+  const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
+  const links = rankings.getByRole("link");
+  await links.nth(9).waitFor();
+  assert.deepEqual(await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent)),
+    Array.from({ length: 10 }, (_, i) => "#" + (i + 1)));
+  assert.doesNotMatch(await rankings.innerText(), /1m| buyers?| net/);
+  const strip = links.first().locator("../..");
+  const offset = () => strip.evaluate(node => node.scrollLeft);
+  await page.getByRole("button", { name: "Pause rankings" }).click();
+  await page.getByRole("button", { name: "Previous rankings" }).click();
+  assert.ok(await offset() > 0);
+  await page.getByRole("button", { name: "Next rankings" }).click();
+  assert.equal(await offset(), 0);
+  await page.getByRole("button", { name: "Play rankings" }).click();
+  await page.mouse.move(1, 1);
+  await page.waitForFunction(node => node.scrollLeft > 0, await strip.elementHandle(), { timeout: 10_000 });
+  await setReducedMotion(true);
+  await page.getByRole("button", { name: "Pause rankings" }).waitFor({ state: "hidden" });
 });

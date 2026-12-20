@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useState, useRef, type Ref } from "react";
+import { useEffect, useState, useRef, type Ref } from "react";
 import { TopChoice } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { useTapeNames } from "../buy-alerts/tape-names.ts";
@@ -10,13 +10,15 @@ import type { HomeTickerTrade } from "./use-home-board.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { readableUsd, tickerAmount } from "#web/lib/market-format.ts";
+import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { tickerAmount } from "#web/lib/market-format.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { liveFigures, type LiveInputs } from "./app-home-model.ts";
+import { windowTrades } from "./home-coin-view.ts";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
-import { HOME_PAGE_MAX, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
@@ -26,20 +28,44 @@ import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
-type Rankings = Readonly<{ nowMs: number; trading: boolean; window: HomeTrendingWindow }>;
+type Rankings = Readonly<{ nowMs: number; trading: boolean }>;
 type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
+
+/** Advance by one card. Wrap at either edge without duplicating interactive links. */
+function advance(node: HTMLElement | null, direction: 1 | -1) {
+  if (!node) return;
+  const end = node.scrollWidth - node.clientWidth;
+  const first = node.children[0], second = node.children[1];
+  if (end <= 1 || !first || !second) return;
+  if (direction === 1 && node.scrollLeft >= end - 1) node.scrollTo({ left: 0, behavior: "instant" });
+  else if (direction === -1 && node.scrollLeft <= 1) node.scrollTo({ left: end, behavior: "instant" });
+  else node.scrollBy({ left: direction * (second.getBoundingClientRect().left - first.getBoundingClientRect().left) });
+}
 
 export function HomeStrip({ tape, trades, ...ranking }: Rankings & Readonly<{ tape: boolean; trades: readonly HomeTickerTrade[] }>) {
   const strip = useRef<HTMLElement>(null);
-  const step = (direction: number) => {
+  const reduced = useReducedMotion();
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (tape || reduced || paused) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !strip.current?.matches(":hover, :focus-within")) advance(strip.current, 1);
+    }, 4_000);
+    return () => window.clearInterval(timer);
+  }, [paused, reduced, tape]);
+  const step = (direction: 1 | -1) => {
     const node = strip.current;
-    if (node) node.scrollBy({ left: direction * node.clientWidth });
+    if (tape && node) node.scrollBy({ left: direction * node.clientWidth });
+    else advance(node, direction);
   };
   const list = tape ? "trades" : "rankings";
   return <div className={styles.rankings}>
     <div className={styles.rankHeader} data-trade-count={tape ? trades.length : undefined}>
       <TopChoice />
-      <span>{tape ? "UTC" : "Trending · " + ranking.window}</span>
+      <span>{tape ? "UTC" : "Trending"}</span>
+      {!tape && !reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
+        {paused ? <PlayIcon /> : <PauseIcon />}
+      </IconButton>}
       {(!tape || trades.length > 2) && <>
         <IconButton aria-label={"Previous " + list} onClick={() => step(-1)}><PreviousIcon /></IconButton>
         <IconButton aria-label={"Next " + list} onClick={() => step(1)}><NextIcon /></IconButton>
@@ -49,14 +75,14 @@ export function HomeStrip({ tape, trades, ...ranking }: Rankings & Readonly<{ ta
   </div>;
 }
 
-export function HomeRankings({ trading, window, nowMs, strip }: Rankings & Strip) {
-  const page = useTrendingPage(window, "trending", HOME_PAGE_MAX, true, trading);
-  // A rank-only entry has no launch identity yet. Never renumber the coins behind it.
+export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
+  // The backend orders active community markets by priced volume. Keep its paid seats and order intact.
+  const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, true, trading);
   const pending = page.compact.length > 0;
-  const leaders = pending ? [] : page.rows.filter(isLaunch).slice(0, 10);
-  const latest = { leaders, promoted: page.promoted, ranks: page.sourceRanks, window };
+  const leaders = pending ? [] : page.rows.slice(0, 10);
+  const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics };
   const [held, setHeld] = useState<typeof latest | null>(null);
-  const shown = held?.window === window ? held : latest;
+  const shown = held ?? latest;
   const hold = () => {
     if (leaders.length) setHeld(shown);
   };
@@ -71,22 +97,19 @@ export function HomeRankings({ trading, window, nowMs, strip }: Rankings & Strip
     }}>
       <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
         {shown.leaders.map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin}
-          rank={shown.ranks?.get(homeCoinKey(coin)) ?? i + 1} />)}
+          rank={i + 1} metrics={shown.metrics.get(homeCoinKey(coin))} />)}
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
+        : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending coins"}</span>)}
   </nav>;
 }
 
-function isLaunch(coin: AppHomeCoin) {
-  return coin.launch_id != null || coin.presale_id != null || blastV1Coin(coin.coin_type) !== undefined;
-}
-
-function Leader({ coin, rank }: { coin: AppHomeCoin; rank: number }) {
+function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metrics: LiveInputs["rank"] }) {
   const paid = usePaidCoin(homeCoinKey(coin));
-  const net = coin.trader_stats?.net_usd;
-  const flow = net == null ? null : Number(net);
+  const figures = liveFigures(coin, { window: "24h", rank: metrics });
+  const volume = figures.volume;
+  const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem}>
     <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
       <span>#{rank}</span>
@@ -94,10 +117,8 @@ function Leader({ coin, rank }: { coin: AppHomeCoin; rank: number }) {
       <span className={styles.rankInfo}>
         <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
         <span>
-          {flow !== null && <span className={flow === 0 ? undefined : flow < 0 ? styles.outflow : styles.inflow}>
-            {flow < 0 ? "−" : flow > 0 ? "+" : ""}{readableUsd(Math.abs(flow).toFixed(2))} net
-          </span>}
-          <span>{shortQty(coin.activity.buyers)} {coin.activity.buyers === 1 ? "buyer" : "buyers"}</span>
+          {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
+          {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
         </span>
       </span>
     </IntentLink>
