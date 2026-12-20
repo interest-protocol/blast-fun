@@ -37,7 +37,7 @@ test("a display price names the price view once: each mention takes about 15 MB 
 });
 
 test("the chain price probe is keyed and fenced to one row", () => {
-  assert.match(chainPriceOf("h.coin_type"), /^LATERAL \(SELECT [^)]* FROM chain_read_v1\.prices chain_price\s+WHERE chain_price\.coin_type = h\.coin_type LIMIT 1\)$/);
+  assert.match(chainPriceOf("h.coin_type"), /^LATERAL \(SELECT [^)]* FROM chain_read_v1\.prices chain_price\s+WHERE chain_price\.coin_type = h\.coin_type AND \(SELECT lag_ms <= 30000 FROM chain_read_v1\.watermark\) LIMIT 1\)$/);
 });
 
 test("no source joins chain_read_v1.prices on a column: it reads by key through the helpers", () => {

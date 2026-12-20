@@ -873,6 +873,20 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   FROM watermarks WHERE pipeline = 'intake';
 `;
 
+/** Replay a fixed UTC day with the same clock for SQL watermark lag and the caller. */
+export async function useFixtureClock(admin: Pool, nowMs: number): Promise<void> {
+  await admin.query(`
+    CREATE TABLE fixture_clock (now_ms bigint NOT NULL);
+    ALTER VIEW chain_read_v1.watermark RENAME TO fixture_watermark;
+    CREATE VIEW chain_read_v1.watermark AS
+      SELECT w.network, w.deployment_fingerprint, w.chain_id, w.checkpoint, w.timestamp_ms,
+        c.now_ms AS observed_ms, CASE WHEN w.timestamp_ms IS NOT NULL THEN greatest(c.now_ms - w.timestamp_ms, 0) END AS lag_ms,
+        w.market_checkpoint, w.market_timestamp_ms, w.presale_checkpoint, w.presale_timestamp_ms
+      FROM chain_read_v1.fixture_watermark w CROSS JOIN fixture_clock c;
+    GRANT SELECT ON chain_read_v1.watermark TO blast_web, blast_watcher, blast_social, blast_replica`);
+  await admin.query("INSERT INTO fixture_clock VALUES ($1)", [nowMs]);
+}
+
 /** blast-infra's `pipeline` committing a checkpoint `ageMs` before now, as its commit path advances the watermark. */
 export function advanceWatermark(
   checkpoint: number,

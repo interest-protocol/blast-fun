@@ -1,3 +1,4 @@
+import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import { z } from "zod";
 import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
@@ -172,7 +173,7 @@ async function readWalletSaleOrigins(db: ReadableDatabase, types: readonly strin
 
 type PriceRow = { coin_type: string; usd_price: string; as_of_ms: string };
 
-const WALLET_PRICES_SQL = `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms FROM chain_read_v1.prices WHERE coin_type = ANY($1::text[])`;
+const WALLET_PRICES_SQL = `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms FROM chain_read_v1.prices WHERE coin_type = ANY($1::text[]) AND ${PRICE_TIP_READY}`;
 
 const fixed = (value: number, places: number) => (Math.round(value * 10 ** places) / 10 ** places).toFixed(places);
 

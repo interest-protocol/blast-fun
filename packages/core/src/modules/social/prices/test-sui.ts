@@ -1,3 +1,4 @@
+import { PRICE_TIP_READY } from "./keyed.ts";
 import { quotePriceType, CREATE_TEST_SUI_QUOTE_TYPE } from "../contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "../contracts/portfolio.ts";
 
@@ -37,6 +38,7 @@ export function displayPriceOf(coin: string, when?: string): string {
       CASE WHEN ${coin} = ${TEST_SUI} THEN 'test_sui_proxy' ELSE display_price.source END AS source
     FROM chain_read_v1.prices display_price
     WHERE display_price.coin_type = CASE WHEN ${coin} = ${TEST_SUI} THEN ${TEST_SUI_PRICED_AS} ELSE ${coin} END
+      AND ${PRICE_TIP_READY}
       AND (${coin} <> ${TEST_SUI} OR (${FRESH_SUI}))${when ? ` AND (${when})` : ""} LIMIT 1)`;
 }
 

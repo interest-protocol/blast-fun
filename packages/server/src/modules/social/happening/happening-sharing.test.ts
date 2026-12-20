@@ -20,7 +20,7 @@ type Kind = "bounds" | "asOf" | "lastHour" | "tape" | "candidates" | "pins" | "t
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function queryKind(sql: string): Kind {
-  if (sql.includes("FROM chain_read_v1.watermark")) return sql.includes("observed_ms") ? "asOf" : "bounds";
+  if (sql.endsWith("FROM chain_read_v1.watermark")) return sql.includes("observed_ms") ? "asOf" : "bounds";
   if (sql.includes("SELECT count(DISTINCT a.actor)")) return "lastHour";
   if (sql.startsWith("SELECT l.activity_id")) return "tape";
   if (sql.includes("'open' AS role")) return "candidates";
