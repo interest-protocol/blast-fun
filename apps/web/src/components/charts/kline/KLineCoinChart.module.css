@@ -112,6 +112,8 @@
 
 /* The upper edge stays clear of the graduation label and the price axis. */
 .print {
+  --print-x: calc(100% - 5rem);
+  --print-line: 0px;
   --side: var(--up);
   --wash: var(--up-soft);
   position: absolute;
