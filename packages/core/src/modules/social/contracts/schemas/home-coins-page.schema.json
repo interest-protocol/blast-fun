@@ -86,6 +86,30 @@
       "description": "Discover, only when the request has `ranked=1`: how many of `total` have data on the sort's keys (Trending: window volume, breadth, activity or recency). They lead the order, so the rest start at this position.",
       "type": "integer",
       "minimum": 0
+    },
+    "row_clocks": {
+      "description": "Only on by_coin=1 list reads. Each requested key's own source clock. The page carries the oldest observation.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "as_of": {
+            "$ref": "https://blast-v2.invalid/social/contracts/as-of.schema.json",
+            "description": "From chain_read_v1.watermark: the slowest pipeline's checkpoint and timestamp, and their age when read."
+          },
+          "clock_ms": {
+            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+          }
+        },
+        "required": [
+          "as_of",
+          "clock_ms"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
