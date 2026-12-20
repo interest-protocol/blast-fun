@@ -173,6 +173,15 @@ export type Overlays = Readonly<{
   reset?: () => void;
 }>;
 
+function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "reset">) {
+  if (!visibility && !reset) return null;
+  return <div className={styles.footer}>
+    {visibility && <KitButton size="sm" variant="text" icon={visibility.on ? <EyeIcon /> : <EyeOffIcon />}
+      onClick={() => visibility.toggle(!visibility.on)}>{visibility.on ? "Hide overlays" : "Show overlays"}</KitButton>}
+    {reset && <KitButton size="sm" variant="text" onClick={reset}>Reset</KitButton>}
+  </div>;
+}
+
 /** One panel for trade markers, traders per candle, reference lines and averages. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { levels, reset, visibility } = overlays;
@@ -191,11 +200,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
   const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
-  const footer = !info && (visibility || reset) ? <div className={styles.footer}>
-    {visibility && <KitButton size="sm" variant="text" icon={visibility.on ? <EyeIcon /> : <EyeOffIcon />}
-      onClick={() => visibility.toggle(!visibility.on)}>{visibility.on ? "Hide overlays" : "Show overlays"}</KitButton>}
-    {reset && <KitButton size="sm" variant="text" onClick={reset}>Reset</KitButton>}
-  </div> : null;
+  const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
     <KitSheetTrigger render={trigger} />
     <KitSheetPopup>

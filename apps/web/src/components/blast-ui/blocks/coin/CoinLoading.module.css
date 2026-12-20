@@ -14,7 +14,7 @@
 .chart, .activity, .trade { inline-size: 100%; }
 .chart { block-size: clamp(18rem, 45dvh, 32rem); }
 @media (max-width: 760px) {
-  .chart { block-size: max(220px, 100svh - 12.5rem - env(safe-area-inset-top, 0px) - var(--shell-phone-nav-height, 4.5rem)); }
+  .chart { block-size: max(13.75rem, 100svh - 12.5rem - env(safe-area-inset-top, 0px) - var(--shell-phone-nav-height, 4.5rem)); }
 }
 .activity { block-size: 10rem; }
 .trade { block-size: 24rem; }

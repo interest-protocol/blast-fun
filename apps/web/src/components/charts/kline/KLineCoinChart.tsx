@@ -121,12 +121,35 @@ function useFloorVolume(mobile: boolean) {
   return mobile || coinPage || stacked;
 }
 
-/** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
-export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+function useChartReadout() {
   const phone = usePhoneLayout();
   const candleTrade = useContext(ChartTradeContext)?.placement === "candle";
   const showPrint = candleTrade && !phone;
   const contextFrom = useContext(EarlierCandlesFrom);
+  return { phone, candleTrade, showPrint, contextFrom, readoutFrom: phone ? undefined : contextFrom };
+}
+
+function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
+  const precision = pricePrecision(bars, marketCap ? 0 : 2);
+  const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
+  return { precision, axisName };
+}
+
+function chartSpacing({ phone, hasMarkers, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
+  phone: boolean; hasMarkers: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
+}>) {
+  // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
+  // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
+  const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
+  const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
+  // A bare phone chart only needs clearance for the high and low labels.
+  const traderRoom = phone && !hasMarkers ? 10 : bubbleHeadroom(BUBBLE_SIZE);
+  return { floor, readoutSpace, bubbleInset, traderRoom };
+}
+
+/** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
+export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+  const { phone, candleTrade, showPrint, contextFrom, readoutFrom } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
@@ -149,8 +172,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const capRate = useMarketCapRate();
   const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, capRate: capRate ?? null }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, capRate]);
   const minTrade = useContext(MinTrade);
-  const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
+  const { precision, axisName } = chartScale(bars, marketCap, dollar);
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
@@ -399,14 +422,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { unsubscribe(); chart.current?.resize(); };
   }, [stepping, indicators, view]);
 
-  // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
-  // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
-  const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
-  const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   const showReadout = coinTrades === null;
-  const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
-  // A bare phone chart only needs clearance for the high and low labels.
-  const traderRoom = phone && !hasMarkers ? 10 : bubbleHeadroom(BUBBLE_SIZE);
+  const { floor, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
+    phone, hasMarkers, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
+  });
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
@@ -539,7 +558,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout contextFrom={phone ? undefined : contextFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         {!phone && <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"

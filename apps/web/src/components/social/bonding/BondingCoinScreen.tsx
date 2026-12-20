@@ -603,7 +603,7 @@ function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: Amo
   const { sell, supply } = burns;
   const total = burnTotal(burns);
   return <>
-    {total && <Fact label={total.projection ? "Burned (est. at graduation)" : "Burned"}><SupplyShare n={total.atoms} supply={supply} amount={amount} /></Fact>}
+    {total !== null && <Fact label={total.projection ? "Burned (est. at graduation)" : "Burned"}><SupplyShare n={total.atoms} supply={supply} amount={amount} /></Fact>}
     {sell && <Fact label="Sell burn"><Burned>{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Burned></Fact>}
   </>;
 }
@@ -852,6 +852,10 @@ function useMarketFigures(page: CoinPage, snapshot: View, poolKey: string | null
   return { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view };
 }
 
+function livePriceCursor(price: ReturnType<typeof useChartPriceRead>) {
+  return price?.price != null && !price.quiet ? price.cursor : null;
+}
+
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
   creator: PoolFeeSetup | null;
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
@@ -888,7 +892,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} risk={risk} />}
-        price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
+        price={<MarketPrice units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
@@ -1514,10 +1518,6 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps) {
   } : {};
 }
 
-function legacyPriceCursor(price: ReturnType<typeof useChartPriceRead>) {
-  return price?.price != null && !price.quiet ? price.cursor : null;
-}
-
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
@@ -1554,7 +1554,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins tabs coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: legacyPriceCursor(price),
+                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
