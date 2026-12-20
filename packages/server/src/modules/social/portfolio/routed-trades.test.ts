@@ -4,7 +4,8 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
-import { reconcileSwap, ROUTER_EVENT } from "./reconcile-swap.ts";
+import { historyPage, historyReader } from "./routed-history.ts";
+import { readReceipt, reconcileSwap, ROUTER_EVENT } from "./reconcile-swap.ts";
 import { archiveReader, createRoutedTradesRoute, routedPage } from "./routed-trades.ts";
 
 const address = "0x" + "ab".repeat(32);
@@ -131,4 +132,107 @@ test("archive failure and request budget cannot become an empty activity list", 
   time += 1000;
   await assert.rejects(reader(address, null));
   assert.equal(count, 2);
+});
+
+test("the archive distinguishes output without a credit and a separate SUI change", () => {
+  const raw = tx();
+  raw.effects.balanceChanges.nodes.shift();
+  const partial = readReceipt(raw, address);
+  assert.equal(partial?.recipient, null);
+  assert.equal(partial && "evidence" in partial && partial.evidence, "output_unconfirmed");
+  assert.equal(reconcileSwap(raw, address), null);
+  raw.effects.balanceChanges.nodes[0]!.amount = "-30";
+  assert.equal(readReceipt(raw, address), null);
+  const extra = tx();
+  extra.effects.balanceChanges.nodes.push(change(SUI_COIN_TYPE, "3", zero));
+  assert.equal(reconcileSwap(extra, address), null);
+  for (const delta of ["-25", "-28"]) {
+    extra.effects.balanceChanges.nodes[1]!.amount = delta;
+    const record = readReceipt(extra, address);
+    assert.equal(record && "extra_credit" in record && record.extra_credit.atoms, "3");
+    assert.equal(record?.recipient, zero);
+    assert.ok(record && "extra_recipient" in record);
+    assert.equal(record.extra_recipient, zero);
+    assert.equal(record.paid_atoms, delta === "-25" ? "21" : "24");
+  }
+  extra.effects.balanceChanges.nodes[1]!.amount = "-25";
+  extra.effects.balanceChanges.nodes[2]!.coinType.repr = address + "::other::OTHER";
+  const third = readReceipt(extra, address);
+  assert.equal(third && "extra_credit" in third && third.extra_credit.coin_type, address + "::other::OTHER");
+  extra.effects.balanceChanges.nodes[1]!.amount = "-29";
+  assert.equal(readReceipt(extra, address), null);
+});
+
+test("checkpoint windows stop at a dense page and keep an exact cursor even across skipped events", () => {
+  const dense = result(tx()).data.events;
+  const prior = { nodes: [], pageInfo: { startCursor: null, hasPreviousPage: false } };
+  const page = { data: { checkpoint: { sequenceNumber: 90000 }, p0: prior, p1: dense, tail: { nodes: [] } } };
+  const read = () => historyPage(page, address, { upper: 90000, before: null });
+  assert.equal(read().next, address + ".60000.AA+B/");
+  dense.nodes[0]!.transaction.effects.status = "FAILURE";
+  assert.equal(read().skipped, 1);
+  assert.equal(read().next, address + ".60000.AA+B/");
+  assert.throws(() => historyPage({ data: { ...page.data, p0: dense } }, address, { upper: 60000, before: "AA+B/" }));
+  dense.nodes[0]!.transaction.effects.checkpoint.sequenceNumber = 60001;
+  assert.throws(read);
+  page.data.checkpoint.sequenceNumber = 89999;
+  assert.throws(read);
+});
+
+test("warm history reuses only complete pages for this payer and cursor, expires and fails closed", async () => {
+  let reads = 0, clock = 0;
+  const read = historyReader(async () => {
+    reads++;
+    const p0 = result(tx()).data.events;
+    p0.pageInfo.hasPreviousPage = false;
+    return { data: { checkpoint: { sequenceNumber: 50000 }, p0, tail: { nodes: [] } } };
+  }, "", undefined, () => clock);
+  const params = new URLSearchParams("history=50");
+  await Promise.all([read(address, params), read(address, params)]);
+  clock = 120000;
+  assert.equal((await read(address, params)).trades.length, 1);
+  assert.equal(reads, 1);
+  assert.equal((await read(zero, params)).trades.length, 0);
+  for (const input of ["history=0", "history=3.5", "history=50&history=3", "history=50&before=" + zero + ".48", "history=50&before=" + address + ".51"]) {
+    await assert.rejects(read(address, new URLSearchParams(input)));
+  }
+  assert.equal(reads, 2);
+  clock += 900001;
+  await read(address, params);
+  assert.equal(reads, 3);
+});
+
+test("an empty or short continuation fails even when a head at the same height is cached", async () => {
+  const page = result(tx()).data.events;
+  page.pageInfo.hasPreviousPage = false;
+  const read = historyReader(async () => ({
+    data: { checkpoint: { sequenceNumber: 50000 }, p0: page, tail: { nodes: [] } },
+  }), "");
+  const params = new URLSearchParams("history=50");
+  assert.equal((await read(address, params)).trades.length, 1);
+  params.set("before", address + ".50");
+  await assert.rejects(read(address, params));
+  page.nodes = [];
+  params.set("before", address + ".50.QQ==");
+  await assert.rejects(read(address, params));
+  page.nodes = result(tx()).data.events.nodes;
+  page.nodes[0]!.transaction.effects.status = "FAILURE";
+  assert.equal((await read(address, params)).skipped, 1);
+});
+
+test("packing cached pages stops on an overlapping digest or cyclic cursor", async () => {
+  for (const cycle of [true, false]) {
+    const read = historyReader(async (_, before) => {
+      const row = tx();
+      if (cycle) row.effects.status = "FAILURE";
+      const p0 = result(row).data.events;
+      p0.pageInfo.startCursor = before === "A" ? "B" : cycle ? "A" : "C";
+      return { data: { checkpoint: { sequenceNumber: 50 }, p0, tail: { nodes: [] } } };
+    }, "");
+    const params = new URLSearchParams("history=50");
+    params.set("before", address + ".50.B");
+    await read(address, params);
+    params.set("before", address + ".50.A");
+    await assert.rejects(read(address, params));
+  }
 });
