@@ -42,31 +42,37 @@ function useReceipts({ address, cut }: Props, combined: boolean) {
     queryFn: ({ pageParam, signal }) => fetchRoutedTrades(address, pageParam, signal),
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
-  return { direct, routes, combined };
+  return { direct, routes, combined, directHidden: hidden(direct.error), routeHidden: hidden(routes.error) };
+}
+
+function hidden(error: unknown) {
+  return error instanceof PublicError && error.httpStatus === 404;
 }
 
 type Sources = ReturnType<typeof useReceipts>;
 
-function receiptWindow({ direct, routes, combined }: Sources, { start, end, cut }: Props) {
-  const pages = combined ? routes.data?.pages ?? [] : [];
+function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: Sources, { start, end, cut }: Props) {
+  const pages = combined && !routeHidden ? routes.data?.pages ?? [] : [];
   const skipped = pages.reduce((count, page) => count + page.skipped, 0);
-  const fills = direct.data?.pages.flatMap(page => page.trades) ?? [];
+  const fills = directHidden ? [] : direct.data?.pages.flatMap(page => page.trades) ?? [];
   const swaps = uniqueReceipts(pages);
   const within = (time: number) => (start == null || time > start) && (end == null || time <= end);
   const groups = receiptTimeline(fills.filter(fill => within(Number(fill.timestamp_ms))),
     swaps.filter(swap => within(Date.parse(swap.timestamp)) && (!cut || BigInt(swap.checkpoint) <= BigInt(cut))));
-  const more = direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
-  const older = combined && routes.hasNextPage;
+  const more = !directHidden && direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
+  const older = combined && !routeHidden && routes.hasNextPage;
   const waiting = direct.isPending || (combined && routes.isPending);
   return { groups, more, older, waiting, skipped };
 }
 
-function ReceiptStatus({ direct, routes, combined }: Sources) {
+function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: Sources) {
   const waiting = direct.isPending || (combined && routes.isPending);
   return <>
     {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
-    {direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
-    {combined && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
+    {directHidden && <p className={research.note}>Trade history unavailable.</p>}
+    {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
+    {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
+    {combined && !routeHidden && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
   </>;
 }
 
@@ -90,11 +96,8 @@ export function WalletHistory(props: Props) {
   const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
   const queries = useReceipts(props, source === "combined");
   const { direct, routes, combined } = queries;
-  if ([direct.error, combined && routes.error].some(error => error instanceof PublicError && error.httpStatus === 404)) {
-    return <p className={research.note}>Trade history unavailable.</p>;
-  }
   const { groups, more, older, waiting, skipped } = receiptWindow(queries, props);
-  const loaded = !waiting && direct.data && (!combined || routes.data);
+  const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   return <>
     <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={setSource} />
     {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}

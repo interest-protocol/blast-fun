@@ -77,11 +77,7 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
-  if (section === "calls") {
-    if (!wallet) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
-    if (!wallet.callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
-    return <WalletCalls key={wallet.callsign} callsign={wallet.callsign} nowMs={nowMs} />;
-  }
+  if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
   if (section === "trades") return <TradePanel address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
@@ -91,6 +87,16 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
       <WalletHoldings coins={coins} hidden={hidden} retry={retry} />
     </details>}
   </>;
+}
+
+/** Always confirm the public mapping again before opening another account's posts. */
+function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">) {
+  const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
+  if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
+  if (!page.isFetchedAfterMount || !page.data) return <ProfileListNote>Checking public account…</ProfileListNote>;
+  const { callsign } = page.data;
+  if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
+  return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
 }
 
 function TradePanel({ address, nowMs, period, pnl, start, failed }: Pick<PanelProps, "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
@@ -119,7 +125,7 @@ function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
   const failed = period === "all" ? page.status === "error" : interval.isError;
   return <div className={styles.overview}>
     <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
-      start={slice?.start_ms} daily={slice?.daily_usd} retry={period === "all" ? retry : () => void interval.refetch()} />
+      start={slice?.start_ms} daily={slice?.daily_usd} retry={() => { retry(); if (period !== "all") void interval.refetch(); }} />
     <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
     <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
       <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
@@ -146,7 +152,7 @@ export function WalletView({ address, initial, nowMs }: Readonly<{ address: stri
   const query = useQuery({
     ...walletPageQuery(address),
     enabled,
-    refetchInterval: false, refetchOnWindowFocus: false,
+    refetchOnWindowFocus: "always",
     // The server's read, so the browser does not ask again on arrival.
     ...(initial ? { initialData: initial, initialDataUpdatedAt: nowMs } : {}),
   }, useAppQueryClient());
