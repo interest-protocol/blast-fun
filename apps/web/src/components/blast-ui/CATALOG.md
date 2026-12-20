@@ -1354,6 +1354,7 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `current-holder-map` | Current balances without link or transfer history | both |
 | `distribution-map-repeats` | Repeat recipients, one service and an empty wallet | both |
 | `distribution-map-partial` | Overlapping sources and limited history | both |
 
