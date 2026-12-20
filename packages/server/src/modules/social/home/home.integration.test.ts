@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Pool } from "pg";
 
+import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -780,7 +781,7 @@ test("Discover reuses one facts read across API instances and preserves the full
     const api = (connection: typeof connections[number]) => discoverInstance({
       database: () => db,
       now: readNow,
-      shared: createPublicReadCache(connection, namespace, PEPPER, { expireFromReadStart: true }),
+      shared: createPublicReadCache(connection, namespace, PEPPER, PUBLIC_READ_OPTIONS.social),
       caches: {
         discover: createReadCache(10_000, 64, readNow),
         discoverBase: createReadCache(10_000, 12, readNow),
@@ -827,6 +828,16 @@ test("Discover reuses one facts read across API instances and preserves the full
     assert.deepEqual(pageA, pageB);
     assert.equal(reads - before, 1, "a page added later cannot outlive its facts");
     assert.equal(pageBuilds - pagesBefore, 1, "the refreshed page is shared across instances");
+
+    const trend = "?window=24h&sort=trending&presales=1&limit=1&" + flags;
+    const start = await ok<HomeCoinsPage>(await first(trend), "home-coins-page");
+    assert.ok(start.next_cursor);
+    elapsed += 11_000;
+    const continued = await ok<HomeCoinsPage>(await second(trend + "&cursor=" + encodeURIComponent(start.next_cursor)), "home-coins-page");
+    assert.ok(continued.coins.length && continued.coins[0]?.coin_type !== start.coins[0]?.coin_type);
+    const cached = createPublicReadCache(connections[0], namespace, PEPPER, PUBLIC_READ_OPTIONS.social);
+    await assert.rejects(cached("home.discover:v2:ordinary", async () => 1, 10_001), /TTL/);
+    await assert.rejects(cached("home.trending:oversized", async () => 1, 300_001), /TTL/);
   });
 });
 

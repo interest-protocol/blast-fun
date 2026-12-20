@@ -42,6 +42,7 @@ import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modu
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { parseAppHomeRequest, readAppHome, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
+import { createTrendingPages } from "./trending-pages.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
@@ -141,6 +142,7 @@ export type SocialHomeRouteDependencies = Readonly<{
 export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies) {
   const { kit, database, ledgerDatabase, wallets, config, terms, trackedPoolMarket, trackedPoolLaunches } = dependencies;
   const now = dependencies.now ?? Date.now;
+  const trendingPages = createTrendingPages(dependencies.shared, now);
   const filteredSlots = createSemaphore(dependencies.filteredBuilds ?? 1);
   const buildReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(dependencies.buildReads);
   // Only a miss in both caches spends a slot. Never queue arbitrary thresholds behind a slow read.
@@ -265,7 +267,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
-        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
+        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt), trendingPages);
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });

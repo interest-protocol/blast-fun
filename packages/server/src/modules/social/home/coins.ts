@@ -51,6 +51,7 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
 import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
@@ -1410,12 +1411,16 @@ export async function readHomeDiscoverBase(
 }
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
-export function selectHomeDiscoverPage(
-  { candidates, bounds, dexVolumes }: Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes">,
+type DiscoverCandidates = Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes">;
+export function selectHomeDiscoverPage(base: DiscoverCandidates, query: DiscoverQuery, cursor: HomeCursor | null) {
+  return pageOf(eligibleForPage(base, query), query.sort, cursor, query.limit, query.page);
+}
+
+function eligibleForPage(
+  { candidates, bounds, dexVolumes }: DiscoverCandidates,
   query: DiscoverQuery,
-  cursor: HomeCursor | null,
 ) {
-  const eligible = candidates.filter((candidate) => {
+  return candidates.filter((candidate) => {
     if (query.communityOnly && !isCommunityMarket(candidate.coinType)) return false;
     // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps.
     if (query.hideZeroTrades && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
@@ -1430,17 +1435,21 @@ export function selectHomeDiscoverPage(
       nowMs: bounds.clockMs,
     });
   });
-  return pageOf(eligible, query.sort, cursor, query.limit, query.page);
 }
+
+const localTrendingPages = createTrendingPages();
 
 /**
  * One Discover page (contract in `contracts/home.ts`), from a shared window
- * read when one is given. A bad cursor fails before any read starts.
+ * read when one is given. Malformed cursors fail before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
-  const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
+export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>, trendingPages = localTrendingPages): Promise<HomeCoinsPage> {
+  const position = query.sort === "trending" ? trendingPosition(query.cursor) : null;
+  const cursor = query.cursor === null || position ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
+  const { page, nextCursor, pageNumber, pages, total, ranked } = query.sort === "trending" && !cursor
+    ? await trendingPages(eligibleForPage({ candidates, bounds, dexVolumes }, query), query, homeDiscoverBaseKey(query.window, query.stage, context), position)
+    : selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,

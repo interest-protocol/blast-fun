@@ -518,7 +518,7 @@ export function pageOf<Candidate extends Rankable>(
 ): Readonly<{ page: readonly Candidate[]; nextCursor: string | null; pageNumber: number; pages: number; total: number; ranked: number }> {
   const order = homeOrder(sort);
   const ordered = [...candidates].sort(order);
-  const after = cursor === null ? ordered : ordered.filter((candidate) => order(candidate, rankableOfCursor(cursor)) > 0);
+  const after = cursor === null ? ordered : ordered.filter((candidate) => (sort !== "trending" || candidate.coinType !== cursor.coinType) && order(candidate, rankableOfCursor(cursor)) > 0);
   const start = cursor === null ? (pageNumber - 1) * limit : 0;
   const page = after.slice(start, start + limit);
   const last = page.at(-1);
