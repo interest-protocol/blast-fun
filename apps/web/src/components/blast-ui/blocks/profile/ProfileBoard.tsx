@@ -352,7 +352,7 @@ export function ProfileListEnd({ children, className }: Readonly<{ children: Rea
   return <div className={clsx(styles.listEnd, className)}>{children}</div>;
 }
 
-/** One quiet line where a list has nothing to show. */
-export function ProfileListNote({ children }: Readonly<{ children: ReactNode }>) {
-  return <p className={styles.listNote}>{children}</p>;
+/** Reserve space for an empty list only when the note stands in for the rows. */
+export function ProfileListNote({ children, inline = false }: Readonly<{ children: ReactNode; inline?: boolean }>) {
+  return <p className={clsx(styles.listNote, !inline && styles.emptyList)}>{children}</p>;
 }

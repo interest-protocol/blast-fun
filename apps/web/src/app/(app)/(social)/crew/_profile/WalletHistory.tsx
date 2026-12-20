@@ -36,7 +36,7 @@ function BlastHistory({ address }: Readonly<{ address: string }>) {
         {query.isFetchNextPageError ? "Retry older trades" : query.isFetchingNextPage ? "Loading…" : "Older trades"}
       </KitButton>
     </ProfileListEnd>}
-    <ProfileListNote>For deliveries to other addresses, check Routed swaps.</ProfileListNote>
+    <ProfileListNote inline>For deliveries to other addresses, check Routed swaps.</ProfileListNote>
   </>;
 }
 
@@ -60,9 +60,9 @@ function RoutedHistory({ address }: Readonly<{ address: string }>) {
   const rows = uniqueReceipts(pages);
   const skipped = pages.reduce((count, page) => count + page.skipped, 0);
   return <>
-    <ProfileListNote>One Sui router · May overlap Blast trades. These receipts don’t change Blast PnL.</ProfileListNote>
+    <ProfileListNote inline>One Sui router · May overlap Blast trades. These receipts don’t change Blast PnL.</ProfileListNote>
     {rows.length ? <RoutedFills trades={rows} /> : <ProfileListNote>No verified swaps in these receipts.</ProfileListNote>}
-    {!!skipped && <ProfileListNote>{skipped} unmatched or duplicate {skipped === 1 ? "event" : "events"} skipped.</ProfileListNote>}
+    {!!skipped && <ProfileListNote inline>{skipped} unmatched or duplicate {skipped === 1 ? "event" : "events"} skipped.</ProfileListNote>}
     {query.hasNextPage && <ProfileListEnd>
       <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
         {query.isFetchNextPageError ? "Retry older swaps" : query.isFetchingNextPage ? "Checking…" : "Older swaps"}

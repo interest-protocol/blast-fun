@@ -182,6 +182,7 @@
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
 .listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
+.emptyList { min-height: 12rem; }
 .listNote { margin: 0; padding: 1rem 0.75rem; font-size: 0.875rem; color: var(--muted); }
 
 /* ---------- the phone ---------- */
@@ -203,7 +204,6 @@
 .fig { flex-shrink: 1; white-space: normal; max-width: 46%; }
 .tabs, .claim { flex-wrap: wrap; }
 .wrap[aria-busy] .walletTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; padding: .25rem .75rem; font-size: .8125rem; color: var(--muted); }
-.listNote { min-height: 12rem; }
 
 /* An owner's row opens its position: the name is the button, and its hit area covers the row. */
 .row[data-opens] { position: relative; }
