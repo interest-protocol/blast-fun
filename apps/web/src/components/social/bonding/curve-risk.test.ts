@@ -163,6 +163,18 @@ test("a 25.19% lower pool price with no wallet payouts leaves otherwise Low chec
   assert.ok(!lower.facts.includes(lower.start!));
 });
 
+test("sell burns move the projected price across the warning boundary even without a USD rate", () => {
+  const economics = { ...input.economics, terminalCurveMeme: 200n, liquidityMeme: 200n,
+    liquidityQuote: (input.virtual + input.target) * 51n / 100n };
+  assert.equal(curveRisk({ ...input, economics }).gap?.state, undefined);
+  const burns = { ...input.burns, burned: 0n, pending: 10n, toBurn: 200n };
+  for (const quoteUsd of [null, "0.001"]) {
+    const curve = curveRisk({ ...input, economics, burns, quoteUsd });
+    assert.equal(curve.gap?.value, "−51.55%");
+    assert.equal(curve.gap?.state, "risk");
+  }
+});
+
 test("severe price drops still warn even without any wallet payouts", () => {
   const at = (drop: bigint) => curveRisk({ ...input, economics: {
     ...input.economics, terminalCurveMeme: 10_000n, liquidityMeme: 10_000n,

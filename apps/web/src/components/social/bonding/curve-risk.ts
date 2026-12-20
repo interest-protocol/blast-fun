@@ -145,15 +145,18 @@ function launchEconomics({ economics, plan, virtual, target, burns }: CurveInput
   }
 }
 
-/** Use the chart's current curve reserves. Pending burns are already out of live supply. */
-function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economics"]>, terminal: bigint) {
-  const { supply, burned, pending, toBurn } = input.burns;
+function projectedReserve({ pending, toBurn }: BurnFigures) {
+  return pending != null && toBurn !== null && toBurn > pending ? toBurn - pending : null;
+}
+
+/** Pending burns are already out of live supply. Only the remaining reserve leaves at graduation. */
+function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economics"]>, terminal: bigint, reserve: bigint | null) {
+  const { supply, burned, pending } = input.burns;
   const { quoteDecimals } = input;
   const rate = exactDecimal(input.quoteUsd);
-  if (!rate?.n || quoteDecimals === null || !supply || burned === null || pending == null || toBurn === null) return;
-  const reserve = toBurn - pending;
+  if (!rate?.n || quoteDecimals === null || !supply || burned === null || pending == null || reserve === null) return;
   const live = supply - burned - pending;
-  if (reserve <= 0n || live <= reserve) return;
+  if (live <= reserve) return;
   // Token atoms cancel between circulating supply and the pool's token reserve.
   const cap = (quote: bigint, tokens: bigint, circulating: bigint) => {
     const usd = multiplyExact(rate, { n: quote * circulating, scale: quoteDecimals });
@@ -176,7 +179,8 @@ function graduation(input: CurveInput) {
   if (!terms || !input.target || !input.virtual) return null;
   const terminal = input.virtual + input.target;
   const end = terminal * terms.liquidityMeme;
-  const open = terms.liquidityQuote * terms.terminalCurveMeme;
+  const reserve = projectedReserve(input.burns);
+  const open = terms.liquidityQuote * (reserve ?? terms.terminalCurveMeme);
   if (end <= 0n || open <= 0n) return null;
   const drop = (end - open) * 10_000n / end;
   const gap: CoinRiskFact = { label: "Est. price change", value: (drop < 0n ? "+" : "") + bpsPercent(-drop),
@@ -184,7 +188,7 @@ function graduation(input: CurveInput) {
     // A lower opening price does not mean someone took the difference. Wallet payouts
     // are graded separately. Keep the safeguards for severe price drops.
     state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : undefined };
-  return { gap, caps: graduationCaps(input, terms, terminal) };
+  return { gap, caps: graduationCaps(input, terms, terminal, reserve) };
 }
 
 function burnFacts(burns: BurnFigures) {
