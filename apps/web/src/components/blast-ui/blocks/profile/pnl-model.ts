@@ -34,7 +34,7 @@ function addCents(values: readonly string[]): string {
  * the left-out coins are named beside the figure. Owner rule: never blank, so an incomplete history still sums the
  * coins it has. Null while the wallet syncs or when no coin has a figure.
  */
-export function pricedTotals(value: SocialPnl): Readonly<{ totals: PnlFigures; excluded: readonly string[] }> | null {
+export function pricedTotals(value: Pick<SocialPnl, "assets" | "totals" | "wallet_sync">): Readonly<{ totals: PnlFigures; excluded: readonly string[] }> | null {
   if (value.totals.total_usd !== null || value.wallet_sync.status !== "ready") return null;
   const known = value.assets.filter(asset => asset.total_usd !== null && asset.realized_usd !== null && asset.unrealized_usd !== null);
   const counted = new Set(known);

@@ -51,3 +51,18 @@
   .period { grid-column: 1 / -1; grid-row: auto; }
 }
 .scope select[data-ui-size] { max-width: 100%; text-overflow: ellipsis; font-variant-numeric: tabular-nums; min-height: 2.75rem; }
+
+.exclusions { overflow-wrap: anywhere; }
+.receipts { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.receipts summary { cursor: pointer; min-height: 2.75rem; padding-block: .75rem; }
+.receipts[open] { margin-bottom: .5rem; }
+.account { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.account > .scope { grid-row: 2; grid-column: 1; }
+.account > section { display: contents; }
+.account > section > :not(button) { grid-column: 1 / -1; }
+.account > section > button { grid-column: 2; grid-row: 2; }
+@container profile (width < 46rem) {
+  .performance { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+  .chart { flex: 1 1 7rem; min-width: 0; padding: 0; }
+  .chart svg { height: 2.5rem; }
+}

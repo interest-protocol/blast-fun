@@ -1,4 +1,4 @@
-import type { ReceiptPage } from "@blast/core/web/contracts/routed-trades.ts";
+import type { ReceiptPage, RoutedHistory } from "@blast/core/web/contracts/routed-trades.ts";
 
 export const ROUTE_PAGE_CAP = 120;
 // Leave room in the shared portfolio allowance (60 reads/minute per IP).
@@ -69,4 +69,56 @@ export async function loadRouteHistory(initial: Pages, start: number, signal: Ab
     pages = result;
   }
   return "limit";
+}
+
+// Only validated continuations belong here. A new cutoff always reads a fresh
+// head. Its exact next token (including a dense event cursor) proves the join.
+const recent = new WeakMap<object, Map<string, { page: RoutedHistory; at: number }>>();
+const TTL = 15 * 60_000;
+const PAGE_LIMIT = 64;
+const EVENT_LIMIT = 8_000;
+
+export function clearHistory(client: object) {
+  recent.delete(client);
+}
+
+function remember(client: object, before: string | null, page: RoutedHistory, now: number) {
+  const saved = recent.get(client) ?? new Map<string, { page: RoutedHistory; at: number }>();
+  if (!before) return saved;
+  saved.delete(before);
+  saved.set(before, { page, at: now });
+  let events = 0;
+  let count = 0;
+  for (const [cursor, entry] of [...saved].reverse()) {
+    events += entry.page.trades.length + entry.page.skipped;
+    if (++count > PAGE_LIMIT || events > EVENT_LIMIT || now - entry.at >= TTL) saved.delete(cursor);
+  }
+  recent.set(client, saved);
+  return saved;
+}
+
+/** Assemble a local view only. Never store the combined result as a server page
+ * or renew the age of an older receipt. No local storage or background reads. */
+export function joinHistory(client: object, before: string | null, page: ReceiptPage, now = Date.now()): ReceiptPage {
+  if (page.scope !== "single_router_history") return page;
+  const saved = remember(client, before, page, now);
+  const seen = new Set([before]);
+  const result = { ...page, trades: [...page.trades] };
+  const digests = new Set(page.trades.map(t => t.digest));
+  while (result.next && !seen.has(result.next)) {
+    const hit = saved.get(result.next);
+    if (!hit || hit.at > now || now - hit.at >= TTL) break;
+    const older = hit.page;
+    const last = result.trades.at(-1);
+    if (older.address !== page.address || older.through !== Number(result.next.split(".")[1]) ||
+        older.through > page.through || (older.next && seen.has(older.next)) ||
+        older.trades.some(t => t.payer !== page.address || digests.has(t.digest) ||
+          t.checkpoint > (last?.checkpoint ?? page.through) || (last && Date.parse(t.timestamp) > Date.parse(last.timestamp)))) break;
+    seen.add(result.next);
+    for (const trade of older.trades) digests.add(trade.digest);
+    result.trades.push(...older.trades);
+    result.skipped += older.skipped;
+    result.next = older.next;
+  }
+  return result;
 }

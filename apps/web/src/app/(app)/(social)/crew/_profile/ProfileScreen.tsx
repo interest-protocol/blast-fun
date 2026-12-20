@@ -73,7 +73,7 @@ function ShareButton({ onShare, variant }: Readonly<{ onShare: ShareAction; vari
   // The phone's text button opens the share sheet; the desktop's line button copies the link.
   const { copied, copy } = useCopy(async () => await onShare(variant === "text") === "copied", "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton aria-label={copied ? "Link copied" : "Share"} className={toolbar.action} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
+    <KitButton aria-label={copied ? "Link copied" : "Share"} className={clsx(toolbar.action, styles.share)} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
       <CopyLabel center copied={copied} done="Link copied">Share</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
@@ -107,7 +107,8 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
       </div> : null}
       {own
         ? <KitButton className={toolbar.action} aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
-        : preview ? null : <ProfileFollow callsign={callsign} />}
+        : preview ? <KitButton size="sm" variant="line" className={clsx(toolbar.action, styles.exit)} onClick={onPreview}>Exit preview</KitButton>
+        : <ProfileFollow callsign={callsign} />}
       <ShareButton onShare={onShare} variant="line" />
     </>
   );
@@ -194,7 +195,7 @@ export function ProfileScreen({
   // crew card carries its own prefix: a shared key left stale copies of the row on each tool switch.
   return (
     <ProfileBoard phoneMenu={own ? <ProfilePhoneMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null} busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
-      {!loading && !tool ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
+      {own && !loading && !tool ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
       {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={profile.callsign} address={data.ownerPortfolio?.address} /> : null}
       <ProfileOverview profile={profile} data={data} nowMs={nowMs} loading={loading} concealed={!!tool} />
       {sheet}
@@ -216,8 +217,9 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
       <ProfileTabs
         key={profile.callsign}
         callsign={profile.callsign}
+        crewCard={!own && !loading ? <ProfileCrewCard callsign={profile.callsign} own={false} /> : null}
         publicTrading={!profile.private && profile.portfolio_public}
-        record={<ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} />}
+        record={snapshot => <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={snapshot} retry={data.retryPnl} />}
         trades={{ pnl, hidden, avatar: profile.avatar_url }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}
