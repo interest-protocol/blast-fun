@@ -35,15 +35,8 @@ export function sparkPaths(values: readonly number[]): SparkPaths {
   return { line, area: `${line} L100 30 L0 30 Z`, trend: values.at(-1)! >= values[0]! ? "up" : "down" };
 }
 
-/**
- * The fewest values that make a line worth drawing.
- *
- * Two points can only ever be a straight ramp, and three barely more, so every coin with a short
- * history came out at the same angle: the line stopped reading as that coin's own history and
- * started reading as a decoration stamped on each row. Four is the first count that can show a
- * turn, which is the only thing a line this small is good for.
- */
-export const SPARK_MIN_POINTS = 4;
+/** Two observed prices are enough to draw a line. Never synthesize a starting price. */
+export const SPARK_MIN_POINTS = 2;
 
 /** Whether a coin has enough history for a line that says anything. The one gate every row uses. */
 export function hasSpark(values: readonly number[] | null | undefined): values is readonly number[] {

@@ -18,6 +18,8 @@ export type CoinActivityView = Readonly<{
   liquidity?: Readonly<{ text: string; label: string }>;
   /** The window's total trades: curve trades plus Cetus and Bluefin swaps. */
   trades?: Readonly<{ text: string; label: string }>;
+  flow?: Readonly<{ bought: string; sold: string }>;
+  largest?: string;
   tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
   /** Nobody has ever traded it (a lifetime fact, `neverTraded`): the volume line becomes the First buy cue. */
   firstBuy?: boolean;

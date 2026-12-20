@@ -211,11 +211,11 @@ function HomeSettings() {
   const { onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
   return <>
     {onDisplay && <KitMenuItem icon={<EyeIcon />} aria-keyshortcuts={displayKey && keyShortcuts(displayKey)} onClick={onDisplay}>
-      Display <span aria-hidden="true" className={styles.shortcut}>{displayKey}</span>
+      Display
     </KitMenuItem>}
     {appearance && <KitMenuItem icon={<SunIcon />} onClick={() => appearance("theme")}>Theme</KitMenuItem>}
     {onHotkeys && <KitMenuItem icon={<KeyboardIcon />} aria-keyshortcuts={railKeys && keyShortcuts(railKeys.help)} onClick={onHotkeys}>
-      Keyboard shortcuts <span aria-hidden="true" className={styles.shortcut}>{railKeys?.help}</span>
+      Keyboard shortcuts
     </KitMenuItem>}
     {appearance && <KitMenuItem icon={<BookIcon />} onClick={() => appearance("guide")}>Home guide</KitMenuItem>}
   </>;

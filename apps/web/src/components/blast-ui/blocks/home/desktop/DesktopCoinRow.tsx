@@ -55,6 +55,7 @@ export type DesktopCoinRowProps = Readonly<{
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
 export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+  const [preview, setPreview] = useState(false);
   const before = useBefore(coin, coin.tick ?? 0);
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const tick = coin.tick ?? 0;
@@ -63,10 +64,18 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}>
-      <CoinRow pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
-      <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
-    </div>
+    <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {
+      if (reason === "escape-key") setPreview(open);
+    }} detail={<CoinDetails coin={coin} />}>
+      <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
+        onPointerLeave={() => setPreview(false)}
+        onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
+        onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
+        <CoinRow pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
+        <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
+      </div>
+    </HoverTip>
   );
 }
 
@@ -127,9 +136,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
-      <HoverTip say={coin.name} detail={<CoinDetails coin={coin} />}>
-        <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
-      </HoverTip>
+      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified} data-coin-check=""><VerifiedMark href={coin.href} size="s" tip /></span> : null}
@@ -183,20 +190,31 @@ function CoinDetails({ coin }: { coin: DesktopCoin }) {
   const { activity, stats, priceUsd } = coin;
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
-    {hasSpark(coin.spark) && <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />}
+    {!coin.presale && <Concentration stats={stats} />}
+    {hasSpark(coin.spark) ? <>
+      <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />
+      <div>Chart<b>{coin.sparkPeriod ?? "Live"}</b></div>
+    </> : !coin.presale && <div>Chart<b>Awaiting history</b></div>}
     {activity?.volume.text && <div>Volume · {activity.volume.window}<b>{activity.volume.text}</b></div>}
-    {activity?.tradeSides && <div>Buys / sells<b>{activity.tradeSides.buys} / {activity.tradeSides.sells}</b></div>}
+    {activity?.tradeSides ? <div>
+      <span>Buys <b className={styles.buys}>{activity.tradeSides.buys}</b></span>
+      <span>Sells <b className={styles.sells}>{activity.tradeSides.sells}</b></span>
+    </div> : activity?.trades && <div>Trades<b>{activity.trades.text}</b></div>}
+    {activity?.flow && <div>
+      <span>Bought <b className={styles.buys}>{activity.flow.bought}</b></span>
+      <span>Sold <b className={styles.sells}>{activity.flow.sold}</b></span>
+    </div>}
     {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
-    <HolderDetails stats={stats} />
+    {activity?.largest && <div>Largest holder<b>{activity.largest}</b></div>}
+    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
   </>;
 }
 
-function HolderDetails({ stats }: Pick<DesktopCoin, "stats">) {
+function Concentration({ stats }: Pick<DesktopCoin, "stats">) {
   const share = stats?.top10?.none ? undefined : stats?.top10;
-  const concentration = !share || share.old ? null : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
+  const level = !share || share.old ? "Unrated" : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
   return <>
-    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
+    <div>Holder risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {share && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}
-    {concentration && <div>Holder concentration<b>{concentration}</b></div>}
   </>;
 }

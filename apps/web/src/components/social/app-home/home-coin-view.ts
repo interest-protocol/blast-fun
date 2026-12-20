@@ -17,7 +17,7 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 
-import { homeCoinHref, homeCoinKey, rankVolume, SPOKEN_WINDOW, usdVolumeText } from "../coin-home/home-model.ts";
+import { homeCoinHref, homeCoinKey, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
@@ -338,7 +338,7 @@ const WINDOW_LINE_POINTS = 6;
  * its own period, then the screen's observed trail, else there is no line. The live price, when it
  * is newer than the read, ends whichever line was chosen, and the window ends at it.
  */
-function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined, nowMs: number): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
@@ -352,7 +352,23 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
   const day = line(row.spark);
   if (hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
-  return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
+  if (hasSpark(observed)) return { spark: observed, sparkPeriod: "Live" };
+  return openingLine(row, figures, nowMs);
+}
+
+/** For sparse markets the indexed opening and closing marks can survive without intraday buckets. */
+function openingLine(row: AppHomeCoin, figures: LiveFigures, nowMs: number): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+  const inputs = row.live_inputs;
+  const close = Number(figures.priceUsd);
+  const at = figures.asOfMs;
+  if (!inputs || at == null || !Number.isFinite(close) || close <= 0 || at > nowMs) return {};
+  const from = row.change_24h_from_ms ?? nowMs - WINDOW_MS["24h"];
+  const until = inputs.open_24h_until_ms ?? inputs.baselines_until_ms;
+  const open = Number(inputs.open_24h_usd);
+  if (nowMs < until && at > from && open > 0 && Number.isFinite(open)) {
+    return { spark: [open, close], sparkPeriod: "24h" };
+  }
+  return {};
 }
 
 /**
@@ -467,6 +483,21 @@ function tradeCountView(row: AppHomeCoin, figures: LiveFigures): CoinActivityVie
   return trades ? { text: shortQty(trades.total), label: tradeCountLabel(trades.total, figures.volume.window) } : undefined;
 }
 
+/** Keep the same scope as the volume. A missing side has no inferred dollar price. */
+function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinActivityView, "flow" | "largest"> {
+  const { activity } = row;
+  const amount = (items: typeof activity.bought) => items?.length === 1 ? usdText(items[0]!) : null;
+  const bought = amount(activity.bought);
+  const sold = amount(activity.sold);
+  const largest = row.top_holders?.holders[0]?.share_bps;
+  return {
+    ...(largest != null && { largest: `${largest / 100}%` }),
+    ...(activity.window === window && activity.scope === "pool" && (bought || sold) && {
+      flow: { bought: bought ?? "—", sold: sold ?? "—" },
+    }),
+  };
+}
+
 /** The activity line. A coin nobody has ever traded has only the `First buy` cue: no zero volume, swaps or sides. */
 function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, firstBuy: boolean): CoinActivityView {
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
@@ -475,6 +506,7 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
     recentVolume: recentVolumeView(figures.recentVolume, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),
+    ...previewStats(row, figures.volume.window),
     trades: tradeCountView(row, figures),
   };
 }
@@ -538,7 +570,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
     standout,
-    ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
+    ...sparkView(coinSpark(row, figures, trail, nowMs), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
   };
 }

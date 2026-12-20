@@ -597,7 +597,8 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await waitForDesktopToolbar(home.page);
   await home.row("MOON").waitFor();
   const page = home.page;
-  const pop = await openPopover(page, page.getByRole("button", { name: "Tabs", exact: true }), "Tabs");
+  await page.keyboard.press("d");
+  const pop = page.getByRole("dialog", { name: "Display" });
   await pop.getByRole("button", { name: "Move Launches, position 1 of 3" }).focus();
   await page.keyboard.press("Alt+ArrowDown");
   await pop.getByRole("button", { name: "Move Launches, position 2 of 3" }).waitFor();

@@ -257,7 +257,7 @@ for (const frame of FRAMES) {
     await toggle.click();
     await eventually(async () => (await posts.ids()).length === 4, "all trades");
     assert.deepEqual(await posts.ids(), [MOON_POST, "a:950:1:0:0", "a:900:1:0:0", "a:899:1:0:0"]);
-    await posts.page.getByRole("button", { name: "Show fewer trades for $MOON" }).click();
+    await posts.page.getByRole("button", { name: "Hide additional trades for $MOON" }).click();
     assert.deepEqual(await posts.ids(), [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"]);
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });
