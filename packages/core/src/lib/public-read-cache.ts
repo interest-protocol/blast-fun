@@ -149,9 +149,13 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     return { hit: null, ownsLock: false };
   }
 
+  function maxTtlMs(inputKey: string): number {
+    return options.snapshotPrefix && inputKey.startsWith(options.snapshotPrefix) ? 300_000 : 10_000;
+  }
+
   async function read<T>(inputKey: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     if (ttlMs === 0) return load();
-    const maxMs = options.snapshotPrefix && inputKey.startsWith(options.snapshotPrefix) ? 300_000 : 10_000;
+    const maxMs = maxTtlMs(inputKey);
     if (!z.number().int().min(1).max(maxMs).safeParse(ttlMs).success) {
       throw new TypeError(`Public cache TTL must be at most ${maxMs} ms.`);
     }
