@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { hierarchy, pack } from "d3-hierarchy";
 import { select } from "d3-selection";
 import { zoomIdentity, type ZoomBehavior } from "d3-zoom";
@@ -69,7 +70,7 @@ function ZoomPlot({ children, markers }: Readonly<{ children: ReactNode; markers
       <defs><WalletLighting markers={markers} /></defs>
       <g ref={scene}><g transform={`translate(1 1) scale(${(SIZE - 2) / 360})`}>{children}</g></g>
     </svg>
-    <div className={`${map.zoom} ${styles.zoomBar}`}>
+    <div className={clsx(map.zoom, styles.zoomBar)}>
       <IconButton className={map.fit} aria-label="Fit the map" onClick={() => adjust()}><ReplayIcon /></IconButton>
       <IconButton aria-label="Zoom in" onClick={() => adjust(1.6)}><PlusIcon /></IconButton>
       <IconButton aria-label="Zoom out" onClick={() => adjust(1 / 1.6)}><MinusIcon /></IconButton>
