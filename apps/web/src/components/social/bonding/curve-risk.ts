@@ -85,11 +85,23 @@ function payouts(plan: CurveRead["plan"], launcher: string | null) {
   return { allocations, facts: payoutFacts(plan.lpQuoteBps, largest, total) };
 }
 
+function poolBand(pool: bigint): RiskState | undefined {
+  if (pool < 5_000n) return "extreme";
+  if (pool < 7_500n) return "risk";
+  return pool < 9_000n ? "watch" : undefined;
+}
+
+function walletBand(largest: bigint): RiskState | undefined {
+  if (largest >= 5_000n) return "extreme";
+  if (largest > 1_000n) return "risk";
+  return largest >= 500n ? "watch" : undefined;
+}
+
 function payoutFacts(pool: bigint, largest: bigint, total: bigint): CoinRiskFact[] {
   const facts: CoinRiskFact[] = [{ label: "Raise to pool", value: bpsPercent(pool),
-    state: pool < 5_000n ? "extreme" : pool < 7_500n ? "risk" : pool < 9_000n ? "watch" : undefined }];
+    state: poolBand(pool) }];
   if (largest > 0n) facts.push({ label: "To one wallet", value: bpsPercent(largest),
-    state: largest >= 5_000n ? "extreme" : largest > 1_000n ? "risk" : largest >= 500n ? "watch" : undefined });
+    state: walletBand(largest) });
   if (total > largest) facts.push({ label: "All recipients", value: bpsPercent(total),
     state: total >= 5_000n ? "risk" : total >= 2_500n ? "watch" : undefined });
   return facts;
