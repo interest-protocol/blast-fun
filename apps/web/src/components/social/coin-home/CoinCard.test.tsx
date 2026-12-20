@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
-import { HOME_DEFAULT_QUERY, HOME_PAGE_MAX, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_PAGE_DEFAULT, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
 import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
@@ -836,12 +836,12 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
     coins: [leader, { ...paid, promoted_until_ms: now + 60_000 }], total: 2, page: 1, pages: 1, next_cursor: null,
     window: "24h", clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
   });
-  const key = trendingPageOptions("24h", "trending", HOME_PAGE_MAX).queryKey;
+  const key = trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey;
   let current = page(alpha, beta);
   t.mock.method(globalThis, "fetch", async () => Response.json(current));
   client.setQueryData(key, current);
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
-    <HomeRankings window="24h" trading={false} nowMs={now} />
+    <HomeRankings trading={false} nowMs={now} />
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector("nav")!;
   const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
@@ -856,11 +856,15 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   await act(() => strip.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: host })));
   assert.match(paidLine(), /#2.*ALPHA/);
   await act(async () => {
-    const other = { ...coin, coin_type: "0x3::fixture::EXTERNAL", symbol: "EXTERNAL" };
+    const cetus = { usd: "3300", usd_complete: true };
+    const other: HomeCoin = { ...coin, coin_type: "0x3::fixture::EXTERNAL", symbol: "EXTERNAL",
+      dex_volume: { ...cetus, venues: { cetus, bluefin: { usd: "0", usd_complete: true } } },
+      dex_swaps: { scope: "cetus_bluefin", count: 42, market_checkpoint: 2, to_ms: 1 } };
     current = page(other, beta);
     client.setQueryData(key, current);
     await settleQueries(client);
   });
-  assert.doesNotMatch(strip.textContent!, /EXTERNAL/);
-  assert.match(paidLine(), /#2.*BETA/, "filtering a non-launch preserves the source rank and its disclosure");
+  assert.match(strip.textContent!, /#1.*EXTERNAL.*Vol \$3\.3K.*42 trades/);
+  assert.doesNotMatch(strip.textContent!, /0 buyers| net/);
+  assert.match(paidLine(), /#2.*BETA/, "the eligible pool ahead of a paid launch keeps its place");
 });
