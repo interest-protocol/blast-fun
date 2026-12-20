@@ -12,7 +12,7 @@ test("account results stay with the requested linked wallets and interval", asyn
   const read = (period: string) => fetchPeriodPnl({
     getAccessToken: async () => null,
     fetch: async (url, init) => {
-      assert.equal(url, "/api/social/me/pnl?period=1w&estimate=1");
+      assert.equal(url, "/api/social/me/pnl?markets=live&period=1w&estimate=1");
       assert.equal(init?.cache, "no-store");
       return Response.json({
         period, start_ms: 0, end_ms: 604800000, realized_usd: "100.00", unrealized_change_usd: "-50.00",

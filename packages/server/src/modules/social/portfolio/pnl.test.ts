@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
@@ -341,4 +342,40 @@ test("the final period mark rounds both gain components together", async () => {
   const result = await periodResult(historical(), { rows, truncated: false }, wallet("1", "1.004"), metadata, NOW, "1w");
   assert.equal(result.total_usd, "0.01");
   assert.equal(result.daily_usd.at(-1), "0.01");
+});
+
+test("test launch quotes cannot contribute gains, losses or missing coverage to card PnL", async () => {
+  const market = { ...metadata[0]!, presale_id: null, launch_id: OTHER, coin_type: OTHER + "::coin::COIN", quote_type: CREATE_TEST_SUI_QUOTE_TYPE };
+  const assets = [...metadata, market];
+  const trade = (kind: "trade_buy" | "trade_sell", value: string, id: string) =>
+    row(kind, "1", value, { asset_id: id, presale_id: id === SALE ? SALE : null, timestamp_ms: String(NOW - 1) });
+  const real = [trade("trade_buy", "13.07", SALE), trade("trade_sell", "24.29", SALE)];
+  const snapshot = wallet("0");
+  for (const proceeds of ["627.97", "1.00"]) {
+    const rows = [...real, trade("trade_buy", "100", OTHER), trade("trade_sell", proceeds, OTHER)];
+    const ledger = { rows, truncated: false };
+    const result = lifetimePnl(ledger, snapshot, assets, NOW, "wallet");
+    assert.deepEqual(result.assets.map(asset => asset.coin_type), [COIN]);
+    assert.equal(result.totals.realized_usd, "11.22");
+    for (const period of ["1w", "1m"] as const) {
+      const rolling = await periodResult(historical(), ledger, snapshot, assets, NOW, period);
+      assert.deepEqual([rolling.realized_usd, rolling.total_usd, rolling.capital_usd], ["11.22", "11.22", "13.07"]);
+    }
+  }
+  const uncovered = { rows: real, truncated: false, heldAssets: [OTHER], uncoveredAssets: new Set([OTHER]) };
+  assert.equal(lifetimePnl(uncovered, snapshot, assets, NOW).history_complete, true);
+  assert.equal(lifetimePnl(uncovered, snapshot, metadata, NOW).history_complete, false);
+});
+
+test("test presales and test coins are excluded by type, leaving same-symbol holdings untouched", () => {
+  const ledger = { rows: [row("trade_buy", "1", "1")], truncated: false };
+  const snapshot = wallet("1");
+  for (const type of TEST_SUI_COIN_TYPES) {
+    for (const override of [{ quote_type: type }, { coin_type: type }]) {
+      const result = lifetimePnl(ledger, snapshot, [{ ...metadata[0]!, ...override }], NOW, "portfolio");
+      assert.deepEqual(result.assets, []);
+      assert.equal(result.totals.unrealized_usd, "0.00");
+    }
+  }
+  assert.equal(lifetimePnl(ledger, snapshot, [{ ...metadata[0]!, quote_type: "another::test_sui::TEST_SUI" }], NOW).totals.unrealized_usd, "1.00");
 });

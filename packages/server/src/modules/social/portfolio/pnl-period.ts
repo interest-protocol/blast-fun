@@ -3,7 +3,7 @@ import type { PeriodPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { atomsToUsdExact } from "@blast/core/modules/social/portfolio/read.ts";
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
-import { lifetimePnl, pnlAssetIds, readPnlAssets, usd, type PnlAssetMetadata } from "./pnl.ts";
+import { lifetimePnl, pnlMarkets, pnlAssetIds, readPnlAssets, usd, type PnlAssetMetadata } from "./pnl.ts";
 import { readPnlLedger } from "./pnl-ledger.ts";
 import { readWalletHoldings, walletHoldingExactValue, type WalletHoldings } from "./wallet-holdings.ts";
 
@@ -106,8 +106,9 @@ function closingGain(values: readonly (bigint | null)[], samples: Sample[], days
   return mark == null ? null : mark - close.basis;
 }
 
-export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger, wallet: WalletHoldings,
-  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl> {
+export async function periodResult(db: ReadableDatabase, raw: CostBasisLedger, wallet: WalletHoldings,
+  markets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl> {
+  const { ledger, metadata: assets } = pnlMarkets(raw, markets);
   const end = ledger.observation?.as_of_ms ?? now;
   const days = period === "1w" ? 7 : 30;
   const start = end - days * DAY;

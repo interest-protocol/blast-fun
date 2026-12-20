@@ -1,6 +1,8 @@
 import { periodPnlEstimateSchema, periodPnlSchema, pnlReplaySchema, type PnlReplayRange, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { callSocialApi, parseSocialResponse, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
+const livePnlPath = SOCIAL_PNL_PATH + "?markets=live";
+
 export function isSocialPnl(value: unknown): value is SocialPnl {
   return socialPnlSchema.safeParse(value).success;
 }
@@ -23,7 +25,7 @@ async function scopedPnl<T>(options: SocialApiOptions, path: string, schema: Soc
 }
 
 export function fetchPortfolioPnl(options: SocialApiOptions) {
-  return scopedPnl(options, SOCIAL_PNL_PATH + "?card=portfolio", portfolioPnlSchema);
+  return scopedPnl(options, livePnlPath + "&card=portfolio", portfolioPnlSchema);
 }
 
 // An API without the estimate answers without the field; the card then reads the exact total only.
@@ -31,24 +33,24 @@ export function fetchPortfolioPnl(options: SocialApiOptions) {
 const periodWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema.optional().catch(undefined) });
 
 export function fetchPeriodPnl(options: SocialApiOptions, period: "1w" | "1m") {
-  return scopedPnl(options, SOCIAL_PNL_PATH + "?period=" + period + "&estimate=1", periodWithEstimateSchema.refine(p => p.period === period));
+  return scopedPnl(options, livePnlPath + "&period=" + period + "&estimate=1", periodWithEstimateSchema.refine(p => p.period === period));
 }
 
 /** What the PnL card replays: the portfolio over a range, or one coin from its first buy. Owner-only. */
 export function fetchPnlReplay(options: SocialApiOptions, scope: Readonly<{ range: PnlReplayRange } | { coin: string }>) {
   const query = "range" in scope ? new URLSearchParams({ replay: scope.range }) : new URLSearchParams({ replay: "coin", coin: scope.coin });
-  return callSocialApi(options, SOCIAL_PNL_PATH + "?" + query, { method: "GET" }, pnlReplaySchema);
+  return callSocialApi(options, livePnlPath + "&" + query, { method: "GET" }, pnlReplaySchema);
 }
 
 export function fetchWalletPnl(options: SocialApiOptions, address: string) {
-  const path = SOCIAL_PNL_PATH + "?" + new URLSearchParams({ wallet: address });
+  const path = livePnlPath + "&" + new URLSearchParams({ wallet: address });
   return scopedPnl(options, path, walletPnlSchema.refine((pnl) => pnl.wallet === address));
 }
 
 export function fetchPnl(options: SocialApiOptions) {
-  return callSocialApi(options, SOCIAL_PNL_PATH, { method: "GET" }, socialPnlSchema);
+  return callSocialApi(options, livePnlPath, { method: "GET" }, socialPnlSchema);
 }
 
 export function fetchPublicPnl(callsign: string, signal?: AbortSignal) {
-  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign), { method: "GET" }, socialPnlSchema);
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign) + "?markets=live", { method: "GET" }, socialPnlSchema);
 }
