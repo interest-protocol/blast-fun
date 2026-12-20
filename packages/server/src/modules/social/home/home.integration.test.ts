@@ -3555,6 +3555,8 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     });
     const data = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(data.holders.map((h) => [h.balance, h.share_bps]), [[atoms(3), 2000]]);
+    assert.equal(data.price_usd, row.price_usd);
+    assert.equal(data.price_as_of_ms, row.price_as_of_ms);
     supplyAvailable = false;
     const missing = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
     assert.equal(missing.coins[0]?.mobile_market?.market_cap_usd, null);
@@ -3565,6 +3567,9 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     assert.equal(inactive.fdv_usd, null);
     assert.equal(inactive.mobile_market?.market_cap_usd, null);
     assert.equal(inactive.tradable, false);
+    const unpriced = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
+    assert.equal(unpriced.price_usd, null);
+    assert.equal(unpriced.holders[0]?.value_usd, null);
   }, { trackedPoolMarket: async (now) => primaryActive ? ({
     [type]: { price: { priceUsd: "0.001", asOfMs: now - MINUTE },
       ...(supplyAvailable && { totalSupplyAtoms: atoms(20), circulatingSupplyAtoms: atoms(15) }) },

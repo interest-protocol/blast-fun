@@ -960,7 +960,7 @@ export type HomeReadContext = Readonly<{
   poolNets?: PoolNetHold;
 }>;
 
-function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
+export function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
   const price = market?.price;
   return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
 }
