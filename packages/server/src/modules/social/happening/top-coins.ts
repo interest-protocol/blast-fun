@@ -95,17 +95,24 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
   SELECT n.address, n.account_id FROM (${namedWalletsSql()}) n
   JOIN social_account_identities i ON i.account_id = n.account_id
   WHERE n.named_from_ms <= $2::bigint AND i.callsign IS NOT NULL
+), balance_owners AS (
+  -- A sole-owner filter can make Postgres estimate a single named wallet, then scan all names
+  -- for each balance. FULL JOIN requires a hash or merge. OFFSET 0 keeps the balance filter
+  -- below from restoring a left join. Names with no balance never reach holding.
+  SELECT c.coin_key, c.usd_price, c.coin_atoms, cb.owner, cb.balance, n.account_id
+  FROM counted_coins c
+  -- Each coin probes only its own balances, even when other coins have millions.
+  CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
+  FULL JOIN named n ON n.address = cb.owner
+  OFFSET 0
 ), holding AS MATERIALIZED (
   SELECT h.coin_key, h.who, row_number() OVER () AS holder_key
-  FROM (SELECT c.coin_key, (${identitySql("n.account_id", "cb.owner")}) COLLATE "C" AS who
-    FROM counted_coins c
-    -- Keep LATERAL and OFFSET 0: each coin's balances are read by its key, so the time does not depend on how many other coins' balances infra stores.
-    CROSS JOIN LATERAL (SELECT b.owner, b.balance FROM chain_read_v1.coin_balances b WHERE b.coin_type = c.coin_type OFFSET 0) cb
-    LEFT JOIN named n ON n.address = cb.owner
+  FROM (SELECT cb.coin_key, (${identitySql("cb.account_id", "cb.owner")}) COLLATE "C" AS who
+    FROM balance_owners cb
     WHERE cb.balance > 0 AND ${countedWalletSql("cb.owner", services)}
-      AND (n.account_id IS NOT NULL OR cb.balance * c.usd_price >= ${TOP_COIN_MIN_USD} * c.coin_atoms)
-    GROUP BY c.coin_key, who
-    HAVING sum(cb.balance) * min(c.usd_price) >= ${TOP_COIN_MIN_USD} * min(c.coin_atoms)) h
+      AND (cb.account_id IS NOT NULL OR cb.balance * cb.usd_price >= ${TOP_COIN_MIN_USD} * cb.coin_atoms)
+    GROUP BY cb.coin_key, who
+    HAVING sum(cb.balance) * min(cb.usd_price) >= ${TOP_COIN_MIN_USD} * min(cb.coin_atoms)) h
 ), buying AS MATERIALIZED (
   SELECT h.coin_key
   FROM (

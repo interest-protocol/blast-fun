@@ -120,7 +120,7 @@ test("Top coins matches each trade to its own holder, never to every holder of i
       const pairs = await joined(sql);
       assert.ok(pairs <= window.trades, `one holder a trade at most, got ${pairs} pairs of ${window.trades} trades`);
       // Reported, not required, as it is the planner's choice: the same query with the subquery open to it, about 50 times as many pairs when written.
-      const open = sql.replace("OFFSET 0\n", "\n");
+      const open = sql.replace("OFFSET 0\n  ) t", "\n  ) t");
       assert.notEqual(open, sql);
       t.diagnostic(`${pairs} pairs of ${window.trades} trades; ${await joined(open)} without OFFSET 0`);
     }
@@ -154,6 +154,9 @@ test("Top coins reads only the counted coins' balances, whichever of blast-infra
         await replica.query("SET enable_seqscan = off");
         const plan: PlanNode = (await replica.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, [CLOCK, NOW, MARKET_CHECKPOINT])).rows[0]["QUERY PLAN"][0].Plan;
         await replica.query("RESET enable_seqscan");
+        // An underestimated list of public wallets must never be scanned once per balance.
+        const names = planNodes(plan).filter((node) => node["CTE Name"] === "named");
+        assert.ok(names.length > 0 && names.every((scan) => scan["Actual Loops"] <= 1), `names read as a set from ${servedFrom}`);
         for (const table of ["balances", "sale_coin_balances"] as const) {
           const scans = planNodes(plan).filter((node) => node["Relation Name"] === table);
           assert.ok(scans.length > 0, `the plan knows ${table}`);
