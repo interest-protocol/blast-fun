@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { listedMarketBatches } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
@@ -245,4 +246,18 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const sale = "0x" + "de".repeat(32);
   assert.deepEqual(listedMarketBatches([listed, listed, { ...listed, coinType: second, presaleId: sale }]), [[coinType, sale]]);
   assert.deepEqual(listedMarketBatches([]), []);
+});
+
+test("Trending omits majors by type while typed search still finds them", () => {
+  const market = (symbol: string) => {
+    const asset = CORE_COINS.find(c => c.symbol === symbol)!;
+    return coin(symbol, asset.name, { address: asset.coinType });
+  };
+  const majors = ["WAL", "DEEP", "CETUS", "NAVX", "hashiBTC", "WBTC", "SUI"].map(market);
+  const community = ["LOFI", "BLUB", "FAITH", "MANIFEST"].map(market);
+  const kept = [...community, coin("DEEP", "Unrelated launch")];
+  const all = [...majors, ...kept];
+  assert.deepEqual(homeCoinMatches(all, ""), kept);
+  assert.deepEqual(hotCoinCards(all), hotCoinCards(kept));
+  for (const asset of majors) assert.ok(homeCoinMatches(all, asset.symbol.toLowerCase()).includes(asset));
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { HappeningCoin } from "@blast/core/modules/social/contracts/happening.ts";
 
 import { TrendingCoinStripView } from "./TrendingCoinStrip";
@@ -11,7 +12,7 @@ const coin: HappeningCoin = { coin_type: "test::coin::COIN", presale_id: "sale",
 
 test("expanded and collapsed Trending preserve the same ten coins, icons and ranking", () => {
   const coins = Array.from({ length: 12 }, (_, index) => ({ ...coin, coin_type: `coin${index}`, symbol: `C${index}`, icon_url: `https://cdn.blast.fun/coin${index}.png` }));
-  const render = (expanded: boolean) => renderToStaticMarkup(<TrendingCoinStripView coins={coins} expanded={expanded} onOpen={() => undefined} />);
+  const render = (expanded: boolean) => renderToStaticMarkup(<TrendingCoinStripView coins={[{ ...coin, coin_type: SUI_COIN_TYPE, symbol: "SUI" }, ...coins]} expanded={expanded} onOpen={() => undefined} />);
   const expanded = render(true);
   const collapsed = render(false);
   const labels = (html: string) => [...html.matchAll(/<button[^>]+aria-label="([^"]+)"/g)].map((match) => match[1]);
@@ -34,7 +35,7 @@ test("Trending distinguishes an unavailable feed from an empty ranking", () => {
   assert.match(renderToStaticMarkup(<TrendingCoinStripView coins={[]} onOpen={() => undefined} />), /No trending coins yet/);
 });
 
-test("Clicking a Trending coin opens its coin sheet, including native SUI", async () => {
+test("Clicking a Trending coin opens its coin sheet, including a coin without a daily comparison", async () => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -43,16 +44,16 @@ test("Clicking a Trending coin opens its coin sheet, including native SUI", asyn
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
   try {
-    await act(async () => root.render(<TrendingCoinStripView coins={[coin, { ...coin, coin_type: "sui", presale_id: null, name: "SUI", symbol: "SUI", change_24h_bps: null }]} onOpen={(key) => opened.push(key)} />));
+    await act(async () => root.render(<TrendingCoinStripView coins={[coin, { ...coin, coin_type: "solo", presale_id: "solo", name: "Solo", symbol: "SOLO", change_24h_bps: null }]} onOpen={(key) => opened.push(key)} />));
     const collapsed = [...container.querySelectorAll("button")];
     for (const button of collapsed) await act(async () => button.click());
-    await act(async () => root.render(<TrendingCoinStripView coins={[coin, { ...coin, coin_type: "sui", presale_id: null, name: "SUI", symbol: "SUI", change_24h_bps: null }]} expanded onOpen={(key) => opened.push(key)} />));
+    await act(async () => root.render(<TrendingCoinStripView coins={[coin, { ...coin, coin_type: "solo", presale_id: "solo", name: "Solo", symbol: "SOLO", change_24h_bps: null }]} expanded onOpen={(key) => opened.push(key)} />));
     const expanded = [...container.querySelectorAll("button")];
     assert.deepEqual(expanded, collapsed, "revealing details keeps the coin buttons mounted");
     for (const button of expanded) await act(async () => button.click());
-    assert.deepEqual(opened, ["sale", "sui", "sale", "sui"]);
+    assert.deepEqual(opened, ["sale", "solo", "sale", "solo"]);
     assert.match(expanded[0]!.textContent ?? "", /COIN\$0\.0021\+12%/);
-    assert.match(expanded[1]!.textContent ?? "", /SUI\$0\.0021$/, "an absent 24h change shows nothing, never a dash");
+    assert.match(expanded[1]!.textContent ?? "", /SOLO\$0\.0021$/, "an absent 24h change shows nothing, never a dash");
   } finally {
     await act(async () => root.unmount());
     container.remove();

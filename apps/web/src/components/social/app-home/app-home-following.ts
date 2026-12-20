@@ -60,8 +60,7 @@ export function homeRow(coin: HomeCoin): AppHomeCoin {
 
 /**
  * A coin from the Following read as a Home row. Only Blast bonding coins pass (filling or graduated):
- * a presale, or a tracked pool with no launch, is dropped. Trending has no such filter — it lists
- * whatever the read ranked — so it uses `homeRow` through `discoverRows`.
+ * a presale, or a tracked pool with no launch, is dropped. Trending also includes presales and community pools.
  */
 export function followingRow(coin: HomeCoin): AppHomeCoin | null {
   if (coin.launch_id === null || coin.sale !== null) return null;
@@ -85,11 +84,7 @@ export function followingRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[
   return rowsOf(coins, followingRow);
 }
 
-/**
- * The Discover rows (Trending): every coin the read ranked, each once, in its order. Tracked
- * ecosystem pools and presales belong here — the read already decided what is trending, so the row
- * layer drops nothing.
- */
+/** Keep the caller's selection and order. Swap and saved coins also use this projection. */
 export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[] {
   return rowsOf(coins, homeRow);
 }

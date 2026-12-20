@@ -16,6 +16,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
+import { isTrendingCoin } from "../ticker-coin.ts";
 
 /** An eligible Home board market and its lane and displayed figures. */
 export type SwapMarket = Readonly<{
@@ -163,7 +164,7 @@ export function yoursOf(held: readonly WalletCoinView[]): readonly WalletCoinVie
 
 function otherMarkets(markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly SwapMarket[] {
   const owned = new Set(held.filter((coin) => coin.atoms > 0n).map((coin) => coin.coinType));
-  return markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && !owned.has(coin.coin_type));
+  return markets.filter(({ coin }) => isTrendingCoin(coin) && !owned.has(coin.coin_type));
 }
 
 /** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
