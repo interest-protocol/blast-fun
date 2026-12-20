@@ -63,6 +63,14 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `shell-account` | Account and utilities away from Home | desktop |
 | `shell-more-current` | More holds Vesting and Airdrop, current on a tool page | desktop |
 
+### Appearance
+
+[Appearance.tsx](Appearance.tsx) · examples [Appearance.example.tsx](Appearance.example.tsx) · `/dev/ui#Appearance`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `appearance` | Theme and guide | desktop |
+
 ### AudioMenu
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
@@ -635,6 +643,7 @@ Desktop Home's hover and focus tip, above its trigger, on the board's `.k-tip` f
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `hover-detail` | Row details | desktop |
 | `button-hover-tip` | Hover or focus | both |
 
 ### IconButton
@@ -1736,6 +1745,14 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `buy-lifetime-modal` | Live ticker behind the portfolio drawer | desktop |
 
+### Display
+
+[blocks/home/Display.tsx](blocks/home/Display.tsx) · examples [blocks/home/Display.example.tsx](blocks/home/Display.example.tsx) · `/dev/ui#blocks/home/Display`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `home-display` | Top 10 and row density | desktop |
+
 ### LaunchFilterControls
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
@@ -1761,6 +1778,14 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | `presale-lead` | Presale pill leading the fill on the meta line | both |
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
+
+### RowSignals
+
+[blocks/home/RowSignals.tsx](blocks/home/RowSignals.tsx) · examples [blocks/home/RowSignals.example.tsx](blocks/home/RowSignals.example.tsx) · `/dev/ui#blocks/home/RowSignals`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `home-signals` | Chart and trades | desktop |
 
 ### StageIcon
 

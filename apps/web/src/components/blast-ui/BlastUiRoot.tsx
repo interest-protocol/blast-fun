@@ -16,6 +16,8 @@ import { CursorMount } from "./CursorMount";
 import { bricolage, geist, geistMono } from "./fonts";
 import { ShellPrefsBoot } from "./ShellPrefsBoot";
 
+const serverTheme = { "data-theme": "dark" };
+
 /**
  * The page root of every Blast UI page: the tokens, the fonts (Geist, and
  * Bricolage Grotesque for display, OA-32) and the device's preferences. Its first child (`ShellPrefsBoot`) copies the stored
@@ -33,6 +35,7 @@ export function BlastUiRoot({
     <div
       className={clsx(geist.variable, geistMono.variable, bricolage.variable)}
       data-blast-ui=""
+      {...serverTheme}
       suppressHydrationWarning
     >
       <ShellPrefsBoot nonce={nonce} />

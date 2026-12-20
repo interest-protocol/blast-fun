@@ -15,9 +15,9 @@
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
 .page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
-.body { margin-top: 24px; min-width: 0; }
+.body { margin-top: 1rem; min-width: 0; }
 
-.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--card); }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
@@ -30,12 +30,8 @@
 .laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
 .laneList .compactSwitch, .compactEnd { display: none; }
 
-/*
- * Three 340px lanes, two 8px gaps, and each lane's own 4px of card padding on both edges:
- * 3 * (340 + 8) + 16 = 1060px. `.lane-col` is `container-type: inline-size`, which measures the
- * content box, so a lane's padding comes out of the width its rows read.
- */
-@container launches (width < calc(3 * 21.75rem + 1rem)) {
+/* Preserve three lanes down to the compact laptop layout. */
+@container launches (width < 55rem) {
   .laneList {
     --lane-switch-height: 3.25rem;
     --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));
@@ -84,6 +80,60 @@
    keyboard navigation and the measured height of each previously seen row. */
 .laneList :global([data-list-lane][data-list-row]) {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 4.5rem;
+  contain-intrinsic-block-size: auto var(--launch-height, 4.5rem);
   overflow-clip-margin: .5rem;
+}
+
+.dock .preset, .cash, .cash span, .preset b {
+  display:flex; align-items:center; gap:.25rem; white-space:nowrap;
+}
+.dock .preset.preset { padding:0; height:2.25rem; margin-inline-start:auto; gap:.5rem; }
+.preset b { padding:0 .75rem; height:2.25rem; border-radius: var(--rd-toolbar); background: var(--ink-tint-10); font-weight:550; }
+.preset b, .cash span { color:var(--ink); }
+.cash { gap:.75rem; }
+
+.page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--card); }
+
+.quote { display:inline-flex; gap:.25rem; font-variant-numeric:tabular-nums; color:var(--muted); }
+.quote b { font-weight:550; color:var(--ink); }
+@media (width < 1040px) { .quote { display:none; } }
+
+:global(html):has(.dock) { scroll-padding-bottom:5rem; }
+
+.page .body :global(.hp-list) { background:var(--card); border-radius:var(--rd-board); }
+.page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }
+
+.dockTools, .dockTools [data-desktop-corner] {
+  display:flex;
+  align-items:center;
+  gap:.125rem;
+  position:static;
+  color:var(--ink-2);
+}
+.dockTools { flex-shrink:0; }
+@media (width < 1280px) {
+  .dock { gap:.5rem; }
+  .dockTools, .dockTools [data-desktop-corner] { gap:0; }
+  .cash { gap:.5rem; }
+}
+@media (width < 1160px) {
+  .dock .quote { display:none; }
+}
+
+/* The same four links stay in More at every width. */
+.dockTools [data-desktop-corner] a { display:none; }
+.dock .preset.preset { flex-shrink:0; }
+@media (width < 940px) {
+  .dock .cash > .available, .quickLabel {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+}
+@media (width < 860px) {
+  .dock { gap:.25rem; }
+  .dock .cash { flex-direction:column; align-items:start; gap:0; line-height:1rem; }
+  .dock .preset b { padding:0 .25rem; }
 }

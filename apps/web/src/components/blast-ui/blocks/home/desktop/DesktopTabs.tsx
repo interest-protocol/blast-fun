@@ -1,5 +1,7 @@
 "use client";
 
+import { DisplayMenu, TopToggle } from "../Display.tsx";
+
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { Accessibility, PointerActivationConstraints, PointerSensor } from "@dnd-kit/dom";
@@ -83,9 +85,11 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
     <div className={clsx("hm-lhd", styles.toolbar)} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
       <UnderlineTabs label="Home lists" className={clsx(kitSlots.homeTabs, styles.tabs)} keys={keys} names={DESKTOP_TAB_NAME}
         onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
+      {launchFilters && <TopToggle />}
       {launchFilters}
       {search}
       <div className={clsx("hm-lhd-r", styles.actions)}>
+        <DisplayMenu><TabOrder tabs={tabs} {...order} /></DisplayMenu>
         {view ? (
           <Seg aria-keyshortcuts={viewKey} aria-label="View" className={clsx(kitSlots.viewSwitch, controls.control)} fit
             onValueChange={(next) => onView?.(next)} value={view}
@@ -95,7 +99,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
             ]} />
         ) : null}
         {filters ?? <span aria-hidden="true" className={styles.slot} />}
-        <TabOrder tabs={tabs} {...order} />
+
       </div>
     </div>
   );

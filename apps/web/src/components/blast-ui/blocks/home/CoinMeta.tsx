@@ -36,6 +36,7 @@ export type CoinMetaProps = Readonly<{
    * cut mid-figure. The parts are in order of importance, so the last one goes first.
    */
   oneLine?: boolean;
+  board?: boolean;
   /** A never-traded coin's `First buy` press: the row's ⚡, outside the row's link. */
   onFirstBuy?: FirstBuyPress;
   /**
@@ -283,11 +284,11 @@ function TradeCue({ pop }: { pop: TradePop }) {
   </span>;
 }
 
-export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+export function CoinMeta({ board, pop, lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
-  const agePart = age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
+  const agePart = coinAge(age, compact);
   const traded = activityParts(activity, standout, onFirstBuy);
   // The press never gives way, and on a narrow line anything after it is squeezed to nothing or pushed
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
@@ -295,7 +296,7 @@ export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activit
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
-  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, tight, traded });
+  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact || Boolean(board)), standout, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
@@ -304,10 +305,14 @@ export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activit
   const cue = tradeCueForLine(oneLine, press, pop);
   if (!parts.length && !cue) return null;
   return (
-    <span className={clsx("k-row-sub", styles.meta)} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+    <span className={clsx("k-row-sub", styles.meta)} data-board={board || undefined} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
       {cue}
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>
   );
+}
+
+function coinAge(age: CoinMetaProps["age"], compact: boolean) {
+  return age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
 }

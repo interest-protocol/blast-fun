@@ -204,9 +204,9 @@ function RowContent({ icon, end, children }: RowProps) {
 }
 
 /** A menu row that acts (`button.mm-i`, e.g. Log out). Closes the menu on click. */
-export function KitMenuItem({ onClick, disabled, ...row }: RowProps & Readonly<{ onClick?: () => void; disabled?: boolean }>) {
+export function KitMenuItem({ onClick, disabled, "aria-keyshortcuts": shortcut, "aria-label": label, "aria-haspopup": popup, ...row }: RowProps & Readonly<{ onClick?: () => void; disabled?: boolean; "aria-keyshortcuts"?: string; "aria-label"?: string; "aria-haspopup"?: "dialog" | "menu" }>) {
   return (
-    <Menu.Item className={clsx("mm-i", row.className)} disabled={disabled} nativeButton onClick={onClick} render={<button type="button" />}>
+    <Menu.Item aria-keyshortcuts={shortcut} aria-label={label} aria-haspopup={popup} className={clsx("mm-i", row.className)} disabled={disabled} nativeButton onClick={onClick} render={<button type="button" />}>
       <RowContent {...row} />
     </Menu.Item>
   );

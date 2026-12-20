@@ -72,6 +72,8 @@ export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}
 const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
 
 export type AppHomePrefs = Readonly<{
+  focus?: boolean;
+  top?: boolean;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -226,6 +228,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   if (typeof raw !== "object" || raw === null) return APP_HOME_DEFAULT_PREFS;
   const prefs = raw as Record<string, unknown>;
   return {
+    ...(prefs.focus === true && { focus: true }),
+    ...(prefs.top === true && { top: true }),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -276,6 +280,8 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
   return encodeURIComponent(JSON.stringify({
+    ...(prefs.focus && { focus: true }),
+    ...(prefs.top && { top: true }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : {}),

@@ -36,11 +36,8 @@ export type QuickBuyProps = Readonly<{
   disabled?: boolean;
   /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
   signs?: boolean;
-  /**
-   * `put`: a presale row's action, which opens the commit sheet with this amount. A presale has no
-   * buy or sell until its pool opens. "Put" is as short as "Buy", so the button keeps its width.
-   */
-  verb?: "buy" | "put";
+  /** Presale Buy opens a review sheet. The caller retains the signing decision. */
+  presale?: boolean;
   /**
    * Desktop only: the words of the styled tip shown on hover and keyboard focus. Without them the
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
@@ -65,7 +62,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, verb = "buy", tip, belowQuote, coinMark, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, presale = false, tip, belowQuote, coinMark, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
@@ -81,8 +78,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       title={title}
       type="button"
     >
-      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} verb={verb} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} coinMark={coinMark} form={form} verb={verb} />
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} presale={presale} /> : <>
+        <QuickBuyContent amount={amount} coin={coin} coinMark={coinMark && !presale} form={form} />
         <Spinner />
       </>}
     </ActionButton>
@@ -105,20 +102,20 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
 }
 
 /** Long fractional amounts can wrap at the decimal on narrow artwork. */
-function CardAmount({ amount, coin, busy, verb }: Pick<QuickBuyProps, "amount" | "coin" | "busy" | "verb">) {
+function CardAmount({ amount, coin, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "busy" | "presale">) {
   const [whole, fraction] = amount?.split(".") ?? [];
-  return <span><LoadingIndicator label={verb === "put" ? "Committing" : "Buying"} loading={busy}><span className={styles.amount}>
-    {verbText(verb)} {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+  return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}><span className={styles.amount}>
+    Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
     {coin}
   </span></LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, coinMark, form, verb }: Pick<QuickBuyProps, "amount" | "coin" | "coinMark" | "form" | "verb">) {
+function QuickBuyContent({ amount, coin, coinMark, form }: Pick<QuickBuyProps, "amount" | "coin" | "coinMark" | "form">) {
   const surface = form === "phone-post" ? "phone" : form;
 
   return (
     <span className={styles.in} data-form={surface} data-row={surface === "phone" || undefined}>
-      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} mark={coinMark} verb={verb} />}
+      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} mark={coinMark} />}
     </span>
   );
 }
@@ -134,9 +131,9 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
 }
 
 /** Keep the exact preset and currency visible on the action. */
-function AmountContent({ form, amount, coin, mark, verb }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; mark?: boolean; verb: QuickBuyProps["verb"] }>) {
+function AmountContent({ form, amount, coin, mark }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; mark?: boolean }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
-  if (mark && pay && amount && verb === "buy") {
+  if (mark && pay && amount) {
     return (
       <>
         {form === "desktop" ? <Bolt /> : null}
@@ -148,25 +145,13 @@ function AmountContent({ form, amount, coin, mark, verb }: Readonly<{ form: Quic
       </>
     );
   }
-  const say = (word: string) => amount ? `${word} ${amount}${pay ? ` ${pay}` : ""}` : word;
+  const text = amount ? `Buy ${amount}${pay ? ` ${pay}` : ""}` : "Buy";
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      {verb === "put" ? <PutWords sizer={say("Buy")}>{say("Put")}</PutWords> : <span>{say("Buy")}</span>}
+      <span>{text}</span>
     </>
   );
-}
-
-/**
- * A presale row's "Put 10 SUI", centred in the width its Buy would take. The quick action keeps
- * one width down a list, so the figures before it stay aligned with the curve rows around it.
- */
-function PutWords({ sizer, children }: Readonly<{ sizer: string; children: string }>) {
-  return <span className={styles.verbSlot}><span aria-hidden="true" className={styles.sizer}>{sizer}</span><span>{children}</span></span>;
-}
-
-function verbText(verb: QuickBuyProps["verb"]): string {
-  return verb === "put" ? "Put" : "Buy";
 }
 
 function Bolt() {

@@ -58,7 +58,7 @@
   position: absolute;
   inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
   height: calc(148px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-90) 58%, var(--bg) 80%);
+  background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-68));
 }
 
 .over > *,
@@ -83,4 +83,63 @@
 .lanes .listRank > [data-list-row] {
   contain: layout style paint;
   overflow-clip-margin: .5rem;
+}
+
+.screen { --shell-header-height:48px; }
+.screen .section { margin-top:0; --phone-gutter:.75rem; --card-pin:48px; }
+.screen .lanes :global(.k-card.list) {
+  background:var(--card); padding:0.25rem; border-radius: var(--rd-board); box-shadow:inset 0 0 0 1px var(--ink-tint-6);
+}
+.screen .deferredRow { block-size:var(--launch-height); }
+.screen :global(.mn-lanes), .screen :global([data-shell-tabbar]) { border-radius: var(--rd-toolbar); }
+.screen :global(.mn-lanes) { height:2.75rem; }
+.screen :global(.mn-lthumb) { border-radius: var(--rd-s); }
+.screen :global([data-shell-topbar]) { background:var(--bg); padding-inline:.75rem; }
+
+.screen :global(.m-sub) { border-radius:var(--rd-toolbar); }
+.screen :global(.m-sub .mn-lanes > [role=radio]), .screen :global(.m-sub .mn-lthumb) { height:2.75rem; border-radius:var(--rd-s); }
+/* Trades and quiet-market links share one stable slot, clear of the Buy targets. */
+.screen .tape { flex: 1 1 0; min-width: 0; }
+.screen .tape > [data-home-live-trade] { min-width: 0; padding: 0; }
+.screen .tape :global(.tk-hit) { overflow-x: auto; scrollbar-width: none; }
+.screen .tape :global(.tk-in) { min-width: max-content; }
+.screen .tape :global(.tk-hit):focus-visible { outline-offset: -0.125rem; }
+@media (width < 360px) {
+  .screen .section { --phone-gutter:0.5rem; }
+  .screen [data-shell-topbar] { padding-inline:.5rem; }
+}
+
+[data-phone-home] .over > :is(:global(.m-sub), :global([data-shell-tabbar])) {
+  border-radius: var(--rd-toolbar);
+  background: var(--home-glass-fill);
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
+}
+[data-phone-home] .over :global(.mn-lanes) { gap:0; }
+[data-phone-home] .over :global(.mn-lthumb) { background:var(--ink-tint-10); }
+[data-phone-home] .over :global(.tab-ln-c) { border-radius:var(--rd-toolbar); }
+.screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
+.screen :global(.hp-list) { margin-top:-.5rem; padding-block:0; background:var(--card); border-radius:var(--rd-board); }
+.screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }
+
+/* Keep the five navigation targets and the health popover independent. */
+.screen .dockStatus {
+  position:absolute;
+  bottom:0.75rem;
+  inset-inline-start:0.75rem;
+  height:3.75rem;
+  width:44px;
+  display:grid;
+  place-items:center;
+  z-index:41;
+  border-radius:var(--rd-toolbar);
+  background:var(--home-glass-fill);
+  box-shadow:var(--home-glass-edge);
+  -webkit-backdrop-filter:var(--home-glass-filter);
+  backdrop-filter:var(--home-glass-filter);
+}
+[data-phone-home] .over .dockStatus ~ :global([data-shell-tabbar]) {
+  left:calc(2.75rem + 1rem);
+  column-gap:clamp(0.125rem, calc(5vw - 1rem), 0.5rem);
 }

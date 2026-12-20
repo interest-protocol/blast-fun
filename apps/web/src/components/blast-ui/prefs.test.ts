@@ -24,9 +24,10 @@ function memory(entries: Record<string, string> = {}): PrefStorage & { data: Map
 }
 
 /** Runs the serialised boot script against a fake root, as the browser does before the first paint. */
-function boot(storage: PrefStorage | null, width: number): Map<string, string> {
+function boot(storage: PrefStorage | null, width: number, pathname = ""): Map<string, string> {
   const attributes = new Map<string, string>([["data-theme", "stale"]]);
   const root = {
+    ownerDocument: { location: { pathname } },
     setAttribute: (name: string, value: string) => void attributes.set(name, value),
     removeAttribute: (name: string) => void attributes.delete(name),
   };
@@ -56,7 +57,16 @@ test("UI-01: the rail's remembered choice wins over the viewport, either way", (
   assert.equal(readShellPrefs(storage, 1920).railMini, true);
 });
 
-test("UI-01: the theme persists per device as the prototype stores it (blast.theme, JSON), and junk reads as system", () => {
+test("Home has the saved palette before hydration and chooses dark on a fresh visit", () => {
+  assert.equal(readShellPrefs(memory(), 390, "/").theme, "dark");
+  assert.equal(boot(memory(), 390, "/swap").get("data-theme-setting"), "system");
+  assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-theme-setting"), "light");
+  assert.equal(boot(memory(), 390, "/").get("data-theme"), "dark");
+  assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-initial-palette"), "daylight");
+  assert.equal(boot(memory({ "blast.home.palette": "night-owl" }), 1280, "/").get("data-initial-palette"), "night-owl");
+});
+
+test("UI-01: the theme persists per device as the prototype stores it (blast.theme, JSON), and junk uses system", () => {
   const storage = memory();
   for (const theme of ["light", "dark", "system"] as const) {
     writeShellPref(storage, "theme", theme);
@@ -89,7 +99,7 @@ test("UI-01: storage that refuses writes never throws (the page keeps the value 
 });
 
 test("UI-01: the root's attributes carry the preferences; system leaves data-theme off so prefers-color-scheme decides", () => {
-  assert.deepEqual(shellPrefAttributes(DEFAULT_SHELL_PREFS), {
+  assert.deepEqual(shellPrefAttributes({ ...DEFAULT_SHELL_PREFS, theme: "system" }), {
     "data-theme": null,
     "data-theme-setting": "system",
     "data-rail": "full",
@@ -113,9 +123,10 @@ test("UI-01: the boot script (no flash) applies exactly what readShellPrefs read
     if (rail) entries["blast.railMini"] = rail;
     const storage = memory(entries);
     const expected = Object.entries(shellPrefAttributes(readShellPrefs(storage, width))).filter(([, value]) => value !== null);
-    assert.deepEqual(Object.fromEntries(boot(storage, width)), Object.fromEntries(expected), `${theme} ${rail} ${width}`);
+    const actual = boot(storage, width);
+    assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${rail} ${width}`);
   }
-  // Blocked storage: the defaults for the width, and a stale data-theme is removed.
+  // Blocked storage: the defaults for the width, and a stale data-theme is replaced.
   assert.deepEqual(Object.fromEntries(boot(null, 1024)), Object.fromEntries(
     Object.entries(shellPrefAttributes(readShellPrefs(null, 1024))).filter(([, value]) => value !== null),
   ));
@@ -166,6 +177,7 @@ test("R3-02: the boot script sets the status bar before the first paint, for eve
     ['"system"', true, THEME_COLOR.dark],
     ['"system"', false, THEME_COLOR.light],
     [undefined, true, THEME_COLOR.dark],
+    [undefined, false, THEME_COLOR.light],
   ] as const) {
     const meta = fakeMeta("#10171e");
     const attributes = new Map<string, string>();

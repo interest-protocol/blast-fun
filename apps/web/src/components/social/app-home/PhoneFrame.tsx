@@ -31,8 +31,9 @@ import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
 /** Home lends its live figures and lane pill. All pages use the same controls. */
-export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
+export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
   current: "home" | "launch" | null;
+  ticker?: ReactNode;
   priceStatus?: PriceStatus;
   onSwap: () => void;
   portfolio: PortfolioSummaryState;
@@ -51,25 +52,31 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletSheetOpen();
+  const wallet = accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null;
+  const showWallet = () => { if (!switchingWallet) openWallet(); };
   const unread = useUnreadNotifications().count > 0;
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
-      lead={lead}
+      lead={lead} ticker={ticker}
       onRetryAccount={retry ? account.refresh : undefined}
-      status={<ServiceStatus corner prices={priceStatus} />}
-      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
+      status={current === "home" ? null : <ServiceStatus corner prices={priceStatus} />}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-      wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
+      wallet={wallet} walletOpen={walletOpen}
     />
     {children}
     <div className={styles.over} ref={setOver}>
+      {current === "home" && <div className={styles.dockStatus}>
+        <ServiceStatus corner prices={priceStatus} />
+      </div>}
       {pill}
       <PhoneTabBar
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
+          portfolio={ticker && wallet ? { wallet, onWallet: showWallet } : undefined}
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}
           onQuickBuySettings={() => run("openQuickBuy")}

@@ -27,9 +27,11 @@ async function openBuyDialog(t: TestContext, symbol: string, setup?: () => Promi
     aggregator += 1;
     return route.fulfill({ status: 503, body: "" });
   });
+  // A reload streams a non-interactive row before the hydrated wallet controls.
+  await home.live({ scope: "home_lanes" });
   await home.row(symbol).waitFor();
   const bolt = home.buyButton(symbol);
-  await bolt.waitFor();
+  await bolt.and(home.page.locator(":not([data-wallet-pending])")).waitFor();
   // The bolt takes the pointer only while its row is hovered: put the pointer on the bolt's own spot first.
   await bolt.hover({ force: true });
   await bolt.click({ modifiers: ["Shift"] });

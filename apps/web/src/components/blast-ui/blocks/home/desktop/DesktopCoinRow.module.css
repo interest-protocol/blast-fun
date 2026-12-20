@@ -26,14 +26,14 @@
   block-size: 2.5rem;
 }
 
-[data-blast-ui] .row:global(.lr2) > :global(.lr-spark) { flex-shrink: 1000; }
+[data-blast-ui] .row:global(.lr2) > [data-signals] { flex: 0 1000 4rem; min-width: 2.5rem; }
 
 @container (width < 24.5rem) {
   [data-blast-ui] .row:global(.lr2) { gap: .5rem; }
 }
 @container (width < 23rem) {
   [data-blast-ui] .row:global(.lr2) { gap: .25rem; padding-inline: .5rem; }
-  [data-blast-ui] .row:global(.lr2) > :global(.lr-spark) { min-width: 2rem; }
+  [data-blast-ui] .row:global(.lr2) > [data-signals] { min-width: 2rem; }
 }
 
 [data-blast-ui] .row .line {
@@ -153,3 +153,49 @@
   font-weight: 550;
   letter-spacing: -.035em;
 }
+
+[data-desktop-home] .row:global(.lr2) {
+  block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
+  border-radius: var(--rd-toolbar);
+}
+[data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
+[data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
+[data-desktop-home] .tile { inline-size:2.75rem; justify-content:center; }
+[data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }
+[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:20%; font-size:.8125rem; }
+[data-desktop-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
+[data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
+@container (width < 22rem) {
+  [data-desktop-home] .row:global(.lr2) { gap:.25rem; }
+  [data-desktop-home] .row :global(.lr-end) { min-inline-size:4.75rem; }
+  [data-desktop-home] .row .line :global(.lr2-hot) { display:none; }
+  [data-desktop-home] .row .line { gap:.125rem; }
+}
+
+/* Narrow lanes keep the price column fixed and move signals below the ticker. */
+@media (pointer:fine) {
+  @container (width < 25rem) {
+    [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
+      margin-block-end:1rem;
+    }
+  }
+}
+
+/* The row link has a safe center even when a narrow lane reveals both trade buttons. */
+@container (width < 22rem) {
+  [data-desktop-home] .row > :global(.lr2-lnk) { inset-inline-end:3rem; }
+  [data-desktop-home] .row > :global(.lr2-lnk)::after { content:""; position:absolute; inset:0 -3rem 0 0; }
+}
+[data-desktop-home] .row .line > b.ticker[data-long],
+[data-desktop-home] .row .line > b.ticker[data-long] :global(.ticker) {
+  font-size:.75rem;
+  line-height:1rem;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+[data-desktop-home] .row .line:has([data-long]) { block-size:auto; min-height:1.375rem; }
+[data-desktop-home] .row:global(.lr2):has([data-long]) > .main:global(.k-row-main) { block-size:auto; margin-block-end:0; }
+@container (width < 25rem) {
+  [data-desktop-home] .row:has([data-long]) [data-signals] { display:none; }
+}
+[data-desktop-home] .row .line > b.ticker[data-long] { padding-block-end:.125rem; }

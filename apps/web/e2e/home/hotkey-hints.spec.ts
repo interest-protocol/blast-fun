@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { openHome } from "../lib/home.ts";
 
 test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop" });
+  const { page, row, live } = await openHome(t, { frame: "desktop" });
   await row("MOON").waitFor();
+  await live({ scope: "home_lanes" });
   const body = page.locator("body");
   const tabs = page.getByRole("tablist", { name: "Home lists" });
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });

@@ -185,3 +185,17 @@
   [data-blast-ui] .live :global(.tk-av) { display: none; }
   [data-blast-ui] .live .ticker:global(.tk) { padding-inline: 0.5rem; }
 }
+
+[data-home-header] .lead a { display:inline-flex; align-items:center; height:44px; color:var(--pink); }
+[data-home-header] .lead svg { width:2rem; height:1.5rem; }
+[data-home-header] .bar .in { padding-top:.5rem; }
+
+.shortcut {
+  margin-inline-start: auto;
+  padding: .125rem .25rem;
+  color: var(--ink-2);
+  background: var(--ink-tint-6);
+  border-radius: var(--rd-s);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,5 +1,8 @@
 "use client";
 
+
+import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
+
 import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
@@ -49,7 +52,7 @@ import {
   chipSort, filterLabel, launchHoldings, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
-import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
+import { FeedLive, useFeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
@@ -214,7 +217,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps & { personalControls?: ReactNode }) {
   const [stuck, stuckAt] = useStuck();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -241,13 +244,14 @@ function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, she
     tabFocusMoves = tab !== home.tab && (section.current?.contains(document.activeElement) ?? false);
     home.openTab(tab);
   };
-  return <div className={styles.screen} data-kit="" data-phone-home="">
+  const feedLive = useFeedLive();
+  return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
-    <PhoneFrame current="home" onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
-      {ticker}
+    <PhoneFrame current="home" ticker={<div className={styles.tape}>{ticker}</div>} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
       <section className={styles.section} ref={section}>
+        {personalControls && <TopCoins />}
         <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
-        <PhoneTabs
+        <PhoneTabs personal={personalControls}
           filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
           tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
         />
@@ -258,13 +262,13 @@ function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, she
   </div>;
 }
 
-/** The tabs row is stuck once its resting place (the sentinel just above it) scrolls under the 60 px header. */
+/** The tabs row is stuck once its resting place (the sentinel just above it) scrolls under the 48 px header. */
 function useStuck() {
   const [on, setOn] = useState(false);
   const [node, setNode] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
     if (!node || typeof IntersectionObserver !== "function") return;
-    const observer = new IntersectionObserver(([entry]) => setOn(entry ? !entry.isIntersecting && entry.boundingClientRect.top < 61 : false), { rootMargin: "-61px 0px 0px 0px" });
+    const observer = new IntersectionObserver(([entry]) => setOn(entry ? !entry.isIntersecting && entry.boundingClientRect.top < 49 : false), { rootMargin: "-49px 0px 0px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
@@ -301,7 +305,7 @@ function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quic
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
-    ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
+    ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
 }
 
@@ -416,6 +420,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     priceStatus={priceStatus}
+    personalControls={personal.controls}
     pill={<SwipePill lane={lane} onLane={pick} ref={moveThumb} />}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}
@@ -430,7 +435,6 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     ticker={ticker}
   >
     <span className="vh" ref={announcement} role="status" />
-    {personal.controls}
     {personal.notice}
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />

@@ -15,6 +15,7 @@ import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 export type PhoneCoin = Readonly<{
   key: string;
   href: string;
+  address?: string;
   symbol: string;
   name: string;
   logo: string | null;

@@ -52,9 +52,9 @@
 .shell[data-home-header] :global([data-phone-home]:not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media not all and (max-width: 760px) {
-  /* The desktop skeleton is gone: the shell draws the real header from the first paint, on every
-     page. What is left of the fallback is the phone's, which still waits for the board. */
-  .shell[data-home-header] > .homeHeaderFallback { display: none; }
+  .shell[data-home-header] > .homeHeaderFallback { display: contents; }
+  .shell:has(:global([data-desktop-home]:not([hidden], [hidden] *))) > .homeHeaderFallback,
+  .shell[data-home-header][data-home-board] > .homeHeaderFallback { display:none; }
 }
 
 @media (max-width: 760px) {
@@ -68,6 +68,10 @@
     pointer-events: none;
   }
   .homeFallbackTabs > nav { pointer-events: auto; }
+  .shell .homeFallbackTabs[data-pending-home] > nav[data-shell-tabbar] {
+    left:calc(2.75rem + 1rem);
+    column-gap:clamp(0.125rem, calc(5vw - 1rem), 0.5rem);
+  }
 }
 
 /*
@@ -1065,5 +1069,31 @@
   .shell :global([data-desktop-home] .gut) { padding-inline: var(--home-gutter-left) var(--home-gutter-right); }
   .shell > .deskHeader > :global(.bar) {
     margin-inline-start: calc(-1 * var(--lead));
+  }
+}
+
+@media (width > 760px) {
+  .shell.shell[data-home-header] {
+    --home-gutter-left: clamp(1.25rem, 2.08333vw, 3rem);
+    --home-gutter-right: var(--home-gutter-left);
+    grid-template-columns: calc(var(--rail) + .75rem) minmax(0, 1fr) 0;
+  }
+  .shell[data-home-header] .rail {
+    top: .75rem;
+    margin: .75rem 0 0 .75rem;
+    height: calc(100dvh - 1.5rem);
+    padding-block: 1.5rem .5rem;
+    gap: .125rem;
+    background: var(--home-glass-fill);
+    border-radius: var(--rd-toolbar);
+    box-shadow: var(--home-glass-edge);
+    -webkit-backdrop-filter: var(--home-glass-filter);
+    backdrop-filter: var(--home-glass-filter);
+    color: var(--ink-2);
+  }
+  .shell[data-home-header] .rail .railLaunch { display:none; }
+  .shell[data-home-header] .rail .navItem[aria-current="page"] {
+    color: var(--ink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
+    box-shadow: inset 0 1px var(--ink-tint-10);
   }
 }
