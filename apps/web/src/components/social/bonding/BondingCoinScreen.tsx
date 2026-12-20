@@ -5,7 +5,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { coinPromotionSlot } from "#web/components/social/CoinPromotion.tsx";
+import { coinPromotionSlot } from "#web/components/social/coin-promotion-slot.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 

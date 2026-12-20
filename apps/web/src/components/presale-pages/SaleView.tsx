@@ -5,7 +5,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
-import { coinPromotionSlot } from "#web/components/social/CoinPromotion.tsx";
+import { coinPromotionSlot } from "#web/components/social/coin-promotion-slot.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { isTestQuoteType } from "#web/lib/test-launches.ts";

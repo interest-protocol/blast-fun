@@ -73,19 +73,9 @@ function PromotionRead({ coinKey }: Readonly<{ coinKey: string }>) {
   return <PromotionDetails data={read.data} coinKey={coinKey} nowMs={read.dataUpdatedAt} />;
 }
 
-type CoinPromotionProps = Readonly<{
+export function CoinPromotion({ coinKey, quoteType, quoteSymbol }: Readonly<{
   coinKey: string; quoteType?: string | null; quoteSymbol?: string | null;
-}>;
-
-// Keep the slot empty, including on legacy pages with no other details.
-// Resume with the checklist in docs/social/promoted-coins.md.
-const SHOW_PROMOTE = false;
-
-export function coinPromotionSlot(props: CoinPromotionProps) {
-  return SHOW_PROMOTE ? <CoinPromotion {...props} /> : null;
-}
-
-export function CoinPromotion({ coinKey, quoteType, quoteSymbol }: CoinPromotionProps) {
+}>) {
   const [open, setOpen] = useState(false);
   const phone = usePhoneLayout();
   if (isTestQuoteType(quoteType) || isTestQuoteSymbol(quoteSymbol)) return null;
