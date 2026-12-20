@@ -290,6 +290,19 @@ const homeCanvases: Record<string, string> = {
   ethereum: "rgb(187, 200, 255)",
 };
 
+async function checkThemeControls(page: Page, options: Locator, id: string) {
+  await settled(options.first());
+  const fills = await options.evaluateAll(tiles => tiles.map(tile => getComputedStyle(tile).backgroundColor));
+  assert.equal(new Set(fills).size, 1, `All picker tiles share a background on ${id}`);
+
+  const tabs = page.locator('[role="tablist"][aria-label="Home lists"] [role="tab"][aria-selected="false"]:visible');
+  const plain = await tabs.evaluateAll(items => items.length > 0 && items.every(item => {
+    const style = getComputedStyle(item);
+    return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.boxShadow === "none";
+  }));
+  assert.ok(plain, `Inactive Home tabs have no separate button fills or outlines on ${id}`);
+}
+
 for (const frame of ["desktop", "phone"] as const) {
   test(`Home themes keep every target still and persist a light chain on ${frame}`, async (t) => {
     const { page } = await openHome(t, { frame, reducedMotion: true });
@@ -315,6 +328,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await palette.waitFor();
       assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), id);
       assert.deepEqual(await layout(), initial, id);
+      await checkThemeControls(page, options, id);
       if (homeCanvases[id]) {
         await settled(palette);
         const canvas = await palette.evaluate(root => getComputedStyle(root).backgroundColor);

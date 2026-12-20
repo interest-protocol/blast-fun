@@ -29,8 +29,6 @@
   font-size: .875rem;
   font-weight: 550;
   letter-spacing: -.012em;
-  color: var(--tile-ink, var(--ink));
-  background: var(--tile-fill, var(--picker-tile));
   border-radius: var(--rd-l);
   box-shadow: inset 0 0 0 1px var(--picker-edge);
   transition: transform var(--t1) var(--ease-std);
@@ -44,20 +42,21 @@
   gap: .75rem;
   border-radius: var(--rd-toolbar);
 }
+[data-blast-ui] .options .grid button[data-swatch] {
+  color: var(--ink);
+  background: var(--picker-tile);
+}
 @media (hover: hover) {
-  [data-blast-ui] .options .grid button:hover {
-    color: var(--tile-ink, var(--ink));
-    box-shadow: inset 0 0 0 1px var(--picker-hover);
-  }
+  [data-blast-ui] .options .grid button:hover { box-shadow: inset 0 0 0 1px var(--picker-hover); }
 }
 [data-blast-ui] .options .grid button[aria-pressed=true] {
-  background: var(--tile-fill, var(--picker-selected));
   box-shadow: inset 0 0 0 .125rem var(--picker-accent);
 }
 [data-blast-ui] .options .grid button:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
 .mark, .check { display: grid; place-items: center; flex: none; }
 .mark { height: 2rem; }
-.options .mark :is(svg,img) { display: block; width: 1.75rem; height: 1.75rem; object-fit: contain; color: var(--mark-ink); }
+.options .mark :is(svg,img) { display: block; width: 1.75rem; height: 1.75rem; object-fit: contain; }
+.options [data-swatch="daylight"] .mark { color: var(--info); }
 .options [data-swatch="blast"] .mark svg { width: 2.25rem; }
 .check {
   position: absolute;
