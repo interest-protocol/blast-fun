@@ -226,3 +226,11 @@ const schedulePaths = {
 export function ScheduleIcon({ name }: { name: keyof typeof schedulePaths }) {
   return <svg {...line} height="16" width="16" strokeWidth="1.9"><path d={schedulePaths[name]} /></svg>;
 }
+
+export function HistoryIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} height="20" width="20" strokeWidth="1.8">
+      <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7.2M12 7v5l3 2" />
+    </svg>
+  );
+}

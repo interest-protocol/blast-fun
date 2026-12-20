@@ -992,6 +992,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 | `schedule-symbols` | Schedule states and amounts | both |
 | `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
+| `history-icon` | Browsing history | both |
 | `airdrop-icon` | Parachute with a crate | both |
 
 ## Layer 3: blocks
