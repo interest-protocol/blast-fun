@@ -137,10 +137,10 @@ test("rows are ranked in the read's order and carry a bar fraction", () => {
   assert.deepEqual(rows.map((row) => row.key), [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`]);
 });
 
-test("large holdings keep the same floored tenths as Checks across the 10% boundary", () => {
-  const values = [999, 1000, 1009, 1010, 1367, 1489, 9999, 10000];
+test("large holdings match Checks and show the first hundredth over 10%", () => {
+  const values = [999, 1000, 1001, 1009, 1010, 1367, 1489, 9999, 10000];
   assert.deepEqual(values.map(share_bps => holderRows([holder({ share_bps })])[0]?.share),
-    ["9.9%", "10%", "10%", "10.1%", "13.6%", "14.8%", "99.9%", "100%"]);
+    ["9.9%", "10%", "10.01%", "10.09%", "10.1%", "13.6%", "14.8%", "99.9%", "100%"]);
 });
 
 test("a share under a tenth of a percent never reads as zero", () => {

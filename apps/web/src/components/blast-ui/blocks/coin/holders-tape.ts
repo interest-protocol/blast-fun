@@ -171,7 +171,8 @@ export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<S
 export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_bps">): string | null {
   if (bps === null || !Number.isFinite(bps) || bps < 0) return null;
   if (bps === 0) return "≈0%";
-  if (bps < 10) return (bps / 100).toFixed(2) + "%";
+  // A holder just above 10% triggers High. Show the hundredths that cross the line.
+  if (bps < 10 || (bps > 1_000 && bps < 1_010)) return (bps / 100).toFixed(2) + "%";
   // Keep the same floored tenth as Largest holder, even above 10%.
   return (Math.floor(bps / 10) / 10) + "%";
 }
