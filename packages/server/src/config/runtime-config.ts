@@ -161,6 +161,7 @@ export type RuntimeConfig = Readonly<{
   homePoolSidesReads: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`, else 100 (1–1,000): the most recently active accounts the Home traders leaderboard prices per window (`readHomeTraders`). */
   homeTraderCandidates: number;
+  routedTradeLimit: number;
   /**
    * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
    * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
@@ -304,6 +305,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
     homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
+    routedTradeLimit: boundedInteger(environment, "BLAST_ROUTED_TRADE_LIMIT", 2, 1, 8),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
     homeBuildReads: concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
