@@ -204,7 +204,7 @@ function freshBetween(before: CoinLinks | null, after: CoinLinks): Fresh {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 6;
 /** Zoomed in enough that one finger pans the map instead of scrolling the page. */
-const PANS = 1.05;
+export const PANS = 1.05;
 /** A gesture ending this close to the fit snaps back to it, so the page scrolls over the map again. */
 const SNAP = 0.08;
 /** The strong ease-out (`--ease-std`) as a function, for the zoom buttons' transition. */
@@ -215,7 +215,7 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
  * Zoom and pan for the map. The wheel zooms only with Ctrl or Cmd (a trackpad pinch sends Ctrl), so
  * the page still scrolls over it; one finger pans only once zoomed in, so a phone sheet still scrolls.
  */
-function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
+export function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
   /** `byUser` is false for the buttons' own transitions, which have no pointer or wheel behind them. */
   zoomed: () => boolean; onGesture: (on: boolean, byUser: boolean) => void; onZoom: (transform: ZoomTransform) => void;
 }>): ZoomBehavior<SVGSVGElement, unknown> {
@@ -229,6 +229,22 @@ function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
     .on("start", (event: { sourceEvent: unknown }) => onGesture(true, event.sourceEvent != null))
     .on("end", (event: { sourceEvent: unknown }) => onGesture(false, event.sourceEvent != null))
     .on("zoom", (event: { transform: ZoomTransform }) => onZoom(event.transform));
+}
+
+export function WalletLighting({ markers }: Readonly<{ markers: string }>) {
+  return <>
+        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
+          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
+        </radialGradient>
+        <radialGradient id={`${markers}-glint`}>
+          <stop offset="0%" className={styles.stop} data-tone="glint" />
+          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
+        </radialGradient>
+        <radialGradient id={`${markers}-shadow`}>
+          <stop offset="0%" className={styles.stop} data-tone="shadow" />
+          <stop offset="100%" className={styles.stop} data-tone="clear" />
+        </radialGradient>
+  </>;
 }
 
 function BubbleMap({ links, placed, series, names, dev, selectedCluster, selectedWallet, selectedMembers, fresh, onSelect, onBusy }: Readonly<{
@@ -385,17 +401,7 @@ function BubbleMap({ links, placed, series, names, dev, selectedCluster, selecte
         </marker>)}
         {/* Each wallet is a marble: a soft key light up and to the left, the hue at the body, a
             deep core shade and a faint rim where the well's light bounces back. */}
-        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
-          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
-        </radialGradient>
-        <radialGradient id={`${markers}-glint`}>
-          <stop offset="0%" className={styles.stop} data-tone="glint" />
-          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
-        </radialGradient>
-        <radialGradient id={`${markers}-shadow`}>
-          <stop offset="0%" className={styles.stop} data-tone="shadow" />
-          <stop offset="100%" className={styles.stop} data-tone="clear" />
-        </radialGradient>
+        <WalletLighting markers={markers} />
       </defs>
       <g ref={scene}>
         {/* Contact shadows first, so they show only in the gaps: the marbles rest on the well. */}
@@ -571,7 +577,7 @@ function Proof({ first, last, count }: Readonly<{ first: LinkProof; last: LinkPr
 }
 
 /** A wallet by its SuiNS name or short address, opening its Blast wallet page (as the Holders list does). */
-function WalletName({ address, names, dev, copy = false }: Readonly<{
+export function WalletName({ address, names, dev, copy = false }: Readonly<{
   address: string; names: ReadonlyMap<string, string>; dev: string | null; copy?: boolean;
 }>) {
   const name = names.get(address);
