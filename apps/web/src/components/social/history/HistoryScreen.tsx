@@ -15,7 +15,8 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -32,12 +33,10 @@ import { historyQuote, sinceVisit } from "./history.ts";
 import { readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
 import styles from "./HistoryScreen.module.css";
 
-const tabs = [
-  { value: "coins", label: "Coins" },
-  { value: "wallets", label: "Wallets" },
-  { value: "likes", label: "Likes" },
-] as const;
-type Tab = typeof tabs[number]["value"];
+const tabs = ["coins", "wallets", "likes", "transactions"] as const;
+const names = { coins: "Coins", wallets: "Wallets", likes: "Likes", transactions: "Transactions" };
+type HistoryTab = typeof tabs[number];
+type Tab = Exclude<HistoryTab, "transactions">;
 type Owner = NonNullable<ReturnType<typeof useHistoryOwner>>;
 type Row = HistoryRecord | HistoryLike;
 type Quote = ReturnType<typeof historyQuote>;
@@ -198,7 +197,7 @@ function HistoryRows({ rows, tab, now, quotes, amountsHidden, failed, busy, remo
     {failed && <p role="alert">Couldn’t update history. Try again.</p>}
     {!likes && <div className={styles.clear}>
       {confirm ? <>
-        <span>Clear all coins and wallets? Likes stay.</span>
+        <span>Clear all coins and wallets? Likes and transactions stay.</span>
         <KitButton size="sm" disabled={busy} onClick={() => setConfirm(false)}>Cancel</KitButton>
         <KitButton size="sm" danger disabled={busy} onClick={() => void remove()}>Clear all</KitButton>
       </> : <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>}
@@ -206,21 +205,30 @@ function HistoryRows({ rows, tab, now, quotes, amountsHidden, failed, busy, remo
   </>;
 }
 
-export function HistoryScreen() {
+function BrowsingHistory({ tab, search }: Readonly<{ tab: Tab; search: string }>) {
   const user = useHistoryOwner();
   const account = useContext(SocialAccountContext);
-  const [tab, setTab] = useState<Tab>("coins");
-  const [search, setSearch] = useState("");
   if (account?.status === "error") return <EmptyState role="alert" title="Couldn’t load your account"
     action={<KitButton onClick={() => account.refresh()}>Retry</KitButton>} />;
-  return <section className={styles.page}>
-    <h1>History</h1>
-    {user?.owner === "guest" && tab !== "likes" && <p className={styles.device}>Saved on this device</p>}
-    <div className={styles.tools}>
-      <Seg aria-label="History" items={tabs} size="lg" value={tab} onValueChange={setTab} />
-      <TextField type="search" aria-label="Search history" value={search} placeholder="Search history"
-        onChange={event => setSearch(event.currentTarget.value)} />
-    </div>
-    {user ? <HistoryList key={user.owner + tab} user={user} tab={tab} term={search.trim().toLowerCase().replace(/^[@$]/, "")} /> : <Loading />}
+  if (!user) return <Loading />;
+  return <>
+    {user.owner === "guest" && tab !== "likes" && <p className={styles.device}>Saved on this device</p>}
+    <HistoryList key={user.owner + tab} user={user} tab={tab} term={search.trim().toLowerCase().replace(/^[@$]/, "")} />
+  </>;
+}
+
+export function HistoryScreen({ embedded, exportAction, transactions }: Readonly<{
+  embedded: boolean; exportAction: ReactNode; transactions: ReactNode;
+}>) {
+  const [tab, setTab] = useState<HistoryTab>(embedded ? "transactions" : "coins");
+  const [search, setSearch] = useState("");
+  return <section className={styles.page} data-embedded={embedded || undefined}>
+    <PageHeader title="History" actions={tab === "transactions" ? exportAction :
+      <TextField className={styles.search} type="search" aria-label="Search history" value={search} placeholder="Search history"
+        onChange={event => setSearch(event.currentTarget.value)} />} />
+    <UnderlineTabs className={styles.tabs} label="History" tabs={tabs} names={names} tab={tab} onTab={setTab} panelGroup="history" />
+    {tabs.map(id => <div key={id} role="tabpanel" id={`history-${id}-panel`} aria-labelledby={`history-${id}`} hidden={tab !== id}>
+      {tab === id && (id === "transactions" ? transactions : <BrowsingHistory tab={id} search={search} />)}
+    </div>)}
   </section>;
 }

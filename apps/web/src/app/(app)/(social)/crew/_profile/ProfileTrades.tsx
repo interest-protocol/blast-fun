@@ -1,23 +1,15 @@
 "use client";
 
-import { lazy, Suspense, useState } from "react";
 import { TradeCardButton } from "#web/components/blast-ui/blocks/leaderboard/TradeCardButton.tsx";
 import { SaleHourContext } from "#web/components/blast-ui/blocks/leaderboard/card-session.ts";
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
-import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
-import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import type { Loadable } from "#web/lib/query/seed.ts";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListNote, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { CoinResults, SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
+import { SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { profileSales, walletSales } from "#web/components/social/profile/profile-sales.ts";
@@ -48,18 +40,20 @@ function useSales({ key, read }: SalesRead, enabled: boolean) {
     queryFn: ({ pageParam, signal }) => read(pageParam, signal),
     getNextPageParam: page => page.next,
     gcTime: 0,
+    refetchOnMount: "always",
     retry: false,
   }, useAppQueryClient());
 }
 
-function Sales({ query, nowMs, avatar }: Readonly<{ avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
+function Sales({ query, nowMs, avatar, first }: Readonly<{ first?: FirstPage; avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
   const now = useNow(nowMs, 30_000);
   if (query.isPending) return <ProfileListNote>Reading sales…</ProfileListNote>;
   if (query.isError && !query.data) return <ProfileListEnd>Sales unavailable.
     <KitButton size="sm" onClick={() => void query.refetch()}>Retry</KitButton>
   </ProfileListEnd>;
-  const asOf = Math.max(now, query.data.pages[0]?.asOfMs ?? now);
-  const rows = query.data.pages.flatMap(page => page.trades);
+  const pages = first ? [first, ...query.data.pages.slice(1)] : query.data.pages;
+  const asOf = Math.max(now, pages[0]?.asOfMs ?? now);
+  const rows = pages.flatMap(page => page.trades);
   if (!rows.length && !query.hasNextPage) return <EmptyState icon={<HelmetMark />} title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyState>;
   return <section aria-label="Sales">
     <SaleHourContext.Provider value={saleHour}>
@@ -77,44 +71,44 @@ function Sales({ query, nowMs, avatar }: Readonly<{ avatar?: string | null; quer
   </section>;
 }
 
-const WalletHistory = lazy(() => import("./WalletHistory.tsx").then(module => ({ default: module.WalletHistory })));
-
-function TradingWallet({ address }: Readonly<{ address: string }>) {
-  const explorer = useWalletExplorer(address);
-  const [expanded, setExpanded] = useState(false);
-  return <section aria-label={shortAddress(address)}>
-    <div className={styles.wallet}>
-      <CopyAddress inline value={address} name={shortAddress(address)} copyLabel="Copy wallet address" />
-      {explorer && <TransactionLink href={explorer.url} label={explorer.label} />}
-      <KitButtonLink size="sm" variant="text" href={walletPagePath(address)}>Wallet</KitButtonLink>
-      <KitButton size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? "Hide trades" : "All trades"}
-      </KitButton>
-    </div>
-    {expanded && <Suspense fallback={<ProfileListNote>Reading trades…</ProfileListNote>}>
-      <WalletHistory address={address} />
-    </Suspense>}
-  </section>;
+/** Refresh attribution on the first page only. Never replay a long sales cursor on a timer. */
+export function useProfileSales(callsign: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.profiles.read(callsign, "sales"),
+    queryFn: ({ signal }) => profileSales(callsign, null, signal),
+    enabled, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always",
+    refetchInterval: 60_000,
+  }, useAppQueryClient());
 }
 
-export default function ProfileTrades({ callsign, avatar, nowMs, own, hidden, pnl }: Readonly<{
-  callsign: string; avatar?: string | null; nowMs: number; own: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
+type FirstPage = Awaited<ReturnType<typeof profileSales>>;
+
+function AccountSales({ callsign, first, avatar, nowMs }: Readonly<{
+  callsign: string; first: FirstPage; avatar?: string | null; nowMs: number;
 }>) {
-  const query = useSales({ key: queryKeys.profiles.read(callsign, "sales"), read: (before, signal) => profileSales(callsign, before, signal) }, !hidden);
-  if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
+  const query = useSales({
+    key: [...queryKeys.profiles.read(callsign, "sales"), "pages", first.next],
+    read: (before, signal) => before === null ? Promise.resolve(first) : profileSales(callsign, before, signal),
+  }, true);
   return <>
-    {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
-    {query.isSuccess && query.data.pages[0]?.publicWallets?.map(address => <TradingWallet key={address} address={address} />)}
-    <Sales query={query} nowMs={nowMs} avatar={avatar} />
-    {own && pnl.status === "ready" ? <CoinResults pnl={pnl.value} callsign={callsign} own /> : null}
+    <TradeStats scores={first.wallets} />
+    <Sales query={query} first={first} nowMs={nowMs} avatar={avatar} />
   </>;
+}
+
+export function ProfileSales({ callsign, query, avatar, nowMs }: Readonly<{
+  callsign: string; query: ReturnType<typeof useProfileSales>; avatar?: string | null; nowMs: number;
+}>) {
+  if (query.isError) return <KitButton size="sm" onClick={() => void query.refetch()}>Retry sales</KitButton>;
+  if (!query.isSuccess || !query.isFetchedAfterMount) return <ProfileListNote>Reading sales…</ProfileListNote>;
+  return <AccountSales callsign={callsign} first={query.data} nowMs={nowMs} avatar={avatar} />;
 }
 
 /** A wallet page's sales and its counts: the profile's list, read by address. */
 export function WalletTrades({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
   const query = useSales({ key: queryKeys.wallets.read(address, "sales"), read: (before, signal) => walletSales(address, before, signal) }, true);
   return <>
-    {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
+    {query.isSuccess && <TradeStats scores={query.data.pages[0]?.wallets ?? []} />}
     <Sales query={query} nowMs={nowMs} />
   </>;
 }

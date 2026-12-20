@@ -346,7 +346,8 @@ Keep the contrast change without movement when motion is reduced or off.
 Use `LaunchFilterControls` on phone and desktop, `DesktopSearch`, `Seg` and
 `IconButton tone="matte"` in the desktop toolbar. Keep the 40px desktop
 height, 8px corners and 16px glyphs. Preserve at least 44px touch targets.
-Use a neutral focus ring. The pink underline marks the active Home tab.
+Use a neutral focus ring. Group desktop Home tabs on one track with a neutral
+selection. On mobile, mark the active tab with a pink underline.
 The rail’s Theme row is one toggle with two indicators. Keep the selected
 fill clear of the other icon.
 

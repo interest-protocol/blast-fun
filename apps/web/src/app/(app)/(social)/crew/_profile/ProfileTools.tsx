@@ -14,7 +14,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
 const Vesting = lazy(() => import("./ProfileVesting.tsx"));
 const Presales = lazy(() => import("./ProfilePresales.tsx"));
-const Theses = lazy(() => import("./ProfileTabs.tsx").then(m => ({ default: m.ProfileTheses })));
+const Theses = lazy(() => import("./ProfileTheses.tsx").then(m => ({ default: m.ProfileTheses })));
 const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
 const Invites = lazy(() => import("#web/components/social/referrals/InvitesPage.tsx").then(m => ({ default: m.InvitesPage })));
@@ -63,7 +63,7 @@ export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
       <ToolBoundary key={tool}>
         <Suspense fallback={<ToolSkeleton tool={tool} />}>
-          {tool === "#history" ? <History nowMs={nowMs} address={address} /> : null}
+          {tool === "#history" ? <History embedded address={address} /> : null}
           {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /></> : null}

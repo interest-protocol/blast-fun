@@ -58,9 +58,12 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
   assert.equal(own.querySelector("#phone-activity")?.getAttribute("href"), "#history");
   assert.equal(other.querySelector(phone), null);
-  // The owner's profile is the portfolio: no section tabs nested under the profile menu.
-  assert.deepEqual(labels(own, '[role="tab"]'), []);
-  assert.match(own.textContent ?? "", /Reading portfolio…/);
+  // Keep the five destinations stable as the session resolves, with the right initial panel.
+  for (const [page, active] of [[own, "Positions"], [other, "Trades"]] as const) {
+    assert.deepEqual(labels(page, '[role="tab"]'), ["Trades", "Positions", "Cards", "Launches", "Calls"]);
+    assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), [active]);
+    assert.equal(page.querySelector('[role="tabpanel"]')?.textContent, "Reading " + active.toLowerCase() + "…");
+  }
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);
   assert.deepEqual(labels(own, menu + ' [aria-current="page"]'), ["Profile"]);

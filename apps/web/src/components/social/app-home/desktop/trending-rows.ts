@@ -9,19 +9,16 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
+import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The table's second change column: the day, or the hour when the day is picked (as the boards show). */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1m": "24h", "5m": "24h", "1h": "24h", "6h": "24h", "24h": "1h" };
 
-/**
- * The move the change column shows for `window`, or null: the figure is another window's (the 24 h
- * fallback) or the coin did not trade in it by the screen clock. A price comparison may be missing
- * even when it traded.
- */
+/** A daily fallback never becomes the selected short period's change. */
 export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
-  return figures.changeWindow === window && windowHasTrades(row, figures, window, nowMs) === true ? figures.changeBps : null;
+  if (figures.changeWindow !== window) return null;
+  return comparableMove(row, figures, windowHasTrades(row, figures, window, nowMs));
 }
 
 /**

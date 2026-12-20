@@ -1578,10 +1578,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --picker-tile: color-mix(in srgb, var(--ink) 5%, var(--picker-panel));
   --picker-edge: color-mix(in srgb, var(--ink) 5%, transparent);
   --picker-hover: color-mix(in srgb, currentColor 32%, transparent);
-  --picker-selected: color-mix(in srgb, var(--picker-accent) 9%, var(--picker-panel));
 }
-[data-swatch="blast"] { --tile-fill: #000; --tile-ink: #fff; }
-[data-swatch="daylight"] { --tile-fill: #eff2f8; --tile-ink: #192035; --mark-ink: #3b55c6; }
 [data-swatch="dracula"] { --scale-1: #382c4a; --scale-2: #6d5690; --scale-3: #a883dd; --scale-4: #d8c0ff; }
 [data-swatch="night-owl"] { --scale-1: #21363f; --scale-2: #416a7a; --scale-3: #63a2bb; --scale-4: #82d9fa; }
 [data-swatch="cobalt2"] { --scale-1: #3f310c; --scale-2: #7a5f16; --scale-3: #bb9217; --scale-4: #ffc600; }
@@ -1645,20 +1642,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     box-shadow: inset 0 -1px var(--ink-tint-6);
   }
   & [data-desktop-home] .hm-tabs {
-    flex-basis: 26%;
-    background: transparent;
-    box-shadow: inset 0 -1px var(--ink-tint-6);
-    border-radius: 0;
-    padding: 0;
-  }
-  & [data-desktop-home] .hm-tabs [role="tab"] {
-    height: var(--toolbar-control-height);
-    font-size: .9375rem;
-    background: transparent;
-    box-shadow: none;
-  }
-  & [data-desktop-home] .hm-tabs [role="tab"][aria-selected="true"] span[aria-hidden="true"] {
-    display: block;
+    background: var(--card);
+    box-shadow: var(--home-glass-edge);
   }
 }
 
@@ -1761,7 +1746,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   }
 
   @media (min-width: 761px) {
-    & [data-desktop-home] :is(.k-chip, [role="tab"]) {
+    & [data-desktop-home] .k-chip {
       box-shadow: inset 0 0 0 1px var(--picker-accent);
       background: var(--card);
       color: var(--pink-text);
@@ -1953,11 +1938,3 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   color: var(--home-on-accent);
 }
 [data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c svg { color: inherit; }
-@media (min-width: 761px) {
-  [data-blast-ui]:is([data-applied-palette="sui"],[data-applied-palette="solana"],[data-applied-palette="ethereum"],[data-applied-palette="bitcoin"],
-    :is([data-initial-palette="sui"], [data-initial-palette="solana"], [data-initial-palette="ethereum"], [data-initial-palette="bitcoin"]):has([data-home-palette="boot"]))
-    [data-desktop-home] [role="tab"][aria-selected="true"] {
-    background: var(--home-accent);
-    color: var(--home-on-accent);
-  }
-}

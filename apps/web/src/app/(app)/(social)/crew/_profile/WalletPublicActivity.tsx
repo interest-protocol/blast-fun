@@ -12,7 +12,7 @@ import { profileCallsQuery } from "#web/components/social/queries.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { ProfileTheses } from "./ProfileTabs.tsx";
+import { ProfileTheses } from "./ProfileTheses.tsx";
 
 export function WalletLaunches({ address }: Readonly<{ address: string }>) {
   const result = useQuery({
@@ -33,14 +33,21 @@ export function WalletLaunches({ address }: Readonly<{ address: string }>) {
 }
 
 export function WalletCalls({ callsign, nowMs }: Readonly<{ callsign: string; nowMs: number }>) {
+  return <div className={styles.entries}>
+    <PresaleCalls callsign={callsign} />
+    <ProfileTheses callsign={callsign} nowMs={nowMs} own={false} />
+  </div>;
+}
+
+function PresaleCalls({ callsign }: Readonly<{ callsign: string }>) {
   const result = useQuery({
     ...profileCallsQuery(callsign),
-    retry: false, gcTime: 0,
+    retry: false,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry calls</KitButton>;
   if (!result.data) return <ProfileListNote>Reading public calls…</ProfileListNote>;
-  return <div className={styles.entries}>
-    <p className={styles.note}>Public account · @{callsign} · All wallets</p>
+  return <>
+    <p className={styles.note}>@{callsign} · All wallets</p>
     {result.data.calls.length === 0 && <p className={styles.note}>No public presale calls.</p>}
     {result.data.calls.map(call => <article key={call.presale.presale_id} className={styles.entry}>
       <IntentLink href={presalePath(call.presale.presale_id)}><strong>{call.presale.symbol}</strong></IntentLink>
@@ -48,6 +55,5 @@ export function WalletCalls({ callsign, nowMs }: Readonly<{ callsign: string; no
       {call.why && <span>{call.why}</span>}
       <span>Entry {call.entry_price_usd === null ? "—" : "$" + call.entry_price_usd} · Latest {call.price_usd === null ? "—" : "$" + call.price_usd} · {call.multiple === null ? "—" : call.multiple + "×"}</span>
     </article>)}
-    <ProfileTheses callsign={callsign} nowMs={nowMs} own={false} />
-  </div>;
+  </>;
 }

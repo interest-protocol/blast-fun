@@ -3,6 +3,7 @@
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -44,6 +45,7 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
 
 type RecordProps = Readonly<{
   period: ResearchPeriod;
+  address?: string;
   change: (period: ResearchPeriod) => void;
   pnl?: Omit<SocialPnl, "period">;
   daily?: readonly (string | null)[];
@@ -81,7 +83,7 @@ function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
   </>;
 }
 
-function RecordDetails({ period, pnl, retry, daily, start, hidden }: RecordProps) {
+function RecordDetails({ address, period, pnl, retry, daily, start, hidden }: RecordProps) {
   const time = pnl?.wallet_sync.as_of_ms;
   return <details className={styles.facts}>
     <summary>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</summary>
@@ -89,6 +91,7 @@ function RecordDetails({ period, pnl, retry, daily, start, hidden }: RecordProps
       <span>{time ? utc(time) : "Cutoff unavailable"}</span>
       <KitButton size="sm" variant="text" onClick={retry}>Refresh</KitButton>
     </div>
+    {address && <CopyAddress inline value={address} name="Copy wallet address" copyLabel="Copy wallet address" />}
     <div>{period === "all" ? "Since launch." : "Δ is the change in unrealized PnL."} Indexed Blast coins only.</div>
     <div>Gas and routed swaps excluded. Settlements include recorded fees. Fee total unavailable.</div>
     {!hidden && readyTotals(pnl) && start != null && daily?.length ? <div>
@@ -103,10 +106,11 @@ function RecordDetails({ period, pnl, retry, daily, start, hidden }: RecordProps
 export function WalletSummary(props: RecordProps) {
   const { period, change, hidden, failed, retry } = props;
   return <section className={styles.summary} aria-label="Trading record">
-    <div className={styles.line}>
-      <strong>Blast PnL · USD</strong>
+    <div className={props.address ? styles.period : styles.line}>
+      {!props.address && <strong>Blast PnL · USD</strong>}
       <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
     </div>
+    {props.address && <strong>Blast PnL · USD</strong>}
     {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
     {failed ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
   </section>;

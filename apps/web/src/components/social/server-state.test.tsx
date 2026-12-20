@@ -132,7 +132,7 @@ test("opening a linked account warms one portfolio PnL read without guessing the
     totals: { realized_usd: "12.00", unrealized_usd: "-2.00", total_usd: "10.00" },
     assets: [], history_complete: true, wallet_sync: { status: "ready", checkpoint: "123", as_of_ms: 1 },
   };
-  const api = routes(path => path.endsWith("/api/social/me/pnl?card=portfolio")
+  const api = routes(path => path.endsWith("/api/social/me/pnl?markets=live&card=portfolio")
     ? Response.json(portfolio)
     : new Response(null, { status: 403 }));
   const account = {
@@ -150,7 +150,7 @@ test("opening a linked account warms one portfolio PnL read without guessing the
     </SocialViewerProvider>);
     try {
       assert.equal(api.count("/api/social/me/pnl"), 1);
-      assert.equal(api.count("/api/social/me/pnl?card=portfolio"), 1);
+      assert.equal(api.count("/api/social/me/pnl?markets=live&card=portfolio"), 1);
       assert.deepEqual(client.getQueryData(queryKeys.me.portfolioPnl(`${ADDRESS},${linked}`)), portfolio);
     } finally {
       await page.unmount();
