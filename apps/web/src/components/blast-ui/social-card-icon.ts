@@ -22,15 +22,16 @@ async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number):
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image could not render.");
+  context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/png");
 }
 
 /** Icons from metadata may be unavailable or disallow CORS; keep the card usable. */
-export async function prepareCoinIcon(source: string | null | undefined): Promise<string | undefined> {
+export async function prepareCoinIcon(source: string | null | undefined, maxSize = 128): Promise<string | undefined> {
   if (!source || !/^(https:\/\/|\/(?!\/)|data:image\/(png|jpeg|webp|svg\+xml)[;,])/.test(source)) return undefined;
   try {
-    return await prepareImage(source, 128, 5_000);
+    return await prepareImage(source, maxSize, 5_000);
   } catch {
     return undefined;
   }

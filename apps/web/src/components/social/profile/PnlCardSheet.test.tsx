@@ -1,6 +1,6 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { useState } from "react";
@@ -48,7 +48,8 @@ test("closing a card finishes the sheet exit and restores the opener, including 
 });
 
 
-test("sharing and cancellation always use the current card", async (t) => {
+function recordExports(t: TestContext) {
+  const sizes: number[][] = [];
   const canvas = Object.getPrototypeOf(document.createElement("canvas"));
   const getContext = Object.getOwnPropertyDescriptor(canvas, "getContext")!;
   const toBlob = Object.getOwnPropertyDescriptor(canvas, "toBlob")!;
@@ -56,8 +57,36 @@ test("sharing and cancellation always use the current card", async (t) => {
   const decoded: string[] = [];
   Object.defineProperty(globalThis, "Image", { configurable: true, value: class { src = ""; naturalWidth = 640; naturalHeight = 480; async decode() { decoded.push(this.src); } } });
   Object.defineProperty(canvas, "getContext", { configurable: true, value: () => ({ drawImage() {} }) });
-  Object.defineProperty(canvas, "toBlob", { configurable: true, value: (done: BlobCallback) => done(new Blob(["png"], { type: "image/png" })) });
+  Object.defineProperty(canvas, "toBlob", { configurable: true, value: function(this: HTMLCanvasElement, done: BlobCallback) {
+    sizes.push([this.width, this.height]);
+    done(new Blob(["png"], { type: "image/png" }));
+  } });
   Object.defineProperty(canvas, "toDataURL", { configurable: true, value: () => "data:image/png;base64,aGVsbG8=" });
+  t.after(() => {
+    Object.defineProperty(canvas, "getContext", getContext);
+    Object.defineProperty(canvas, "toBlob", toBlob);
+    Object.defineProperty(canvas, "toDataURL", toDataURL);
+    Reflect.deleteProperty(globalThis, "Image");
+  });
+  return { decoded, sizes };
+}
+
+test("replay PNG rasterizes the full portrait at download resolution without resizing the preview", async t => {
+  const { replayPng } = await import("#web/components/blast-ui/blocks/profile/replay-export.ts");
+  const { decoded, sizes } = recordExports(t);
+  const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  art.setAttribute("width", "360");
+  art.setAttribute("height", "456");
+  art.setAttribute("viewBox", "0 0 360 456");
+  await replayPng(art);
+  assert.deepEqual(sizes, [[2160, 2736]]);
+  assert.match(decodeURIComponent(decoded[0]!), /width="2160" height="2736" viewBox="0 0 360 456"/);
+  assert.equal(art.getAttribute("width"), "360");
+  assert.equal(art.getAttribute("height"), "456");
+});
+
+test("sharing and cancellation always use the current card", async (t) => {
+  const { decoded, sizes } = recordExports(t);
   Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
   let complete = () => {};
   let cancel = () => {};
@@ -72,10 +101,6 @@ test("sharing and cancellation always use the current card", async (t) => {
     });
   } });
   t.after(() => {
-    Object.defineProperty(canvas, "getContext", getContext);
-    Object.defineProperty(canvas, "toBlob", toBlob);
-    Object.defineProperty(canvas, "toDataURL", toDataURL);
-    Reflect.deleteProperty(globalThis, "Image");
     Reflect.deleteProperty(navigator, "canShare");
     Reflect.deleteProperty(navigator, "share");
   });
@@ -130,6 +155,7 @@ test("sharing and cancellation always use the current card", async (t) => {
   const shareOnX = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share on X")!;
   await act(async () => shareOnX.click());
   assert.deepEqual(events, ["open", "upload"], "open within the click to avoid popup blockers");
+  assert.deepEqual(sizes.at(-1), [1200, 675], "X accepts only the wide preview");
   assert.equal(popup.opener, null);
   const intent = new URL(popup.location.href);
   assert.equal(intent.origin + intent.pathname, "https://x.com/intent/post");
@@ -149,6 +175,8 @@ test("sharing and cancellation always use the current card", async (t) => {
   assert.equal(container.querySelector("a[download]")?.getAttribute("download"), "blast-pnl-mira.png");
   assert.doesNotMatch(container.textContent!, /Share|Your PnL/);
   const svg = decodeURIComponent(decoded.at(-1)!);
+  assert.deepEqual(sizes.at(-1), [3600, 2025]);
+  assert.match(svg, /width="3600" height="2025"/);
   assert.match(svg, /@mira/);
   assert.match(svg, /data:image\/png;base64,aGVsbG8=/);
   assert.doesNotMatch(svg, /@nova/);
