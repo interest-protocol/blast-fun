@@ -1654,34 +1654,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & nav [aria-current="page"] svg { color: #14f195; }
 }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="ethereum"], :has([data-home-palette="ethereum"])),
-[data-blast-ui][data-initial-palette="ethereum"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
-  --picker-accent: #3f5bc4;
-  --picker-on-accent: #ffffff;
-  --picker-panel: #ffffff;
-  --home-accent: #3f5bc4;
-  --home-on-accent: #ffffff;
-  --bg: #ffffff;
-  --bg-rgb: 255,255,255;
-  --card: #ffffff;
-  --glass-rgb: 255,255,255;
-  --raised: #edf1ff;
-  --track: #edf1ff;
-  --ink: #151c2f;
-  --ink-2: #3d4460;
-  --muted: #545b7c;
-  --faint: #545b7c;
-  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
-  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
-  --pink: #627eea;
-  --pink-ink: #3f5bc4;
-  --on-pink: #ffffff;
-  --pink-text: #3955bb;
-  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
-
-  & .lane-col h3 { color: #454a75; }
-}
-
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="bitcoin"], :has([data-home-palette="bitcoin"])),
 [data-blast-ui][data-initial-palette="bitcoin"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
   --picker-accent: #a74b00;
@@ -1872,11 +1844,48 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-up: var(--up);
   --c-down: var(--down);
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"], [data-applied-palette="ethereum"]),
-[data-blast-ui]:is([data-initial-palette="daylight"], [data-initial-palette="bitcoin"], [data-initial-palette="ethereum"]):has([data-home-palette="boot"]) {
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"]),
+[data-blast-ui]:is([data-initial-palette="daylight"], [data-initial-palette="bitcoin"]):has([data-home-palette="boot"]) {
   --up: #046a43;
   --down: #b81d3e;
 }
+
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="ethereum"], :has([data-home-palette="ethereum"])),
+[data-blast-ui][data-initial-palette="ethereum"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+  --picker-accent: #233fbe;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #f3f4ff;
+  --home-accent: #233fbe;
+  --home-on-accent: #ffffff;
+  --bg: #bbc8ff;
+  --bg-rgb: 187,200,255;
+  --card: #edf0ff;
+  --glass-rgb: 228,230,255;
+  --raised: #dce1ff;
+  --track: #d4dbff;
+  --thumb: #b7c3ff;
+  --ink: #101943;
+  --ink-2: #303e75;
+  --muted: #3c4881;
+  --faint: #465184;
+  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
+  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
+  --pink: #2945c4;
+  --pink-ink: #263fbe;
+  --on-pink: #ffffff;
+  --pink-text: #2339aa;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+  --toolbar-action: #e2e5ff;
+  --toolbar-field-edge: #8797d9;
+  --home-glass-fill: #e4e6ff;
+  --home-glass-edge: inset 0 0 0 1px #8695d54d, 0 2px 6px #203b9512;
+  --up: #005b42;
+  --down: #aa143d;
+
+  & .lane-col h3 { color: #21399d; }
+  & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
+}
+
 [data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c {
   background: var(--home-accent);
   color: var(--home-on-accent);

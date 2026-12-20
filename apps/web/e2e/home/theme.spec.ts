@@ -285,6 +285,11 @@ const themes = [
   "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember",
 ];
 
+const homeCanvases: Record<string, string> = {
+  daylight: "rgb(239, 242, 248)",
+  ethereum: "rgb(187, 200, 255)",
+};
+
 for (const frame of ["desktop", "phone"] as const) {
   test(`Home themes keep every target still and persist a light chain on ${frame}`, async (t) => {
     const { page } = await openHome(t, { frame, reducedMotion: true });
@@ -306,14 +311,22 @@ for (const frame of ["desktop", "phone"] as const) {
     for (const id of [...themes, "bitcoin"]) {
       await page.locator(`[data-swatch="${id}"]`).click();
       const scheme = ["daylight", "bitcoin", "ethereum"].includes(id) ? "light" : "dark";
-      await page.locator(`[data-applied-palette="${id}"][data-theme="${scheme}"]`).waitFor();
+      const palette = page.locator(`[data-applied-palette="${id}"][data-theme="${scheme}"]`);
+      await palette.waitFor();
       assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), id);
       assert.deepEqual(await layout(), initial, id);
+      if (homeCanvases[id]) {
+        await settled(palette);
+        const canvas = await palette.evaluate(root => getComputedStyle(root).backgroundColor);
+        assert.equal(canvas, homeCanvases[id], id);
+      }
       if (frame === "desktop" && (id === "blast" || id === "daylight")) {
         const other = page.locator(id === "blast" ? '[data-swatch="daylight"]' : '[data-swatch="blast"]');
         const labelColor = () => other.evaluate(tile => getComputedStyle(tile).color);
+        await settled(other);
         const resting = await labelColor();
         await other.hover();
+        await settled(other);
         assert.equal(await labelColor(), resting, `Hover keeps the opposite tile readable on ${id}`);
       }
     }
