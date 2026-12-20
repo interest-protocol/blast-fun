@@ -54,7 +54,8 @@ export function signedPct(value: number) {
 }
 
 /** A sub-cent move can still have a visible percentage on a small position. */
-function percentageTone(text: string | null): ReplayFrame["tone"] {
+function tradePercentageTone(kind: PnlReplay["kind"], text: string | null): ReplayFrame["tone"] {
+  if (kind !== "trade") return null;
   if (text?.startsWith("+")) return "up";
   return text && /^[−-]/.test(text) ? "down" : null;
 }
@@ -90,7 +91,7 @@ export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
     x: (at - first.at) / span,
     value,
     pnl: approx + figure.text,
-    tone: figure.tone ?? (replay.kind === "trade" ? percentageTone(displayPct) : null),
+    tone: figure.tone ?? tradePercentageTone(replay.kind, displayPct),
     pct: displayPct,
     tag: replay.kind === "trade" ? shortDollars(value) : approx + pnlFigure(value.toFixed(2), false, true).text,
     shown: replay.marks.filter(mark => mark.at <= at).length,
