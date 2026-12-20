@@ -1,9 +1,11 @@
 "use client";
 
+import clsx from "clsx";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DisclosureSummary } from "../../kit/DisclosureButton.tsx";
 import { Chip } from "../../kit/Chip.tsx";
 import { Tag } from "../../kit/Tag.tsx";
+import { SkeletonLine, SkeletonText } from "../../Skeleton.tsx";
 import styles from "./Claims.module.css";
 
 /**
@@ -84,18 +86,18 @@ function openSection(key: string) {
 
 /**
  * The first thing on Claims: how many claims are ready, and where. Each chip opens its section.
- * While a section's read is pending the line says it is still checking, never a premature zero.
+ * The first render precedes the sections' reports. Wait for a result before showing a zero.
  */
 export function ClaimsSummary() {
   const { counts } = useTally();
   const sections = SECTIONS.filter(({ key }) => counts.has(key));
-  const pending = sections.some(({ key }) => counts.get(key) === undefined);
+  const pending = !sections.length || sections.some(({ key }) => counts.get(key) === undefined);
   const ready = sections.map((section) => ({ ...section, ready: counts.get(section.key) ?? 0 })).filter((section) => section.ready > 0);
   const total = ready.reduce((sum, section) => sum + section.ready, 0);
   return (
     <div aria-live="polite" className={styles.summary} data-ready={total > 0 ? "" : undefined}>
       <p className={styles.summaryLine}>
-        {total > 0 ? <><b className="num">{total}</b> ready to claim</> : pending ? "Checking your claims…" : "Nothing to claim right now"}
+        {total > 0 ? <><b className="num">{total}</b> ready to claim</> : pending ? <SkeletonLine label="Checking your claims" status={false} /> : "Nothing to claim right now"}
       </p>
       {/* One section ready: the line already says how many, and its own header says where. */}
       {ready.length > 1 ? (
@@ -120,7 +122,7 @@ export function ClaimsSummary() {
 export function ClaimsSection({ id, title, ready, count, children }: Readonly<{ id: string; title: string; ready?: number; count?: number; children: ReactNode }>) {
   const claimable = ready !== undefined || id in CLAIMABLE;
   return (
-    <details className={styles.fold} id={sectionId(id)}>
+    <details className={clsx("card", styles.fold)} id={sectionId(id)}>
       <DisclosureSummary className={styles.foldHead}>
         <span className={styles.foldTitle}>{title}</span>
         <span className={styles.foldBadge}>
@@ -141,7 +143,7 @@ function Report({ id, ready }: Readonly<{ id: string; ready: number | undefined 
 }
 
 function ReadyBadge({ ready }: Readonly<{ ready: number | undefined }>) {
-  if (ready === undefined) return null;
+  if (ready === undefined) return <span className={styles.foldCount}><SkeletonText>Checking</SkeletonText></span>;
   if (ready === 0) return <span className={styles.foldCount}>Nothing to claim</span>;
   return <Tag variant="live">{`${ready}\u00a0to claim`}</Tag>;
 }

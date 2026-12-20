@@ -21,7 +21,7 @@ export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
   const current = usePathname() === LAUNCH_PATH ? "launch" : null;
   const run = useShellActions();
   if (phone === false) return null;
-  if (phone === null) return <PendingPhoneFrame current={current} onSearch={() => run("openSearch")} onSwap={() => run("openTrade")} />;
+  if (phone === null) return <PendingPhoneFrame current={current} onSearch={() => run("openSearch")} onSwap={() => run("openHomeSwap")} />;
   return <PhoneControls current={current} trading={trading} />;
 }
 
@@ -35,7 +35,7 @@ function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null
   return <>
     {/* Home owns its dock on the board. Elsewhere keep switch failures above the wallet picker. */}
     <KitToaster />
-    <PhoneFrame current={current} onSwap={() => run("openTrade")} portfolio={portfolio.state} />
+    <PhoneFrame current={current} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
     {runner}

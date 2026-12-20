@@ -13,9 +13,9 @@
   margin: 0;
 }
 .page :is(a, button, [tabindex="0"]):focus-visible {
-  outline: 0.125rem solid var(--ink);
+  outline: 0.125rem solid var(--focus-color);
   outline-offset: 0.1875rem;
-  border-radius: var(--r-inner);
+  border-radius: var(--rd-m);
 }
 .header {
   display: flex;
@@ -35,21 +35,18 @@
 .headerActions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s3);
+  gap: .5rem;
   align-items: center;
-}
-.headerActions button {
-  min-height: max(44px, 2.75rem);
 }
 .overview {
   min-width: 0;
   display: grid;
-  gap: var(--s5);
+  gap: 1rem;
 }
 .overviewTop {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(17.5rem, 1fr);
-  gap: var(--s5);
+  gap: 1rem;
   align-items: start;
 }
 .claimPane,
@@ -59,10 +56,10 @@
 .context {
   display: grid;
   align-content: start;
-  gap: var(--s5);
+  gap: 1rem;
 }
 .page :is(.claimPane, .timing, .management, .chartCard, .settlement) {
-  padding: 1.25rem;
+  padding: 1rem;
 }
 .settlement strong {
   display: block;
@@ -73,15 +70,13 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  background: radial-gradient(ellipse at 98% 0%, var(--pink-soft-2), transparent 49%), var(--card);
 }
-.claimPane > svg { margin-top: 1.25rem; }
-.headerActions svg { width: 1.125rem; height: 1.125rem; }
+.claimPane > svg { margin-top: 1rem; }
 .currentState, .claim h3, .timeline > span:first-child, .nextAmount, .balances dt, .reviewId > span:first-child {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .375rem;
+  gap: .5rem;
 }
 .currentState { gap: .75rem; }
 .page .currentState h2 { font-size: .9375rem; color: var(--ink-2); }
@@ -96,10 +91,10 @@
   font: 750 clamp(2rem, 3vw, 2.5rem)/1.12 var(--display);
   letter-spacing: -.045em;
   color: var(--ink);
-  margin-top: .375rem;
+  margin-top: .25rem;
 }
 .claimAmount[data-ready], .nextAmount { color: var(--up); }
-.claim > button { min-height: 3.25rem; width: 100%; margin-top: 1.25rem; }
+.page .claim .claimAction { margin-top: 1rem; }
 .claim p { font-size: .875rem; line-height: 1.45; }
 .claim p:empty { display: none; }
 .timeline { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
@@ -109,8 +104,8 @@
 .nextAmount .symbol, .payout .symbol { font-size: 1rem; color: var(--ink-2); }
 .claim .timeline {
   margin-top: 1rem;
-  padding: .875rem 1rem;
-  border-radius: var(--rd-f);
+  padding: .75rem 1rem;
+  border-radius: var(--rd-m);
   background: var(--raised);
 }
 .claim .timeline > span:first-child { font-size: 1rem; }
@@ -119,7 +114,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: .25rem .875rem;
+  gap: .25rem 1rem;
   color: var(--ink-2);
   font-weight: 600;
   width: 100%;
@@ -131,8 +126,8 @@
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .625rem;
-  margin-top: 1.375rem;
+  gap: .5rem;
+  margin-top: 1rem;
   color: var(--ink-2);
   font-size: 1rem;
 }
@@ -154,10 +149,10 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin-top: 1.25rem;
+  margin-top: 1rem;
   background: var(--raised);
-  padding: .875rem 1rem .5rem;
-  border-radius: var(--rd-f);
+  padding: .75rem 1rem .5rem;
+  border-radius: var(--rd-m);
 }
 .beneficiary > div { flex: 1; min-width: 0; }
 .beneficiary > div:last-child { text-align: end; }
@@ -173,8 +168,8 @@
 .balances {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s4);
-  margin: .875rem 0 0;
+  gap: 1rem;
+  margin: 1rem 0 0;
 }
 .balances > div {
   min-width: 0;
@@ -222,17 +217,17 @@
 .scheduleFacts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(9rem,100%), 1fr));
-  gap: var(--s4);
-  margin: var(--s5) 0 0;
+  gap: 1rem;
+  margin: 1rem 0 0;
 }
 .scheduleFacts dd {
   font: 650 1.1875rem/1.25 var(--font);
-  margin: 0.3125rem 0 0;
+  margin: .25rem 0 0;
 }
 .identifier {
   display: inline-flex;
   flex-wrap: wrap;
-  column-gap: 0.3125rem;
+  column-gap: .25rem;
   align-items: center;
   min-width: 0;
   max-width: 100%;
@@ -251,25 +246,13 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--s4);
+  gap: 1rem;
 }
 .management h2 {
   font-size: 1.0625rem;
 }
 .management p {
   font-size: 0.75rem;
-}
-.management .destructive {
-  margin-top: 0;
-}
-.secondary {
-  min-height: max(44px, 2.75rem);
-}
-.destructive {
-  color: var(--down);
-  border: 1px solid var(--hair);
-  margin-top: var(--s4);
-  min-height: max(44px, 2.75rem);
 }
 .chartSection {
   padding-top: 0;
@@ -361,19 +344,19 @@
 }
 .upcoming {
   display: grid;
-  gap: var(--s4);
-  margin: var(--s3) 0 var(--s4);
+  gap: 1rem;
+  margin: .5rem 0 1rem;
 }
 .upcoming > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.3125rem var(--s4);
+  gap: .25rem 1rem;
   font-size: 1rem;
 }
 .upcoming dt {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .625rem;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem;
   color: var(--ink-2);
 }
 .upcoming strong {
@@ -409,10 +392,7 @@
   }
 }
 @media (max-width: 900px) {
-  .overviewTop {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s5);
-  }
+  .overviewTop { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 761px) and (max-width: 900px) {
   .timing:has(.timeline) {
@@ -429,34 +409,28 @@
   .page .header h1 { font-size: 1.375rem; }
   .header > div:first-child { flex-basis: 9rem; gap: .5rem; }
   .header p { margin-top: .25rem; }
-  .headerActions { gap: .5rem; }
-  .page :is(.claimPane, .timing, .management, .chartCard, .settlement) { padding: 1rem; }
   .overview, .overviewTop, .context { gap: .75rem; }
-  .currentState { gap: .375rem .625rem; }
+  .currentState { gap: .25rem .5rem; }
   .page .currentState h2 { font-size: .875rem; }
   .claim .timeline { padding: .75rem; }
   .claim .timeline strong { font-size: 1.0625rem; }
   .claim .timeline > span:first-child { font-size: .9375rem; }
-  .claim > button, .beneficiary { margin-top: 1rem; }
   .claimAmount {
     font-size: clamp(1.75rem, 8vw, 2rem);
-  }
-  .claim > button {
-    max-width: none;
   }
   .beneficiary {
     gap: .25rem; padding-inline: .75rem;
   }
   .balances {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s3);
+    gap: .5rem;
     padding-top: 0;
   }
   .balances > div {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: var(--s4);
+    gap: 1rem;
   }
   .balances dd {
     margin: 0;
@@ -516,7 +490,7 @@
 .review > p:not([role]) { color: var(--ink-2); }
 @media (max-width: 420px) {
   .upcoming dt { flex-direction: column; font-size: .9375rem; }
-  .upcoming > div { align-items: center; gap: var(--s2); }
+  .upcoming > div { align-items: center; gap: .25rem; }
   .upcoming dd { margin-inline-start: auto; }
   .beneficiary .shortIdentifier { font-size: 1rem; }
   .beneficiary > svg { width: 1.375rem; }
@@ -532,11 +506,10 @@
 }
 
 .single { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
-.single .claimPane { background: var(--card); justify-content: center; }
+.single .claimPane { justify-content: center; }
 .single .claim { margin-top: 0; }
 .single .claim h3 { font-size: 1rem; }
 .single .claimAmount { font-size: 2rem; }
-.single .claim > button { margin-top: .75rem; min-height: 2.75rem; }
 .single .numeric { white-space: normal; overflow-wrap: anywhere; }
 .single .symbol { font-size: .55em; }
 .self {
@@ -547,7 +520,7 @@
   gap: .25rem;
   margin-top: 1rem;
   padding: .25rem .75rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-m);
   background: var(--raised);
   color: var(--ink-2);
   font: 550 .875rem/1.4 var(--font);

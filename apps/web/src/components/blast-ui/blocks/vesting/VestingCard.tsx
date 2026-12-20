@@ -10,6 +10,7 @@ import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CopyIcon } from "../../Icons.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
+import toolbar from "../../kit/Toolbar.module.css";
 import { ScheduleIcon } from "../../kit/icons.tsx";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
 import { saveCardWithFonts } from "../../card-export.ts";
@@ -174,7 +175,7 @@ export function VestingShare(props: Props) {
     }
   }
   return <>
-    <KitButton size="lg" icon={<ShareIcon className={styles.icon} />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share vesting</span></KitButton>
+    <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share vesting</span></KitButton>
     <KitSheet open={open} onOpenChange={setOpen}>
       <Popup className={styles.popup}>
       <Heading title="Share vesting" />

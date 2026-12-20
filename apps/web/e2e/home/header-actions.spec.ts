@@ -194,9 +194,10 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
-  assert.equal(launch.height, 40);
-  assert.equal(launch.width, 48);
+  // The trading dock keeps Launch below the workspace on all routes.
+  assert.equal(launch.height, 36);
+  assert.ok(launch.width >= 96);
+  assert.ok(launch.y > wallet.y + wallet.height);
   const { balance } = settled;
   assert.ok(balance);
   for (const control of [balance, wallet]) {

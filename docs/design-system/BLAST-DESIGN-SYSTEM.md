@@ -153,7 +153,7 @@ Competitions, Swap, phones and the shared library sheet.
   - One primary action: Blast pink `--action` (`#d61b70`) with white text and
     a subtle depth gradient in both themes. Dark mode presses to `#bf1463`.
   - Selection is a neutral thumb or fill.
-  - The desktop rail keeps the active icon in ink. The helmet, Launch plus
+  - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside
     the coin name or ticker with “Known Deployer” on hover. Write "PnL".
@@ -168,12 +168,14 @@ Competitions, Swap, phones and the shared library sheet.
     still shows at least 0.5rem wide (2026-11-14 flows pass).
 - **Layout.** Views align to one left content edge on every route.
 - **Shell geometry.** Follow `AppShell` and its desktop and phone examples.
-  The desktop rail reserves 64px and opens to 192px over the content on hover
-  or keyboard focus. Keep the rail flush with the background. Label each icon
-  accessibly and reveal its name when open. Each utility has an 18px glyph,
-  a 40px row and a 48px row on touch desktops. Keep Sound, external links and
-  service status in the right gutter. The phone uses the shared dock.
-  Preserve the Home header, lane widths and responsive breakpoints.
+  Home defines the shell on every page. Keep the desktop rail fixed at its
+  icon width on hover and focus. Give icons accessible names and tooltips.
+  Keep Launch in the trading dock. History lives in the owner's Profile.
+  Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
+  Use the shared phone navigation below the desktop breakpoint.
+  Reserve clearance for the dock below sticky actions and the final row.
+  Apply the saved palette before first paint on direct visits and navigation.
+  A first visit starts in Blast Original. Respect an explicit device setting.
 - **Venues.** A trading venue (Cetus, Bluefin, Aftermath) shows as its
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
@@ -327,7 +329,7 @@ wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
 financial values and align the columns so a trader can scan them in place.
 
-Blast Original on Home uses a black canvas, white figures and neutral gray
+Blast Original uses a black canvas, white figures and neutral gray
 metadata. Use the shared Home surface tokens. Fade each lane from a soft
 stage tint into black. Keep a single faint edge around a group and leave
 the rows open. Reserve pink for actions, selection and Blast marks. The
@@ -840,7 +842,7 @@ use the kit's thick glass material. Menus, popovers (Quick buy and Sound
 included), dialogs (Swap included) and the phone tab bar share the same
 neutral tint, lit edge and elevation. Keep the existing layout for each role.
 The desktop rail is the exception: it is a flush strip on the page background
-that opens over the page (#373). The phone tab bars keep the thick fill and
+with a stable width on every page. The phone tab bars keep the thick fill and
 edge with the thin 24px blur, since they sit over a scrolling list. The
 material turns opaque, with no blur, under increased contrast or reduced
 transparency.

@@ -18,5 +18,5 @@ export default function RailSearch({ trading, opener, onClosed }: Readonly<{
   const coins = useMemo(() => page.entries.map(row => "activity" in row
     ? homeCoinView(row, figuresOf(row), { column: followingColumn(row), hot: true, nowMs })
     : rankedHomeCoinView(row, nowMs)), [page.entries, figuresOf, nowMs]);
-  return <HomeSearch hotkey="" external={{ opener, onClosed }} coins={coins} nowMs={nowMs} />;
+  return <HomeSearch hotkey="" external={{ opener, onClosed }} coins={coins} coinsPending={page.loading} nowMs={nowMs} />;
 }

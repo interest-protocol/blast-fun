@@ -259,6 +259,41 @@ test("search is debounced, names its term when empty, and every page is reachabl
   await waitFor(() => host.querySelector('[data-stat="c:mira"]'), "unsearched board");
 });
 
+test("the search stays mounted while rows and the podium wait for the requested ranking", async (t) => {
+  const first = deferred<HomeTradersPage>();
+  const filtered = deferred<HomeTradersPage>();
+  const cleared = deferred<HomeTradersPage>();
+  const reads = [first, filtered, cleared];
+  const host = await mount(t, () => reads.shift()!.promise);
+  const search = host.querySelector<HTMLInputElement>("input[type=search]")!;
+  const pending = () => host.querySelector('[aria-label="Loading leaderboard"]');
+  assert.ok(search);
+  assert.equal(pending()?.querySelectorAll("[data-place]").length, 3);
+  assert.ok(pending()?.querySelector('[class*="entry"]'));
+  await act(async () => first.resolve(board));
+  assert.equal(pending(), null);
+  assert.ok(host.querySelector('[aria-label="Podium"]'));
+
+  await type(host, "kai");
+  assert.equal(reads.length, 2, "the draft does not bypass the debounce");
+  assert.ok(pending());
+  assert.equal(host.querySelector("[data-place]"), null);
+  assert.equal(host.querySelector("[data-stat]"), null);
+  assert.doesNotMatch(host.textContent!, /8 accounts/);
+  await waitFor(() => reads.length === 1, "search read");
+  await act(async () => filtered.resolve(page([board.traders[2]!], { search: "kai", global_total: 8 })));
+  assert.match(host.textContent!, /1 of 8 accounts/);
+
+  await type(host, "", true);
+  assert.equal(pending()?.querySelectorAll("[data-place]").length, 3);
+  assert.equal(host.querySelector("[data-stat]"), null);
+  assert.doesNotMatch(host.textContent!, /1 of 8 accounts/);
+  await act(async () => cleared.resolve(board));
+  assert.equal(pending(), null);
+  assert.equal(host.querySelector("input[type=search]"), search);
+  assert.ok(host.querySelector('[aria-label="Podium"]'));
+});
+
 test("a slow answer to an older query never replaces the newer one", async (t) => {
   const slow = deferred<HomeTradersPage>();
   const host = await mount(t, async (query) => {
@@ -351,6 +386,20 @@ function mockReads(
 }
 const buttonNamed = (root: Element, text: string) =>
   [...root.querySelectorAll("button")].find((b) => b.textContent === text);
+
+test("opening a row keeps its trigger while the first trade loads", async (t) => {
+  const read = deferred<SmartMoneyPage>();
+  const host = await mount(t, async () => board, () => read.promise);
+  const trigger = host.querySelector('[aria-label="Trades for Solstice Capital"]')!;
+  await click(trigger);
+  const pending = host.querySelector('[aria-label="Loading trades"]')!;
+  assert.ok(pending.querySelector('[class*="placeholder"]'));
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  await act(async () => read.resolve({ ...sample, wallets: [] }));
+  assert.equal(host.querySelector('[aria-label="Loading trades"]'), null);
+  assert.match(host.textContent!, /No closed trades to show/);
+  assert.equal(host.querySelector('[aria-label="Trades for Solstice Capital"]'), trigger);
+});
 
 test("opening an account shows its wins from the one read, named by the account alone", async (t) => {
   const reads = mockReads(t, (args) =>

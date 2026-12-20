@@ -40,6 +40,12 @@
   column-gap: .5rem;
 }
 
+[data-blast-ui] .mark {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--rd-m);
+}
+
 [data-blast-ui] .names {
   display: grid;
   justify-items: start;

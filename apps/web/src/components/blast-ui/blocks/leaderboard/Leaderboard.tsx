@@ -19,6 +19,7 @@ import {
 } from "#web/components/blast-ui/kit/KitButton";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { SearchIcon } from "#web/components/blast-ui/kit/icons";
 import { Pager } from "#web/components/blast-ui/Pager";
 import { CoinMark } from "#web/components/blast-ui/CoinMark";
@@ -47,12 +48,13 @@ import {
   compactPnl,
 } from "./scores";
 import { Helmet, StageLights } from "./art";
-import { History } from "./trades";
+import { History, HistorySkeleton } from "./trades";
 import { Effects, Fireworks } from "./effects";
 import { Collapse } from "#web/components/blast-ui/Collapse";
 import {
   SkeletonRegion,
   SkeletonBox,
+  SkeletonRows,
   SkeletonText,
 } from "#web/components/blast-ui/Skeleton";
 
@@ -333,14 +335,11 @@ function AccountDetail({
 
   let body: ReactNode;
   if (callsign && read.status === "loading") {
-    body = (
-      <SkeletonRegion label="Loading trades">
-        <SkeletonBox className={styles.accountGhost} />
-      </SkeletonRegion>
-    );
+    body = <HistorySkeleton />;
   } else if (callsign && read.status === "failed") {
     body = (
       <EmptyState
+        role="alert"
         title="Can’t load trades"
         compact
         action={
@@ -487,14 +486,7 @@ function AccountList({
   // One flat, keyed list, so the detail stays mounted as it moves between rows.
   const items: ReactNode[] = [];
   if (!table.includes(shown!)) items.push(panel("li"));
-  items.push(
-    <li key="labels" className={styles.row + " " + styles.labels} aria-hidden="true">
-      <span>#</span>
-      <span>Account</span>
-      <span className={styles.top}>Top holdings</span>
-      <span title={SCORE_HELP}>{SCORE_LABEL}</span>
-    </li>,
-  );
+  items.push(<AccountColumns key="labels" />);
   for (const t of table) {
     items.push(
       <Row
@@ -515,6 +507,19 @@ function AccountList({
         {items}
       </ul>
     </div>
+  );
+}
+
+function AccountColumns({ pending = false }: { pending?: boolean }) {
+  const Tag = pending ? "div" : "li";
+  const label = (text: string) => pending ? <SkeletonText>{text}</SkeletonText> : text;
+  return (
+    <Tag className={clsx(styles.row, styles.labels)} aria-hidden="true">
+      <span>{label("#")}</span>
+      <span>{label("Account")}</span>
+      <span className={styles.top}>{label("Top holdings")}</span>
+      <span title={SCORE_HELP}>{label(SCORE_LABEL)}</span>
+    </Tag>
   );
 }
 
@@ -614,14 +619,22 @@ function Updated({ failed, data }: { failed: boolean; data?: HomeTradersPage }) 
   );
 }
 
+function accountCount(data: HomeTradersPage) {
+  if (!data.traders.length && !data.search) return null;
+  const matches = data.search ? count(data.total) + " of " : "";
+  return matches + count(data.global_total) + (data.global_total === 1 ? " account" : " accounts");
+}
+
 function Tools({
   data,
+  failed,
   draft,
   edit,
   searchNow,
   start,
 }: {
-  data: HomeTradersPage;
+  data?: HomeTradersPage;
+  failed: boolean;
   draft: string;
   edit: (draft: string) => void;
   searchNow: () => void;
@@ -629,10 +642,11 @@ function Tools({
 }) {
   return (
     <div className={styles.tools} ref={start}>
-      <FieldBox size="md" className={styles.search}>
+      <FieldBox size="md" className={clsx(toolbar.control, styles.search)}>
         <SearchIcon />
         <FieldBoxInput
           type="search"
+          enterKeyHint="search"
           aria-label="Search accounts"
           placeholder="Search name or @handle"
           autoComplete="off"
@@ -649,20 +663,57 @@ function Tools({
       {/* Mounted while empty so a search's new count is announced. */}
       <span className={styles.total} role="status">
         {/* "0 of N accounts" too: the status announces a search with no match. */}
-        {(data.traders.length > 0 || !!data.search) &&
-          (data.search
-            ? count(data.total) + " of " + count(data.global_total)
-            : count(data.global_total)) +
-            (data.global_total === 1 ? " account" : " accounts")}
+        {data ? accountCount(data) : !failed && <SkeletonText>000 accounts</SkeletonText>}
       </span>
     </div>
+  );
+}
+
+function StandingsSkeleton({ podium }: { podium: boolean }) {
+  return (
+    <SkeletonRegion label="Loading leaderboard" className={styles.board}>
+      {podium && (
+        <div className={styles.stands} aria-hidden="true">
+          {[1, 2, 3].map((place) => (
+            <div className={styles.stand} key={place} data-place={place}>
+              <SkeletonBox className={styles.champ} round />
+              <div className={styles.step}>
+                <span className={styles.place}><SkeletonText>#0</SkeletonText></span>
+                <div className={styles.podiumName}>
+                  <SkeletonBox className={styles.walletFace} round />
+                  <SkeletonText>Account</SkeletonText>
+                </div>
+                <strong><SkeletonText>+$000</SkeletonText></strong>
+                <span className={styles.count} />
+                <SkeletonBox className={styles.tradesGhost} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={surface}>
+        <AccountColumns pending />
+        <SkeletonRows count={5} rowClassName={clsx(styles.row, styles.entry)}>
+          <b className={styles.rank}><SkeletonText>00</SkeletonText></b>
+          <div className={styles.identity}>
+            <SkeletonBox className={styles.walletFace} round />
+            <div>
+              <b><SkeletonText>Account name</SkeletonText></b>
+              <span className={styles.accountHandle}><SkeletonText>@handle</SkeletonText></span>
+            </div>
+          </div>
+          <span className={styles.top}><SkeletonText>Holding</SkeletonText></span>
+          <div className={styles.score}><strong><SkeletonText>+$000.00</SkeletonText></strong></div>
+        </SkeletonRows>
+      </div>
+    </SkeletonRegion>
   );
 }
 
 function Body({
   data,
   current,
-  failed,
+  error,
   retry,
   clearSearch,
   turn,
@@ -670,30 +721,22 @@ function Body({
 }: Select & {
   data?: HomeTradersPage;
   current: boolean;
-  failed: boolean;
+  error?: string;
   retry: () => void;
   clearSearch: () => void;
   turn: (page: number) => void;
   podium: boolean;
   loadAccount: LoadAccount;
 }) {
-  if (failed && !current)
+  if (error)
     return (
       <EmptyState
         role="alert"
-        title={data ? "Can’t load accounts" : "Can’t load rankings"}
+        title={error}
         action={<KitButton onClick={retry}>Try again</KitButton>}
       />
     );
-  if (!data)
-    return (
-      <SkeletonRegion label="Loading leaderboard">
-        <SkeletonBox className={styles.stageGhost} />
-        {[1, 2, 3, 4].map((i) => (
-          <SkeletonBox key={i} className={styles.rankGhost} />
-        ))}
-      </SkeletonRegion>
-    );
+  if (!data) return <StandingsSkeleton podium={standings.podium} />;
   if (data.traders.length)
     return (
       <>
@@ -751,7 +794,7 @@ export function Leaderboard({
       () => ask({ search, page: 1 }),
       SEARCH_DEBOUNCE_MS,
     );
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [ask, draft, query.search]);
 
   useEffect(() => {
@@ -773,7 +816,7 @@ export function Leaderboard({
       fail(undefined);
     }
     function refresh() {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       ctrl?.abort();
       if (document.hidden) return;
       if (due > Date.now()) {
@@ -799,20 +842,26 @@ export function Leaderboard({
     refresh();
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       ctrl?.abort();
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [attempt, load, query]);
 
-  const data = loaded?.data;
+  // Keep a page turn or refresh in place. A different search, including
+  // clearing the field, needs its own layout as soon as the draft changes.
+  const search = draft.trim();
+  const data = loaded?.query.search === search ? loaded.data : undefined;
   const current = !!loaded && same(loaded.query, query);
-  const failed = !!failedQuery && same(failedQuery, query);
+  const failed = !!failedQuery && same(failedQuery, query) && query.search === search;
+  const error = failed && !current
+    ? loaded ? "Can’t load accounts" : "Can’t load rankings"
+    : undefined;
   function again() {
     fail(undefined);
     retry((i) => i + 1);
   }
-  const podium = !!data && !data.search && data.page === 1;
+  const podium = data ? !data.search && data.page === 1 : !search;
   const selected = data?.traders.find((t) => t.key === openKey);
   function select(t: HomeTrader) {
     focus(t === selected ? undefined : t.key);
@@ -823,7 +872,6 @@ export function Leaderboard({
       void loadAccount(callsign, AbortSignal.timeout(10_000)).catch(() => {});
   }
   function searchNow() {
-    const search = draft.trim();
     if (search !== query.search) ask({ search, page: 1 });
   }
   function clearSearch() {
@@ -834,22 +882,22 @@ export function Leaderboard({
     ask({ search: query.search, page });
     start.current?.scrollIntoView({ block: "start" });
   }
-  const searching = !!(draft.trim() || query.search);
+  const searching = !!(search || query.search);
   return (
     <div data-kit="" className={styles.page}>
       <div className={styles.main}>
         <PageHeader
           title="PnL Leaderboard"
           sub={BASIS}
-          actions={<Updated failed={failed} data={data} />}
+          actions={!error && <Updated failed={failed} data={data} />}
         />
         <div role="status">
-          {pass && !failed && podium && (
+          {pass && !failed && data && podium && (
             <div className={styles.overtake}>{pass}</div>
           )}
         </div>
-        {data && (data.global_total > 0 || searching) && (
-          <Tools {...{ data, draft, edit, searchNow, start }} />
+        {(searching || (loaded ? loaded.data.global_total > 0 : !failed)) && (
+          <Tools {...{ data, failed, draft, edit, searchNow, start }} />
         )}
         {failed && data && current && (
           <div className={styles.missed} role="alert">
@@ -857,7 +905,7 @@ export function Leaderboard({
           </div>
         )}
         <Body
-          {...{ data, current, failed, clearSearch, turn }}
+          {...{ data, current, error, clearSearch, turn }}
           {...{ podium, selected, select, warm, loadAccount }}
           retry={again}
         />

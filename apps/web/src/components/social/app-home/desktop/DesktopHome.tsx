@@ -1,15 +1,7 @@
 "use client";
 
-import { HomeDisplay, HomeDockTools } from "#web/components/blast-ui/controls.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-
-import dockStyles from "#web/components/blast-ui/HomeDock.module.css";
-import Link from "next/link";
-import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { headerToken } from "#web/components/blast-ui/header-figures.ts";
-import { BOLT_PATH, PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
-
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
+import { HomeDock } from "../../HomeDock.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 /*
@@ -25,11 +17,9 @@ import clsx from "clsx";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { GuestSettings } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
@@ -52,7 +42,7 @@ import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
-import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
+import { cashTradeCoin } from "../swap/swap-dialog-model.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
@@ -249,7 +239,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
-              search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
+              search={<HomeSearch coins={searchCoins} coinsPending={!board && read.isPending} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
                 onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
                 onReset: () => saveTabOrder(DEFAULT_DESKTOP_PREFS.tabs),
@@ -287,12 +277,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <SwapHost {...swap.host} desktopQuickPicks markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
   </div>;
-}
-
-/** A cash row's coin (SUI or USDC by its type), as the Swap dialog takes it: the dialog fills in what you hold. */
-function cashTradeCoin(coinType: string): SocialTradeCoin {
-  const coin = coinType === USDC_COIN.coinType ? USDC_COIN : SUI_COIN;
-  return { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: null, usd_price: null, presale_id: null };
 }
 
 type HomeKeysInput = Readonly<{
@@ -399,42 +383,4 @@ function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: R
   const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
   return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe)}
     onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
-}
-
-function PayMark({ pay }: { pay: keyof typeof PAY_COIN_ICON }) {
-  // eslint-disable-next-line @next/next/no-img-element -- Local 14px SVG, as in the Quick Buy sheet.
-  return <img alt="" src={PAY_COIN_ICON[pay]} width={14} height={14} />;
-}
-
-function HomeDock({ onPortfolio, guest, balances, ready, onPreset, launchKey, suiPrice }: {
-  guest: boolean;
-  suiPrice?: number | null;
-  balances: ReturnType<typeof usePayBalances>;
-  ready: boolean;
-  onPortfolio: () => void;
-  onPreset: (button: HTMLButtonElement) => void;
-  launchKey?: string;
-}) {
-  const [quick] = usePresetPrefs();
-  const { amountsHidden } = useShellPrefs();
-  const pay = quick.pay === "sui" ? "SUI" : "USDC";
-  const tools = useContext(HomeDockTools);
-  return <footer className={clsx(styles.dock, dockStyles.dock)} aria-label="Trading dock">
-    <Link href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
-    {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 &&
-      <span className={styles.quote}>SUI <b>${suiPrice.toFixed(4)}</b></span>}
-    <div className={styles.dockTools}>{tools}{guest && <GuestSettings />}</div>
-    {ready && <>
-      <KitButton variant="text" type="button" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>
-        <span className={styles.quickLabel}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d={BOLT_PATH} /></svg>Quick Buy</span> <b>{amountsHidden ? "•••" : quick.amount} <PayMark pay={pay} /> {pay} ⌃</b>
-      </KitButton>
-      {balances && !amountsHidden && <KitButton type="button" variant="text" className={styles.cash} onClick={onPortfolio} aria-label="Available balances, open portfolio">
-        <span className={styles.available}>Available</span>
-        {(["SUI", "USDC"] as const).map((token) => <span key={token}>
-          <PayMark pay={token} />
-          {token === "SUI" ? headerToken(balances.sui, 9) : headerToken(balances.usdc, 6)} {token}
-        </span>)}
-      </KitButton>}
-    </>}
-  </footer>;
 }

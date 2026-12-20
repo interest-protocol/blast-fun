@@ -69,6 +69,7 @@ export type SearchPanelProps = Readonly<{
   loading?: boolean;
   /** What is moving right now, shown as cards above the suggestions while nothing is typed. */
   hot?: readonly HotCoinCard[];
+  hotPending?: boolean;
   /** A hot card was opened: remember it and close, as a result row does. */
   onOpenHot?: (coin: HotCoinCard, event: MouseEvent<HTMLAnchorElement>) => void;
   /** The keyboard shortcut and action for opening Hotkeys. */
@@ -97,22 +98,23 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, hotPending, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
   // The cards are results too: a strip of them is never "nothing matched".
   const shownHot = typed ? [] : hot ?? [];
-  const none = !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
+  const waitingForHot = hotPending && !typed && (topic === "all" || topic === "coins") && !shownHot.length;
+  const none = !waitingForHot && !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
-        {shownHot.length ? (
-          <HotCoins coins={shownHot} onOpen={onOpenHot} option={{
+      <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
+        {shownHot.length || waitingForHot ? (
+          <HotCoins loading={waitingForHot} coins={shownHot} onOpen={onOpenHot} option={{
             active: active < shownHot.length ? active : -1,
             headingId: `${listId}-hot`,
             idOf: (index) => searchOptionId(listId, index),
@@ -166,7 +168,7 @@ function Face({ face }: Readonly<{ face: SearchRowFace }>) {
 /** Three rows' worth of quiet bars while the first answer is read, so the panel does not jump when it lands. */
 function Placeholder() {
   return (
-    <div aria-hidden="true" className="sr-g">
+    <div aria-hidden="true" className="sr-g k-sk-visual">
       <div className="sr-gh">&nbsp;</div>
       {[0, 1, 2].map((row) => (
         <span className="sr-r" key={row}>

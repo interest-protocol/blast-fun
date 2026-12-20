@@ -3,6 +3,7 @@
 .cards summary { list-style: none; cursor: pointer; border-radius: var(--rd-l); }
 .cards summary::-webkit-details-marker { display: none; }
 .sale { border-radius: var(--rd-l); overflow: clip; }
+.pendingSale.pendingSale { min-height: 14rem; border-radius: var(--rd-l); }
 .sale > :first-child {
   display: flex; flex-direction: column; justify-content: flex-start;
   position: relative; isolation: isolate; min-height: 14rem; padding: 1rem 1rem 0;
@@ -20,7 +21,7 @@
 .amount[data-tone="down"] { color: var(--on-art-down); }
 .chart { position: absolute; top: 3.5rem; right: 1rem; width: 44%; height: 10.25rem; display: grid; align-items: center; justify-items: end; pointer-events: none; }
 .chart .replay { display: grid; width: 100%; justify-items: end; color: var(--pink); }
-.replay svg { display: block; width: 100%; height: 7.5rem; }
+.replay .pendingChart, .replay svg { display: block; width: 100%; height: 7.5rem; }
 .ticket .chart .replay button {
   pointer-events: auto; font-size: .8125rem; color: var(--on-art); min-height: 2.75rem;
   padding-inline: .25rem; max-width: 100%; white-space: normal; line-height: 1rem;

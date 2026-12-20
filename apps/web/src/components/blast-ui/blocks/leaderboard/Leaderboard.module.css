@@ -17,9 +17,6 @@
   font-size: 0.8125rem;
   color: var(--muted);
 }
-.main h1 {
-  margin-bottom: 0.25rem;
-}
 .main :global(.k-card) {
   border-radius: var(--rd-l);
   overflow: clip;
@@ -54,7 +51,7 @@
   padding-inline: 0;
   margin: 0 auto;
   width: min(81%, 49.5rem);
-  padding-top: 0.75rem;
+  padding-top: 2rem;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
@@ -78,7 +75,7 @@
 }
 .stand[data-place="3"] {
   grid-area: 1/3;
-
+  --metal: var(--podium-third);
   --rise: 0px;
 }
 .champ {
@@ -122,7 +119,7 @@
   padding: 0.25rem 0.75rem;
   background: var(--metal);
   font: 800 1.25rem/1 var(--font);
-  color: var(--bg);
+  color: var(--card);
   border-bottom-left-radius: var(--rd-m);
   border-bottom-right-radius: var(--rd-m);
 }
@@ -144,14 +141,14 @@
   min-block-size: 1rem;
 }
 .stand[data-place="1"] .step {
-  background: linear-gradient(var(--warn-soft), var(--card) 93%);
+  background: linear-gradient(var(--warn-soft), var(--card) 93%), var(--card);
 }
 .stand[data-place="1"] strong {
   font-size: clamp(1.5rem, 2.75vw, 2rem);
   line-height: 2.5rem;
 }
-.step:has([aria-expanded="true"]) {
-  box-shadow: inset 0 -0.1875rem var(--pink-accent);
+.stand .step:has([aria-expanded="true"]) {
+  background: var(--track);
 }
 .split {
   display: grid;
@@ -292,10 +289,6 @@
 .account {
   padding-block: 0.5rem 1rem;
 }
-.accountGhost {
-  height: 12rem;
-  border-radius: var(--rd-m);
-}
 .accountHoldings {
   display: grid;
   gap: 0.75rem;
@@ -352,7 +345,7 @@
   scale: none !important;
 }
 .entry:has(:focus-visible) {
-  outline: 0.125rem solid var(--ink);
+  outline: 0.125rem solid var(--focus-color);
   outline-offset: -0.1875rem;
 }
 .entry.selected {
@@ -394,7 +387,7 @@
   .stands {
     width: 100%;
     gap: 0.125rem;
-    padding: 1.5rem 0.25rem 0;
+    padding: 3rem 0.25rem 0;
   }
   .champ {
     width: 60%;
@@ -430,7 +423,7 @@
   }
 
   .row {
-    grid-template-columns: 2.125rem minmax(0, 1fr) 6.0625rem 3rem;
+    grid-template-columns: 2.625rem minmax(0, 1fr) 6.0625rem 3rem;
     padding-inline: 0.125rem;
   }
   .labels {
@@ -449,10 +442,10 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .champ {
-    animation: land 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
+  .stage .champ {
+    animation: land var(--t4) var(--ease-std) both;
   }
-  .stand[data-place="1"] .champ {
+  .stage .stand[data-place="1"] .champ {
     animation-delay: 0.11s;
   }
   @keyframes land {
@@ -475,12 +468,6 @@
 .page .main :global(.k-card) {
   padding: 0;
 }
-.stand[data-place="1"] .step {
-  background: linear-gradient(var(--warn-soft), var(--card) 93%), var(--card);
-}
-.stand[data-place="3"] {
-  --metal: var(--podium-third);
-}
 .step .count {
   color: var(--ink-2);
 }
@@ -491,9 +478,6 @@
   margin-left: 0.25rem;
 }
 @media (max-width: 480px) {
-  .row {
-    grid-template-columns: 2.625rem minmax(0, 1fr) 6.0625rem 3rem;
-  }
   .main header {
     padding-bottom: 0.75rem;
   }
@@ -504,7 +488,7 @@
   }
 }
 .overtake {
-  color: var(--pink-accent);
+  color: var(--pink-text);
   margin-bottom: 0.75rem;
   font-weight: 650;
 }
@@ -519,7 +503,7 @@
   z-index: 2;
 }
 .page .step:has(:focus-visible) {
-  outline: 0.125rem solid var(--ink);
+  outline: 0.125rem solid var(--focus-color);
   outline-offset: -0.1875rem;
 }
 .podiumHistory {
@@ -535,7 +519,7 @@
   .champ {
     transition: translate 0.2s ease-out;
   }
-  .score strong,
+  .list .score strong,
   .overtake {
     animation: land 0.26s cubic-bezier(0.23, 1, 0.32, 1) both;
   }
@@ -581,13 +565,10 @@
   font-weight: 650;
 }
 .updated svg {
-  color: var(--pink-accent);
+  color: var(--muted);
 }
 .stageWrap {
   position: relative;
-}
-.stage .stands {
-  padding-top: 2rem;
 }
 .sky {
   overflow: hidden;
@@ -628,7 +609,7 @@
   height: 1.125rem;
 }
 .effectTools [aria-pressed="true"] svg {
-  color: var(--pink-text);
+  color: var(--art-pink);
 }
 .stageWrap[data-started] .champ svg {
   animation: drift 3.2s ease-in-out infinite;
@@ -688,16 +669,24 @@
     opacity: 1;
   }
 }
-.stageGhost,
-.rankGhost {
-  display: block;
-  width: 100%;
-  height: clamp(19.5rem, 42vw, 25rem);
-  margin-bottom: 1rem;
-  border-radius: var(--rd-l);
+/* Keep the helmet's viewBox and the real podium's type and spacing. */
+.board[aria-busy] .champ {
+  aspect-ratio: 160 / 134;
 }
-.rankGhost {
-  height: 3.5rem;
+.board[aria-busy] :is(.step, .place) {
+  background: transparent;
+}
+.board[aria-busy] .step::before {
+  content: none;
+}
+.tradesGhost {
+  inline-size: 4.5rem;
+  block-size: 2.5rem;
+}
+@media (pointer: coarse) {
+  .tradesGhost {
+    block-size: 44px;
+  }
 }
 .walletFace {
   display: grid;
@@ -740,7 +729,7 @@
   min-width: 0;
 }
 .page .entry > button[data-ui-disclosure][aria-expanded="true"] {
-  color: var(--pink-accent);
+  color: var(--pink-text);
 }
 .detail {
   container-type: inline-size;
@@ -817,7 +806,7 @@
   .coinCell a:hover b,
   .saleTime:hover,
   .saleTime:hover svg {
-    color: var(--pink-accent);
+    color: var(--pink-text);
   }
   .page .entry > button[data-ui-disclosure]:hover {
     color: var(--ink);
@@ -1164,9 +1153,6 @@
   .detail {
     padding: 1rem;
   }
-  .stage .stands {
-    padding-top: 3rem;
-  }
   .main [data-page-head] {
     gap: 0.5rem;
     padding-top: 0.5rem;
@@ -1188,9 +1174,6 @@
   }
   .main [data-page-head] h1 {
     font-size: 1.875rem;
-  }
-  .stageGhost {
-    height: clamp(20rem, 93vw, 23.5rem);
   }
 }
 [data-blast-ui] :global(.k-sheet).sharePopup {

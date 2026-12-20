@@ -223,8 +223,6 @@
 :global([data-blast-ui]) .qp-list[data-search] { flex: none; height: min(44rem, 62dvh); }
 :global([data-blast-ui]) .qp-sect { display: flex; flex-direction: column; gap: 0.4375rem; }
 :global([data-blast-ui]) .qp-glabel { margin: 0 0.25rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
-:global([data-blast-ui]) .qp-search > span { flex: none; display: grid; place-items: center; color: var(--muted); }
-:global([data-blast-ui]) .qp-search > span svg { width: 1.125rem; height: 1.125rem; }
 :global([data-blast-ui]) .qp-foot { margin: -0.5rem 0.25rem 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .qp-check { transition: none; transform: none; } }
 :global([data-blast-ui]) .cr-seg button:disabled { opacity: .45; }

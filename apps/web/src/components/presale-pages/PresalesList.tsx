@@ -467,7 +467,7 @@ function PresaleListContent({ revealFloor, shownCountRef, search, onClearSearch,
   const { gridRef, shown, reveal, canReveal } = useCardRows({ cards: layout === "cards", rows, searching: search !== "", hasNext, more, moreFailed: moreFailure !== null, loading, floor: revealFloor, onMore });
   useLayoutEffect(() => { shownCountRef.current = shown.length; }, [shownCountRef, shown.length]);
   if (loading && loaded.rows.length === 0) {
-    return <PresaleRowsSkeleton />;
+    return <PresaleRowsSkeleton layout={layout} upcoming={status === "upcoming"} />;
   }
   if (loaded.failed) {
     return <PresaleReadError title="Presales couldn’t load" message={publicErrorMessage(loaded.error ?? error, "Nothing changed. Check your connection and try again.", "service_unavailable")} onRetry={onRetry} />;

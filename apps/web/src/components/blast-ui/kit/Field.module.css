@@ -71,3 +71,8 @@
 [data-blast-ui] .toolbar.toolbar:not(:focus-within, [aria-expanded="true"], [aria-invalid="true"], :has([aria-invalid="true"])) {
   box-shadow: none;
 }
+
+@media (pointer: coarse) {
+  [data-blast-ui] .toolbar.toolbar { min-height: 44px; }
+  [data-blast-ui] .toolbar.toolbar input { font-size: max(1rem, 16px); }
+}

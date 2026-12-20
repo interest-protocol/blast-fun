@@ -23,6 +23,7 @@ import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
@@ -238,6 +239,7 @@ function SocialShellContent({
           <WalletLinkHost key={`link-${watchlistViewerKey}`} />
           <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet trading={trading} />
+          {!isHomePath(pathname) && <ShellSwap />}
           <CoinsOverlay />
           <CelebrationHost />
           <LiveQueries />

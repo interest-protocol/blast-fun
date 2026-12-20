@@ -6,6 +6,8 @@ import { IntentLink } from "../../NavigationLink.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
+import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
+import toolbar from "../../kit/Toolbar.module.css";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
 import { pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
@@ -55,8 +57,7 @@ type RecordProps = Readonly<{
   retry: () => void;
 }>;
 
-function coverage(pnl: Omit<SocialPnl, "period"> | undefined) {
-  if (!pnl) return "Reading history…";
+function coverage(pnl: Omit<SocialPnl, "period">) {
   if (pnl.wallet_sync.status === "syncing") return "Updating history";
   if (pnl.wallet_sync.status === "stale") return "History delayed";
   if (!pnl.history_complete) return "Partial history";
@@ -69,7 +70,18 @@ function readyTotals(pnl: RecordProps["pnl"]) {
   return pnl.totals;
 }
 
+export function WalletFiguresSkeleton({ label }: Readonly<{ label: string }>) {
+  return <SkeletonRegion label={label} className={styles.summary}>
+    <div className={styles.headline}><SkeletonText>00000000</SkeletonText></div>
+    <div className={styles.split}>
+      <SkeletonText>Realized 000000</SkeletonText>
+      <SkeletonText>Unrealized 000000</SkeletonText>
+    </div>
+  </SkeletonRegion>;
+}
+
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
+  if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton label="Loading wallet PnL" />;
   const estimate = period === "all" && pnl && !failed ? pricedTotals(pnl) : null;
   const totals = estimate?.totals ?? readyTotals(pnl);
   if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
@@ -115,7 +127,7 @@ export function WalletSummary(props: RecordProps) {
   return <section className={styles.summary} aria-label="Trading record">
     <div className={props.address ? styles.period : styles.line}>
       {!props.address && <strong>Blast PnL · USD</strong>}
-      <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
+      <Seg className={toolbar.control} aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
     </div>
     {props.address && <strong>Blast PnL · USD</strong>}
     {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}

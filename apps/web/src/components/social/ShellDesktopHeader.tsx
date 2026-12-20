@@ -20,7 +20,8 @@ import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 
 import { useWarmProfile } from "./use-warm-profile";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
@@ -86,40 +87,37 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     });
   };
 
-  return (
-    <DesktopHeader
-      account={signedIn ? {
-        viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref), profileHref,
-        onMenuOpenChange: (open) => {
-          if (open) {
-            if (profileHref) warmProfile();
-            onAccountMenuOpen?.();
-          }
-        },
-        onQuickBuySettings: () => run("openQuickBuy"),
-        onLogOut: logOut,
-      } : null}
-      accountState={viewer.signingOut ? "loading" : accountState}
-      accountFailure={accountFailure}
-      buy={extras.buy}
-      hint={extras.hint}
-      lead={home ? <Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link> : extras.lead}
-      money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
-      names={extras.names}
-      onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
-      switchingWallet={switchingWallet}
-    />
-  );
+  const header: DesktopHeaderProps = {
+    account: signedIn ? {
+      viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref), profileHref,
+      onMenuOpenChange: (open) => {
+        if (open) {
+          if (profileHref) warmProfile();
+          onAccountMenuOpen?.();
+        }
+      },
+      onQuickBuySettings: () => run("openQuickBuy"),
+      onLogOut: logOut,
+    } : null,
+    accountState: viewer.signingOut ? "loading" : accountState,
+    accountFailure, buy: extras.buy, hint: extras.hint, names: extras.names,
+    lead: extras.lead ?? <Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>,
+    onSignIn: () => { if (!run("openSignIn")) router.push(signInHref); },
+    switchingWallet,
+  };
+  if (home) return <DesktopHeader {...header} money={extras.money} />;
+  const ready = header.accountState === "signed-in" && !switchingWallet && !accountFailure;
+  if (live && ready && !extras.money) return <ShellMoney header={header} trading={trading} />;
+  return <>
+    <DesktopHeader {...header} money={extras.money} />
+    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} />}
+  </>;
 }
 
-/**
- * The money every page but Home draws: the same balance pill, drawer and ⚡ Preset, on the shell's
- * own reads. It is a component of its own so that its hooks -- a portfolio read and a quick buy --
- * never mount on Home, where Home's own are already running.
- */
-function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
-  const { money, runners } = useShellMoney(trading);
-  return <>{money}{runners}</>;
+/** Reuse the header's wallet and preset for the dock. Home and Profile already own this read. */
+function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; trading: boolean }>) {
+  const { money, dock, runners } = useShellMoney(trading);
+  return <><DesktopHeader {...header} money={money} />{dock}{runners}</>;
 }
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
@@ -128,7 +126,8 @@ export function useShellMoney(trading: boolean, positions = false) {
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const [presetOpen, setPresetOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState<"account" | "dock" | null>(null);
+  const presetTrigger = useRef<HTMLButtonElement | null>(null);
   const { tap, runner } = useQuickBuy(quickBuys);
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
@@ -137,8 +136,15 @@ export function useShellMoney(trading: boolean, positions = false) {
   const money = <ShellHeaderMoney
     balances={balances}
     portfolio={portfolio}
-    onCashSwap={() => run("openTrade")}
-    preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
+    onCashSwap={(key) => run("openHomeSwap", key)}
+    preset={{
+      open: presetOpen !== null,
+      anchor: presetOpen === "dock" ? presetTrigger : undefined,
+      onOpenChange: (open) => setPresetOpen(open ? "account" : null),
+      onSwap: () => run("openHomeSwap"),
+    }}
   />;
-  return { portfolio, money, runners: runner };
+  const dock = <HomeDock guest={false} ready balances={balances} suiPrice={portfolio.suiPrice}
+    onPortfolio={portfolio.toggle} onPreset={(button) => { presetTrigger.current = button; setPresetOpen("dock"); }} />;
+  return { portfolio, money, dock, runners: runner };
 }

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -38,24 +39,27 @@ export function PresaleCalendar({ sales, now, range = "upcoming", onRange, brows
   onRange?: (range: CalendarRange) => void;
   browseAction?: ReactNode;
 }>) {
-  if (sales === null) return <PresaleCalendarSkeleton />;
-  const events = calendarEvents(sales);
+  const events = calendarEvents(sales ?? []);
   const shown = eventsInRange(events, range, now);
-  const undated = new Set(sales.filter((sale) => sale.start_ms <= 0).map((sale) => sale.presale_id)).size;
+  const undated = new Set((sales ?? []).filter((sale) => sale.start_ms <= 0).map((sale) => sale.presale_id)).size;
   return (
     <div className={cx("calendar")}>
       <div className={cx("cal-controls")}>
-        <div>{shown.length > 0 ? <h2>{calendarHeading(shown)}</h2> : null}<span>All times UTC</span></div>
+        <div>
+          {sales === null && <h2 aria-hidden="true"><SkeletonText>Event dates</SkeletonText></h2>}
+          {shown.length > 0 && <h2>{calendarHeading(shown)}</h2>}
+          <span>All times UTC</span>
+        </div>
         <Segmented
           className={cx(presaleSlots.calRanges)}
           disabled={!onRange}
           label="Calendar event range"
           onChange={(key) => onRange?.(key)}
-          options={CALENDAR_RANGES.map(([key, label]) => [key, <>{label}<span className={cx("presale-view-count num")}>{eventsInRange(events, key, now).length}</span></>] as const)}
+          options={CALENDAR_RANGES.map(([key, label]) => [key, <>{label}<span className={cx("presale-view-count num")}>{sales === null ? <SkeletonText>00</SkeletonText> : eventsInRange(events, key, now).length}</span></>] as const)}
           value={range}
         />
       </div>
-      {shown.length > 0
+      {sales === null ? <PresaleCalendarSkeleton /> : shown.length > 0
         ? <CalendarDays events={shown} now={now} />
         : <EmptyCalendar hasEvents={events.length > 0} range={range} onRange={onRange} browseAction={browseAction} />}
       {undated ? <p className={cx("cal-note")}>{undated} {undated === 1 ? "presale has" : "presales have"} no opening time yet. Unscheduled openings aren’t counted.</p> : null}

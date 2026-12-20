@@ -1,9 +1,8 @@
 "use client";
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import fade from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { vestingEligibilitySchema } from "@blast/core/modules/vesting/responses.ts";
 
@@ -11,14 +10,13 @@ import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availabil
 
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
-import { GatedAction } from "#web/components/social/SignInGate.tsx";
+import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
   Sheet,
@@ -47,7 +45,7 @@ import { ScheduleIcon, LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
-import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { duration, timeline } from "#web/lib/vesting/directory.ts";
 import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -299,17 +297,17 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           </div>
         </div>
         <div className={detailStyles.headerActions}>
-          {scheduleUrl ? <KitButtonLink size="lg" variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
+          {scheduleUrl ? <KitButtonLink variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
             target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on explorer</span></KitButtonLink> : null}
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
           {view.submitted && view.attempt && !view.reviewOpen ? (
-            <Button
+            <KitButton
               variant="primary"
               type="button"
               onClick={() => void view.prepare(view.attempt!.action)}
             >
               Check transaction status
-            </Button>
+            </KitButton>
           ) : null}
         </div>
       </header>
@@ -387,7 +385,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
       <section className={detailStyles.overview}>
         <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
           <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
-          <div className={clsx("card", styles.panel, detailStyles.claimPane)}>
+          <div className={clsx("card", fade.surface, styles.panel, detailStyles.claimPane)}>
             <VestingActions phone={false} view={view} />
           </div>
         </div>
@@ -398,7 +396,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
-        <div className={clsx("card", styles.panel, detailStyles.claimPane)}>
+        <div className={clsx("card", fade.surface, styles.panel, detailStyles.claimPane)}>
           <div className={detailStyles.currentState}>
             <RiskBadge row={schedule} />
             {schedule.status !== "canceled" && <h2>
@@ -447,7 +445,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
         </div>
         <div className={detailStyles.context}>
           {schedule.status === "canceled" && (
-            <div className={clsx("card", detailStyles.settlement)}>
+            <div className={clsx("card", fade.surface, detailStyles.settlement)}>
               <h2>Refunded</h2>
               <strong><DisplayAmount view={view} value={schedule.refunded} label="refunded amount" /></strong>
               <p>Accrued tokens went to the recipient. The rest went to the refund wallet.</p>
@@ -456,7 +454,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
             </div>
           )}
           {view.bounds && unlock === null ? (
-            <div className={clsx("card", styles.panel, detailStyles.timing)}>
+            <div className={clsx("card", fade.surface, styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
               <ScheduleProgress view={view} />
               <ScheduleFacts view={view} />
@@ -466,7 +464,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           </div>
       </div>
       {view.bounds && unlock === null ? (
-        <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
+        <div className={clsx("card", fade.surface, styles.panel, detailStyles.chartCard)}>
           <DetailChart schedule={schedule} now={view.now} />
         </div>
       ) : null}
@@ -627,22 +625,22 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
         </p>
       ) : null}
       {wallet.walletError ? (
-        <ButtonBase
-          look="smallGhost"
+        <KitButton
+          variant="text" size="sm"
           onClick={() => void wallet.retryWallet()}
         >
           Retry wallet check
-        </ButtonBase>
+        </KitButton>
       ) : null}
       {read.isError ? (
         <>
           <p>Displaying the last confirmed schedule.</p>
-          <ButtonBase
-            look="smallGhost"
+          <KitButton
+            variant="text" size="sm"
             onClick={() => void read.refetch()}
           >
             Retry schedule
-          </ButtonBase>
+          </KitButton>
         </>
       ) : null}
       <ClaimGas view={view} />
@@ -668,7 +666,7 @@ function ScheduleManagement({ view }: Readonly<{ view: DetailView }>) {
   if (!schedule.refund_recipient && schedule.released !== schedule.total) return null;
   const explanation = schedule.refund_recipient ? cancellationExplanation(view) : null;
   return (
-    <section className={clsx("card", styles.panel, detailStyles.management)}>
+    <section className={clsx("card", fade.surface, styles.panel, detailStyles.management)}>
       <div>
         <h2>{schedule.refund_recipient ? "Cancellation" : "Fully claimed"}</h2>
         {explanation ? (
@@ -771,8 +769,8 @@ function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
   const { wallet, confirm } = view;
   return (
     <SheetCta>
-      <ButtonBase
-        look="primary"
+      <KitButton
+        variant="primary" size="xl" block
         disabled={
           wallet.busy || view.checking || wallet.viewer.sessionPending || !wallet.viewer.signedIn ||
           (!view.submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet))
@@ -785,13 +783,14 @@ function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
         >
           {view.submitted ? "Check transaction status" : "Confirm in wallet"}
         </LoadingIndicator>
-      </ButtonBase>
+      </KitButton>
     </SheetCta>
   );
 }
 
 function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describedBy?: string }>) {
   const { wallet, schedule, amounts, preparing, prepare, read, attempt } = view;
+  const gate = useSignInGate();
   const available =
     schedule.status === "active" &&
     amounts !== null &&
@@ -799,9 +798,10 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
     !read.isError;
   if (available && !wallet.viewer.sessionPending && !wallet.viewer.signedIn)
     return (
-      <GatedAction className={clsx("btn btn-primary", styles.block)}>
+      <KitButtonLink variant="primary" block size="xl" className={detailStyles.claimAction}
+        href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} data-gated="sign-in">
         Sign in to claim
-      </GatedAction>
+      </KitButtonLink>
     );
   const eligible =
     wallet.viewer.signedIn &&
@@ -811,8 +811,8 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
     !wallet.walletError &&
     wallet.wallet === schedule.beneficiary;
   return (
-    <ButtonBase
-      className={clsx(actionClasses.primary, styles.block)}
+    <KitButton
+      variant="primary" block size="xl" className={detailStyles.claimAction}
       aria-describedby={describedBy}
       disabled={
         !eligible || preparing !== null || wallet.busy || attempt !== null
@@ -822,7 +822,7 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
       <LoadingIndicator label="Preparing claim" loading={preparing === "claim"}>
         Claim vested coins
       </LoadingIndicator>
-    </ButtonBase>
+    </KitButton>
   );
 }
 
@@ -837,8 +837,8 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
       {schedule.status === "active" &&
       schedule.refund_recipient === null &&
       BigInt(schedule.released) === BigInt(schedule.total) ? (
-        <ButtonBase
-          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.secondary)}
+        <KitButton
+          variant="line" size="lg"
           disabled={wallet.viewer.sessionPending || !wallet.viewer.signedIn || wallet.walletLoading || wallet.walletError || !wallet.wallet || preparing !== null || wallet.busy || view.attempt !== null}
           onClick={() => void prepare("close")}
         >
@@ -848,7 +848,7 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
           >
             Close empty schedule
           </LoadingIndicator>
-        </ButtonBase>
+        </KitButton>
       ) : null}
     </>
   );
@@ -898,8 +898,8 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
   return (
     <>
       {cancellationVerified(view) ? (
-        <ButtonBase
-          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.destructive)}
+        <KitButton
+          variant="line" size="lg" danger
           aria-describedby={eligibility.isFetching ? "vesting-cancel-explanation" : undefined}
           aria-busy={eligibility.isFetching}
           disabled={
@@ -916,15 +916,15 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
           >
             Cancel vesting
           </LoadingIndicator>
-        </ButtonBase>
+        </KitButton>
       ) : null}
       {eligibility.isError && !(eligibility.error instanceof VestingCapabilityUnavailable) ? (
-        <ButtonBase
-          look="smallGhost"
+        <KitButton
+          variant="text" size="sm"
           onClick={() => void eligibility.refetch()}
         >
           Retry authority check
-        </ButtonBase>
+        </KitButton>
       ) : null}
     </>
   );

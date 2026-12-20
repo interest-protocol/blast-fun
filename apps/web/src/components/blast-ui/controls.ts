@@ -3,6 +3,7 @@
 import { createContext, type ReactNode } from "react";
 
 export type Panel = "theme" | "guide";
+export const PaletteName = createContext<string | null>(null);
 export const HomeAppearanceMenu = createContext<((panel: Panel) => void) | null>(null);
 
 type Display = {

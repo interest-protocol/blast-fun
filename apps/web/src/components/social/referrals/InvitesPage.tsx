@@ -32,43 +32,17 @@ const noSubscription = () => () => {};
 const browserOrigin = () => window.location.origin;
 const siteOrigin = () => SITE_ORIGIN;
 
-export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
+export function InvitesPage({ embedded = false, pending = false }: Readonly<{ embedded?: boolean; pending?: boolean }> = {}) {
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
   let content;
-  if (sessionPending) {
-    // The signed-in page in skeleton: its three sections where they will be, so nothing moves when the session answers.
-    content = (
-      <div aria-busy="true" className={styles.layout}>
-        <section className={styles.inviteLink}>
-          <h2 className={styles.heading}>Your invite link</h2>
-          <LinkControls url={null} />
-        </section>
-        <section>
-          <h2 className={styles.heading}>Payments</h2>
-          <MonthlyReferrals months={null} />
-        </section>
-        <InviteesList callsign={null} getAccessToken={noToken} />
-      </div>
-    );
+  if (pending || sessionPending) {
+    content = <InviteSections callsign={null} getAccessToken={noToken} />;
   } else if (!signedIn) {
     content = <EmptyState action={<SignInLink variant="primary" />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
     content = <EmptyState action={<ButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</ButtonLink>} framed title="Finish setting up your account" />;
   } else {
-    const token = getAccessToken ?? noToken;
-    content = (
-      <div className={styles.layout}>
-        <section aria-labelledby="invite-link-title" className={styles.inviteLink}>
-          <h2 className={styles.heading} id="invite-link-title">Your invite link</h2>
-          <InviteLink callsign={callsign} getAccessToken={token} key={callsign} />
-        </section>
-        <section aria-labelledby="invite-payments-title">
-          <h2 className={styles.heading} id="invite-payments-title">Payments</h2>
-          <ReferralStatementView callsign={callsign} getAccessToken={token} />
-        </section>
-        <InviteesList callsign={callsign} getAccessToken={token} key={callsign} />
-      </div>
-    );
+    content = <InviteSections callsign={callsign} getAccessToken={getAccessToken ?? noToken} />;
   }
 
   return (
@@ -77,6 +51,26 @@ export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean 
       <PageHeader title="Invites" titleId="invites-title" />
       {content}
     </article>
+  );
+}
+
+/** Route navigation and session restoration use the same three sections as the loaded page. */
+function InviteSections({ callsign, getAccessToken }: Readonly<{
+  callsign: string | null;
+  getAccessToken: () => Promise<string | null>;
+}>) {
+  return (
+    <div aria-busy={callsign === null || undefined} className={styles.layout}>
+      <section aria-labelledby="invite-link-title" className={styles.inviteLink}>
+        <h2 className={styles.heading} id="invite-link-title">Your invite link</h2>
+        {callsign === null ? <LinkControls url={null} /> : <InviteLink callsign={callsign} getAccessToken={getAccessToken} key={callsign} />}
+      </section>
+      <section aria-labelledby="invite-payments-title">
+        <h2 className={styles.heading} id="invite-payments-title">Payments</h2>
+        {callsign === null ? <MonthlyReferrals months={null} /> : <ReferralStatementView callsign={callsign} getAccessToken={getAccessToken} />}
+      </section>
+      <InviteesList callsign={callsign} getAccessToken={getAccessToken} key={callsign} />
+    </div>
   );
 }
 

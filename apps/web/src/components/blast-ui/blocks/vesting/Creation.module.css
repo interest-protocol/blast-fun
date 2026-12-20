@@ -264,10 +264,6 @@
   font-size: 0.75rem;
   line-height: 1.25rem;
 }
-.reviewAction > button {
-  width: 100%;
-  min-height: 3rem;
-}
 @media (hover: hover) and (pointer: fine) {
   .coinSelect:hover {
     background: var(--raised);

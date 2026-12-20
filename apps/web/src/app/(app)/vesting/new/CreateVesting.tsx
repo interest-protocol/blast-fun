@@ -1,5 +1,5 @@
 "use client";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -16,7 +16,7 @@ import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
 import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { SignInLink } from "#web/components/social/SignInGate.tsx";
+import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   CloseIcon,
@@ -411,10 +411,11 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
 }
 
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
-  if (form.wallet.viewer.sessionPending) return <KitButton disabled variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
-  if (!form.wallet.viewer.signedIn) return <SignInLink variant="primary" />;
+  const gate = useSignInGate();
+  if (form.wallet.viewer.sessionPending) return <KitButton disabled variant="primary" block size="xl"><SkeletonLine label="Restoring your session" /></KitButton>;
+  if (!form.wallet.viewer.signedIn) return <KitButtonLink variant="primary" block size="xl" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in</KitButtonLink>;
   return <KitButton
-    variant="primary" block size="lg"
+    variant="primary" block size="xl"
     id="vesting-review"
     disabled={form.preparing || form.checking || form.wallet.busy || (!!form.coin && !form.balance && !form.pending)}
     type="submit"

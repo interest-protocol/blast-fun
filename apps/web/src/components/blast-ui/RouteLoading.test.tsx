@@ -85,7 +85,15 @@ test("presales loading follows the destination's calendar and status query", () 
   const calendar = at("view=calendar");
   assert.doesNotMatch(calendar, /aria-label="Status"/);
   assert.match(calendar, /aria-label="Loading scheduled presales"/);
-  assert.doesNotMatch(calendar, /class="[^"]*cal-item/);
+  const schedule = JSDOM.fragment(calendar);
+  assert.ok(schedule.querySelector('.cal-events[aria-busy="true"] > .cal-item[aria-hidden="true"]'));
+  assert.equal(schedule.querySelector("a.cal-item"), null);
+  const list = JSDOM.fragment(at("layout=list"));
+  assert.ok(list.querySelector('.rows2[aria-busy="true"] > .srow2[aria-hidden="true"] .sr-back'));
+  assert.equal(list.querySelector(".presale-grid, a.srow2"), null);
+  const upcoming = JSDOM.fragment(at("status=upcoming"));
+  assert.ok(upcoming.querySelector('.presale-grid[aria-busy="true"] > .presale-tile[aria-hidden="true"] .tile-cover'));
+  assert.equal(upcoming.querySelector(".tile-progress, a.tile-link"), null);
   const ended = at("status=ended&sort=best");
   assert.match(ended, /role="tab"[^>]*aria-selected="true"[^>]*>Ended</);
   assert.match(ended, /aria-label="Filters, Best since launch"/);

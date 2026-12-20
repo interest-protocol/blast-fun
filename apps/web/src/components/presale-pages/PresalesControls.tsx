@@ -4,9 +4,11 @@ import { FilterMenu } from "#web/components/blast-ui/FilterMenu.tsx";
 import { Tabs } from "#web/components/blast-ui/TabsParts.ts";
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { GridIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { GridIcon } from "#web/components/blast-ui/Icons.tsx";
+import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { cx, presaleSlots } from "./cx";
@@ -108,12 +110,10 @@ export function PresalesControls({
             {VIEWS.map(([key, label]) => <PresaleStatusTab key={key} value={key} label={label} canChoose={!!onChoose} />)}
             <Tabs.Indicator className={cx(presaleSlots.presaleViewInd)} data-tab-indicator="" />
           </Tabs.List>
-          {onSearch ? (
-            <FieldGroup className={cx(presaleSlots.catalogSearch)}>
-              <SearchIcon />
-              <TextField aria-label="Search presales by name, ticker or address" onChange={event => onSearch(event.target.value)} placeholder="Search presales" type="search" value={search} />
-            </FieldGroup>
-          ) : null}
+          <FieldBox className={cx(presaleSlots.catalogSearch)} size="md" surface="toolbar">
+            <SearchIcon />
+            <FieldBoxInput aria-label="Search presales by name, ticker or address" autoComplete="off" disabled={!onSearch} onChange={event => onSearch?.(event.target.value)} placeholder="Search presales" spellCheck={false} type="search" value={search} />
+          </FieldBox>
           {(watchlist || showResultControls) && (
             <div className={cx("catalog-tools")}>
               <PresaleDiscoveryToolbar showResultControls={showResultControls} status={status} sort={sort} watchlist={watchlist} scope={scope} onScope={onScope} onChoose={onChoose} layout={layout} onLayout={onLayout} phone={phone} />

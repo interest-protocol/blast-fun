@@ -4,8 +4,11 @@ import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
+import { WalletFiguresSkeleton, WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +18,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { OwnPositions, PublicPositions, type PositionPortfolio } from "./ProfilePositions.tsx";
-import { ProfileSales, useProfileSales } from "./ProfileTrades.tsx";
+import { ProfileSales, SalesSkeleton, useProfileSales } from "./ProfileTrades.tsx";
 import { WalletHistory } from "./WalletHistory.tsx";
 import { pricedTotals } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { receiptDay, utc } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
@@ -142,7 +145,7 @@ function RecordArea({ wallet, record, trades }: Pick<Props, "record" | "trades">
   const { addresses, selected, choose, address, content, query, cut } = wallet;
   const pending = query.isError
     ? <KitButton size="sm" onClick={() => void query.refetch()}>Retry wallet</KitButton>
-    : <ProfileListNote>Checking wallet…</ProfileListNote>;
+    : <WalletFiguresSkeleton label="Checking wallet" />;
   const snapshot = cut ? { status: "ready" as const, value: cut.pnl } : trades?.pnl ?? { status: "none" as const };
   return <div className={address ? research.record : cut ? research.account : styles.overview}>
     {addresses.length > 0 && <SelectField className={research.scope} aria-label="Profile or trading wallet" variant="toolbar"
@@ -179,7 +182,7 @@ export function ProfileTabs(props: Props) {
   return <>
     <RecordArea wallet={wallet} record={props.record} trades={props.trades} />
     <ActivityTabs {...activity}>
-      {props.loading && <ProfileListNote>Reading {section}…</ProfileListNote>}
+      {props.loading && <SectionSkeleton section={section} own={props.own} />}
       {section === "cards" && props.crewCard}
       {!checking && !props.loading && <>
         <ActivePanel wallet={wallet} {...props} sales={sales} section={section} />
@@ -197,6 +200,12 @@ function AccountSalesDetails({ callsign, sales, trades, nowMs }: Props & { sales
   </details>;
 }
 
+function SectionSkeleton({ section, own }: Readonly<{ section: Section; own: boolean }>) {
+  if (section === "positions") return <PositionListSkeleton action={own} />;
+  if (section === "trades") return <SalesSkeleton />;
+  return <SkeletonRows label={`Loading ${section}`} count={3} />;
+}
+
 function ProfileExtras({ section, sales, callsign, nowMs, own, preview, trades }: Props & { section: Section; sales: Sales }) {
   const [open, setOpen] = useState(false);
   if (section !== "launches" && section !== "cards") return null;
@@ -208,7 +217,7 @@ function ProfileExtras({ section, sales, callsign, nowMs, own, preview, trades }
 }
 
 function PresaleSection(props: Pick<Props, "callsign" | "nowMs" | "own" | "preview">) {
-  return <Suspense fallback={<ProfileListNote>Reading presales…</ProfileListNote>}>
+  return <Suspense fallback={<PresaleRowsSkeleton />}>
     <Presales {...props} />
   </Suspense>;
 }
@@ -217,7 +226,8 @@ function AccountSection({ section, trades, sales, callsign, nowMs, hasWallet, ho
   if (section === "positions" && holdings) return <HoldingsList holdings={holdings} />;
   if (section === "launches") {
     if (sales.isError) return <KitButton size="sm" onClick={() => void sales.refetch()}>Retry wallets</KitButton>;
-    return <ProfileListNote>{hasWallet ? "Choose a trading wallet" : sales.isFetching ? "Checking wallets…" : "No public trading wallet"}</ProfileListNote>;
+    if (!hasWallet && sales.isFetching) return <SkeletonRows label="Checking wallets" count={3} />;
+    return <ProfileListNote>{hasWallet ? "Choose a trading wallet" : "No public trading wallet"}</ProfileListNote>;
   }
   if (trades?.hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   if (section === "calls") return <WalletCalls callsign={callsign} nowMs={nowMs} />;

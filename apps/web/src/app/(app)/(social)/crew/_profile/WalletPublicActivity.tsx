@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { utc } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
@@ -21,7 +22,7 @@ export function WalletLaunches({ address }: Readonly<{ address: string }>) {
     staleTime: 60_000, retry: false,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry launches</KitButton>;
-  if (!result.data) return <ProfileListNote>Reading launches…</ProfileListNote>;
+  if (!result.data) return <SkeletonRows label="Loading launches" count={3} />;
   if (!result.data.launches.length) return <ProfileListNote>No indexed Blast launches or presales.</ProfileListNote>;
   return <div className={styles.entries}>
     {result.data.launches.map(item => <IntentLink className={styles.entry} key={item.coin_type} href={coinPagePath(item.coin_type)}>
@@ -45,7 +46,7 @@ function PresaleCalls({ callsign }: Readonly<{ callsign: string }>) {
     retry: false,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry calls</KitButton>;
-  if (!result.data) return <ProfileListNote>Reading public calls…</ProfileListNote>;
+  if (!result.data) return <SkeletonRows label="Loading public calls" count={3} />;
   return <>
     <p className={styles.note}>@{callsign} · All wallets</p>
     {result.data.calls.length === 0 && <p className={styles.note}>No public presale calls.</p>}

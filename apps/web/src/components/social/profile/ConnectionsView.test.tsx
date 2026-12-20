@@ -42,6 +42,7 @@ test("connections render URL tabs, counts, paging, real search and no self-follo
   assert.equal(container.querySelectorAll("li").length, 3);
   assert.ok(reads.some((url) => url.searchParams.get("cursor") === "next"));
   const input = container.querySelector("input")!;
+  assert.ok(input.closest(".k-field.md.control"));
   await act(async () => { setInputValue(input, "nobody"); input.dispatchEvent(testEvent("input")); });
   await act(async () => new Promise((resolve) => setTimeout(resolve, 220)));
   await act(async () => settleQueries(client));

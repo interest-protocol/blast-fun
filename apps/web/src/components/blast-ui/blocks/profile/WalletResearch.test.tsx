@@ -4,6 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { WalletSummary, WalletChart } from "./WalletResearch.tsx";
 
+test("wallet PnL reserves its total and split during a read and offers a retry on failure", () => {
+  const props = { period: "all" as const, change() {}, retry() {}, hidden: false };
+  const pending = renderToStaticMarkup(<WalletSummary {...props} failed={false} />);
+  assert.match(pending, /aria-busy="true" aria-label="Loading wallet PnL"/);
+  assert.match(pending, /class="headline"/);
+  assert.match(pending, /class="split"/);
+  const failed = renderToStaticMarkup(<WalletSummary {...props} failed />);
+  assert.doesNotMatch(failed, /Loading wallet PnL/);
+  assert.match(failed, /History unavailable.*Try again/);
+});
+
 test("empty, incomplete and hidden records cannot show a definitive total", () => {
   const props = { period: "all" as const, change() {}, failed: false, retry() {}, hidden: false };
   const quiet = { ...PROFILE_PNL, assets: [], totals: { total_usd: "0.00", realized_usd: "0.00", unrealized_usd: "0.00" } };

@@ -58,7 +58,7 @@
 :global([data-blast-ui]) .catalog-amount > :first-child { flex: none; align-self: flex-start; margin-top: 0.1875rem; }
 :global([data-blast-ui]) .funding-values { min-width: 0; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .presale-tile:active:not(:focus-visible) { transform: scale(.985); transition-duration: 100ms; }
-:global([data-presale-browse]) .srow2 { border-radius: var(--r-button); border: 0; box-shadow: none; min-height: 4rem; display: grid; grid-template-columns: 2.5rem minmax(0px, 1.5fr) minmax(0px, 1.1fr) minmax(0px, 1.2fr) minmax(8.5rem, .9fr); align-items: center; column-gap: 0.8125rem; row-gap: .375rem; padding: .75rem 0.9375rem; transition: background-color var(--t1) ease; }
+:global([data-presale-browse]) .srow2 { border-radius: var(--rd-l); border: 0; box-shadow: none; min-height: 4rem; display: grid; grid-template-columns: 2.5rem minmax(0px, 1.5fr) minmax(0px, 1.1fr) minmax(0px, 1.2fr) minmax(8.5rem, .9fr); align-items: center; column-gap: 0.8125rem; row-gap: .375rem; padding: .75rem 0.9375rem; transition: background-color var(--t1) ease; }
 @media (hover: hover) and (pointer: fine) { :global([data-presale-browse]) .srow2:hover { background: var(--raised); } }
 :global([data-blast-ui]) .sr-name { min-width: 0px; display: flex; flex-direction: column; line-height: 1.3; }
 :global([data-blast-ui]) .sr-name b { overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 600; }
@@ -109,7 +109,7 @@
 :global([data-blast-ui]) .cal-day[aria-label="Today"] .cal-date-number { color: var(--pink-text); }
 :global([data-blast-ui]) .cal-day:not(:has(.cal-events)) { display: block; }
 :global([data-blast-ui]) .cal-day:not(:has(.cal-events)) h3 { flex-direction: row; align-items: center; gap: .75rem; }
-:global([data-blast-ui]) .cal-events { min-width: 0; border-radius: var(--r-sm); background: var(--card); }
+:global([data-blast-ui]) .cal-events { min-width: 0; border-radius: var(--rd-l); background: var(--card); }
 :global([data-blast-ui]) .cal-item { display: grid; grid-template-columns: 3rem minmax(6.25rem, 1.5fr) minmax(6.25rem, 1fr) minmax(6.25rem, 1fr) auto; align-items: center; gap: 1.25rem; min-height: 6rem; padding: 1.25rem; color: var(--ink); text-decoration: none; border-radius: inherit; }
 :global([data-blast-ui]) .cal-item + .cal-item { border-top-left-radius: 0; border-top-right-radius: 0; }
 :global([data-blast-ui]) .cal-item:not(:last-child) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -187,7 +187,7 @@
 :global([data-blast-ui]) .terms dt { color: var(--muted); }
 :global([data-blast-ui]) .terms dd { min-width: 0; margin: 0px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .m-commitbar { display: none; }
-@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: 0.8125rem; z-index: 35; margin-top: 0.8125rem; display: flex; align-items: center; gap: 0.8125rem; padding: 0.625rem 0.625rem 0.625rem 1.125rem; border-radius: var(--r-md); background: var(--glass-card); backdrop-filter: saturate(180%) blur(1.5rem); box-shadow: var(--sh-pop); } }
+@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: calc(var(--shell-dock-clearance, 0px) + 0.8125rem); z-index: 35; margin-top: 0.8125rem; display: flex; align-items: center; gap: 0.8125rem; padding: 0.625rem 0.625rem 0.625rem 1.125rem; border-radius: var(--rd-f); background: var(--card); box-shadow: var(--sh-pop); } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t { flex: 1 1 0%; display: flex; flex-direction: column; line-height: 1.3; } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.9375rem; font-weight: 700; } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t span { font-size: 0.75rem; color: var(--muted); } }
@@ -409,14 +409,16 @@
   :global([data-blast-ui]) .sale-page { padding-bottom: 0; }
   :global([data-blast-ui]) .sale-page .sale-sec { padding: 1rem; }
   :global([data-blast-ui]) .sale-page .sec-title > .overlays { margin-inline: -1rem; margin-block: -0.25rem; padding-inline: 1rem; padding-block: 0.25rem; scroll-padding-inline: 1rem; }
-  :global([data-blast-ui]) .sale-page .m-commitbar { border-radius: var(--r-button); }
+  :global([data-blast-ui]) .sale-page .m-commitbar { border-radius: var(--rd-toolbar); }
 }
 
 :global([data-blast-ui]) .catalog-search-note { font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .catalog-tag { display: inline-flex; align-items: center; padding: 0.1875rem 0.4375rem; border-radius: var(--r-inner); background: var(--chip); color: var(--muted); font-size: 0.6875rem; font-weight: 600; line-height: 1.4; }
 :global([data-presale-browse]) .presale-tile:has(.tile-link:focus-visible) { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.1875rem; }
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-blast-ui]) .presale-tile { transition: transform 160ms var(--ease-std); }
+}
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) .presale-tile { transition: none; }
   :global([data-blast-ui]) .presale-tile:active:not(:focus-visible) { transform: none; opacity: .7; }
 }
 
@@ -463,17 +465,16 @@
 :global([data-presale-browse]) .presale-controls { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; margin-bottom: 1.375rem; }
 /* The board's main column keeps 22px between the title, the hero and the control row. */
 @media (min-width: 761px) { :global([data-presale-browse]).presale-discovery { --page-title-gap: 1.375rem; } }
-/* The status tabs keep Base UI's tablist; they wear the shared segmented track with Base UI's indicator as the neutral thumb. */
-:global([data-presale-browse]) .presale-views { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; flex: none; max-width: 100%; padding: 0.1875rem; overflow-x: auto; scrollbar-width: none; border-radius: var(--r-button); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--seg-edge); }
+/* Home’s tab track and selected fill, with Base UI keeping the indicator on the active tab. */
+:global([data-presale-browse]) .presale-views { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; flex: none; max-width: 100%; padding: var(--tab-inset); overflow-x: auto; scrollbar-width: none; border-radius: var(--rd-toolbar); background: var(--track); }
 :global([data-presale-browse]) .presale-views::-webkit-scrollbar { display: none; }
-:global([data-presale-browse]) .presale-view { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding: 0 0.875rem; border-radius: var(--r-inner); background: transparent; color: var(--muted); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; transition: color var(--t2) var(--ease-std); }
+:global([data-presale-browse]) .presale-view { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); padding: 0 0.875rem; border-radius: var(--rd-inset); background: transparent; color: var(--muted); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; transition: color var(--t2) var(--ease-std); }
 :global([data-presale-browse]) .presale-view[aria-selected="true"] { color: var(--ink); }
 :global([data-presale-browse]) .presale-view:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.125rem; box-shadow: none; }
 :global([data-presale-browse]) .presale-view:not(:disabled):active { opacity: .6; }
 @media (hover: hover) { :global([data-presale-browse]) .presale-view:hover { color: var(--ink); } }
-:global([data-presale-browse]) .presale-view-ind { position: absolute; top: 0.1875rem; bottom: 0.1875rem; left: 0; width: var(--active-tab-width); transform: translateX(var(--active-tab-left)); border-radius: var(--r-inner); background: var(--thumb); transition: transform var(--t2) var(--ease-std); }
+:global([data-presale-browse]) .presale-view-ind { position: absolute; inset-block: var(--tab-inset); left: 0; width: var(--active-tab-width); transform: translateX(var(--active-tab-left)); border-radius: var(--rd-inset); background: var(--ink-tint-10); box-shadow: inset 0 0 0 1px var(--ink-tint-10); transition: transform var(--t2) var(--ease-std); }
 :global([data-presale-browse]) .catalog-search { flex: 1 1 12.5rem; min-width: 0; }
-:global([data-presale-browse]) .catalog-search > svg { flex: none; width: 1rem; height: 1rem; color: var(--muted); }
 .catalog-tools { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; min-width: 0; }
 .catalog-tools .result-layout { margin-inline-start: auto; }
 @container (max-width: 52rem) {
@@ -490,16 +491,15 @@
   :global([data-presale-browse]) .presale-view { padding-inline: 0.625rem; }
   .catalog-tools { flex: 0 1 auto; }
   :global([data-presale-browse]) .catalog-search { flex: 1 1 0; }
-  :global([data-presale-browse]) .catalog-search input { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { :global([data-presale-browse]) .presale-view-ind { transition: none; } }
 
-/* Presales board cards: 3 columns 14px apart; the cover inset 8px, the coin mark over its lower edge in a ring of the card colour. */
-:global([data-presale-browse]) .presale-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.875rem; }
-:global([data-presale-browse]) .presale-tile { --tile-bg: var(--card); position: relative; display: grid; width: 100%; min-width: 0; padding: 0; overflow: hidden; transition: transform 160ms var(--ease-std); }
+/* As on Home, an 8px inset gives the cover and card concentric 8px and 16px corners. */
+:global([data-presale-browse]) .presale-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+:global([data-presale-browse]) .presale-grid .presale-tile { --tile-bg: var(--card); position: relative; display: grid; width: 100%; min-width: 0; padding: 0; overflow: hidden; border-radius: var(--rd-f); box-shadow: none; }
 :global([data-presale-browse]) .tile-link { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; padding: 0.5rem 0.5rem 1.125rem; border-radius: inherit; color: inherit; text-decoration: none; }
-/* Covers are stored at 3:1 (1536 × 512); cards show the whole banner, 2:1 on phones. */
-:global([data-presale-browse]) .tile-cover { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; border-radius: 1rem; }
+/* Covers are 3:1 (1536 × 512) and crop to 4:1 on phones. */
+:global([data-presale-browse]) .tile-cover { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; border-radius: var(--rd-m); }
 :global([data-presale-browse]) .tile-cover:not(:has(img)) { background: var(--chip); }
 :global([data-presale-browse]) .tile-identity { display: flex; align-items: center; gap: 0.75rem; min-width: 0; margin-top: -2.125rem; padding: 0 0.625rem; }
 :global([data-presale-browse]) .tile-identity > :global([data-artwork-size="50"]) { background: var(--tile-bg); box-shadow: 0 0 0 0.25rem var(--tile-bg); }
@@ -530,7 +530,7 @@
 :global([data-presale-browse]) .tile-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0 0.625rem; }
 :global([data-presale-browse]) .tile-tags .catalog-tag, :global([data-presale-browse]) .tile-tags :global(.status) { height: 1.5rem; padding: 0 0.5625rem; border-radius: var(--r-inner); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
 /* Recent backers' faces (22px, 2px ring, 7px overlap) and the count, 12px under a hairline. */
-:global([data-presale-browse]) .tile-backers { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; margin: 0 0.625rem; padding-top: 0.75rem; box-shadow: 0 -1px 0 var(--hair); color: var(--muted); font-size: 0.75rem; line-height: 1.5; }
+:global([data-presale-browse]) .tile-backers { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; margin: auto 0.625rem 0; padding-top: 0.75rem; box-shadow: 0 -1px 0 var(--hair); color: var(--muted); font-size: 0.75rem; line-height: 1.5; }
 :global([data-presale-browse]) .tile-faces { display: flex; flex: none; }
 :global([data-presale-browse]) .tile-faces :global([data-person-avatar]) { width: 1.375rem; height: 1.375rem; box-shadow: 0 0 0 0.125rem var(--tile-bg); }
 :global([data-presale-browse]) .tile-faces :global([data-person-avatar]) + :global([data-person-avatar]) { margin-left: -0.4375rem; }
@@ -547,8 +547,10 @@
 :global([data-presale-browse]) .empty-link { border-radius: var(--r-inner); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.1875rem; }
 :global([data-presale-browse]) .more { width: 100%; margin-top: 0.8125rem; }
 :global([data-presale-browse]) .more-failure { margin: 0.8125rem 0 0; color: var(--down); font-size: 0.8125rem; text-align: center; }
-:global([data-blast-ui]) .list-loading { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 3.4375rem 1.3125rem; color: var(--muted); font-size: 0.875rem; text-align: center; }
-:global([data-blast-ui]) .list-loading b { color: var(--ink); font-size: 0.9375rem; font-weight: 600; }
+:global([data-blast-ui]) .waiting-mark { width: 100%; height: 100%; border-radius: var(--rd-l); }
+:global([data-blast-ui]) .tile-identity .waiting-mark { border-radius: var(--rd-f); }
+.waiting-progress { height: .375rem; }
+:global([data-blast-ui]) :is(.presale-grid, .rows2, .cal-events)[aria-busy="true"] { pointer-events: none; }
 
 /* ---------- 2026-10-27 redesign: the presale page ---------- */
 :global([data-blast-ui]) .trading-market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }

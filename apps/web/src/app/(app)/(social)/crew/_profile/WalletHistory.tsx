@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -82,9 +84,7 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
 }
 
 function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: Sources) {
-  const waiting = direct.isPending || (combined && routes.isPending);
   return <>
-    {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
     {directHidden && <p className={research.note}>Trade history unavailable.</p>}
     {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
     {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
@@ -123,8 +123,9 @@ function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>
 
 function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin: Props["pin"] }>) {
   return <ProfileListEnd>
-    <KitButton size="sm" disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
-      {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
+    <KitButton size="sm" loading={direct.isFetchingNextPage} loadingLabel="Loading older trades"
+      disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
+      {direct.isFetchNextPageError ? "Retry older trades" : "Older trades"}
     </KitButton>
   </ProfileListEnd>;
 }
@@ -144,11 +145,13 @@ export function WalletHistory(props: Props) {
   const { direct, routes, combined } = queries;
   const { groups, more, older, waiting, routed } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
+  const pendingLabel = direct.isPending ? "Loading trades" : "Checking swap receipts";
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   const sourcePicker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
     onValueChange={value => { props.pin?.(); setSource(value); }} />;
   return <>
     <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={sourcePicker} more={!loaded || more || older}>
+      {waiting && (groups.length ? <PendingStatus label={pendingLabel} /> : <SkeletonRows label={pendingLabel} count={3} />)}
       <ReceiptStatus {...queries} />
       {combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}
       {older && <RoutePages queries={queries} scope={props} />}

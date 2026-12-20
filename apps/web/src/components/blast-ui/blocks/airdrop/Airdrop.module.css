@@ -2,9 +2,9 @@
 .page { max-width: 66rem; margin: 0 auto; padding: 0 0 3.5rem; color: var(--ink); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
 .fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
-.section { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; border-radius: var(--rd-l); background: var(--card); }
+.section { composes: surface from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
 /* A CSV held over the wallets: the card lifts a tone, as a pressed row does. */
-.section[data-dragging] { background: var(--raised); }
+:global([data-blast-ui]) .fields .section[data-dragging] { background: var(--raised); }
 .section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
 .heading { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
 .number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--rd-s); background: var(--raised); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
@@ -62,7 +62,7 @@
 }
 
 /* The card beside the form, as Create vesting draws it: heading, coin and headline, one status line, a progress track, the facts, then Send. */
-.summary { position: sticky; top: 5.3125rem; min-width: 0; padding: 1rem; }
+.summary { composes: surface from "../../FadeCard.module.css"; position: sticky; top: 5.3125rem; min-width: 0; padding: 1rem; }
 .summaryBody { min-width: 0; }
 .summaryHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .summaryHeading h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
@@ -83,9 +83,10 @@
 .facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 .facts dt { color: var(--muted); font-size: 0.75rem; }
 .facts dd { margin: 0; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-.action { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
+/* Reserve the reason line even while the wallet is loading or signed out. */
+.action { display: grid; grid-template-rows: minmax(1.25rem, auto) auto; gap: 0.75rem; margin-top: 1.5rem; }
 /* Only the primary action is the big button; Start over and the reason line keep their own size. */
-.action > :is(button, a):not(.secondary, .reason) { width: 100%; min-height: 3rem; }
+.action > :is(button, a):not(.secondary, .reason) { grid-row: 2; }
 /* The line above Send: what it waits for (amber, a tap goes to the field), an error, or who pays the gas. One line kept in every state. */
 .reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 1.25rem; margin: 0; padding: 0; color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; }
 .reason svg { flex: none; width: 0.875rem; height: 0.875rem; color: var(--warn); }
@@ -102,7 +103,7 @@ button.reason { color: var(--warn); font-weight: 550; }
 .batches { display: grid; gap: 0.125rem; margin: 0; padding: 0.25rem 0 0; list-style: none; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
 .batch { display: grid; grid-template-columns: minmax(0, 1fr) auto 1rem; align-items: center; gap: 0.75rem; min-height: 2.75rem; color: var(--ink); font-size: 0.8125rem; text-decoration: none; }
 .batches a.batch { color: var(--ink); }
-a.batch:focus-visible { outline: 0.125rem solid var(--pink-accent); outline-offset: -0.125rem; }
+a.batch:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offset: -0.125rem; }
 /* Flush with the facts, so hover lifts the row's text and arrow instead of a box. */
 @media (hover: hover) and (pointer: fine) { a.batch:hover .batchLink, a.batch:hover .batchName span { color: var(--ink); } }
 .batchName { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -128,7 +129,7 @@ a.batch:focus-visible { outline: 0.125rem solid var(--pink-accent); outline-offs
   .summary .action { display: none; }
   .dock {
     position: sticky;
-    bottom: 0;
+    bottom: var(--shell-dock-clearance, 0px);
     z-index: 5;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

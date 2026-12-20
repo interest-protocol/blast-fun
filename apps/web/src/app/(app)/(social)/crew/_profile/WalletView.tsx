@@ -12,9 +12,10 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { WalletResults, WalletSummary, type ResearchPeriod } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
@@ -57,7 +58,7 @@ function holding(coin: PortfolioCoin, hidden: boolean) {
 /** Everything the wallet holds now, SUI and stablecoins included, valued as a profile's positions are. */
 function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly PortfolioCoin[] | null | undefined; hidden: boolean; retry: () => void }>) {
   const preferences = usePositionPreferences();
-  if (coins === undefined) return <ProfileListNote>Reading holdings…</ProfileListNote>;
+  if (coins === undefined) return <PositionListSkeleton />;
   if (coins === null) return <ProfileListNote>
     <DiagnosticText message={diagnosticMessage("Holdings could not load.")} /> <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton>
   </ProfileListNote>;
@@ -93,6 +94,7 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
+    {!pnl && !failed && <SkeletonRows label={`Loading ${section}`} count={3} />}
     {pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
     {section === "positions" && <details className={research.extra}>
       <summary>Current holdings · Separate from PnL</summary>
@@ -105,14 +107,14 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
 function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
   if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
-  if (!page.isFetchedAfterMount || !page.data) return <ProfileListNote>Checking public account…</ProfileListNote>;
+  if (!page.isFetchedAfterMount || !page.data) return <SkeletonRows label="Checking public account" count={3} />;
   const { callsign } = page.data;
   if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
 }
 
 function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
-  if (!pnl && !failed) return <ProfileListNote>Reading trade period…</ProfileListNote>;
+  if (!pnl && !failed) return <SkeletonRows label="Loading trades" count={3} />;
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
