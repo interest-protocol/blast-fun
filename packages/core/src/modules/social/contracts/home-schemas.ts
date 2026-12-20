@@ -620,7 +620,14 @@ export const poolLiquiditySchema = z.strictObject({
   reserves_as_of_ms: feedItemDefinitions.millis,
 }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.");
 
-const homePageCoinSchema = homeCoinSchema.extend({ pool_liquidity: poolLiquiditySchema });
+const homePageCoinSchema = homeCoinSchema.extend({
+  pool_liquidity: poolLiquiditySchema,
+  recorded_high: z.strictObject({
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    at_ms: feedItemDefinitions.millis,
+    all_stamped: z.boolean(),
+  }).optional().describe("Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations."),
+});
 
 export const homeCoinsPageContractSchema = z
   .strictObject({
