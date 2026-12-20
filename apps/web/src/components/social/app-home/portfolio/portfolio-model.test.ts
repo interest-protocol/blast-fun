@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { coinGain } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
@@ -15,6 +16,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  portfolioPriceCoins,
   presaleFundsNote,
   sellAtoms,
   spend,
@@ -125,6 +127,16 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
     const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }
+  const withdrawn = liveSummary(compact, {
+    ...snapshot, balances: { ...cash, usdc: { atoms: "5000000", usd: "5.00" } },
+  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  assert.equal(withdrawn.status, "ready");
+  if (withdrawn.status === "ready") {
+    assert.equal(withdrawn.summary.total_usd, null);
+    assert.equal(withdrawn.summary.known_value_usd, 1020);
+    assert.equal(withdrawn.summary.today, null);
+    assert.deepEqual(withdrawn.summary.wallet?.sui, { units: 10, usd: null });
+  }
   const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
   const unchanged = liveSummary(compact, snapshot, prices, key, cached);
   assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
@@ -220,6 +232,39 @@ test("Positions reads membership without activating portfolio price subscription
   assert.equal(holdingsDemand(false, false, true, true).prices, true);
   assert.equal(holdingsDemand(true, false, false, false).prices, true);
   assert.equal(holdingsDemand(false, true, false, false).prices, true);
+});
+
+test("a fixed-zero holding never requests a quote or erases the priced portfolio and rolling change", () => {
+  const fixed = [
+    ...TEST_SUI_COIN_TYPES.map(coin_type => ({ ...COIN, coin_type, value_usd: "0.00" })),
+    { ...COIN, coin_type: "empty", balance: "0", value_usd: "0.00" },
+  ];
+  const portfolio = { ...PORTFOLIO, coins: [COIN, ...fixed] };
+  assert.deepEqual(portfolioPriceCoins(portfolio, key), [SUI_COIN_TYPE, STONE].sort());
+  for (const coin of fixed) {
+    for (const price of [null, 100]) {
+      assert.equal(liveCoin(coin, price), coin);
+      const live = liveSummary(READY, portfolio, new Map([[coin.coin_type, price]]), key);
+      assert.deepEqual(live, { ...READY, summary: { ...READY.summary, today: PORTFOLIO.coin_summary?.move_24h } });
+    }
+  }
+});
+
+test("losing a real quote retains the other priced assets without a false 24-hour comparison", () => {
+  const full: SocialPortfolio = {
+    ...PORTFOLIO, coins: [COIN], coin_summary: undefined, positions: [], unavailable: [],
+    balances: { sui: { atoms: "10000000000", usd: "30.00" }, usdc: { atoms: "5000000", usd: "5.00" } },
+    commitments: { committed_usd: "0.00", claimable_usd: "0.00" },
+  };
+  for (const [type, subtotal] of [[STONE, 35], [SUI_COIN_TYPE, 1005]] as const) {
+    const live = liveSummary(READY, full, new Map([[type, null]]), key);
+    assert.equal(live.status, "ready");
+    if (live.status !== "ready") return;
+    assert.equal(live.summary.total_usd, null);
+    assert.equal(live.summary.known_value_usd, subtotal);
+    assert.equal(live.summary.unpriced_assets, true);
+    assert.equal(live.summary.today, null);
+  }
 });
 
 test("a missing mark clears a holding, gain and total but preserves native wallet amounts", () => {

@@ -1678,4 +1678,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-seg-track: var(--track);
   --field: var(--card);
   --chip: var(--raised);
+  --glass-ground: var(--card);
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  --toolbar-selected: var(--thumb);
 }
