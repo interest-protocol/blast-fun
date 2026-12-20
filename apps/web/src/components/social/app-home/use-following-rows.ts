@@ -9,12 +9,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isTestQuoteType, withoutTestCoins } from "#web/lib/test-launches.ts";
 
+import { marketPoll } from "../coin-home/market-batch.ts";
 import { followedFiguresQuery, followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useWatchlistRetry, useWatchlistSnapshot } from "../watchlist/Watchlist";
@@ -189,7 +189,7 @@ function useSavedRows(window: HomeV1Window, active: boolean) {
     queries: batches.map(ids => ({
       ...followedFiguresQuery(ids, window),
       placeholderData: undefined,
-      refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(60_000, query),
+      refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
   const failed = snapshot.status === "error" || market.retries.length > 0;

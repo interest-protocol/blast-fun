@@ -2,14 +2,13 @@
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useContext } from "react";
-import type { HomeCoin, HomeCoinsByIds } from "@blast/core/web/contracts/home.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
+import { cachedMarkets, marketClock, marketPoll } from "../coin-home/market-batch.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
@@ -52,7 +51,7 @@ function useTerminalMove(current: string): RecentMove {
 function readOptions(ids: string[]) {
   return {
     ...coinsByIdsQuery(ids, "24h", 1, "market"),
-    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(60_000, query),
+    refetchInterval: marketPoll,
   };
 }
 
@@ -61,22 +60,13 @@ function readOptions(ids: string[]) {
 function pendingMoves(client: ReturnType<typeof useAppQueryClient>, pending: readonly RecentCoin[], now: number) {
   const moves = new Map<string, RecentMove>();
   if (!pending.length) return moves;
-  const pages = client.getQueriesData<HomeCoinsByIds>({
-    queryKey: [...queryKeys.home.coinLists, "24h"],
-    predicate: ({ queryKey, state }) => state.status === "success" && !state.isInvalidated && !state.fetchFailureCount
-      && (queryKey.at(-1) === "row_details" || queryKey.at(-1) === "rolling_market_details"),
-  }).flatMap(([, page]) => page && now - page.as_of.timestamp_ms <= PORTFOLIO_PRICE_MAX_AGE_MS ? [page] : []);
-  pages.sort((a, b) => b.as_of.timestamp_ms - a.as_of.timestamp_ms);
+  const rows = cachedMarkets(client, pending.map(coin => coin.presaleId ?? coin.coinType), "24h", "market", now);
   for (const coin of pending) {
-    let move: RecentMove = { change: undefined };
-    for (const page of pages) {
-      if (page.missing.includes(coin.presaleId ?? coin.coinType)) break;
-      const row = page.coins.find(item => item.presale_id === coin.presaleId && coinKey(item.coin_type) === coin.coinType);
-      if (!row) continue;
-      move = { change: dayMove(row, undefined, page.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms };
-      break;
-    }
-    moves.set(coin.coinType, move);
+    const snapshot = rows.get(coin.presaleId ?? coin.coinType);
+    const row = snapshot?.coin;
+    if (snapshot && row && row.presale_id === coin.presaleId && coinKey(row.coin_type) === coin.coinType) {
+      moves.set(coin.coinType, { change: dayMove(row, undefined, snapshot.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms });
+    } else moves.set(coin.coinType, { change: undefined });
   }
   return moves;
 }
@@ -96,10 +86,11 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string, hi
   const pending = coins.filter(coin => coin.coinType === current ? terminal.change === undefined : waiting.has(coin.presaleId ?? coin.coinType));
   const moves = pendingMoves(client, pending, now);
   if (!moves.has(current)) moves.set(current, terminal);
-  for (const { coins: markets, as_of } of answers) {
-    for (const row of markets) {
+  for (const page of answers) {
+    for (const row of page.coins) {
       const key = coinKey(row.coin_type);
       if (!key || key === current || !coins.some(c => c.coinType === key && c.presaleId === row.presale_id)) continue;
+      const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
       const price = newerHomePrice(latest, row, as_of.checkpoint);
       moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms });
     }

@@ -1,3 +1,4 @@
+import { marketStaleTime, readMarketList } from "./market-batch.ts";
 import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep, type InfiniteData } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
@@ -137,10 +138,13 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
 /** The Watchlist's items by their saved ids (at most 50 per read; the page chunks). */
 export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, detail?: HomeRowDetail) {
   const key = queryKeys.home.coins(window, presaleIds, holderLimit);
+  const list = detail === "market" && holderLimit === 1 && window === "24h";
   return queryOptions({
     queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
-    queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
-    staleTime: PUBLIC_STALE_MS,
+    queryFn: ({ client, signal, queryKey }) => list
+      ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
+      : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
+    staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,
     ...marketReadPolicy,
     // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
     // holder-health budget, as Trending's rows do, instead of blanking to "—".
@@ -155,11 +159,11 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
  */
 export function followedFiguresQuery(presaleIds: readonly string[], window: HomeV1Window) {
   return queryOptions({
-    queryKey: [...queryKeys.home.coins(window, presaleIds), "row_details"],
-    queryFn: ({ signal }) => readHomeJson<HomeCoinsByIds>(withHomeRowDetails(socialHomeCoinsPath(presaleIds, window)), "Your traders' coins", homeCoinsByIdsReadSchema, signal),
+    queryKey: [...queryKeys.home.coins(window, presaleIds), "list_details"],
+    queryFn: ({ client, signal, queryKey }) => readMarketList(client, queryKey, presaleIds, window, "row", signal),
     // A followed trader's new coin changes the ids: the coins that stayed keep their figures meanwhile.
     placeholderData: keepPreviousData,
-    staleTime: PUBLIC_STALE_MS,
+    staleTime: marketStaleTime,
     ...marketReadPolicy,
     // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
     // graduated meanwhile) never replaces its fresh one.

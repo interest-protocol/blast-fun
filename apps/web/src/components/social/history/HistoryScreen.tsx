@@ -21,10 +21,10 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { SignInLink } from "../SignInGate.tsx";
+import { marketClock, marketPoll } from "../coin-home/market-batch.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, recentPath } from "../recent-coins/recent-coins.ts";
@@ -46,7 +46,7 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number) {
   const batches = recentMarketBatches(coins, "");
   const reads = useQueries({ queries: batches.map(ids => ({
     ...coinsByIdsQuery(ids, "24h", 1, "market"),
-    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(60_000, query),
+    refetchInterval: marketPoll,
   })) }, useAppQueryClient());
   const pages = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);
   const latest = useHomePrices(pages.flatMap(page => page.coins), enabled);
@@ -55,7 +55,8 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number) {
     for (const row of page.coins) {
       const key = coinKey(row.coin_type);
       if (!key || !coins.some(coin => coin.coinType === key && coin.presaleId === row.presale_id)) continue;
-      quotes.set(key, historyQuote(row, newerHomePrice(latest, row, page.as_of.checkpoint), page.as_of.timestamp_ms, now));
+      const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
+      quotes.set(key, historyQuote(row, newerHomePrice(latest, row, as_of.checkpoint), as_of.timestamp_ms, now));
     }
   }
   return quotes;

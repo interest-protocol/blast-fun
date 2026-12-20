@@ -155,3 +155,19 @@ test("a coin page refresh without trader stats keeps the coin's last Top 10 and 
   assert.deepEqual((await read(at(T0 + 2_000, traded("a"))))?.dev, known.dev, "one read that missed the holder-health budget keeps the figures");
   assert.equal(await read(at(T0 + TRADER_STATS_HOLD_MS + 1, traded("a"))), undefined, "past the hold they go, as on Trending");
 });
+
+test("partial failures use each coin's clock for held stats and prices", () => {
+  const before = {
+    ...at(T0, traded("a", known), traded("b", known)),
+    as_of: { timestamp_ms: T0 },
+    row_clocks: { "type-b": { clock_ms: T0 + 55_000, as_of: { timestamp_ms: T0 + 55_000 } } },
+  };
+  const missing = { ...traded("b"), price_usd: null, price_as_of_ms: null };
+  const next = at(T0 + 61_000, traded("a"), missing);
+  const held = retainMarketValues(before, keepTraderStats(before, next));
+  assert.equal(held.coins[0]?.trader_stats, undefined);
+  assert.deepEqual(held.coins[1]?.trader_stats, known);
+  assert.equal((held.coins[1] as HomeCoin & { retainedMarketAsOf: number }).retainedMarketAsOf, T0 + 55_000);
+  const later = { ...next, row_clocks: { "type-b": { clock_ms: T0 + 116_000 } } };
+  assert.equal(keepTraderStats(held, later).coins[1]?.trader_stats, undefined);
+});
