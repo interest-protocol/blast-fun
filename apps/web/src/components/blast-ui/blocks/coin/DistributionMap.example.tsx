@@ -16,7 +16,7 @@ const sample: CoinDistributions = {
   coin: address(100) + "::froggy::FROGGY", checkpoint: 100, timestampMs: 1790235050000,
   originalSupply: 20_000_000_000n, liveSupply: 20_000_000_000n,
   coverage: { status: "bounded", reason: null, holdersChecked: 38, changesPerHolder: 64, firstCheckpoint: 1, lastCheckpoint: 99 },
-  sources: [{ address: address(99), balance: 0n, transfers: [send(40, 50), send(10, 70)] }],
+  sources: [{ address: address(99), balance: 0n, transfers: [send(10, 70), send(40, 50)] }],
   positions,
 };
 const partial: CoinDistributions = {
