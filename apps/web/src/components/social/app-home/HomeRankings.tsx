@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -19,7 +20,7 @@ import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
-export function HomeRankings({ trading, window }: { trading: boolean; window: HomeTrendingWindow }) {
+export function HomeRankings({ trading, window, nowMs }: { nowMs: number; trading: boolean; window: HomeTrendingWindow }) {
   const page = useTrendingPage(window, "trending", HOME_PAGE_MAX, true, trading);
   // A rank-only entry has no launch identity yet. Never renumber the coins behind it.
   const pending = page.compact.length > 0;
@@ -29,9 +30,11 @@ export function HomeRankings({ trading, window }: { trading: boolean; window: Ho
     const node = strip.current;
     if (node) node.scrollBy({ left: direction * node.clientWidth });
   };
-  const [held, setHeld] = useState<typeof leaders | null>(null);
+  const latest = { leaders, promoted: page.promoted, ranks: page.sourceRanks, window };
+  const [held, setHeld] = useState<typeof latest | null>(null);
+  const shown = held?.window === window ? held : latest;
   const hold = () => {
-    if (leaders.length) setHeld((current) => current ?? leaders);
+    if (leaders.length) setHeld(shown);
   };
   return <nav className={styles.rankings} aria-label="Top 10 trending coins"
     onPointerEnter={hold}
@@ -48,8 +51,11 @@ export function HomeRankings({ trading, window }: { trading: boolean; window: Ho
       <IconButton aria-label="Next rankings" onClick={() => step(1)}><NextIcon /></IconButton>
     </div>
     <div ref={strip} className={styles.rankStrip}>
-      {(held ?? leaders).map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin} rank={i + 1} />)}
-      {!held && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
+      <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
+        {shown.leaders.map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin}
+          rank={shown.ranks?.get(homeCoinKey(coin)) ?? i + 1} />)}
+      </PaidTrending>
+      {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
         : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
     </div>
@@ -61,19 +67,23 @@ function isLaunch(coin: AppHomeCoin) {
 }
 
 function Leader({ coin, rank }: { coin: AppHomeCoin; rank: number }) {
+  const paid = usePaidCoin(homeCoinKey(coin));
   const net = coin.trader_stats?.net_usd;
   const flow = net == null ? null : Number(net);
-  return <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
-    <span>#{rank}</span>
-    <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
-    <span className={styles.rankInfo}>
-      <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
-      <span>
-        {flow !== null && <span className={flow === 0 ? undefined : flow < 0 ? styles.outflow : styles.inflow}>
-          {flow < 0 ? "−" : flow > 0 ? "+" : ""}{readableUsd(Math.abs(flow).toFixed(2))} net
-        </span>}
-        <span>{shortQty(coin.activity.buyers)} {coin.activity.buyers === 1 ? "buyer" : "buyers"}</span>
+  return <span className={styles.rankItem}>
+    <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
+      <span>#{rank}</span>
+      <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
+      <span className={styles.rankInfo}>
+        <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
+        <span>
+          {flow !== null && <span className={flow === 0 ? undefined : flow < 0 ? styles.outflow : styles.inflow}>
+            {flow < 0 ? "−" : flow > 0 ? "+" : ""}{readableUsd(Math.abs(flow).toFixed(2))} net
+          </span>}
+          <span>{shortQty(coin.activity.buyers)} {coin.activity.buyers === 1 ? "buyer" : "buyers"}</span>
+        </span>
       </span>
-    </span>
-  </IntentLink>;
+    </IntentLink>
+    {paid && <span className={styles.rankPaid}><PaidMark /></span>}
+  </span>;
 }

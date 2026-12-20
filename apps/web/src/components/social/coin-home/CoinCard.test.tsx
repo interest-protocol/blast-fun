@@ -504,23 +504,26 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
   const coins = ["1", "2", "3"].map((id) => ({ ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
   const [first, second, third] = coins;
   assert.ok(first && second && third);
-  const page: HomeCoinsPage = { coins, total: 3, page: 1, pages: 1, next_cursor: null, window: "24h",
+  const expires = Date.now() + 60_000;
+  const page: HomeCoinsPage = { coins: [first, { ...second, promoted_until_ms: expires }, third], total: 3, page: 1, pages: 1, next_cursor: null, window: "24h",
     clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input).endsWith(LIVE_TICKET_PATH) ? liveTicket() : Response.json(page));
   const desktopLimit = 12;
   client.setQueryData(trendingPageOptions("24h", "trending", desktopLimit).queryKey, page);
   function Trending() {
-    const { rows, rankMetrics } = useTrendingPage("24h", "trending", desktopLimit, true, true);
-    return <ol>{rows.map((entry) => {
+    const { rows, rankMetrics, promoted } = useTrendingPage("24h", "trending", desktopLimit, true, true);
+    return <ol data-paid={[...promoted.keys()].join(",")}>{rows.map((entry) => {
       const { volume, dexTrades } = liveFigures(entry, { window: "24h", rank: rankMetrics.get(homeCoinKey(entry)) });
       return <li key={entry.coin_type} data-volume={volume.text} data-swaps={dexTrades}>{entry.symbol}</li>;
     })}</ol>;
   }
+  const disclosed = () => host.querySelector("ol")!.dataset.paid;
   const shown = () => [...host.querySelectorAll("li")].map((item) => item.textContent);
   await act(() => root.render(<QueryProvider client={client}><Trending /></QueryProvider>));
   assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"]);
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), null);
+  assert.equal(disclosed(), second.coin_type);
   const socket = await waitFor(() => live.sockets[0], "the desktop market socket");
   const rank = (base: HomeCoin): HomeRankRow => ({
     key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
@@ -528,7 +531,7 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: "home_trending_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
+    kind: "home_trending_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 3,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
   const wrongWindow = { ...frame, kind: "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
@@ -546,10 +549,12 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     socket.emit("home_rank", frame);
   });
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "socket moves the confirmed row first and hides the conflicting HTTP row");
+  assert.equal(disclosed(), [first.coin_type, third.coin_type].join(","), "the socket replaces HTTP marks on compact and complete rows");
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
   assert.equal(host.querySelector("li")?.getAttribute("data-swaps"), "1");
   await act(() => socket.emit("home_rank", { ...wrongWindow, revision: 51 }));
   assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "a gateway window change restores the HTTP list");
+  assert.equal(disclosed(), second.coin_type, "the HTTP list restores its own disclosure");
   await act(() => socket.emit("home_rank", frame));
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "the matching revision can restore the ranking");
 });
@@ -730,4 +735,43 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   }));
   await waitFor(() => compactLaunch.querySelector("[data-solid-activity]")?.textContent?.includes("Buy"), "a newly ranked launch shows its confirmed buy before HTTP hydration", 3_000);
   assert.equal(reads, 0, "joining, receiving, reordering and reconnecting cause no per-rank HTTP read");
+});
+
+test("the held Top 10 keeps its matching disclosures until release", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { HomeRankings } = await import("../app-home/HomeRankings.tsx");
+  const { settleQueries } = await import("#web/lib/query/test-client.ts");
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); host.remove(); client.clear(); });
+  const now = Date.now();
+  const alpha = { ...coin, symbol: "ALPHA" };
+  const beta = { ...coin, symbol: "BETA", coin_type: "0x2::fixture::OTHER" };
+  const page = (leader: HomeCoin, paid: HomeCoin): HomeCoinsPage => ({
+    coins: [leader, { ...paid, promoted_until_ms: now + 60_000 }], total: 2, page: 1, pages: 1, next_cursor: null,
+    window: "24h", clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
+  });
+  const key = trendingPageOptions("24h", "trending", 10).queryKey;
+  let current = page(alpha, beta);
+  t.mock.method(globalThis, "fetch", async () => Response.json(current));
+  client.setQueryData(key, current);
+  await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
+    <HomeRankings window="24h" trading={false} nowMs={now} />
+  </QueryProvider></AppRouterContext>));
+  const strip = host.querySelector("nav")!;
+  const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
+  assert.match(paidLine(), /#2.*BETA/);
+  await act(() => strip.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await act(async () => {
+    current = page(beta, alpha);
+    client.setQueryData(key, current);
+    await settleQueries(client);
+  });
+  assert.match(paidLine(), /#2.*BETA/, "the held leader cannot inherit a live paid mark");
+  await act(() => strip.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: host })));
+  assert.match(paidLine(), /#2.*ALPHA/);
 });

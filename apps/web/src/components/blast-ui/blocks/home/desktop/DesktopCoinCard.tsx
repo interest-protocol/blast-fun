@@ -1,5 +1,7 @@
 "use client";
 
+import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
+
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
@@ -73,6 +75,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
+  const paid = usePaidCoin(coin.key);
   const firstBuy: FirstBuyPress | undefined = quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
@@ -86,6 +89,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
           <span className={styles.heading}>
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
+              {paid && <PaidMark />}
               {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
