@@ -70,7 +70,7 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 button.card { text-align: left; cursor: pointer; font: inherit; border: 0; color: var(--muted); }
 .card .asset { font-size: .9375rem; }
 .card .asset > [data-coin-mark] { width: 1.75rem; height: 1.75rem; }
-.card:focus-visible { outline: 2px solid var(--ink); }
+.card:focus-visible { outline: .125rem solid var(--ink); }
 .launches { display: grid; gap: 1.5rem; min-width: 0; }
 .launches h3 { font-size: 1rem; line-height: 1.5rem; margin: .5rem 0; }
 .empty { display: grid; place-items: center; min-height: 6rem; margin: 0; color: var(--muted); font-size: .9375rem; }
