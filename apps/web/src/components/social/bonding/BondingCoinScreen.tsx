@@ -995,10 +995,10 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />
-    <span className={styles.projectActions}>
-      {narrow && <LaunchPromotion page={page} view={view} />}
+    {narrow && <span className={styles.projectActions}>
+      <LaunchPromotion page={page} view={view} />
       {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-    </span>
+    </span>}
   </>;
 }
 

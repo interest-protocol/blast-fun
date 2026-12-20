@@ -56,14 +56,13 @@
   font-size: .8125rem;
 }
 .pending b { max-inline-size: 8ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tabs .row { gap: .5rem; }
-.tabs .coins { gap: .5rem; }
 .tabs .chip { background: var(--board-tint-4); }
 .tabs .chip[data-current] { background: var(--toolbar-selected); }
-.tabs .chip a { padding-inline-start: .625rem; }
 @media (min-width: 761px) and (pointer: fine) {
   .pending { min-block-size: 2.25rem; }
-  .tabs .chip a { min-block-size: 2rem; }
+  .tabs .row { gap: .5rem; }
+  .tabs .coins { gap: .75rem; }
+  .tabs .chip a { min-block-size: 2rem; padding-inline: .625rem .25rem; }
 }
 .tabs .remove { color: var(--muted); }
 .chip a {
@@ -88,11 +87,11 @@
   font-size: .75rem;
   color: var(--ink-2);
 }
-.chip a > span[data-short]::before {
-  content: "≤24h";
-  display: block;
-  line-height: 1;
-  color: var(--ink-2);
+.loading {
+  display: inline-block;
+  inline-size: 2.5rem;
+  block-size: .5rem;
+  vertical-align: middle;
 }
 .chip a > span[data-direction=up] { color: var(--up); }
 .chip a > span[data-direction=down] { color: var(--down); }
@@ -112,7 +111,7 @@
   font-size: .875rem;
 }
 @media (hover: hover) {
-  .chip:not([data-current]) a:hover { background: var(--toolbar-hover); }
+  .row .chip:not([data-current]):hover { background: var(--toolbar-hover); }
   .row .remove:hover { color: var(--ink); }
 }
 @media (max-width: 760px), (pointer: coarse) {
@@ -138,8 +137,6 @@
     background: var(--card);
     border-radius: 50%;
   }
-  .chip a:has([data-short]) { grid-template-rows: 1fr 2fr; line-height: 1.125; }
-  .chip a > span[data-short]::before { line-height: inherit; }
   .chip b { align-self: end; max-inline-size: 7ch; }
   .chip a > span:last-child { align-self: start; text-align: start; }
 }

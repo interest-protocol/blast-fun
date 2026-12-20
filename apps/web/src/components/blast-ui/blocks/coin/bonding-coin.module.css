@@ -1203,7 +1203,7 @@
     gap: 0 .75rem;
     padding: .125rem 0 .25rem;
   }
-  .page[data-coin-page] .terminalHeader > [data-recent-coins]:not(:empty) { margin-block-end: .25rem; }
+  .page[data-coin-page] .terminalHeader > [data-recent-coins]:not(:empty) { margin-block-end: .5rem; }
   .page[data-coin-page] .terminalHeader:has(.identityActions:not(:empty)) {
     grid-template-columns: 2.5rem minmax(0, max-content) auto minmax(0, 1fr);
     grid-template-areas: "history history history history" "mark name follow metadata" "price price price price";
@@ -1237,7 +1237,6 @@
       inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
     }
   }
-  .page[data-coin-page] .terminalHeader .projectActions { min-inline-size: 5.5rem; justify-content: flex-end; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
   .page[data-coin-page] .headerPrice .marketPrice {
