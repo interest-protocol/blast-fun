@@ -80,15 +80,15 @@ function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: 
   </>;
 }
 
-function RoutePages({ queries, window }: Readonly<{ queries: Sources; window: Props }>) {
+function RoutePages({ queries, scope }: Readonly<{ queries: Sources; scope: Props }>) {
   const { routes } = queries;
   async function next() {
     const result = await routes.fetchNextPage({ cancelRefetch: false });
     if (!result.isError) return result.data?.pages;
     return undefined;
   }
-  return <WalletRouteLoader key={[window.address, window.cut, window.start, window.end].join(".")}
-    pages={routes.data?.pages ?? []} start={window.start} end={window.end}
+  return <WalletRouteLoader key={[scope.address, scope.cut, scope.start, scope.end].join(".")}
+    pages={routes.data?.pages ?? []} start={scope.start} end={scope.end}
     busy={routes.isFetching} failed={routes.isFetchNextPageError} next={next} cancel={queries.cancel} />;
 }
 
@@ -100,6 +100,14 @@ function RouteCoverage({ routed }: Readonly<{ routed: ReturnType<typeof routedWi
     {routed.stalled && <div>History incomplete. The last page repeated.</div>}
     {routed.reachedStart && <div>Reached the start of this period.</div>}
   </div>;
+}
+
+function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin: Props["pin"] }>) {
+  return <ProfileListEnd>
+    <KitButton size="sm" disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
+      {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
+    </KitButton>
+  </ProfileListEnd>;
 }
 
 export function WalletHistory(props: Props) {
@@ -114,7 +122,7 @@ export function WalletHistory(props: Props) {
     {combined && <ProfileListNote inline>One Sui router · Excluded from holdings and PnL.</ProfileListNote>}
     <ReceiptStatus {...queries} />
     {combined && <RouteCoverage routed={routed} />}
-    {older && <RoutePages queries={queries} window={props} />}
+    {older && <RoutePages queries={queries} scope={props} />}
     {groups.length > 0 ? <>
       <ProfileListNote inline>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</ProfileListNote>
       {combined && <p className={research.note}>{loadedGas(groups)}</p>}
@@ -122,10 +130,6 @@ export function WalletHistory(props: Props) {
     </> : loaded && <p className={research.note}>
       {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
     </p>}
-    {more && <ProfileListEnd>
-      <KitButton size="sm" disabled={direct.isFetching} onClick={() => { props.pin?.(); void direct.fetchNextPage(); }}>
-        {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
-      </KitButton>
-    </ProfileListEnd>}
+    {more && <OlderTrades direct={direct} pin={props.pin} />}
   </>;
 }
