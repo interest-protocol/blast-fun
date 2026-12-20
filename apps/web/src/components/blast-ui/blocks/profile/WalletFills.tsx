@@ -1,5 +1,8 @@
 "use client";
 
+import type { RoutedTrade } from "@blast/core/web/contracts/routed-trades.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
+import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -68,5 +71,68 @@ export function WalletFills({ trades }: Readonly<Pick<WalletTrades, "trades">>) 
   return <div className={styles.wrap}>
     <div className={styles.head}><span>Trade · UTC</span><span>Quote · USD</span></div>
     <ul className={styles.list}>{trades.map((fill) => <FillRow key={fill.id} fill={fill} />)}</ul>
+  </div>;
+}
+
+type Asset = RoutedTrade["input"];
+function symbol(asset: Asset) {
+  return coreCoin(asset.coin_type)?.symbol ?? asset.coin_type.split("::").at(-1);
+}
+
+function units(asset: Asset, full = false) {
+  const coin = coreCoin(asset.coin_type);
+  if (!coin) return full ? groupDigits(asset.atoms) + " atoms" : "Raw units";
+  return quantity(asset.atoms, coin.decimals, full) + " " + coin.symbol;
+}
+
+function assetName(asset: Asset) {
+  const coin = coreCoin(asset.coin_type);
+  return coin ? <IntentLink href={coinPagePath(asset.coin_type)}>{coin.symbol}</IntentLink> : <span>{asset.coin_type}</span>;
+}
+
+const zero = "0x" + "0".repeat(64);
+function RoutedRow({ trade }: Readonly<{ trade: RoutedTrade }>) {
+  const { explorer } = useDevicePrefs();
+  const url = explorerTransactionUrl(explorer, trade.digest);
+  const { payer, recipient, input, output, timestamp } = trade;
+  const direct = payer === recipient;
+  const to = recipient === zero ? "0x0" : recipient.slice(0, 6) + "…" + recipient.slice(-4);
+  const exact = timestamp.replace("T", " ").replace("Z", " UTC");
+  const gas = BigInt(trade.net_gas_mist);
+  const side = input.coin_type === SUI_POOL_QUOTE.coinType ? "Buy" : output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
+  return <li className={styles.row}>
+    <details>
+      <summary className={styles.routed}>
+        <span className={styles.coin}>
+          <b>{side} {symbol(side === "Sell" ? input : output)}</b>
+          <time title={exact} dateTime={timestamp}>{timestamp.slice(5, 16).replace("T", " ")}</time>
+        </span>
+        <span className={styles.value}>
+          <b>{units(input)}</b>
+          <span>{direct ? "To this wallet" : "To " + to}</span>
+        </span>
+      </summary>
+      <div className={styles.detail}>
+        <time dateTime={timestamp}>{exact}</time>
+        <div>Paid <b>{units(input, true)}</b></div>
+        <div>{direct ? "Received" : "Delivered"} <b>{units(output, true)}</b></div>
+        <div>{gas < 0n ? "Net rebate" : "Net gas"} <b>{quantity(String(gas < 0n ? -gas : gas), 9, true)} SUI</b></div>
+        <span>Payer · {payer}</span>
+        {direct ? <span>This wallet received the output.</span> : <>
+          {recipient === zero ? <span>Destination · 0x0</span> : <IntentLink href={walletPagePath(recipient)}>Destination · {recipient}</IntentLink>}
+          <span>The payer received none of the output.</span>
+        </>}
+        <div className={styles.pair}>{assetName(input)} → {assetName(output)}</div>
+        <span>Checkpoint {groupDigits(String(trade.checkpoint))}</span>
+      </div>
+    </details>
+    {url && <TransactionLink href={url} label={`View ${side} receipt at ${exact}`} />}
+  </li>;
+}
+
+export function RoutedFills({ trades }: Readonly<{ trades: readonly RoutedTrade[] }>) {
+  return <div className={styles.wrap}>
+    <div className={styles.head}><span>Trade · UTC</span><span>Paid · Destination</span></div>
+    <ul className={styles.list}>{trades.map((trade) => <RoutedRow key={trade.digest} trade={trade} />)}</ul>
   </div>;
 }

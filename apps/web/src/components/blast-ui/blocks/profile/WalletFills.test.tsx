@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { WalletFills } from "./WalletFills.tsx";
+import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -30,4 +31,36 @@ test("unknown units and missing historical prices never render as zeros", () => 
   assert.match(page, /USD price unavailable/);
   assert.match(page, /Time unavailable/);
   assert.doesNotMatch(page, /\$0.00|NaN|Invalid Date/);
+});
+
+const routed = {
+  digest: "A".repeat(44), timestamp: "2026-01-01T00:00:00.123Z", payer: "0x" + "1".repeat(64),
+  recipient: "0x" + "0".repeat(64), checkpoint: 9000000, net_gas_mist: "100000",
+  input: { coin_type: SUI_POOL_QUOTE.coinType, atoms: "48589509" },
+  output: { coin_type: BLAST_V1_COINS[0].coinType, atoms: "106451341031" },
+};
+test("an external delivery shows the payer, actual destination and full receipt without a profit figure", () => {
+  const page = renderToStaticMarkup(<RoutedFills trades={[routed]} />);
+  assert.match(page, /To 0x0/);
+  assert.match(page, /0.048589509 SUI/);
+  assert.match(page, /106.451341031/);
+  assert.match(page, /The payer received none/);
+  assert.match(page, /2026-01-01 00:00:00.123 UTC/);
+  assert.match(page, /0.0001 SUI/);
+  assert.match(page, /9,000,000/);
+  assert.match(page, /target="_blank"/);
+  assert.doesNotMatch(page, /burn|PnL|profit/i);
+});
+
+test("direct receipts, other wallets and unknown tokens show distinct units and destinations", () => {
+  const other = "0x" + "2".repeat(64);
+  const page = renderToStaticMarkup(<RoutedFills trades={[
+    { ...routed, recipient: routed.payer, net_gas_mist: "-1000" },
+    { ...routed, digest: "B".repeat(44), recipient: other, output: { coin_type: buy.coin_type, atoms: "9007199254740993" } },
+  ]} />);
+  assert.match(page, /To this wallet/);
+  assert.match(page, /Net rebate/);
+  assert.match(page, /9,007,199,254,740,993 atoms/);
+  assert.ok(page.includes("/wallet/" + other));
+  assert.ok(page.includes(buy.coin_type));
 });
