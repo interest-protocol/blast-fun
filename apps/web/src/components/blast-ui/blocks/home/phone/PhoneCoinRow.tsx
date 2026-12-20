@@ -229,10 +229,10 @@ function RankByline({ coin, firstBuy, pop, rank }: Readonly<{ coin: PhoneCoin; f
 
 function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; form: Extract<TileRingForm, "line" | "rich">; verificationId?: string }>) {
   return (
-    <span className={styles.tile}>
+    <span className={styles.tile} data-coin-tile="">
       <TileRing form={form} progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       {verificationId ? (
-        <span className={styles.verified}>
+        <span className={styles.verified} data-coin-check="">
           <VerifiedMark labelled={false} size="s" />
           <span className="vh" id={verificationId}>{VERIFIED_MARK_LABEL}</span>
         </span>

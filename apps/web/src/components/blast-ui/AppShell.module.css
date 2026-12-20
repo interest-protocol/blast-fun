@@ -69,8 +69,8 @@
   }
   .homeFallbackTabs > nav { pointer-events: auto; }
   .shell .homeFallbackTabs[data-pending-home] > nav[data-shell-tabbar] {
-    left:60px;
-    column-gap:clamp(2px, calc(5vw - 14px), 8px);
+    left:3.75rem;
+    column-gap:clamp(0.125rem, calc(5vw - 0.875rem), 0.5rem);
   }
 }
 

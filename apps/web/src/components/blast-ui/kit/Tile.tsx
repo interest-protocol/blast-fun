@@ -195,7 +195,7 @@ export function TileRing({ form, progress, ...tile }: TileRingProps) {
   const label = line || typeof progress !== "number" ? {} : { role: "img", "aria-label": `Bonding ${bondingPercent(Math.max(progress, 0))}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
-      <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed />
+      <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed={fill === null} />
       {fill !== null ? (
         <svg {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />

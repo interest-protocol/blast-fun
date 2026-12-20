@@ -15,7 +15,7 @@
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
 .page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
-.body { margin-top: 14px; min-width: 0; }
+.body { margin-top: 0.875rem; min-width: 0; }
 
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--card); }
 .lane { display: flex; flex-direction: column; min-width: 0; }

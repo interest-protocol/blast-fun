@@ -33,9 +33,9 @@
 [data-phone-home] .heading[data-stuck]::before { display:none; }
 [data-phone-home] .bar:global(.mn-row) { height:44px; min-height:44px; margin:0; }
 [data-phone-home] .bar [role="tab"] { font-size:.875rem; }
-.secondary { display:flex; align-items:center; gap:4px; margin-top:4px; justify-content:flex-end; }
+.secondary { display:flex; align-items:center; gap:0.25rem; margin-top:0.25rem; justify-content:flex-end; }
 .secondary > button { height:44px; }
-[data-phone-home] .bar .view { flex:0 0 88px; }
+[data-phone-home] .bar .view { flex:0 0 5.5rem; }
 [data-phone-home] .bar [role=tab] > span { width:100%; justify-content:center; }
 @media (width < 360px) {
   [data-phone-home] .bar [role=tab] { font-size:.8125rem; }
@@ -50,6 +50,6 @@
 [data-phone-home] .bar:not(:has(.view)) + .secondary { margin-top:0; }
 
 [data-phone-home] .bar .view[role=radiogroup] { gap:0; }
-[data-phone-home] .bar .view [role=radio] { padding:0 10px; border-radius:var(--rd-toolbar); }
+[data-phone-home] .bar .view [role=radio] { padding:0 0.625rem; border-radius:var(--rd-toolbar); }
 [data-phone-home] .bar .view [role=radio] svg { width:1rem; height:1rem; }
 [data-phone-home] .bar:not(:has(.view)) + .secondary:empty { display:none; }

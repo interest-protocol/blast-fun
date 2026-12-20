@@ -21,7 +21,11 @@ export const HomeDisplay = createContext<Display | null>(null);
 
 export function TopToggle() {
   const display = use(HomeDisplay);
-  return display && <KitButton variant="text" className={styles.toggle} type="button" aria-expanded={display.top} onClick={() => display.setTop(!display.top)}>
+  return display && <KitButton variant="text" className={styles.toggle} type="button" aria-expanded={display.top} onClick={() => {
+    // The trigger sticks to the viewport while the ranking strip lives at the top of the board.
+    if (!display.top) window.scrollTo({ top: 0, behavior: "instant" });
+    display.setTop(!display.top);
+  }}>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M1 12l5-5 3 3 6-7m-5 0h5v5" /></svg>
     Top 10
     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 4l5 5 5-5" /></svg>

@@ -319,7 +319,7 @@
   [data-phone-home] .wrap:not([data-trending]) .row :global(.k-row-main) { margin-inline-end:6rem; }
 }
 [data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
-[data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-r32)) {
+[data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
   display:flex; align-items:center; justify-content:center; flex:0 0 2rem; width:2rem; height:2rem; margin:0; position:relative;
 }
 [data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }

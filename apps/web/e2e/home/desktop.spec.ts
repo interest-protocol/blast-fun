@@ -550,7 +550,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
-  const account = page.locator("[data-shell-desk-header] [data-header-account]");
+  const account = page.locator('[data-header-account="guest"]:visible');
   await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
   assert.equal(await account.getAttribute("data-header-account"), "guest");
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
@@ -640,45 +640,38 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
 test("desktop: matte toolbar, aligned utilities and a single theme toggle", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await waitForDesktopToolbar(page);
-  const theme = page.getByRole("button", { name: "Dark theme" });
+  const dock = page.locator('footer[aria-label="Trading dock"]');
+  const theme = dock.getByRole("button", { name: "Theme", exact: true });
   const toolbar = page.locator(".hm-lhd");
-  await toolbar.waitFor();
   await theme.hover();
-  await page.locator('nav[aria-label="Primary"][data-open]').waitFor();
-  const gap = await theme.locator("span > svg").evaluateAll((icons) => {
-    const [sun, moon] = icons.map(icon => icon.parentElement!.getBoundingClientRect());
-    return moon.left - sun.right;
-  });
-  assert.equal(gap, 4);
-  const items = toolbar.locator('[aria-label="Filter launches"] button, .hm-srch, .hm-view, [aria-label="Tabs"]');
+  assert.equal(await theme.locator("svg:visible").count(), 1);
+  assert.equal(await page.locator('nav[aria-label="Primary"][data-open]').count(), 0);
+  const items = toolbar.locator('[aria-label="Filter launches"] button, .hm-srch, [aria-label="View"], [aria-label="Home lists"]');
   const faces = await items.evaluateAll(nodes => nodes.map(node => {
-    const { backgroundColor, backgroundImage, boxShadow } = getComputedStyle(node);
-    return { backgroundColor, backgroundImage, boxShadow, icon: getComputedStyle(node.querySelector("svg")!).width };
+    const { backgroundColor, backgroundImage, borderRadius } = getComputedStyle(node);
+    return { backgroundColor, backgroundImage, borderRadius };
   }));
   assert.equal(faces.length, 5);
-  for (const face of faces) assert.equal(face.icon, "16px");
-  const [positions, following, search, view, tabs] = faces;
+  const [tabs, positions, following, search, view] = faces;
   assert.deepEqual(positions, following);
-  assert.deepEqual(search, view);
+  assert.equal(view.backgroundColor, tabs.backgroundColor);
+  assert.ok(faces.every((face) => face.borderRadius === tabs.borderRadius));
   assert.equal(search.backgroundImage, "none");
-  assert.match(search.boxShadow, /inset/);
   assert.notEqual(search.backgroundColor, positions.backgroundColor);
-  assert.notEqual(tabs.boxShadow, positions.boxShadow);
-  assert.match(tabs.backgroundImage, /linear-gradient/);
 
   const center = (target: Locator) => target.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return rect.y + rect.height / 2;
   });
-  const guide = corner(page).getByRole("link", { name: /How Blast works/ });
+  const guide = dock.getByRole("button", { name: "Hotkeys" });
   assert.equal(await center(guide), await center(theme));
-  assert.equal(await guide.locator("svg").evaluate(icon => getComputedStyle(icon).width), "18px");
+  assert.equal(await guide.locator("svg").evaluate(icon => getComputedStyle(icon).width), await theme.locator("svg:visible").evaluate(icon => getComputedStyle(icon).width));
 });
 
 test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {
   const { page, context } = await openHome(t, { frame: "desktop", reducedMotion: true });
   const toolbar = page.locator(".hm-lhd");
-  const controls = toolbar.locator(".hm-tabs, .hm-srch, .hm-view, .hm-lhd-r .k-ib");
+  const controls = toolbar.locator('[aria-label="Home lists"], button:has-text("Top 10"), .hm-srch, [aria-label="View"]');
   await toolbar.waitFor();
 
   for (const width of [1414, 1054, 768]) {
@@ -687,10 +680,10 @@ test("desktop: List and Grid match the Home toolbar control height and corners",
       const { height, top, left, right } = element.getBoundingClientRect();
       return { height, top, left, right, radius: getComputedStyle(element).borderTopLeftRadius };
     }));
-    // Tabs, search, List/Grid and the Tabs button: Launches as a list keeps an empty Filters slot (each lane has its own).
+    // The top-level tabs, Top 10, Search and List/Grid share one frame size.
     assert.equal(frames.length, 4);
     assert.ok(frames.every(({ height }) => height === 40));
-    assert.equal(frames[0].radius, "0px", "Home navigation has no segmented frame");
+    assert.equal(frames[0].radius, frames[1].radius);
     assert.ok(frames.slice(1).every(({ radius }) => radius === frames[1].radius));
     assert.ok(frames.every(({ left, right }) => left >= 0 && right <= width));
     const sameRow = width === 1414 ? frames : frames.slice(2);

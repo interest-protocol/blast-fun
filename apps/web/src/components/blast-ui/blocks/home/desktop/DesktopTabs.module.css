@@ -91,7 +91,7 @@
 [data-blast-ui] .toolbar[data-personal] .tabs,
 [data-blast-ui] .toolbar .tabs {
   display:flex; flex:0 1 35%; gap:0; max-width:32.5rem; min-width:16rem;
-  background:var(--track); border-radius: var(--rd-toolbar); padding:3px; margin-right:auto;
+  background:var(--track); border-radius: var(--rd-toolbar); padding:0.1875rem; margin-right:auto;
 }
 [data-blast-ui] .toolbar .tabs [role="tab"] {
   flex:1; min-width:0; height:2.125rem; font-size:.8125rem; padding:0; border-radius: var(--rd-inset);
@@ -110,6 +110,6 @@
   inset-inline:calc(-1 * var(--home-gutter-left)) calc(-1 * var(--home-gutter-right));
 }
 
-[data-blast-ui] .toolbar .actions :global(.hm-view) { height:2.5rem; gap:0; }
-[data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:2.125rem; border-radius:var(--rd-inset); }
+[data-blast-ui] .toolbar .actions :global(.hm-view) { height:var(--toolbar-control-height); gap:0; }
+[data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:calc(var(--toolbar-control-height) - .375rem); border-radius:var(--rd-inset); }
 [data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }

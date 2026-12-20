@@ -130,9 +130,9 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
       <HoverTip say={coin.name} detail={<CoinDetails coin={coin} />}>
         <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       </HoverTip>
-      <span className={styles.tile}>
+      <span className={styles.tile} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
+        {coin.verified ? <span className={styles.verified} data-coin-check=""><VerifiedMark href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>

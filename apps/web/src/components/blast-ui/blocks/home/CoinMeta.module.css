@@ -186,7 +186,8 @@
 @media (prefers-reduced-motion:no-preference) {
   :global(html:not([data-blast-input=keyboard])) [data-blast-ui] .cue { animation: trade-in .165s cubic-bezier(.23,1,.32,1) both; }
   [data-blast-ui] .meta:not(:has(.cue)) .part { transition:opacity .15s ease-out; }
-  [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]) :global(.k-tile) { animation: tile-hit .44s ease-out; --hit-scale:1.09; }
+  /* Keep the artwork, progress and check on the same transform during a large trade. */
+  [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]) [data-coin-tile] { animation: tile-hit .44s ease-out; --hit-scale:1.09; }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue):not(:hover,:focus-within) { animation: trade-light .85s ease-out; --wash-color-10: var(--up-tint-10); }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-side=sell]):not(:hover,:focus-within) { --wash-color-10: var(--down-tint-10); }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]):not(:hover,:focus-within) { --wash-color-10: var(--warn-tint-10); }
