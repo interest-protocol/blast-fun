@@ -83,9 +83,8 @@ function ActivityResult({ pending, last, report, units }: Readonly<{
   return <VisitEvidence report={report} units={units} />;
 }
 
-function SinceVisit({ coin, storageKey, units, previous, store, saved }: ReadProps) {
+function useVisitActivity({ coin, storageKey, previous, store }: ReadProps) {
   const { target } = store;
-  const [reset, setReset] = useState(false);
   const wallets = useMemo(() => previous.groups.flat(), [previous]);
   const read = useInfiniteQuery({
     queryKey: ["blast", "public", "group-activity", storageKey, previous, target.checkpoint],
@@ -105,8 +104,15 @@ function SinceVisit({ coin, storageKey, units, previous, store, saved }: ReadPro
   useEffect(() => {
     if (report.complete && settled) store.save();
   }, [report.complete, settled, store]);
+  return { read, report, last, settled, walletCount: wallets.length };
+}
+
+function SinceVisit(props: ReadProps) {
+  const { previous, units, store, saved } = props;
+  const [reset, setReset] = useState(false);
+  const { read, report, last, settled, walletCount } = useVisitActivity(props);
   return <div className={styles.evidence}>
-    <small>{wallets.length} wallets from {previous.groups.length} previous {previous.groups.length === 1 ? "group" : "groups"} · Includes wallets that exited</small>
+    <small>{walletCount} wallets from {previous.groups.length} previous {previous.groups.length === 1 ? "group" : "groups"} · Includes wallets that exited</small>
     <ActivityResult pending={read.isPending} last={last} report={report} units={units} />
     {read.isError && <p role="alert">Couldn’t load all activity. <KitButton size="sm" onClick={() => {
       if (read.isFetchNextPageError) void read.fetchNextPage();
