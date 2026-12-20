@@ -29,7 +29,12 @@ const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" Â
  * opens the map. While the reads are under way its room stays empty and unboxed; with nothing to say
  * there is no chip at all. An empty box beside Buy read as a button that did nothing.
  */
-export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdictView | "pending" | null; linked?: CheckVerdictLinked }>) {
+export function CheckVerdict({ verdict, linked, panelReason }: Readonly<{
+  verdict: CheckVerdictView | "pending" | null;
+  linked?: CheckVerdictLinked;
+  /** Present on the Checks panel. The dock uses its own two-line trigger. */
+  panelReason?: string | null;
+}>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
   if (!verdict) return null;
@@ -39,6 +44,7 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
       <SkeletonBox className={styles.dockSkeleton} />
     </span>
   );
+  const panel = panelReason !== undefined;
   const word = RISK_WORD[verdict.state];
   const bundle = linked ? bundleFact(linked.read) : null;
   const facts = bundle ? [...verdict.checks, bundle] : verdict.checks;
@@ -47,11 +53,11 @@ export function CheckVerdict({ verdict, linked }: Readonly<{ verdict: CheckVerdi
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
     <KitPopover open={open} onOpenChange={setOpen}>
-      <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" openOnHover aria-label={said}>
-        <span className={styles.dockLabel}>Risk</span>
-        <span>{word}</span>
+      <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, panel ? styles.panelVerdict : styles.dockVerdict)} data-state={verdict.state} data-check-verdict={panel ? "panel" : ""} openOnHover aria-label={said}>
+        {panel ? <>{word} risk{panelReason && <span className={styles.verdictWhy}> Â· {panelReason}</span>}</>
+          : <><span className={styles.dockLabel}>Risk</span><span>{word}</span></>}
       </KitPopoverTrigger>
-      <KitPopoverNote side="top" align="start" label={said}>
+      <KitPopoverNote side="top" align={panel ? "end" : "start"} label={said}>
         <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{word}</span></div>
         <dl className={styles.riskRows}>
           {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"}>

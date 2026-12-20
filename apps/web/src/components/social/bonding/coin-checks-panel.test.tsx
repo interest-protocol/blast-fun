@@ -220,6 +220,7 @@ test("the graduation split and Extreme risk render without a holder response", (
   };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={{ curve, unread: true }} />)).window.document;
   assert.equal(verdict(doc), "Extreme risk");
+  assert.match(doc.querySelector('button[data-check-verdict="panel"]')!.getAttribute("aria-label")!, /Sell burn 2%/);
   assert.match(doc.body.textContent!, /−99.87%/);
   assert.match(doc.querySelector("details")!.textContent!, /Sell burn2%/);
   assert.equal(doc.querySelector("tbody tr")!.textContent, "Pool10%98.5%");

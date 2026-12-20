@@ -68,6 +68,8 @@
 .checksHead { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .checksHead h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
 .verdict { border-radius: var(--rd-m); padding: .125rem .5rem; font-size: .75rem; font-weight: 650; background: var(--chip); color: var(--ink-2); }
+.panelVerdict { font-family: inherit; border: 0; cursor: pointer; text-wrap: balance; min-block-size: 2rem; }
+.panelVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .verdict[data-state="ok"] { color: var(--up); }
 .verdict[data-state="watch"] { color: var(--warn); }
 .verdict:is([data-state="risk"], [data-state="extreme"]) { color: var(--down); }
