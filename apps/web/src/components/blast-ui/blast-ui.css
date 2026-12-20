@@ -20,6 +20,7 @@
  */
 :where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem;
   --rd-board: 1.375rem; --rd-toolbar: .625rem; --rd-inset: .4375rem; --rd-display: .9375rem;
+  --tab-inset: calc(var(--rd-toolbar) - var(--rd-inset));
   --buy-edge: color-mix(in srgb, var(--up) 20%, transparent);
   --sell-edge: color-mix(in srgb, var(--down) 20%, transparent); }
 
@@ -1609,7 +1610,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   width: .875rem;
   height: .875rem;
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) :is(.am, .m-pm).k-glass-thick {
+[data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick {
   background: var(--home-glass-fill);
   box-shadow: var(--home-glass-edge);
   -webkit-backdrop-filter: var(--home-glass-filter);

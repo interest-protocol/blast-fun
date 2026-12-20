@@ -13,7 +13,7 @@
 }
 
 [data-desktop-home] .filters .chip { background:var(--track); border-radius: var(--rd-toolbar); }
-@media (min-width:1000px) and (max-width:1219px) {
+@media (min-width:1001px) and (max-width:1219px) {
   [data-desktop-home] .filters .chip { width:auto; padding-inline:.75rem; }
   [data-desktop-home] .filters .chip span { display:inline; }
 }

@@ -32,13 +32,13 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(card-pin|fade-start|fade-end|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
-  [/^--card-heading-height$/, "size"],
+  [/^--(card-heading-height|launch-height)$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
   [/^--(h|s|k-s|ic|btn|blast-control-height|control-height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
   [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.
-  [/^--(card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge|nav-on-edge|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|ball[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
+  [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge|nav-on-edge|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|ball[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];
 
 /** A retired token read through var(), with or without a fallback. */
@@ -79,7 +79,9 @@ const onLine = (px: number) => px % 4 === 0;
 const onRadius = (px: number) => px <= 2 || [4, 6, 8, 12, 16].includes(px) || px >= 99;
 /** An offset may clear a 44px touch target. */
 const onOffset = (px: number) => onSpacing(px) || px === 44;
-const CORNERS: Readonly<Record<string, number>> = { xs: 4, s: 6, m: 8, l: 12, f: 16 };
+// Exact Home token definitions. Arbitrary declarations still use the standard corner scale.
+const HOME_CORNERS: Readonly<Record<string, number>> = { board: 22, toolbar: 10, inset: 7, display: 15 };
+const CORNERS: Readonly<Record<string, number>> = { xs: 4, s: 6, m: 8, l: 12, f: 16, ...HOME_CORNERS };
 
 /** `calc(var(--rd-f) - 4px)`: the corner it draws, when it is only corner tokens and lengths added or taken away. */
 function cornerOf(value: string): number | null {
@@ -138,7 +140,9 @@ const CHECKS: Readonly<Record<Exclude<Kind, "ignore">, Check>> = {
     const slash = value.match(/\/\s*([^\s,]+)/);
     return slash ? lineHeight(slash[1]!) : null;
   },
-  radius: (found, value) => {
+  radius: (found, value, property) => {
+    const role = property.startsWith("--rd-") ? HOME_CORNERS[property.slice(5)] : undefined;
+    if (role !== undefined) return value.endsWith("rem") && Number(value.slice(0, -3)) * 16 === role ? null : `${property} must be ${role}px in rem`;
     const drawn = cornerOf(value);
     if (drawn !== null) return onRadius(drawn) ? null : `corner ${drawn}px (from ${value}) ${CORNER_HINT}`;
     const bad = found.find((px) => !onRadius(px));

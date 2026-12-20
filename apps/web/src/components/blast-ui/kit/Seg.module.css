@@ -67,7 +67,7 @@
   padding-inline: .5rem;
 }
 
-[data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:0.1875rem; }
+[data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); }
 [data-desktop-home] .seg:global(.hm-view) :global(.k-thumb) { border-radius: var(--rd-inset); }
 [data-phone-home] .seg[aria-label="View"] { height:44px; padding:0; border-radius:var(--rd-toolbar); background:var(--track); }
 [data-phone-home] .seg[aria-label="View"] > button { width:44px; height:44px; }

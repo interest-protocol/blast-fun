@@ -7,9 +7,9 @@
   border-radius:var(--rd-toolbar);
 }
 .options [data-swatch] { flex:none; width:.875rem; height:.875rem; border-radius:50%; background:var(--swatch); }
-.guide { padding:1rem 1.25rem 1.25rem; }
+.guide { padding:1rem; }
 .guide small { color:var(--muted); font-variant-numeric:tabular-nums; }
-.guide h3 { margin:.625rem 0; font-size:1.125rem; }
-.guide p { color:var(--ink-2); min-height:6rem; font-size:.9375rem; line-height:1.5; }
+.guide h3 { margin:.5rem 0; font-size:1.125rem; }
+.guide p { color:var(--ink-2); min-height:6rem; font-size:.9375rem; line-height:1.25rem; }
 .actions { display:flex; gap:.5rem; }
 .actions > :first-child { margin-right:auto; }

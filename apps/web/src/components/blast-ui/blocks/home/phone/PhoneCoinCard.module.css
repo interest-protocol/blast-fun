@@ -153,7 +153,7 @@
 [data-phone-home] .card:global(.lg-cw) {
   display:flex;
   flex-direction:column;
-  padding:.3125rem;
+  padding:.25rem;
   border-radius:var(--rd-display);
   min-width:0;
   container-type:inline-size;
@@ -161,7 +161,7 @@
 [data-phone-home] .card > :global(.lg-card) { gap:0; flex:0 0 auto; }
 [data-phone-home] .card .img { border-radius:var(--rd-inset); }
 [data-phone-home] .card .identity {
-  margin-top:.375rem;
+  margin-top:.25rem;
   font-size:.8125rem;
   min-height:1.25rem;
 }
@@ -176,7 +176,7 @@
 [data-phone-home] .card .copy {
   position:absolute;
   right:.25rem;
-  top:calc(100cqw + 2.0625rem);
+  top:calc(100cqw + 2rem);
   z-index:2;
   width:2rem;
   height:2.5rem;
@@ -192,7 +192,7 @@
   border-top:1px solid var(--hair);
   margin:.5rem .125rem 0;
   padding:.5rem 0;
-  gap:.375rem;
+  gap:.25rem;
   text-transform:uppercase;
   color:var(--muted);
   font-size:.6875rem;

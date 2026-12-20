@@ -139,7 +139,7 @@
 [data-blast-ui] .bar[data-tape] .account > [data-header-wallet] {
   flex: 1 1 auto;
   max-width: 100%;
-  padding-inline: .375rem;
+  padding-inline: .25rem;
 }
 [data-blast-ui] .bar.bar[data-tape] .account > [data-header-sign-in] {
   flex: 1 1 auto;

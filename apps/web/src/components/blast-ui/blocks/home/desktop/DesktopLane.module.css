@@ -60,7 +60,7 @@
 
 [data-desktop-home] .lane:global(.k-card.list) { background:transparent; padding:0; box-shadow:none; }
 [data-desktop-home] .lane .header[data-stage] {
-  margin:0; padding:.5rem .25rem 0 .625rem; min-block-size:2.75rem; height:2.75rem;
+  margin:0; padding:.5rem .25rem 0 .5rem; min-block-size:2.75rem; height:2.75rem;
   background:var(--card); border-radius: var(--rd-board);
 }
 [data-desktop-home] .lane .header[data-stage]::before, [data-desktop-home] .title > svg { display:none; }

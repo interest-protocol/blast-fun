@@ -155,12 +155,12 @@
 }
 
 [data-desktop-home] .row:global(.lr2) {
-  block-size:var(--launch-height); padding-inline:.5rem; gap:.375rem;
+  block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
   border-radius: var(--rd-toolbar);
 }
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
 [data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
-[data-desktop-home] .tile { inline-size:2.6875rem; justify-content:center; }
+[data-desktop-home] .tile { inline-size:2.75rem; justify-content:center; }
 [data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }
 [data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:20%; font-size:.8125rem; }
 [data-desktop-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
@@ -176,7 +176,7 @@
 @media (pointer:fine) {
   @container (width < 25rem) {
     [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
-      margin-block-end:1.125rem;
+      margin-block-end:1rem;
     }
   }
 }
@@ -189,7 +189,7 @@
 [data-desktop-home] .row .line > b.ticker[data-long],
 [data-desktop-home] .row .line > b.ticker[data-long] :global(.ticker) {
   font-size:.75rem;
-  line-height:.875rem;
+  line-height:1rem;
   white-space:normal;
   overflow-wrap:anywhere;
 }

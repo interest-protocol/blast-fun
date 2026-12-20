@@ -77,6 +77,8 @@ const PLANTED: ReadonlyArray<readonly [string, string, string]> = [
   ["a max size", ".a { max-height: 30px; }", "size 30px"],
   ["an offset", ".a { top: 10px; }", "offset 10px"],
   ["a corner", ".a { border-radius: 10px; }", "corner 10px"],
+  ["the wrong toolbar radius", ".a { --rd-toolbar: .5rem; }", "--rd-toolbar must be 10px"],
+  ["an off-grid launch height", ".a { --launch-height: 4.375rem; }", "size 70px"],
   ["a corner drawn by calc()", ".a { border-radius: calc(var(--rd-f) - 6px); }", "corner 10px"],
   ["a rule inside @media", "@media (max-width: 760px) { .a { margin-top: 5px; } }", "spacing 5px"],
   ["a declaration in an @media nested in its rule", ".a { color: red; @media (max-width: 760px) { gap: 13px; } }", "spacing 13px"],

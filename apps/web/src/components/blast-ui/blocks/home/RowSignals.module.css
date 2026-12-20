@@ -11,12 +11,12 @@
 }
 [data-blast-ui] .signals.signals > svg {
   flex:none;
-  width:3.375rem;
+  width:3.25rem;
   height:1rem;
   min-width:0;
   margin:0;
 }
-.counts { display:flex; gap:.375rem; color:var(--up); }
+.counts { display:flex; gap:.25rem; color:var(--up); }
 .counts .sells { color:var(--down); }
 [data-density="focus"] .signals { display:none; }
 :global(.lr2) > .signals {
@@ -30,13 +30,13 @@
   @container (width < 25rem) {
     [data-blast-ui] [data-desktop-home] .signals[data-signals] {
       position:absolute;
-      bottom:.4375rem;
-      left:3.5625rem;
+      bottom:.5rem;
+      left:3.5rem;
       flex-direction:row;
       gap:.5rem;
       height:1.125rem;
     }
-    [data-desktop-home] .signals.signals > svg { width:3.375rem; height:1rem; }
+    [data-desktop-home] .signals.signals > svg { width:3.25rem; height:1rem; }
   }
 }
 [data-density="focus"] [data-desktop-home] .signals { display:none; }
