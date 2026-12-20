@@ -277,7 +277,7 @@ function leg(value: unknown, field: string): LinkLeg {
 }
 
 /** A service label; a kind this reader does not know yet reads as a plain service, never a failed answer. */
-function service(value: unknown, field: string): WalletService | null {
+export function parseWalletService(value: unknown, field: string): WalletService | null {
   if (absent(value)) return null;
   const body = openObject(value, field, ["kind", "name"]);
   const kind = name(body.kind, `${field}.kind`);
@@ -295,7 +295,7 @@ function funder(value: unknown, field: string): HolderFunder | null {
   return {
     address: outsideAddress(body.address, `${field}.address`),
     isHolder: flag(body.holder, `${field}.holder`),
-    service: service(body.service, `${field}.service`),
+    service: parseWalletService(body.service, `${field}.service`),
     coinType: coinTypeOf(body.coin_type, `${field}.coin_type`),
     amount: parseAtomic(body.amount, `${field}.amount`, 64),
     digest: at,
@@ -350,7 +350,7 @@ function inflows(value: unknown, mapped: ReadonlyMap<string, LinkedHolder>): Lin
     const row = openObject(raw, field, ["from", "from_service", "to", "count", "amount", "first", "last"]);
     return {
       from: outsideAddress(row.from, `${field}.from`),
-      fromService: service(row.from_service, `${field}.from_service`),
+      fromService: parseWalletService(row.from_service, `${field}.from_service`),
       to: mappedHolder(row.to, `${field}.to`, mapped),
       count: parseCount(row.count, `${field}.count`),
       // A sum over `count` transfers: it can pass u64.
@@ -398,7 +398,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     if (shareBps !== share(balance, liveSupply)) throw new ContractViolation(`${field}.share_bps`, "is floor(balance × 10000 ÷ live_supply)");
     const cluster = row.cluster === null ? null : parseCount(row.cluster, `${field}.cluster`);
     if (cluster !== null && cluster >= rawClusters.length) throw new ContractViolation(`${field}.cluster`, "must name a cluster");
-    const label = service(row.service, `${field}.service`);
+    const label = parseWalletService(row.service, `${field}.service`);
     if (label !== null && cluster !== null) throw new ContractViolation(`${field}.cluster`, "is null for a service");
     return {
       address: address(row.address, `${field}.address`), balance, shareBps, cluster, bundled: flag(row.bundled, `${field}.bundled`),

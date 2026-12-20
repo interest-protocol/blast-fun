@@ -2,18 +2,21 @@ import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { ContractViolation, contractValue, countSchema, unsignedAtomicSchema } from "./decimal.ts";
+import { parseWalletService, type WalletService } from "./links.ts";
 import { parseInfraProvenance } from "./provenance.ts";
 import type { RoutedRead } from "./read.ts";
 import { readV1, type V1Answer } from "./v1.ts";
 
 /** A historical credit. A recipient's current balance need not be the same coins. */
 export type DistributionRecipient = Readonly<{ address: string; amount: bigint }>;
-export type DistributionPosition = Readonly<{ address: string; balance: bigint }>;
+type Balance = Readonly<{ address: string; balance: bigint }>;
+/** A listed service is a payee in the proof, outside the ordinary wallet exposure. */
+export type DistributionPosition = Balance & Readonly<{ service: WalletService | null }>;
 export type DistributionTransfer = Readonly<{
   checkpoint: number; txSlot: number; timestampMs: number; digest: string | null;
   zeroAddressAmount: bigint; recipients: readonly DistributionRecipient[];
 }>;
-export type DistributionSource = DistributionPosition & Readonly<{ transfers: readonly DistributionTransfer[] }>;
+export type DistributionSource = Balance & Readonly<{ transfers: readonly DistributionTransfer[] }>;
 export type CoinDistributions = Readonly<{
   coin: string; checkpoint: number; timestampMs: number;
   originalSupply: bigint; liveSupply: bigint | null;
@@ -46,7 +49,7 @@ const response = z.strictObject({
     first_checkpoint: countSchema.nullable(), last_checkpoint: countSchema.nullable(),
   }),
   sources: z.array(position.extend({ transfers: z.array(transfer).min(1).max(MAX_TRANSFERS) })).max(MAX_TRANSFERS),
-  positions: z.array(position).max(MAX_RECIPIENTS),
+  positions: z.array(position.extend({ service: z.unknown().nonoptional() })).max(MAX_RECIPIENTS),
 });
 
 /** A single snapshot of distribution evidence. This read never joins wallets into ownership groups. */
@@ -73,7 +76,10 @@ export function parseCoinDistributions(coinType: string, body: unknown): CoinDis
     throw new ContractViolation("coverage", "inconsistent coverage or supply");
   }
 
-  const balances = new Map(answer.positions.map(row => [row.address, row.balance]));
+  const positions = answer.positions.map(({ address, balance, service }, index) => ({
+    address, balance, service: parseWalletService(service, `positions[${index}].service`),
+  }));
+  const balances = new Map(positions.map(row => [row.address, row]));
   if (balances.size !== answer.positions.length) throw new ContractViolation("positions", "duplicate wallet");
   const wallets = new Set<string>();
   const senders = new Set<string>();
@@ -82,8 +88,9 @@ export function parseCoinDistributions(coinType: string, body: unknown): CoinDis
   // The documented dust floor is one millionth of original supply, rounded up.
   const minimum = (answer.original_supply + 999_999n) / 1_000_000n;
   const sources = answer.sources.map(({ address, balance, transfers }): DistributionSource => {
-    if (senders.has(address) || (balances.has(address) && balances.get(address) !== balance)) {
-      throw new ContractViolation("sources", "duplicate sender or inconsistent balance");
+    const overlap = balances.get(address);
+    if (senders.has(address) || overlap?.service || (overlap && overlap.balance !== balance)) {
+      throw new ContractViolation("sources", "duplicate sender, listed service or inconsistent balance");
     }
     senders.add(address);
     const sends = transfers.map((item, index): DistributionTransfer => {
@@ -103,13 +110,22 @@ export function parseCoinDistributions(coinType: string, body: unknown): CoinDis
         throw new ContractViolation("transfers", "must be inside the sampled history");
       }
       const recipients = new Set<string>();
+      const ordinaryCredits = new Map<bigint, number>();
+      const serviceCredits = new Set<bigint>();
       for (const recipient of item.recipients) {
         if (recipient.amount < minimum) throw new ContractViolation("amount", "below the minimum distribution credit");
         if (recipient.address === address || recipients.has(recipient.address) || !balances.has(recipient.address)) {
           throw new ContractViolation("recipients", "must be distinct from sender and each other and have a position");
         }
+        if (balances.get(recipient.address)?.service) serviceCredits.add(recipient.amount);
+        else ordinaryCredits.set(recipient.amount, (ordinaryCredits.get(recipient.amount) ?? 0) + 1);
         recipients.add(recipient.address);
         wallets.add(recipient.address);
+      }
+      for (const amount of serviceCredits) {
+        if ((ordinaryCredits.get(amount) ?? 0) < 5) {
+          throw new ContractViolation("recipients", "service credits must match at least five ordinary recipients");
+        }
       }
       return { checkpoint: item.checkpoint, txSlot: item.tx_slot, timestampMs: item.timestamp_ms,
         digest: item.digest, zeroAddressAmount: item.zero_address_amount, recipients: item.recipients };
@@ -121,7 +137,7 @@ export function parseCoinDistributions(coinType: string, body: unknown): CoinDis
     coin: coinType, checkpoint: answer.checkpoint, timestampMs: answer.timestamp_ms,
     originalSupply: answer.original_supply, liveSupply: answer.live_supply,
     coverage: { status, reason, holdersChecked, changesPerHolder, firstCheckpoint, lastCheckpoint },
-    sources, positions: answer.positions,
+    sources, positions,
   };
 }
 

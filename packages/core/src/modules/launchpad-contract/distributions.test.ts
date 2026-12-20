@@ -13,7 +13,7 @@ const provenance = {
 };
 
 function evidence(n = 5) {
-  const positions = Array.from({ length: n }, (_, i) => ({ address: wallet(i + 10), balance: String(i) }));
+  const positions = Array.from({ length: n }, (_, i) => ({ address: wallet(i + 10), balance: String(i), service: null }));
   const transfers = (slot: number) => [{
     checkpoint: 99, tx_slot: slot + 1, timestamp_ms: 9_900,
     digest: slot === 0 ? null : "8Lq3nTw9vXc2JbZp5RkHf7Ym4Ds1Ga6Ue2Wq9Nt3Hx5P",
@@ -34,7 +34,8 @@ test("the documented blast-infra distribution snapshot parses without lossy conv
   const example = JSON.parse(readFileSync(new URL("./distributions.fixture.json", import.meta.url), "utf8")) as { coin: string };
   const read = parseCoinDistributions(example.coin, example);
   assert.equal(read.sources[0]!.transfers[0]!.recipients[0]!.amount, 2_000_000_000_000n);
-  assert.equal(read.positions.length, 5);
+  assert.equal(read.positions.length, 6);
+  assert.deepEqual(read.positions[5]!.service, { kind: "router", name: "Aggregator partner fee" });
   assert.equal(read.coverage.status, "bounded");
 });
 
@@ -51,8 +52,24 @@ test("two verified sends to the same wallets keep distinct credits and one curre
   assert.equal(send.recipients[0]!.amount, 20_000_000_000_000n);
   assert.equal(result.sources[1]!.transfers[0]!.txSlot, 2);
   assert.equal(result.positions.length, 5);
-  assert.deepEqual(result.positions[0], { address: wallet(10), balance: 0n });
+  assert.deepEqual(result.positions[0], { address: wallet(10), balance: 0n, service: null });
   assert.equal(result.coverage.changesPerHolder, 64);
+});
+
+test("a service can be the only payee with a remaining balance, without counting toward the threshold", () => {
+  const body = evidence(6);
+  const service = { kind: "router", name: "Aggregator partner fee" };
+  const positions = body.positions.map((row, i) => ({ ...row, balance: i ? "0" : "10", service: i ? null : service }));
+  const read = parseCoinDistributions(coin, { ...body, positions });
+  assert.deepEqual(read.positions[0]!.service, service);
+  assert.equal(read.positions.filter(row => !row.service).reduce((sum, row) => sum + row.balance, 0n), 0n);
+  const missing = positions.map(({ address, balance }) => ({ address, balance }));
+  assert.throws(() => parseCoinDistributions(coin, { ...body, positions: missing }), ContractViolation);
+  service.kind = "future_service";
+  assert.equal(parseCoinDistributions(coin, { ...body, positions }).positions[0]!.service?.kind, "service");
+  body.sources[0]!.transfers[0]!.recipients[0]!.amount = "20000000000001";
+  assert.throws(() => parseCoinDistributions(coin, { ...body, positions }), ContractViolation);
+  assert.throws(() => parseCoinDistributions(coin, { ...evidence(), positions: positions.slice(0, 5) }), ContractViolation);
 });
 
 test("incomplete coverage stays explicit, including a zero supply or no usable history", () => {
@@ -92,7 +109,7 @@ test("a broken proof, balance or checkpoint is never treated as evidence", () =>
   reject(body => { body.positions[0]!.balance = "-1"; });
   reject(body => { body.positions.pop(); });
   reject(body => { body.positions.push(body.positions[0]!); });
-  reject(body => { body.positions.push({ address: wallet(8), balance: "1" }); });
+  reject(body => { body.positions.push({ address: wallet(8), balance: "1", service: null }); });
 });
 
 test("caps apply to all source transactions and recipient credits combined", () => {
