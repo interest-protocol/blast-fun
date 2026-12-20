@@ -34,7 +34,7 @@ import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-va
 import { atomsGrouped, NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
@@ -856,7 +856,11 @@ function livePriceCursor(price: ReturnType<typeof useChartPriceRead>) {
   return price?.price != null && !price.quiet ? price.cursor : null;
 }
 
-function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
+// Keep the chart, desktop checks and dock verdict on the same trade or gap repair.
+const LiveCurveView = createContext<View | null>(null);
+
+function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator, children }: Readonly<{
+  children: ReactNode;
   creator: PoolFeeSetup | null;
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
@@ -880,7 +884,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const risk = useCoinRisk(share, page, view, stats, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
-  return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
+  return <LiveCurveView value={view}>
+  <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
@@ -898,7 +903,9 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
     </div>
-  </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
+  </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
+  {children}
+  </LiveCurveView>;
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
@@ -1311,7 +1318,8 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null) {
+function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string | null, expected: ExpectedDeployment | null) {
+  const view = useContext(LiveCurveView) ?? snapshot;
   const live = useLiveCoin({
     coin: view.identity.coinType,
     pools: poolKey ? [poolKey] : [],
@@ -1670,6 +1678,12 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   const promotion = usePromotionSlots(charted, <LaunchPromotion page={page} view={view} />);
+  const ticket = <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
+    verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
+    checks={<>
+      <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+      {showMarket && fees}
+    </>} />;
   return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
@@ -1683,14 +1697,8 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
             chart={charted ? slot("chart") : null}
             activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
-          />
-        ) : null}
-        <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
-          verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
-          checks={<>
-            <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
-            {showMarket && fees}
-          </>} />
+          >{ticket}</CoinMarket>
+        ) : ticket}
         <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}

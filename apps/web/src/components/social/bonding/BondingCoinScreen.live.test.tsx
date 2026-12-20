@@ -185,6 +185,11 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const read = page.curve;
   const checkpoint = read.provenance.checkpoint! + 1;
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const coinType = read.data.launch.coinType;
+  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...fixtureMarket(), presale_id: null, coin_type: coinType }], missing: [], clock_ms: Date.now(), window: "24h",
+    as_of: { checkpoint: checkpoint - 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
   const ask = { kind: "coin", id: quotePriceType(read.data.launch.quoteType), window: "1h" } as const;
   client.setQueryData<SocialPriceHistory | null>(priceQuery(ask).queryKey, () => ({
     presale_id: null, coin_type: ask.id, tier: "5m", from_ms: 0, points: [],
@@ -252,6 +257,9 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await choose("quote");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
+  const beforeCap = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "Before graduation")?.nextElementSibling?.textContent;
+  const initialCap = beforeCap();
+  assert.match(initialCap ?? "", /^\$/, "the desktop graduation estimate stays in USD in quote mode");
   const baseline = figures();
   const headline = () => container.querySelector('[data-chart-last-trade="headline"]');
   const tradeAge = () => headline()?.querySelector("time") ?? null;
@@ -269,6 +277,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(9, summary);
   await waitFor(() => figures()[1] === "50%", "a burst finishes on the newest valid summary", 1500);
   assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
+  assert.match(beforeCap() ?? "", /^\$/);
+  assert.notEqual(beforeCap(), initialCap, "the desktop estimate follows live reserves");
   const firstAge = tradeAge();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
   assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
@@ -298,6 +308,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint } } });
   assert.deepEqual(figures(), baseline);
+  assert.equal(beforeCap(), initialCap, "an authoritative read resets the estimate");
   assert.equal(tradeAge(), secondAge, "confirming history preserves the observed buy");
   await act(async () => listener.live(false));
   assert.equal(tradeAge(), secondAge, "a disconnected stream keeps the last trade readable");
