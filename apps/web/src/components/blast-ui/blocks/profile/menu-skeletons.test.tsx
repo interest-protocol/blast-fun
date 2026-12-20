@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { HistoryRow, HistorySkeleton } from "./HistoryRow.tsx";
+import { HistoryHeader, HistoryRow, HistorySkeleton } from "./HistoryRow.tsx";
 import { ClaimRowsSkeleton } from "./PresaleRows.tsx";
 import { VestingRecord, VestingRecordSkeleton } from "./VestingRecord.tsx";
 import { rows, row, now } from "../vesting/example-data.ts";
@@ -31,6 +31,45 @@ test("History loads as its own rows: the loaded row's grid and parts, a busy sta
   assert.match(skeleton, /^<div aria-busy="true" aria-label="Reading history"[^>]*role="status"/);
   // Nothing to read while it waits: the words are in the status's name, not on screen.
   assert.doesNotMatch(skeleton.replace(/<span class="sr-only">[^<]*<\/span>/, "").replace(/<[^>]*>/g, " "), /Reading|Loading|…/);
+});
+
+test("History shares local day boundaries across visits and paged transactions", () => {
+  const now = new Date(2026, 9, 20, 12).getTime();
+  const yesterday = new Date(2026, 9, 19, 23).getTime();
+  const earlier = new Date(2026, 9, 18, 19).getTime();
+  for (const tab of ["coins", "transactions"] as const) {
+    const header = (at: number, previous?: number) => renderToStaticMarkup(<HistoryHeader tab={tab} at={at} previous={previous} now={now} />);
+    assert.match(header(now), /<h2>Today<\/h2>/);
+    assert.equal(header(now - 60_000, now), "");
+    assert.match(header(yesterday, now), /Yesterday/);
+    assert.match(header(earlier, yesterday), /Earlier/);
+    assert.equal(header(earlier - 86_400_000, earlier), "");
+    assert.match(header(now), tab === "coins" ? /Market cap.*Since visit/ : /Amount.*Value/);
+  }
+});
+
+test("Transactions keep token amounts, USD, and missing values in their columns", () => {
+  const now = Number(trade.timestamp_ms) + 19 * 3_600_000;
+  const row = renderToStaticMarkup(<HistoryRow nowMs={now} event={trade} />);
+  assert.match(row, />19h<.*>Buy<.*class="amount">20<.*>\$9.50</);
+  assert.match(row, /View transaction on/);
+  const transfer = renderToStaticMarkup(<HistoryRow nowMs={now} previous={trade.timestamp_ms}
+    event={{ ...trade, kind: "transfer_in", counterparty: trade.wallet }} />);
+  assert.doesNotMatch(transfer, /<h2>|\$9.50/);
+  assert.match(transfer, /Received.*from .*class="amount">20<.*>—</);
+  const claim = renderToStaticMarkup(<HistoryRow nowMs={now}
+    event={{ ...trade, kind: "presale_claim", refund_atoms: "4000000" }} />);
+  assert.match(claim, /Claim.*class="amount">20<small>Refund 4\sUSDC/);
+});
+
+test("Presale commitments show the paid asset when no tokens or dollar quote are available", () => {
+  const commit = { ...trade, kind: "presale_commit", coin_atoms: "0", usd_value: null } as const;
+  const nowMs = Number(trade.timestamp_ms);
+  const known = renderToStaticMarkup(<HistoryRow nowMs={nowMs} event={commit} />);
+  assert.match(known, /Commit.*class="amount">9.5\sUSDC<.*>—</);
+  const unknown = renderToStaticMarkup(<HistoryRow nowMs={nowMs} event={{ ...commit, quote_type: null, quote_symbol: null }} />);
+  assert.doesNotMatch(unknown, /undefined|null/);
+  assert.match(unknown, /9.5\squote/);
 });
 
 test("Vesting loads as its Schedules list: the heading and the loaded schedule row's parts", () => {

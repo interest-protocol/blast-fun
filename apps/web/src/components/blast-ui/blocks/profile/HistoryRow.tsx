@@ -1,17 +1,56 @@
 "use client";
 
-import { activityTime } from "./activity-time.ts";
+import type { ReactNode } from "react";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qty, shortAddress } from "@blast/core/web/format.ts";
+import { ago, atomsValue, NO_VALUE, qty, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { ExternalIcon } from "../../Icons.tsx";
-import { Tile } from "../../kit/Tile.tsx";
+import { CoinMark } from "../../CoinMark.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import { useDevicePrefs } from "../../device-prefs.ts";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
 import styles from "./HistoryRow.module.css";
+
+function dayLabel(at: number, now: number) {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  if (at >= today.getTime()) return "Today";
+  today.setDate(today.getDate() - 1);
+  return at >= today.getTime() ? "Yesterday" : "Earlier";
+}
+
+/** Compare adjacent timestamps across pagination, using the same local calendar as visits. */
+export function HistoryHeader({ at, previous, now, tab }: Readonly<{
+  at: number; previous?: number; now: number; tab: "coins" | "wallets" | "likes" | "transactions";
+}>) {
+  const day = dayLabel(at, now);
+  if (previous !== undefined && dayLabel(previous, now) === day) return null;
+  return <div className={styles.group}>
+    <h2>{day}</h2>
+    {tab === "coins" && <><span className={styles.cap}>Market cap</span><span>Since visit</span></>}
+    {tab === "transactions" && <><span>Amount</span><span>Value</span></>}
+  </div>;
+}
+
+export function HistoryTime({ at, now }: Readonly<{ at: number; now: number }>) {
+  const timestamp = new Date(at).toISOString();
+  return <time dateTime={timestamp} title={timestamp.slice(0, 16).replace("T", " ") + " UTC"}>{ago(at, now)}</time>;
+}
+
+export function HistoryAsset({ coin, time, action, peer }: Readonly<{
+  coin: { key: string; coinType: string; symbol: string; iconUrl: string | null };
+  time: ReactNode; action?: ReactNode; peer?: ReactNode;
+}>) {
+  return <span className={styles.identity}>
+    <CoinMark coin={coin} size={32} showInitial />
+    <span className={styles.name}>
+      <b dir="auto" title={coin.symbol}>{coin.symbol}</b>
+      <span className={styles.meta}>{time}{action}{peer}</span>
+    </span>
+  </span>;
+}
 
 /** What happened, in one word, and its colour: buys and rewards add, sells and sends take away. */
 const SIDES = {
@@ -28,17 +67,17 @@ function amountOf(atoms: string, decimals: number | null | undefined) {
 
 function tokensOf(event: HistoryEvent) {
   if (!event.coin_atoms || event.coin_atoms === "0") return null;
-  return amountOf(event.coin_atoms, event.decimals ?? coreCoin(event.coin_type)?.decimals) + "\u00a0" + event.symbol;
+  return amountOf(event.coin_atoms, event.decimals ?? coreCoin(event.coin_type)?.decimals);
 }
 
-/** The payment beside the coin: a reward's quote coin or a presale refund. */
+/** Commits and rewards use the quote asset. Claims can also refund part of the payment. */
 function paymentOf(event: HistoryEvent) {
-  const quote = event.kind === "reward_paid" ? event.quote_atoms : event.refund_atoms;
+  const quote = event.kind === "reward_paid" || event.kind === "presale_commit" ? event.quote_atoms : event.refund_atoms;
   if (!quote || quote === "0") return null;
   const core = event.quote_type ? coreCoin(event.quote_type) : null;
   // A known coin's decimals stand in when the read has none (USDsui rewards).
   const amount = amountOf(quote, event.quote_decimals ?? core?.decimals);
-  const unit = core?.symbol || event.quote_symbol || event.quote_type?.split("::").at(-1);
+  const unit = core?.symbol || event.quote_symbol || event.quote_type?.split("::").at(-1) || "quote";
   return (event.kind === "presale_claim" ? "Refund " : "") + amount + "\u00a0" + unit;
 }
 
@@ -49,44 +88,53 @@ function usdOf(event: HistoryEvent) {
   return value === "0.00" && amount.n > 0n ? "<$0.01" : "$" + groupDigits(value);
 }
 
-/** The right column leads with dollars; a move without a price leads with its amount. */
-function figures(event: HistoryEvent) {
-  const tokens = tokensOf(event);
-  const payment = paymentOf(event);
-  const usd = event.kind === "transfer_in" || event.kind === "transfer_out" || event.kind === "reward_paid" || event.kind === "presale_claim" ? null : usdOf(event);
-  if (usd) return { lead: usd, line: tokens };
-  return { lead: tokens ?? payment, line: tokens ? payment : null };
-}
-
-function Explorer({ digest }: Readonly<{ digest: string }>) {
+function TransactionLink({ digest, children }: Readonly<{ digest: string; children: ReactNode }>) {
   const { explorer } = useDevicePrefs();
   const url = useExplorerUrl("tx", digest);
-  if (!url) return null;
-  return <a aria-label={`View transaction on ${EXPLORER_NAMES[explorer]}`} className={styles.explorer} href={url} rel="noopener noreferrer" target="_blank"><ExternalIcon /></a>;
+  if (!url) return <div className={styles.row}>{children}<span className={styles.explorer} /></div>;
+  return <a className={styles.row} href={url} rel="noopener noreferrer" target="_blank">
+    {children}
+    <span className={styles.explorer}><ExternalIcon /><span className="sr-only">View transaction on {EXPLORER_NAMES[explorer]}</span></span>
+  </a>;
 }
 
-/**
- * One line of account history, shown rather than told: the coin's mark, what happened to it in a
- * coloured word, how much and when, and the transaction one tap away. The wallet is the reader's
- * own, so it is not repeated on every row (the CSV keeps it).
- */
-export function HistoryRow({ event, nowMs, icon }: Readonly<{ event: HistoryEvent; nowMs: number; icon?: string | null }>) {
-  const time = new Date(Number(event.timestamp_ms));
-  const exact = time.toISOString().slice(0, 16).replace("T", " ") + " UTC";
-  const [side, tone] = SIDES[event.kind];
-  const { lead, line } = figures(event);
-  const peer = event.counterparty ? `${event.kind === "transfer_in" ? "from" : "to"} ${shortAddress(event.counterparty)}` : null;
-  return <li className={styles.row}>
-    <Tile decorative loading="lazy" size="sm" symbol={event.symbol} src={icon ?? undefined} toneKey={event.coin_type} />
-    <span className={styles.what}>
-      <span className={styles.title}><b>{event.symbol}</b><span className={styles.side} data-tone={tone ?? undefined}>{side}</span></span>
-      <small><time dateTime={time.toISOString()} title={exact}>{activityTime(time, nowMs)}</time>{peer ? <> · {peer}</> : null}</small>
-    </span>
+function TransactionFigures({ event }: Readonly<{ event: HistoryEvent }>) {
+  const usd = event.kind === "trade_buy" || event.kind === "trade_sell" || event.kind === "presale_commit" ? usdOf(event) : null;
+  const tokens = tokensOf(event);
+  const payment = paymentOf(event);
+  return <>
     <span className={styles.amount}>
-      {lead ? <b>{lead}</b> : null}
-      {line ? <small>{line}</small> : null}
+      {tokens ?? payment ?? NO_VALUE}
+      {tokens && payment && <small>{payment}</small>}
     </span>
-    <Explorer digest={event.digest} />
+    <strong title={usd ?? undefined}>
+      {usd && Number(event.usd_value) >= 1_000 ? <>
+        <span className={styles.exact}>{usd}</span>
+        <span className={styles.compact}>{shortDollars(Number(event.usd_value))}</span>
+      </> : usd ?? NO_VALUE}
+    </strong>
+  </>;
+}
+
+/** Each transaction shares the coin list's day heading, icon, age and columns. Open a row to inspect the transaction. */
+export function HistoryRow({ event, nowMs, previous, icon }: Readonly<{
+  event: HistoryEvent; nowMs: number; previous?: string; icon?: string | null;
+}>) {
+  const at = Number(event.timestamp_ms);
+  const [side, tone] = SIDES[event.kind];
+  const coin = { key: event.coin_type, coinType: event.coin_type, symbol: event.symbol, iconUrl: icon ?? null };
+  const peer = event.counterparty && <span className={styles.peer} title={event.counterparty}>
+    <span>{event.kind === "transfer_in" ? "from " : "to "}</span>{shortAddress(event.counterparty, 4, 3)}
+  </span>;
+  return <li>
+    <HistoryHeader at={at} previous={previous === undefined ? undefined : Number(previous)} now={nowMs} tab="transactions" />
+    <TransactionLink digest={event.digest}>
+      <span className={styles.coin}>
+        <HistoryAsset coin={coin} time={<HistoryTime at={at} now={nowMs} />} peer={peer}
+          action={<span className={styles.side} data-tone={tone ?? undefined}>{side}</span>} />
+        <TransactionFigures event={event} />
+      </span>
+    </TransactionLink>
   </li>;
 }
 
@@ -97,17 +145,20 @@ export function HistoryRow({ event, nowMs, icon }: Readonly<{ event: HistoryEven
 export function HistorySkeleton({ label = "Reading history", count = 8 }: Readonly<{ label?: string; count?: number }>) {
   return (
     <SkeletonRegion className={styles.list} label={label} listPending>
+      <div className={styles.group} aria-hidden="true"><SkeletonText>Today</SkeletonText><SkeletonText>Amount</SkeletonText><SkeletonText>Value</SkeletonText></div>
       {Array.from({ length: count }, (_, row) => (
         <div aria-hidden="true" className={styles.row} key={row}>
-          <SkeletonBox className={styles.tileSkeleton} />
-          <span className={styles.what}>
-            <span className={styles.title}><b><SkeletonText>COIN</SkeletonText></b><span className={styles.side}><SkeletonText>Buy</SkeletonText></span></span>
-            <small><SkeletonText>2 days ago</SkeletonText></small>
-          </span>
-          <span className={styles.amount}>
-            <b><SkeletonText>$48.72</SkeletonText></b>
-            <small><SkeletonText>5.72M COIN</SkeletonText></small>
-          </span>
+          <div className={styles.coin}>
+            <span className={styles.identity}>
+              <SkeletonBox className={styles.tileSkeleton} />
+              <span className={styles.name}>
+                <b><SkeletonText>COIN</SkeletonText></b>
+                <span className={styles.meta}><SkeletonText>19h</SkeletonText><span className={styles.side}><SkeletonText>Buy</SkeletonText></span></span>
+              </span>
+            </span>
+            <span className={styles.amount}><SkeletonText>5.72M</SkeletonText></span>
+            <strong><SkeletonText>$48.72</SkeletonText></strong>
+          </div>
           <span className={styles.explorer} />
         </div>
       ))}
