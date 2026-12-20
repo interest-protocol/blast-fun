@@ -5,6 +5,7 @@ import { z } from "zod";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
+import { TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -16,7 +17,7 @@ import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { HOME_TRADERS_DEFAULT_QUERY, HOME_TRADER_COINS, isHomeV1Window, HOME_DEFAULT_WINDOW, type HomeTradersQuery, type HomeKind, type HomeTrader, type HomeTraderCoin, type HomeTraderPortfolio, type HomeTraderHolding, hasPublicPnl, type HomeTradersPage, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
-import { lifetimePnl, pnlAssetIds, readPnlAssets } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { lifetimePnl, pnlMarkets, pnlAssetIds, readPnlAssets } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { participantOf, sideAcross, sideOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, rowsWithSql, selectHome, visibleKinds, type GroupedRow, type SideRow } from "@blast/server/modules/social/home/sql.ts";
@@ -24,7 +25,7 @@ import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledge
 import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
-import { readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, readLiveMarketTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { accountPnlRankReadFailed, boardInfraFallback, isAccountPnlRankFailure } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 
 /**
@@ -34,7 +35,7 @@ import { accountPnlRankReadFailed, boardInfraFallback, isAccountPnlRankFailure }
  * whether it ranks from blast-infra's ranking when that is available
  * (`BLAST_HOME_TRADERS_INFRA_RANK`).
  */
-export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: TraderLedger; candidates?: number; infraRank?: boolean }>;
+export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: TraderLedger; candidates?: number; infraRank?: boolean; liveMarkets?: boolean }>;
 
 /**
  * The leaderboard's candidates are the named public accounts that traded or
@@ -220,6 +221,7 @@ export type PricedTraderAccount = Readonly<{
   ledger: CostBasisLedger;
   holdings: WalletHoldings;
   pnl: SocialPnl;
+  livePnl: SocialPnl;
   portfolio: TraderPortfolioRead;
 }>;
 
@@ -248,7 +250,9 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
     });
     const wallet = holdings.get(id)!;
     const pnl = lifetimePnl(read, wallet, ownAssets, nowMs);
-    answer.set(id, { wallets: addresses.get(id)!, ledger: read, holdings: wallet, pnl,
+    const live = pnlMarkets(read, ownAssets);
+    const livePnl = live.ledger === read ? pnl : lifetimePnl(live.ledger, wallet, live.metadata, nowMs);
+    answer.set(id, { wallets: addresses.get(id)!, ledger: read, holdings: wallet, pnl, livePnl,
       portfolio: { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) } });
   }
   return answer;
@@ -283,7 +287,7 @@ export async function readInfraProTraders(db: ReadableDatabase, limit: number, n
 async function selectRankedTraders(reads: RankingReads, ranked: RankedTradersPage, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   // Home's pro traders are this ranking's accounts in profit (`pro-traders.ts`): offered from the
   // board's default view only, and read only when the day's set is due.
-  if (window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
+  if (!context.liveMarkets && window === HOME_DEFAULT_WINDOW && query.page === 1 && !query.search) {
     void noteLeaderboard(() => reads.profitable(context.portfolios.db, PRO_TRADERS, context.nowMs), context.nowMs);
   }
   const ids = ranked.rows.map((row) => row.account_id);
@@ -408,6 +412,8 @@ type TradersSource = "infra" | "stored" | "live";
  * With the switch off this is exactly the stored-or-live choice, and blast-infra's views are never read.
  */
 async function tradersSource(context: HomeTradersContext, step: ReadStep): Promise<TradersSource> {
+  // Other rankings can contain test trades. Never fall back to them for a scoped read.
+  if (context.liveMarkets) return "stored";
   if (context.infraRank === true && (await step("source", () => boardInfraFallback(context.portfolios.db, context.nowMs))) === null) return "infra";
   return ownSource(context, step);
 }
@@ -439,7 +445,8 @@ async function selectTraders(source: TradersSource, db: ReadableDatabase, window
   }
   const own = source === "infra" ? await ownSource(context, step) : source;
   if (own === "live") return selectLiveTraders(db, window, span, context, query, step);
-  return selectRankedTraders(STORED_RANKING, await step("ranking", () => STORED_RANKING.page(context.portfolios.db, query)), window, context, query, step);
+  const page = context.liveMarkets ? readLiveMarketTraders : STORED_RANKING.page;
+  return selectRankedTraders(STORED_RANKING, await step("ranking", () => page(context.portfolios.db, query)), window, context, query, step);
 }
 
 /**
@@ -465,19 +472,21 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
   if (selected.length === 0) return { ...metadata, traders: [] };
 
   const request = { span, bounds, kinds: visibleKinds(context.hiddenKinds), sales: { kind: "all" } as const, actors: { kind: "everyone" } as const };
+  const liveSales = context.liveMarkets
+    ? `AND w.sale_coin NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND coalesce(w.sale_quote NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)` : "";
   const selectedIds = selected.map((trader) => accountByKey.get(trader.key)!);
   const grouped = new Params();
   const groupedIds = grouped.add(selectedIds);
   const groupedText = selectHome(rowsWithSql(request, grouped), `SELECT '' AS sale, w.who, w.account_id::text AS account_id, min(w.actor) AS wallet, count(*)::text AS events_total,
       max(w.timestamp_ms)::text AS latest_ms, (array_agg(w.kind ORDER BY ${ROW_ORDER("w")}))[1] AS latest_kind,
       count(DISTINCT w.sale)::int AS coins_total
-    FROM home_who w WHERE w.account_id = ANY(${groupedIds}::uuid[])
+    FROM home_who w WHERE w.account_id = ANY(${groupedIds}::uuid[]) ${liveSales}
     GROUP BY w.who, w.account_id`);
   assertChainReadThroughViews(groupedText);
   // An account's rows are keyed `a:<account_id>` (`home_who`), so its sides need not wait for its activity.
   const sides = new Params();
   const whos = sides.add(selectedIds.map(accountWho));
-  const sidesText = selectHome(rowsWithSql({ ...request, keepTiny: true }, sides), `${sidesSelect()} WHERE w.who = ANY(${whos}::text[]) ${SIDES_GROUP}`);
+  const sidesText = selectHome(rowsWithSql({ ...request, keepTiny: true }, sides), `${sidesSelect()} WHERE w.who = ANY(${whos}::text[]) ${liveSales} ${SIDES_GROUP}`);
   assertChainReadThroughViews(sidesText);
   const [activity, sideRows] = await Promise.all([
     step("activity", () => db.read<TraderRow>(groupedText, grouped.values)).then((result) => result.rows),

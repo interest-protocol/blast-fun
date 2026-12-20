@@ -37,7 +37,7 @@ import {
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
@@ -1661,6 +1661,40 @@ test("Traders: the window's most recently active named accounts are the candidat
     for (const bad of ["?page=0", "?limit=51", "?search=a&search=b"]) assert.equal((await traders(bad)).status, 400);
     console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
+
+test("Traders: live markets exclude a test-only account even when the previous ranking still has it", { skip }, () =>
+  withFixture(async ({ admin, traders, traderPnl, now }) => {
+    await seedChainRead(admin, {
+      activity: [buy(W.mayaA, QUIET, 1, now - 60_000)],
+      coin_balances: [{ coin_type: coinOf(P.quiet, "QUIET"), owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    const read = async (suffix: string) => ok<HomeTradersPage>(await traders("?search=@maya" + suffix), "home-traders-page", "public, s-maxage=10");
+    let clock = now;
+    const refresher = traderPnl(() => clock);
+    await refresher.tick();
+    const before = await read("&markets=live");
+    assert.equal(before.total, 1);
+    assert.equal(before.traders[0]?.portfolio.pnl_usd, (await read("")).traders[0]?.portfolio.pnl_usd);
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE callsign='maya'");
+    assert.equal((await read("&markets=live")).total, 0);
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE callsign='maya'");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [TEST_SUI_COIN_TYPES[1], P.orbit]);
+    clock += 1000;
+    await refresher.tick();
+    const mixed = (await read("&markets=live")).traders[0]!;
+    assert.deepEqual(mixed.holdings?.map(item => item.symbol), ["QUIET"]);
+    assert.equal(mixed.portfolio.value_usd, "1.00");
+    assert.equal(mixed.holdings?.[0]?.share_bps, 10000);
+    assert.deepEqual(mixed.coins.map(item => item.symbol).sort(), ["HALO", "QUIET"]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
+    clock += 1000;
+    await refresher.tick();
+    assert.equal((await read("")).total, 1);
+    assert.equal((await read("&markets=live")).total, 0);
+    assert.equal((await traders("?markets=wrong")).status, 400);
+  }));
 
 test("Traders: every account with history ranks all-time from its last complete figure; none drop when a figure can't be computed; closed accounts leave", { skip }, () =>
   withFixture(async ({ admin, traders, traderPnl, now }) => {

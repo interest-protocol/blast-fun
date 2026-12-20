@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
@@ -151,7 +152,7 @@ type Fixture = Readonly<{
   getCoins(headers?: Record<string, string>, query?: string): Promise<Response>;
   getHistory(headers: Record<string, string>, query?: string): Promise<Response>;
   getPnl(headers?: Record<string, string>, query?: string): Promise<Response>;
-  publicPnl(callsign: string): Promise<Response>;
+  publicPnl(callsign: string, query?: string): Promise<Response>;
   pnlDown(): Promise<Response>;
   /** The same route over a database whose every read fails. */
   getWithDatabaseDown(headers: Record<string, string>): Promise<Response>;
@@ -207,7 +208,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       getCoins: (headers = {}, query = "") => route.COINS(new Request(`${ORIGIN}/api/social/me/portfolio/coins${query}`, { headers }), testClient()),
       getHistory: (headers, query = "") => route.ACTIVITY(new Request(`${ORIGIN}/api/social/me/history${query}`, { headers }), testClient()),
       getPnl: (headers = {}, query = "") => pnlRoutes.GET(new Request(`${ORIGIN}/api/social/me/pnl${query}`, { headers }), testClient()),
-      publicPnl: (callsign) => pnlRoutes.PUBLIC(new Request(`${ORIGIN}/api/social/profiles/${callsign}/pnl`), testClient()),
+      publicPnl: (callsign, query = "") => pnlRoutes.PUBLIC(new Request(`${ORIGIN}/api/social/profiles/${callsign}/pnl${query}`), testClient()),
       pnlDown: () => pnlDown.GET(new Request(`${ORIGIN}/api/social/me/pnl`, { headers: { authorization: NOVA } }), testClient()),
       getWithDatabaseDown: (headers) => routeDown.GET(request(headers), testClient()),
     });
@@ -1028,6 +1029,33 @@ test("empty wallets list no coins so the client can show its empty state", { ski
     for (const query of ["", "?hide_small=true", "?q=usdsui&hide_small=true"]) {
       assert.deepEqual(await (await getCoins({ authorization: KAI }, query)).json(), { total: 0, page: 1, page_size: 20, wallet_has_coins: false, coins: [] });
     }
+  });
+});
+
+test("live markets exclude test-quoted launches from profiles, wallets, periods and replays", { skip }, async () => {
+  await withFixture(async ({ admin, getPnl, publicPnl }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    await seedChainRead(admin, { activity: [tradeRow("buy", TRADED, "1000000000", "100"), tradeRow("sell", TRADED, "1000000000", "145")] });
+    await seedTradeReceipts(admin);
+    const get = (query: string) => getPnl({ authorization: NOVA }, "?" + query);
+    assert.equal((await (await get("markets=live")).json()).totals.realized_usd, "45.00");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [CREATE_TEST_SUI_QUOTE_TYPE, TRADED]);
+    assert.equal((await (await get("")).json()).totals.realized_usd, "45.00");
+    for (const suffix of ["", "&card=portfolio", "&wallet=" + W.nova]) {
+      const result = await (await get("markets=live" + suffix)).json();
+      assert.deepEqual(result.assets, []);
+      assert.equal(result.totals.realized_usd, "0.00");
+    }
+    for (const period of ["1w", "1m"]) {
+      const result = await (await get("markets=live&period=" + period + "&estimate=1")).json();
+      assert.equal(result.realized_usd, "0.00");
+      assert.equal(result.estimate.realized_usd, "0.00");
+    }
+    assert.deepEqual((await (await get("markets=live&replay=all")).json()).trades, []);
+    assert.deepEqual((await (await publicPnl("nova", "?markets=live")).json()).assets, []);
+    for (const query of ["markets=bad", "markets=live&markets=live"]) assert.equal((await get(query)).status, 400);
   });
 });
 

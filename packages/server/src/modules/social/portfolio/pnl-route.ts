@@ -31,17 +31,25 @@ function replayRequest(params: URLSearchParams, selected: string | null): { rang
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: replay === "coin" ? "coin" : "replay" } });
 }
 
+/** Existing clients retain their original scope. A malformed opt-in must never include tests. */
+export function livePnlMarkets(params: URLSearchParams) {
+  const values = params.getAll("markets");
+  if (values.length === 0) return false;
+  if (values.length === 1 && values[0] === "live") return true;
+  throw new SocialRouteError("invalid_parameter", { extra: { parameter: "markets" } });
+}
+
 export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }: SocialPnlDependencies) {
-  const read = async (accountId: string) => readLifetimePnl(database(), await wallets.wallets(accountId), now());
   return Object.freeze({
     GET: kit.route(
       { name: "GET /api/social/me/pnl", auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (context) => {
         if (!context.account) throw new TypeError("The kit loads the required account.");
         const params = new URL(context.request.url).searchParams;
+        const live = livePnlMarkets(params);
         const scope = await portfolioWallets(wallets, context.account.account_id, params);
         if (params.has("replay")) {
-          return context.json(await readPnlReplay(database(), scope.wallets.map(wallet => wallet.address), now(), replayRequest(params, scope.selected)));
+          return context.json(await readPnlReplay(database(), scope.wallets.map(wallet => wallet.address), now(), replayRequest(params, scope.selected), live));
         }
         if (params.has("period")) {
           const period = params.get("period");
@@ -53,15 +61,15 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
           if (estimate.length > 1 || (estimate.length === 1 && estimate[0] !== "1")) {
             throw new SocialRouteError("invalid_parameter", { extra: { parameter: "estimate" } });
           }
-          return context.json(await readPeriodPnl(database(), scope.wallets.map(wallet => wallet.address), now(), period, estimate.length === 1));
+          return context.json(await readPeriodPnl(database(), scope.wallets.map(wallet => wallet.address), now(), period, estimate.length === 1, live));
         }
         if (params.has("card")) {
           if (scope.selected !== null || params.getAll("card").length !== 1 || params.get("card") !== "portfolio") {
             throw new SocialRouteError("invalid_parameter", { extra: { parameter: "card" } });
           }
-          return context.json({ ...await readLifetimePnl(database(), scope.wallets, now(), "portfolio"), card: "portfolio" });
+          return context.json({ ...await readLifetimePnl(database(), scope.wallets, now(), "portfolio", live), card: "portfolio" });
         }
-        const pnl = await readLifetimePnl(database(), scope.wallets, now(), scope.selected ? "wallet" : "summary");
+        const pnl = await readLifetimePnl(database(), scope.wallets, now(), scope.selected ? "wallet" : "summary", live);
         return context.json(scope.selected === null ? pnl : { ...pnl, wallet: scope.selected });
       },
     ),
@@ -72,7 +80,8 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
         const owner = await readPublicPortfolioOwner(database(), callsign);
         if (!owner) throw new SocialRouteError("not_found");
         if (owner.private || !owner.portfolio_public) throw new SocialRouteError("portfolio_private");
-        return context.json(await read(owner.account_id));
+        const live = livePnlMarkets(new URL(context.request.url).searchParams);
+        return context.json(await readLifetimePnl(database(), await wallets.wallets(owner.account_id), now(), "summary", live));
       },
     ),
   });

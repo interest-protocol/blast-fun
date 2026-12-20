@@ -6,8 +6,7 @@ import { outstandingSaleTokensSql, supplyOf } from "@blast/server/modules/social
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
-import { pnlAssetIds, readPnlAssets, type PnlAssetMetadata } from "./pnl.ts";
-import { readPnlLedger } from "./pnl-ledger.ts";
+import { readPnlBook, type PnlAssetMetadata } from "./pnl.ts";
 import { readWalletHoldings } from "./wallet-holdings.ts";
 
 /**
@@ -152,10 +151,9 @@ export async function coinReplay(db: ReadableDatabase, ledger: CostBasisLedger, 
 }
 
 export async function readPnlReplay(db: ReadableDatabase, addresses: readonly string[], now: number,
-  request: Readonly<{ range: PnlReplayRange } | { coin: string }>): Promise<PnlReplay> {
+  request: Readonly<{ range: PnlReplayRange } | { coin: string }>, liveMarkets = false): Promise<PnlReplay> {
   const wallet = await readWalletHoldings(db, addresses);
-  const ledger = await readPnlLedger(db, addresses, wallet);
-  const assets = await readPnlAssets(db, pnlAssetIds(ledger));
+  const { ledger, metadata: assets } = await readPnlBook(db, addresses, wallet, liveMarkets);
   if (!("coin" in request)) return portfolioReplay(db, ledger, assets, now, request.range);
   const replay = await coinReplay(db, ledger, assets, now, request.coin);
   // A coin the owner never traded on Blast has nothing to replay.

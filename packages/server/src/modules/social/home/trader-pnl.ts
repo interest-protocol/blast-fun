@@ -5,7 +5,7 @@ import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/hom
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { pnlAssetIds } from "@blast/server/modules/social/portfolio/pnl.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
-import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
+import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
 
 /**
  * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
@@ -128,10 +128,27 @@ function storedHoldings(account: PricedTraderAccount): readonly HomeTraderHoldin
   return (account.portfolio.holdings ?? []).slice(0, 10);
 }
 
+/** Update both scopes in the same write. An incomplete read keeps its own last figure.
+ * An empty object clears a former ranking when no live launch remains. */
+function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
+  if (!account || account.livePnl.totals.total_usd === null) return [null, null];
+  if (!account.livePnl.assets.length) return ["{}", "[]"];
+  const { livePnl } = account;
+  const types = new Set(livePnl.assets.map(asset => asset.coin_type));
+  const wallet = { ...account.holdings, holdings: account.holdings.holdings.filter(item => types.has(item.coin_type)) };
+  const portfolio = account.pnl === livePnl ? account.portfolio : {
+    ...traderPortfolioOf(wallet, livePnl, now), holdings: traderHoldingsOf(wallet, livePnl, now),
+  };
+  // Rank on a small record. Only the returned page reads the potentially large icons.
+  return [JSON.stringify({ pnl_usd: livePnl.totals.total_usd, computed_ms: now, value_usd: portfolio.value_usd,
+    holdings_total: portfolio.holdings?.length ?? 0 }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? [])];
+}
+
 const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
-    (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
-  VALUES ($1::uuid, $2, $3::numeric, $4::numeric, $5::jsonb, $6::int, $7, $8::bigint, $8::bigint)
-  ON CONFLICT (account_id) DO UPDATE SET state = EXCLUDED.state, pnl_usd = EXCLUDED.pnl_usd, value_usd = EXCLUDED.value_usd,
+    (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms, live_markets, live_holdings)
+  VALUES ($1::uuid, $2, $3::numeric, $4::numeric, $5::jsonb, $6::int, $7, $8::bigint, $8::bigint, $9::jsonb, $10::jsonb)
+  ON CONFLICT (account_id) DO UPDATE SET live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
+    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets), state = EXCLUDED.state, pnl_usd = EXCLUDED.pnl_usd, value_usd = EXCLUDED.value_usd,
     holdings = EXCLUDED.holdings, holdings_total = EXCLUDED.holdings_total, wallets_digest = EXCLUDED.wallets_digest,
     computed_ms = EXCLUDED.computed_ms, attempted_ms = EXCLUDED.attempted_ms
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
@@ -143,9 +160,10 @@ const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
  * figure, and a row with no history so far becomes one (it may have just traded): the empty digest
  * keeps either in the priority queue, retried every `TRADER_PNL_RETRY_MS`.
  */
-const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms)
-  VALUES ($1::uuid, 'pending', '', $2::bigint)
-  ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms,
+const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms, live_markets, live_holdings)
+  VALUES ($1::uuid, 'pending', '', $2::bigint, $3::jsonb, $4::jsonb)
+  ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms, live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
+    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets),
     state = CASE WHEN t.state = 'no_history' THEN 'pending' ELSE t.state END,
     wallets_digest = CASE WHEN t.state = 'no_history' THEN '' ELSE t.wallets_digest END
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
@@ -235,8 +253,8 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
     const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
     const result = complete
-      ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, completeValues(account, priced, nowMs, run.recent.has(account))))
-      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs)]));
+      ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...liveSnapshot(priced, nowMs)]))
+      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...liveSnapshot(priced, nowMs)]));
     const state = result.rows[0]?.state;
     // No row back: a newer attempt already wrote this account (the guard), so this one counts as neither.
     if (state === undefined) return recordOutcome(run, "superseded");
@@ -351,13 +369,17 @@ export type RankedTradersPage = Readonly<{ rows: readonly RankedTraderRow[]; tot
  * wallet: a wallet search would tell anyone which account owns an address (and a substring match
  * would spell an account's address out one character at a time).
  */
-const MATCHED_WITH = `WITH listed AS (
-    SELECT t.account_id, t.pnl_usd, t.value_usd, t.computed_ms, i.callsign, i.display_name, i.x_handle,
-      rank() OVER (ORDER BY t.pnl_usd DESC) AS rank
+function storedPage(live: boolean): PageStatements {
+  const figure = live ? "(t.live_markets->>'pnl_usd')::numeric" : "t.pnl_usd";
+  const amounts = live ? "(t.live_markets->>'value_usd')::numeric AS value_usd, (t.live_markets->>'computed_ms')::bigint AS computed_ms" : "t.value_usd, t.computed_ms";
+  const holdings = live ? "h.live_holdings AS holdings, (h.live_markets->>'holdings_total')::int AS holdings_total" : "h.holdings, h.holdings_total";
+  const matched = `WITH listed AS (
+    SELECT t.account_id, ${figure} AS pnl_usd, ${amounts}, i.callsign, i.display_name, i.x_handle,
+      rank() OVER (ORDER BY ${figure} DESC) AS rank
     FROM social_trader_pnl t
     JOIN social_accounts a ON a.account_id = t.account_id
     JOIN social_account_identities i ON i.account_id = t.account_id
-    WHERE t.state = 'ranked' AND ${LISTABLE_ACCOUNT_SQL}
+    WHERE ${live ? "a.portfolio_public AND t.live_markets->>'pnl_usd' IS NOT NULL" : "t.state = 'ranked'"} AND ${LISTABLE_ACCOUNT_SQL}
   ), matched AS (
     SELECT l.* FROM listed l
     WHERE $1 = '' OR strpos(lower(coalesce(l.display_name, '')), $1) > 0
@@ -365,19 +387,24 @@ const MATCHED_WITH = `WITH listed AS (
       OR ($2 <> '' AND (strpos(lower(l.callsign), $2) > 0 OR strpos(lower(coalesce(l.x_handle, '')), $2) > 0))
   )`;
 
-/** `$3` limit, `$4` offset: the filtered list's page, with its holdings read for the page's rows only. */
-const RANKED_WITH = `${MATCHED_WITH}, page AS (
+  /** `$3` limit, `$4` offset: the filtered list's page, with its holdings read for the page's rows only. */
+  const page = `${matched}, page AS (
     SELECT m.* FROM matched m ORDER BY m.pnl_usd DESC, m.account_id LIMIT $3::int OFFSET $4::int
   )
   SELECT p.account_id::text AS account_id, p.rank::int AS rank, p.pnl_usd::text AS pnl_usd, p.value_usd::text AS value_usd,
-    h.holdings, h.holdings_total, p.computed_ms::text AS computed_ms,
+    ${holdings}, p.computed_ms::text AS computed_ms,
     (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total
   FROM page p JOIN social_trader_pnl h ON h.account_id = p.account_id`;
 
-// Reads must start with SELECT (`assertReadOnlyStatement`), so the CTEs sit in a subquery.
-const RANKED_SQL = `SELECT ranked.* FROM (${RANKED_WITH}) AS ranked ORDER BY ranked.pnl_usd::numeric DESC, ranked.account_id`;
-const COUNTS_SQL = `SELECT counts.* FROM (${MATCHED_WITH}
+  // Reads must start with SELECT, so the CTEs sit in a subquery.
+  const ranked = `SELECT ranked.* FROM (${page}) AS ranked ORDER BY ranked.pnl_usd::numeric DESC, ranked.account_id`;
+  const counts = `SELECT counts.* FROM (${matched}
   SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
+  return { ranked, counts };
+}
+
+const ORIGINAL_PAGE = storedPage(false);
+const LIVE_MARKET_PAGE = storedPage(true);
 
 type RankedRow = Readonly<{ account_id: string; rank: number; pnl_usd: string; value_usd: string | null; holdings: HomeTraderHolding[]; holdings_total: number; computed_ms: string | null; total: number; global_total: number }>;
 
@@ -421,7 +448,11 @@ async function readRankingPage(db: ReadableDatabase, statements: PageStatements,
 
 /** A page of the stored ranking. */
 export function readRankedTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
-  return readRankingPage(db, { ranked: RANKED_SQL, counts: COUNTS_SQL }, query);
+  return readRankingPage(db, ORIGINAL_PAGE, query);
+}
+
+export function readLiveMarketTraders(db: ReadableDatabase, query: Readonly<{ search: string; page: number; limit: number }>): Promise<RankedTradersPage> {
+  return readRankingPage(db, LIVE_MARKET_PAGE, query);
 }
 
 /**
