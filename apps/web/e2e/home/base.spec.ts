@@ -859,6 +859,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {
     const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await home.row("MOON").waitFor();
     await home.live();
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
@@ -868,6 +869,8 @@ for (const frame of FRAMES) {
     const coinName = (name: string) => tab.getByRole("link", { name: new RegExp(name) }).first();
     const first = () => list.first().locator("a[href^='/coin/']").first().ariaSnapshot();
     await coinName("Paper Moon").waitFor();
+    // The viewport loads a second page. A rank predating that read is stale.
+    await list.nth(frame === "phone" ? 10 : 12).waitFor({ state: "attached" });
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
     const liquidity = tab.locator(frame === "phone"
@@ -924,17 +927,21 @@ for (const frame of FRAMES) {
     assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "0", usd_complete: true } });
     await shortVolume.waitFor({ state: "detached" });
-    await stub.rank(["MOON"]);
-    await coinName("August").waitFor({ state: "detached" });
+    // The 24h zero-trade filter trusts HTTP for eligibility and total. A short or empty
+    // unfiltered socket list can reorder eligible coins but cannot add or remove any.
+    const eligible = await list.count();
+    await stub.rank(["AUG"]);
+    await eventually(async () => (await first())?.includes("August") ?? false, "a partial rank moves August up");
+    assert.equal(await list.count(), eligible);
     await stub.rank([]);
-    await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
+    await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "an empty rank restores HTTP order");
+    assert.equal(await list.count(), eligible);
     assert.equal((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length, readsBefore);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await stub.rank(["COMET", "MOON"]);
-    await eventually(async () => (await first())?.includes("Comet") ?? false, "the socket-ranked coin enters in first place");
+    await stub.rank(["COMET", "AUG", "MOON"]);
+    await eventually(async () => (await first())?.includes("August") ?? false, "only the first eligible coin moves up");
+    assert.equal(await coinName("Comet").count(), 0, "a socket-only coin cannot bypass the 24h filter");
     await coinName("Paper Moon").waitFor();
-    await eventually(async () => (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore,
-      "the guarded HTTP refresh follows the new socket-ranked coin");
     if (frame === "phone") {
       await home.page.getByRole("radio", { name: "1 hour", exact: true }).click();
       await coinName("August").waitFor();

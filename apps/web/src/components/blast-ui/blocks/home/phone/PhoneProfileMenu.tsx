@@ -31,9 +31,11 @@ import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import styles from "./PhoneProfileMenu.module.css";
 
+export type PhoneProfileActions = Menu.Root.Actions;
+
 export type PhoneProfileMenuProps = Readonly<{
   wallets?: ReactNode;
-  actionsRef?: RefObject<Menu.Root.Actions | null>;
+  actionsRef?: RefObject<PhoneProfileActions | null>;
   service?: ServiceHealthView;
   portfolio?: { wallet: PhoneWallet; onWallet: () => void };
   profileHref?: string;

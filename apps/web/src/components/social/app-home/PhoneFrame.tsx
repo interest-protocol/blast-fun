@@ -1,7 +1,6 @@
 "use client";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import type { Menu } from "@base-ui/react/menu";
 import { useRef, useState, type ReactNode } from "react";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
@@ -10,7 +9,7 @@ import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatusButton, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
-import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
+import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
@@ -51,7 +50,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const service = useServiceHealth(priceStatus);
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
-  const profile = useRef<Menu.Root.Actions>(null);
+  const profile = useRef<PhoneProfileActions>(null);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
