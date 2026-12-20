@@ -1,3 +1,4 @@
+import { receiptCoins } from "./receipt-coins.ts";
 import { loadedGas, receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -109,4 +110,23 @@ test("a router output without a balance credit never implies a transfer or a pos
   assert.match(details, /To 0x0 · Extra credit/);
   assert.match(details, /0.0000002 SUI/);
   assert.match(details, /Trading fee unavailable/);
+});
+
+test("filtering by type preserves sibling fills, separates lookalikes and omits incidental credits", () => {
+  const sibling = { ...buy, id: "2", coin_type: buy.coin_type.replace("::test::", "::other::") };
+  const same = { ...buy, id: "3" };
+  const extra = { ...routed, digest: buy.digest, evidence: "extra_credit" as const, paid_atoms: routed.input.atoms,
+    extra_credit: { coin_type: "0x3::other::CREDIT", atoms: "1" }, extra_recipient: routed.recipient };
+  const groups = receiptTimeline([buy, sibling, same], [extra]);
+  const coins = receiptCoins(groups);
+  assert.equal(coins.size, 3);
+  assert.equal(new Set([...coins.values()].map(coin => coin.label)).size, 3);
+  for (const coin of coins.values()) {
+    assert.equal(coin.receipts.length, 1);
+    assert.deepEqual(coin.receipts[0]?.fills.map(fill => fill.id), ["1", "2", "3"]);
+    assert.ok(!coin.type.includes("CREDIT"));
+  }
+  const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
+  assert.match(page, /Filter loaded receipts by coin/);
+  assert.match(page, /All coins · 1/);
 });

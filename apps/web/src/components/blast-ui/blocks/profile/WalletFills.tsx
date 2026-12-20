@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
+import { receiptCoins } from "./receipt-coins.ts";
 import type { receiptTimeline } from "./wallet-research.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -184,6 +185,22 @@ function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offs
 
 /** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
 export function ReceiptList({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
+  const [type, select] = useState("");
+  const coins = receiptCoins(groups);
+  const selected = coins.size > 1 ? coins.get(type) : undefined;
+  return <div className={styles.wrap}>
+    {coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" size="lg" value={selected?.type ?? ""}
+      onChange={event => select(event.target.value)}>
+      <option value="">All coins · {groups.length}</option>
+      {Array.from(coins.values(), coin => <option key={coin.type} value={coin.type}>
+        {coin.label} · {coin.receipts.length}
+      </option>)}
+    </SelectField>}
+    <ReceiptRange key={selected?.type ?? ""} groups={selected?.receipts ?? groups} address={address} />
+  </div>;
+}
+
+function ReceiptRange({ address, groups }: Readonly<{ address: string; groups: Groups }>) {
   const [offset, setOffset] = useState(0);
   const start = offset < groups.length ? offset : 0;
   const top = useRef<HTMLDivElement>(null);
