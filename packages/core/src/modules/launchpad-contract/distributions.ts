@@ -52,6 +52,34 @@ const response = z.strictObject({
   positions: z.array(position.extend({ service: z.unknown().nonoptional() })).max(MAX_RECIPIENTS),
 });
 
+/** Reject a whole transfer if a listed service may simply be collecting a fee. */
+function checkRecipients(
+  credits: readonly DistributionRecipient[],
+  sender: string,
+  balances: ReadonlyMap<string, DistributionPosition>,
+  minimum: bigint,
+  wallets: Set<string>,
+): void {
+  const recipients = new Set<string>();
+  const ordinaryCredits = new Map<bigint, number>();
+  const serviceCredits = new Set<bigint>();
+  for (const recipient of credits) {
+    if (recipient.amount < minimum) throw new ContractViolation("amount", "below the minimum distribution credit");
+    if (recipient.address === sender || recipients.has(recipient.address) || !balances.has(recipient.address)) {
+      throw new ContractViolation("recipients", "must be distinct from sender and each other and have a position");
+    }
+    if (balances.get(recipient.address)?.service) serviceCredits.add(recipient.amount);
+    else ordinaryCredits.set(recipient.amount, (ordinaryCredits.get(recipient.amount) ?? 0) + 1);
+    recipients.add(recipient.address);
+    wallets.add(recipient.address);
+  }
+  for (const amount of serviceCredits) {
+    if ((ordinaryCredits.get(amount) ?? 0) < 5) {
+      throw new ContractViolation("recipients", "service credits must match at least five ordinary recipients");
+    }
+  }
+}
+
 /** A single snapshot of distribution evidence. This read never joins wallets into ownership groups. */
 export function parseCoinDistributions(coinType: string, body: unknown): CoinDistributions {
   const answer = contractValue(response, body, "distributions", "invalid distribution evidence");
@@ -109,24 +137,7 @@ export function parseCoinDistributions(coinType: string, body: unknown): CoinDis
         item.checkpoint > lastCheckpoint || item.timestamp_ms > answer.timestamp_ms) {
         throw new ContractViolation("transfers", "must be inside the sampled history");
       }
-      const recipients = new Set<string>();
-      const ordinaryCredits = new Map<bigint, number>();
-      const serviceCredits = new Set<bigint>();
-      for (const recipient of item.recipients) {
-        if (recipient.amount < minimum) throw new ContractViolation("amount", "below the minimum distribution credit");
-        if (recipient.address === address || recipients.has(recipient.address) || !balances.has(recipient.address)) {
-          throw new ContractViolation("recipients", "must be distinct from sender and each other and have a position");
-        }
-        if (balances.get(recipient.address)?.service) serviceCredits.add(recipient.amount);
-        else ordinaryCredits.set(recipient.amount, (ordinaryCredits.get(recipient.amount) ?? 0) + 1);
-        recipients.add(recipient.address);
-        wallets.add(recipient.address);
-      }
-      for (const amount of serviceCredits) {
-        if ((ordinaryCredits.get(amount) ?? 0) < 5) {
-          throw new ContractViolation("recipients", "service credits must match at least five ordinary recipients");
-        }
-      }
+      checkRecipients(item.recipients, address, balances, minimum, wallets);
       return { checkpoint: item.checkpoint, txSlot: item.tx_slot, timestampMs: item.timestamp_ms,
         digest: item.digest, zeroAddressAmount: item.zero_address_amount, recipients: item.recipients };
     });
