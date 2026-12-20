@@ -1,7 +1,7 @@
 "use client";
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
-import { useState, type ReactNode } from "react";
+import { lazy, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -34,6 +34,9 @@ import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { WalletCalls, WalletLaunches } from "./WalletPublicActivity.tsx";
 import { WalletHistory } from "./WalletHistory.tsx";
 import { WalletTrades } from "./ProfileTrades.tsx";
+import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
+
+const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
 /**
  * The title already reads the short address, so the byline is the actions: copy it in full, open it
@@ -64,7 +67,7 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
   return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
 }
 
-const sections = ["trades", "positions", "cards", "launches", "calls"] as const;
+const sections = ["positions", "trades", "cards", "launches", "calls"] as const;
 export type Section = (typeof sections)[number];
 const names = { trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
 
@@ -73,7 +76,7 @@ export type Activity = Readonly<{ section: Section; select: (next: Section) => v
 export function ActivityTabs({ section, select, children }: Activity & Readonly<{ children: ReactNode }>) {
   return <>
     <UnderlineTabs className={research.tabs} label="Profile sections" tabs={sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
-    <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
+    <section className={research.panel} id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
       {children}
     </section>
   </>;
@@ -93,11 +96,12 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
-    {pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
-    {section === "positions" && <details className={research.extra}>
-      <summary>Current holdings · Separate from PnL</summary>
-      <WalletHoldings coins={coins} hidden={hidden} retry={retry} />
-    </details>}
+    {section === "positions" && <WalletHoldings coins={coins} hidden={hidden} retry={retry} />}
+    {pnl && (section === "cards" ? <WalletResults pnl={pnl} cards period={period} address={address} /> :
+      <details className={research.extra}>
+        <summary>PnL by coin</summary>
+        <WalletResults pnl={pnl} cards={false} period={period} />
+      </details>)}
   </>;
 }
 
@@ -108,7 +112,7 @@ function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">)
   if (!page.isFetchedAfterMount || !page.data) return <ProfileListNote>Checking public account…</ProfileListNote>;
   const { callsign } = page.data;
   if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
-  return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
+  return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} showScope />;
 }
 
 function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
@@ -196,7 +200,9 @@ export function WalletView({ address, initial, nowMs }: Readonly<{ address: stri
       />}
       label={`Wallet ${short}`}
     >
-      <WalletRecord key={address} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
+      <PnlCardDialog value={props => <CardSheet {...props} publicOnly />}>
+        <WalletRecord key={address} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
+      </PnlCardDialog>
     </ProfileBoard>
   </>;
 }

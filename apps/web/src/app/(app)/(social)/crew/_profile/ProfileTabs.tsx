@@ -22,7 +22,7 @@ import { receiptDay, utc } from "#web/components/blast-ui/blocks/profile/wallet-
 import { WalletCalls, WalletLaunches } from "./WalletPublicActivity.tsx";
 import { ActivityTabs, useWalletContent, type Activity, type Section } from "./WalletView.tsx";
 
-const Presales = lazy(() => import("./ProfilePresales.tsx"));
+const CreatedPresales = lazy(async () => ({ default: (await import("./ProfilePresales.tsx")).Created }));
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */
 export type ProfileHoldings =
   | Readonly<{ kind: "own"; portfolio?: PositionPortfolio; pnl: Loadable<SocialPnl>; callsign: string }>
@@ -36,9 +36,12 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+type Period = ReturnType<typeof import("#web/components/social/profile/use-profile-data.ts").usePeriodPnl>;
+
 type Props = Readonly<{
   callsign: string; holdings: ProfileHoldings | null; nowMs: number; own: boolean;
-  loading?: boolean; preview?: boolean; publicTrading?: boolean; record?: (snapshot: Loadable<SocialPnl>) => ReactNode; crewCard?: ReactNode;
+  period?: Period;
+  loading?: boolean; preview?: boolean; publicTrading?: boolean; record?: (snapshot: Loadable<SocialPnl>, period?: Period) => ReactNode; crewCard?: ReactNode;
   trades?: Readonly<{ avatar?: string | null; pnl: Loadable<SocialPnl>; hidden: boolean }>;
 }>;
 
@@ -60,13 +63,12 @@ function publicAddresses(props: Props, sales: Sales) {
   return sales.data.publicWallets ?? [];
 }
 
-function useWalletSelection(props: Props, sales: Sales, section: Section, rejected: ReadonlySet<string>) {
+function useWalletSelection(props: Props, sales: Sales, rejected: ReadonlySet<string>) {
   const [choice, choose] = useState<string>();
   const addresses = publicAddresses(props, sales).filter(item => !rejected.has(item));
-  const auto = !props.own || section === "trades" || section === "launches";
-  const initial = auto && addresses.length === 1 ? addresses[0] : "";
-  const selected = choice === undefined ? initial : addresses.includes(choice) ? choice : "";
-  if (choice === undefined && initial && props.own) choose(initial);
+  const initial = !props.own && addresses.length === 1 ? addresses[0] : "";
+  const selectable = !props.own || addresses.length > 1;
+  const selected = choice === undefined ? initial : selectable && addresses.includes(choice) ? choice : "";
   if (choice && !selected && sales.isSuccess && sales.isFetchedAfterMount) choose("");
   return { addresses, selected, choose, choice };
 }
@@ -77,28 +79,36 @@ function preferProfile(account: SocialPnl, wallet: SocialPnl) {
   return total !== null && (!wallet.history_complete || wallet.totals.total_usd === null);
 }
 
-function ProfileReceipts({ address, pnl, pin, refresh }: Readonly<{ address: string; pnl: SocialPnl; pin: () => void; refresh?: () => void }>) {
-  const { as_of_ms: end, checkpoint } = pnl.wallet_sync;
-  if (!end || !checkpoint) return null;
+function ProfileReceipts({ address, pnl, pin, refresh, period }: Pick<Props, "period"> & Readonly<{ address: string; pnl: SocialPnl; pin: () => void; refresh?: () => void }>) {
+  const { as_of_ms, checkpoint } = pnl.wallet_sync;
+  const interval = period && period.range !== "all" ? period.result : undefined;
+  if (interval && interval.status !== "ready") return <ProfileListNote>{interval.status === "loading" ? "Loading…" : "Period unavailable"}</ProfileListNote>;
+  const slice = interval?.value;
+  if (!as_of_ms || !checkpoint) return <ProfileListNote>Cutoff unavailable</ProfileListNote>;
+  const end = Math.min(as_of_ms, slice?.end_ms ?? as_of_ms);
+  if (slice && slice.start_ms >= end) return <ProfileListNote>Trades unavailable for this period</ProfileListNote>;
   return <>
     <details className={research.receipts}>
       <summary>{shortAddress(address)} · {receiptDay(end)} {utc(end).slice(11, 16)} UTC · Fees</summary>
       {refresh && <KitButton size="sm" variant="text" onClick={refresh}>Show latest</KitButton>}
       <div>{utc(end)}</div>
-      <div>Trades for this wallet only. Profile PnL covers all linked wallets.</div>
-      <div>Settlements include recorded fees. Total fees unavailable. Gas and swaps excluded from PnL.</div>
+      <div>Trades for this wallet only · Profile PnL across wallets</div>
+      <div>Fees in settlements · Total unavailable</div>
+      <div>Gas and swaps excluded</div>
     </details>
-    <WalletHistory pin={pin} address={address} cut={checkpoint} end={end} icons={new Map(pnl.assets.map(asset => [asset.coin_type, asset.icon_url]))} />
+    {slice && slice.end_ms > end && <ProfileListNote>Trades through {utc(end)}</ProfileListNote>}
+    <WalletHistory start={slice?.start_ms} pin={pin} address={address} cut={checkpoint} end={end} icons={new Map(pnl.assets.map(asset => [asset.coin_type, asset.icon_url]))} />
   </>;
 }
 
 function useVerifiedWallet(props: Props, sales: Sales, section: Section) {
   const [rejected, reject] = useState(() => new Set<string>());
-  const { addresses, selected, choose, choice } = useWalletSelection(props, sales, section, rejected);
+  const { addresses, selected, choose, choice } = useWalletSelection(props, sales, rejected);
   // A single publicly attributed address is not proof of the account's entire trading history.
-  const candidate = selected || (!props.own && addresses.length === 1 ? addresses[0]! : "");
+  const candidate = selected || (addresses.length === 1 ? addresses[0]! : "");
   const query = useQuery({
-    ...walletPageQuery(candidate), enabled: !!candidate, staleTime: 0,
+    ...walletPageQuery(candidate), staleTime: 0,
+    enabled: !!candidate && (!props.own || !!selected || section === "trades" || section === "launches"),
     refetchOnMount: "always", refetchOnWindowFocus: "always",
   }, useAppQueryClient());
   const checked = !!candidate && query.isSuccess && query.isFetchedAfterMount;
@@ -109,27 +119,46 @@ function useVerifiedWallet(props: Props, sales: Sales, section: Section) {
 
 // Refresh membership independently. Pin both the public headline and receipts while
 // paging, dropping the pin immediately on loss of either public permission.
-function useProfileCut(address: string, account?: SocialPnl) {
-  const [held, hold] = useState<{ address: string; pnl: SocialPnl }>();
-  if (held && (!account || address !== held.address)) hold(undefined);
+function intervalEnd(period?: Period) {
+  return period && period.range !== "all" && period.result.status === "ready" ? period.result.value.end_ms : 0;
+}
+
+type ProfileCut = { address: string; pnl: SocialPnl; period?: Period };
+
+function currentCut(address: string, account?: SocialPnl, period?: Period): ProfileCut | null {
   if (!address || !account?.wallet_sync.checkpoint || !account.wallet_sync.as_of_ms) return null;
-  const pnl = held?.address === address ? held.pnl : account;
-  const newer = BigInt(account.wallet_sync.checkpoint) > BigInt(pnl.wallet_sync.checkpoint ?? "0");
-  return { address, pnl, pin: () => hold({ address, pnl }), refresh: newer ? () => hold(undefined) : undefined };
+  return { address, pnl: account, period };
+}
+
+function matchesCut(held: ProfileCut, current: ProfileCut) {
+  return held.address === current.address && held.period?.range === current.period?.range &&
+    (!intervalEnd(held.period) || !!intervalEnd(current.period));
+}
+
+function useProfileCut(address: string, account?: SocialPnl, period?: Period) {
+  const [held, hold] = useState<ProfileCut>();
+  const current = currentCut(address, account, period);
+  const pinned = held && current && matchesCut(held, current) ? held : undefined;
+  if (held && !pinned) hold(undefined);
+  if (!current) return null;
+  const snapshot = pinned ?? current;
+  const newer = BigInt(current.pnl.wallet_sync.checkpoint!) > BigInt(snapshot.pnl.wallet_sync.checkpoint!) ||
+    intervalEnd(period) > intervalEnd(snapshot.period);
+  return { ...snapshot, pin: () => hold(snapshot), refresh: newer ? () => hold(undefined) : undefined };
 }
 
 function useTradingWallet(props: Props, sales: Sales, section: Section) {
   const wallet = useVerifiedWallet(props, sales, section);
   const { verified, query, choice } = wallet;
   const record = props.trades?.pnl;
-  const account = !props.own && record?.status === "ready" ? record.value : undefined;
+  const account = record?.status === "ready" ? record.value : undefined;
   const [preferred, prefer] = useState("");
-  const profile = !!verified && choice === undefined && account && query.isSuccess &&
+  const profile = !props.own && !!verified && choice === undefined && account && query.isSuccess &&
     (preferred === verified || preferProfile(account, query.data.pnl));
   if (profile && preferred !== verified) prefer(verified);
   const selected = profile ? "" : wallet.selected;
   const address = selected && verified;
-  const cut = useProfileCut(selected ? "" : verified, account);
+  const cut = useProfileCut(selected ? "" : verified, account, props.period);
   const content = useWalletContent({
     address, nowMs: props.nowMs, page: loadableOf(query, !!address), retry: () => void query.refetch(),
   }, section, true);
@@ -138,32 +167,50 @@ function useTradingWallet(props: Props, sales: Sales, section: Section) {
 
 type Trading = ReturnType<typeof useTradingWallet>;
 
-function RecordArea({ wallet, record, trades }: Pick<Props, "record" | "trades"> & { wallet: Trading }) {
+function RecordArea({ wallet, record, trades, own }: Pick<Props, "record" | "trades" | "own"> & { wallet: Trading }) {
   const { addresses, selected, choose, address, content, query, cut } = wallet;
   const pending = query.isError
     ? <KitButton size="sm" onClick={() => void query.refetch()}>Retry wallet</KitButton>
     : <ProfileListNote>Checking wallet…</ProfileListNote>;
   const snapshot = cut ? { status: "ready" as const, value: cut.pnl } : trades?.pnl ?? { status: "none" as const };
-  return <div className={address ? research.record : cut ? research.account : styles.overview}>
-    {addresses.length > 0 && <SelectField className={research.scope} aria-label="Profile or trading wallet" variant="toolbar"
+  return <div className={address ? research.record : cut && !own ? research.account : styles.overview}>
+    {(addresses.length > 1 || (!own && addresses.length === 1)) && <SelectField className={research.scope} aria-label="Profile or trading wallet" variant="toolbar"
       value={selected} onChange={event => choose(event.target.value)}>
       <option value="">Profile</option>
       {addresses.map(item => <option key={item} value={item}>{shortAddress(item)}</option>)}
     </SelectField>}
-    {address ? content.summary : selected ? pending : record?.(snapshot)}
+    {address ? content.summary : selected ? pending : record?.(snapshot, cut?.period)}
   </div>;
 }
 
 function ActivePanel({ wallet, section, sales, ...props }: Props & { wallet: Trading; section: Section; sales: Sales }) {
-  const { content, address, verified, cut, addresses } = wallet;
-  if (section === "trades" && cut) return <>
+  const { content, address, cut } = wallet;
+  if (section === "launches") return <LaunchPanel wallet={wallet} sales={sales} own={props.own} />;
+  if (address && section === "calls") return <WalletCalls callsign={props.callsign} nowMs={props.nowMs} showScope />;
+  if (address) return content.panel;
+  if (section === "trades") return <AccountTrades {...props} wallet={wallet} sales={sales} />;
+  if (section === "cards" && cut && !props.trades?.hidden) return <WalletResults callsign={props.callsign} pnl={cut.pnl} period="all" cards />;
+  return <AccountSection {...props} section={section} sales={sales} />;
+}
+
+function AccountTrades({ wallet, sales, ...props }: Props & { wallet: Trading; sales: Sales }) {
+  const { verified, cut, addresses } = wallet;
+  if (addresses.length === 1 && !verified) return wallet.query.isError
+    ? <KitButton size="sm" onClick={() => void wallet.query.refetch()}>Retry wallet</KitButton>
+    : <ProfileListNote>Checking wallet…</ProfileListNote>;
+  if (cut) return <>
     <ProfileReceipts key={cut.address} {...cut} />
-    <AccountSalesDetails {...props} sales={sales} />
+    {(!props.period || props.period.range === "all") && <AccountSalesDetails {...props} sales={sales} />}
   </>;
-  if (address && section !== "calls") return content.panel;
-  if (section === "launches" && verified) return <WalletLaunches address={verified} />;
-  if (section === "cards" && cut) return <WalletResults pnl={cut.pnl} period="all" cards />;
-  return <AccountSection {...props} section={section} sales={sales} hasWallet={!!addresses.length} />;
+  if (props.period && props.period.range !== "all") return <ProfileListNote>Trade period unavailable</ProfileListNote>;
+  if (verified && props.own) {
+    if (props.trades?.pnl.status === "loading") return <ProfileListNote>Loading…</ProfileListNote>;
+    return <>
+      <ProfileListNote>Latest trades · PnL cutoff unavailable</ProfileListNote>
+      <WalletHistory key={verified} address={verified} />
+    </>;
+  }
+  return <AccountSection {...props} section="trades" sales={sales} />;
 }
 
 function useSalesForSection({ callsign, trades, loading, own, publicTrading }: Props, section: Section) {
@@ -177,13 +224,13 @@ export function ProfileTabs(props: Props) {
   const wallet = useTradingWallet(props, sales, section);
   const checking = !!wallet.selected && !wallet.address;
   return <>
-    <RecordArea wallet={wallet} record={props.record} trades={props.trades} />
+    <RecordArea own={props.own} wallet={wallet} record={props.record} trades={props.trades} />
     <ActivityTabs {...activity}>
       {props.loading && <ProfileListNote>Reading {section}…</ProfileListNote>}
       {section === "cards" && props.crewCard}
       {!checking && !props.loading && <>
         <ActivePanel wallet={wallet} {...props} sales={sales} section={section} />
-        {(wallet.address || section === "launches") && <ProfileExtras key={section} {...props} section={section} sales={sales} />}
+        {wallet.address && section === "cards" && <AccountSalesDetails {...props} sales={sales} />}
       </>}
     </ActivityTabs>
   </>;
@@ -197,31 +244,26 @@ function AccountSalesDetails({ callsign, sales, trades, nowMs }: Props & { sales
   </details>;
 }
 
-function ProfileExtras({ section, sales, callsign, nowMs, own, preview, trades }: Props & { section: Section; sales: Sales }) {
-  const [open, setOpen] = useState(false);
-  if (section !== "launches" && section !== "cards") return null;
-  return <details className={research.extra} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{section === "cards" ? "Profile sale cards · All time" : "Presales"}</summary>
-    {open && (section === "cards" ? <ProfileSales callsign={callsign} query={sales} avatar={trades?.avatar} nowMs={nowMs} /> :
-      <PresaleSection callsign={callsign} nowMs={nowMs} own={own} preview={preview} />)}
-  </details>;
+function LaunchPanel({ wallet, sales, own }: Readonly<{ wallet: Trading; sales: Sales; own: boolean }>) {
+  const { verified, addresses, query } = wallet;
+  const created = own && !wallet.selected;
+  return <div className={research.launches}>
+    {verified ? <WalletLaunches address={verified} bondingOnly={created} /> :
+      sales.isError || query.isError ? <KitButton size="sm" onClick={() => void (sales.isError ? sales : query).refetch()}>Retry wallets</KitButton> :
+      <p className={research.empty}>{addresses.length > 1 ? "Choose a trading wallet" :
+        sales.isFetching || addresses.length ? "Checking wallets…" : "No public trading wallet"}</p>}
+    {created && <section>
+      <h3>Presales</h3>
+      <Suspense fallback={<ProfileListNote>Loading…</ProfileListNote>}><CreatedPresales /></Suspense>
+    </section>}
+  </div>;
 }
 
-function PresaleSection(props: Pick<Props, "callsign" | "nowMs" | "own" | "preview">) {
-  return <Suspense fallback={<ProfileListNote>Reading presales…</ProfileListNote>}>
-    <Presales {...props} />
-  </Suspense>;
-}
-
-function AccountSection({ section, trades, sales, callsign, nowMs, hasWallet, holdings }: Props & { section: Section; sales: Sales; hasWallet: boolean }) {
+function AccountSection({ section, trades, sales, callsign, nowMs, holdings }: Props & { section: Section; sales: Sales }) {
   if (section === "positions" && holdings) return <HoldingsList holdings={holdings} />;
-  if (section === "launches") {
-    if (sales.isError) return <KitButton size="sm" onClick={() => void sales.refetch()}>Retry wallets</KitButton>;
-    return <ProfileListNote>{hasWallet ? "Choose a trading wallet" : sales.isFetching ? "Checking wallets…" : "No public trading wallet"}</ProfileListNote>;
-  }
   if (trades?.hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   if (section === "calls") return <WalletCalls callsign={callsign} nowMs={nowMs} />;
-  if (section === "cards" && trades?.pnl.status === "ready") return <WalletResults pnl={trades.pnl.value} period="all" cards />;
+  if (section === "cards" && trades?.pnl.status === "ready") return <WalletResults callsign={callsign} pnl={trades.pnl.value} period="all" cards />;
   return <ProfileSales callsign={callsign} query={sales} avatar={trades?.avatar} nowMs={nowMs} />;
 }
 

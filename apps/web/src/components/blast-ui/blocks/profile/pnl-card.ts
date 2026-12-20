@@ -10,6 +10,7 @@ import { chart, executionSeries } from "./pnl-chart.ts";
 
 export type PnlCard = Readonly<{
   callsign: string;
+  address?: string;
   avatar?: string | null;
   figures: PnlFigures;
   wallet?: boolean;
@@ -34,6 +35,7 @@ export function cardTotal(card: PnlCard): string {
 
 export function pnlCardDescription(card: PnlCard): string {
   const { callsign, asset, wallet, period, days, returnText, note } = card;
+  if (card.address && asset) return `${card.address} · $${asset.symbol} · ${days ? days + " days" : "Since launch"} · ${cardTotal(card)}`;
   if (asset && period) return `@${callsign} · $${asset.symbol} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
   return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
 }
@@ -59,13 +61,15 @@ function identity({ asset, days, period }: PnlCard, icon?: string) {
     ? `<image href="${icon}" x="44" y="59" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`
     : `<text x="70" y="94" font-size="26" font-weight="800" text-anchor="middle">${escapeSvgText([...asset.symbol][0]?.toUpperCase() ?? "?")}</text>`;
   const name = "$" + asset.symbol.replace(/^\$/, "");
-  const size = Math.min(36, Math.floor((period ? 360 : 560) / Math.max(1, [...name].length)));
+  const tag = days ? days + "D" : period;
+  const size = Math.min(36, Math.floor((tag ? 360 : 560) / Math.max(1, [...name].length)));
   return `<rect x="44" y="59" width="52" height="52" rx="26" fill="${pnlPaint.tile}"/>${image}
-    <text x="114" y="98" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${period ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(period)}</tspan>` : ""}</text>`;
+    <text x="114" y="98" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${tag ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(tag)}</tspan>` : ""}</text>`;
 }
 
 export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?: string; fonts?: readonly string[]; scale?: number } = {}): string {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
+  const author = card.address ?? "@" + card.callsign;
   const total = pnlFigure(card.figures.total_usd);
   const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
   const headline = card.asset && card.returnText ? card.returnText : cardTotal(card);
@@ -87,7 +91,7 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?:
     <circle cx="100" cy="601" r="56" fill="${pnlPaint.tile}"/>
     ${options.avatar ? `<clipPath id="profileFace"><circle cx="100" cy="601" r="56"/></clipPath><image href="${escapeSvgText(options.avatar)}" x="44" y="545" width="112" height="112" preserveAspectRatio="xMidYMid slice" clip-path="url(#profileFace)"/>`
       : `<text x="100" y="620" font-size="54" font-weight="800" text-anchor="middle">${escapeSvgText([...card.callsign][0]?.toUpperCase() ?? "?")}</text>`}
-    <text x="176" y="616" font-size="${fitText("@" + card.callsign, 664, 46)}" font-weight="700">@${escapeSvgText(card.callsign)}</text>
+    <text x="176" y="616" font-size="${fitText(author, 664, 46)}" font-weight="700">${escapeSvgText(author)}</text>
   </svg>`;
 }
 

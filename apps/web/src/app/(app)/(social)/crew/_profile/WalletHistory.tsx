@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -105,16 +108,20 @@ function RoutePages({ queries, scope }: Readonly<{ queries: Sources; scope: Prop
 }
 
 function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>, "routed" | "groups">) {
-  const count = routed.trades.length;
+  if (!routed.checked && !routed.stalled && !routed.reachedStart && !routed.skipped) return null;
   return <div className={research.proof}>
-    <details className={research.coverage}>
-      <summary>Swaps excluded from PnL</summary>
-      <div>{count.toLocaleString("en-US")} routed · One router · Excluded from holdings</div>
-      <div>{routed.external} delivered elsewhere · {routed.unknown} recipient unknown</div>
-      {routed.extra > 0 && <div>{routed.extra} with extra credits</div>}
-      <div>{routed.checked} checked · {routed.skipped} skipped · {routed.outside} outside cutoff</div>
-      <div>{loadedGas(groups)}</div>
-    </details>
+    <KitPopover>
+      <KitPopoverTrigger render={<IconButton size="sm" hit aria-label="Swap coverage"><InfoIcon /></IconButton>} />
+      <KitPopoverNote label="Swap coverage" align="start">
+        <div>One router · Outside PnL and holdings</div>
+        <div>{routed.trades.length} swaps · {routed.checked} checked</div>
+        {routed.external > 0 && <div>{routed.external} delivered elsewhere</div>}
+        {routed.unknown > 0 && <div>{routed.unknown} recipient unknown</div>}
+        {routed.extra > 0 && <div>{routed.extra} extra credits</div>}
+        {routed.outside > 0 && <div>{routed.outside} outside cutoff</div>}
+        <div>{loadedGas(groups)}</div>
+      </KitPopoverNote>
+    </KitPopover>
     {routed.stalled && <span>History incomplete</span>}
     {routed.skipped > 0 && <span>{routed.skipped} skipped</span>}
     {routed.reachedStart && <span>Start reached</span>}
@@ -150,8 +157,10 @@ export function WalletHistory(props: Props) {
   return <>
     <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={sourcePicker} more={!loaded || more || older}>
       <ReceiptStatus {...queries} />
-      {combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}
-      {older && <RoutePages queries={queries} scope={props} />}
+      {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
+        {older && <RoutePages queries={queries} scope={props} />}
+        <RouteCoverage routed={routed} groups={groups} />
+      </div>}
     </ReceiptList>
     {loaded && !groups.length && <EmptyReceipts combined={combined} more={more || older} routed={routed} />}
     {more && <OlderTrades direct={direct} pin={props.pin} />}

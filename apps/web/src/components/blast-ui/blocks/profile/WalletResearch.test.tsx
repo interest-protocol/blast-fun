@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { WalletSummary, WalletChart } from "./WalletResearch.tsx";
+import { WalletSummary, WalletChart, WalletResults } from "./WalletResearch.tsx";
 
 test("empty, incomplete and hidden records cannot show a definitive total", () => {
   const props = { period: "all" as const, change() {}, failed: false, retry() {}, hidden: false };
@@ -41,4 +41,12 @@ test("only the lifetime estimate sums complete coin rows and names the omissions
     { pnl: { ...pnl, assets: [unknown] } }, { pnl: { ...pnl, wallet_sync: { ...pnl.wallet_sync, status: "stale" as const } } }]) {
     assert.doesNotMatch(renderToStaticMarkup(<WalletSummary {...props} {...other} />), /≈|Skips|\$/);
   }
+});
+
+test("coin cards open a dialog for the selected period and exclude unknown cost", () => {
+  const pnl = { ...PROFILE_PNL, assets: [PROFILE_PNL.assets[0]!, { ...PROFILE_PNL.assets[1]!, basis_usd: null }] };
+  const page = renderToStaticMarkup(<WalletResults period="1m" address={"0x" + "1".repeat(64)} cards pnl={pnl} />);
+  assert.match(page, /aria-haspopup="dialog"/);
+  assert.match(page, /KSTL.*\+\$80\.00.*30 days/s);
+  assert.doesNotMatch(page, /LUMN|<a |Since launch/);
 });
