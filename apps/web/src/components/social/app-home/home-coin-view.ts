@@ -526,11 +526,18 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   return shown === null || shown === "\u2014" ? null : shown;
 }
 
+/** A shorter pool read cannot disprove the daily comparison. Keep the actual trade verdict
+ * separate so a price change never counts as a trade, or supplies another window's move. */
+export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: boolean | null): number | null {
+  const dayOnShortRead = figures.changeWindow === "24h" && row.activity.window !== "24h" && isDexMarket(row);
+  return traded === true || (traded === null && dayOnShortRead) ? figures.changeBps : null;
+}
+
 /** The move and why it is missing. An untraded coin has no move to show, never "0%". */
 function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
   return {
-    change: traded === true ? changeView(figures.changeBps) : null,
+    change: changeView(comparableMove(row, figures, traded)),
     changeMissing: traded === false ? "no-trades" : "no-baseline",
     changePeriod: SPOKEN_WINDOW[window],
     young: isNewInWindow(row.launched_ms, nowMs, window),
@@ -570,7 +577,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
     standout,
-    ...sparkView(coinSpark(row, figures, trail, nowMs), window, traded === true ? figures.changeBps : null),
+    ...sparkView(coinSpark(row, figures, trail, nowMs), window, comparableMove(row, figures, traded)),
     ...(tick === undefined ? {} : { tick }),
   };
 }

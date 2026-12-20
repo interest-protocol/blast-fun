@@ -591,3 +591,29 @@ test("sparse histories show only observed prices, including a distinct, current 
   assert.equal(draw(coin("a", { live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW } })), undefined);
   assert.deepEqual(draw(coin("a", { price_as_of_ms: NOW, spark: [[NOW - 3_000, "0.000019"], [NOW, "0.00002"]] })), [0.000019, 0.00002]);
 });
+
+test("Trending keeps the pool's daily comparison beside a quiet minute without inventing a minute move", () => {
+  const base = coin("pool");
+  const ctx = { column: "graduated", hot: false, nowMs: NOW } as const;
+  const row: AppHomeCoin = {
+    ...base, venue: "cetus", lifecycle: "migrated", curve: null, last_trade_ms: null,
+    launched_ms: NOW - 2 * 86_400_000, progress_bps: null,
+    activity: { ...base.activity, window: "1m", from_ms: NOW - 60_000, buyers: 0, sellers: 0, events: 0, participants: 0 },
+    dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 50, to_ms: NOW },
+  };
+  const figures = liveFigures(row, { window: "1m", nowMs: NOW });
+  const other = liveFigures(row, { window: "24h", nowMs: NOW });
+  const card = homeCoinView(row, figures, ctx);
+  const table = trendingRow({ row, coin: card, figures, other, timeframe: "1m", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
+  assert.equal(table.c1?.note, "No trades in the last 1 minute");
+  assert.ok(table.c2);
+  assert.equal(table.c2.text, "+1.8%");
+  assert.equal(card.change?.text, table.c2.text);
+  assert.equal(card.changePeriod, "24 hours");
+  assert.equal(windowMove(row, figures, "1m", NOW), null);
+  assert.equal(windowHasTrades(row, other, "24h", NOW), null);
+  assert.equal(windowMove(row, { ...other, changeBps: null }, "24h", NOW), null);
+  assert.equal(windowMove(row, { ...other, changeBps: 0 }, "24h", NOW), 0);
+  const quietDay: AppHomeCoin = { ...row, activity: { ...row.activity, window: "24h", from_ms: NOW - 86_400_000 } };
+  assert.equal(windowMove(quietDay, liveFigures(quietDay), "24h", NOW), null);
+});
