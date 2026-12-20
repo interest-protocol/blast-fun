@@ -1,7 +1,7 @@
 "use client";
 
-import { memo, useContext, useMemo, useState } from "react";
-import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { useContext, useMemo, useState } from "react";
+import { hashKey, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -76,13 +76,14 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={1} />}</div>
     {history.isFetching && <span role="status">Loading replay…</span>}
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
-    {attributed && <ExportActions owner={!!owner} key={[owner, label, t.position, replay.note, replay.avatar, resolving, history.dataUpdatedAt].join("/")} replay={replay} url={shareUrl}
+    {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, !!resolving || history.isFetching])} replay={replay} url={shareUrl}
       video={video} pending={!!resolving || history.isFetching} />}
   </div>;
 }
 
-// A board refresh recreates the player and sale. Keep a ready download alive when its contents haven't changed.
-const ExportActions = memo(function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+function ExportActions({ owner, replay: receipt, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+  // Keyed by the receipt contents. Equal board refreshes and format switches must keep both file URLs alive.
+  const [replay] = useState(receipt);
   const [attempt, retry] = useState(0);
   const filename = "blast-trade-" + replay.callsign.replace(/[^a-z0-9_-]/gi, "_") + ".png";
   const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), filename);
@@ -95,7 +96,7 @@ const ExportActions = memo(function ExportActions({ owner, replay, url, video, p
       {owner && <OwnerActions replay={replay} url={url} file={file} />}
     </div>
   </>;
-}, (prev, next) => replaceEqualDeep(prev, next) === prev);
+}
 
 function DownloadButton({ download, failed, retry }: Readonly<{ download: CardImage | null; failed: boolean; retry: () => void }>) {
   if (failed) return <KitButton onClick={retry}>Retry export</KitButton>;

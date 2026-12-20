@@ -5,6 +5,7 @@ import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { cardAvatarSources } from "../../avatar-source.ts";
 import { useAvatarImage } from "../../use-avatar-image.ts";
 import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
@@ -51,7 +52,7 @@ function toneColor(tone: ReplayFrame["tone"]) {
 
 function Avatar({ replay, clip }: Readonly<{ replay: PnlReplay; clip: string }>) {
   const remote = replay.avatar?.startsWith("https://");
-  const { image, onFailed } = useAvatarImage(remote ? replay.avatar : null);
+  const { image, onFailed } = useAvatarImage(remote ? replay.avatar : null, cardAvatarSources);
   const photo = remote ? image : replay.avatar;
   return <>
     <circle cx="52" cy="48" r="36" fill={pnlPaint.tile} />
