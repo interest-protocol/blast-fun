@@ -1,3 +1,4 @@
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import {
   decodeLaunchObject, memeAtomicSupply, previewBuy, previewSell, type BuyPreview, type LaunchState, type SellPreview,
@@ -68,7 +69,7 @@ async function readMarket(client: SuiGrpcClient, launchId: string): Promise<Mark
     type: object.objectType,
     content: object.contents.value,
   }, deployment.packages.launchpad.originalPackageId);
-  if (launch.quoteType !== SUI_COIN_TYPE || !COIN_TYPE.test(launch.memeType) ||
+  if (isTestMarket(launch.memeType) || launch.quoteType !== SUI_COIN_TYPE || !COIN_TYPE.test(launch.memeType) ||
       launch.memeType === SUI_COIN_TYPE || launch.publicStartMs === null) throw new TelegramMarketError();
   return {
     launchId,

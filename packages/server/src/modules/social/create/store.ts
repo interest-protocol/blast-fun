@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES_SQL } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 
@@ -105,7 +106,8 @@ export async function readDraft(db: ReadableDatabase, accountId: string, draftId
 
 /** One writer at a time per account: creates count the account's drafts under it. */
 const LOCK_ACCOUNT = "SELECT pg_advisory_xact_lock(hashtext('social_presale_drafts'), hashtext($1))";
-const COUNT_SQL = "SELECT count(*)::int AS drafts FROM social_presale_drafts WHERE account_id = $1 AND published_presale_id IS NULL";
+const COUNT_SQL = `SELECT count(*)::int AS drafts FROM social_presale_drafts WHERE account_id = $1
+  AND published_presale_id IS NULL AND coalesce(quote_type,'') NOT IN (${TEST_SUI_COIN_TYPES_SQL})`;
 /**
  * A draft id is one draft's across both draft tables: Launch drafts share the
  * `draft-covers/<draft_id>` cover folder (`sales/cover.ts`), so an id a launch draft holds is not found here.

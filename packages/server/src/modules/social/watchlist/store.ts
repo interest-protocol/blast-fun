@@ -1,3 +1,4 @@
+import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
 import type {
@@ -41,6 +42,12 @@ export function encodeWatchlistCursor(cursor: WatchlistCursor): string {
   return Buffer.from(JSON.stringify(parts)).toString("base64url");
 }
 
+// Keep saved entries for markets whose metadata is temporarily unavailable.
+const visibleSale = (id: string) => `NOT EXISTS (
+  SELECT 1 FROM chain_read_v1.presales s WHERE s.presale_id = ${id}
+    AND NOT ${liveOriginSql("s.sale_token", "s.quote_type")})`;
+const visibleKey = `${visibleSale("w.presale_id")} AND ${liveCoinSql("w.presale_id")}`;
+
 /**
  * One page of the watchlist and its total, in one statement. Stars newest
  * first (`social_watchlist_page_idx`, keyset in the index condition), each
@@ -58,10 +65,10 @@ export function encodeWatchlistCursor(cursor: WatchlistCursor): string {
 export const WATCHLIST_ENTRIES_SQL = `
   SELECT t.total, u.presale_id, (extract(epoch FROM u.created_at) * 1000000)::bigint::text AS at_us, u.starred, u.followed
   FROM (
-    SELECT (SELECT count(*) FROM social_watchlist WHERE account_id = $1::uuid AND presale_id NOT LIKE '%::%')::int
+    SELECT (SELECT count(*) FROM social_watchlist w WHERE account_id = $1::uuid AND presale_id NOT LIKE '%::%' AND ${visibleSale("w.presale_id")})::int
       + CASE WHEN $2::boolean THEN (
           SELECT count(*) FROM social_follows f
-          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale'
+          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
             AND NOT EXISTS (SELECT 1 FROM social_watchlist w WHERE w.account_id = $1::uuid AND w.presale_id = f.target_id)
         )::int ELSE 0 END AS total
   ) t
@@ -72,14 +79,14 @@ export const WATCHLIST_ENTRIES_SQL = `
          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND f.target_id = w.presale_id
        ) AS followed
      FROM social_watchlist w
-     WHERE w.account_id = $1::uuid AND w.presale_id NOT LIKE '%::%'
+     WHERE w.account_id = $1::uuid AND w.presale_id NOT LIKE '%::%' AND ${visibleSale("w.presale_id")}
        AND ($3::int IS NULL OR ($3::int = 0 AND (w.created_at, w.presale_id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::text)))
      ORDER BY w.created_at DESC, w.presale_id DESC
      LIMIT $6)
     UNION ALL
     (SELECT 1, f.target_id, f.created_at, false, true
      FROM social_follows f
-     WHERE $2::boolean AND f.follower_account_id = $1::uuid AND f.target_kind = 'presale'
+     WHERE $2::boolean AND f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
        AND ($3::int IS DISTINCT FROM 1 OR (f.created_at, f.target_id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::text))
        AND NOT EXISTS (SELECT 1 FROM social_watchlist w WHERE w.account_id = $1::uuid AND w.presale_id = f.target_id)
      ORDER BY f.created_at DESC, f.target_id DESC
@@ -142,7 +149,7 @@ export async function readWatchlistEntries(
 
 /** Every saved key, sales and curve coins, newest first. */
 const KEYS_SQL = `
-  SELECT presale_id FROM social_watchlist WHERE account_id = $1::uuid
+  SELECT presale_id FROM social_watchlist w WHERE account_id = $1::uuid AND ${visibleKey}
   ORDER BY created_at DESC, presale_id DESC
   LIMIT ${SOCIAL_WATCHLIST_LIMIT}`;
 
@@ -222,9 +229,9 @@ function isCoinKey(key: string): boolean {
 /** Presales own their watchlist key, including when the presale is hidden. */
 const STANDALONE_COIN_EXISTS_SQL = `
   SELECT 1
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
+  WHERE ${liveCoinSql("$1::text")} AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
     AND ($2::boolean OR EXISTS (
-      SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch'
+      SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")}
     ))`;
 
 /** A curated pool coin with its own coin page; majors such as SUI are not starred. */
@@ -251,7 +258,7 @@ export async function star(social: Social, accountId: string, presaleId: string)
   await lockSocialAccount(social, accountId);
   const current = await social.read<{ total: number; present: boolean }>(
     `SELECT count(*)::int AS total, COALESCE(bool_or(presale_id = $2), false) AS present
-     FROM social_watchlist WHERE account_id = $1`,
+     FROM social_watchlist w WHERE account_id = $1 AND ${visibleKey}`,
     [accountId, presaleId],
   );
   const { total, present } = current.rows[0]!;

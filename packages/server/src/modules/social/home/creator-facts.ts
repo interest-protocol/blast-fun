@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsUrlSchema, type AppHomeCreator, type AppHomeMadeFor } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -45,14 +46,14 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
 const CREATORS_SQL = `SELECT creators.* FROM (
   WITH requested AS MATERIALIZED (
     SELECT c.coin_type, c.creator, c.created_at_ms FROM chain_read_v1.coins c
-    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL
+    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL AND ${liveCoinSql("c.coin_type")}
   ),
   launched AS MATERIALIZED (
     SELECT o.coin_type,
            count(p.pool_key) OVER earlier AS launches,
            count(p.pool_key) FILTER (WHERE p.lifecycle = 'migrated') OVER earlier AS graduated
     FROM chain_read_v1.coins o LEFT JOIN chain_read_v1.pools p ON p.pool_key = o.pool_key
-    WHERE o.creator = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
+    WHERE ${liveCoinSql("o.coin_type")} AND o.creator = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
     WINDOW earlier AS (PARTITION BY o.creator ORDER BY o.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
   ),
   named AS MATERIALIZED (
@@ -151,6 +152,7 @@ const MADE_FOR_COUNTS_SQL = `SELECT counted.* FROM (
     FROM unnest($1::text[], $2::text[]) AS m(coin_type, x_subject)
     JOIN chain_read_v1.coins c ON c.coin_type = m.coin_type
     LEFT JOIN chain_read_v1.pools p ON p.pool_key = c.pool_key
+    WHERE ${liveCoinSql("c.coin_type")}
   ),
   launched AS MATERIALIZED (
     SELECT made.coin_type, made.x_subject, made.creator,

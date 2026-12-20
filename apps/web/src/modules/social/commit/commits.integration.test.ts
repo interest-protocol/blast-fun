@@ -1,3 +1,4 @@
+import { CREATE_WAL_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
@@ -592,10 +593,20 @@ test("R3-41 end to end: a sponsored SUI commit through the real route and the pr
   });
 });
 
-test("QUOTE pays a TSUI presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
+test("commit refuses test quotes even if the chain accepts them", { skip }, async () => {
+  await withFixture(async ({ build, story, core }) => {
+    const id = story.presaleIds.MRDN!;
+    for (const quote of TEST_SUI_COIN_TYPES) {
+      core.presales.set(id, { ...core.presales.get(id)!, quote });
+      await refused(await build({ presale_id: id, pay_with: "QUOTE", amount: "25000000001" }, { authorization: KAI }), 404, "not_found");
+    }
+  });
+});
+
+test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
   await withFixture(async ({ build, story, core, swapQuote, fetch, executed, admin }) => {
     const id = story.presaleIds.MRDN!;
-    const quote = "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI";
+    const quote = CREATE_WAL_QUOTE_TYPE;
     core.presales.set(id, { ...core.presales.get(id)!, quote });
     holdCoins(core, KAI_WALLET, quote, [stubCoin(11, 50_000_000_001n)]);
     const body = { presale_id: id, pay_with: "QUOTE", amount: "25000000001" };
@@ -617,8 +628,8 @@ test("QUOTE pays a TSUI presale using the chain's type and exact atoms, direct a
       const sent = await runCommitFor({
         api: { getAccessToken: async () => KAI_TOKEN, fetch },
         signer: sponsoredSigner(KAI_WALLET, { signed }), blockers: [],
-        sale: { ...MERIDIAN_SALE(id), quoteCoin: "TSUI", quoteType: quote, quoteDecimals: 9 },
-        input: { payWith: "TSUI", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
+        sale: { ...MERIDIAN_SALE(id), quoteCoin: "WAL", quoteType: quote, quoteDecimals: 9 },
+        input: { payWith: "WAL", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
           ...(swap ? { swapQuoteId: routed.id, paymentSymbol: "SUI" } : {}), why: "" },
         sourceEntryId: null, allowlist: null,
       });

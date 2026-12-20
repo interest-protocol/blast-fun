@@ -56,7 +56,7 @@ export async function readPortfolioPosition(db: ReadableDatabase, addresses: rea
     coin_type: coinType,
     wallet_sync: { ...wallet.sync, ...ledger?.observation },
     balance: holding?.balance ?? "0",
-    wallets: wallets.map(({ address, balance }) => ({ address, balance })),
+    wallets: holding ? wallets.map(({ address, balance }) => ({ address, balance })) : [],
     basis_usd: figures.basis_usd,
     ...(figures.basis_usd_exact === undefined ? {} : { basis_usd_exact: figures.basis_usd_exact }),
     basis_complete: figures.basis_complete,

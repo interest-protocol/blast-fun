@@ -607,3 +607,12 @@ export async function readProfitableTraders(db: ReadableDatabase, limit: number)
     ORDER BY t.pnl_usd DESC, t.account_id LIMIT $1::int`, [limit]);
   return rows.map((row) => row.account_id);
 }
+
+/** Pro trader badges must use the same public, filtered totals as the board. */
+export async function readLiveProfitableTraders(db: ReadableDatabase, limit: number): Promise<readonly string[]> {
+  const { rows } = await db.read<{ account_id: string }>(`SELECT t.account_id::text AS account_id
+    FROM social_trader_pnl t JOIN social_accounts a ON a.account_id = t.account_id JOIN social_account_identities i ON i.account_id = t.account_id
+    WHERE a.portfolio_public AND (t.live_markets->>'pnl_usd')::numeric > 0 AND ${LISTABLE_ACCOUNT_SQL}
+    ORDER BY (t.live_markets->>'pnl_usd')::numeric DESC, t.account_id LIMIT $1::int`, [limit]);
+  return rows.map((row) => row.account_id);
+}

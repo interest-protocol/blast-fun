@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { randomBytes } from "node:crypto";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
@@ -183,13 +184,14 @@ type Context = SocialRequestContext;
 
 const LAUNCH_PATHS = [SOCIAL_LAUNCH_PATH, SOCIAL_LAUNCH_LOGO_PATH, SOCIAL_LAUNCH_COVER_PATH, SOCIAL_LAUNCH_PUBLISHED_PATH, SOCIAL_LAUNCH_PUBLISH_PATH] as const;
 
+const testQuotes = TEST_SUI_COIN_TYPES.map((type) => type.toLowerCase());
 const catalogQuotes = CATALOG_QUOTE_COINS.map((coin) => coin.coinType.toLowerCase());
 
 function draftClient(request: Request): LaunchDraftClient {
   const params = new URL(request.url).searchParams;
   return {
     recipient: params.get(LAUNCH_RECIPIENT_CAPABILITY) === "1",
-    hiddenQuotes: params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1" ? [] : catalogQuotes,
+    hiddenQuotes: params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1" ? testQuotes : [...catalogQuotes, ...testQuotes],
   };
 }
 

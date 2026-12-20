@@ -1,3 +1,4 @@
+import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -93,6 +94,10 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a
       WHERE a.actor = w.address AND a.kind = ANY($3::text[]) AND a.checkpoint <= w.cut AND ${WALLET_ACTIVITY}
+        AND (a.coin_type IS NULL OR ${liveCoinSql("a.coin_type")})
+        AND (a.presale_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM chain_read_v1.presales source_sale WHERE source_sale.presale_id = a.presale_id
+            AND NOT ${liveOriginSql("source_sale.sale_token", "source_sale.quote_type")}))
       ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
       LIMIT $4
     ) a

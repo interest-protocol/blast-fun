@@ -1,16 +1,6 @@
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-
-export const TEST_SUI_COIN_TYPES_SQL = TEST_SUI_COIN_TYPES.map((type) => `'${type}'`).join(", ");
-
-/** Include the original quote before and after graduation, even without display metadata. */
-export const TEST_SUI_LAUNCH_TYPES = `(
-  SELECT sale_token AS coin_type FROM chain_read_v1.presales
-  WHERE quote_type IN (${TEST_SUI_COIN_TYPES_SQL})
-  UNION ALL
-  SELECT coin_type FROM chain_read_v1.pools
-  WHERE venue = 'blast_curve' AND quote_type IN (${TEST_SUI_COIN_TYPES_SQL})
-)`;
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
+export { TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/core/modules/social/read-model/test-markets.ts";
 
 /** Canonical Blast origins; a graduated coin keeps its original launch ID. */
 export const BLAST_LAUNCH_COINS = `(SELECT p.presale_id AS asset_id, p.presale_id, NULL::text AS launch_id,
@@ -23,5 +13,5 @@ export const BLAST_LAUNCH_COINS = `(SELECT p.presale_id AS asset_id, p.presale_i
     c.icon_url, c.decimals, curve.quote_type, split_part(c.pool_key, ':', 2) AS pool_id
   FROM chain_read_v1.coins c
   JOIN chain_read_v1.pools curve ON curve.coin_type = c.coin_type AND curve.venue = 'blast_curve'
-  WHERE c.decimals IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.sale_token = c.coin_type))`;
+  WHERE c.decimals IS NOT NULL AND ${liveOriginSql('c.coin_type', 'curve.quote_type')}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = c.coin_type))`;

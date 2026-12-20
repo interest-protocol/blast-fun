@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
@@ -201,6 +202,13 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     // With follows (the story: Kai follows Meridian and Cobalt) the curve coin is still not counted.
     const card = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
     assert.deepEqual([card.items.map((row) => row.presale.presale_id), card.total], [[MRDN, story.presaleIds.CBLT], 2]);
+    await admin.query("UPDATE blast_infra_fixture.vaults SET quote_type = $1 WHERE meme_type = $2", [TEST_SUI_COIN_TYPES[1], curve]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2", [TEST_SUI_COIN_TYPES[0], MRDN]);
+    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [tracked]);
+    const remaining = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
+    assert.deepEqual([remaining.items.map((row) => row.presale.presale_id), remaining.total], [[story.presaleIds.CBLT], 1]);
+    await refused(await send("PUT", item(encodeURIComponent(curve)), KAI), 404, "not_found");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2", [`0x${"2".padStart(64, "0")}::sui::SUI`, MRDN]);
     // An untracked type with no launch vault is unknown; a malformed one is refused.
     await refused(await send("PUT", item(encodeURIComponent(`0x${"c9".repeat(32)}::curve::NONE`)), KAI), 404, "not_found");
     await refused(await send("PUT", item(encodeURIComponent("0x2::sui::SUI")), KAI), 400, "invalid_parameter");

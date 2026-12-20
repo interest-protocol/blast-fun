@@ -31,10 +31,10 @@ function replayRequest(params: URLSearchParams, selected: string | null): { rang
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: replay === "coin" ? "coin" : "replay" } });
 }
 
-/** Existing clients retain their original scope. A malformed opt-in must never include tests. */
+/** Accept the previous explicit scope, but never let a caller opt into test markets. */
 export function livePnlMarkets(params: URLSearchParams) {
   const values = params.getAll("markets");
-  if (values.length === 0) return false;
+  if (values.length === 0) return true;
   if (values.length === 1 && values[0] === "live") return true;
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: "markets" } });
 }
