@@ -1,3 +1,4 @@
+import { walletIntervalSchema, walletLaunchesSchema } from "@blast/core/modules/social/contracts/wallet-research.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -254,6 +255,13 @@ test("public fills page tied times, pin the initial cut and reject cross-wallet 
     assert.equal(first.trades[0]?.settlement, "gross");
     assert.ok(first.next);
     const search = "?before=" + encodeURIComponent(first.next);
+    const pinned = walletTradesSchema.parse(await (await trades(QUIET, "?through=90000")).json());
+    assert.ok(pinned.next);
+    const cursorPage = "&before=" + encodeURIComponent(pinned.next);
+    const pinnedNext = walletTradesSchema.parse(await (await trades(QUIET, "?through=90000" + cursorPage)).json());
+    assert.equal(pinnedNext.market_through, "90000");
+    assert.equal(pinnedNext.receipts_through, "90000");
+    assert.equal((await trades(QUIET, "?through=90001" + cursorPage)).status, 400);
     await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive = checkpoint_hi_inclusive + 10 WHERE pipeline = 'market'");
     let cursor = first.next;
     const ids = first.trades.map((fill) => fill.id);
@@ -292,4 +300,36 @@ test("test-quote curves stay hidden even when the later fill is on a public venu
     });
     const page = walletTradesSchema.parse(await (await trades(QUIET)).json());
     assert.deepEqual(page.trades.map((fill) => fill.coin_type), [coin(0)]);
+  }));
+
+test("one wallet interval ties the chart, assets and paged fills to the receipt boundary", { skip }, () =>
+  withRoute(async (read, admin, trades) => {
+    await admin.query(`INSERT INTO blast_infra_fixture.price_history VALUES ($1,'5m',$2,0.5,$3,'pool')`,
+      [AGED_COIN, Math.floor((NOW - 10000) / 300000) * 300000, NOW - 10000]);
+    const all = await page(await read(TRADER + "?research=page"));
+    assert.equal(all.pnl.totals.total_usd, "200.00");
+    for (const [period, days] of [["1w", 7], ["1m", 30]] as const) {
+      const result = await read(TRADER + "?research=" + period);
+      assert.equal(result.status, 200);
+      const record = walletIntervalSchema.parse(await result.json());
+      assert.equal(record.address, TRADER);
+      assert.equal(record.start_ms, NOW - 2000 - days * 86_400_000);
+      assert.equal(record.pnl.totals.realized_usd, "100.00");
+      assert.equal(record.pnl.totals.unrealized_usd, "100.00");
+      assert.equal(record.pnl.totals.total_usd, "200.00");
+      assert.equal(record.pnl.totals.total_usd, record.pnl.assets[0]?.total_usd);
+      assert.equal(record.daily_usd.length, days + 1);
+      assert.equal(record.daily_usd.at(-1), record.pnl.totals.total_usd);
+      assert.equal(record.pnl.wallet_sync.checkpoint, String(RECEIPTS));
+    }
+    const before = walletTradesSchema.parse(await (await trades(TRADER, "?through=80002")).json());
+    assert.deepEqual(before.trades.map(t => t.kind), ["trade_buy"]);
+    assert.equal((await trades(TRADER, "?through=100001")).status, 400);
+    const quiet = walletIntervalSchema.parse(await (await read(QUIET + "?research=1w")).json());
+    assert.equal(quiet.pnl.totals.total_usd, null);
+    assert.deepEqual(quiet.daily_usd, []);
+    assert.equal((await read(QUIET + "?research=all")).status, 400);
+    assert.equal((await read(QUIET + "?research=1w&research=1m")).status, 400);
+    const launches = walletLaunchesSchema.parse(await (await read(QUIET + "?research=launches")).json());
+    assert.deepEqual(launches, { address: QUIET, launches: [], more: false });
   }));

@@ -1,3 +1,5 @@
+import { publicWalletBook } from "./public-wallet-book.ts";
+import { walletResearch } from "./wallet-research.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
@@ -73,16 +75,23 @@ export function walletAddressParameter(request: Request): string {
 
 /** `GET /api/social/wallets/{address}` (contract in `contracts/wallet-page.ts`). */
 export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, now = Date.now }: SocialWalletPageRouteDependencies) {
+  const research = walletResearch(chain, now);
   return Object.freeze({
     GET: kit.route(
       { name: SOCIAL_WALLET_PAGE_ROUTE, auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
       async (context) => {
         const address = walletAddressParameter(context.request);
+        const params = new URL(context.request.url).searchParams;
+        const publicPage = params.size === 1 && params.get("research") === "page";
+        if (params.has("research") && !publicPage) {
+          if (!context.trading) throw new SocialRouteError("not_found");
+          return context.json(await research(address, params));
+        }
         const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage> => {
           const nowMs = now();
           const [callsign, pnl, coins] = await Promise.all([
             readWalletCallsign(identity(), address),
-            readWalletPnl(chain(), address, nowMs),
+            publicPage ? publicWalletBook(chain(), address, nowMs).then(book => book.lifetime) : readWalletPnl(chain(), address, nowMs),
             readWalletCoins(chain(), fullnode(), address, nowMs),
           ]);
           return { address, callsign, pnl, coins };
