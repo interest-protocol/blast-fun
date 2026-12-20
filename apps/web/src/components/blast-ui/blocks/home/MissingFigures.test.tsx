@@ -890,3 +890,106 @@ test("a delayed sell result reaches the matching phone and desktop cards and row
   await render({ ...sell, id: 2, side: "buy", sellReturn });
   assert.equal(container.querySelector("[data-result]"), null);
 });
+
+test("Trending keeps trend, cap and change together, labels the real period and preserves sorting", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const base = BOARD_TRENDING[0]!;
+  const rows = [
+    { ...base, coin: { ...base.coin, progress: 99.99, sparkPeriod: "24h" as const }, chartTrend: "flat" as const },
+    { ...BOARD_TRENDING[1]!, coin: { ...BOARD_TRENDING[1]!.coin, spark: undefined } },
+    BOARD_TRENDING[5]!,
+  ];
+  const sorts: string[] = [];
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity rows={rows}
+      sort={{ key: "vol", asc: false }} onSort={(key) => sorts.push(key)} onQuickBuy={() => {}} />,
+  ));
+  const headers = [...container.querySelectorAll('[role="columnheader"]')];
+  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
+  assert.equal(headers[6]?.getAttribute("aria-sort"), "descending");
+  await act(async () => {
+    for (const index of [3, 4, 6, 7]) headers[index]!.querySelector("button")!.click();
+  });
+  assert.deepEqual(sorts, ["mc", "c1", "vol", "hold"]);
+  const [curve, pool, launch] = container.querySelectorAll("[data-tr]");
+  assert.match(curve!.querySelector(".tr-sp")!.textContent!, /24h/);
+  assert.equal(curve!.querySelector(".k-spark")?.getAttribute("data-trend"), "flat");
+  assert.match(curve!.querySelector(".tr-cap")!.textContent!, /Bonding 99%/);
+  assert.equal(pool!.querySelector(".k-spark"), null);
+  assert.doesNotMatch(pool!.textContent!, /Graduated|Bonding/);
+  assert.match(launch!.textContent!, /Graduated/);
+});
+
+test("phone Trending shows the held rank, real window and stage without adding figures to other lists", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const coin = { ...BOARD_NEW[0]!, progress: 48.9, holders: 43, activity: BUSY_ACTIVITY, spark: BOARD_TRENDING[0]!.coin.spark, sparkPeriod: "1h" as const };
+  const shared = { lane: "new" as const, onQuickBuy: () => {}, quickBuy: null };
+  await act(async () => root.render(<>
+    <PhoneCoinRow coin={coin} trending={{ rank: 7, blast: true }} {...shared} />
+    <PhoneCoinRow coin={{ ...coin, holders: null, progress: null, activity: undefined, spark: [1] }} detailsPending trending={{ rank: 8, blast: false }} {...shared} />
+    <PhoneCoinRow coin={coin} {...shared} />
+  </>));
+  const [full, pending, ordinary] = container.querySelectorAll(".m-qbw");
+  assert.match(full!.textContent!, /#7/);
+  assert.match(full!.textContent!, /Vol 24h \$1.7K/);
+  assert.match(full!.textContent!, /Bonding 48%/);
+  assert.equal(full!.querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "43");
+  assert.equal(full!.querySelectorAll(".k-spark").length, 1);
+  assert.match(pending!.textContent!, /#8/);
+  assert.doesNotMatch(pending!.textContent!, /Bonding|Graduated|Vol 24h/);
+  assert.equal(pending!.querySelector("button,.k-spark"), null);
+  assert.equal(ordinary!.querySelector(".k-spark"), null);
+  assert.doesNotMatch(ordinary!.textContent!, /#7/);
+});
+
+test("the Trending activity strip opens the same coin, with one tab stop and independent actions", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let buys = 0;
+  const render = (lane: "new" | "graduated", window: string, text: string) => {
+    const coin = {
+      ...BOARD_NEW[0]!, kind: lane === "new" ? "bonding" as const : "graduated" as const,
+      progress: lane === "new" ? 51 : null, holders: 43, spark: BOARD_TRENDING[0]!.coin.spark, sparkPeriod: "24h" as const,
+      activity: { volume: { window, text, label: `${text} traded over ${window}` } },
+    };
+    return act(async () => root.render(<PhoneCoinRow coin={coin} lane={lane} trending={{ rank: 1, blast: true }}
+      onQuickBuy={() => { buys++; }} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs: true }} />));
+  };
+  for (const lane of ["new", "graduated"] as const) {
+    await render(lane, "1h", "$100");
+    const link = container.querySelector<HTMLAnchorElement>(".k-row a[href]")!;
+    const strip = container.querySelector(".k-spark")!.closest("a")!;
+    assert.equal(strip.href, link.href);
+    assert.equal(strip.tabIndex, -1);
+    assert.equal(link.tabIndex, 0);
+    assert.equal(strip.querySelector("button"), null);
+    assert.ok(strip.querySelector("[data-holder-count]"));
+    const name = link.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
+    assert.match(name, /\$100 traded over 1h/);
+    assert.match(name, /43 holders/);
+    assert.match(name, lane === "new" ? /Bonding 51%/ : /Graduated/);
+    assert.match(name, /Trend 24h/);
+    const buy = container.querySelector<HTMLButtonElement>("button.k-qbuy")!;
+    assert.equal(buy.closest("a"), null);
+    await act(() => buy.click());
+    await render(lane, "1h", "$200");
+    assert.ok(strip.querySelector("strong .rl"), "a live update rolls");
+    await render(lane, "5m", "$300");
+    assert.equal(strip.querySelector("strong .rl"), null, "changing windows is not a trade");
+  }
+  assert.equal(buys, 2);
+});

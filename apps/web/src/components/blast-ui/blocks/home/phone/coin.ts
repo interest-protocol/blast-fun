@@ -5,7 +5,7 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
-import type { Standouts } from "../desktop/coin.ts";
+import type { DesktopCoin, Standouts } from "../desktop/coin.ts";
 import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
 /**
@@ -48,6 +48,7 @@ export type PhoneCoin = Readonly<{
   presale?: SaleRaise;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
+  sparkPeriod?: DesktopCoin["sparkPeriod"];
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it, as a handle, callsign, or short wallet address. */

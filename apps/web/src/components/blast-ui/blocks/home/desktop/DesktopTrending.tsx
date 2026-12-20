@@ -18,6 +18,7 @@ import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
 import { BlastTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
+import { launchStage } from "../RowProgress.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { useRankHold } from "../use-rank-hold.ts";
@@ -141,14 +142,14 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
 /** The table's figure headers, in column order; Liquidity only where a read carries it. */
 function trendingHeads(timeframe: string, other: string, liquidity: boolean): readonly Head[] {
   return [
-    { key: "price", label: "Price", cls: "tr-pr" },
+    { key: null, label: "Trend", cls: "tr-sp" },
+    { key: "mc", label: "Market cap", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: "tr-c2", spoken: `${other} change` },
-    { key: null, label: "Chart", cls: "tr-sp" },
-    { key: "vol", label: `Volume ${timeframe}`, cls: "tr-vol" },
-    { key: "mc", label: "Market cap", cls: "" },
-    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: "tr-liq" } as const] : []),
+    { key: "vol", label: `Vol ${timeframe}`, cls: "tr-vol", spoken: `volume ${timeframe}` },
     { key: "hold", label: "Holders", cls: "tr-hold" },
+    { key: "price", label: "Price", cls: "tr-pr" },
+    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: "tr-liq" } as const] : []),
     { key: "tx", label: "Trades", cls: "tr-tx" },
     ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: "tr-st", spoken: LIST_STAT_SPOKEN[key] })),
   ];
@@ -221,14 +222,16 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell"><span>{row.rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
-      <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
+      <SparkCell row={row} />
+      <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap}>
+        <span className={styles.stage}>{launchStage(coin, row.blast)}</span>
+      </Figure>
       <ChangeCell change={row.c1} className="tr-n" pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
-      <SparkCell row={row} />
       <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />
-      <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap} />
-      {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
       <HoldersCell change={coin.holderChange} count={coin.holders} notable={notable?.holders} pending={pending} text={row.holders} />
+      <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
+      {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
       <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
     </div>
@@ -236,10 +239,11 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
 }
 
 function SparkCell({ row }: Readonly<{ row: DesktopTrendingRow }>) {
-  const { spark } = row.coin;
+  const { spark, sparkPeriod } = row.coin;
   return (
     <span className="tr-sp" role="cell">
-      {hasSpark(spark) ? <><Sparkline form="table-s" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
+      {hasSpark(spark) ? <>{sparkPeriod ? <span aria-hidden="true" className={styles.period}>{sparkPeriod}</span> : null}
+        <Sparkline form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
     </span>
   );
 }
