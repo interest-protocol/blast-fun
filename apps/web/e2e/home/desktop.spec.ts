@@ -380,14 +380,19 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
     await page.locator("button[data-header-profile]:focus").waitFor();
-    const docs = corner(page).getByRole("link", { name: "Docs, opens in a new tab" });
+    assert.ok(await balance.locator(":scope > svg").isVisible(), `portfolio drawer icon at ${width}px`);
+    // Home keeps the external links in More and the sound controls in the trading dock.
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const docs = page.getByRole("menuitem", { name: /^Docs\s*, opens in a new tab$/ });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
+    await page.keyboard.press("Escape");
+    await docs.waitFor({ state: "hidden" });
     assert.ok(await corner(page).evaluate((box) => {
       const mine = box.getBoundingClientRect();
-      const lists = document.querySelector("[data-desktop-home] section[aria-label=Lists]")?.getBoundingClientRect();
-      return lists !== undefined && lists.right <= mine.left;
-    }), `the corner clears the lists at ${width}px`);
+      const dock = box.closest("footer")?.getBoundingClientRect();
+      return dock && mine.left >= dock.left && mine.right <= dock.right;
+    }), `sound controls fit in the dock at ${width}px`);
   }
 });
 

@@ -10,6 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { BOLT_PATH, PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 
+import { HomeStrip } from "../HomeRankings.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 /*
@@ -124,7 +125,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  const tradeHistory = useHomeTradeHistory();
+  const tradeHistory = useHomeTradeHistory(undefined, { keepTape: true });
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
@@ -257,7 +258,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               }}
             />
           </div>
-          {launches && <TopCoins />}
+          {launches && <TopCoins>
+            <HomeStrip nowMs={nowMs} trading={trading} window={timeframe} tape={Boolean(display?.tape)} trades={tradeHistory.recent} />
+          </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
