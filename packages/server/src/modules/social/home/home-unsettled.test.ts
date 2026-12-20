@@ -36,3 +36,20 @@ test("an unsettled sale carries no price, FDV, cap, day change or live inputs; a
     assert.ok(coin.live_inputs);
   }
 });
+
+test("the minute comparison needs an opening and a later price inside the activity window", () => {
+  const end = NOW - 1_000;
+  const start = end - 60_000;
+  const move = (at: number, opening: string | null = "1", launched = 1) => coinOf({
+    facts: { ...facts, price_as_of_ms: String(at), launched_ms: String(launched) },
+    activity: { ...item(facts).activity, window: "1m", from_ms: start, to_ms: end },
+    score: 0, nowMs: NOW, supply: facts.supply, totalSupply: facts.total_supply, posts: 0, spark: [], top_holders: { holders: [], share_bps: null },
+    mobileMarket: { presale_id: null, coin_type: facts.coin_type, open_usd: null, minute_open_usd: opening, escrowed: null },
+  }).mobile_market?.change_1m_bps;
+  assert.equal(move(end), 10_000);
+  assert.equal(move(end, "2"), 0);
+  assert.equal(move(end + 1), null);
+  assert.equal(move(start), null);
+  assert.equal(move(end, null), null);
+  assert.equal(move(end, "1", start + 1), null);
+});

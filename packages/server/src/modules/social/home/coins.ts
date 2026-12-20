@@ -553,6 +553,7 @@ type MobileMarketInputs = Readonly<{
   presale_id: string | null;
   coin_type: string;
   open_usd: string | null;
+  minute_open_usd?: string | null;
   escrowed: string | null;
 }>;
 
@@ -560,21 +561,30 @@ type MobileMarketInputs = Readonly<{
  * Read the opening price and outstanding vesting for the trading rows on this page. The hour opens at the last price
  * at or before its start, however long the coin was quiet before it, as the day does.
  */
-const MOBILE_MARKET_SQL = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
+function mobileMarketSql(minute: boolean) {
+  const sql = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
+    ${minute ? ", trim_scale(minute_open.usd_price)::text AS minute_open_usd" : ""}
   FROM unnest($1::text[], $2::text[], $4::bigint[]) AS coin(coin_type, presale_id, tracking_start_ms)
   LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint", undefined, "coin.tracking_start_ms")}) opening ON TRUE
+  ${minute ? `LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$5::bigint", undefined, "coin.tracking_start_ms")}) minute_open ON TRUE` : ""}
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("coin.presale_id")}
   ) vesting ON coin.presale_id IS NOT NULL`;
-assertChainReadThroughViews(MOBILE_MARKET_SQL);
+  assertChainReadThroughViews(sql);
+  return sql;
+}
 
-async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number) {
+const MOBILE_MARKET_SQL = mobileMarketSql(false);
+const MINUTE_MARKET_SQL = mobileMarketSql(true);
+
+async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number, minuteStart?: number) {
   if (trading.length === 0) return new Map<string, MobileMarketInputs>();
-  const { rows } = await db.read<MobileMarketInputs>(MOBILE_MARKET_SQL, [
+  const { rows } = await db.read<MobileMarketInputs>(minuteStart === undefined ? MOBILE_MARKET_SQL : MINUTE_MARKET_SQL, [
     trading.map((coin) => coin.coin_type),
     trading.map((coin) => coin.presale_id),
     hourStart,
     trading.map((coin) => TRACKING_STARTS.get(coin.coin_type) ?? 0),
+    ...(minuteStart === undefined ? [] : [minuteStart]),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
 }
@@ -692,6 +702,14 @@ function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | 
   };
 }
 
+/** Never compare a price with itself across a minute it predates, or reach behind launch. */
+function minuteComparison({ activity, facts, mobileMarket }: CoinInputs, price: ReturnType<typeof settledPriceOf>) {
+  const opening = mobileMarket?.minute_open_usd;
+  if (activity.window !== "1m" || opening === undefined) return {};
+  const eligible = facts.launched_ms === null || Number(facts.launched_ms) <= activity.from_ms;
+  return { change_1m_bps: eligible && price && price.asOfMs > activity.from_ms && price.asOfMs <= activity.to_ms ? changeBps(price.price, opening) : null };
+}
+
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
@@ -737,6 +755,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     ...(mobileMarket && {
       mobile_market: {
         market_cap_usd: fdvOf(price?.price ?? null, circulating, facts.sale_decimals),
+        ...minuteComparison(input, price),
         change_1h_bps: price && price.asOfMs > hourStart && hourEligible
           ? changeBps(price.price, mobileMarket.open_usd)
           : null,
@@ -923,6 +942,7 @@ export type HomeReadContext = Readonly<{
   signal?: AbortSignal;
   holderLimit?: number;
   includeMobileMarket?: boolean;
+  includeMinuteChange?: boolean;
   includePoolLiquidity?: boolean;
   includeRecordedHigh?: boolean;
   includeLiveInputs?: boolean;
@@ -1085,7 +1105,7 @@ export async function assembleCoins(
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
-    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"])) : null,
+    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeMinuteChange && span.window === "1m" ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
   const candidateIds = new Set(ids);

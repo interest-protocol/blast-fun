@@ -910,6 +910,16 @@ test("Home lists opt in to circulating market cap and rolling change from a know
     assert.equal(orbit(await ok<HomeCoinsPage>(await discover("?mobile_market=1"), "home-coins-page"))?.live_inputs, undefined);
     assert.deepEqual(orbit(watchlist)?.mobile_market, expected);
     assert.deepEqual(orbit(followed)?.mobile_market, expected);
+    // A cached legacy read cannot erase the requested minute or receive its new field.
+    const short = "?window=1m&sort=trending&mobile_market=1&limit=50";
+    const legacy = await ok<HomeCoinsPage>(await discover(short), "home-coins-page");
+    assert.equal(orbit(legacy)?.mobile_market?.change_1m_bps, undefined);
+    const cutoff = orbit(legacy)!.activity.from_ms;
+    await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, '0.04', $3)", [orbitType, cutoff, cutoff - 10_000]);
+    const minute = await ok<HomeCoinsPage>(await discover(short + "&minute_change=1"), "home-coins-page");
+    assert.equal(orbit(minute)?.mobile_market?.change_1m_bps, 2500);
+    assert.equal(orbit(minute)?.mobile_market?.change_1h_bps, -5000);
+    assert.equal(orbit(await ok<HomeCoinsPage>(await discover(short), "home-coins-page"))?.mobile_market?.change_1m_bps, undefined);
     // EMAN last traded 12 minutes before the hour and again inside it: the hour opens at that earlier price.
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.eman)?.mobile_market?.change_1h_bps, 10000);
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.crowd)?.mobile_market?.change_1h_bps, 0);
