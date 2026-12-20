@@ -1,3 +1,4 @@
+import { communityOnly } from "../community-trending.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { socialCountSchema } from "@blast/core/modules/social/contracts/primitives.ts";
@@ -586,7 +587,7 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
 }
 
 /** HTTP-only opt-in. The shared rank feed keeps its existing idle tail and total. */
-export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true }>;
+export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true; communityOnly?: true }>;
 
 /**
  * The Discover query (contract in `contracts/home.ts`): each parameter at
@@ -610,6 +611,7 @@ export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
     window,
     sort,
     stage,
+    ...(communityOnly(params) && { communityOnly: true }),
     ...(hideZeroTrades ? { hideZeroTrades: true } : {}),
     minParticipants: parseMinParticipants(single(params, "min_participants")),
     age: parseChoice(single(params, "age"), HOME_DEFAULT_QUERY.age, isHomeAge, "age"),
