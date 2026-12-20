@@ -111,15 +111,9 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
   return [...homeRows, ...foundRows];
 }
 
-/** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; error?: string; retry?: () => void }> {
+function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
-  const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
-  const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
-
-  const coinRows = useCoinResults(coins, coinQuery, read.coins, wantCoins, open && settled);
-
   // Posts: the Home feed the Posts tab reads (cached for the visit), filtered here.
   const feed = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, null), select: feedItems, enabled: open && wantPosts }, queries);
   const posts = useMemo(
@@ -127,6 +121,24 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     [feed.data, viewer.callsign],
   );
 
+  return {
+    rows: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
+    waiting: wantPosts && feed.isPending && feed.fetchStatus !== "idle",
+    failed: wantPosts && feed.isError,
+    error: feed.error,
+    refetch: feed.refetch,
+  };
+}
+
+/** Reuse Home's figures and batch market reads for matches outside Home. */
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; error?: string; retry?: () => void }> {
+  const viewer = useSocialViewer();
+  const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
+  const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
+
+  const coinRows = useCoinResults(coins, coinQuery, read.coins, wantCoins, open && settled);
+
+  const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
   // With nothing typed the strip carries Home's coins; the Trending rows stand down so they are not drawn twice.
   const hot = useMemo(() => hotCards(term, topic, coins), [term, topic, coins]);
@@ -136,12 +148,12 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     recents: livePicks(picks, coins.map(homeCoinRow)),
     coins: coinRows,
     people: wantPeople ? people : [],
-    posts: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
+    posts: posts.rows,
     hot,
   });
-  const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
-  const retrySearch = searchRecovery(failed, retry, wantPosts && feed.isError, feed.refetch);
-  const failure = failed ? read.error : wantPosts && feed.isError ? feed.error : null;
+  const waiting = !settled || posts.waiting;
+  const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);
+  const failure = failed ? read.error : posts.failed ? posts.error : null;
   const error = failure instanceof PublicError ? failure.message : undefined;
   return { groups, hot, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
 }
