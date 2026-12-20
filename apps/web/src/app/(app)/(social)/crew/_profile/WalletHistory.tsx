@@ -1,6 +1,7 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -16,9 +17,11 @@ export function WalletHistory({ address }: Readonly<{ address: string }>) {
     getNextPageParam: (page) => page.next,
     retry: false,
     staleTime: 60_000,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, useAppQueryClient());
+  if (query.error instanceof PublicError && query.error.httpStatus === 404) return <ProfileListNote>Trade history unavailable.</ProfileListNote>;
   if (!query.data) return query.isError
     ? <ProfileListEnd>Trades unavailable. <KitButton size="sm" onClick={() => void query.refetch()}>Try again</KitButton></ProfileListEnd>
     : <ProfileListNote>Reading trades…</ProfileListNote>;

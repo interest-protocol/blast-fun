@@ -11,9 +11,6 @@ import { useDevicePrefs } from "../../device-prefs.ts";
 import styles from "./WalletFills.module.css";
 
 type Fill = WalletTrades["trades"][number];
-const localTime = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
 
 function quantity(atoms: string | null, decimals: number | null, full = false) {
   const value = exactAtoms(atoms, decimals);
@@ -46,7 +43,7 @@ function FillRow({ fill }: Readonly<{ fill: Fill }>) {
         <strong className={styles.side} data-side={buy ? "buy" : "sell"}>{buy ? "Buy" : "Sell"}{fill.settlement === "gross" && <small>Gross</small>}</strong>
         <span className={styles.coin}>
           <b>{fill.symbol}</b>
-          <time title={exact} dateTime={iso}>{iso ? localTime.format(date) : "—"}</time>
+          <time title={exact} dateTime={iso}>{iso ? iso.slice(5, 16).replace("T", " ") : "—"}</time>
         </span>
         <span className={styles.value}>
           <b>{paid} {quote}</b>
@@ -69,7 +66,7 @@ function FillRow({ fill }: Readonly<{ fill: Fill }>) {
 /** Each row is an indexed fill. A shared transaction digest can include multiple fills. */
 export function WalletFills({ trades }: Readonly<Pick<WalletTrades, "trades">>) {
   return <div className={styles.wrap}>
-    <div className={styles.head}><span>Trade · Local time</span><span>Quote · USD</span></div>
+    <div className={styles.head}><span>Trade · UTC</span><span>Quote · USD</span></div>
     <ul className={styles.list}>{trades.map((fill) => <FillRow key={fill.id} fill={fill} />)}</ul>
   </div>;
 }
