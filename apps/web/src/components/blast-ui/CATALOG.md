@@ -2814,6 +2814,7 @@ Each row is an indexed fill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-fills-routed` | Routed swaps and destinations | both |
 | `wallet-fills` | Buys and sells with receipts | both |
 | `wallet-fills-missing` | Missing quote units and dollar price | both |
 

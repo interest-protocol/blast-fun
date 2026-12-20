@@ -1,3 +1,4 @@
+import { routedTradesSchema, type RoutedTrades } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
@@ -9,4 +10,22 @@ export async function fetchWalletTrades(address: string, before: string | null, 
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
     walletTradesSchema.refine((value) => value.address === address && (!value.next || value.next.startsWith(address + "."))));
   return unwrapApiResult(result);
+}
+
+export async function fetchRoutedTrades(address: string, before: string | null, signal: AbortSignal) {
+  const page = before ? "?before=" + encodeURIComponent(before) : "";
+  const result = await callSocialApi({ getAccessToken: async () => null, signal },
+    socialWalletPagePath(address) + "/routed-trades" + page, { method: "GET" },
+    routedTradesSchema.refine((value) => value.address === address && value.trades.every(t => t.payer === address)
+      && (!value.next || (value.next !== before && value.next.startsWith(address + ".")))));
+  return unwrapApiResult(result);
+}
+
+export function uniqueReceipts(pages: readonly RoutedTrades[]) {
+  const seen = new Set<string>();
+  return pages.flatMap(page => page.trades).filter(trade => {
+    if (seen.has(trade.digest)) return false;
+    seen.add(trade.digest);
+    return true;
+  });
 }
