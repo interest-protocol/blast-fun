@@ -37,6 +37,22 @@ test("stale or removed observations clear the move, and a fresh zero stays zero"
   assert.equal(dayMove({ ...row, change_24h_bps: 0 }, undefined, clock, clock), 0);
 });
 
+test("the minute boundary stops repricing without blanking a fresh server percentage", () => {
+  const now = 100_000_000;
+  const market = { ...row, live_inputs: {
+    open_24h_usd: "1", open_24h_until_ms: now, baselines_until_ms: now + 60_000,
+    circulating_supply: null, total_supply: null, open_1h_usd: null,
+  } };
+  const tick = { coin_type: first.coinType, usd_price: "2", as_of_ms: now, fresh_until_ms: now + 5000 };
+  assert.equal(dayMove(market, { ...tick, as_of_ms: now - 1 }, now - 1000, now - 1), 10_000);
+  assert.equal(dayMove(market, tick, now - 1000, now), -320);
+  assert.equal(dayMove(market, undefined, now - 1000, now), -320);
+  assert.equal(dayMove(market, tick, now - 180_000, now), null);
+  assert.equal(dayMove(market, null, now - 1000, now), null);
+  assert.equal(dayMove({ ...market, change_24h_from_ms: now - 86_400_000 }, tick, now - 1000, now), null);
+  assert.equal(dayMove({ ...market, retainedMarketAsOf: now - 1000 } as HomeCoin, tick, now - 1000, now), null);
+});
+
 test("the row reserves its slot, updates from the terminal, pins, removes and switches accounts", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const host = document.createElement("div");
@@ -100,6 +116,45 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
   assert.equal(host.querySelectorAll("nav li").length, 1);
   await act(async () => button("Remove ONE").click());
   assert.equal(host.querySelector("nav"), null);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("switching coins keeps fresh moves while a different batch loads, then trusts its answer", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const user = session("switch");
+  const scope = historyKey(user)!;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const third = recentCoin({ coinType: "0x3::three::THREE", symbol: "THREE", iconUrl: null })!;
+  window.localStorage.setItem(scope, JSON.stringify({ coins: [first, third], pin: null }));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    window.localStorage.removeItem(scope);
+  });
+  const now = Date.now();
+  const market = (coins: HomeCoin[], at = now) => ({
+    coins, missing: [], window: "24h" as const, clock_ms: at, as_of: { checkpoint: 3, timestamp_ms: at, lag_ms: 0 },
+  });
+  const other = { ...row, coin_type: third.coinType, presale_id: null };
+  client.setQueryData(coinsByIdsQuery([third.coinType], "24h", 1, "market").queryKey, market([other], now - 180_000));
+  client.setQueryData(coinsByIdsQuery([first.presaleId!], "24h", undefined, "row").queryKey,
+    market([{ ...row, change_24h_bps: 42510, change_24h_from_ms: now - 5000 }]));
+  const batch = coinsByIdsQuery([first.presaleId!, third.coinType].sort(), "24h", 1, "market");
+  const answer = Promise.withResolvers<ReturnType<typeof market>>();
+  const read = client.fetchQuery({ ...batch, queryFn: () => answer.promise });
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={user}>
+    <CoinPageRanges value={{ "24h": 0 }}><RecentCoins {...second} tabs /></CoinPageRanges>
+  </SocialAccountContext></QueryProvider>));
+  const links = host.querySelectorAll("nav a");
+  assert.match(links[0]!.textContent ?? "", /0%/);
+  assert.match(links[1]!.getAttribute("title") ?? "", /Since first price \+425\.1%/);
+  assert.equal(links[1]!.querySelector("[data-short]"), null);
+  assert.match(links[2]!.getAttribute("title") ?? "", /loading/);
+  await act(async () => { answer.resolve(market([other])); await read; });
+  await waitFor(() => links[2]!.getAttribute("title")?.includes("−3.2%"), "fresh batch takes over");
+  assert.match(links[1]!.getAttribute("title") ?? "", /unavailable/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 

@@ -6,6 +6,7 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "r
 import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { priceDirection } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -13,7 +14,7 @@ import { SocialAccountContext } from "../use-social-account.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { historyKey, recentCoin, recentPath, type CoinVisit, type RecentCoin, type Recents } from "./recent-coins.ts";
 import { recentStore } from "./recent-store.ts";
-import { useRecentMoves } from "./use-recent-moves.ts";
+import { useRecentMoves, type RecentMove } from "./use-recent-moves.ts";
 import styles from "./RecentCoins.module.css";
 
 function Pin({ filled }: Readonly<{ filled: boolean }>) {
@@ -33,21 +34,24 @@ function changeText(bps: number | null) {
 }
 
 type ChipProps = Readonly<{
-  coin: RecentCoin; current: boolean; pinned: boolean; change: number | null; since?: number; hidden: boolean; remove: () => void;
+  coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; hidden: boolean; remove: () => void;
 }>;
 
-function CoinChip({ coin, current, pinned, change, since, hidden, remove }: ChipProps) {
+function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
+  const { change, since } = move ?? { change: null };
   const { coinType, symbol } = coin;
-  const move = change === null ? "unavailable" : changeText(change);
-  const short = since !== undefined && change !== null && !hidden;
+  const detail = change === undefined ? "loading" : change === null ? "unavailable" : changeText(change);
+  const short = since !== undefined && change != null && !hidden;
   const period = short ? "Since first price " : "24h change ";
-  const title = [symbol, pinned && "Pinned first", period + (hidden ? "hidden" : move)].filter(Boolean).join(" · ");
+  const title = [symbol, pinned && "Pinned first", period + (hidden ? "hidden" : detail)].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <Link href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>
-      <span data-short={short || undefined} data-direction={change === null ? undefined : priceDirection(change)}>{hidden ? HIDDEN_AMOUNT : changeText(change)}</span>
+      <span data-direction={change == null ? undefined : priceDirection(change)}>
+        {hidden ? HIDDEN_AMOUNT : change === undefined ? <SkeletonBox className={styles.loading} /> : changeText(change)}
+      </span>
     </Link>
     <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
       <CloseIcon />
@@ -93,7 +97,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
       }}><Pin filled={pinned} /></IconButton>
     <ul className={styles.coins} ref={list}>
       {history.coins.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
-        hidden={amountsHidden} pinned={item.coinType === history.pin} change={moves.get(item.coinType)?.change ?? null} since={moves.get(item.coinType)?.since}
+        hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
         remove={() => {
           pin.current?.focus({ preventScroll: true });
           setError(!apply({ kind: "remove", type: item.coinType }));
