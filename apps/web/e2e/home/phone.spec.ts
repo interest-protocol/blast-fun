@@ -586,6 +586,46 @@ test("phone: the shared header offers guest Sound on narrow screens with a mouse
   await speaker.waitFor();
 });
 
+test("phone: Profile opens live service details, refreshes and restores focus without a dock slot", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await row("MOON").first().waitFor();
+  await live({ scope: "home_lanes" });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const profile = nav.getByRole("button", { name: /^Your profile/ });
+  await profile.tap();
+  const item = page.getByRole("menuitem", { name: /^Service status:/ });
+  await item.locator('[data-tone="healthy"]').waitFor();
+  await item.tap();
+  const sheet = page.getByRole("dialog", { name: "Service status" });
+  await sheet.getByText("Services online", { exact: true }).waitFor();
+  await sheet.getByText("Live", { exact: true }).waitFor();
+  await sheet.getByText("Sui connection", { exact: true }).waitFor();
+  const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");
+  await sheet.getByRole("button", { name: "Refresh", exact: true }).tap();
+  assert.ok((await refreshed).ok());
+  await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+  await profile.and(page.locator(":focus")).waitFor();
+  assert.equal(await nav.getByRole("link").or(nav.getByRole("button")).count(), 5);
+  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+});
+
+test("phone: guests can check a price delay in Profile and see it recover in the same sheet", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", laneMode: "stale", reducedMotion: true });
+  await page.getByRole("button", { name: /Service status: .*Prices may be delayed/ }).waitFor();
+  const profile = page.getByRole("button", { name: "Profile menu" });
+  await profile.click();
+  const item = page.getByRole("menuitem", { name: /^Service status:/ });
+  await item.locator('[data-tone="degraded"]').waitFor();
+  await item.click();
+  const sheet = page.getByRole("dialog", { name: "Service status" });
+  await sheet.getByText(/Prices may be delayed/).waitFor();
+  await stub.laneMode("full");
+  await sheet.getByText("Live", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await profile.and(page.locator(":focus")).waitFor();
+});
+
 test("phone: Sound offers music alone and restores focus on a small screen", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();

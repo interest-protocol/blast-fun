@@ -7,7 +7,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { isVerifiedCommunity, searchedAddress, type SearchCoin } from "../../search/search-model.ts";
+import { isVerifiedCommunity, matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -97,10 +97,11 @@ export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeC
   return term === "" && (topic === "all" || topic === "coins") ? hotCoinCards(coins) : [];
 }
 
-/** A coin the coins route found that Home does not show: its price and 24 h move (no market cap in that read). */
-export function listedCoinRow(coin: SearchCoin, href: string): SearchPanelRow {
-  const price = coin.price === null ? null : usdPrice(coin.price);
-  const change = changeView(coin.changePct === null ? null : Math.round(coin.changePct * 100));
+/** Match by immutable identifiers. A unit price never fills the market cap column. */
+export function listedCoinRow(coin: SearchCoin, href: string, market?: SearchMarket): SearchPanelRow {
+  const match = market && matchesListing(coin, market) ? market : null;
+  const cap = searchMarketCap(match);
+  const change = changeView(match?.change_24h_bps ?? null);
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
@@ -109,14 +110,9 @@ export function listedCoinRow(coin: SearchCoin, href: string): SearchPanelRow {
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
     sub: coin.symbol,
-    label: [coin.name, coin.symbol, price ? `price ${price}` : null, change?.text].filter(Boolean).join(", "),
-    ...(price || change ? { figures: { value: price ?? "", change } } : {}),
+    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, change ? `${change.text} ${match?.change_24h_from_ms ? "since first price" : "over 24h"}` : null].filter(Boolean).join(", "),
+    ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
   };
-}
-
-function usdPrice(value: number): string {
-  if (value >= 1) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  return `$${Number(value.toPrecision(3))}`;
 }
 
 export function personRow(person: Pick<SocialPresalePerson, "callsign" | "display_name" | "avatar_url">): SearchPanelRow {

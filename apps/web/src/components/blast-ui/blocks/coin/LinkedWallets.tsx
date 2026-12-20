@@ -142,15 +142,15 @@ const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
  * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
  * headline never scrolls away inside the card; the list's scroll position starts over after a look.
  */
-export function HoldersMapSwitch({ view, onView, read, units, children, balances }: Readonly<{
-  balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
+export function HoldersMapSwitch({ view, onView, read, units, children, balances, activity }: Readonly<{
+  activity?: ReactNode; balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
 }>) {
   const sample = read.distributions;
   const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
   return <>
     <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
-    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{activity}{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
     <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
   </>;
 }

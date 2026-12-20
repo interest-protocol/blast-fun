@@ -1,3 +1,4 @@
+import { createGroupActivityRoute } from "./group-activity.ts";
 import { archiveReader, createRoutedTradesRoute } from "./routed-trades.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
@@ -30,4 +31,9 @@ export function socialWalletTradesRoute(): ReturnType<typeof createWalletTradesR
 export function socialRoutedTradesRoute(): ReturnType<typeof createRoutedTradesRoute> {
   return processSingleton("social.routed-trades-route", () =>
     createRoutedTradesRoute(sharedSocialRouteKit(), archiveReader(runtimeConfig().routedTradeLimit), publicReadCache("social")));
+}
+
+export function socialGroupActivityRoute(): ReturnType<typeof createGroupActivityRoute> {
+  return processSingleton("social.group-activity-route", () =>
+    createGroupActivityRoute(sharedSocialRouteKit(), socialPublicPortfolioDatabase));
 }

@@ -333,6 +333,15 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | `opening-symbol` | Opening a coin by ticker | both |
 | `opening-page` | Opening another page | both |
 
+### ServiceStatus
+
+[ServiceStatus.tsx](ServiceStatus.tsx) · examples [ServiceStatus.example.tsx](ServiceStatus.example.tsx) · `/dev/ui#ServiceStatus`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `service-status-sheet` | Service status from Profile | phone |
+| `service-status-dock` | Service status in the trading dock | desktop |
+
 ### Sheet
 
 [Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
