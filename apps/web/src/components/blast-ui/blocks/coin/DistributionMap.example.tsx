@@ -1,6 +1,7 @@
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { DistributionMap } from "./DistributionMap.tsx";
+import { holder } from "./HoldersTape.example.tsx";
+import { CurrentHolderMap, DistributionMap } from "./DistributionMap.tsx";
 import { LINKED_UNITS } from "./linked-holders.example-data.ts";
 
 const address = (n: number) => "0x" + n.toString(16).padStart(64, "0");
@@ -23,7 +24,15 @@ const partial: CoinDistributions = {
   ...sample, coverage: { ...sample.coverage, status: "partial", reason: "candidate_limit" },
   sources: [...sample.sources, { address: address(98), balance: 5_000_000n, transfers: [send(6, 90)] }],
 };
+const balances = positions.filter(row => row.balance > 0n).map(row => ({
+  ...holder,
+  actor: { type: "address" as const, address: row.address, short: "0x0000…" + row.address.slice(-4) },
+  balance: row.balance.toString(), share_bps: Number(row.balance * 10000n / sample.originalSupply),
+  service: row.service ?? undefined,
+}));
 const examples: KitExample[] = [
+  { id: "current-holder-map", title: "Current balances without link or transfer history", frame: "both",
+    render: () => <CurrentHolderMap holders={balances} units={LINKED_UNITS} /> },
   { id: "distribution-map-repeats", title: "Repeat recipients, one service and an empty wallet", frame: "both",
     render: () => <DistributionMap snapshot={sample} units={LINKED_UNITS} dev={address(99)} namesActive={false} /> },
   { id: "distribution-map-partial", title: "Overlapping sources and limited history", frame: "both",
