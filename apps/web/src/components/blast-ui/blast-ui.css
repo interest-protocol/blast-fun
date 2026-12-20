@@ -1589,12 +1589,62 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-swatch="ember"] { --scale-1: #432d1e; --scale-2: #82583c; --scale-3: #c8875c; --scale-4: #ffab73; }
 
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="blast"], :has([data-home-palette="blast"])),
-[data-blast-ui][data-initial-palette="blast"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui]:is([data-initial-palette="blast"], [data-theme="dark"]:not([data-initial-palette])):is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
   --picker-accent: #ff4c98;
   --picker-on-accent: #08090c;
-  --picker-panel: #151518;
   --home-accent: #c11665;
   --home-on-accent: #ffffff;
+  --bg: #000;
+  --bg-rgb: 0,0,0;
+  --card: #0f0f0f;
+  --raised: #151515;
+  --track: #202020;
+  --thumb: #292929;
+  --ink: #fff;
+  --ink-2: #cdcdcd;
+  --muted: #a0a0a0;
+  --faint: #929292;
+  --hair: #1e1e1e;
+  --hair-2: #303030;
+  --picker-panel: var(--card);
+  --card-ground: var(--bg);
+  --chip: var(--raised);
+  --glass-ground: var(--card);
+  --glass-rgb: 15,15,15;
+  --home-menu-fill: var(--card);
+  --home-glass-fill: var(--card);
+  --home-glass-filter: none;
+  --home-glass-edge: inset 0 0 0 1px var(--ink-tint-6);
+  --toolbar-sheen: none;
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  --toolbar-selected: var(--thumb);
+  --toolbar-well: var(--card);
+  --toolbar-field-edge: var(--hair);
+  --toolbar-edge: var(--home-glass-edge);
+  --tone-hover-a: .04;
+  --seg-track: var(--raised);
+  --seg-edge: var(--hair);
+  --field: var(--raised);
+  --home-stage-display: block;
+  --home-board-base: var(--bg);
+  --home-board-edge: var(--home-glass-edge);
+  --home-rail-fill: var(--bg);
+  --home-rail-edge: none;
+
+  /* A short list and an infinite list should both reach black on the first screen. */
+  @media (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    --home-board-fill: linear-gradient(160deg, var(--card) 30%, var(--bg) 78%)
+      top / 100% min(100%, 36rem) no-repeat var(--bg);
+  }
+
+  & [data-phone-home] [role="tablist"] {
+    box-shadow: inset 0 -1px var(--ink-tint-6);
+  }
+  & [data-desktop-home] .hm-tabs {
+    background: var(--card);
+    box-shadow: var(--home-glass-edge);
+  }
 }
 
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="sui"], :has([data-home-palette="sui"])),

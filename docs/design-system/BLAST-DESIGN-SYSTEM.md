@@ -327,10 +327,18 @@ wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
 financial values and align the columns so a trader can scan them in place.
 
+Blast Original on Home uses a black canvas, white figures and neutral gray
+metadata. Use the shared Home surface tokens. Fade each lane from a soft
+stage tint into black. Keep a single faint edge around a group and leave
+the rows open. Reserve pink for actions, selection and Blast marks. The
+rail sits on the canvas. The dock and account controls use opaque matte
+surfaces. Keep authored Theses text at 15px with a 24px line height,
+preserving the writer’s line breaks and the three-line feed preview.
+
 Use the shared matte toolbar finish in both themes. Search and the List/Grid
 track sit slightly inset. Raise the selected segment. Positions and Following
 start flat and lift when selected. The shared desktop wallet, portfolio and
-matte menu triggers have a low bevel at rest. While open they use the same
+matte menu triggers have a low bevel at rest, except on Blast Original. While open they use the same
 lit surface as the selected filters. Hover brightens without moving. Press
 down briefly, then lift 1.5px on selection with a 140ms ease-out transition.
 Keep the contrast change without movement when motion is reduced or off.
@@ -338,7 +346,8 @@ Keep the contrast change without movement when motion is reduced or off.
 Use `LaunchFilterControls` on phone and desktop, `DesktopSearch`, `Seg` and
 `IconButton tone="matte"` in the desktop toolbar. Keep the 40px desktop
 height, 8px corners and 16px glyphs. Preserve at least 44px touch targets.
-Use a neutral focus ring. The pink underline marks the active Home tab.
+Use a neutral focus ring. Group desktop Home tabs on one track with a neutral
+selection. On mobile, mark the active tab with a pink underline.
 The rail’s Theme row is one toggle with two indicators. Keep the selected
 fill clear of the other icon.
 

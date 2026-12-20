@@ -224,8 +224,13 @@ for (const theme of ["dark", "light"] as const) {
     await page.keyboard.press("Home");
     const item = menu.getByRole("menuitem").first().and(page.locator(":focus"));
     const focused = await rowOnSurface(item);
-    assert.ok(focused, "a row inside the glass menu has focus");
-    assert.match(focused.backdrop, /blur/);
+    assert.ok(focused, "a row inside the account menu has focus");
+    if (theme === "dark") {
+      assert.equal(focused.backdrop, "none", "Blast Original keeps the account menu matte");
+      assert.equal(focused.surface, "rgb(15, 15, 15)", "the menu stays opaque over artwork");
+    } else {
+      assert.match(focused.backdrop, /blur/);
+    }
     assert.equal(focused.outline, "solid", "keyboard focus rings the row");
     assert.ok(focused.overflow <= 1, "an open menu adds no horizontal scroll");
     const legible = await textOnGlass(item);
@@ -286,6 +291,7 @@ const themes = [
 ];
 
 const homeCanvases: Record<string, string> = {
+  blast: "rgb(0, 0, 0)",
   daylight: "rgb(239, 242, 248)",
   ethereum: "rgb(187, 200, 255)",
 };

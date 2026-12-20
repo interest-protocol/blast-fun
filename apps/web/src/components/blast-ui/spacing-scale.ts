@@ -29,7 +29,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
   [/^--(rail|aside|page-max|rail-open|home-measure|home-gutter-(left|right)|header-gutter(-end)?)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
-  [/^--(card-pin|fade-start|fade-end|tabs-min|search-min)$/, "layout"],
+  [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
   [/^--(card-heading-height|launch-height)$/, "size"],
