@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
@@ -209,21 +209,34 @@ function ReceiptRows({ address, groups, icons }: ListProps) {
       </li>)}</ul>;
 }
 
+function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolean }>) {
+  if (!count) return null;
+  const unit = count === 1 && !more ? "receipt" : "receipts";
+  return <div className={styles.head}>
+    <span>{count.toLocaleString("en-US")}{more ? "+" : ""} {unit} · UTC</span>
+    <span>Amount</span>
+  </div>;
+}
+
 /** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
-export function ReceiptList({ address, groups: all, icons }: ListProps) {
+export function ReceiptList({ address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
+  source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
+}>) {
+  const [previous, setPrevious] = useState(scope);
   const [type, select] = useState("");
   const coins = receiptCoins(all);
   const selected = coins.size > 1 ? coins.get(type) : undefined;
   const [offset, setOffset] = useState(0);
   const groups = selected?.receipts ?? all;
   // A refreshed or restricted result can lose the selected coin or range.
-  if (type && !selected) {
+  if (scope !== previous || (type && !selected)) {
+    setPrevious(scope);
     select("");
     setOffset(0);
   } else if (offset > 0 && offset >= groups.length) {
     setOffset(0);
   }
-  const filter = coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" size="lg" value={selected?.type ?? ""}
+  const filter = coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" variant="toolbar" size="lg" value={selected?.type ?? ""}
       onChange={event => { select(event.target.value); setOffset(0); }}>
       <option value="">All coins</option>
       {Array.from(coins.values(), coin => <option key={coin.type} value={coin.type}>
@@ -233,11 +246,13 @@ export function ReceiptList({ address, groups: all, icons }: ListProps) {
   const top = useRef<HTMLDivElement>(null);
   const ranges = groups.length > RANGE;
   return <div className={styles.wrap} ref={top}>
-    {(filter || ranges) && <div className={styles.filters}>
+    {(source || filter) && <div className={styles.filters}>
+      {source}
       {filter}
-      {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
     </div>}
-    <div className={styles.head}><span>Trade · UTC</span><span>Amount</span></div>
+    {children}
+    {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
+    <ReceiptHeading count={groups.length} more={more} />
     <ReceiptRows groups={groups.slice(offset, offset + RANGE)} address={address} icons={icons} />
     {ranges && <RangePicker groups={groups} offset={offset} change={next => {
       setOffset(next);

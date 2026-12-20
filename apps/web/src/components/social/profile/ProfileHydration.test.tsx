@@ -75,7 +75,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   const actions = [...container.querySelectorAll("button")].map((button) => button.textContent);
   assert.ok(actions.includes("Edit"), `the owner's own actions: ${actions.join(", ")}`);
   assert.ok(actions.includes("Share"));
-  assert.equal(container.querySelector('[role="tab"]'), null, "the owner's profile is the portfolio, with no nested tabs");
+  assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Positions", "owners still open on their holdings");
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
   await act(async () => {
     client.setQueryData(summary, { ...snapshot, coins: null });

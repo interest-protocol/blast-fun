@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -64,8 +64,19 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
 }
 
 const sections = ["trades", "positions", "cards", "launches", "calls"] as const;
-type Section = (typeof sections)[number];
+export type Section = (typeof sections)[number];
 const names = { trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
+
+export type Activity = Readonly<{ section: Section; select: (next: Section) => void }>;
+
+export function ActivityTabs({ section, select, children }: Activity & Readonly<{ children: ReactNode }>) {
+  return <>
+    <UnderlineTabs className={research.tabs} label="Profile sections" tabs={sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
+    <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
+      {children}
+    </section>
+  </>;
+}
 
 type RecordProps = Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
 type PanelProps = RecordProps & Readonly<{
@@ -110,31 +121,44 @@ function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<Pa
   </>;
 }
 
-function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
+function WalletRecord(props: RecordProps) {
+  const [section, select] = useState<Section>("trades");
+  const content = useWalletContent(props, section);
+  return <div className={styles.overview}>
+    {content.summary}
+    <ActivityTabs section={section} select={select}>{content.panel}</ActivityTabs>
+  </div>;
+}
+
+/** Both entry points keep filters, receipts and the header on one snapshot. */
+export function useWalletContent({ address, nowMs, page, retry }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
-  const [section, setSection] = useState<Section>("trades");
   const [period, setPeriod] = useState<ResearchPeriod>("all");
   // A later public identity check must never restart an older receipt cursor.
   const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
+  const [previous, setPrevious] = useState(address);
+  if (previous !== address) {
+    setPrevious(address);
+    setPinned(undefined);
+    setPeriod("all");
+  }
   const interval = useQuery({
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
     queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
-    enabled: period !== "all" && !hidden,
+    enabled: !!address && previous === address && period !== "all" && !hidden,
     retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());
   const wallet = page.status === "ready" ? page.value : undefined;
   const slice = period !== "all" && interval.isSuccess ? interval.data : undefined;
   const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
   const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
-  return <div className={styles.overview}>
-    <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
-      start={slice?.start_ms} daily={slice?.daily_usd} retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />
-    <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
-    <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
-      <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
-        pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
-    </section>
-  </div>;
+  return {
+    summary: <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
+      address={inline ? address : undefined} start={slice?.start_ms} daily={slice?.daily_usd}
+      retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />,
+    panel: <WalletPanel key={address} address={address} page={page} nowMs={nowMs} section={section} period={period}
+      pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />,
+  };
 }
 
 function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
