@@ -1,0 +1,97 @@
+/* The slot belongs to the page, including its server and one-coin states. */
+.slot {
+  min-inline-size: 0;
+  block-size: 3.25rem;
+  padding-inline: var(--coin-chart-heading-inset, 0);
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  position: relative;
+}
+.row > button, .chip > button { flex: none; }
+.row .pin[aria-pressed=true] {
+  background: var(--pink-text-on-card-12);
+  color: var(--pink-text);
+  border-radius: var(--rd-m);
+}
+.row button svg { width: 1rem; height: 1rem; }
+.row .remove svg { width: .875rem; height: .875rem; }
+.coins {
+  display: flex;
+  flex: 1 1 0;
+  gap: .25rem;
+  min-inline-size: 0;
+  list-style: none;
+  padding: .125rem 0;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  border-radius: var(--rd-m);
+  scroll-snap-align: start;
+}
+.chip[data-current] {
+  background: var(--toolbar-sheen) var(--toolbar-selected);
+  box-shadow: inset 0 0 0 1px var(--board-tint-8);
+}
+.chip a {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.25rem;
+  gap: .3125rem;
+  border-radius: var(--rd-s);
+  padding-inline-start: .375rem;
+  color: inherit;
+  font-size: .8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.chip a > svg { width: .75rem; height: .75rem; color: var(--pink-text); }
+.chip b { max-inline-size: 8ch; text-overflow: ellipsis; overflow: hidden; }
+.chip a > span:last-child {
+  inline-size: 7ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  font-size: .75rem;
+  color: var(--ink-2);
+}
+.chip a > span[data-direction=up] { color: var(--up); }
+.chip a > span[data-direction=down] { color: var(--down); }
+.row :is(button, a):focus-visible {
+  outline: .125rem solid var(--focus-color);
+  outline-offset: -.125rem;
+}
+.warning {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  z-index: 1;
+  background: var(--card);
+  color: var(--warn);
+  padding: .5rem;
+  border-radius: var(--rd-m);
+  font-size: .875rem;
+}
+@media (hover: hover) {
+  .chip a:hover { background: var(--chip); }
+  .row .remove:hover { color: var(--ink); }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .row button { min-block-size: 44px; min-inline-size: 44px; }
+  .chip a { min-block-size: 44px; gap: .25rem; font-size: .75rem; }
+  .chip b { max-inline-size: 6ch; }
+}

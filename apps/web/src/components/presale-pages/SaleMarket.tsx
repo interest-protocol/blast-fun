@@ -322,7 +322,7 @@ function PoolOverview({ coin, facts, inHeader, timing, tradeId }: Readonly<{
   </>;
 }
 
-type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode }>;
+type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode; recentCoins?: ReactNode }>;
 /** `facts` are the pool's market facts, so the desktop header can show the coin page's Liquidity, volume, Holders and ATH. */
 type TerminalContent = CoinHeader & Readonly<{
   overview: ReactNode; activity: ReactNode;
