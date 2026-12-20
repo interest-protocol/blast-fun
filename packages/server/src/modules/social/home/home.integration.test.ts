@@ -40,16 +40,17 @@ import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { homeLanesSnapshotKey, homeLanesSnapshotSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscover, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscover, readHomeDiscoverBase, readTrendingSeeds, selectHomeDiscoverPage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
-import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { homeRankKind, homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
-import { createHomeRankPublisher, devTrendingSeedKey } from "./rank-publisher.ts";
+import { createHomeRankPublisher, devTrendingSeedKey, filteredRankKey } from "./rank-publisher.ts";
 import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
 import { readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
+import { promotedSpotsRead } from "@blast/server/config/runtime-config.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
@@ -496,10 +497,9 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
         const context = { nowMs: now, terms, hiddenKinds: [], includePresales: true, includeDexVolume: true };
         const query = HOME_TRENDING_SEED_QUERY;
         const base = await readHomeDiscoverBase(db, query.window, query.stage, context);
-        const rank = await readDiscoverRankSource(db, context, 1, query.window, { sharedBase: base, seedTrending: includeSeed });
+        const rank = await readDiscoverRankSource(db, context, 1, query.window, { sharedBase: base, seedTrending: includeSeed, includeFiltered: true });
         if (!includeSeed) return rank;
-        const trendingSeed = await readHomeDiscover(db, query, context, async () => base);
-        return { ...rank, trendingSeed };
+        return { ...rank, ...await readTrendingSeeds(db, query, context, base) };
       }, { isolationLevel: "REPEATABLE READ" });
       const dayPublisher = createHomeRankPublisher({ redis, namespace, window: "24h", visible: () => true, read: readDay });
       try {
@@ -512,16 +512,67 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
         assert.deepEqual(seed.coins.slice(0, day.rows.length).map((coin) => coin.coin_type), day.rows.map((row) => row.coin_type));
         assert.equal(seed.total, day.total);
         assert.equal(seed.clock_ms, day.clock_ms);
+        const filteredKey = filteredRankKey(namespace);
+        const filteredSeedKey = devTrendingSeedKey(namespace, true, true);
+        const filtered = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", filteredKey]))));
+        const firstSeed = homeCoinsPageReadSchema.parse(JSON.parse(String(await redis.execute(["GET", filteredSeedKey]))));
+        assert.deepEqual(firstSeed.coins.slice(0, HOME_PAGE_DEFAULT).map((coin) => coin.presale_id ?? coin.coin_type), keysOf(filtered.rows));
+        assert.equal(firstSeed.total, filtered.total);
+        assert.equal(firstSeed.clock_ms, filtered.clock_ms);
+        assert.equal(new Set([seedKey, devTrendingSeedKey(namespace, true), filteredSeedKey, devTrendingSeedKey(namespace, false, true)]).size, 4);
+        await redis.execute(["PEXPIRE", filteredSeedKey, "5000"]);
         await redis.execute(["PEXPIRE", seedKey, "5000"]);
         includeSeed = false;
         assert.equal(await dayPublisher.tick(), "unchanged");
         assert.ok(Number(await redis.execute(["PTTL", seedKey])) <= 5_000, "a pass without page details does not renew the seed");
+        assert.ok(Number(await redis.execute(["PTTL", filteredSeedKey])) <= 5_000);
+        await redis.execute(["DEL", filteredKey]);
+        assert.equal(await dayPublisher.tick(), "published");
+        const restored = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", filteredKey]))));
+        assert.equal(restored.revision, filtered.revision + 1);
+        assert.deepEqual(homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, "24h")])))), day);
         includeSeed = true;
         assert.equal(await dayPublisher.tick(), "unchanged");
+        assert.ok(Number(await redis.execute(["PTTL", filteredSeedKey])) > 5_000);
         assert.ok(Number(await redis.execute(["PTTL", seedKey])) > 5_000, "a fresh page can replace the seed while ranks stay quiet");
         assert.equal(await redis.execute(["GET", key]), null, "24h publication does not overwrite the 1h cache");
       } finally {
         await dayPublisher.stop();
+      }
+      // The hour and ordinary runtime readers have no filtered companion.
+      // Neither a quiet renewal nor a failed pass may extend a paid seat.
+      assert.ok(initial.rows[1]);
+      for (const window of ["1h", "24h"] as const) {
+        const scope = namespace + ":paid:" + window;
+        let wall = now;
+        let failed = false;
+        const rows = initial.rows.map((row, i) => i === 1 ? { ...row, promoted_until_ms: now + 5_000 } : row);
+        const snapshot = { ...initial, kind: homeRankKind(window), rows };
+        const solo = createHomeRankPublisher({ redis, namespace: scope, window, visible: () => true, now: () => wall,
+          read: async () => {
+            if (failed) throw new Error("source failed");
+            return { snapshot, asOf };
+          },
+        });
+        const remaining = async () => Number(await redis.execute(["PTTL", homeRankSnapshotKey(scope, window)]));
+        try {
+          assert.equal(await solo.tick(), "published");
+          const originalTtl = await remaining();
+          assert.ok(originalTtl > 0 && originalTtl <= 5_000, window);
+          wall += 4_000;
+          assert.equal(await solo.tick(), "unchanged");
+          const renewedTtl = await remaining();
+          assert.ok(renewedTtl > 0 && renewedTtl <= 1_000, window);
+          failed = true;
+          await assert.rejects(solo.tick(), /source failed/);
+          assert.ok(await remaining() <= renewedTtl, window);
+          failed = false;
+          wall += 1_000;
+          assert.equal(await solo.tick(), "delayed");
+          assert.ok(await remaining() <= renewedTtl, window);
+        } finally {
+          await solo.stop();
+        }
       }
       let candidate = initial;
       let visible = false;
@@ -1017,7 +1068,7 @@ test("Home lists opt in to circulating market cap and rolling change from a know
   }, { cached: true, now: Math.floor(Date.now() / (5 * MINUTE)) * (5 * MINUTE) - 1 }));
 
 test("Home volume and Trending share a committed, full-window Cetus and Bluefin sum", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, following, appHome, now, replicaPool }) => {
+  withFixture(async ({ admin, discover, discoverInstance, coins, following, appHome, now, replicaPool }) => {
     const shadow = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), { nowMs: now, hiddenKinds: [], terms }, 1), { isolationLevel: "REPEATABLE READ" });
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
@@ -1324,7 +1375,51 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
     assert.equal(quietDex?.traders, 0);
     assert.deepEqual(quietDex?.trade_sides, { buys: 0, sells: 0 });
+    // The hour was covered. Give the fixture a complete day for the opt-in.
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - DAY]);
+    // The legacy rank and an ordinary request keep their idle tail. The opt-in
+    // removes only covered zero counts before pagination, even on a shared base.
+    const cached = discoverInstance({ caches: {
+      discover: createReadCache<HomeCoinsPage>(10_000, 8, () => now),
+      discoverBase: createReadCache<HomeDiscoverBase>(10_000, 2, () => now),
+    } });
+    const dailyQuery = "?sort=trending&presales=1&dex_swaps=1&ranked=1";
+    const readDay = async (suffix: string) => ok<HomeCoinsPage>(await cached(dailyQuery + suffix), "home-coins-page");
+    const legacy = await readDay("&limit=50");
+    assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
+    const filtered = await readDay("&limit=50&hide_zero_trades=1");
+    assert.ok(filtered.total < legacy.total);
+    assert.ok(filtered.coins.every(coin => coin.dex_swaps?.count !== 0));
+    assert.equal(filtered.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, 3);
+    const first = await readDay("&limit=2&hide_zero_trades=1");
+    assert.equal(first.pages, Math.ceil(filtered.total / 2));
+    assert.equal(first.ranked, filtered.ranked);
+    assert.ok(first.next_cursor);
+    const nextFiltered = await readDay(`&limit=2&hide_zero_trades=1&cursor=${encodeURIComponent(first.next_cursor)}`);
+    assert.deepEqual(symbols([...first.coins, ...nextFiltered.coins]), symbols(filtered.coins.slice(0, 4)));
+    assert.deepEqual(await readDay("&limit=50"), legacy);
+    await withTransaction(replicaPool, async (tx) => {
+      const db = tx.forModule("social");
+      const context = { nowMs: now, terms, hiddenKinds: [], includePresales: true, includeDexVolume: true, includeDexSwaps: true };
+      const query = HOME_TRENDING_SEED_QUERY;
+      const base = await readHomeDiscoverBase(db, query.window, query.stage, context);
+      const source = await readDiscoverRankSource(db, context, 1, "24h", { sharedBase: base, seedTrending: true, includeFiltered: true });
+      const { trendingSeed, filteredSeed } = await readTrendingSeeds(db, query, context, base);
+      const keyOf = (coin: HomeCoin) => coin.presale_id ?? coin.coin_type;
+      assert.ok(source.filteredSnapshot);
+      for (const [page, rank, seed] of [[legacy, source.snapshot, trendingSeed], [filtered, source.filteredSnapshot, filteredSeed]] as const) {
+        assert.equal(rank.total, page.total);
+        assert.equal(seed.total, page.total);
+        assert.deepEqual(keysOf(rank.rows), page.coins.slice(0, HOME_PAGE_DEFAULT).map(keyOf));
+        assert.deepEqual(seed.coins.map(keyOf), page.coins.slice(0, query.limit).map(keyOf));
+      }
+      const hour = await readDiscoverRankSource(db, context, 1, "1h", { includeFiltered: true });
+      assert.equal(hour.filteredSnapshot, undefined);
+      assert.equal(hour.snapshot.kind, "home_trending_1h");
+    }, { isolationLevel: "REPEATABLE READ" });
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
+    const shortRead = await ok<HomeCoinsPage>(await discover(dailyQuery + "&limit=50&hide_zero_trades=1"), "home-coins-page");
+    assert.equal(shortRead.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, null, "incomplete coverage stays unknown");
     const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
     assert.equal(incomplete?.trade_sides, undefined);
@@ -2427,7 +2522,7 @@ test("Trending with presales: upcoming, live and ended sales in their bounds, sa
   }));
 
 test("Trending with presales: live curves traded in the window rank beside every coin; idle, dust and other orders stay off", { skip }, () =>
-  withFixture(async ({ admin, discover, now }) => {
+  withFixture(async ({ admin, discover, discoverInstance, replicaPool, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Live USDC curves, 2,000 of 8,000 USDC (25%), a billion whole coins each.
     const curve = async (id: string, symbol: string, usdPrice: string, tradedAgoMs: number, cp: number, kind = "trade_buy") => {
@@ -2478,22 +2573,159 @@ test("Trending with presales: live curves traded in the window rank beside every
          (id, coin_key, buyer_address, amount_mist, price_version, hours, state, digest, started_at, ends_at)
        VALUES (gen_random_uuid(), $1, $2, 25000000000, '2026-12-11', 24, 'paid', $3,
                to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0))`,
-      [cold, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + 23 * HOUR],
+      [cold, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - DAY + 1_000, now + 1_000],
     );
+    const ends = now + 1_000;
+    // The full public request and the publisher's shared cut must agree on
+    // the actual quiet curve, including its identity and exact paid-through time.
+    async function compareTrending(at: number, active: boolean) {
+      const request = discoverInstance({ now: () => at });
+      const response = await request(withHomeDiscoverDetails("?window=24h&sort=trending&presales=1&limit=12"));
+      assert.equal(response.status, 200);
+      const http = homeCoinsPageReadSchema.parse(await response.json());
+      const opted = await request(withHomeDiscoverDetails("?window=24h&sort=trending&presales=1&limit=12&hide_zero_trades=1"));
+      const day = homeCoinsPageReadSchema.parse(await opted.json());
+      const keyOf = (coin: HomeCoin) => coin.presale_id ?? coin.coin_type;
+      const expected = active ? [[cold, ends]] : [];
+      assert.deepEqual(http.coins.flatMap((coin) => coin.promoted_until_ms ? [[keyOf(coin), coin.promoted_until_ms]] : []), expected);
+      assert.equal(http.coins.some((coin) => coin.coin_type === cold), active);
+      await withTransaction(replicaPool, async (tx) => {
+        const db = tx.forModule("social");
+        const query = HOME_TRENDING_SEED_QUERY;
+        const read = { nowMs: at, terms, hiddenKinds: [], includePromoted: promotedSpotsRead(),
+          includeDexVolume: true, includeCurve: true, includePresales: true, includeMobileMarket: true, includeLiveInputs: true };
+        const base = await readHomeDiscoverBase(db, query.window, query.stage, read);
+        const source = await readDiscoverRankSource(db, read, 1, query.window, { sharedBase: base, seedTrending: true });
+        const rows = homeRankSnapshotSchema.parse(JSON.parse(encodeDiscoverShadow(source.snapshot))).rows;
+        const seed = await readHomeDiscover(db, query, read, async () => base);
+        assert.deepEqual(rows.map((row) => row.key), http.coins.slice(0, HOME_PAGE_DEFAULT).map(keyOf));
+        assert.deepEqual(rows.flatMap((row) => row.promoted_until_ms ? [[row.key, row.promoted_until_ms]] : []), expected);
+        assert.deepEqual(seed.coins.map((row) => [keyOf(row), row.promoted_until_ms]), http.coins.map((row) => [keyOf(row), row.promoted_until_ms]));
+        assert.equal("promoted_until_ms" in rows[0]!, false);
+        const { filteredSnapshot } = await readDiscoverRankSource(db, read, 1, query.window, { sharedBase: base, seedTrending: true, includeFiltered: true });
+        const { filteredSeed } = await readTrendingSeeds(db, query, read, base);
+        assert.ok(filteredSnapshot);
+        assert.equal(filteredSnapshot.total, day.total);
+        assert.equal(filteredSeed.total, day.total);
+        assert.deepEqual(keysOf(filteredSnapshot.rows), day.coins.slice(0, HOME_PAGE_DEFAULT).map(keyOf));
+        assert.deepEqual(filteredSeed.coins.map(keyOf), day.coins.map(keyOf));
+        assert.deepEqual(filteredSnapshot.rows.flatMap((row) => row.promoted_until_ms ? [[row.key, row.promoted_until_ms]] : []), expected);
+        assert.deepEqual(filteredSeed.coins.flatMap((coin) => coin.promoted_until_ms ? [[keyOf(coin), coin.promoted_until_ms]] : []), expected);
+        assert.deepEqual(day.coins.flatMap((coin) => coin.promoted_until_ms ? [[keyOf(coin), coin.promoted_until_ms]] : []), expected);
+        if (!active) return;
+        const dayQuery = { ...query, hideZeroTrades: true } as const;
+
+        // Compare with a separately read organic cut, not the paid candidate list with its marks removed.
+        const organicBase = await readHomeDiscoverBase(db, query.window, query.stage, { ...read, includePromoted: false });
+        const control = selectHomeDiscoverPage(organicBase, query, null, at);
+        assert.deepEqual(selectHomeDiscoverPage(base, dayQuery, null, ends), selectHomeDiscoverPage(organicBase, dayQuery, null, at));
+        const reused = selectHomeDiscoverPage(base, query, null, ends);
+        assert.deepEqual(reused, control, "expired cached orders cannot change rank, page, total, cursor or disclosures");
+        assert.ok(!reused.page.some((row) => row.coinType === cold));
+        const expiredRank = await readDiscoverRankSource(db, { ...read, nowMs: ends }, 2, query.window, { sharedBase: base });
+        assert.ok(!expiredRank.snapshot.rows.some((row) => row.coin_type === cold));
+        const expiredSeed = await readHomeDiscover(db, query, { ...read, nowMs: ends }, async () => base);
+        assert.ok(!expiredSeed.coins.some((coin) => coin.coin_type === cold));
+        const organic = control.page;
+        const quiet = base.candidates.find((row) => row.coinType === cold);
+        assert.ok(quiet && base.promotedOnly?.includes(cold));
+        const alone = selectHomeDiscoverPage({ ...base, candidates: [quiet] }, query, null, at);
+        assert.deepEqual([alone.page, alone.total, alone.paidUntil.size], [[], 0, 0], "no organic leader means no paid row");
+        const idle = organic.slice(0, 5).map((row, i) => ({
+          ...row, inputs: { ...row.inputs, volume: 0, activity: 0, breadth: 0, recency: 0 }, fdvUsd: 10 - i,
+        }));
+        assert.equal(idle.length, 5);
+        const outranksIdle = { ...quiet, fdvUsd: 1_000 };
+        const candidates = [outranksIdle, ...idle];
+        const withoutProvenance = selectHomeDiscoverPage({ ...base, candidates, promotedOnly: [], promoted: [] }, query, null, at);
+        assert.equal(withoutProvenance.page[0]?.coinType, cold, "fixture makes COLD win the idle tie without the safeguard");
+        // Even a coin in the ordinary source needs a paid seat if its day count
+        // is known zero. Null and missing counts remain eligible for #1.
+        const zero = { usd: "0", usd_complete: true };
+        const volume = { ...zero, venues: { cetus: zero, bluefin: zero } };
+        const swaps = { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: at } as const;
+        const covered = { ...base, candidates, promotedOnly: [], dexVolumes: new Map([[cold, { volume, swaps }]]) };
+        const zeroPaid = selectHomeDiscoverPage(covered, dayQuery, null, at);
+        assert.deepEqual(zeroPaid.page, [idle[0], outranksIdle, ...idle.slice(1)]);
+        assert.deepEqual([...zeroPaid.paidUntil], [[cold, ends]]);
+        assert.deepEqual(selectHomeDiscoverPage(covered, dayQuery, null, ends).page, idle);
+        assert.equal(selectHomeDiscoverPage({ ...covered, candidates: [outranksIdle] }, dayQuery, null, at).total, 0);
+        const unknown = new Map([[cold, { volume, swaps: { ...swaps, count: null } }]]);
+        assert.equal(selectHomeDiscoverPage({ ...covered, dexVolumes: unknown }, dayQuery, null, at).page[0], outranksIdle);
+        const sale = organicBase.candidates.find((row) => row.sale);
+        assert.ok(sale);
+        const sameToken = { ...sale, coinType: cold, facts: { ...sale.facts, coin_type: cold } };
+        assert.deepEqual(selectHomeDiscoverPage({ ...covered, candidates: [sameToken] }, dayQuery, null, at).page, [sameToken]);
+        const seated = selectHomeDiscoverPage({ ...base, candidates }, query, null, at);
+        assert.deepEqual(seated.page, [idle[0], outranksIdle, ...idle.slice(1)]);
+        assert.deepEqual([...seated.paidUntil], [[cold, ends]]);
+        const short = selectHomeDiscoverPage({ ...base, candidates: candidates.slice(0, 3) }, query, null, at);
+        assert.deepEqual(short.page, [idle[0], outranksIdle, idle[1]]);
+        assert.deepEqual([...short.paidUntil], [[cold, ends]]);
+        const reserved = idle.slice(1).map(({ facts }) => ({
+          coinKey: facts.presale_id ?? facts.coin_type, startedAtMs: at - HOUR, endsAtMs: ends,
+        }));
+        const full = selectHomeDiscoverPage({ ...base, candidates, promoted: [...reserved, ...base.promoted] }, query, null, at);
+        assert.deepEqual(full.page, idle, "a paid-only addition without a free seat cannot leak into organic results");
+        assert.equal(full.paidUntil.has(cold), false);
+        const [leader, keeper] = organic.slice(0, 2).map(({ facts }) => facts.presale_id ?? facts.coin_type);
+        assert.ok(leader && keeper);
+        const promoted = [leader, keeper].map((coinKey) => ({ coinKey, startedAtMs: at - HOUR, endsAtMs: ends }));
+        const held = selectHomeDiscoverPage({ ...base, promoted }, query, null, at);
+        assert.deepEqual(held.page, organic, "an organic top-five coin keeps its place");
+        assert.deepEqual([...held.paidUntil], [[keeper, ends]], "the paid keeper is marked but the leader never is");
+        assert.equal(selectHomeDiscoverPage(base, { ...query, page: 2 }, null, at).paidUntil.size, 0);
+        assert.equal(selectHomeDiscoverPage(base, { ...query, limit: 3 }, null, at).paidUntil.size, 0);
+      }, { isolationLevel: "REPEATABLE READ" });
+    }
     const promotedRead = process.env.BLAST_PROMOTED_SPOTS_READ;
     process.env.BLAST_PROMOTED_SPOTS_READ = "1";
     try {
-      const paid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
+      const paid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page", "public, s-maxage=1");
       assert.ok(shownCurves(paid).includes("COLD"), "the coin that paid is in the list it paid to be in");
       const place = symbols(paid.coins).indexOf("COLD");
       assert.ok(place > 0, "and never in the first spot, which is not for sale");
       assert.ok(place < 5, `within the paid spots, not merely present (was ${place + 1})`);
+      assert.equal(paid.coins[place]?.promoted_until_ms, ends);
+      await compareTrending(now, true);
+      let clock = now;
+      const cachedTrending = discoverInstance({ now: () => clock, shared: createPublicPresaleReader(() => clock), caches: {
+        discover: createReadCache<HomeCoinsPage>(10_000, 8, () => clock, { ms: 20_000, label: "test" }),
+        paidDiscover: createReadCache<HomeCoinsPage>(10_000, 8, () => clock),
+        discoverBase: createReadCache<HomeDiscoverBase>(10_000, 4, () => clock),
+      } });
+      const requests = [
+        "?sort=trending&presales=1&limit=12&dex_swaps=1&hide_zero_trades=1",
+        "?sort=trending&presales=1&limit=12",
+        "?sort=trending&window=1h&presales=1&limit=12",
+        "?sort=relevant&presales=1&limit=12",
+      ];
+      for (const request of requests) {
+        const response = await cachedTrending(request);
+        assert.equal(response.headers.get("cache-control"), "public, s-maxage=1", request);
+        const page = homeCoinsPageReadSchema.parse(await response.json());
+        assert.equal(page.coins.find((coin) => coin.coin_type === cold)?.promoted_until_ms, ends, request);
+      }
+      // Two seconds apart, within both the normal ten-second cache lifetime
+      // and the stale refresh window. The same base can still be reused.
+      clock = ends + 1_000;
+      for (const request of requests) {
+        const page = homeCoinsPageReadSchema.parse(await (await cachedTrending(request)).json());
+        assert.ok(!page.coins.some((coin) => coin.coin_type === cold), request);
+      }
+      for (const query of ["?sort=held&presales=1", "?sort=trending&presales=1&tradable=1"]) {
+        const other = await ok<HomeCoinsPage>(await discover(query), "home-coins-page");
+        assert.ok(other.coins.every((coin) => !("promoted_until_ms" in coin)), query);
+      }
+      await compareTrending(ends, false);
+      process.env.BLAST_PROMOTED_SPOTS_READ = "0";
+      await compareTrending(now, false);
+      const unpaid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
+      assert.deepEqual(shownCurves(unpaid).sort(), ["HOT", "SOLD", "WARM"], "with the read off COLD is absent again");
     } finally {
       if (promotedRead === undefined) delete process.env.BLAST_PROMOTED_SPOTS_READ;
       else process.env.BLAST_PROMOTED_SPOTS_READ = promotedRead;
     }
-    const unpaid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
-    assert.deepEqual(shownCurves(unpaid).sort(), ["HOT", "SOLD", "WARM"], "and with the read switched off it is out of the list again");
 
     // Keyset pages over the mixed list: the same items, none twice.
     const paged: string[] = [];

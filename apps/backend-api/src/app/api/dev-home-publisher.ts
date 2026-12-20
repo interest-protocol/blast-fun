@@ -14,8 +14,9 @@ import { SOCIAL_HOME_ROUTE, type HomeWindow } from "@blast/core/modules/social/c
 import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import {
   HOME_TRENDING_SEED_QUERY,
-  isLiveTrendingSeed,
+  trendingSeedVariant,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { promotedSpotsRead } from "@blast/server/config/runtime-config.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
@@ -27,7 +28,7 @@ import {
 } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import {
   APP_GRADUATING_BASE,
-  readHomeDiscover,
+  readTrendingSeeds,
   readHomeDiscoverBase,
   type HomeReadContext,
 } from "@blast/server/modules/social/home/coins.ts";
@@ -55,10 +56,13 @@ export function withDevHomeSnapshot(
       if (!isSocialEnabled() || !ctx.trading) {
         throw new SocialRouteError("service_unavailable");
       }
-      const key =
-        board === "launches"
-          ? devHomeBoardKey(namespace)
-          : devTrendingSeedKey(namespace, isLiveTrendingSeed(new URL(ctx.request.url), true));
+      const seed = board === "trending" ? trendingSeedVariant(new URL(ctx.request.url)) : null;
+      if (board === "trending" && !seed) {
+        throw new SocialRouteError("service_unavailable");
+      }
+      const key = seed
+        ? devTrendingSeedKey(namespace, seed.recentVolume, seed.hideZeroTrades)
+        : devHomeBoardKey(namespace);
       const value = await redis.execute(["GETRANGE", key, "0", String(DEV_HOME_BOARD_MAX_BYTES)]);
       if (
         typeof value !== "string" ||
@@ -97,7 +101,7 @@ export function servesDevHomeSnapshot(
   const matches =
     board === "launches"
       ? isLiveLaunchesBoard(url)
-      : isLiveTrendingSeed(url) || isLiveTrendingSeed(url, true);
+      : trendingSeedVariant(url) !== null;
   const allowedPurpose =
     proof.purpose === "ssr-read" || (board === "launches" && proof.purpose === "browser");
   return (
@@ -318,7 +322,9 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
 
   async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
     // A slow holder read serves held rows or drops only the trader stats.
-    const read = seedReader.context(context(signal));
+    // Rank and its HTTP seed share this cut. Leave Launches and replicas
+    // without migration 0219 on their existing no-promotion read.
+    const read = seedReader.context({ ...context(signal), includePromoted: promotedSpotsRead() });
     const started = performance.now();
     const seedTrending =
       window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
@@ -335,6 +341,7 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
         const source = await readDiscoverRankSource(replica, read, 1, window, {
           sharedBase: base,
           seedTrending,
+          includeFiltered: window === "24h",
         });
         return { source, base };
       },
@@ -352,14 +359,14 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
     // times out can roll back independently of the already-read live rank.
     nextTrendingSeedAt = performance.now() + TRENDING_SEED_INTERVAL_MS;
     const seedSignal = AbortSignal.any([signal, AbortSignal.timeout(TRENDING_SEED_BUDGET_MS)]);
-    const trendingSeed = await withTransaction(
+    const seeds = await withTransaction(
       pool,
       (tx) =>
-        readHomeDiscover(
+        readTrendingSeeds(
           tx.forModule("social"),
           HOME_TRENDING_SEED_QUERY,
           { ...read, signal: seedSignal },
-          async () => base,
+          base,
         ),
       {
         isolationLevel: "REPEATABLE READ",
@@ -377,7 +384,7 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
       }
       return null;
     });
-    return trendingSeed ? { ...source, trendingSeed } : source;
+    return seeds ? { ...source, ...seeds } : source;
   }
 
   function readLanesPass(signal: AbortSignal, window: HomeWindow) {

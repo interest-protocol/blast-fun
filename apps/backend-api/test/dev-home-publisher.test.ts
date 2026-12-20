@@ -16,7 +16,7 @@ import {
   socialHomePath,
   withHomeDiscoverDetails,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { HOME_TRENDING_SEED_QUERY, trendingSeedVariant } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import {
   onePassAtATime,
   PublisherBusyError,
@@ -184,6 +184,21 @@ test("Dev's browser Launches reads take the published board, as the first frame 
   // Trending's browser reads keep Dev's own read; only its server render takes the seed.
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
+  assert.deepEqual(trendingSeedVariant(trending), { recentVolume: false, hideZeroTrades: false });
+  trending.searchParams.set("hide_zero_trades", "1");
+  for (const recentVolume of [false, true]) {
+    if (recentVolume) {
+      trending.searchParams.set("recent_volume", "1");
+    }
+    assert.deepEqual(trendingSeedVariant(trending), { recentVolume, hideZeroTrades: true });
+    assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
+    assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
+  }
+  for (const suffix of ["&hide_zero_trades=1", "&stage=new", "&recent_volume=1", "&limit=10"]) {
+    assert.equal(trendingSeedVariant(new URL(trending.href + suffix)), null);
+  }
+  trending.searchParams.delete("dex_swaps");
+  assert.equal(trendingSeedVariant(trending), null);
 });
 
 const publisherUrl = new URL("postgresql://publisher.invalid/published");

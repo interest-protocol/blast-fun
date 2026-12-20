@@ -1,5 +1,5 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import type { LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
+import { PROMOTED_TOP, PROMOTION_SPOTS, type LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
 import { readLivePromotions } from "@blast/server/modules/social/promotions/orders.ts";
 import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
@@ -78,6 +78,7 @@ import {
   HOME_DUST_USD,
   pageOf,
   type PromotedLift,
+  type DiscoverQuery,
   passesFilters,
   rankInputs,
   relevanceScore,
@@ -1358,6 +1359,7 @@ export type HomeDiscoverBase = Readonly<{
   trackedMarkets?: TrackedMarkets;
   /** The coins holding Trending's paid spots right now, earliest payer first. */
   promoted: readonly LivePromotion[];
+  promotedOnly?: readonly string[];
 }>;
 
 /**
@@ -1386,7 +1388,8 @@ export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseS
     Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum),
     // A base read without the paid spots must never be served to a read that
     // wants them, or Home would show the unpaid order for a whole cache window.
-    Boolean(context.includePromoted), basePresales(stage, context)]);
+    // A previous paid base did not record which facts came from the paid lookup.
+    context.includePromoted ? "paid:v2" : false, basePresales(stage, context)]);
 }
 
 /** The window's bounds and the watermark; a missing watermark fails inside the timed step, so it logs as a failure. */
@@ -1452,7 +1455,10 @@ export async function readHomeDiscoverBase(
     const sides = sidesOf(snapshot, scope);
     // Activity can fail before facts publish. The caller still awaits its original promise.
     void sides.catch(() => {});
-    return { snapshot, facts: await withPromoted(db, await facts, await promotedRows, span, context, step), sides };
+    const organic = await facts;
+    const orders = await promotedRows;
+    const promotedOnly = orders.flatMap(({ coinKey }) => organic.has(coinKey) ? [] : [coinKey]);
+    return { snapshot: { ...snapshot, promotedOnly }, facts: await withPromoted(db, organic, orders, span, context, step), sides };
   };
   const { snapshot, facts, sides: pendingSides } = cache
     ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
@@ -1489,7 +1495,7 @@ export async function readHomeDiscoverBase(
     const inputs = { ...candidate.inputs, volume: Number(volume.usd ?? 0) };
     return { ...candidate, inputs, score: relevanceScore({ ...candidate, inputs }, span.window, span.toMs) };
   });
-  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets, promoted };
+  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets, promoted, promotedOnly: snapshot.promotedOnly };
 }
 
 /**
@@ -1545,21 +1551,52 @@ function sharedPromotions(
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
 export function selectHomeDiscoverPage(
-  { candidates, bounds, promoted }: Pick<HomeDiscoverBase, "candidates" | "bounds"> & Partial<Pick<HomeDiscoverBase, "promoted">>,
-  query: HomeQuery,
+  { candidates, bounds, promoted, promotedOnly, dexVolumes }: Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes"> & Partial<Pick<HomeDiscoverBase, "promoted" | "promotedOnly">>,
+  query: DiscoverQuery,
   cursor: HomeCursor | null,
+  nowMs?: number,
 ) {
-  const eligible = candidates.filter((candidate) => passesFilters(query, {
-    participants: candidate.inputs.breadth,
-    launchedMs: candidate.launchedMs,
-    // A sale not trading yet has its venue already, but nothing to trade there.
-    tradable: isTradable(candidate.facts),
-    knownDeployer: isKnownDeployer(candidate.facts),
-    graduated: isGraduated(candidate.facts),
-    progressBps: candidate.progressBps ?? null,
-    nowMs: bounds.clockMs,
-  }));
-  return pageOf(eligible, query.sort, cursor, query.limit, query.page, promotedLift(query, promoted));
+  // Check the request clock before ranking. A cached set of facts may outlive
+  // a paid day, including a quiet coin that never qualified organically.
+  const active = nowMs === undefined ? [] : promoted?.filter((order) => order.startedAtMs <= nowMs && order.endsAtMs > nowMs) ?? [];
+  const lift = promotedLift(query, active);
+  const only = new Set(promotedOnly);
+  const hideZero = query.hideZeroTrades && query.window === "24h" && query.stage === "all" && isTrendingSort(query.sort);
+  const eligible = candidates.filter((candidate) => {
+    const key = candidate.facts.presale_id ?? candidate.coinType;
+    // A confirmed zero can still take a paid seat. Like a paid-only lookup it
+    // cannot supply #1 or displace a keeper. Missing coverage proves nothing,
+    // and a presale can share a token with a market already trading.
+    if (hideZero && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) {
+      if (!lift?.promoted.includes(key)) return false;
+      only.add(key);
+    }
+    if (only.has(key) && (query.limit < PROMOTED_TOP || !lift?.promoted.includes(key))) return false;
+    return passesFilters(query, {
+      participants: candidate.inputs.breadth,
+      launchedMs: candidate.launchedMs,
+      tradable: isTradable(candidate.facts),
+      knownDeployer: isKnownDeployer(candidate.facts),
+      graduated: isGraduated(candidate.facts),
+      progressBps: candidate.progressBps ?? null,
+      nowMs: bounds.clockMs,
+    });
+  });
+  const selected = pageOf(eligible, query.sort, cursor, query.limit, query.page, lift && only.size
+    ? { ...lift, promotedOnly: only } : lift);
+  // Only disclose paid seats in this selection. The leader earns #1 even if
+  // its key also has an order. Keepers in the paid seats still hold a spot.
+  const paidUntil = new Map<string, number>();
+  if (lift && cursor === null && query.page === 1 && query.limit >= PROMOTED_TOP) {
+    for (const spot of PROMOTION_SPOTS) {
+      const row = selected.page[spot - 1];
+      if (!row) continue;
+      const key = lift.keyOf(row);
+      const order = active.find((item) => item.coinKey === key);
+      if (order) paidUntil.set(key, order.endsAtMs);
+    }
+  }
+  return { ...selected, paidUntil };
 }
 
 /**
@@ -1571,10 +1608,13 @@ export function selectHomeDiscoverPage(
  * `sort`: the Graduated column asks for the default sort of one lane, and a
  * paid spot has no business there.
  */
+export function canPlacePromotions(query: HomeQuery): boolean {
+  return isTrendingSort(query.sort ?? HOME_DEFAULT_SORT) && query.stage === "all" && query.limit >= PROMOTED_TOP
+    && query.minParticipants === 0 && query.age === "all" && !query.tradable && !query.knownDeployer;
+}
+
 export function promotedLift(query: HomeQuery, promoted: readonly LivePromotion[] | undefined): PromotedLift<Candidate> | undefined {
-  if (!promoted || promoted.length === 0 || !isTrendingSort(query.sort ?? HOME_DEFAULT_SORT)) return undefined;
-  if (query.stage !== "all") return undefined;
-  if (query.minParticipants > 0 || query.age !== "all" || query.tradable || query.knownDeployer) return undefined;
+  if (!promoted?.length || !canPlacePromotions(query)) return undefined;
   return { promoted: promoted.map(({ coinKey }) => coinKey), keyOf: (candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type };
 }
 
@@ -1582,14 +1622,38 @@ export function promotedLift(query: HomeQuery, promoted: readonly LivePromotion[
  * One Discover page (contract in `contracts/home.ts`), from a shared window
  * read when one is given. A bad cursor fails before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
+export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
   const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
-  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promoted } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds, promoted }, query, cursor);
-  const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
-  const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
-  return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
-    ...(recentBuys.length > 0 && { recent_buys: recentBuys }) };
+  const source = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
+  const selection = selectHomeDiscoverPage(source, query, cursor, context.nowMs);
+  const project = await assembleSelections(db, source, context, selection.page);
+  return project(query, selection);
+}
+
+/** Both 12-row seeds share the ranked cut and a single bounded batch of detail reads. */
+export async function readTrendingSeeds(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base: HomeDiscoverBase) {
+  const ordinary = selectHomeDiscoverPage(base, query, null, context.nowMs);
+  const filtered = selectHomeDiscoverPage(base, { ...query, hideZeroTrades: true }, null, context.nowMs);
+  const candidates = [...new Set([...ordinary.page, ...filtered.page])];
+  const project = await assembleSelections(db, base, context, candidates);
+  return { trendingSeed: project(query, ordinary), filteredSeed: project(query, filtered) };
+}
+
+async function assembleSelections(db: ReadableDatabase, base: HomeDiscoverBase, context: HomeReadContext, candidates: readonly Candidate[]) {
+  const { asOf, bounds, span, kinds, sides, dexVolumes, trackedMarkets } = base;
+  const assembled = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: span.window });
+  const details = new Map(candidates.map((candidate, i) => [candidate, assembled[i]!] as const));
+  return (query: HomeQuery, selection: ReturnType<typeof selectHomeDiscoverPage>): HomeCoinsPage => {
+    const { page, nextCursor, pageNumber, pages, total, ranked, paidUntil } = selection;
+    const coins = page.map((candidate) => {
+      const coin = details.get(candidate)!;
+      const until = paidUntil.get(coin.presale_id ?? coin.coin_type);
+      return until === undefined ? coin : { ...coin, promoted_until_ms: until };
+    });
+    const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
+    return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
+      ...(recentBuys.length > 0 && { recent_buys: recentBuys }) };
+  };
 }
 
 /**

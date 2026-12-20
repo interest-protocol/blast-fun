@@ -193,6 +193,7 @@ export const homeTraderStatsSchema = z.strictObject({
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 
 export const homeCoinSchema = z.strictObject({
+  promoted_until_ms: z.number().int().positive().optional().describe("Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers."),
   presale_id: z
     .string()
     .regex(SUI_OBJECT_ID_PATTERN)

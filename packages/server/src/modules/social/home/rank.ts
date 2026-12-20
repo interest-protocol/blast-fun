@@ -7,6 +7,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import {
   HOME_AGE_MS,
   HOME_DEFAULT_QUERY,
+  HOME_DEX_SWAPS_PARAM,
   HOME_PAGE_LAST,
   HOME_PAGE_MAX,
   HOME_MIN_PARTICIPANTS_MAX,
@@ -15,6 +16,7 @@ import {
   isHomeSort,
   isHomeStage,
   isHomeTrendingWindow,
+  isTrendingSort,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
@@ -495,6 +497,19 @@ export function cursorOf(sort: HomeSort, last: Rankable): string {
     ...(last.recentlyTraded && { recentlyTraded: true }) });
 }
 
+function placementOrder<Candidate>(sorted: readonly Candidate[], limit: number, lift?: PromotedLift<Candidate>) {
+  // Only the ordinary source can supply a leader or a keeper. Admit quiet
+  // additions strictly through a free paid seat, after the organic list so
+  // they cannot displace its first coin even in a short or idle market.
+  const only = lift?.promotedOnly;
+  const organic = only && lift ? sorted.filter((row) => !only.has(lift.keyOf(row))) : sorted;
+  const promoted = liftable(sorted, organic, limit, lift);
+  const ordered = only && lift
+    ? [...organic, ...sorted.filter((row) => only.has(lift.keyOf(row)) && promoted.includes(lift.keyOf(row)))]
+    : sorted;
+  return { organic, promoted, ordered };
+}
+
 /**
  * One page of an ordered candidate list: every candidate strictly after the
  * cursor in the sort's order, the first `limit`, and the next cursor when the
@@ -517,8 +532,8 @@ export function pageOf<Candidate extends Rankable>(
   lift?: PromotedLift<Candidate>,
 ): Readonly<{ page: readonly Candidate[]; nextCursor: string | null; pageNumber: number; pages: number; total: number; ranked: number }> {
   const order = homeOrder(sort);
-  const ordered = [...candidates].sort(order);
-  const promoted = liftable(ordered, limit, lift);
+  const sorted = [...candidates].sort(order);
+  const { organic, promoted, ordered } = placementOrder(sorted, limit, lift);
   const first = cursor === null && pageNumber === 1;
   // Every promoted coin the arranged first page puts somewhere other than its
   // earned place: the ones lifted from below, and the keepers already inside
@@ -526,7 +541,7 @@ export function pageOf<Candidate extends Rankable>(
   // organic row past the end of the page, so the later pages owe that row a
   // place exactly as they owe one to the rows a lift passed. Counting only the
   // lifted coins would skip it.
-  const moved = promoted.length === 0 ? [] : [...promoted, ...keepers(ordered, lift!)];
+  const moved = promoted.length === 0 ? [] : [...promoted, ...keepers(organic, lift!)];
   // A coin the first page moved is left out of the later pages, so no coin
   // shows twice, and the rows it passed are not skipped: the later pages start
   // that many rows earlier.
@@ -536,7 +551,7 @@ export function pageOf<Candidate extends Rankable>(
   // `promotedOrder` needs every promoted coin, not only the ones being lifted:
   // a promoted coin that earned a place inside the spots is a keeper it must
   // leave alone, and it can only recognise one if it is in the list.
-  const arranged = promoted.length > 0 && first ? promotedOrder(after, lift!.promoted, lift!.keyOf) : after;
+  const arranged = promoted.length > 0 && first ? promotedOrder(after, lift!.promoted, lift!.keyOf, organic) : after;
   const page = arranged.slice(start, start + limit);
   // The cursor is the last row the page shows in the sort's own order: never a
   // coin the arrangement moved, whose place in that order the page has not
@@ -557,7 +572,11 @@ export function pageOf<Candidate extends Rankable>(
  * and how to read a candidate's coin key. Only the sort Home opens on carries
  * it; every other sort and every filtered view is ranked as it always was.
  */
-export type PromotedLift<Candidate> = Readonly<{ promoted: readonly string[]; keyOf: (candidate: Candidate) => string }>;
+export type PromotedLift<Candidate> = Readonly<{
+  promoted: readonly string[];
+  keyOf: (candidate: Candidate) => string;
+  promotedOnly?: ReadonlySet<string>;
+}>;
 
 /**
  * The promoted coins an ordered list moves. None when no spot is bought, when
@@ -568,9 +587,9 @@ function keepers<Candidate>(ordered: readonly Candidate[], lift: PromotedLift<Ca
   return ordered.slice(0, PROMOTED_TOP).map(lift.keyOf).filter((key) => lift.promoted.includes(key));
 }
 
-function liftable<Candidate>(ordered: readonly Candidate[], limit: number, lift: PromotedLift<Candidate> | undefined): readonly string[] {
+function liftable<Candidate>(ordered: readonly Candidate[], organic: readonly Candidate[], limit: number, lift: PromotedLift<Candidate> | undefined): readonly string[] {
   if (!lift || lift.promoted.length === 0 || limit <= PROMOTION_SPOTS.length) return [];
-  return promotionsToLift(ordered, lift.promoted, lift.keyOf);
+  return promotionsToLift(ordered, lift.promoted, lift.keyOf, organic);
 }
 
 /**
@@ -615,7 +634,7 @@ function parsePage(raw: string | null): number {
 }
 
 /** `1` or `0`, absent meaning `0`; anything else refused. */
-function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked"): boolean {
+function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked" | "hide_zero_trades"): boolean {
   socialParameter(z.enum(["1", "0"]).nullable(), raw, parameter);
   return raw === "1";
 }
@@ -627,13 +646,16 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
   return raw;
 }
 
+/** Only an explicitly opted-in 24h Trending request uses the narrower selection. */
+export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true }>;
+
 /**
  * The Discover query (contract in `contracts/home.ts`): each parameter at
  * most once, absent means its default, anything else `invalid_parameter`
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeQuery {
+export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
@@ -641,10 +663,15 @@ export function parseHomeQuery(params: URLSearchParams): HomeQuery {
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
   // Every order takes Trending's windows: its tab sorts by market cap and age too, and one window's read is shared by every sort.
   const window = parseChoice<HomeTrendingWindow>(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeTrendingWindow, "window");
+  const stage = parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage");
+  // Only filter on a count the request already asks to display. The opt-in alone adds no DEX read.
+  const hideZeroTrades = parseFlag(single(params, "hide_zero_trades"), "hide_zero_trades")
+    && window === "24h" && stage === "all" && isTrendingSort(sort) && params.get(HOME_DEX_SWAPS_PARAM) === "1";
   return {
     window,
     sort,
-    stage: parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage"),
+    stage,
+    ...(hideZeroTrades ? { hideZeroTrades: true } : {}),
     minParticipants: parseMinParticipants(single(params, "min_participants")),
     age: parseChoice(single(params, "age"), HOME_DEFAULT_QUERY.age, isHomeAge, "age"),
     tradable: parseFlag(single(params, "tradable"), "tradable"),

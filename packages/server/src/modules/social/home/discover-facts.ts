@@ -10,6 +10,8 @@ export type DiscoverSnapshot = Readonly<{
   asOf: AsOf;
   bounds: HomeBounds;
   requestMs: number;
+  /** Quiet rows fetched by id, absent from the organic facts. Keep across cache hits. */
+  promotedOnly?: readonly string[];
 }>;
 
 type DiscoverRead = Readonly<{

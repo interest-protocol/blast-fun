@@ -44,7 +44,7 @@ import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/fe
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { appHomeFilterParams, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
-import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { APP_GRADUATING_BASE, canPlacePromotions, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
@@ -91,6 +91,8 @@ export type SocialHomeRouteDependencies = Readonly<{
   shared?: SharedPublicRead;
   caches?: Readonly<{
     discover?: ReadCache<HomeCoinsPage>;
+    /** Never serve a stale Trending page across a paid order boundary. */
+    paidDiscover?: ReadCache<HomeCoinsPage>;
     /** One window read shared by every sort, filter and page of that window. */
     discoverBase?: ReadCache<HomeDiscoverBase>;
     /** The app Home's answer per window. */
@@ -216,12 +218,29 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         includePromoted: promotedSpotsRead(),
       };
       const { shared, caches } = dependencies;
+      // Every window, including legacy requests, can carry a paid placement.
+      const paidDiscover = ctxRead.includePromoted && canPlacePromotions(query);
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
-        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
+        return readHomeDiscover(db, query, ctxRead, async () => {
+          const base = await discoverBase(db, query.window, query.stage, ctxRead, readAt);
+          // Share the ordinary base, but shorten this answer's remaining ten-second
+          // budget at every cache tier. A later page also depends on the paid seats.
+          if (paidDiscover) {
+            for (const order of base.promoted) {
+              if (order.startedAtMs <= ctxRead.nowMs && ctxRead.nowMs < order.endsAtMs) {
+                readAt(Math.min(ctxRead.nowMs, order.endsAtMs - SHARED_READ_TTL_MS));
+              }
+            }
+          }
+          return base;
+        });
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key]);
-      return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ctxRead.includePromoted, ...details.key]);
+      const cache = paidDiscover ? caches?.paidDiscover : caches?.discover;
+      // Older shared responses did not expire with the order.
+      const sharedKey = paidDiscover ? `home.discover:paid:v3:${key}` : `home.discover:v2:${key}`;
+      return cachedResponse(ctx, cache, key, sharedLoad(shared, sharedKey, load, now), { now, fresh: paidDiscover });
     }),
     /**
      * The app Home (`contracts/app-home.ts`): three bases of the window (New,

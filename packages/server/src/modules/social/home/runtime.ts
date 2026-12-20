@@ -114,6 +114,7 @@ function homeReadCaches() {
     // Each holds a whole window's rows. Discover: two windows times the few flag sets clients send, a Graduating and a New set
     // beside each (about 12). The app Home: four windows times its three bases (12, the 1h and 24h New ones shared with Discover).
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
+    paidDiscover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 64),
     // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),

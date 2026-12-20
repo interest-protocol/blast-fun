@@ -191,15 +191,16 @@ export function promotedOrder<Row>(
   rows: readonly Row[],
   promoted: readonly string[],
   keyOf: (row: Row) => string,
+  organic: readonly Row[] = rows,
 ): readonly Row[] {
-  const waiting = [...promotionsToLift(rows, promoted, keyOf)];
+  const waiting = [...promotionsToLift(rows, promoted, keyOf, organic)];
   if (waiting.length === 0) return rows;
   const lifted = new Set(waiting);
   const head = rows.slice(0, TOP).filter((row) => !lifted.has(keyOf(row)));
   const rest = rows.slice(TOP).filter((row) => !lifted.has(keyOf(row)));
   const byKey = new Map(rows.map((row) => [keyOf(row), row] as const));
   const held = (spot: number) => {
-    const row = rows[spot - 1];
+    const row = organic[spot - 1];
     return row !== undefined && promoted.includes(keyOf(row)) ? row : null;
   };
 
@@ -227,11 +228,15 @@ export function promotionsToLift<Row>(
   rows: readonly Row[],
   promoted: readonly string[],
   keyOf: (row: Row) => string,
+  organic: readonly Row[] = rows,
 ): readonly string[] {
-  const top = new Set(rows.slice(0, TOP).map(keyOf));
+  // A candidate found only by paid lookup earned neither #1 nor a keeper's
+  // seat. With no organic leader there is no place to put a paid follower.
+  if (!organic.length) return [];
+  const top = new Set(organic.slice(0, TOP).map(keyOf));
   const present = new Set(rows.map(keyOf));
   const free = PROMOTION_SPOTS.filter((spot) => {
-    const row = rows[spot - 1];
+    const row = organic[spot - 1];
     return row === undefined || !promoted.includes(keyOf(row));
   });
   return promoted.filter((key) => present.has(key) && !top.has(key)).slice(0, free.length);
