@@ -60,4 +60,3 @@
 .proof { padding-inline: .5rem; color: var(--muted); font-size: .8125rem; background: var(--raised); border-radius: var(--rd-m); }
 .wrap:has(> [data-ui-select]) { scroll-margin-block-start: 5rem; }
 .wrap > [data-ui-select] { margin-block: .5rem; }
-.wrap > [data-ui-select] select { min-height: 2.75rem; }

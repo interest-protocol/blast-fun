@@ -153,7 +153,7 @@ type Groups = ReturnType<typeof receiptTimeline>;
 const RANGE = 100;
 
 function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offset: number; change: (offset: number) => void }>) {
-  return <SelectField aria-label="Loaded receipt range in UTC" size="sm" value={offset} onChange={event => change(Number(event.target.value))}>
+  return <SelectField aria-label="Loaded receipt range in UTC" size="lg" value={offset} onChange={event => change(Number(event.target.value))}>
     {Array.from({ length: Math.ceil(groups.length / RANGE) }, (_, index) => {
       const first = index * RANGE;
       const last = Math.min(first + RANGE, groups.length);
