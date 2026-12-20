@@ -26,9 +26,9 @@ import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
-import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
+import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
@@ -52,8 +52,8 @@ import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { closeWallet, WalletHost } from "../wallet";
-import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
-import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
+import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
+import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -155,12 +155,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
-  const saveTabOrder = (next: readonly DesktopHomeTab[]) => {
-    // The shortcut chosen in Hotkeys stays with its position in the strip.
-    saveDesktopPrefs({ tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) } });
-  };
-  const ordered = tabs.some((each, index) => each !== DESKTOP_TAB_ORDER[index]);
-
   useShellAction("openHomeSwap", () => swap.open());
   useShellAction("openHomeSearch", openHomeSearch);
   const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => { if (open) setFromDock(false); setHeaderOpen(open ? name : undefined); } });
@@ -240,11 +234,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
               search={<HomeSearch coins={searchCoins} coinsPending={!board && read.isPending} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
-              order={{
-                onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
-                onReset: () => saveTabOrder(DEFAULT_DESKTOP_PREFS.tabs),
-                changed: ordered,
-              }}
+              order={tabOrderControls({ keys, tabs })}
             />
           </div>
           {launches && <TopCoins />}

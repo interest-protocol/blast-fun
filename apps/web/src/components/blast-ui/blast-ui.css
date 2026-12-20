@@ -1329,9 +1329,15 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --podium-third: var(--pink-text);
   --podium-beam: linear-gradient(to top, #ff8aca4a, #ffb9e51f);
 }
-[data-blast-ui]:not([data-theme="light"]) {
+[data-blast-ui][data-theme="dark"] {
   --podium-first: var(--series-4);
   --podium-second: var(--series-1);
+}
+@media (prefers-color-scheme: dark) {
+  [data-blast-ui]:not([data-theme]) {
+    --podium-first: var(--series-4);
+    --podium-second: var(--series-1);
+  }
 }
 
 /* Only opt in the surface that owns the highlight. Its secondary controls keep their hit areas. */

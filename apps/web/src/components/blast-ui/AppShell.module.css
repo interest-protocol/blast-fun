@@ -9,6 +9,7 @@
    Reading views can keep a narrower measure inside it. */
 .shell {
   --t4: 240ms;
+  --rail-track: calc(var(--rail) + .75rem);
   --lead: 0px;
   --shell-header-height: 4rem;
   --stick-top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height) + 0.75rem);
@@ -16,7 +17,7 @@
   --nav-on: linear-gradient(180deg, color-mix(in srgb, var(--ink) 11%, transparent), color-mix(in srgb, var(--ink) 5%, transparent));
   --nav-on-edge: inset 0 1px 0 var(--card-lit), 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent), 0 0.375rem 0.75rem -0.5rem rgba(0, 0, 0, .4);
   display: grid;
-  grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
+  grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
   grid-template-rows: var(--shell-header-height) 1fr;
   justify-content: stretch;
   align-items: start;
@@ -29,9 +30,9 @@
 .shell:has(:global([data-shell-aside="medium"])) { --aside: 20rem; }
 
 /* Home with its right column folded fills the width beside the rail. */
-:global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail) minmax(0, 1fr) 2.75rem var(--page-gutter); }
+:global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail-track) minmax(0, 1fr) 2.75rem var(--page-gutter); }
 /* Home and the presale catalog use two columns without the right rail: the page takes the whole 1180px. */
-.shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+.shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
 
 .main {
   grid-column: 2;
@@ -84,7 +85,7 @@
  * height, and row 2 begins below it, so nothing moves on screen; the page scrolls under it.
  */
 .deskHeader { display: contents; }
-.deskHeader > :global(.bar) { grid-column: 2 / -1; grid-row: 1 / -1; align-self: start; z-index: 40; }
+.deskHeader > :global(.bar) { grid-column: 1 / -1; margin-inline-start: var(--rail-track); grid-row: 1 / -1; align-self: start; z-index: 40; }
 @media not all and (max-width: 760px) {
   .shell > .topbar { display: none; }
 }
@@ -119,7 +120,7 @@
 
 /* Center each page beside the rail once it reaches its own width limit. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
+  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
@@ -135,7 +136,7 @@
 }
 
 @media not all and (max-width: 760px) {
-  .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .shell:has(:global([data-presale-browse])) .main { padding-right: var(--page-gutter); }
   .shell:has(:global([data-presale-browse])) .aside { display: none; }
 }
@@ -632,7 +633,7 @@
 /* ---------- breakpoints (tokens.md §8) ---------- */
 @media (max-width: 1219px) {
   .shell,
-  :global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  :global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .main { padding-right: var(--page-gutter); }
 
   .aside { display: none; }
@@ -819,7 +820,7 @@
 @media not all and (max-width: 760px) {
   .shell.shell:has(:global([data-coin-page])) {
     --lead: 0rem;
-    grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
+    grid-template-columns: var(--rail-track) minmax(0, 1fr) 0rem;
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
@@ -917,18 +918,12 @@
   .shell.shell[data-home-header] .main { padding: 0; }
   /* Reserve the same gutters as the header while the wallet switch remounts Home. */
   .shell :global([data-desktop-home] .gut) { padding-inline: var(--home-gutter-left) var(--home-gutter-right); }
-  .shell > .deskHeader > :global(.bar) {
-    margin-inline-start: calc(.75rem - var(--lead));
-  }
-  .shell[data-home-header] > .deskHeader > :global(.bar) {
-    margin-inline-start: 0;
-  }
 }
 
 @media (width > 760px) {
   .shell.shell[data-home-header] {
     --lead: 0px;
-    grid-template-columns: calc(var(--rail) + .75rem) minmax(0, 1fr) 0;
+    grid-template-columns: var(--rail-track) minmax(0, 1fr) 0;
   }
   .shell .rail {
     top: .75rem;

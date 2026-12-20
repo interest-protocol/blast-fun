@@ -62,7 +62,8 @@ test("profile loading preserves the destination's own and other-account headers 
   for (const [page, active] of [[own, "Positions"], [other, "Trades"]] as const) {
     assert.deepEqual(labels(page, '[role="tab"]'), ["Trades", "Positions", "Cards", "Launches", "Calls"]);
     assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), [active]);
-    assert.equal(page.querySelector('[role="tabpanel"]')?.textContent, "Reading " + active.toLowerCase() + "…");
+    const pending = active === "Positions" ? "Loading positions" : "Loading sales";
+    assert.ok(page.querySelector(`[role="tabpanel"] [aria-label="${pending}"]`));
   }
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);

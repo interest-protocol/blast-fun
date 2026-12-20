@@ -91,7 +91,7 @@
   .page::after {
     content: "";
     position: fixed;
-    inset: auto 0 0 calc(var(--rail) + .75rem);
+    inset: auto 0 0 var(--rail-track);
     z-index: 24;
     height: 4.75rem;
     pointer-events: none;

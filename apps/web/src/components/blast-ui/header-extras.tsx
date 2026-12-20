@@ -23,7 +23,7 @@ export type HeaderExtras = Readonly<{
   railKeys?: Readonly<{ launch: string; swap: string; search: string; help: string }>;
   payKey?: string;
   portfolioKey?: string;
-  /** Opens the board's Hotkeys sheet from the rail; absent where there is no board. */
+  /** Opens the board’s Hotkeys sheet. */
   onHotkeys?: () => void;
   onDisplay?: () => void;
   displayKey?: string;
@@ -43,17 +43,21 @@ const NONE: HeaderExtras = Object.freeze({ buy: null });
 const ExtrasContext = createContext<HeaderExtras>(NONE);
 const PublishContext = createContext<((extras: HeaderExtras | null) => void) | null>(null);
 
-export function HeaderExtrasProvider({ children }: Readonly<{ children?: ReactNode }>) {
+export function HeaderExtrasProvider({ children, settings }: Readonly<{
+  children?: ReactNode;
+  settings?: Pick<HeaderExtras, "onDisplay" | "onHotkeys">;
+}>) {
   const [extras, setExtras] = useState<HeaderExtras | null>(null);
   const publish = useMemo(() => (next: HeaderExtras | null) => setExtras(next), []);
+  const value = useMemo(() => settings ? { ...(extras ?? NONE), ...settings } : extras ?? NONE, [extras, settings]);
   return (
     <PublishContext value={publish}>
-      <ExtrasContext value={extras ?? NONE}>{children}</ExtrasContext>
+      <ExtrasContext value={value}>{children}</ExtrasContext>
     </PublishContext>
   );
 }
 
-/** The shell header's view: Home's extras while Home is mounted, nothing anywhere else. */
+/** The shell header's view: the current page’s additions and the shared settings shortcuts. */
 export function useHeaderExtras(): HeaderExtras {
   return use(ExtrasContext);
 }

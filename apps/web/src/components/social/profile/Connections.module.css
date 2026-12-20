@@ -37,7 +37,8 @@
 .removed { position: absolute; top: 100%; left: 0; right: 0; margin-top: 0.125rem; text-align: center; color: var(--muted); font-size: .75rem; line-height: 0.875rem; white-space: nowrap; }
 .row > div { flex-shrink: 0; max-width: 45%; }
 .rowAction :global(.k-btn.sm), .buttonSkeleton, .you { flex: none; width: 7.25rem; min-width: 7.25rem; }
-.rowAction :global(.k-btn.sm), .buttonSkeleton { min-height: max(44px, 2.75rem); }
+.buttonSkeleton { min-height: 2.25rem; }
+@media (pointer: coarse), (max-width: 760px) { .buttonSkeleton { min-height: 44px; } }
 .you { color: var(--muted); font-size: 0.8125rem; text-align: center; }
 .xHandle { display: inline-flex; align-items: center; gap: 0.375rem; min-width: 0; min-height: max(44px, 2.75rem); max-width: 45%; color: var(--muted); font-size: 0.8125rem; }
 .xHandle > svg { width: 0.75rem; height: 0.75rem; flex-shrink: 0; }
@@ -61,7 +62,7 @@
 }
 @media (max-width: 407px) {
   .row, .person { gap: 0.5rem; }
-  .rowAction :global(.k-btn.sm), .buttonSkeleton, .you { width: 7rem; min-width: 7rem; padding-inline: .625rem; }
+  .rowAction :global(.k-btn.sm), .buttonSkeleton, .you { width: 7rem; min-width: 7rem; }
 }
 
 .invitesPanel .row.accountingRow { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); padding-block: .75rem; }

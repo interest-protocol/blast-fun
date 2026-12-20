@@ -2595,6 +2595,7 @@ Launch market caps and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `leaderboard-trades-loading` | Loading trade history | both |
 | `leaderboard-trades` | Wallet with no realized sales | both |
 | `leaderboard-trades-account` | Account’s closed trades | both |
 
@@ -2716,6 +2717,7 @@ The list itself: the rows this page shows, then its own end.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `positions-loading` | Loading positions | both |
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
 | `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
@@ -2879,6 +2881,7 @@ Each row is an indexed fill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-summary-loading` | Loading wallet PnL | both |
 | `wallet-summary` | One week of Blast trades | both |
 | `wallet-chart` | Missing daily price | both |
 | `wallet-results` | Results by coin | both |

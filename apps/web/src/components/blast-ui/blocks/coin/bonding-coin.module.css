@@ -663,7 +663,7 @@
   .tradeDock {
     position: fixed;
     z-index: 39;
-    inset-inline: calc(var(--rail) + var(--home-gutter-left)) var(--home-gutter-right);
+    inset-inline: calc(var(--rail-track) + var(--home-gutter-left)) var(--home-gutter-right);
     bottom: max(.75rem, env(safe-area-inset-bottom, 0px), var(--shell-dock-clearance, 0px));
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -32,7 +32,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, launch
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
   const tools = useContext(HomeDockTools);
-  return <footer className={styles.dock} data-shell-dock="" data-kit="" aria-label="Trading dock">
+  return <div className={styles.kit} data-kit=""><footer className={styles.dock} data-shell-dock="" aria-label="Trading dock">
     <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
     {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 &&
       <span className={styles.quote}>SUI <b>${suiPrice.toFixed(4)}</b></span>}
@@ -49,5 +49,5 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, launch
         </span>)}
       </KitButton>}
     </>}
-  </footer>;
+  </footer></div>;
 }

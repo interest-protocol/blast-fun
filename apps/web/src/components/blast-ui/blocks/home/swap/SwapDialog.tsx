@@ -407,7 +407,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
             ))}
           </section>
         ))}
-        {noRows ? (
+        {noRows || (!browsing && feedback?.message) ? (
           <PickerStatus empty={picker.empty} feedback={feedback} scope={browsing ? shownScope : "search"} onReset={() => {
             if (browsing) setScope("all");
             else { onQuery(""); queryRef.current?.focus(); }

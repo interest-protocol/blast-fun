@@ -87,7 +87,7 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
   await open();
   assert.equal(signIn.mock.callCount(), 1);
   assert.equal(document.querySelector('[role="dialog"]'), null);
-  assert.deepEqual(reads, []);
+  assert.equal(reads.length, 0);
   assert.equal(explicit(), true);
   assert.deepEqual(trade.mock.calls[0]?.arguments, ["sell"]);
 });
@@ -103,7 +103,7 @@ test("cash rows keep their selected pay coin in the shared Swap dialog", async t
 
 test("phone guests see placeholders for slow searches and can retry a failed search in place", async t => {
   const { open, close, reads, coins, retry, signIn } = await mount(t, false, true);
-  assert.deepEqual(reads, []);
+  assert.equal(reads.length, 0);
   await open();
   assert.equal(signIn.mock.callCount(), 0);
   assert.ok(document.querySelector('[aria-label="Pay with SUI. Change coin"]'));
@@ -140,4 +140,22 @@ test("New and Graduated share the same board read and recover in place after fai
   await act(async () => findButton("Graduated")!.click());
   assert.match(document.body.textContent, /No eligible coins/);
   assert.equal(reads.filter(url => url.includes(APP_HOME_PATH)).length, 2);
+});
+
+test("remote search failures keep local matches selectable and offer a retry", async t => {
+  const { open, reads, coins, retry } = await mount(t, false, true);
+  await open();
+  await act(async () => findButton("Select coin")!.click());
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
+  await act(async () => { setInputValue(input, "usdc"); input.dispatchEvent(testEvent("input")); });
+  await waitFor(() => reads.some(url => url.includes("/trades/coins?")), "coin request");
+  const matches = () => document.querySelector('[aria-label="Coin list"]')?.textContent ?? "";
+  assert.match(matches(), /USDC/);
+  coins.resolve(Response.json({}, { status: 503 }));
+  await waitFor(() => Boolean(findButton("Try again")), "recover partial results");
+  assert.match(matches(), /USDC/);
+  await act(async () => findButton("Try again")!.click());
+  retry.resolve(Response.json({ coins: [], next_cursor: null }));
+  await waitFor(() => !findButton("Try again"), "remote results recovered");
+  assert.match(matches(), /USDC/);
 });
