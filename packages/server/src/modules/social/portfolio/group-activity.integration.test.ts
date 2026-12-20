@@ -4,7 +4,7 @@ import test from "node:test";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
-import { groupActivitySchema } from "@blast/core/modules/social/contracts/group-activity.ts";
+import { groupActivitySchema, type GroupActivity } from "@blast/core/modules/social/contracts/group-activity.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -21,7 +21,13 @@ const coin = address("d") + "::group::GROUP";
 const quote = address("e") + "::quote::USD";
 const body = { wallets: [a, b], after_checkpoint: "100", map_checkpoint: "115" };
 
-test("a portfolio replica separates fills, mirror legs, ambiguous movements and delayed pages for exited holders", { skip }, async () => {
+type Fixture = {
+  admin: ReturnType<typeof createPool>;
+  read: (input: unknown) => Promise<GroupActivity>;
+  post: (input: unknown, subject?: string) => Promise<Response>;
+};
+
+async function withRoute(check: (fixture: Fixture) => Promise<void>) {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 2 });
   const replica = createRuntimePool(urlAs(database.url, "blast_replica"), poolConfig, "group-activity");
@@ -39,12 +45,12 @@ test("a portfolio replica separates fills, mirror legs, ambiguous movements and 
         (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,venue)
         VALUES (100,1,1,0,10000,'already_seen','trade_sell','market','${a}','${a}','${coin}','${quote}',50,500,'cetus'),
           (101,1,1,0,10100,'buy','trade_buy','market','${b}','${b}','${coin}','${quote}',30,300,'cetus'),
-          (101,1,4294967295,1,10100,'buy','trade_sell','market','${b}','${b}','${coin}','${quote}',1,10,'cetus'),
+          (101,1,4294967295,1,10100,'buy','trade_sell','market','${b}','${b}','${coin}','${quote}',30,10,'cetus'),
           (102,1,1,0,10200,'sell','trade_sell','market','${b}','${b}','${coin}','${quote}',40,290,'cetus'),
           (111,1,1,0,11100,'later','trade_buy','market','${a}','${a}','${coin}','${quote}',20,50,'cetus');
       INSERT INTO blast_infra_fixture.pnl_buy_evidence VALUES (101,1,1,0,'${b}','${coin}','buy',290,'${quote}',30,NULL,1);
       INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
-        ('${b}','${coin}',101,1,10100,'buy',NULL,290,0,false),
+        ('${b}','${coin}',101,1,10100,'buy',NULL,290,0,true),
         ('${a}','${coin}',103,1,10300,'inside','${b}',0,100,false),
         ('${b}','${coin}',103,1,10300,'inside','${a}',100,0,false),
         ('${a}','${coin}',104,1,10400,'in','${outsider}',60,0,false),
@@ -72,6 +78,36 @@ test("a portfolio replica separates fills, mirror legs, ambiguous movements and 
       assert.equal(response.status, 200, JSON.stringify(data));
       return groupActivitySchema.parse(data);
     };
+    await check({ admin, read, post });
+  } finally {
+    await Promise.all([replica.end(), admin.end()]);
+    await database.drop();
+  }
+}
+
+test("a proven fee buy covers its ambiguous receipt exactly once", { skip }, async () => {
+  await withRoute(async ({ admin, read }) => {
+    const window = { ...body, map_checkpoint: "101" };
+    const page = await read({ ...window, wallets: [b] });
+    assert.equal(page.status, "covered");
+    assert.equal(page.through_checkpoint, "101");
+    assert.equal(page.next, null);
+    assert.deepEqual(page.gaps, []);
+    assert.equal(page.events.length, 1);
+    const buy = page.events[0];
+    assert.ok(buy?.kind === "trade_buy" && buy.settlement === "wallet");
+    assert.deepEqual([buy.wallet, buy.digest, buy.coin_atoms], [b, "buy", "290"]);
+
+    // Distinct groups avoid reusing cached responses after each mutation.
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=291 WHERE checkpoint=101");
+    assert.deepEqual((await read(window)).gaps, ["unclassified_movements"]);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=0,sent=290 WHERE checkpoint=101");
+    assert.deepEqual((await read({ ...window, wallets: [b, outsider] })).gaps, ["unclassified_movements"]);
+  });
+});
+
+test("a portfolio replica separates fills, mirror legs, ambiguous movements and delayed pages for exited holders", { skip }, async () => {
+  await withRoute(async ({ admin, read, post }) => {
     assert.equal((await post(body, coin + "2")).status, 404);
     const quiet = await read({ ...body, wallets: [address("f")], map_checkpoint: "110" });
     assert.equal(quiet.status, "covered");
@@ -101,8 +137,5 @@ test("a portfolio replica separates fills, mirror legs, ambiguous movements and 
     const missing = await read({ ...body, after_checkpoint: "111" });
     assert.equal(missing.status, "unavailable");
     assert.deepEqual(missing.gaps, ["checkpoint_history_missing"]);
-  } finally {
-    await Promise.all([replica.end(), admin.end()]);
-    await database.drop();
-  }
+  });
 });

@@ -70,10 +70,18 @@ export const GROUP_PAGE = `WITH bounds AS MATERIALIZED (
         WHEN NOT (${WALLET_ACTIVITY}) THEN 'skip'
         WHEN coalesce(b.coin_amount,a.coin_amount,0)<=0 THEN 'unknown'
         ELSE a.kind END
-      WHEN a.peer IS NULL AND NOT a.ambiguous AND EXISTS (
+      -- A fee buy may first be published as an ambiguous net receipt.
+      -- Suppress only the exact movement subsequently proven by the buy.
+      WHEN a.peer IS NULL AND EXISTS (
         SELECT 1 FROM chain_read_v1.activity t
         WHERE (t.checkpoint,t.tx_slot,t.digest,t.actor,t.coin_type)=(a.checkpoint,a.tx_slot,a.digest,a.actor,a.coin_type)
-          AND t.product='market' AND t.kind IN ('trade_buy','trade_sell')) THEN 'skip'
+          AND t.product='market' AND t.kind IN ('trade_buy','trade_sell')
+          AND (NOT a.ambiguous OR (t.kind='trade_buy' AND a.sent=0 AND a.received>0 AND EXISTS (
+            SELECT 1 FROM chain_read_v1.blast_pnl_trade_evidence e
+            WHERE (e.checkpoint,e.tx_slot,e.digest,e.owner,e.coin_type,e.kind,e.event_slot,e.part,e.coin_amount)
+              = (t.checkpoint,t.tx_slot,t.digest,t.actor,t.coin_type,t.kind,t.event_slot,t.part,a.received)
+          )))
+      ) THEN 'skip'
       WHEN a.ambiguous OR a.peer IS NULL OR a.peer=a.actor
         OR EXISTS (SELECT 1 FROM chain_read_v1.activity t
           WHERE (t.checkpoint,t.tx_slot,t.digest)=(a.checkpoint,a.tx_slot,a.digest)
