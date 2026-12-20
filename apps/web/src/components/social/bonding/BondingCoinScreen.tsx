@@ -1,5 +1,7 @@
 "use client";
 
+import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
+
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
@@ -772,7 +774,11 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
   return <>
     <PageBack header />
     <CoinPageWallet />
-    {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
+    {!compact && <>
+      <Identity page={page} view={view} details={details} verified={verified} compact={false} />
+      {page.confirmed && <RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol}
+        iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
+    </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
@@ -1004,6 +1010,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
+    recentCoins={<RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1535,6 +1542,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
+                recentCoins={<RecentCoins coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader quoteType={quote.coinType} coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}

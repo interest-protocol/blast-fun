@@ -42,14 +42,14 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity }: Readonly<{
+export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins }: Readonly<{
   identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
-  chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode;
+  chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
 }>) {
   const phone = usePhoneLayout();
   return <>
     <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
-      <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+      <CoinPageRanges value={returns}>{recentCoins}{chart}</CoinPageRanges>
       {overview}
     </ChartCard>
     {activity}
