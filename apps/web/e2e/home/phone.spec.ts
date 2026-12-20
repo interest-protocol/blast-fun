@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
@@ -35,10 +36,13 @@ const windowOf = (query: URLSearchParams | undefined) => query && (query.get("wi
 /** Answers Trending's Home read with the fixture coins; returns every query string it was asked with. */
 async function answerTrending(page: Page, total = POPULATED.length): Promise<URLSearchParams[]> {
   const asked: URLSearchParams[] = [];
+  const deep = CORE_COINS.find(coin => coin.symbol === "DEEP")!;
+  const coins = POPULATED.map(coin => coin.symbol === "SUI"
+    ? { ...coin, coin_type: deep.coinType, symbol: deep.symbol, name: deep.name } : coin);
   await page.route(/\/api\/social\/home(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { ...homePage(POPULATED), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
+    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== deep.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
 }
@@ -353,8 +357,12 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   await timeframe.getByRole("radio", { name: "1 hour" }).click();
   await home.page.waitForFunction(() => document.querySelector('[aria-label="1 hour"]')?.getAttribute("aria-checked") === "true");
   await assertEventually(() => windowOf(asked.at(-1)) === "1h", "a 1 h read");
-  // Only the read's windows are offered: 5 m and 6 h are not yet.
-  assert.equal(await timeframe.getByRole("radio").count(), 2);
+  await timeframe.getByRole("radio", { name: "1 minute" }).click();
+  await assertEventually(() => windowOf(asked.at(-1)) === "1m", "a 1 m read");
+  assert.ok(asked.every(query => query.get("community_only") === "1"));
+  const list = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
+  await list.getByText(/Kestrel|KSTL/).first().waitFor();
+  assert.equal(await list.getByText(/DeepBook|DEEP/).count(), 0);
 });
 
 test("phone: Trending's list end reads ten more rows while the read holds more", async (t) => {

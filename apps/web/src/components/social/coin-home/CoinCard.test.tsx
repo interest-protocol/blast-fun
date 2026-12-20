@@ -531,7 +531,7 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: `home_trending_${window}`, revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 3,
+    kind: `home_trending_${window}`, revision: 1, rows: [rank({ ...first, coin_type: "0x2::sui::SUI", symbol: "SUI" }), rank(second), { ...rank(first), venue: "bluefin", promoted_until_ms: expires }, { ...rank(third), promoted_until_ms: expires }], total: 4,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
   const wrongWindow = { ...frame, kind: window === "1h" ? "home_trending_24h" : "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
@@ -549,8 +549,8 @@ for (const window of ["1h", "24h"] as const) test(`Home desktop Trending (${wind
     socket.emit("home_rank", frame);
   });
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "the conflicting route cannot show a buy action");
-  const expectedOrder = window === "24h" ? "TEST1,TEST2,TEST3" : "TEST2,TEST1,TEST3";
-  const expectedPaid = window === "24h" ? second.coin_type : [first.coin_type, third.coin_type].join(",");
+  const expectedOrder = "TEST1,TEST2,TEST3";
+  const expectedPaid = second.coin_type;
   assert.equal(host.querySelector("ol")!.dataset.order, expectedOrder, "including the compact row");
   assert.equal(disclosed(), expectedPaid, "only the source that chose the paid seats can label them");
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
