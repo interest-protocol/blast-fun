@@ -30,7 +30,7 @@ export async function traders(query: BoardQuery, signal: AbortSignal) {
       search: query.search,
       page: query.page,
       limit: BOARD_LIMIT,
-    }),
+    }) + "&markets=live",
     signal,
   );
 }

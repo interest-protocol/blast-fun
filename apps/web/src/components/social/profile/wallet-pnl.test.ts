@@ -15,7 +15,7 @@ test("only the requested wallet can populate its PnL cache, including full exits
   const read = (body: unknown) => fetchWalletPnl({
     getAccessToken: async () => null,
     fetch: async (url, init) => {
-      assert.equal(url, "/api/social/me/pnl?wallet=" + address);
+      assert.equal(url, "/api/social/me/pnl?markets=live&wallet=" + address);
       assert.equal(init?.cache, "no-store");
       return Response.json(body);
     },

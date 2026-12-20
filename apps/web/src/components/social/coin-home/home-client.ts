@@ -89,7 +89,7 @@ export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Wind
 }
 
 export function fetchHomeTraders(window: HomeV1Window, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
-  return readHomeJson<HomeTradersPage>(socialHomeTradersPath(window, query), "The traders", homeTradersPageReadSchema, signal);
+  return readHomeJson<HomeTradersPage>(socialHomeTradersPath(window, query) + "&markets=live", "The traders", homeTradersPageReadSchema, signal);
 }
 
 /** One coin's thread by its key (`homeCoinKey`): a presale id or a curve coin's type. */
@@ -190,7 +190,7 @@ export function homeSaleRowQuery(presaleId: string) {
 /** Global PnL since launch, searched and paginated by the server. */
 export function tradersQuery(window: HomeV1Window, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY) {
   return queryOptions({
-    queryKey: queryKeys.home.traders(socialHomeTradersPath(window, query)),
+    queryKey: queryKeys.home.traders(socialHomeTradersPath(window, query) + "&markets=live"),
     queryFn: ({ signal }) => fetchHomeTraders(window, signal, query),
     placeholderData: keepPreviousData,
     staleTime: PUBLIC_STALE_MS,
