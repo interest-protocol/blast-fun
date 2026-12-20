@@ -333,3 +333,21 @@ export async function visibleEntry(db: ReadableDatabase, entryId: string, thresh
   const row = result.rows[0];
   return row ? entryFromRow(row) : null;
 }
+
+/** One bounded round trip for a page of reactions. Keep each branch's indexed
+ * lookup and exactly the same visibility predicate as a single permalink. */
+export async function visibleLikedEntries(db: ReadableDatabase, ids: readonly string[], thresholds: PresalePostThresholds) {
+  checkThresholds(thresholds);
+  if (ids.length > 50) throw new EntryQueryError("Too many liked entries");
+  const values: unknown[] = [thresholds.bigCommitUsd, thresholds.bigTradeUsd];
+  const queries = ids.flatMap(id => {
+    const branch = entryIdBranch(id);
+    if (!branch) return [];
+    const key = values.push(branch.source === "activity" ? branch.activityId : branch.presaleId);
+    const entry = values.push(id);
+    return [`${SELECT_ENTRY} WHERE ${entryBranchFilterSql(branch, "$" + key, "$" + entry)}
+      AND ${visibleEntrySql("e", "$1", "$2")}`];
+  });
+  if (!queries.length) return [];
+  return (await db.read<EntryRow>(queries.join(" UNION ALL "), values)).rows.map(entryFromRow);
+}
