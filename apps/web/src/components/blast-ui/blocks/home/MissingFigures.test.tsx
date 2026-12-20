@@ -953,3 +953,43 @@ test("phone Trending shows the held rank, real window and stage without adding f
   assert.equal(ordinary!.querySelector(".k-spark"), null);
   assert.doesNotMatch(ordinary!.textContent!, /#7/);
 });
+
+test("the Trending activity strip opens the same coin, with one tab stop and independent actions", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let buys = 0;
+  const render = (lane: "new" | "graduated", window: string, text: string) => {
+    const coin = {
+      ...BOARD_NEW[0]!, kind: lane === "new" ? "bonding" as const : "graduated" as const,
+      progress: lane === "new" ? 51 : null, holders: 43, spark: BOARD_TRENDING[0]!.coin.spark, sparkPeriod: "24h" as const,
+      activity: { volume: { window, text, label: `${text} traded over ${window}` } },
+    };
+    return act(async () => root.render(<PhoneCoinRow coin={coin} lane={lane} trending={{ rank: 1, blast: true }}
+      onQuickBuy={() => { buys++; }} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs: true }} />));
+  };
+  for (const lane of ["new", "graduated"] as const) {
+    await render(lane, "1h", "$100");
+    const link = container.querySelector<HTMLAnchorElement>(".k-row a[href]")!;
+    const strip = container.querySelector(".k-spark")!.closest("a")!;
+    assert.equal(strip.href, link.href);
+    assert.equal(strip.tabIndex, -1);
+    assert.equal(link.tabIndex, 0);
+    assert.equal(strip.querySelector("button"), null);
+    assert.ok(strip.querySelector("[data-holder-count]"));
+    const name = link.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
+    assert.match(name, /\$100 traded over 1h/);
+    assert.match(name, /43 holders/);
+    assert.match(name, lane === "new" ? /Bonding 51%/ : /Graduated/);
+    assert.match(name, /Trend 24h/);
+    const buy = container.querySelector<HTMLButtonElement>("button.k-qbuy")!;
+    assert.equal(buy.closest("a"), null);
+    await act(() => buy.click());
+    await render(lane, "1h", "$200");
+    assert.ok(strip.querySelector("strong .rl"), "a live update rolls");
+    await render(lane, "5m", "$300");
+    assert.equal(strip.querySelector("strong .rl"), null, "changing windows is not a trade");
+  }
+  assert.equal(buys, 2);
+});

@@ -69,7 +69,8 @@ function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, trending, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useConfirmedBuy(wrap, bought);
-  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, rank: trending?.rank };
+  const factsId = useId();
+  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, rank: trending?.rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
@@ -90,27 +91,30 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
         {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>
-      {trending ? <TrendingFacts blast={trending.blast} coin={coin} /> : null}
+      {trending ? <TrendingFacts blast={trending.blast} coin={coin} id={factsId} /> : null}
     </div>
   );
 }
 
-/** Independent slots keep the trade controls and figures still as a ranked row fills in. */
-function TrendingFacts({ coin, blast }: Readonly<{ coin: PhoneCoin; blast: boolean }>) {
+/** A second hit area for the same coin, outside the action dock. The primary
+ * link names these facts and is the row's single keyboard stop for navigation. */
+function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: boolean; id: string }>) {
   const volume = shownVolume(coin.activity);
   return (
-    <div className={clsx("num", styles.trendingFacts)}>
-      <span>{volume?.text ? <>
-        <span aria-hidden="true">Vol {volume.window} <strong className={coin.standout?.volume ? standout.emphasis : undefined}><LiveRollText text={volume.text} /></strong></span>
-        <span className="vh">{volume.label}</span>
-      </> : null}</span>
-      <span>{coin.holders ? <HolderCount count={coin.holders} notable={coin.standout?.holders} /> : null}</span>
-      <span>{launchStage(coin, blast)}</span>
-      <span className={styles.trend}>{hasSpark(coin.spark) ? <>
-        {coin.sparkPeriod ? <span><span className="vh">Trend </span>{coin.sparkPeriod}</span> : null}
-        <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} />
-      </> : null}</span>
-    </div>
+    <Link {...phoneCoinLink(coin)} aria-label={coin.name} className={styles.factsLink} tabIndex={-1}>
+      <span className={clsx("num", styles.trendingFacts)} id={id}>
+        <span>{volume?.text ? <>
+          <span aria-hidden="true">Vol {volume.window} <strong className={coin.standout?.volume ? standout.emphasis : undefined}><LiveRollText key={volume.window} text={volume.text} /></strong></span>
+          <span className="vh">{volume.label}</span>
+        </> : null}</span>
+        <span>{coin.holders ? <HolderCount count={coin.holders} notable={coin.standout?.holders} /> : null}</span>
+        <span>{launchStage(coin, blast)}</span>
+        <span className={styles.trend}>{hasSpark(coin.spark) ? <>
+          {coin.sparkPeriod ? <span><span className="vh">Trend </span>{coin.sparkPeriod}</span> : null}
+          <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} />
+        </> : null}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -125,7 +129,7 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
   return [price, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
-type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; rank?: number }>;
+type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
 
 /**
  * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
@@ -140,14 +144,14 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * one bring them back.
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
-function RichLink({ coin, className, enter, pop, rank, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
+function RichLink({ coin, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form={rank ? "line" : "rich"} verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -177,14 +181,14 @@ function RichByline({ coin, firstBuy, held, pop, rank, showAge }: Pick<LinkProps
 }
 
 /** The graduated line row's link: ticker first, with the full name available to screen readers. */
-function LineLink({ coin, className, enter, pop, rank, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
+function LineLink({ coin, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">

@@ -199,7 +199,7 @@
   pointer-events: none;
 }
 
-[data-blast-ui] .rowLink:focus-visible {
+[data-blast-ui] :is(.rowLink, .factsLink):focus-visible {
   outline: 0.125rem solid var(--focus-color, var(--ink));
   outline-offset: -0.125rem;
 }
@@ -213,12 +213,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .wrap:has(> .row > .rowLink:hover) {
+  [data-blast-ui] .wrap:has(> .row > .rowLink:hover, > .factsLink:hover) {
     background-color: var(--chip);
   }
 }
 
-[data-blast-ui] .wrap:has(> .row > .rowLink:active) {
+[data-blast-ui] .wrap:has(> .row > .rowLink:active, > .factsLink:active) {
   background-color: var(--chip);
   transition: none;
 }
@@ -248,8 +248,13 @@
 }
 [data-blast-ui] .wrap[data-trending] .figures > :global(.k-delta) { grid-row: 2; }
 
-.trendingFacts {
+.factsLink {
   flex: 0 0 100%;
+  min-inline-size: 0;
+  text-decoration: none;
+  border-radius: var(--rd-m);
+}
+.trendingFacts {
   display: grid;
   grid-template-columns: minmax(7rem, 1fr) 3.75rem 5.75rem minmax(0, 1fr);
   align-items: center;
