@@ -12,12 +12,12 @@ import {
   KitDialogHeader,
   KitDialogPopup,
   KitDialogTrigger,
-} from "#web/components/blast-ui/kit/KitDialog";
+} from "#web/components/blast-ui/kit/KitDialog.tsx";
 import {
   KitSheet,
   KitSheetHeader,
   KitSheetPopup,
-} from "#web/components/blast-ui/kit/KitSheet";
+} from "#web/components/blast-ui/kit/KitSheet.tsx";
 
 const TradeCard = lazy(() => import("./TradeCard.tsx").then(module => ({ default: module.TradeCard })));
 
