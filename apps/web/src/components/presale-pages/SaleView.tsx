@@ -113,7 +113,7 @@ import { shareSale } from "./share-sale.ts";
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
 /** The watchlist hook (a later section): the star shows only when a page passes it. */
-export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; toggle: () => void }>;
+export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; waiting?: boolean; retry?: boolean; toggle: () => void }>;
 
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
@@ -245,7 +245,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   const folded = compact && phone;
   const watchLabel = watch?.pending
     ? saleWatchPendingLabel(watch)
-    : watch?.on ? "Remove from watchlist" : "Add to watchlist";
+    : saleWatchLabel(watch);
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -268,7 +268,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
           aria-busy={watch.pending || undefined}
           className={cx(presaleSlots.discoveryOption)}
           closeOnClick
-          disabled={watch.pending}
+          disabled={watch.pending || watch.waiting}
           onClick={watch.toggle}
         >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
@@ -279,19 +279,25 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
+function saleWatchLabel(watch?: SaleWatch): string {
+  if (watch?.retry) return "Retry My coins";
+  return watch?.on ? "Unfollow coin" : "Follow coin";
+}
+
 function saleWatchPendingLabel(watch: SaleWatch): string {
-  return watch.on ? "Adding to watchlist" : "Removing from watchlist";
+  return watch.on ? "Following coin" : "Unfollowing coin";
 }
 
 function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
   if (!watch) return null;
-  const label = watch.on ? "On your watchlist" : "Add to watchlist";
+  const label = saleWatchLabel(watch);
   const pendingLabel = saleWatchPendingLabel(watch);
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
     aria-pressed={watch.on}
     data-blast-star=""
     className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
+    disabled={watch.waiting}
     loading={watch.pending === true}
     loadingLabel={pendingLabel}
     onClick={watch.toggle}

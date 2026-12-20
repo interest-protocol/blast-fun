@@ -319,3 +319,46 @@ test("a coin row's 24h change: up, down, none (left out, never the multiple or a
   assert.match(reading, /<span class="v"><b>\$0\.0951<\/b><span aria-hidden="true" class="text">\+0\.00%<\/span><\/span>/);
   assert.match(reading, /aria-label="CETUS, \$0\.0951"/);
 });
+
+test("another tab requests a fresh read without displacing an optimistic change", async () => {
+  const { calls, release } = scripted([]);
+  release();
+  const server = [id(1)];
+  const reads: boolean[] = [];
+  let broadcasts = 0;
+  const store = new WatchlistStore(options, {
+    ...calls,
+    keys: async (_options, fresh) => {
+      reads.push(Boolean(fresh));
+      return { status: "ok", body: { keys: server.slice() }, httpStatus: 200 };
+    },
+  }, () => () => true, () => { broadcasts++; });
+  store.refresh();
+  assert.deepEqual(reads, [], "unopened lists stay lazy");
+  await store.loadIds();
+  const save = store.toggle(summary(2), true);
+  server.unshift(id(3), id(2));
+  store.refresh();
+  store.refresh();
+  assert.deepEqual(reads, [false]);
+  assert.deepEqual([...store.getSnapshot().ids], [id(2), id(1)]);
+  assert.equal(await save, "on");
+  assert.deepEqual(reads, [false, true]);
+  assert.deepEqual([...store.getSnapshot().ids], server);
+  assert.equal(broadcasts, 1, "a refresh never echoes");
+});
+
+test("a stale viewer read never publishes keys, a failed save never broadcasts", async () => {
+  const { calls, release } = scripted([id(1)], [{ status: "error" }]);
+  let same = true;
+  const store = new WatchlistStore(options, calls, () => () => same, () => assert.fail("no saved change"));
+  const read = store.loadIds();
+  same = false;
+  release();
+  await read;
+  assert.equal(store.has(id(1)), false);
+  const next = new WatchlistStore(options, calls, () => () => true, () => assert.fail("no saved change"));
+  await next.loadIds();
+  assert.equal(await next.toggle(summary(2), true), "failed");
+  assert.deepEqual([...next.getSnapshot().ids], [id(1)]);
+});

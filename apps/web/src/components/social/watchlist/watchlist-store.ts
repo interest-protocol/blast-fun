@@ -34,7 +34,7 @@ type WatchTarget = Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPres
 
 export type WatchlistCalls = Readonly<{
   /** Every saved key, newest first. */
-  keys: typeof fetchWatchlistKeys;
+  keys: (options: SocialApiOptions, fresh?: boolean) => ReturnType<typeof fetchWatchlistKeys>;
   /** The card's first saved presales. */
   page: (options: SocialApiOptions, limit: number) => Promise<ApiResult<SocialWatchlistPage>>;
   set: (options: SocialApiOptions, key: string, on: boolean, sameViewer?: () => boolean) => Promise<ApiResult<null>>;
@@ -59,10 +59,14 @@ export class WatchlistStore {
   private confirmedRows: WatchlistRows | null = null;
   private readonly pendingChanges = new Map<string, { presale: WatchTarget; on: boolean }>();
   private refreshRowsAfterWrites = false;
+  private refreshQueued = false;
   /** Stars changed while the ids were being read: they win over that read (it may predate them). */
   private readonly changedDuringRead = new Map<string, boolean>();
 
-  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS, captureViewer = () => () => true) {
+  private readonly notifySaved: () => void;
+
+  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS, captureViewer = () => () => true, notifySaved = () => {}) {
+    this.notifySaved = notifySaved;
     this.options = options;
     this.calls = calls;
     this.captureViewer = captureViewer;
@@ -85,12 +89,21 @@ export class WatchlistStore {
   }
 
   /** Reads the starred ids once (again after a failure). */
-  async loadIds(): Promise<void> {
-    if (this.snapshot.status === "loading" || this.snapshot.status === "ready") return;
+  async loadIds(fresh = false): Promise<void> {
+    if (this.snapshot.status === "loading" || (!fresh && this.snapshot.status === "ready")) return;
+    const sameViewer = this.captureViewer();
     this.set({ status: "loading" });
-    const result = await this.calls.keys(this.options);
+    const result = await this.calls.keys(this.options, fresh);
+    if (!sameViewer()) {
+      // The old answer must not publish. If the same provider was remounted, let it ask again.
+      this.changedDuringRead.clear();
+      this.set({ status: "idle", ids: new Set() });
+      return;
+    }
     if (result.status !== "ok") {
+      this.changedDuringRead.clear();
       this.set({ status: "error" });
+      this.flushRefresh();
       return;
     }
     let ids: ReadonlySet<string> = new Set(result.body.keys);
@@ -98,6 +111,22 @@ export class WatchlistStore {
     for (const [id, on] of this.changedDuringRead) if (!(on && ids.has(id))) ids = withKey(ids, id, on);
     this.changedDuringRead.clear();
     this.set({ status: "ready", ids });
+    this.flushRefresh();
+  }
+
+  /** A sibling tab changed its list. Re-read this viewer's own keys, after any in-flight
+   * read or optimistic write settles. Unopened lists stay lazy. */
+  refresh(): void {
+    if (this.snapshot.status === "idle") return;
+    this.refreshQueued = true;
+    this.flushRefresh();
+  }
+
+  private flushRefresh(): void {
+    if (!this.refreshQueued || this.snapshot.status === "loading" || this.pendingChanges.size) return;
+    this.refreshQueued = false;
+    void this.loadIds(true);
+    if (this.confirmedRows && !this.refreshRowsAfterWrites) void this.loadRows();
   }
 
   /** Reads the card's rows (the first page); later changes read them again. */
@@ -160,6 +189,8 @@ export class WatchlistStore {
       this.confirmedRows,
     );
     this.set({ ids, rows });
+    if (result.status === "ok") this.notifySaved();
+    this.flushRefresh();
     if (this.pendingChanges.size === 0 && this.refreshRowsAfterWrites) {
       this.refreshRowsAfterWrites = false;
       void this.loadRows();

@@ -63,7 +63,8 @@ import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
-import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
+import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
+import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
 import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
@@ -466,9 +467,10 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion
   const signIn = useOpenSignIn();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
+  const myCoins = home.myCoins && !signedOut;
   const on = sort !== "trending";
   // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
-  const shown = following ? followingWindow(window) : window;
+  const shown = following || myCoins ? followingWindow(window) : window;
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
@@ -484,8 +486,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion
   >
     <TrendingBar
       following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
-      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following ? FOLLOWING_UNAVAILABLE : undefined} />
-    {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
+      myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={signedOut ? signIn : () => home.setMyCoins(!myCoins)} />}
+      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following || myCoins ? FOLLOWING_UNAVAILABLE : undefined} />
+    {following || myCoins ? <FollowedList key={myCoins ? "mine" : "traders"} {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }
 
@@ -540,18 +543,21 @@ const FOLLOWED_STEP = 10;
  * live; a new timeframe or order starts again at twenty.
  */
 function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
-  const order = `${window}:${sort}`;
+  const order = `${home.myCoins ? "mine" : "traders"}:${window}:${sort}`;
   const [more, setMore] = useState(() => initialListContent("home-phone-following", { order, want: FOLLOWED_FIRST }));
   useListContent("home-phone-following", more, setMore);
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
-  const read = useFollowingRows(followingWindow(window));
+  const read = useFollowingRows(followingWindow(window), home.myCoins);
+  const name = home.myCoins ? "My coins" : "Following";
+  const failure = home.myCoins ? "My coins didn’t load" : <FollowingFailed error={read.error} />;
   const { figuresOf, feedLive, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} window={followingWindow(window)} /> : <ListCard
-      empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
-      figuresOf={figuresOf} observe={observe} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
+    {home.myCoins && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
+    {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} window={followingWindow(window)} /> : <ListCard
+      empty={read.state === "failed" ? failure : null}
+      figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
@@ -562,7 +568,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
         shown={want}
       />}
     />}
-    <HomeRetry className={styles.retry} key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
   </FeedLive>;
 }
 

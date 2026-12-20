@@ -71,7 +71,7 @@ test("the sale header shows a matching name and ticker once, with its stage, cre
   assert.equal(document.querySelector(".sale-about p")?.textContent, "sat");
   assert.ok(header.compareDocumentPosition(document.querySelector(".sale-raise")!) & 4, "the head comes before the main card");
   assert.ok(header.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
-  assert.equal(header.querySelector('.sale-actions button[aria-label="On your watchlist"]')?.getAttribute("aria-pressed"), "true");
+  assert.equal(header.querySelector('.sale-actions button[aria-label="Unfollow coin"]')?.getAttribute("aria-pressed"), "true");
   assert.ok(header.querySelector(".sale-actions .follow"));
   assert.ok(header.querySelector('.sale-creator a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
@@ -79,7 +79,7 @@ test("the sale header shows a matching name and ticker once, with its stage, cre
 
 test("the watchlist star announces the pending operation and blocks another press", () => {
   const detail = fixtureDetail("mrdn");
-  for (const [on, label] of [[true, "Adding to watchlist"], [false, "Removing from watchlist"]] as const) {
+  for (const [on, label] of [[true, "Following coin"], [false, "Unfollowing coin"]] as const) {
     const html = renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, pending: true, toggle: () => undefined }} />);
     const document = new JSDOM(html).window.document;
     const button = document.querySelector<HTMLButtonElement>(`.sale-actions button[aria-label="${label}"]`);

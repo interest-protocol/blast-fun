@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
 import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
+import { savedCoinBatches, savedCoinRows } from "./my-coins.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -161,4 +163,27 @@ test("top traders: named public accounts in profit only", () => {
     trader("w:x", { type: "address", address: "0x1" }, "99.00"),
   ]);
   assert.deepEqual(kept.map((row) => row.key), ["c:up"]);
+});
+
+test("My coins reads only saved ids, keeping exact registrations out of market batches", () => {
+  const exact = INDEXED_POOL_COINS.find(coin => "trackingStartedAtMs" in coin)!;
+  const ids = Array.from({ length: HOME_COINS_MAX_IDS + 1 }, (_, index) => `0x${index.toString(16).padStart(64, "0")}`);
+  const batches = savedCoinBatches(new Set([ids[0]!, exact.coinType, ...ids]));
+  assert.deepEqual(batches, [ids.slice(0, -1), [exact.coinType], [ids.at(-1)!]]);
+  assert.deepEqual(savedCoinBatches(new Set(ids)), [ids.slice(0, -1), [ids.at(-1)!]]);
+  assert.deepEqual(savedCoinBatches(new Set()), []);
+});
+
+test("My coins keeps a quiet launch, an ecosystem pool and a presale through graduation in saved order", () => {
+  const launch = coin("1", { activity: { buyers: 0, events: 0, latest_ms: null } });
+  const sale = coin("2", { presale_id: PRESALE, launch_id: null, curve: null, sale: { start_ms: 1 } });
+  const pool = coin("3", { launch_id: null, curve: null });
+  const keys = new Set([pool.coin_type, PRESALE, launch.coin_type]);
+  const rows = [coin("4"), launch, sale, pool];
+  assert.deepEqual(savedCoinRows(keys, rows).map(row => row.symbol), ["3", "2", "1"]);
+  const graduated = [coin("2", { presale_id: PRESALE, launch_id: null, curve: null, lifecycle: "migrated" }),
+    coin("1", { lifecycle: "migrated", curve: null }), pool];
+  assert.deepEqual(savedCoinRows(keys, graduated).map(row => row.progress_bps), [null, 10_000, 10_000]);
+  assert.deepEqual(savedCoinRows(new Set([launch.coin_type]), rows).map(row => row.symbol), ["1"]);
+  assert.deepEqual(savedCoinRows(new Set(), rows), [], "signed out viewers never reuse cached rows");
 });

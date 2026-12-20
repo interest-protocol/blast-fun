@@ -1203,6 +1203,11 @@
     align-items: center;
     padding: .25rem 0 .5rem;
   }
+  .page[data-coin-page] .terminalHeader:has(.identityActions) {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
+    grid-template-areas: "mark name follow price" "mark metadata follow price";
+  }
+  .page[data-coin-page] .terminalHeader .identityActions { grid-area: follow; align-self: center; }
   .page[data-coin-page] .headerIdentity,
   .page[data-coin-page] .headerIdentity .identity { display: contents; }
   .page[data-coin-page] .headerIdentity .heroMark { grid-area: mark; align-self: center; justify-self: start; }
@@ -1275,6 +1280,10 @@
     .page[data-coin-page] .terminalHeader {
       grid-template-columns: 2.5rem minmax(0, 1fr);
       grid-template-areas: "mark name" "mark metadata" "price price";
+    }
+    .page[data-coin-page] .terminalHeader:has(.identityActions) {
+      grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+      grid-template-areas: "mark name follow" "mark metadata follow" "price price price";
     }
     .page[data-coin-page] .headerPrice { margin-block-start: .5rem; }
     .page[data-coin-page] .headerPrice .marketPrice,

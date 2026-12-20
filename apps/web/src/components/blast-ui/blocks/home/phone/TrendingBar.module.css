@@ -40,3 +40,10 @@
     --gap: 0px;
   }
 }
+
+.personal {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}

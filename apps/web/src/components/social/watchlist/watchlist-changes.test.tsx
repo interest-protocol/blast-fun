@@ -13,6 +13,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { CoinFollow } = await import("./CoinFollow.tsx");
 const { WatchlistCard } = await import("./WatchlistCard.tsx");
 const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
@@ -137,4 +138,100 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
   assert.match(container.textContent ?? "", /No saved presales/);
+});
+
+test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const key = `${id(4)}::c::C`;
+  const write = Promise.withResolvers<void>();
+  let reads = 0;
+  let writes = 0;
+  const view = (viewer: string) => <QueryProvider client={client}><AppRouterContext value={router}>
+    <WatchlistProvider signedIn viewerKey={viewer} calls={{
+      keys: async () => ++reads === 1 ? { status: "error" }
+        : { status: "ok", httpStatus: 200, body: { keys: [] } },
+      page: async () => assert.fail("the header needs keys only"),
+      set: async (_options, coinKey, on) => {
+        assert.equal(coinKey, key);
+        assert.equal(on, true);
+        if (++writes === 1) {
+          await write.promise;
+          return { status: "error" };
+        }
+        return { status: "ok", body: null, httpStatus: 204 };
+      },
+    }}>
+      <CoinFollow coinKey={key} name="Coin" />
+    </WatchlistProvider>
+  </AppRouterContext></QueryProvider>;
+  await act(async () => root.render(view("first")));
+  const button = () => container.querySelector("button")!;
+  assert.equal(button().getAttribute("aria-label"), "Retry My coins");
+  await act(async () => button().click());
+  assert.equal(writes, 0);
+  assert.equal(button().getAttribute("aria-label"), "Follow coin");
+  await act(async () => button().click());
+  assert.equal(button().getAttribute("aria-pressed"), "true");
+  assert.equal(button().getAttribute("aria-disabled"), "true");
+  await act(async () => write.resolve());
+  assert.equal(button().getAttribute("aria-pressed"), "false");
+  await act(async () => button().click());
+  assert.equal(button().getAttribute("aria-label"), "Unfollow coin");
+  await act(async () => root.render(view("second")));
+  assert.equal(button().getAttribute("aria-pressed"), "false");
+  assert.equal(reads, 3);
+});
+
+test("a sibling tab receives only a refresh hint and checks its own account", async (t) => {
+  const hints: unknown[] = [];
+  class Channel {
+    static open = new Set<Channel>();
+    onmessage?: () => void;
+    constructor() { Channel.open.add(this); }
+    close() { Channel.open.delete(this); }
+    postMessage(hint: unknown) {
+      hints.push(hint);
+      for (const other of Channel.open) if (other !== this) other.onmessage?.();
+    }
+  }
+  const previous = Object.getOwnPropertyDescriptor(window, "BroadcastChannel");
+  Object.defineProperty(window, "BroadcastChannel", { configurable: true, value: Channel });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    if (previous) Object.defineProperty(window, "BroadcastChannel", previous);
+    else Reflect.deleteProperty(window, "BroadcastChannel");
+    client.clear();
+  });
+  const key = `${id(4)}::c::C`;
+  let saved = false;
+  const reads: string[] = [];
+  const view = (viewer: string) => <WatchlistProvider signedIn key={viewer} viewerKey={viewer} calls={{
+    keys: async () => {
+      reads.push(viewer);
+      return { status: "ok", httpStatus: 200, body: { keys: saved && viewer !== "other" ? [key] : [] } };
+    },
+    page: async () => assert.fail("the header needs keys only"),
+    set: async () => {
+      saved = true;
+      return { status: "ok", body: null, httpStatus: 204 };
+    },
+  }}>
+    <CoinFollow coinKey={key} name="Coin" />
+  </WatchlistProvider>;
+  await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+    {["first", "same", "other"].map(view)}
+  </AppRouterContext></QueryProvider>));
+  await act(async () => container.querySelector("button")!.click());
+  assert.deepEqual(hints, ["refresh"]);
+  assert.deepEqual(reads, ["first", "same", "other", "same", "other"]);
+  assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-pressed")), ["true", "true", "false"]);
 });

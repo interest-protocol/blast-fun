@@ -150,8 +150,14 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const signedOut = useSignedOut();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
+  const myCoins = home.myCoins && !signedOut;
   // A changed Following filter starts the list again from its first rows, as a new filter does.
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
+  const onMyCoins = () => {
+    if (signedOut) return signIn();
+    home.setMyCoins(!myCoins);
+    restartTrending();
+  };
   const setFollowing = (on: boolean) => {
     home.setFollowing(on);
     restartTrending();
@@ -233,7 +239,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
    */
   const tabsRowFilters = () => {
     if (tab === "trending") {
-      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={following ? followingWindow(timeframe) : timeframe} />;
+      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={following || myCoins ? followingWindow(timeframe) : timeframe} />;
     }
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
@@ -284,7 +290,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   */}
                 <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
                 {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
-                  : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
+                  : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} myCoins={myCoins} onMyCoins={onMyCoins} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>
               </div>}
