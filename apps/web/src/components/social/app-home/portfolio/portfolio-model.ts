@@ -7,6 +7,7 @@ import { exactNumber, exactText } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -42,13 +43,18 @@ export function atomsDecimal(atoms: bigint, decimals: number): string {
   return fraction ? `${atoms / scale}.${fraction}` : `${atoms / scale}`;
 }
 
+/** Match walletHoldingValue on the server. Test SUI and empty holdings have a fixed value of zero. */
+function needsQuote(coin: PortfolioCoin): boolean {
+  return coin.balance !== "0" && !TEST_SUI_COIN_TYPES.includes(coin.coin_type);
+}
+
 /**
  * The coins the stream prices for the portfolio: SUI (the wallet's own balance) and the held
  * coins, biggest first, within the tab's price budget. Sorted, so it changes only with the set.
  */
 export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (type: string) => string | null): readonly string[] {
   if (!portfolio?.coins) return [];
-  const biggest = portfolio.coins.toSorted((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
+  const biggest = portfolio.coins.filter(needsQuote).toSorted((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
   const types = [SUI_COIN_TYPE, ...biggest.map((coin) => coin.coin_type)].flatMap((type) => {
     const normal = key(type);
     return normal ? [normal] : [];
@@ -58,7 +64,7 @@ export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (typ
 
 /** A held coin's worth at a live price; null without decimals or a price. */
 function liveValue(coin: PortfolioCoin, price: number | null | undefined): number | null {
-  if (price == null || typeof coin.decimals !== "number") return null;
+  if (!needsQuote(coin) || price == null || typeof coin.decimals !== "number") return null;
   return atomsNumber(coin.balance, coin.decimals) * price;
 }
 
@@ -67,6 +73,7 @@ function liveValue(coin: PortfolioCoin, price: number | null | undefined): numbe
  * Without a live price the coin keeps the read's figures.
  */
 export function liveCoin(coin: PortfolioCoin, price: number | null | undefined): PortfolioCoin {
+  if (!needsQuote(coin)) return coin;
   if (price === null) return { ...coin, value_usd: null, value_usd_exact: null, pnl_usd: null, pnl_multiple: null };
   const value = liveValue(coin, price);
   if (value === null) return coin;
@@ -111,13 +118,9 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
   const sui = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
   const { wallet } = state.summary;
   const missingSui = sui === null && Number(source.balances?.sui.atoms ?? wallet?.sui.units) > 0;
-  const missingCoin = source.coins?.some(coin => coin.value_usd != null && prices.get(key(coin.coin_type) ?? "") === null);
+  const missingCoin = source.coins?.some(coin => needsQuote(coin) && coin.value_usd != null && prices.get(key(coin.coin_type) ?? "") === null);
   if (missingSui || missingCoin) {
-    // The total and today's move include the missing mark. Preserve native wallet amounts.
-    return { status: "ready", summary: {
-      total_usd: null, today: null, unpriced_assets: true,
-      wallet: missingSui && wallet ? { ...wallet, sui: { ...wallet.sui, usd: null } } : wallet,
-    } };
+    return { status: "ready", summary: remainingSummary(source, prices, key, sui, wallet) };
   }
   const suiPrice = sui ?? undefined;
   const marked = priceMissing(source, prices, key, suiPrice);
@@ -140,6 +143,23 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
       ...(summary.wallet && suiPrice !== undefined ? { wallet: { ...summary.wallet, sui: { units: summary.wallet.sui.units, usd: summary.wallet.sui.units * suiPrice } } } : {}),
     },
   };
+}
+
+/** A withdrawn quote invalidates the combined move. Rebuild only the priced
+ * subtotal when the matching wallet read has individual holdings. */
+function remainingSummary(source: SocialPortfolio, prices: LivePrices, key: (type: string) => string | null,
+  sui: number | null | undefined, wallet: PortfolioSummary["wallet"]): PortfolioSummary {
+  if (!valuationHoldingsReady(source) || (source.coin_summary && source.coins.length > 0)) {
+    return {
+      total_usd: null, today: null, unpriced_assets: true,
+      wallet: sui === null && wallet ? { ...wallet, sui: { ...wallet.sui, usd: null } } : wallet,
+    };
+  }
+  const balances = sui === undefined || source.balances.sui.atoms === "0" ? source.balances
+    : { ...source.balances, sui: { ...source.balances.sui, usd: null, usd_subcent: undefined } };
+  const coins = source.coins.map(coin => liveCoin(coin, prices.get(key(coin.coin_type) ?? "")));
+  const marked = priceMissing({ ...source, balances, coins }, prices, key, sui ?? undefined);
+  return { ...shellPortfolioSummary(marked, new Map()), today: null };
 }
 
 /** A first quote can complete a full valuation. A compact read has no rows to reconcile. */
