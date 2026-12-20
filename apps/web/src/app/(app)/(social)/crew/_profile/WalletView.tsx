@@ -70,15 +70,15 @@ const names = { trades: "Trades", positions: "Positions", cards: "Cards", launch
 type RecordProps = Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
 type PanelProps = RecordProps & Readonly<{
   section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
-  start?: number | null; failed: boolean; hidden: boolean;
+  start?: number | null; failed: boolean; hidden: boolean; pin: () => void;
 }>;
 
-function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start, period, failed }: PanelProps) {
+function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start, period, failed, pin }: PanelProps) {
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
   if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
-  if (section === "trades") return <TradePanel address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
+  if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
     {pnl && <WalletResults pnl={pnl} cards={section === "cards"} period={period} />}
@@ -99,12 +99,12 @@ function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">)
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
 }
 
-function TradePanel({ address, nowMs, period, pnl, start, failed }: Pick<PanelProps, "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
+function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
   if (!pnl && !failed) return <ProfileListNote>Reading trade period…</ProfileListNote>;
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
-    <WalletHistory address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
+    <WalletHistory pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
     {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
   </>;
 }
@@ -113,6 +113,8 @@ function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
   const hidden = useAmountsHidden();
   const [section, setSection] = useState<Section>("trades");
   const [period, setPeriod] = useState<ResearchPeriod>("all");
+  // A later public identity check must never restart an older receipt cursor.
+  const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
   const interval = useQuery({
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
     queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
@@ -121,15 +123,15 @@ function WalletRecord({ address, nowMs, page, retry }: RecordProps) {
   }, useAppQueryClient());
   const wallet = page.status === "ready" ? page.value : undefined;
   const slice = period !== "all" && interval.isSuccess ? interval.data : undefined;
-  const pnl = period === "all" ? wallet?.pnl : slice?.pnl;
-  const failed = period === "all" ? page.status === "error" : interval.isError;
+  const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
+  const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
   return <div className={styles.overview}>
     <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
-      start={slice?.start_ms} daily={slice?.daily_usd} retry={() => { retry(); if (period !== "all") void interval.refetch(); }} />
+      start={slice?.start_ms} daily={slice?.daily_usd} retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />
     <UnderlineTabs className={research.tabs} label="Wallet activity" tabs={sections} tab={section} names={names} onTab={setSection} panelGroup="wallet" />
     <section id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`}>
       <WalletPanel address={address} page={page} nowMs={nowMs} section={section} period={period}
-        start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
+        pin={() => setPinned(pinned ?? wallet?.pnl)} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />
     </section>
   </div>;
 }

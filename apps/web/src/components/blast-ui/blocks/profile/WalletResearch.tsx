@@ -90,6 +90,7 @@ export function WalletSummary(props: RecordProps) {
     </div>
     <details>
       <summary>{pnl?.wallet_sync.as_of_ms ? utc(pnl.wallet_sync.as_of_ms) : "Cutoff unavailable"} · Fees</summary>
+      {pnl?.wallet_sync.checkpoint && <>Indexed through checkpoint {pnl.wallet_sync.checkpoint}. </>}
       {period === "all" ? "Since launch." : "Realized profit plus the change in open profit."} Gas excluded. Settlement amounts include fees where recorded. No separate trading fee total. Missing costs and prices stay unknown. Routed receipts and current balances are separate.
     </details>
   </section>;

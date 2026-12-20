@@ -1,4 +1,4 @@
-import { receiptTimeline } from "./wallet-research.ts";
+import { loadedGas, receiptTimeline } from "./wallet-research.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -79,6 +79,7 @@ test("overlap adds route evidence once without hiding sibling fills", () => {
     ...routed, digest: "B".repeat(44), timestamp: "2026-01-02T00:00:00.000Z",
   }]);
   assert.equal(groups.length, 2);
+  assert.equal(loadedGas(groups), "Net gas · 0.0002 SUI across 2 routed receipts");
   assert.equal(groups[0]?.digest, "B".repeat(44));
   assert.deepEqual(groups[1]?.fills.map(fill => fill.id), ["1", "2"]);
   const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);

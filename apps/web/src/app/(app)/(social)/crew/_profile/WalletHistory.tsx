@@ -10,7 +10,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { receiptTimeline } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
+import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 
@@ -24,7 +24,7 @@ const paging = {
   refetchOnReconnect: false,
 };
 
-type Props = Readonly<{ address: string; cut?: string; start?: number | null; end?: number | null }>;
+type Props = Readonly<{ pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
 
 function useReceipts({ address, cut }: Props, combined: boolean) {
   const client = useAppQueryClient();
@@ -76,15 +76,15 @@ function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: 
   </>;
 }
 
-function OlderReceipts({ direct, routes, more, older }: Sources & { more: boolean; older: boolean }) {
+function OlderReceipts({ direct, routes, more, older, pin }: Sources & { pin?: () => void; more: boolean; older: boolean }) {
   return <>
     {more && <ProfileListEnd>
-      <KitButton size="sm" disabled={direct.isFetching} onClick={() => void direct.fetchNextPage()}>
+      <KitButton size="sm" disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
         {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
       </KitButton>
     </ProfileListEnd>}
     {older && <ProfileListEnd>
-      <KitButton size="sm" disabled={routes.isFetching} onClick={() => void routes.fetchNextPage()}>
+      <KitButton size="sm" disabled={routes.isFetching} onClick={() => { pin?.(); void routes.fetchNextPage(); }}>
         {routes.isFetchNextPageError ? "Retry older swaps" : routes.isFetchingNextPage ? "Checking…" : "Older swaps"}
       </KitButton>
     </ProfileListEnd>}
@@ -99,16 +99,17 @@ export function WalletHistory(props: Props) {
   const { groups, more, older, waiting, skipped } = receiptWindow(queries, props);
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   return <>
-    <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={setSource} />
+    <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={value => { props.pin?.(); setSource(value); }} />
     {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}
     <ReceiptStatus {...queries} />
     {groups.length > 0 ? <>
       <p className={research.note}>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</p>
+      {combined && <p className={research.note}>{loadedGas(groups)}</p>}
       <ReceiptList groups={groups} address={address} />
     </> : loaded && <p className={research.note}>
       {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
     </p>}
     {skipped > 0 && <p className={research.note}>{skipped} unmatched or duplicate events skipped.</p>}
-    <OlderReceipts {...queries} more={more} older={older} />
+    <OlderReceipts pin={props.pin} {...queries} more={more} older={older} />
   </>;
 }

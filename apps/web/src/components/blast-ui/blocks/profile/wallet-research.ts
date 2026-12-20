@@ -1,3 +1,4 @@
+import { exactAtoms, exactText } from "@blast/core/web/exact-amount.ts";
 import type { RoutedTrade } from "@blast/core/web/contracts/routed-trades.ts";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 
@@ -24,4 +25,14 @@ export function receiptTimeline(fills: readonly Fill[], routes: readonly RoutedT
     else group.route = route;
   }
   return [...groups.values()].sort((a, b) => b.time - a.time);
+}
+
+/** Gas belongs to a transaction. It can be sponsored or include a storage rebate. */
+export function loadedGas(groups: ReturnType<typeof receiptTimeline>) {
+  const routes = groups.flatMap(group => group.route ? [group.route] : []);
+  if (!routes.length) return null;
+  const total = routes.reduce((gas, route) => gas + BigInt(route.net_gas_mist), 0n);
+  const label = total < 0n ? "Net rebate" : "Net gas";
+  const amount = exactAtoms((total < 0n ? -total : total).toString(), 9)!;
+  return label + " · " + exactText(amount) + " SUI across " + routes.length + (routes.length === 1 ? " routed receipt" : " routed receipts");
 }
