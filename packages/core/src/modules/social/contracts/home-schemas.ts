@@ -253,6 +253,7 @@ export const homeCoinSchema = z.strictObject({
   }).optional(),
   mobile_market: z.strictObject({
     market_cap_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/).nullable(),
+    change_1m_bps: homeIntegerSchema.nullable().optional(),
     change_1h_bps: homeIntegerSchema.nullable(),
   }).optional(),
   spark: z
