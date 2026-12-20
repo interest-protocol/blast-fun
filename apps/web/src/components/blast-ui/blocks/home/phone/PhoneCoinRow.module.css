@@ -235,3 +235,48 @@
   [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
   [data-blast-ui] .wrap .actions { padding-inline-end: 0; }
 }
+
+/* Only Trending needs a common baseline for volume, holders, launch stage and
+   the period of the actual line. Keep the primary line's touch targets clear. */
+[data-blast-ui] .wrap[data-trending] .actions {
+  min-inline-size: 7rem;
+}
+[data-blast-ui] .wrap[data-trending] .figures {
+  display: grid;
+  grid-template-rows: 1.25rem 1.25rem;
+  justify-items: end;
+}
+[data-blast-ui] .wrap[data-trending] .figures > :global(.k-delta) { grid-row: 2; }
+
+.trendingFacts {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 3.75rem 5.75rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: .25rem;
+  min-block-size: 1.625rem;
+  padding: 0 .5rem .5rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.trendingFacts strong { color: var(--ink); font-weight: 600; }
+.trend {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+[data-blast-ui] .trend > svg {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 1.125rem;
+}
+@container phone-coin (width < 21rem) {
+  .trendingFacts { grid-template-columns: 1fr 3.75rem 5.75rem; }
+  .trend { display: none; }
+}
+@container phone-coin (width < 18rem) {
+  .trendingFacts { grid-template-columns: 1fr 1fr; white-space: normal; }
+}

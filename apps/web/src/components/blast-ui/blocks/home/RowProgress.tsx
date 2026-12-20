@@ -1,3 +1,4 @@
+import type { DesktopCoin } from "./desktop/coin.ts";
 import clsx from "clsx";
 import { bondingPercent } from "../../kit/Tile.tsx";
 import styles from "./RowProgress.module.css";
@@ -9,4 +10,11 @@ export function progressLead(bonding: boolean, progress: number | null, firstBuy
   return <span aria-hidden="true" className={clsx("num", styles.progress)} data-gold={percent >= 90 || undefined}>
     {percent}%
   </span>;
+}
+
+/** A pool alone does not mean the coin graduated from Blast. Presale fill is not bonding. */
+export function launchStage(coin: Pick<DesktopCoin, "kind" | "progress" | "presale">, blast: boolean) {
+  if (coin.presale) return coin.progress === null ? "Presale" : `Presale ${bondingPercent(coin.progress)}%`;
+  if (coin.kind === "graduated") return blast ? "Graduated" : null;
+  return coin.progress === null ? null : `Bonding ${bondingPercent(coin.progress)}%`;
 }

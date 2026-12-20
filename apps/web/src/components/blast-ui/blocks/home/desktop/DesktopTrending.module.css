@@ -63,21 +63,6 @@
   .longPreset [data-form="desktop"] > :is(span, img) { display: none; }
 }
 
-@container (640px < width <= 740px) {
-  .withBuy.withBuy.withBuy { --tr: 2.25rem minmax(0, 1fr) 5.75rem 4.25rem 5.25rem 5.25rem; }
-  .withBuy :global(.tr-sp) { display: none; }
-}
-
-/* Keep column tracks aligned with the optional headers and cells. The kit hides
- * holders at 840px, trades at 940px and liquidity at 1040px. */
-.noLiq {
-  --tr-main-columns: 2.5rem minmax(0, 1fr) 6rem 4.25rem 4.25rem 5rem 5.25rem 5.25rem;
-}
-
-@container (width > 1040px) {
-  .noLiq.noLiq.noLiq { --tr: var(--tr-main-columns) 4.5rem 5.25rem; }
-}
-
 /* The Coin header's Holders sort shows only where the Holders column rides the byline. */
 .coinHead { display: flex; align-items: center; gap: .5rem; }
 .bylineSort { display: none; }
@@ -222,26 +207,50 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
-/*
- * The trader-stat columns: Trades (TX), then Net, Top 10 and Dev, at every desktop list width
- * (container wider than 740 px). The tracks are plain CSS by container width, so the server's
- * first paint is already laid out. To make room the table gives up, in order as it narrows: the
- * chart and Liquidity, the second change column, Price (the row's market cap is the headline),
- * then Holders. Each optional track is a variable that is empty when its column is not drawn.
- */
+/* Keep the cap and stage on separate baselines even for coins without a launch.
+   The period belongs to the line: a short window can still carry a neutral day line. */
+:global([data-blast-ui]) .withStats :global(.tr-cap) {
+  display: grid;
+  grid-template-rows: 1.25rem 1rem;
+  justify-items: end;
+  align-items: center;
+}
+.stage,
+.period {
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--muted);
+}
+.stage { grid-row: 2; }
+:global([data-blast-ui]) .withStats :global(.tr-sp) {
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+}
+:global([data-blast-ui]) .withStats :global(.tr-sp) > svg {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 1.875rem;
+}
+
+/* Rank, identity, trend, cap, selected change, second change, volume, holders,
+   price, liquidity, trades and three trader stats. Give extra width to the
+   line and figures as well as the name. Empty variables remove a whole track. */
 :global([data-blast-ui]) .withStats {
-  --t-price: 6rem;
-  --t-c2: 4.25rem;
-  --t-sp: 5rem;
-  --t-liq: 5rem;
-  --t-hold: 4.5rem;
-  --t-st: 3.75rem;
+  --t-sp: minmax(6.5rem, 1.5fr);
+  --t-c2: minmax(4.25rem, .8fr);
+  --t-hold: minmax(4.5rem, .9fr);
+  --t-price: minmax(6rem, 1fr);
+  --t-liq: minmax(5rem, 1fr);
 }
 :global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
 
 @container (width > 740px) {
   .withStats.withStats.withStats.withStats {
-    --tr: 2.5rem minmax(0, 1fr) var(--t-price) 4.25rem var(--t-c2) var(--t-sp) 5.25rem 5.25rem var(--t-liq) var(--t-hold) 4.5rem repeat(3, var(--t-st));
+    --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
+      minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) repeat(3, minmax(3.75rem, .75fr));
   }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-hd) :global(.tr-tx) { display: flex; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-tx) { display: flex; }
@@ -250,16 +259,20 @@
   :global([data-blast-ui]) .withStats.withStats :global(.tr-h.tr-c2) { display: flex; }
 }
 @container (740px < width <= 1300px) {
-  :global([data-blast-ui]) .withStats { --t-sp: ; --t-liq: ; }
-  :global([data-blast-ui]) .withStats.withStats :is(:global(.tr-sp), :global(.tr-liq)) { display: none; }
+  :global([data-blast-ui]) .withStats { --t-liq: ; }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-liq) { display: none; }
 }
 @container (740px < width <= 1120px) {
   :global([data-blast-ui]) .withStats { --t-c2: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-c2) { display: none; }
 }
-@container (740px < width <= 1000px) {
+@container (740px < width <= 1060px) {
   :global([data-blast-ui]) .withStats { --t-price: ; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-pr) { display: none; }
+}
+@container (740px < width <= 900px) {
+  :global([data-blast-ui]) .withStats { --t-sp: ; }
+  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
 }
 /*
  * Holders ride the byline below 960 px, so Home's 920 px main column gives the coin name about 20
@@ -271,9 +284,16 @@
   :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
   :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
 }
-/* Narrower than a desktop list: the kit's own columns, without the stat columns. */
+/* A narrow desktop list keeps the selected change beside the cap. */
+@container (640px < width <= 740px) {
+  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
+}
+@container (width <= 640px) {
+  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6rem 4.25rem; }
+  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
+}
 @container (width <= 740px) {
-  :global([data-blast-ui]) .withStats :global(.tr-st) { display: none; }
+  :global([data-blast-ui]) .withStats :is(:global(.tr-st), :global(.tr-pr)) { display: none; }
   /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
   .withStats .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
   .withStats .narrowTrades { display: inline; }

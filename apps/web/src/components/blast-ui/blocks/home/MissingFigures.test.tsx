@@ -890,3 +890,66 @@ test("a delayed sell result reaches the matching phone and desktop cards and row
   await render({ ...sell, id: 2, side: "buy", sellReturn });
   assert.equal(container.querySelector("[data-result]"), null);
 });
+
+test("Trending keeps trend, cap and change together, labels the real period and preserves sorting", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const base = BOARD_TRENDING[0]!;
+  const rows = [
+    { ...base, coin: { ...base.coin, progress: 99.99, sparkPeriod: "24h" as const }, chartTrend: "flat" as const },
+    { ...BOARD_TRENDING[1]!, coin: { ...BOARD_TRENDING[1]!.coin, spark: undefined } },
+    BOARD_TRENDING[5]!,
+  ];
+  const sorts: string[] = [];
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity rows={rows}
+      sort={{ key: "vol", asc: false }} onSort={(key) => sorts.push(key)} onQuickBuy={() => {}} />,
+  ));
+  const headers = [...container.querySelectorAll('[role="columnheader"]')];
+  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
+  assert.equal(headers[6]?.getAttribute("aria-sort"), "descending");
+  await act(async () => {
+    for (const index of [3, 4, 6, 7]) headers[index]!.querySelector("button")!.click();
+  });
+  assert.deepEqual(sorts, ["mc", "c1", "vol", "hold"]);
+  const [curve, pool, launch] = container.querySelectorAll("[data-tr]");
+  assert.match(curve!.querySelector(".tr-sp")!.textContent!, /24h/);
+  assert.equal(curve!.querySelector(".k-spark")?.getAttribute("data-trend"), "flat");
+  assert.match(curve!.querySelector(".tr-cap")!.textContent!, /Bonding 99%/);
+  assert.equal(pool!.querySelector(".k-spark"), null);
+  assert.doesNotMatch(pool!.textContent!, /Graduated|Bonding/);
+  assert.match(launch!.textContent!, /Graduated/);
+});
+
+test("phone Trending shows the held rank, real window and stage without adding figures to other lists", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const coin = { ...BOARD_NEW[0]!, progress: 48.9, holders: 43, activity: BUSY_ACTIVITY, spark: BOARD_TRENDING[0]!.coin.spark, sparkPeriod: "1h" as const };
+  const shared = { lane: "new" as const, onQuickBuy: () => {}, quickBuy: null };
+  await act(async () => root.render(<>
+    <PhoneCoinRow coin={coin} trending={{ rank: 7, blast: true }} {...shared} />
+    <PhoneCoinRow coin={{ ...coin, holders: null, progress: null, activity: undefined, spark: [1] }} detailsPending trending={{ rank: 8, blast: false }} {...shared} />
+    <PhoneCoinRow coin={coin} {...shared} />
+  </>));
+  const [full, pending, ordinary] = container.querySelectorAll(".m-qbw");
+  assert.match(full!.textContent!, /#7/);
+  assert.match(full!.textContent!, /Vol 24h \$1.7K/);
+  assert.match(full!.textContent!, /Bonding 48%/);
+  assert.equal(full!.querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "43");
+  assert.equal(full!.querySelectorAll(".k-spark").length, 1);
+  assert.match(pending!.textContent!, /#8/);
+  assert.doesNotMatch(pending!.textContent!, /Bonding|Graduated|Vol 24h/);
+  assert.equal(pending!.querySelector("button,.k-spark"), null);
+  assert.equal(ordinary!.querySelector(".k-spark"), null);
+  assert.doesNotMatch(ordinary!.textContent!, /#7/);
+});
