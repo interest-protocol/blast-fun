@@ -4,7 +4,7 @@ import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-con
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
   LINKED_BANDS, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
-  sortedMedium, unlinkedLine, unlinkedStatus,
+  sortedMedium, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -154,4 +154,30 @@ test("tiny holdings stay distinct from zero for wallets and combined groups", ()
   const noGroups = links([]);
   assert.equal(unlinkedLine({ ...noGroups, holders: noGroups.holders.slice(0, 2) }), "2 top holders hold <0.01%, the largest <0.01%");
   assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Possibly one owner holds 0.01% of supply");
+});
+
+test("listed wallets show coverage gaps without scoring an unknown history", () => {
+  const snapshot: CoinLinks = {
+    ...links([]), liveSupply: 0n, balanceHistory: "snapshot",
+    history: { complete: 3, partial: 1, pending: 196, watched: 6, asOfMs: null },
+  };
+  const read = { links: snapshot, failed: false, pending: false, retry: () => {}, updatedAt: null };
+  assert.equal(linkedCheckState(read), "none");
+  assert.equal(bundleFact(read), null);
+  assert.equal(historyLine(snapshot), "Wallets read 4 of 200 · 1 partial · No coin history");
+  assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
+  assert.equal(unlinkedLine(snapshot), null);
+  assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
+  assert.equal(unlinkedStatus({ ...snapshot, history: null }), "Wallet history unavailable");
+  assert.equal(unlinkedStatus({ ...snapshot, mediumGroupsOmitted: 1 }), "No strong link in the available receipts");
+  const grouped = { ...snapshot, clusters: [cluster(0, 100n)] };
+  assert.equal(linkedHeadline(grouped), "2 wallets in the largest linked group");
+  for (const bad of [undefined, "0", "199", "1.25", "18446744073709551616"]) assert.equal(withMapSupply(grouped, bad), grouped);
+  const display = withMapSupply(grouped, "400");
+  assert.equal(display.linkedShareBps, 2500n);
+  assert.equal(display.holders[0]?.shareBps, 25n);
+  assert.equal(display.possibleShareBps, null);
+  assert.equal(linkedHeadline(display), "Largest linked group holds 25%");
+  assert.equal(withMapSupply(display, "900"), display);
+  assert.equal(bundleFact({ ...read, links: display }), null);
 });

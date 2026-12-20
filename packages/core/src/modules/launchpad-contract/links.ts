@@ -160,8 +160,8 @@ export type CoinLinks = Readonly<{
   /** Symbol and decimals of every coin a link, funder or inflow names. */
   coins: ReadonlyMap<string, LinkCoin>;
   history: LinkHistory | null;
-  /** "none": a presale coin from before holder coverage, holders listed with no evidence; null from an engine before slice 2. */
-  balanceHistory: "full" | "none" | null;
+  /** Snapshot holders have wallet receipts only. None means no evidence, null a legacy read. */
+  balanceHistory: "full" | "none" | "snapshot" | null;
   holders: readonly LinkedHolder[];
   clusters: readonly HolderCluster[];
   links: readonly HolderLink[];
@@ -476,7 +476,12 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   const linkedShareBps = parseAtomic(answer.linked_share_bps, "linked_share_bps");
   const linked = clusters.reduce((sum, cluster) => sum + cluster.balance, 0n);
   if (linkedShareBps !== share(linked, liveSupply)) throw new ContractViolation("linked_share_bps", "is floor(clustered balance × 10000 ÷ live_supply)");
-  const coverage = openObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "history"]);
+  const coverage = openObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "history", "wallet_evidence"]);
+  const source = balanceHistory(coverage.balance_history);
+  const snapshot = !absent(coverage.wallet_evidence) && flag(coverage.wallet_evidence, "coverage.wallet_evidence");
+  if (snapshot && (source !== "none" || coverage.changes_per_holder !== 0 || absent(coverage.history))) {
+    throw new ContractViolation("coverage.wallet_evidence", "requires wallet coverage without coin history");
+  }
   if (!absent(coverage.edges_per_holder)) parseCount(coverage.edges_per_holder, "coverage.edges_per_holder");
   if (parseCount(coverage.holders, "coverage.holders") !== holders.length) throw new ContractViolation("coverage.holders", "is the number of holders mapped");
   parseCount(coverage.changes_per_holder, "coverage.changes_per_holder");
@@ -496,7 +501,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     mediumGroupsOmitted: omitted(answer.medium_groups_omitted, "medium_groups_omitted") + rowsOf(answer.medium_groups) - groups.length,
     coins: coins(answer.coins),
     history: history(coverage.history),
-    balanceHistory: balanceHistory(coverage.balance_history),
+    balanceHistory: snapshot ? "snapshot" : source,
     holders,
     clusters,
     links,

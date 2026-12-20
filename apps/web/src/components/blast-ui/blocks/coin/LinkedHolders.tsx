@@ -26,7 +26,7 @@ import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
   allGroupsShare, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS,
-  serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, type LinkedUnits,
+  serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, withMapSupply, type LinkedUnits,
 } from "./linked-holders.ts";
 import { share as supplyShare } from "./distribution-model.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -87,7 +87,7 @@ function layout(links: CoinLinks, previous: Positions): Placed {
     children: cluster.members.map((address) => ({ address, cluster: cluster.id, value: value(holders.get(address)!.balance) })),
   }));
   const unlinked = links.holders.filter((holder) => holder.cluster === null);
-  const visible = unlinked.filter((holder) => holder.shareBps >= DUST_BPS);
+  const visible = links.liveSupply === 0n ? unlinked : unlinked.filter((holder) => holder.shareBps >= DUST_BPS);
   // Linked wallets are always drawn, dust or not: the group is the finding.
   const drawn = links.clusters.length > 0 || visible.length >= MIN_DRAWN ? visible : unlinked;
   const loose: PackNode[] = drawn.map((holder) => ({ address: holder.address, cluster: null, value: value(holder.balance) }));
@@ -654,7 +654,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, tab, link, f
     .sort((a, b) => (b.last.timestampMs ?? -1) - (a.last.timestampMs ?? -1));
   const note = evidenceNote(evidence.length, links.linksOmitted);
   const outside = links.inflows.filter((inflow) => inGroup.has(inflow.to));
-  const funded = members.filter((holder) => holder.funder !== null && (!holder.funder.isHolder || holders.get(holder.funder.address)?.service));
+  const funded = members.filter((holder) => holder.funder !== null && (links.balanceHistory === "snapshot" || !holder.funder.isHolder || holders.get(holder.funder.address)?.service));
   const bought = units.decimals === null ? null : atomsValue(cluster.boughtMeme, units.decimals);
   const anchor = cluster.members[0]!;
   return <div className={styles.detail}>
@@ -713,8 +713,9 @@ function Inflows({ inflows, units, links, names, dev, limit, children }: Readonl
   children?: ReactNode;
 }>) {
   const shown = limit === undefined ? inflows : inflows.slice(0, limit);
-  return <section className={styles.part} aria-label="From outside">
-    <h4 className={styles.partHead}>From outside{shown.length < inflows.length ? ` · ${shown.length} largest of ${inflows.length}${links.inflowsTruncated ? "+" : ""}` : null}</h4>
+  const title = links.balanceHistory === "snapshot" ? "First funding" : "From outside";
+  return <section className={styles.part} aria-label={title}>
+    <h4 className={styles.partHead}>{title}{shown.length < inflows.length ? ` · ${shown.length} largest of ${inflows.length}${links.inflowsTruncated ? "+" : ""}` : null}</h4>
     <ul className={styles.evidence}>
       {children}
       {shown.map((inflow) => {
@@ -874,7 +875,7 @@ function FunderLine({ holder, units, links, names, dev, member = false }: Readon
   const url = useExplorerUrl("tx", funder?.digest ?? null);
   // A holder funder that is a wallet is already a Strong "first sent" link; a listed one (an exchange) is not.
   const listed = funder?.service ?? (funder?.isHolder ? links.holders.find((each) => each.address === funder.address)?.service ?? null : null);
-  if (!funder || (funder.isHolder && !listed)) return null;
+  if (!funder || (funder.isHolder && !listed && links.balanceHistory !== "snapshot")) return null;
   const { priced, ticker } = coinWords(funder.amount, funder.coinType, units, links);
   const who = listed ? <b className={styles.serviceName}>{listed.name}</b> : <WalletName address={funder.address} names={names} dev={dev} />;
   return <p className={styles.funder}>
@@ -937,7 +938,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, backLabel, focus
       </span>
     </div>
     <div className={styles.hero}>
-      <p className={styles.heroFigure}>{supplyShare(holder.balance, links.liveSupply)} <span className={styles.heroUnit}>of supply</span></p>
+      {links.liveSupply > 0n && <p className={styles.heroFigure}>{supplyShare(holder.balance, links.liveSupply)} <span className={styles.heroUnit}>of supply</span></p>}
       {amount !== null && amount > 0 && units.symbol ? <p className={styles.heroSub}>{shortQty(amount)}&nbsp;<span className="ticker">${units.symbol}</span></p> : null}
     </div>
     <WalletStatus links={links} holder={holder} onOpenTie={onOpenTie} />
@@ -1010,11 +1011,11 @@ function Headline({ links, updatedAt }: Readonly<{ links: CoinLinks; updatedAt: 
   const top = largestCluster(links);
   const history = historyLine(links);
   const subline = [
-    links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
+    links.liveSupply === 0n ? "Supply unavailable" : links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
     unlinkedLine(links),
   ].filter(Boolean).join(" · ");
   return <div className={styles.head}>
-    {top
+    {top && links.balanceHistory !== "snapshot"
       ? <p className={styles.headline}>Possibly one owner holds <b data-state={linkedState(links)}>{supplyShare(top.balance, links.liveSupply)}</b> of supply</p>
       : <p className={styles.headline}>{linkedHeadline(links)}</p>}
     {subline ? <p className={styles.subline}>{subline}</p> : null}
@@ -1151,7 +1152,8 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   /** The coin's creator, ringed on the map and tagged DEV. */
   dev?: string | null;
 }>) {
-  const { view: { shown, fresh, placed }, onBusy } = useLinkedView(links);
+  const displayed = useMemo(() => withMapSupply(links, units.circulating), [links, units.circulating]);
+  const { view: { shown, fresh, placed }, onBusy } = useLinkedView(displayed);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
   const ranked = useMemo(() => rankedHolders(shown, placed), [shown, placed]);
   const side = useRef<HTMLDivElement>(null);
