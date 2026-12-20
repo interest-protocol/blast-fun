@@ -1,5 +1,20 @@
 # Promoted coins
 
+## To do when Promote resumes
+
+Promote is hidden on dev. Keep the existing code for later. The original
+design below describes the plan, not what traders can buy today.
+
+- [ ] Put Promote near the coin header on desktop and phone.
+- [ ] Confirm prices and the treasury, then offer 6, 12 and 24 hours in SUI.
+      Connect checkout, payment confirmation and recovery.
+- [ ] Give paid coins priority on Home and in the Top 10. Show a clear Paid
+      tag, keep first place earned and respect the trader’s filters.
+- [ ] Verify placement, disclosure and expiry on the deployed feeds before
+      reopening sales.
+
+## Original design
+
 Someone pays SUI and their coin holds one of Trending's paid spots for a day.
 This is the second way to pay us for attention, and it is not a Boost: nothing
 is borrowed and nothing is leveraged. It is an ordinary purchase of an ordinary

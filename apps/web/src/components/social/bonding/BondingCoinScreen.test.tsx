@@ -39,6 +39,14 @@ function render(page: CoinPage, verified = false) {
   return new JSDOM(renderToStaticMarkup(coinScreen(page, verified))).window.document;
 }
 
+test("bonding and graduated coins omit Promote while sales are deferred", () => {
+  for (const stage of ["live", "migrated"] as const) {
+    const doc = render(coinScreenFixture(stage));
+    assert.match(doc.body.textContent!, /Chart fixture/);
+    assert.equal([...doc.querySelectorAll("button")].some(button => button.textContent === "Promote"), false, stage);
+  }
+});
+
 test("graduated page leads with venue economics instead of the emptied curve", () => {
   const page = coinScreenFixture();
   const doc = render(page);
