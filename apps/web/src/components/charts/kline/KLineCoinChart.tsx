@@ -143,7 +143,7 @@ function chartSpacing({ phone, hasMarkers, volumePane, priceHeight, showReadout,
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
   // A bare phone chart only needs clearance for the high and low labels.
-  const traderRoom = phone && !hasMarkers ? 10 : bubbleHeadroom(BUBBLE_SIZE);
+  const traderRoom = hasMarkers ? bubbleHeadroom(BUBBLE_SIZE) : phone ? 10 : 0;
   return { floor, readoutSpace, bubbleInset, traderRoom };
 }
 
