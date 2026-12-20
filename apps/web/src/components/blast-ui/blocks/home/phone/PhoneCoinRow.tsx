@@ -1,5 +1,7 @@
 "use client";
 
+import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
+
 import { RowSignals } from "../RowSignals.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 
@@ -73,7 +75,8 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   const wrap = useRef<HTMLDivElement>(null);
   useConfirmedBuy(wrap, bought);
   const factsId = useId();
-  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, rank: trending?.rank, factsId: trending ? factsId : undefined };
+  const { paid, rank } = useTrendingPosition(coin.key, trending?.rank);
+  const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
@@ -132,7 +135,7 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
   return [price, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
-type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
+type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
 
 /**
  * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
@@ -147,7 +150,7 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * one bring them back.
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
-function RichLink({ coin, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
+function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
@@ -159,6 +162,7 @@ function RichLink({ coin, className, enter, pop, rank, factsId, held = false, sh
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
+          {paid && <PaidMark />}
           {!rank && coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
@@ -186,7 +190,7 @@ function RichByline({ coin, firstBuy, held, pop, rank, showAge }: Pick<LinkProps
 }
 
 /** The graduated line row's link: ticker first, with the full name available to screen readers. */
-function LineLink({ coin, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
+function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
@@ -198,6 +202,7 @@ function LineLink({ coin, className, enter, pop, rank, factsId, held = false }: 
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
+          {paid && <PaidMark />}
           {!rank && coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>

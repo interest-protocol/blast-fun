@@ -1,6 +1,6 @@
 "use client";
 
-
+import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 import { endFirstTap } from "#web/lib/first-tap.ts";
@@ -510,21 +510,23 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
-    <ListCard
-      settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
-      empty={page.failed ? "Trending did not load" : null}
-      figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rankGroup={order} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
-      more={<ListEnd
-        key={order} label="Loading more coins"
-        more={page.more}
-        onMore={() => setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })}
-        pending={page.pending}
-        retry={page.failed ? undefined : page.retry}
-        shown={limit}
-        waiting={page.waiting}
-      />}
-    />
+    <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(nowMs, page.promotionClock)}>
+      <ListCard
+        settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
+        empty={page.failed ? "Trending did not load" : null}
+        figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
+        rankGroup={order} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
+        more={<ListEnd
+          key={order} label="Loading more coins"
+          more={page.more}
+          onMore={() => setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })}
+          pending={page.pending}
+          retry={page.failed ? undefined : page.retry}
+          shown={limit}
+          waiting={page.waiting}
+        />}
+      />
+    </PaidTrending>
     <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} waiting={page.waiting} />
   </FeedLive>;
 }

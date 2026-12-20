@@ -1775,6 +1775,18 @@ Independent filters for coins in this wallet and recent buys by followed traders
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
+### PaidMark
+
+[blocks/home/PaidMark.tsx](blocks/home/PaidMark.tsx) · examples [blocks/home/PaidMark.example.tsx](blocks/home/PaidMark.example.tsx) · `/dev/ui#blocks/home/PaidMark`
+
+A sibling of the stretched link.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `paid-mark` | Tap Paid to explain the placement | both |
+| `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
+| `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
+
 ### PresaleTag
 
 [blocks/home/PresaleTag.tsx](blocks/home/PresaleTag.tsx) · examples [blocks/home/PresaleTag.example.tsx](blocks/home/PresaleTag.example.tsx) · `/dev/ui#blocks/home/PresaleTag`

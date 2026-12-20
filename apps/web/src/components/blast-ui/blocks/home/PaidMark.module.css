@@ -1,0 +1,23 @@
+[data-blast-ui] .mark {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 0;
+  min-inline-size: 1.5rem;
+  font-size: .75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  block-size: 1.5rem;
+  color: var(--warn);
+  border: none;
+  border-radius: var(--rd-s);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+[data-blast-ui] :global(.tr-c0):has(.mark) { flex-direction: column; align-items: flex-start; gap: 0; }
+[data-blast-ui] .mark:is(:hover, [data-popup-open]) { background: var(--gold-14); }
+[data-blast-ui] .mark:focus-visible { outline: .125rem solid var(--ink); }
