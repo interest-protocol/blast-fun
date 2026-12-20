@@ -1,23 +1,27 @@
 import pg from "pg";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
 
-const TRACKED_POOL_VALUES = INDEXED_POOL_COINS.map((coin) => {
+function trackedPoolValue(coin: (typeof poolDetails)[number]) {
   const separator = coin.poolKey.indexOf(":");
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
   const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId, coin.quote.coinType, coin.quote.symbol];
   return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals},${coin.quote.decimals})`;
-}).join(",\n");
+}
 
-const TRACKED_POOL_SOURCE = `UNION ALL
+function trackedPoolSource(coins: typeof poolDetails) {
+  return `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
       t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL
-    FROM (VALUES ${TRACKED_POOL_VALUES}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`;
+    FROM (VALUES ${coins.map(trackedPoolValue).join(",\n")}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`;
+}
+const TRACKED_POOL_SOURCE = trackedPoolSource(INDEXED_POOL_COINS);
 
 /**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra
@@ -86,6 +90,11 @@ export const homeTrendingCoinSources = (tradedIn: string) =>
   homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${TRACKED_POOL_SOURCE}`);
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
 export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}\n    ${TRACKED_POOL_SOURCE}`);
+
+/** A single market or holder page. Preserve the same hidden-presale and vault precedence as lists. */
+export const HOME_EXACT_COIN_SOURCES = exactPool
+  ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails)}`)
+  : HOME_LIST_COIN_SOURCES;
 
 /** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;

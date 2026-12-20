@@ -1,3 +1,4 @@
+import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -3514,3 +3515,47 @@ test("App Home: HOT marks the coins with attention in the last five minutes, not
     // lane is hot that the verdicts above do not name.
     assert.equal(page.columns.new.filter((coin) => coin.hot).length, 2);
   }));
+
+test("exact pool reads isolate a configured prerelease pair from discovery and list reads", { skip }, () => {
+  const type = exactPool?.coinType ?? (hex("ee51") + "::sample::SAMPLE");
+  const encoded = encodeURIComponent(type);
+  const known = INDEXED_POOL_COINS[0]!.coinType;
+  const atoms = (value: number) => String(BigInt(value) * 10n ** BigInt(exactPool?.decimals ?? 9));
+  let supplyAvailable = true;
+  return withFixture(async ({ admin, coins, discover, holders }) => {
+    const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    assert.ok(!page.coins.some((coin) => coin.coin_type === type));
+    const list = await ok<HomeCoinsByIds>(await coins(`?presale=${encoded}&presale=${encodeURIComponent(known)}`), "home-coins-page");
+    assert.deepEqual(list.coins.map((row) => row.coin_type), [known]);
+    const read = () => coins(`?presale=${encoded}&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&dex_swaps=1&dex_sides=1&dex_hour=1&live_metrics=1&trader_stats=1&top25=1`);
+    const owners = () => holders(`?coin=${encoded}&limit=10`);
+    const single = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
+    if (!exactPool) {
+      assert.deepEqual(single.coins, []);
+      assert.equal((await owners()).status, 404);
+      return;
+    }
+    const [row] = single.coins;
+    assert.equal(row?.coin_type, type);
+    assert.equal(row.symbol, exactPool.symbol);
+    assert.equal(row.venue, "cetus");
+    assert.equal(row.holders, null);
+    assert.equal(row.price_usd, "0.001");
+    assert.equal(row.live_inputs?.circulating_supply, atoms(15));
+    assert.equal(row.mobile_market?.market_cap_usd, "0.02");
+    await seedChainRead(admin, {
+      coin_balances: [
+        { coin_type: type, owner: W.anon, balance: atoms(3), updated_checkpoint: 45_000 },
+        { coin_type: type, owner: exactPool.poolKey.split(":")[1]!, balance: atoms(9), updated_checkpoint: 45_000 },
+      ],
+    });
+    const data = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(data.holders.map((h) => [h.balance, h.share_bps]), [[atoms(3), 2000]]);
+    supplyAvailable = false;
+    const missing = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
+    assert.equal(missing.coins[0]?.mobile_market?.market_cap_usd, null);
+  }, { trackedPoolMarket: async (now) => ({
+    [type]: { price: { priceUsd: "0.001", asOfMs: now - MINUTE },
+      ...(supplyAvailable && { totalSupplyAtoms: atoms(20), circulatingSupplyAtoms: atoms(15) }) },
+  }) });
+});

@@ -30,7 +30,7 @@ import { socialParameter, socialSingle } from "@blast/server/modules/social/rout
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, readTopHolders, serviceOf, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
-import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_EXACT_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
@@ -145,7 +145,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
 
 /**
  * $1 coin type: the coin's identity and price. Every coin Home lists by id has holders here: a shown sale, a
- * launch vault coin, a curve still filling or a tracked pool (`HOME_LIST_COIN_SOURCES`). A coin of a hidden sale
+ * launch vault coin, a curve still filling or a tracked pool (`HOME_EXACT_COIN_SOURCES`). A coin of a hidden sale
  * stays unknown. The lookup is by the source's id (its shown sale's id, else the coin type), as Home's saved coins
  * read it: Postgres pushes that filter into every branch, a filter on `sale_token` it applies only after reading
  * every vault and curve. `sale_token = $1` stays beside it so the price, curve and supply joins read one coin.
@@ -155,7 +155,7 @@ export function parseHoldersLimit(params: URLSearchParams): number {
 export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
-  FROM ${HOME_LIST_COIN_SOURCES} c
+  FROM ${HOME_EXACT_COIN_SOURCES} c
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON c.presale_id IS NULL AND lp.coin_type = c.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token

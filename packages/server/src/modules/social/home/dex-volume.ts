@@ -1,12 +1,12 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { poolDetails } from "@blast/server/config/exact-pool.ts";
 
 import type { HomeBounds } from "./sql.ts";
 
-const TRACKED_POOL_TYPES = new Set<string>(INDEXED_POOL_COINS.map((coin) => coin.coinType));
-const PER_COIN_COVERAGE_TYPES = new Set<string>(INDEXED_POOL_COINS
+const TRACKED_POOL_TYPES = new Set<string>(poolDetails.map((coin) => coin.coinType));
+const PER_COIN_COVERAGE_TYPES = new Set<string>(poolDetails
   .filter((coin) => "trackingStartedAtMs" in coin).map((coin) => coin.coinType));
 
 /** Coins whose projection has reached this market checkpoint, with its coverage at the window start. */

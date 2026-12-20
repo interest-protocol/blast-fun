@@ -9,7 +9,8 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { poolDetails } from "@blast/server/config/exact-pool.ts";
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -208,7 +209,7 @@ export type FactsRow = Readonly<{
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
-const TRACKING_STARTS = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
+const TRACKING_STARTS = new Map<string, number>(poolDetails.flatMap((coin) =>
   "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
 
 function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
@@ -1029,7 +1030,7 @@ export async function assembleCoins(
   const trackedMarketRead = input.trackedMarkets ?? (needsTrackedMarket && trackedPoolMarket
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
-  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
+  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids, input.read === "home_coins");
   const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
   // Every trading row's net counts to the market pipeline's time, at most the activity window's end.
   const netToMs = Math.min(span.toMs, bounds.marketClockMs ?? span.toMs);
@@ -1460,7 +1461,7 @@ export async function readHomeCoinsByIds(
   const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
   const span = homeSpan(window, bounds);
   const kinds = visibleKinds(context.hiddenKinds);
-  const scope = idsScope(presaleIds);
+  const scope = idsScope(presaleIds, true);
   const actors: ActorScope = { kind: "everyone" };
   const [facts, sides] = await Promise.all([
     step("facts", () => readCoinFacts(db, scope, span, context)),
