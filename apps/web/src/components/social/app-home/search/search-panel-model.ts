@@ -1,4 +1,5 @@
-import { ago } from "@blast/core/web/format.ts";
+import { ago, shortAddress } from "@blast/core/web/format.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
 
@@ -6,7 +7,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { isVerifiedCommunity, type SearchCoin } from "../../search/search-model.ts";
+import { isVerifiedCommunity, searchedAddress, type SearchCoin } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -167,7 +168,7 @@ export function postMatches(posts: readonly PostView[], term: string): PostView[
 }
 
 export type PanelInput = Readonly<{
-  term: string;
+  raw: string;
   topic: SearchTopic;
   recents: readonly SearchPanelRow[];
   coins: readonly SearchPanelRow[];
@@ -177,8 +178,24 @@ export type PanelInput = Readonly<{
   hot?: readonly HotCoinCard[];
 }>;
 
+/** Match the original input before searchTerm strips a leading @ or $. Wallets stay out of saved picks. */
+function withWallet(raw: string, people: readonly SearchPanelRow[]): readonly SearchPanelRow[] {
+  const address = searchedAddress(raw);
+  if (!address) return people;
+  const name = shortAddress(address);
+  return [{
+    key: `w:${address}`,
+    href: walletPagePath(address),
+    face: { kind: "person", name, toneKey: address },
+    name,
+    sub: "Wallet profile",
+    label: `Wallet profile, ${address}`,
+  }, ...people];
+}
+
 /** The groups in the board's order and sizes. */
-export function panelGroups({ term, topic, recents, coins, people, posts, hot = [] }: PanelInput): SearchPanelGroup[] {
+export function panelGroups({ raw, topic, recents, coins, people, posts, hot = [] }: PanelInput): SearchPanelGroup[] {
+  const term = searchTerm(raw);
   const all = topic === "all";
   const limit = all ? 4 : 8;
   const groups: SearchPanelGroup[] = [];
@@ -189,7 +206,7 @@ export function panelGroups({ term, topic, recents, coins, people, posts, hot = 
   // `hot` is non-empty only where the cards replace these rows, so its own emptiness is the test.
   const showCoins = (all || topic === "coins") && hot.length === 0;
   if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
-  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
+  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
