@@ -4,7 +4,8 @@ import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
-import { useInView } from "./coin-linked-holders.ts";
+import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
+import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -29,7 +30,7 @@ import { checkLabel, checkNote, judgedChecks, levelReason, verdictFacts, type Ch
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
-import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { bundleFact, linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
@@ -507,6 +508,20 @@ export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
 const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses", vestings: "Vestings" };
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
+type HolderMap = Readonly<{
+  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; dev: string | null;
+}>;
+
+/** Holders stays mounted across tab changes. Keep the chosen view, but stop map reads while away. */
+function HoldersWithMap({ coinType, expected, units, dev, active, children }: HolderMap & Readonly<{
+  active: boolean; children: ReactNode;
+}>) {
+  const [view, setView] = useState<HoldersView>("list");
+  const shown = active && view === "map";
+  const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
+}
+
 /**
  * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
  * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
@@ -521,10 +536,11 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
  * on Holders, including graduated presales.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
+  holderMap?: HolderMap;
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
@@ -545,7 +561,8 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
   }
   const panels = {
-    holders, posts, top, vestings,
+    holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"}>{holders}</HoldersWithMap> : holders,
+    posts, top, vestings,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
@@ -562,7 +579,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
       {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
-        {key === "holders" && holderSummary ? holderSummary(showVestings, holders) : panels[key]}
+        {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
       </SectionBoundary></Activity>}
     </div>)}
   </section>;

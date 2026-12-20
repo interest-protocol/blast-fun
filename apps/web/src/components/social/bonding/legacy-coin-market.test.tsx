@@ -887,7 +887,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("a direct V1 or ecosystem link has no return destination and only V1 reads Graduated", async (t) => {
+test("a direct pool link has no return destination and only V1 shows Graduated and a holder map", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -906,6 +906,10 @@ test("a direct V1 or ecosystem link has no return destination and only V1 reads 
     await act(async () => root.render(withQueryClient(client, screen)));
     assert.equal(container.querySelector("[data-page-return]"), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
+    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
+    await act(async () => holders.click());
+    const views = container.querySelector('[aria-label="Holders view"]');
+    assert.equal(views?.textContent ?? null, kind === "V1" ? "ListMap" : null);
     await act(async () => root.unmount());
     client.clear();
   }
