@@ -124,7 +124,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-[data-blast-ui] .panel .wallets[data-ui-disclosure][data-ui-size] {
+[data-blast-ui] :is(.panel, :global(.m-pm)) .wallets[data-ui-disclosure][data-ui-size] {
   --control-pad-start: .75rem;
   --control-pad-end: .75rem;
   --control-gap: .75rem;

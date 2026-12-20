@@ -64,7 +64,7 @@ export type DesktopListContext = Readonly<{
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
   tap: HomeBuyPress;
-  quickSell: (coinType: string) => QuickSellControl;
+  quickSell: (row: AppHomeCoin) => QuickSellControl;
 }>;
 
 type CoinContext = DesktopListContext & Readonly<{
@@ -99,7 +99,7 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
     busy,
     coin,
     quickBuy: quickBuyPill(buy),
-    quickSell: !inactive && sellable(buy) ? quickSell(row.coin_type) : undefined,
+    quickSell: !inactive && sellable(buy) ? quickSell(row) : undefined,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"
@@ -505,7 +505,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
         row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
         quickBuy: buy?.pill ?? null, busy: activity.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
       }),
-      quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
+      quickSell: sellable(buy) ? ctx.quickSell(row) : undefined,
     };
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);

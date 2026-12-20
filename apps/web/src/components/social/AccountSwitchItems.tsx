@@ -148,7 +148,7 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
   return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
 
-export function HomeWalletSwitcher({ activeWallet, desktop = false }: Readonly<{ activeWallet?: HomeWallet; desktop?: boolean }>) {
+export function HomeWalletSwitcher({ activeWallet, desktop = false, closeProfile }: Readonly<{ activeWallet?: HomeWallet; desktop?: boolean; closeProfile?: () => void }>) {
   const viewer = useSocialViewer();
   const wallet = useWalletSession();
   const privy = usePrivySession();
@@ -177,6 +177,9 @@ export function HomeWalletSwitcher({ activeWallet, desktop = false }: Readonly<{
     );
   }
   if (!wallet.available) return null;
+  if (closeProfile) {
+    return <AccountChoices active={active} closeMenu={closeProfile} home inline collapsed privyAvailable={privyAvailable} walletScope={walletScope} />;
+  }
   const { name, label, description, ariaLabel, title } = trigger;
 
   return (
@@ -271,6 +274,7 @@ type AccountChoicesProps = Readonly<{
   /** Home's wallet menu: kit rows, a copy control per row and Home's kit toast. */
   home?: boolean;
   inline?: boolean;
+  collapsed?: boolean;
   privyAvailable: boolean;
   walletScope: string;
 }>;
@@ -554,7 +558,7 @@ function AccountChoices(props: AccountChoicesProps) {
     const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
     const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
     return (
-      <WalletDisclosure count={count} label={label} mark={<ProviderMark name={name} />}>
+      <WalletDisclosure collapsed={props.collapsed} count={count} label={label} mark={<ProviderMark name={name} />}>
         <div className={clsx(walletStyles.picker, walletStyles.inline)}>{choices}</div>
       </WalletDisclosure>
     );

@@ -28,4 +28,4 @@
 .lane[data-lane="almost"] { --stage: var(--pink-text); }
 .lane[data-lane="grad"] { --stage: var(--warn); }
 [data-blast-ui] .lanes .lane[data-lane][aria-checked=true] { color: var(--stage); }
-[data-blast-ui] .lanes .lane[data-lane] > :global(.ln-dot) { background-color: var(--stage); }
+[data-blast-ui] .lanes .lane[data-lane] { display: flex; justify-content: center; padding-inline: 0; }

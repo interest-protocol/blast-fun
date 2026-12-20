@@ -128,8 +128,12 @@
   backdrop-filter: var(--home-glass-filter);
 }
 [data-phone-home] .over :global(.mn-lanes) { gap:0; }
-[data-phone-home] .over :global(.mn-lthumb) { background:var(--ink-tint-10); }
+[data-phone-home] .over :global(.mn-lthumb) {
+  background:var(--ink-tint-10);
+  width:calc(100% / 3);
+  transform:translateX(calc(var(--p) * 100%));
+}
 [data-phone-home] .over :global(.tab-ln-c) { border-radius:var(--rd-toolbar); }
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
-.screen :global(.hp-list) { margin-top:-.5rem; padding-block:0; background:var(--card); border-radius:var(--rd-board); }
+.screen :global(.hp-list) { margin-top:.75rem; padding-block:0; background:var(--card); border-radius:var(--rd-board); }
 .screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }

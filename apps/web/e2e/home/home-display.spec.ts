@@ -78,13 +78,18 @@ for (const frame of ["desktop", "phone"] as const) {
     await live({ scope: "home_lanes" });
     await check(64);
     const toggle = page.getByRole("button", { name: "Top 10", exact: true });
+    if (frame === "phone") {
+      assert.equal(await toggle.count(), 0);
+      assert.equal(await rankings.count(), 0);
+      return;
+    }
     await page.evaluate(() => window.scrollTo(0, 340));
     await toggle.click();
     await rankings.getByRole("link").nth(9).waitFor();
     assert.equal(await rankings.getByRole("link").count(), 10);
     const strip = (await rankings.boundingBox())!;
     const button = (await toggle.boundingBox())!;
-    assert.ok(frame === "phone" ? strip.y >= 48 && strip.y + strip.height <= button.y : strip.y >= button.y + button.height,
+    assert.ok(strip.y >= button.y + button.height,
       `Top 10 stays clear of navigation at ${strip.y}px`);
     await toggle.click();
     await rankings.waitFor({ state: "detached" });
@@ -96,12 +101,14 @@ test("phone: wide Trending tiles keep their ring and grid progress stays with it
   await page.setViewportSize({ width: 440, height: 900 });
   await row("MOON").first().waitFor();
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
-  const rings = page.locator("[data-coin-tile] .lr-ring:has(.lr-rsvg):visible");
+  const rings = page.locator("[data-coin-tile] :is(.lr-ring,.lr-r40):has(.lr-rsvg):visible");
   await rings.first().waitFor();
   const boxes = await rings.evaluateAll((items) => items.map((item) => {
     const logo = item.querySelector(".k-tile")!.getBoundingClientRect();
-    const svg = item.querySelector(".lr-rsvg")!.getBoundingClientRect();
-    return { logo: logo.width, inner: svg.width * 32 / 40,
+    const track = item.querySelector<SVGPathElement>(".lr-rsvg .tr")!;
+    const svg = track.getBoundingClientRect();
+    const stroke = parseFloat(getComputedStyle(track).strokeWidth) * track.getScreenCTM()!.a;
+    return { logo: logo.width, inner: svg.width - stroke,
       x: svg.left + svg.width / 2 - logo.left - logo.width / 2,
       y: svg.top + svg.height / 2 - logo.top - logo.height / 2 };
   }));
@@ -145,4 +152,43 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
     await page.getByRole("tab", { name: new RegExp(name) }).click();
     assert.equal((await tab.boundingBox())?.y, position?.y);
   }
+});
+
+test("phone: Trending follows Launches density, exposes held Sell and offers only supported windows", async t => {
+  const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  await row("MOON").first().waitFor();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const coin = row("AUG").first();
+  const sell = coin.getByRole("button", { name: "Sell August", exact: true });
+  await sell.waitFor();
+  const chart = coin.locator("[data-signals] svg.k-spark");
+  await chart.waitFor();
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const dimensions = await page.locator("[data-trending]").evaluateAll(nodes => {
+      const base = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return nodes.map(node => Math.round(node.getBoundingClientRect().height / base * 16));
+    });
+    assert.deepEqual([...new Set(dimensions)], [72]);
+    const graph = (await chart.boundingBox())!;
+    assert.ok(graph.x + graph.width <= (await sell.boundingBox())!.x);
+  }
+  await sell.click();
+  const menu = page.getByRole("menu", { name: "Sell August", exact: true });
+  await menu.waitFor();
+  assert.equal(await menu.getByRole("menuitem").count(), 4);
+  await page.keyboard.press("Escape");
+  assert.equal(wallet.requests().length, 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("button[data-header-profile]:visible").click();
+  await page.getByRole("menuitem", { name: "Display", exact: true }).click();
+  await page.getByRole("radio", { name: "Focus", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await chart.waitFor({ state: "hidden" });
+  assert.equal((await coin.boundingBox())?.height, 64);
+  const times = page.getByRole("radiogroup", { name: "Timeframe" });
+  assert.equal(await times.getByRole("radio").count(), 5);
+  await page.getByRole("button", { name: /My coins/ }).first().click();
+  await times.getByRole("radio", { name: "1 minute", exact: true }).waitFor({ state: "detached" });
+  assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
 });

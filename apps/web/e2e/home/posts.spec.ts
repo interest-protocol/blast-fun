@@ -249,11 +249,8 @@ for (const frame of FRAMES) {
       return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
     });
     assert.ok(posts);
-    const olderPosts = posts.page.getByRole("button", { name: "Load older theses" });
-    await olderPosts.waitFor();
-    assert.deepEqual(cursors, ["more-trades"]);
-    assert.deepEqual(await posts.ids(), [MOON_POST]);
-    await olderPosts.click();
+    await eventually(async () => (await posts.ids()).length === 3, "auto-page past the folded trade");
+    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
     const toggle = posts.page.getByRole("button", { name: "Show 1 more trade for $MOON" });
     await toggle.click();
     await eventually(async () => (await posts.ids()).length === 4, "all trades");
@@ -263,3 +260,14 @@ for (const frame of FRAMES) {
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });
 }
+
+test("phone: Theses skips an empty first page with a next cursor", async t => {
+  const cursors: string[] = [];
+  const posts = await openPosts(t, "phone", { waitForLive: false }, (page, cursor) => {
+    if (!cursor) return { ...page, items: [], next_cursor: "older" };
+    cursors.push(cursor);
+    return { ...page, next_cursor: null };
+  });
+  assert.ok(posts);
+  assert.deepEqual(cursors, ["older"]);
+});

@@ -45,7 +45,7 @@ export type PostsPanelProps = Readonly<{
  * then the docked new-theses pill over the list and the loading-more row, under the tab row.
  */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
-  const { frame, posts, newPosts, onShowNew } = props;
+  const { frame, newPosts, onShowNew } = props;
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
@@ -54,7 +54,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     </BoardAction>
   ) : null;
   const list = <PostList {...props} grid={grid} />;
-  const more = props.more && posts.length ? (
+  const more = props.more ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
       : <SkeletonRows count={2} label="Loading more theses" ref={moreRef} />
   ) : null;

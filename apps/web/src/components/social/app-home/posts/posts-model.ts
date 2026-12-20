@@ -27,6 +27,7 @@ export type LiveCoin = Readonly<{
   standout?: Standouts | undefined;
   /** Null: nothing to buy now (trading off, sale closed, or a pay coin other than SUI or USDC). */
   buy: PostView["quickBuy"];
+  sell?: PostView["quickSell"];
 }>;
 
 /** What a post shows beyond its feed item: the viewer, the clock, the presses and Home's live coins. */
@@ -154,6 +155,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
       rockets: { count: rocketCount(post.rockets, mine.atRead, pressed), pressed },
       shared: ctx.shared === id,
       quickBuy: live?.buy ?? null,
+      ...(live?.sell?.held ? { quickSell: live.sell } : {}),
       open: ctx.open === id,
       ...(ctx.fresh.has(id) ? { fresh: true } : {}),
       label: `Post by ${author.name}: ${head ?? text ?? ""}`.trim(),
