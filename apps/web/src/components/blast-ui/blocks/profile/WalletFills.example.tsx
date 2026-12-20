@@ -1,5 +1,6 @@
+import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { WalletFills } from "./WalletFills.tsx";
+import { RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -8,7 +9,18 @@ const buy = {
   usd_value: "0.001", venue: null, settlement: "wallet",
 } as const;
 
+const routed = {
+  digest: buy.digest, timestamp: "2026-01-01T00:00:00.123Z", payer: "0x" + "1".repeat(64),
+  recipient: "0x" + "0".repeat(64), checkpoint: 9000000, net_gas_mist: "100000",
+  input: { coin_type: SUI_POOL_QUOTE.coinType, atoms: buy.quote_atoms },
+  output: { coin_type: BLAST_V1_COINS[0].coinType, atoms: "106451341031" },
+};
+
 const examples: KitExample[] = [
+  { id: "wallet-fills-routed", title: "Routed swaps and destinations", frame: "both", height: 480,
+    render: () => <RoutedFills trades={[routed,
+      { ...routed, digest: "B".repeat(44), recipient: routed.payer, output: { coin_type: buy.coin_type, atoms: "10000" } },
+    ]} /> },
   { id: "wallet-fills", title: "Buys and sells with receipts", frame: "both", height: 480,
     render: () => <WalletFills trades={[buy,
       { ...buy, id: "2", kind: "trade_sell", settlement: "gross", symbol: "MANIFEST", usd_value: "18890000", quote_atoms: "16000000000002222" },

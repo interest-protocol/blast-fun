@@ -76,7 +76,7 @@ export function WalletFills({ trades }: Readonly<Pick<WalletTrades, "trades">>) 
 
 type Asset = RoutedTrade["input"];
 function symbol(asset: Asset) {
-  return coreCoin(asset.coin_type)?.symbol ?? asset.coin_type.split("::").at(-1);
+  return coreCoin(asset.coin_type)?.symbol ?? "Unlisted · " + asset.coin_type.slice(0, 6) + "…";
 }
 
 function units(asset: Asset, full = false) {

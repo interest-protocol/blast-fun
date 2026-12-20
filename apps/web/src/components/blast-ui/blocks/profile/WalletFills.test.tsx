@@ -64,3 +64,11 @@ test("direct receipts, other wallets and unknown tokens show distinct units and 
   assert.ok(page.includes("/wallet/" + other));
   assert.ok(page.includes(buy.coin_type));
 });
+
+test("an unlisted token cannot borrow the SUI label", () => {
+  const imitation = routed.payer + "::sui::SUI";
+  const page = renderToStaticMarkup(<RoutedFills trades={[{ ...routed, output: { coin_type: imitation, atoms: "1" } }]} />);
+  assert.match(page, /Buy Unlisted · 0x1111/);
+  assert.doesNotMatch(page, /Buy SUI/);
+  assert.ok(page.includes(imitation));
+});
