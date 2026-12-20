@@ -95,29 +95,30 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   return { term, coinQuery, wants, read, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
-/**
- * The panel's groups and Hot cards for the typed text. Reuses the app's search reads
- * (`useSearchReads`) and Home's own coins, so nothing here asks for a figure the screen does
- * not already hold.
- */
+function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], wantCoins: boolean, enabled: boolean) {
+  // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
+  // A pasted coin type matches in its canonical form (zero-padded, `0x2` → `0x…02`), as Home's addresses are.
+  const homeRows = useMemo(() => homeCoinMatches(coins, coinQuery.toLowerCase()).map(homeCoinRow), [coins, coinQuery]);
+  const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
+  const listed = useMemo(
+    () => (wantCoins ? listedCoins(coinQuery, found).filter((coin) => !onHome.has(coin.coinType)) : []),
+    [wantCoins, coinQuery, found, onHome],
+  );
+  const { marketFor } = useListedMarkets(listed, enabled);
+  const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
+    .flatMap(row => row.kind === "coin" && row.href
+      ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
+  return [...homeRows, ...foundRows];
+}
+
+/** Reuse Home's figures and batch market reads for matches outside Home. */
 export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; error?: string; retry?: () => void }> {
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
 
-  // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
-  // A pasted coin type matches in its canonical form (zero-padded, `0x2` → `0x…02`), as Home's addresses are.
-  const homeRows = useMemo(() => homeCoinMatches(coins, coinQuery.toLowerCase()).map(homeCoinRow), [coins, coinQuery]);
-  const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
-  const listed = useMemo(
-    () => (wantCoins ? listedCoins(coinQuery, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
-    [wantCoins, coinQuery, read.coins, onHome],
-  );
-  const { marketFor } = useListedMarkets(listed, open && settled);
-  const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
-    .flatMap(row => row.kind === "coin" && row.href
-      ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
+  const coinRows = useCoinResults(coins, coinQuery, read.coins, wantCoins, open && settled);
 
   // Posts: the Home feed the Posts tab reads (cached for the visit), filtered here.
   const feed = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, null), select: feedItems, enabled: open && wantPosts }, queries);
@@ -133,7 +134,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     raw,
     topic,
     recents: livePicks(picks, coins.map(homeCoinRow)),
-    coins: [...homeRows, ...foundRows],
+    coins: coinRows,
     people: wantPeople ? people : [],
     posts: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
     hot,
