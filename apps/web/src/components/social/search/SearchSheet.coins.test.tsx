@@ -15,7 +15,7 @@ const { act, startTransition, Suspense, use, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { ShellActionsProvider, useShellAction, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { coinsByIdsQuery } = await import("../coin-home/home-client.ts");
 const { SearchSheet } = await import("./SearchSheet");
@@ -67,7 +67,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
   const quote = { presale_id: coin.presale_id, coin_type: coin.coin_type, price_usd: "0.0031", change_24h_bps: changeBps };
   const key = coinsByIdsQuery([coin.presale_id ?? coin.coin_type], "24h", 1, "market").queryKey;
   if (cap) {
-    queries.setQueryData([...key], { coins: [{ ...quote, mobile_market: { market_cap_usd: cap, change_1h_bps: null } }] });
+    queries.setQueryData([...key], { coins: [{ ...quote, lifecycle: "migrated", price_as_of_ms: 1000, mobile_market: { market_cap_usd: cap, change_1h_bps: null } }] });
   } else {
     queries.setQueryData([...key], { coins: [] });
     queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), { ...quote, points: [] });
@@ -108,6 +108,42 @@ test("a pasted coin type reuses the market read for cap and move without request
   assert.equal(history?.fetchStatus, "idle");
   assert.equal(history?.dataUpdatedAt, 0);
 });
+
+for (const failure of ["failed refetch", "retained price"] as const) {
+  test(`search hides a seeded cap and move after a ${failure}, then recovers`, async (t) => {
+    const { queries } = await mount(t, NIMBUS, 500, "16700.00");
+    const market = coinsByIdsQuery([NIMBUS.coin_type], "24h", 1, "market");
+    const before = queries.getQueryData(market.queryKey)!;
+    const coin = before.coins[0]!;
+    assert.match(coinRow()?.textContent ?? "", /MC \$16\.7K/);
+    // Even an extra market field left on a cached history must not supply a cap.
+    queries.setQueryData(queryKeys.prices.history(`coin:${NIMBUS.coin_type}`, "24h"), { ...coin, points: [], change_24h_bps: -310 });
+    await act(async () => {
+      if (failure === "failed refetch") {
+        await assert.rejects(queries.fetchQuery({
+          ...market, retry: false, staleTime: 0, queryFn: async () => { throw Error("offline"); },
+        }));
+      } else {
+        const missing = {
+          ...coin, price_usd: null, price_as_of_ms: null, change_24h_bps: null,
+          mobile_market: { market_cap_usd: null, change_1h_bps: null },
+        };
+        queries.setQueryData(market.queryKey, { ...before, coins: [missing] });
+      }
+      await settleQueries(queries);
+    });
+    const cached = queries.getQueryData(market.queryKey)!.coins[0]!;
+    assert.equal(cached.mobile_market?.market_cap_usd, "16700.00", "the shared cache still holds the old cap");
+    if (failure === "retained price") assert.ok("retainedMarketAsOf" in cached);
+    assert.doesNotMatch(coinRow()?.textContent ?? "", /MC |Market cap|\+5/);
+    assert.match(coinRow()?.textContent ?? "", /−3\.1%/, "only the independent history move remains");
+    await act(async () => {
+      queries.setQueryData(market.queryKey, before);
+      await settleQueries(queries);
+    });
+    assert.match(coinRow()?.textContent ?? "", /MC \$16\.7K.*\+5(?:\.0+)?%/);
+  });
+}
 
 test("a coin without a Blast page is displayed without a wallet sheet action", async (t) => {
   const { opened, pushed } = await mount(t, NIMBUS, 500);

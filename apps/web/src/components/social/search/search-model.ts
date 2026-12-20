@@ -125,9 +125,10 @@ export function listedMarketBatches(listed: readonly SearchCoinListing[]): strin
 
 export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
 
-/** A ticker, or even the same type with a different sale id, is insufficient. */
+/** Search can show only a current, exact match. Shared Home reads can keep an
+ * earlier price on a partial response, even when its timestamp is unknown. */
 export function matchesListing(coin: Pick<SearchCoin, "coinType" | "presaleId">, market: SearchMarket): boolean {
-  return market.coin_type === coin.coinType && market.presale_id === coin.presaleId;
+  return !("retainedMarketAsOf" in market) && market.coin_type === coin.coinType && market.presale_id === coin.presaleId;
 }
 
 export function searchMarketCap(market: SearchMarket | null): string | null {

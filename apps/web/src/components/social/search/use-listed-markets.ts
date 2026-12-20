@@ -14,7 +14,9 @@ export function useListedMarkets(listed: readonly SearchCoinListing[], enabled: 
   const reads = useQueries({ queries: batches.map(ids => ({
     ...coinsByIdsQuery(ids, "24h", 1, "market"), enabled,
   })) }, useAppQueryClient());
-  const markets = reads.flatMap(read => read.data?.coins ?? []);
+  // A failed refetch leaves the previous answer in the shared cache. Search
+  // has no as-of indicator, so hide it during retries and after a failure.
+  const markets = reads.flatMap(read => read.isSuccess && read.failureCount === 0 ? read.data.coins : []);
   return {
     settled: reads.every(read => read.data !== undefined || read.isError),
     marketFor: (coin: Pick<SearchCoin, "coinType" | "presaleId">) => markets.find(market => matchesListing(coin, market)),

@@ -33,6 +33,7 @@ import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { normalizeSearchQuery, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { OFFICIAL_CALLSIGN } from "../onboarding/onboarding-flow";
@@ -128,6 +129,13 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
   return { read, loading, failed, ready, answered, coinOnly, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** History is only a unit-price and move fallback. Never source a cap from its cache. */
+function historyQuote(history: SocialPriceHistory | null) {
+  if (!history || "retainedMarketAsOf" in history) return null;
+  const { coin_type, presale_id, price_usd, change_24h_bps } = history;
+  return { coin_type, presale_id, price_usd, change_24h_bps };
+}
+
 /** Typed matches share Home search's batched market read. Keep the existing price read
  * for untyped suggestions and coins missing from the market response. */
 function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean, typed: boolean): SearchCoin[] {
@@ -136,10 +144,11 @@ function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean, t
   const prices = useQueries({
     queries: coins.map((coin, index) => ({
       ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }),
+      select: historyQuote,
       enabled: active && settled && !markets[index],
     })),
   }, useAppQueryClient());
-  return pricedCoins(coins, prices.map((price, index) => markets[index] ?? price.data));
+  return pricedCoins(coins, prices.map((price, index) => markets[index] ?? (price.isSuccess ? price.data : null)));
 }
 
 /** Unit price stays beside the ticker, separate from the market cap and move. */

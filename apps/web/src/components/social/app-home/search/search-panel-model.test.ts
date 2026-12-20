@@ -237,6 +237,10 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   assert.equal(listedCoinRow({ ...joey, coinType: second }, "/coin/two", market).figures, undefined);
   assert.equal(listedCoinRow({ ...joey, presaleId: second }, "/coin/two", market).figures, undefined);
   assert.equal(listedCoinRow(joey, "/coin/one").figures, undefined);
+  for (const retainedMarketAsOf of [null, 1000]) {
+    const held = { ...market, retainedMarketAsOf };
+    assert.equal(listedCoinRow(joey, "/coin/one", held).figures, undefined);
+  }
   const listed = { ...joey, usdPrice: "0.00000152" };
   const sale = "0x" + "de".repeat(32);
   assert.deepEqual(listedMarketBatches([listed, listed, { ...listed, coinType: second, presaleId: sale }]), [[coinType, sale]]);
