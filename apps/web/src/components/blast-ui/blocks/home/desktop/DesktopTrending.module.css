@@ -34,20 +34,25 @@
     pointer-events: none;
   }
 
-  /* A hidden Buy + Sell pair can take 157px of a 201px title. Keep both
-     buttons at the same end edge and let the name use their space at rest.
-     Only adjacent pairs qualify so badge links never move under a pointer. */
-  .coinTitle :global(.tr-a) + .buyDock[data-sell] {
-    justify-content: flex-end;
+  /* Reserve Buy beside the name and Sell beside the byline, even while
+     hidden. Hover and focus change opacity only, never the tap targets.
+     Two 24px buttons and the 4px gap fit the existing 56px row. */
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] {
+    --quick-trade-height: 1.5rem;
     margin-inline-start: auto;
   }
 
-  .coinTitle :global(.tr-a) + .buyDock[data-sell] > :global(.k-qbuy) {
-    flex-shrink: 0;
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] > [data-compact] {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + .25rem);
+    inline-size: 2.75rem;
+    block-size: var(--quick-trade-height);
   }
 
-  :global(.tr-r:not(:hover, :focus-within)) :global(.tr-a) + .buyDock[data-sell]:not(:has([aria-busy="true"], [aria-expanded="true"])) {
-    inline-size: 0;
+  .coinTitle:has(.buyDock[data-sell]) + .coinSub {
+    min-block-size: 1.75rem;
+    margin-inline-end: 3rem;
   }
 }
 
