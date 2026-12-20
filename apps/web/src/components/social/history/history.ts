@@ -37,11 +37,13 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
   return { price: row.price_usd, cap, icon: row.icon_url, quiet };
 }
 
+const compactChange = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" });
+
 export function sinceVisit(price: string | null, baseline: string | null) {
   const bps = changeBps(price, baseline);
   if (bps === null || !Number.isFinite(bps)) return null;
   const text = Math.abs(bps) >= 1_000_000
-    ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" }).format(bps / 100) + "%"
+    ? compactChange.format(bps / 100) + "%"
     : bps === 0 ? "0%" : signPct(bps / 100);
   return { text, direction: bps > 0 ? "up" : bps < 0 ? "down" : "flat" };
 }

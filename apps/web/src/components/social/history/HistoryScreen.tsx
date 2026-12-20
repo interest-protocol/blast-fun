@@ -82,7 +82,8 @@ function matches(item: Row, tab: Tab, term: string) {
 }
 
 function Entry({ item, now, quote, hidden }: Readonly<{ item: Row; now: number; quote: Quote; hidden: boolean }>) {
-  const time = <time dateTime={new Date(item.at).toISOString()} title={new Date(item.at).toLocaleString()}>{ago(item.at, now)}</time>;
+  const timestamp = new Date(item.at).toISOString();
+  const time = <time dateTime={timestamp} title={timestamp}>{ago(item.at, now)}</time>;
   if ("id" in item) {
     const author = item.author ? "@" + item.author : "Post";
     return <RouteLink className={styles.entry} href={"/p/" + postIdOf(item.id)} prefetch={false}>
@@ -146,10 +147,13 @@ function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term
   async function remove(key?: string) {
     setBusy(true);
     setFailed(false);
-    const ok = await saveHistory(user, Promise.resolve(key ? { action: "remove", key } : { action: "clear" })).catch(() => false);
-    if (ok) await visits.refetch();
-    setFailed(!ok);
-    setBusy(false);
+    await saveHistory(user, Promise.resolve(key ? { action: "remove", key } : { action: "clear" }))
+      .then(async ok => {
+        if (ok) await visits.refetch();
+        setFailed(!ok);
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
   }
 
   if (likes && user.owner === "guest") return <EmptyState title="Sign in to see your likes" action={<SignInLink />} />;
@@ -180,7 +184,7 @@ function HistoryRows({ rows, tab, now, quotes, amountsHidden, failed, busy, remo
       const previous = rows[index - 1];
       const visit = "visit" in item ? item.visit : null;
       const name = visit?.kind === "coin" ? visit.symbol : visit?.key;
-      return <div key={visit?.key ?? ("id" in item ? item.id : index)}>
+      return <div key={"id" in item ? item.id : item.visit.key}>
         {(!previous || dayLabel(previous.at, now) !== day) && <div className={styles.group}>
           <h2>{day}</h2>
           {tab === "coins" && <><span className={styles.cap}>Market cap</span><span>Since visit</span></>}
