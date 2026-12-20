@@ -167,6 +167,7 @@ test("balance bubbles separate grouped profiles from addresses without invented 
     return doc;
   }
   const profile = inspect([router, person]);
+  assert.match(profile.querySelector("svg title")?.textContent ?? "", /Member · 2.5%/);
   assert.equal(profile.querySelector('a')?.getAttribute("href"), "/@member");
   assert.doesNotMatch(profile.body.innerHTML, /\/wallet\//);
   const direct = inspect([{ ...wallet, share_bps: null }]);

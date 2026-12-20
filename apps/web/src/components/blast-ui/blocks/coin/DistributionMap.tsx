@@ -269,7 +269,7 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
               const row = data.row!;
               return <g key={row.key} transform={`translate(${x} ${y})`}
                 className={styles.bubble} data-active={row.key === chosen?.key || undefined} onClick={() => pick(row.key)}>
-                <title>{row.name} · {row.share ?? quantity(row.balance, units) ?? "Share unavailable"}</title>
+                <title>{row.name + " · " + (row.share ?? quantity(row.balance, units) ?? "Share unavailable")}</title>
                 <circle fill="transparent" r={r + 1} />
                 <circle className={styles.dot} r={r} />
                 <circle r={r} fill={`url(#${markers}-shade)`} />
