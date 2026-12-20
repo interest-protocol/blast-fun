@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useSyncExternalStore, useState, type ReactNode } from "react";
+import { createContext, useLayoutEffect, useSyncExternalStore, useState, type ReactNode } from "react";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
@@ -44,6 +44,13 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const [panel, setPanel] = useState<Panel | null>(null);
   const [step, setStep] = useState(0);
   const current = palette === null ? "boot" : dark ? (palette === "daylight" ? "blast" : palette) : "daylight";
+  useLayoutEffect(() => {
+    if (!active || current === "boot") return;
+    const root = document.querySelector<HTMLElement>("[data-blast-ui]");
+    if (!root) return;
+    root.dataset.appliedPalette = current;
+    return () => { delete root.dataset.appliedPalette; };
+  }, [active, current]);
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }

@@ -141,19 +141,6 @@
   max-width: 100%;
   padding-inline: .375rem;
 }
-@media (width < 380px) {
-  [data-blast-ui] .bar[data-tape] .account:is([data-header-account="signed-in"], [data-header-account="loading"]) {
-    flex-basis: 44px;
-    inline-size: 44px;
-  }
-  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] {
-    justify-content: center;
-    gap: 0;
-  }
-  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] > :not([data-ui-leading]) { display:none; }
-  [data-blast-ui] .bar[data-tape] .account > button[data-header-wallet] > [data-ui-leading] { display:inline-flex; }
-}
-
 [data-blast-ui] .bar.bar[data-tape] .account > [data-header-sign-in] {
   flex: 1 1 auto;
   inline-size: 100%;

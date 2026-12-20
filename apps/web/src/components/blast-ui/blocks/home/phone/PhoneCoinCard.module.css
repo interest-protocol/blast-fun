@@ -198,6 +198,7 @@
   font-size:.6875rem;
   line-height:1rem;
 }
+.activity > span { min-block-size:2.25rem; }
 .activity strong { display:block; min-height:1.25rem; line-height:1.25rem; font-size:.8125rem; font-weight:550; color:var(--ink); }
 .buys { color:var(--up); }
 .sells { color:var(--down); }

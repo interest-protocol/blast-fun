@@ -2,7 +2,7 @@
 [data-blast-ui] .options > button {
   justify-content:flex-start;
   font-size:.8125rem;
-  padding-inline:.5rem;
+  padding-inline:.75rem;
   gap:.5rem;
   border-radius:var(--rd-toolbar);
 }

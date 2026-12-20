@@ -94,11 +94,11 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
 function CardActivity({ coin }: { coin: PhoneCoin }) {
   const { tradeSides, volume } = coin.activity ?? {};
   return <div className={styles.activity}>
-    <span>Holders<strong>{coin.holders != null ? holdersText(coin.holders) : <span className="sr-only">Unavailable</span>}</strong></span>
-    <span>Vol {volume?.window}<strong>{volume?.text}</strong></span>
-    <span>Buy / Sell<strong aria-label={tradeSides?.label}>
-      {tradeSides && <><span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span></>}
-    </strong></span>
+    <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
+    <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+    <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
+      <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
+    </strong></>}</span>
   </div>;
 }
 

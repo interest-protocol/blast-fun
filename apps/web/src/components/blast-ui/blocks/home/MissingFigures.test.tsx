@@ -839,9 +839,11 @@ test("the expanded phone grid distinguishes zero holders from an unavailable cou
   t.after(async () => { await act(() => root.unmount()); container.remove(); });
   for (const holders of [0, null]) {
     await act(async () => root.render(
-      <PhoneCoinCard expanded coin={{ ...BOARD_NEW[0]!, holders }} quickBuy={null} onQuickBuy={() => {}} />
+      <PhoneCoinCard expanded coin={{ ...BOARD_NEW[0]!, holders, activity: undefined }} quickBuy={null} onQuickBuy={() => {}} />
     ));
-    assert.ok(container.textContent?.includes(holders === null ? "HoldersUnavailable" : "Holders0"));
+    assert.equal(container.textContent?.includes("Holders"), holders !== null);
+    if (holders === 0) assert.ok(container.textContent?.includes("Holders0"));
+    assert.doesNotMatch(container.textContent ?? "", /Buy \/ Sell|Vol |Unavailable/);
   }
 });
 

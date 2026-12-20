@@ -1093,7 +1093,7 @@
   }
   .shell[data-home-header] .rail .railLaunch { display:none; }
   .shell[data-home-header] .rail .navItem[aria-current="page"] {
-    color: var(--pink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
+    color: var(--ink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
     box-shadow: inset 0 1px var(--ink-tint-10);
   }
 }

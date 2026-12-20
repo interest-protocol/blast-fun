@@ -5,6 +5,7 @@
   border-radius: var(--rd-toolbar); box-shadow: inset 0 0 0 1px var(--ink-tint-6);
 }
 [data-blast-ui] .toggle:is(:hover,[aria-expanded=true]) { color:var(--ink); background:var(--ink-tint-10); }
+.toggle svg:last-child { width:.75rem; height:.75rem; }
 .toggle[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
 [data-blast-ui] .panel { display:grid; gap:.75rem; padding:1rem; }
 .panel p { font-size:.8125rem; color:var(--ink-2); margin:0; }
